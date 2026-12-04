@@ -93,7 +93,7 @@ lower-case hexadecimal digits.
 | `catalogue` | Browser-wide suggestions from a content-addressed feed ([catalogue-feed.md](catalogue-feed.md)) | `feed` (`ipfs://<cid>`) | `data` |
 | `dashboard` | The new-tab page | none | `page` |
 | `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?`, `keyword?`, `mode?` | `data` |
-| `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
+| `link-scheme` | Opens links of schemes such as `magnet`; with `opens: 'payment'` it reads the links as the person follows them and the browser opens the payment sheet on the tab (`LINK_PAYMENT_0_1`) | `schemes`, `opens?` (then `entry`) | `page` |
 | `ai-agent` | The assistant: turns what the person says into calls to standard codes, and has no network of its own | none | `page` |
 | `protocol` | The pages of the address schemes it lists, such as `web3://`, answered over `PROTOCOL_0_1` | `schemes`, `followsNames?`, `loadingScreen?`, `net?` | `page` |
 

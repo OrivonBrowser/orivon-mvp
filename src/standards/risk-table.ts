@@ -288,6 +288,17 @@ const PROTOCOL_REACH_WORDS: Readonly<Record<NetReach, string>> = {
   none: 'and connects to no server'
 }
 
+/**
+ * The grant of a link scheme that opens payments, which names the schemes whose links it reads: it sees the whole text of each link of them the person follows, on any page, and what it answers
+ * is what the payment sheet asks the person to pay, so the row says so. Risk 6, the payment integration's: it carries out nothing, but it decides what a link asks. Provisional; the owner may move it.
+ */
+export function paymentLinksRow (schemes: readonly string[]): IntegrationGrantRow {
+  const named = schemes.map((scheme) => `${scheme}:`)
+  const last = named.pop()
+  const list = last === undefined ? 'links' : `${named.length > 0 ? `${named.join(', ')} and ` : ''}${last} links`
+  return { risk: TYPE_ROWS.payment.risk, words: `Reads ${list} on any page and asks you to pay what they say` }
+}
+
 /** The grant of a protocol integration, which names every scheme it serves (`web3://`): the person decides which addresses it answers for, so none is left to a count. Provisional wording. */
 export function protocolSchemesRow (schemes: readonly string[], reach: NetReach = 'any'): IntegrationGrantRow {
   const named = schemes.map((scheme) => `${scheme}://`)

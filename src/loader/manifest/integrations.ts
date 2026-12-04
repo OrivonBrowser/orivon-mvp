@@ -40,7 +40,7 @@ const STANDARD_INTEGRATION_KEYS = ['type', 'code', 'module', 'hash']
 const CATALOGUE_INTEGRATION_KEYS = ['type', 'feed']
 const DASHBOARD_INTEGRATION_KEYS = ['type']
 const SEARCH_INTEGRATION_KEYS = ['type', 'url', 'suggest', 'keyword', 'mode']
-const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes']
+const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes', 'opens']
 const AI_AGENT_INTEGRATION_KEYS = ['type']
 const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'net']
 

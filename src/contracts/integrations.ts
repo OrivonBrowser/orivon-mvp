@@ -435,6 +435,13 @@ export interface DashboardIntegration extends IntegrationBase {
 export interface LinkSchemeIntegration extends IntegrationBase {
   readonly type: 'link-scheme'
   readonly schemes: readonly string[]
+  /**
+   * `'payment'`: a link of these schemes is not handed to an app. The browser asks this integration's hidden page, `entry`, what the link
+   * asks to be paid (`LINK_PAYMENT_0_1`'s `read`) as the person follows it, and opens the payment sheet on the tab the link was in. The
+   * page is never told which page held the link, and it signs and sends nothing: the person confirms in the sheet. Required with `entry`.
+   * Omitted: the scheme's links go to an app, as for any link scheme.
+   */
+  readonly opens?: 'payment'
 }
 
 /**

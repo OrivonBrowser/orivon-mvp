@@ -20,15 +20,16 @@ const KIND_BY_TYPE: Readonly<Partial<Record<IntegrationType, ModuleKind>>> = {
   'data-gathering': 'data-gathering',
   account: 'account',
   payment: 'payment',
-  protocol: 'protocol'
+  protocol: 'protocol',
+  'link-scheme': 'link-scheme'
 }
 
 /**
  * The kinds whose browser-only module the browser itself calls on an integration of that type: the wallet asks an Account, the payments ask a facilitator
- * and a network node (what a swap is made at, a vault is read from) and a load asks a protocol, and no page can. A network node that provides one is asked for
+ * and a network node (what a swap is made at, a vault is read from), a load asks a protocol and a link the person follows asks a link scheme that opens payments, and no page can. A network node that provides one is asked for
  * the grant `browser-calls` (`browser-calls.ts`).
  */
-const CALLED_BY_THE_BROWSER: ReadonlySet<ModuleKind> = new Set(['account', 'payment', 'protocol', 'network-node'])
+const CALLED_BY_THE_BROWSER: ReadonlySet<ModuleKind> = new Set(['account', 'payment', 'protocol', 'network-node', 'link-scheme'])
 
 /** The code a standard defines is the site's own only when it names the site as its definer. */
 function definitionRefusal (code: string, origin: string): Refusal | null {

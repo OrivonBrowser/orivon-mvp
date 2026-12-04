@@ -4,7 +4,7 @@ import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/i
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
 import { reachOf } from '../net-need.js'
-import { BACKGROUND_EXECUTION, BROAD_RISK, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, browserCallsRow, cameraAccessRow, capabilityRisk, codeGroupRisk, egressTypeRow, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, browserCallsRow, cameraAccessRow, capabilityRisk, codeGroupRisk, egressTypeRow, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentLinksRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -220,6 +220,12 @@ describe('integrationGrantRow', () => {
     expect(protocolSchemesRow(['web3'], reachOf([{ server: 'rpc.example.org:443' }])).words).toBe(`${serves}, and connects only to the servers named below`)
     expect(protocolSchemesRow(['web3'], reachOf([])).words).toBe(`${serves}, and connects to no server`)
     expect(new Set(['any', 'named', 'none'].map((reach) => protocolSchemesRow(['web3'], reach as 'any').risk))).toEqual(new Set([6]))
+  })
+
+  it('names the schemes whose links a payment link reader sees, at the payment integration\'s risk', () => {
+    expect(paymentLinksRow(['bitcoin'])).toEqual({ risk: integrationGrantRow('payment').risk, words: 'Reads bitcoin: links on any page and asks you to pay what they say' })
+    expect(paymentLinksRow(['bitcoin', 'lightning', 'ethereum']).words).toBe('Reads bitcoin:, lightning: and ethereum: links on any page and asks you to pay what they say')
+    expect(paymentLinksRow([]).words).toBe('Reads links on any page and asks you to pay what they say')
   })
 
   it('says how far a network node, a tunnel or data gathering reaches: its own words with no list, where it may go with one, and none with an empty one, at the type\'s risk each time', () => {

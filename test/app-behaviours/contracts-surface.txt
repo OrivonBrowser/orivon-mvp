@@ -710,6 +710,7 @@ export interface DashboardIntegration extends IntegrationBase {
 export interface LinkSchemeIntegration extends IntegrationBase {
   readonly type: 'link-scheme'
   readonly schemes: readonly string[]
+  readonly opens?: 'payment'
 }
 export interface AiAgentIntegration extends IntegrationBase {
   readonly type: 'ai-agent'
