@@ -566,11 +566,12 @@ describe('a one-list type (data gathering)', () => {
     expect(entriesOf(entries, 'data-gathering', 'ipfs').map((entry) => entry.name)).toEqual(['NODE', 'GATEWAYS'])
   })
 
-  it('lands a row with no place below the last row of its key, and a row of a new key at the end', () => {
+  it('lands a row below the last row of its key, and a row of a new key after the sources tried first and before the web servers', () => {
     const entries = accepted(add(start(), installed(gathering('second', ['ipfs', 'arw']), 'ipfs')))
     expect(listOf(entries)).toEqual(['OWNER', 'NODE', 'SWARM', 'GATEWAYS', 'SECOND', 'HTTPS', 'HTTP'])
     const withArweave = accepted(add(entries, installed(gathering('second', ['ipfs', 'arw']), 'arw')))
-    expect(listOf(withArweave).at(-1)).toBe('SECOND')
+    expect(entriesOfType(withArweave, 'data-gathering').map((entry) => entry.key)).toEqual(['contenthash', 'ipfs', 'bzz', 'ipfs', 'ipfs', 'arw', 'https', 'http'])
+    expect(listOf(withArweave).slice(-2)).toEqual(['HTTPS', 'HTTP'])
     expect(entriesOfType(withArweave, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
   })
 
