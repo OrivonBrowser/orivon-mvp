@@ -1,34 +1,27 @@
 // The Ethereum Crypto: it holds no key. It turns a site's call into the payload an Account signs (a personal message,
 // typed data, or a transaction with its nonce, gas and fees filled in), and the Account's signature back into what the
 // site asked for. It never reads the facts of a request: those come from the decoder over the payload it hands back.
-import { secp256k1 } from '@noble/curves/secp256k1'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
-import type { AddressRequest, CryptoOperation, CoreCrypto, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
-import { coinRequires } from '../crypto.js'
-import type { SignRequest } from '../account.js'
-import { addressOfPublicKey, parseAddress, toChecksumAddress } from '../sign-payloads/eth-address.js'
-import { ethDigest, ethPayload, MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
-import type { EthPayloadType } from '../sign-payloads/eth.js'
-import { parseUnsignedTransaction } from '../sign-payloads/eth-transaction.js'
-import { integerValue, MAX_TYPED_DATA_BYTES, readTypedData } from '../sign-payloads/eth-typed-data.js'
-import { gasLimitOfBlock, gasWithMargin } from './gas-margin.js'
-
-/** One call to ETH_NET_0_1_READONLY: the function name and its arguments. The wallet binds it to the read profile. */
-export type EthNetCall = (fn: string, args: readonly unknown[]) => Promise<unknown>
+import type { CryptoOperation, CoreCrypto, CryptoRefusal, FinishResult, PlainValue, PrepareResult, SigningSource } from '../../../wallet/crypto.js'
+import type { SignRequest } from '../../../wallet/account.js'
+import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
+import { ethDigest, ethPayload, MAX_MESSAGE_BYTES } from '../../../wallet/sign-payloads/eth.js'
+import type { EthPayloadType } from '../../../wallet/sign-payloads/eth.js'
+import { parseUnsignedTransaction } from '../../../wallet/sign-payloads/eth-transaction.js'
+import { integerValue, MAX_TYPED_DATA_BYTES, readTypedData } from '../../../wallet/sign-payloads/eth-typed-data.js'
+import { gasLimitOfBlock, gasWithMargin } from '../../../wallet/eth/gas-margin.js'
+import { ethAnswerParts } from '../../../wallet/eth/eth-answer.js'
+import { ETH_CODE, ETH_REQUIRES, ethAddressFromKey, MAX_GAS } from '../../../wallet/eth/eth-code.js'
+import type { EthNetCall } from '../../../wallet/eth/eth-code.js'
 
 export interface EthCryptoDeps {
   readonly net: EthNetCall
 }
 
-export const ETH_CODE = 'ETH_0_1'
-export const ETH_REQUIRES: CryptoRequires = coinRequires('ETH_0_1')
-
 /** Most reads of the network one `prepare` makes: the chain, the nonce, the gas, the latest block (the gas limit it allows and its base fee), the tip the node suggests and the recent blocks' tips. */
 export const MAX_NET_READS = 6
-/** No transaction may ask for more gas than this: past it, no block takes it. */
-export const MAX_GAS = 30_000_000
 const MAX_DATA_BYTES = 65_536
 const UINT256_MAX = (1n << 256n) - 1n
 const QUANTITY = /^0x[0-9a-fA-F]{1,64}$/
@@ -213,45 +206,12 @@ async function prepareOperation (operation: CryptoOperation, from: SigningSource
   return { ok: true, request: signRequest(type, payload, from), carry: { payload, address: from.address } }
 }
 
-function recoveryOf (signature: Uint8Array, digest: Uint8Array, address: Uint8Array): { r: Uint8Array, s: Uint8Array, recovery: 0 | 1 } | null {
-  if (!(signature instanceof Uint8Array) || (signature.length !== 64 && signature.length !== 65)) return null
-  const compact = signature.subarray(0, 64)
-  const given = signature[64]
-  const candidates: Array<0 | 1> = given === undefined ? [0, 1] : given === 0 || given === 27 ? [0] : given === 1 || given === 28 ? [1] : []
-  for (const recovery of candidates) {
-    try {
-      const parsed = secp256k1.Signature.fromCompact(compact).addRecoveryBit(recovery)
-      if (parsed.hasHighS()) return null
-      const found = addressOfPublicKey(parsed.recoverPublicKey(digest).toRawBytes(false))
-      if (found !== null && bytesToHex(found) === bytesToHex(address)) return { r: compact.subarray(0, 32), s: compact.subarray(32), recovery }
-    } catch {
-      continue
-    }
-  }
-  return null
-}
-
-/** The parts of `signature` when it is the signature of `address` over the digest of a payload of `type`, which is the one check of an Account's answer to an Ethereum request. */
-function answerOf (type: string, payload: Uint8Array, address: string, signature: Uint8Array): { r: Uint8Array, s: Uint8Array, recovery: 0 | 1 } | null {
-  const signer = parseAddress(address)
-  const digest = ethDigest(type, payload)
-  return signer === null || digest === null ? null : recoveryOf(signature, digest, signer)
-}
-
-/**
- * Whether an Account's answer to an Ethereum request is the signature of the request's payload by the address the request was prepared for: 64 or 65 bytes, low-S, and the signer it
- * recovers is that address. The wallet asks it of every answer, whoever prepared the request, so an installed Crypto never sees an answer another key gave; this Crypto's `finish` asks the same.
- */
-export function ethAnswerHolds (request: Pick<SignRequest, 'payloadType' | 'payload'>, address: string, signature: Uint8Array): boolean {
-  return answerOf(request.payloadType, request.payload, address, signature) !== null
-}
-
 async function finishOperation (operation: CryptoOperation, carry: PlainValue | undefined, signature: Uint8Array): Promise<FinishResult> {
   const type = Object.hasOwn(PAYLOAD_OF, operation.name) ? PAYLOAD_OF[operation.name] : undefined
   if (type === undefined) return refused('unsupported-operation')
   if (!isRecord(carry) || !(carry.payload instanceof Uint8Array) || typeof carry.address !== 'string') return refused('failed')
-  const found = answerOf(type, carry.payload, carry.address, signature)
-  if (found === null) return refused('failed')
+  const found = ethAnswerParts(type, carry.payload, carry.address, signature)
+  if (found === null) return refused('bad-signature')
   if (type !== 'eth-transaction') {
     const out = new Uint8Array(65)
     out.set(found.r, 0)
@@ -274,10 +234,7 @@ export function createEthCrypto (deps: EthCryptoDeps): CoreCrypto {
   return {
     code: ETH_CODE,
     requires: ETH_REQUIRES,
-    addressFromKey: async (publicKey: Uint8Array, _request: AddressRequest) => {
-      const address = addressOfPublicKey(publicKey)
-      return address === null ? null : toChecksumAddress(address)
-    },
+    addressFromKey: async (publicKey: Uint8Array) => ethAddressFromKey(publicKey),
     prepare: async (operation, from) => {
       try {
         return await prepareOperation(operation, from, limited(deps.net))

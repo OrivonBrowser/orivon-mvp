@@ -10,7 +10,7 @@ import { profile } from '../../integrations/tests/support.js'
 import { HELIOS_ID } from '../../integrations/builtins/network-nodes.js'
 import { BUILTIN_ROW_PROVIDERS } from '../../standards/builtin-providers/builtin-connection.js'
 import { COIN_FILES } from '../../../standards/coins/index.js'
-import { BTC_CRYPTO_ID, BTC_CRYPTO_NAME, CRYPTO_REQUIRES, builtinCryptoBy, ETH_CRYPTO_ID, ETH_CRYPTO_NAME, MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, NIP06_LIST_ID, NOSTR_CRYPTO_ID, NOSTR_CRYPTO_NAME, WALLET_LISTS, accountSource, addressListSource } from '../builtins.js'
+import { BTC_CRYPTO_ID, BTC_CRYPTO_NAME, CRYPTO_REQUIRES, builtinCryptoBy, MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, NIP06_LIST_ID, NOSTR_CRYPTO_ID, NOSTR_CRYPTO_NAME, WALLET_LISTS, accountSource, addressListSource } from '../builtins.js'
 
 const open = (userData: string, privateSession = false): IntegrationsService => createIntegrationsService({ userData, privateSession, log: () => {} })
 const env = { modules: OFFICIAL_MODULES }
@@ -95,11 +95,10 @@ describe('the built-in Cryptos and Address lists', () => {
     service.seedBuiltIns(describeBuiltins(env))
     const cryptos = service.entries().filter((entry) => entry.type === 'crypto' && entry.builtIn && entry.key !== 'PASSWORD_0_1')
     expect(cryptos.map((entry) => [entry.id, entry.key, entry.name, entry.state])).toEqual([
-      [ETH_CRYPTO_ID, 'ETH_0_1', 'Orivon Ethereum', 'on'],
       [BTC_CRYPTO_ID, 'BTC_0_1', 'Orivon Bitcoin', 'on'],
       [NOSTR_CRYPTO_ID, 'NOSTR_0_1', 'Orivon Nostr', 'on']
     ])
-    expect(cryptos.map((entry) => BUILTIN_ROW_PROVIDERS[entry.id])).toEqual(['builtin-eth-wallet', 'builtin-btc-wallet', 'builtin-nostr-wallet'])
+    expect(cryptos.map((entry) => BUILTIN_ROW_PROVIDERS[entry.id])).toEqual(['builtin-btc-wallet', 'builtin-nostr-wallet'])
   })
 
   it('makes the MetaMask path, BIP-84 and NIP-06 the defaults, and starts the test networks off', () => {
@@ -130,7 +129,7 @@ describe('the built-in Cryptos and Address lists', () => {
     const session = open(userData, true)
     session.seedBuiltIns(describeBuiltins(env))
     expect(accountRows(session)).toEqual([])
-    expect(session.entries().filter((entry) => entry.type === 'crypto' && entry.key.endsWith('_0_1') && entry.key !== 'PASSWORD_0_1').map((entry) => entry.id)).toEqual([ETH_CRYPTO_ID, BTC_CRYPTO_ID, NOSTR_CRYPTO_ID])
+    expect(session.entries().filter((entry) => entry.type === 'crypto' && entry.key.endsWith('_0_1') && entry.key !== 'PASSWORD_0_1').map((entry) => entry.id)).toEqual([BTC_CRYPTO_ID, NOSTR_CRYPTO_ID])
     expect(rowsOf(session, 'address-list', 'ETH_0_1')).toHaveLength(3)
     expect(rowsOf(session, 'address-list', 'NOSTR_0_1')).toHaveLength(1)
   })
@@ -143,8 +142,8 @@ describe('what the wallet asks of a Crypto, read from the coin files', () => {
   })
 
   it('names the browser\'s Cryptos, by their rows, as the reader of a request the browser\'s own code read', () => {
-    expect([ETH_CRYPTO_NAME, BTC_CRYPTO_NAME, NOSTR_CRYPTO_NAME]).toEqual(['Orivon Ethereum', 'Orivon Bitcoin', 'Orivon Nostr'])
-    expect(builtinCryptoBy('ETH_0_1')).toEqual({ id: ETH_CRYPTO_ID, name: ETH_CRYPTO_NAME })
+    expect([BTC_CRYPTO_NAME, NOSTR_CRYPTO_NAME]).toEqual(['Orivon Bitcoin', 'Orivon Nostr'])
+    expect(() => builtinCryptoBy('ETH_0_1')).toThrow()
     expect(builtinCryptoBy('BTC_0_1')).toEqual({ id: BTC_CRYPTO_ID, name: BTC_CRYPTO_NAME })
     expect(() => builtinCryptoBy('XMR_0_1')).toThrow()
   })

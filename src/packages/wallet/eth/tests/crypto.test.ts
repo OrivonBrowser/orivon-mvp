@@ -2,21 +2,23 @@ import { secp256k1 } from '@noble/curves/secp256k1'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { parseTransaction } from 'viem'
-import { runConformance } from '../../../standards/conformance.js'
-import ethModule from '../../../standards/official/eth-0-1.json'
-import type { StandardModule } from '../../../standards/module-format.js'
-import type { CryptoOperation, CoreCrypto, PlainValue, SigningSource } from '../../crypto.js'
-import { listFits } from '../../compatibility.js'
-import { derivePrivateKey } from '../../keys/hd.js'
-import { seedFromPhrase } from '../../keys/mnemonic.js'
-import { ethDigest, ethPayload, ETH_SCHEME } from '../../sign-payloads/eth.js'
-import { signEthPayload } from '../../sign-payloads/eth-sign.js'
-import { conformanceKey, ethConformanceInvoke } from '../conformance.js'
-import { ETH_ADDRESS_LISTS } from '../eth-address-lists.js'
-import { createEthCrypto, ethAnswerHolds, ETH_REQUIRES, MAX_GAS, MAX_NET_READS } from '../eth-crypto.js'
-import type { EthNetCall } from '../eth-crypto.js'
-import { readEthPayload } from '../eth-decoder.js'
-import { addressOfKey, unsignedOf, vectors } from './vector-rows.js'
+import { runConformance } from '../../../../standards/conformance.js'
+import ethModule from '../../../../standards/official/eth-0-1.json'
+import type { StandardModule } from '../../../../standards/module-format.js'
+import type { CryptoOperation, CoreCrypto, PlainValue, SigningSource } from '../../../../wallet/crypto.js'
+import { listFits } from '../../../../wallet/compatibility.js'
+import { derivePrivateKey } from '../../../../wallet/keys/hd.js'
+import { seedFromPhrase } from '../../../../wallet/keys/mnemonic.js'
+import { ethDigest, ethPayload, ETH_SCHEME } from '../../../../wallet/sign-payloads/eth.js'
+import { signEthPayload } from '../../../../wallet/sign-payloads/eth-sign.js'
+import { conformanceKey, ethConformanceInvoke } from '../../../../wallet/eth/conformance.js'
+import { ETH_ADDRESS_LISTS } from '../../../../wallet/eth/eth-address-lists.js'
+import { createEthCrypto, MAX_NET_READS } from '../crypto.js'
+import { ethAnswerHolds } from '../../../../wallet/eth/eth-answer.js'
+import { ETH_REQUIRES, MAX_GAS } from '../../../../wallet/eth/eth-code.js'
+import type { EthNetCall } from '../../../../wallet/eth/eth-code.js'
+import { readEthPayload } from '../../../../wallet/eth/eth-decoder.js'
+import { addressOfKey, unsignedOf, vectors } from '../../../../wallet/eth/tests/vector-rows.js'
 
 const module = ethModule as unknown as StandardModule
 const KEY = conformanceKey()
@@ -357,7 +359,7 @@ describe('the Crypto of ETH_0_1 finishing', () => {
     const highS = Uint8Array.from(full)
     highS.set(hexToBytes((secp256k1.CURVE.n - BigInt(`0x${bytesToHex(full.subarray(32, 64))}`)).toString(16).padStart(64, '0')), 32)
     for (const bad of [other, full.subarray(0, 63), new Uint8Array(66), highS, Uint8Array.from([...full.subarray(0, 64), 5])]) {
-      expect(await crypto.finish(call, made.carry, bad)).toEqual({ ok: false, reason: 'failed' })
+      expect(await crypto.finish(call, made.carry, bad)).toEqual({ ok: false, reason: 'bad-signature' })
     }
     expect(await crypto.finish(call, undefined, full)).toEqual({ ok: false, reason: 'failed' })
     expect(await crypto.finish(call, { payload: made.request.payload }, full)).toEqual({ ok: false, reason: 'failed' })
@@ -367,7 +369,7 @@ describe('the Crypto of ETH_0_1 finishing', () => {
   it('refuses a carry whose payload is not one of its kinds', async () => {
     const made = await prepared()
     const full = signEthPayload(made.request.payloadType, made.request.payload, KEY) as Uint8Array
-    expect(await crypto.finish(operation('signTransaction'), made.carry, full)).toEqual({ ok: false, reason: 'failed' })
+    expect(await crypto.finish(operation('signTransaction'), made.carry, full)).toEqual({ ok: false, reason: 'bad-signature' })
   })
 })
 
@@ -428,11 +430,11 @@ describe('the module run against the Crypto', () => {
   it('passes every behaviour vector of the module, answers included', async () => {
     const report = await runConformance(module, ethConformanceInvoke(make))
     expect(report.failed).toEqual([])
-    // The series group is the browser's to answer, so a Crypto is held to every vector but the group's own.
-    const series = module.behaviour.vectors.filter((vector) => module.functions[vector.fn]?.group === 'series')
-    expect(series).toHaveLength(4)
-    expect(report.skipped).toBe(series.length)
-    expect(report.ran).toBe(module.behaviour.vectors.length - series.length)
+    // The series and plan groups are the browser's to answer, so a Crypto is held to every vector but those of the two groups.
+    const browsers = module.behaviour.vectors.filter((vector) => ['series', 'plan'].includes(module.functions[vector.fn]?.group ?? ''))
+    expect(browsers).toHaveLength(8)
+    expect(report.skipped).toBe(browsers.length)
+    expect(report.ran).toBe(module.behaviour.vectors.length - browsers.length)
     expect(report.passed).toBe(report.ran)
     expect(report.answered).toBeGreaterThanOrEqual(8)
   })

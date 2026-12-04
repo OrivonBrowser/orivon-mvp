@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { makeDefault, setState } from '../../../integrations/registry-edit.js'
 import { ORIGIN, installed } from '../../integrations/tests/support.js'
-import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+import { BTC_CRYPTO_ID, MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+import { ETH_TEST_CRYPTO_ID, ethTestCryptoOffer } from './eth-package-support.js'
 import { MAX_OWN_INDEXES } from '../../../wallet/address-groups.js'
 import { createWalletService } from '../wallet-service.js'
 import { createWalletEvents } from '../wallet-events.js'
@@ -23,7 +24,7 @@ describe('the addresses a caller is given', () => {
   it('takes no index when it has no account or no list to answer with', async () => {
     const fixture = await walletFixture()
     const none: AccountProvider = { ...fixture.account, accountList: async () => [] }
-    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
+    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents(), installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: [] }) })
     expect(await service.siteAddress(SITE, 'ETH_0_1')).toEqual({ ok: false, reason: 'no-account' })
     expect(fixture.triage.state().next).toEqual({})
   })
@@ -31,7 +32,7 @@ describe('the addresses a caller is given', () => {
   it('is refused, and keeps nothing, when the index cannot be kept', async () => {
     const fixture = await walletFixture()
     const refusing = { ...fixture.triage, edit: () => ({ ok: false as const, reason: 'unwritable' as const }) }
-    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: refusing, kindOf: () => undefined, events: createWalletEvents() })
+    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: refusing, kindOf: () => undefined, events: createWalletEvents(), installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: [] }) })
     expect(await service.siteAddress(SITE, 'ETH_0_1')).toEqual({ ok: false, reason: 'no-index' })
   })
 
@@ -68,10 +69,10 @@ describe('a fresh address no caller holds', () => {
     await fixture.service.siteAddress(SITE, 'BTC_0_1')
     const before = fixture.triage.state()
     const refusing = { ...fixture.triage, edit: () => ({ ok: false as const, reason: 'unwritable' as const }) }
-    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: refusing, kindOf: () => undefined, events: createWalletEvents() })
+    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: refusing, kindOf: () => undefined, events: createWalletEvents(), installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: [] }) })
     expect(await service.freshAddress(SITE, 'BTC_0_1')).toEqual({ ok: false, reason: 'unwritable' })
     const none: AccountProvider = { ...fixture.account, accountList: async () => [] }
-    const empty = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
+    const empty = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents(), installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: [] }) })
     expect(await empty.freshAddress(SITE, 'BTC_0_1')).toEqual({ ok: false, reason: 'no-account' })
     expect(fixture.triage.state()).toEqual(before)
   })
@@ -110,7 +111,7 @@ describe('whether an Account can answer', () => {
 
   it('is no for every code when the Account is switched off, and for one code when its Crypto is', async () => {
     const fixture = await walletFixture()
-    expect(fixture.integrations.change((entries) => setState(entries, { id: ETH_CRYPTO_ID, key: 'ETH_0_1' }, 'off')).ok).toBe(true)
+    expect(fixture.integrations.change((entries) => setState(entries, { id: ETH_TEST_CRYPTO_ID, key: 'ETH_0_1' }, 'off')).ok).toBe(true)
     expect(await fixture.service.available('ETH_0_1')).toBe(false)
     expect(await fixture.service.available('BTC_0_1')).toBe(true)
     expect(fixture.integrations.change((entries) => setState(entries, { id: MNEMONIC_ACCOUNT_ID, key: 'account' }, 'off')).ok).toBe(true)
@@ -159,7 +160,7 @@ describe('the lists the person installed', () => {
       triage: fixture.triage,
       kindOf: () => undefined,
       events: createWalletEvents(),
-      installed: async () => ({ cryptos: [], lists: [offered] })
+      installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: [offered] })
     })
     expect(await service.siteAddress(SITE, 'ETH_0_1')).toMatchObject({ ok: true, address: { path: 'm/44\'/60\'/0\'/1/0', listId: id } })
     expect((await service.usableLists('ETH_0_1')).map((list) => [list.id, list.isDefault])).toContainEqual([id, true])
@@ -169,7 +170,7 @@ describe('the lists the person installed', () => {
     const fixture = await walletFixture()
     fixture.integrations.install(installed(declaration, 'ETH_0_1'))
     fixture.integrations.change((entries) => makeDefault(entries, { id, key: 'ETH_0_1' }))
-    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents(), installed: async () => ({ cryptos: [], lists: [] }) })
+    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents(), installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: [] }) })
     expect(await service.siteAddress(SITE, 'ETH_0_1')).toMatchObject({ ok: true, address: { path: 'm/44\'/60\'/0\'/0/0' } })
   })
 })

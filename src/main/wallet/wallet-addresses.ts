@@ -4,7 +4,7 @@
 import type { AccountProvider } from '../../wallet/account.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import type { CoreCrypto } from '../../wallet/crypto.js'
-import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
+import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
 import { pathForIndex } from '../../wallet/key-list.js'
 import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
 import { compatibleAccounts, listVerdicts } from '../../wallet/triage.js'
@@ -15,8 +15,8 @@ export const WALLET_CODES: readonly WalletCode[] = ['ETH_0_1', 'BTC_0_1', 'NOSTR
 
 /** The Cryptos only spell an address here: none of them reads the network or asks an Account to sign. */
 const unused = async (): Promise<never> => { throw new Error('this Crypto only spells addresses here') }
-const SPELLERS: Readonly<Record<WalletCode, CoreCrypto>> = {
-  ETH_0_1: createEthCrypto({ net: unused }),
+const SPELLERS: Readonly<Record<WalletCode, Pick<CoreCrypto, 'addressFromKey'>>> = {
+  ETH_0_1: ETH_SPELLING,
   BTC_0_1: createBtcCrypto({ publicKey: async () => null, getTransaction: unused }),
   NOSTR_0_1: createNostrCrypto()
 }

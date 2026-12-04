@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { ACCOUNT_DECLARATION, ACCOUNT_DECLARATION_ID, ACCOUNT_DESCRIPTORS, WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
-import { HOST_PAGE, PANEL_PAGE } from '../integration/pages.js'
+import { ACCOUNT_DECLARATION, ACCOUNT_DECLARATION_ID, ACCOUNT_DESCRIPTORS, ETH_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION_ID, ETH_READ_CODE, WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
+import { ETH_HOST_PAGE, HOST_PAGE, PANEL_PAGE } from '../integration/pages.js'
 import { WALLET_PACKET } from '../main/index.js'
 import { packet } from '../packet.js'
 
@@ -20,17 +20,23 @@ describe('the wallet package\'s declaration', () => {
     expect(ACCOUNT_DESCRIPTORS.every((descriptor) => descriptor.key.held === 'here' && descriptor.key.transport === undefined)).toBe(true)
   })
 
-  it('names, in the packet\'s listing, the one id its manifest declares, and a manifest that lists every file it is given but its entry', () => {
-    expect(WALLET_PACKET).toMatchObject({ name: 'wallet', address: 'wallet.orivon.eth', ids: ['account'] })
-    const manifest = JSON.parse(walletManifest(['index.html', 'panel.html', 'host.js', 'panel.js'])) as { id: string, entry: string, assets: string[], integrations: Array<{ id: string }>, capabilities: object }
-    expect(manifest).toMatchObject({ id: 'orivon.wallet', entry: 'index.html', assets: ['panel.html', 'host.js', 'panel.js'], capabilities: {} })
+  it('declares the Ethereum Crypto as a page-hosted Crypto of ETH_0_1 that reads the chain through its read code and holds no network of its own', () => {
+    expect(ETH_CRYPTO_DECLARATION).toMatchObject({ type: 'crypto', id: ETH_CRYPTO_DECLARATION_ID, hosting: 'page', entry: 'eth.html', codes: ['ETH_0_1'] })
+    expect(ETH_CRYPTO_DECLARATION.uses?.map((use) => use.code)).toEqual([ETH_READ_CODE])
+    for (const own of ['net', 'camera', 'capabilities', 'devices']) expect(ETH_CRYPTO_DECLARATION).not.toHaveProperty(own)
+  })
+
+  it('names, in the packet\'s listing, the ids its manifest declares, and a manifest that lists every file it is given but its entry', () => {
+    expect(WALLET_PACKET).toMatchObject({ name: 'wallet', address: 'wallet.orivon.eth', ids: ['account', 'crypto-eth'] })
+    const manifest = JSON.parse(walletManifest(['index.html', 'panel.html', 'eth.html', 'host.js', 'panel.js', 'eth-host.js'])) as { id: string, entry: string, assets: string[], integrations: Array<{ id: string }>, capabilities: object }
+    expect(manifest).toMatchObject({ id: 'orivon.wallet', entry: 'index.html', assets: ['panel.html', 'eth.html', 'host.js', 'panel.js', 'eth-host.js'], capabilities: {} })
     expect(manifest.integrations.map((each) => each.id)).toEqual(WALLET_PACKET.ids)
   })
 
-  it('serves two documents that load their script from the bundle and nothing from outside it', () => {
-    expect(Object.keys(packet.pages).sort()).toEqual(['/index.html', '/panel.html'])
-    expect(Object.keys(packet.scripts).sort()).toEqual(['/host.js', '/panel.js'])
-    for (const page of [HOST_PAGE, PANEL_PAGE]) {
+  it('serves three documents that load their script from the bundle and nothing from outside it', () => {
+    expect(Object.keys(packet.pages).sort()).toEqual(['/eth.html', '/index.html', '/panel.html'])
+    expect(Object.keys(packet.scripts).sort()).toEqual(['/eth-host.js', '/host.js', '/panel.js'])
+    for (const page of [HOST_PAGE, PANEL_PAGE, ETH_HOST_PAGE]) {
       expect(page).not.toMatch(/https?:|\/\/[a-z]/i)
       expect(page.match(/<script src="([^"]+)"><\/script>/g)).toHaveLength(1)
     }

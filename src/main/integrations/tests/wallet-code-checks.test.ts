@@ -3,7 +3,7 @@ import type { AddressListIntegration, CryptoIntegration } from '../../../contrac
 import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { createEthCrypto } from '../../../wallet/eth/eth-crypto.js'
+import { createEthCrypto } from '../../../packages/wallet/eth/crypto.js'
 import { conformanceNet } from '../../../wallet/eth/conformance.js'
 import { createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
 import { rulesHost } from '../../wallet/tests/crypto-host.js'

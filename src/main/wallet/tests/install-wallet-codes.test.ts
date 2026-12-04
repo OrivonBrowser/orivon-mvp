@@ -10,7 +10,7 @@ import { createSubsystemContext, publishIntegrations, publishStandards } from '.
 import type { SubsystemContext } from '../../registry.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
-import { profile } from '../../integrations/tests/support.js'
+import { installed, profile } from '../../integrations/tests/support.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import { SigningLog } from '../signing-log.js'
 import { SignerService } from '../../../protocols/account-signer/service.js'
@@ -36,6 +36,8 @@ async function setup (options: { privateSession?: boolean, phrase?: boolean } = 
   const userData = profile()
   const integrations = createIntegrationsService({ userData, privateSession: options.privateSession ?? false, log: () => {} })
   integrations.seedBuiltIns(describeBuiltins({ modules: OFFICIAL_MODULES }))
+  // The build lists no Ethereum Crypto of its own: the one the person installed answers for ETH_0_1.
+  integrations.install(installed({ type: 'crypto', id: 'test-ethereum', name: 'Test Ethereum', codes: ['ETH_0_1'] }, 'ETH_0_1'))
   const ctx: SubsystemContext = createSubsystemContext({ getPath: () => userData } as unknown as App)
   const standards = createStandardsService()
   publishStandards(ctx, standards)

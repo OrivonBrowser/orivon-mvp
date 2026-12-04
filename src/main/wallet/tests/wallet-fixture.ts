@@ -22,6 +22,7 @@ import type { AnchorCaller, AnchoredConfirmation } from '../../shell/confirm-she
 import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec, FailureKind } from '../../shell/confirm-sheet/confirm-spec.js'
 import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+import { builtinCryptoFor } from '../builtin-cryptos.js'
 import { createWalletCoreProviders, createWalletProviders } from '../code-providers.js'
 import type { WalletProvidersDeps } from '../code-providers.js'
 import type { InstalledCryptos } from '../installed-cryptos.js'
@@ -41,6 +42,7 @@ import { createWalletDecoder } from '../wallet-decode.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { sleepOrAbort } from '../../../protocols/resolution/timing.js'
+import { ethPackageCrypto, ethTestCryptoOffer, ethTestCryptoRow } from './eth-package-support.js'
 import { PHRASE_A, make } from './keystore-support.js'
 import { seriesGrantFake } from './series-grant-fake.js'
 
@@ -133,7 +135,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const cipher = vi.spyOn(account, 'accountCipher')
 
   const integrations = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
-  integrations.seedBuiltIns(describeBuiltins({ modules: OFFICIAL_MODULES }))
+  integrations.seedBuiltIns([...describeBuiltins({ modules: OFFICIAL_MODULES }), ethTestCryptoRow()])
   const triage = createTriageStore({ log: () => {} })
   const events = createWalletEvents()
   const registry = createStandardRegistry(OFFICIAL_MODULES)
@@ -142,6 +144,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: account }],
     triage,
     kindOf: (code) => registry.asView().lookup(code)?.kind,
+    installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: [] }),
     events
   })
 
@@ -244,7 +247,13 @@ export async function walletFixture (options: FixtureOptions = {}) {
     ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges }),
     ...(options.sends === undefined ? {} : { sends: options.sends }),
     ...(options.nameCalls === undefined ? {} : { nameCalls: options.nameCalls }),
-    ...(options.cryptos === undefined ? {} : { cryptos: options.cryptos }),
+    // The Ethereum Crypto is the package's, in-process: a test that stands in for the Crypto of a code is handed it as the build's own (its `built` argument) to wrap.
+    cryptos: {
+      cryptoFor: (code, builtin, serving) => {
+        const own = code === 'ETH_0_1' ? ethPackageCrypto({ read: (fn, args) => { netCalls.push({ code: 'ETH_NET_0_1', fn }); return reply.eth(fn, args) }, builtin: builtinCryptoFor('ETH_0_1') ?? builtin }) : undefined
+        return options.cryptos?.cryptoFor(code, own ?? builtin, serving) ?? own
+      }
+    },
     ...(series === undefined ? {} : { series }),
     ...(options.grantUnread === true ? {} : { seriesGrants: (principal: string, root: string) => watchSeriesGrant(grant.ports, principal, root) })
   }

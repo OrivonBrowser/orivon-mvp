@@ -99,7 +99,8 @@ describe('the Account\'s pages have no way to a network', () => {
   })
 
   it('loads a source file only from the folders that may be there, and never the browser\'s main process', () => {
-    const outside = names.filter((file) => !/^src\/(?:packages\/wallet|wallet|contracts)\//.test(file))
+    // The coin files and the grammar of standard codes are plain data and string rules: the Ethereum Crypto reads its requirements from them.
+    const outside = names.filter((file) => !/^src\/(?:packages\/wallet|wallet|contracts|standards\/coins)\//.test(file) && file !== 'src/broker/policy/standard-code.ts')
     expect(outside).toEqual([])
     expect(names.filter((file) => file.includes('/main/') && file !== 'src/packages/wallet/main/index.ts')).toEqual([])
   })

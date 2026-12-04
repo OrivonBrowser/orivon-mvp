@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SignRequest } from '../../../wallet/account.js'
 import type { CoreCrypto } from '../../../wallet/crypto.js'
-import { createEthCrypto } from '../../../wallet/eth/eth-crypto.js'
+import { createEthCrypto } from '../../../packages/wallet/eth/crypto.js'
 import { createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
 import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
 import { adaptCoreCrypto } from '../builtin-adapter.js'

@@ -1,7 +1,7 @@
-// How the wallet package declares itself: one `account` integration in the manifest of one bundle, served as the origin of the packet's address. It is declared exactly as a site that offers an
-// Account declares itself, and the browser reads the declaration the way it reads any other; what the package adds is the files it carries. Imported by the packet (which writes the manifest),
-// by the host and by the panel (which read the ids and the entry paths). It imports nothing of the browser but the contracts.
-import type { AccountDescriptor, AccountIntegration } from '../../../contracts/index.js'
+// How the wallet package declares itself: an `account` integration and a `crypto` integration in the manifest of one bundle, served as the origin of the packet's address. Each is declared exactly
+// as a site that offers one declares itself, and the browser reads the declarations the way it reads any other; what the package adds is the files it carries. Imported by the packet (which writes
+// the manifest), by the hosts and by the panel (which read the ids and the entry paths). It imports nothing of the browser but the contracts.
+import type { AccountDescriptor, AccountIntegration, CryptoIntegration } from '../../../contracts/index.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../account/limits.js'
 
 /** The folder of the package under `src/packages/`, which with `orivon.` in front is the package's name and the manifest's `id`. */
@@ -40,6 +40,25 @@ export const ACCOUNT_DECLARATION: AccountIntegration = {
   capabilities: { secrets: {} }
 }
 
+/** The declaration id of the Ethereum Crypto, and what the person reads of it. */
+export const ETH_CRYPTO_DECLARATION_ID = 'crypto-eth'
+export const ETH_CRYPTO_NAME = 'Orivon Ethereum'
+export const ETH_HOST_ENTRY = 'eth.html'
+export const ETH_HOST_SCRIPT_PATH = '/eth-host.js'
+/** The code the Ethereum Crypto reads the chain through: the read functions alone, so it can move no coin. */
+export const ETH_READ_CODE = 'ETH_NET_0_1_READONLY'
+
+/** The Ethereum Crypto: a page host that builds the requests an Account signs for ETH_0_1 and reads them for the person. It declares no network and no grant but the reads of the chain. */
+export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
+  type: 'crypto',
+  id: ETH_CRYPTO_DECLARATION_ID,
+  name: ETH_CRYPTO_NAME,
+  hosting: 'page',
+  entry: ETH_HOST_ENTRY,
+  codes: ['ETH_0_1'],
+  uses: [{ code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' }]
+}
+
 /** The manifest of the bundle: `assets` lists every file but the entry and the manifest, as a site's does. */
 export function walletManifest (paths: readonly string[]): string {
   return JSON.stringify({
@@ -50,7 +69,7 @@ export function walletManifest (paths: readonly string[]): string {
     entry: HOST_ENTRY,
     assets: paths.filter((path) => path !== HOST_ENTRY),
     capabilities: {},
-    package: { summary: 'Keeps your recovery phrases on this computer and signs with them when you confirm.' },
-    integrations: [ACCOUNT_DECLARATION]
+    package: { summary: 'Keeps your recovery phrases on this computer, signs with them when you confirm, and builds Ethereum requests.' },
+    integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION]
   }, null, 2)
 }

@@ -34,11 +34,11 @@ const theirs = (read: CryptoProvider['read'], finish?: CryptoProvider['finish'])
 const says = (facts: Extract<ReadResult, { ok: true }>['facts']): CryptoProvider['read'] => async () => ({ ok: true, facts })
 
 describe('the sheet of a request the build\'s own Crypto read', () => {
-  it('names that Crypto as the reader, in the browser\'s own words, with no level until one is known', async () => {
+  it('names the wallet package\'s Ethereum Crypto as an installed one: under the name it gave, with its rows quoted and no level until one is known', async () => {
     const { fixture, tab } = await ready()
     await fixture.call('ETH_0_1', 'signMessage', [message], { tab })
-    expect(fixture.sheets[0]?.spec.readBy).toEqual({ name: 'Orivon Ethereum', level: null, quoted: false })
-    expect(fixture.sheets[0]?.spec.facts.rows.every((row) => row.payload !== true)).toBe(true)
+    expect(fixture.sheets[0]?.spec.readBy).toEqual({ name: 'Orivon Ethereum (as it names itself)', level: null, quoted: true })
+    expect(fixture.sheets[0]?.spec.facts.rows.every((row) => row.payload === true)).toBe(true)
   })
 
   it('names the level the person\'s score providers give the row, looked up by its id', async () => {

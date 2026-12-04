@@ -12,10 +12,10 @@ import { ROOT, sourcesUnder } from '../../tests/privilege-scan.js'
 const NAMES_THE_PACKAGE = /packages\/wallet\b|\bWALLET_PACKET\b|wallet\.orivon\.eth|integration:https:\/\/wallet\.orivon/i
 const CORE = ['src/main', 'src/broker', 'src/preload', 'src/renderer', 'src/integrations', 'src/loader', 'src/trust', 'src/standards', 'src/wallet', 'src/shared', 'src/protocols', 'src/payments']
 /** The list a build names its packets in: its one line for the package is the only place core may name it. */
-const LIST_OF_PACKETS = 'src/main/preinstalled/packets.ts'
+const LIST_OF_PACKETS = 'src/packages/preinstalled.ts'
 
 describe('the wallet package holds no privilege in core', () => {
-  const files = CORE.flatMap(sourcesUnder)
+  const files = [...CORE.flatMap(sourcesUnder), LIST_OF_PACKETS]
 
   it('is named by no file of core but the list of packets', () => {
     expect(files.length).toBeGreaterThan(1500)

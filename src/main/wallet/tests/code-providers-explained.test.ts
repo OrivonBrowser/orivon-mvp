@@ -243,7 +243,7 @@ describe('the sheet of a request a reader of the wallet\'s own claimed', () => {
     const fixture = await walletFixture()
     fixture.named.set(id(SPENDER), { name: 'A fixture registrar', by: 'Attila' })
     const spec = await sheetOf(fixture, TOKEN, hexToBytes(`095ea7b3${word(SPENDER)}${word('3e8')}`))
-    const row = spec.facts.rows.find((each) => each.label === 'Spender')
+    const row = spec.facts.rows.find((each) => each.label === 'Spender' && each.shell === true)
     expect(row?.value).toMatch(/^0x3333333333333333333333333333333333333333, A fixture registrar per Attila$/)
   })
 

@@ -8,7 +8,7 @@ import { ACCOUNT_CODE, INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../in
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
 import { runConformance } from '../../standards/conformance.js'
 import { ethConformanceInvoke } from '../../wallet/eth/conformance.js'
-import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
+import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
 import { pinOfList } from '../../wallet/address-list.js'
 import { listFits } from '../../wallet/compatibility.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
@@ -60,7 +60,7 @@ type MakeCrypto = (builtin: Parameters<typeof createIntegrationCrypto>[0]['built
 /** How the vectors of each coin the build can test an installed Crypto for reach it, through the proxy the wallet uses, signed by the test Account. A coin with a coin file and no entry here has no test yet. */
 const CONFORMANCE_DRIVERS: Readonly<Record<string, (make: MakeCrypto) => ConformanceInvoke>> = {
   NOSTR_0_1: (make) => nostrConformanceInvoke(make(createNostrCrypto()), createConformanceAccount()),
-  ETH_0_1: (make) => ethConformanceInvoke((net) => make(createEthCrypto({ net })))
+  ETH_0_1: (make) => ethConformanceInvoke(() => make(ETH_SPELLING))
 }
 
 function cryptoInvoke (code: StandardCode, call: ConformanceInvoke): ConformanceInvoke | undefined {

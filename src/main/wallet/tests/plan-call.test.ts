@@ -168,7 +168,8 @@ describe('a plan of storage asked for by an integration', () => {
     await untilEnds(fixture, (await askFor(fixture, planOf(await storage(3)))).id)
     const count = (fn: string): number => fixture.netCalls.filter((entry) => entry.fn === fn).length
     expect(count('getTransactionCount')).toBe(1)
-    expect(count('chainId')).toBeLessThanOrEqual(1)
+    // The wallet reads the chain id once to place the transaction and the Crypto once to prepare: two for the whole plan, never one each.
+    expect(count('chainId')).toBeLessThanOrEqual(2)
   })
 })
 
