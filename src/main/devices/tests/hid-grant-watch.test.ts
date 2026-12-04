@@ -84,11 +84,15 @@ describe('forgetDevicesWhenGrantEnds', () => {
 describe('forgetIntegrationDevicesWhenGrantEnds', () => {
   const LEDGER = 'integration:https://site.example#ledger'
   const SECOND = { vendorId: 0x2c97, productId: 0x4011, serialNumber: '0001', name: 'Nano X' }
-  const account = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [], hid: [{ vendorId: 0x2c97 }] }
+  const account = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [], capabilities: { devices: { hid: [{ vendorId: 0x2c97 }] } } }
 
   function rig (options: { entries: unknown[], hidOn?: boolean | undefined }) {
     const rows = { current: options.entries }
-    const record = { current: options.hidOn === undefined ? undefined : { grants: [{ id: 'hid', on: options.hidOn }] } }
+    const record = { current: options.hidOn === undefined ? undefined : { type: 'account', grants: [] } }
+    // The ledger holds the device grant for the Account while `held`, and says so to whoever listens when it changes.
+    const held = { current: options.hidOn === true }
+    const ledgerListeners: Array<(origin: string, scope?: 'code') => void> = []
+    const broker = { app: { grantedPatternsSync: (who: string, kind: string) => who === LEDGER && kind === 'devices.hid' && held.current ? ['vendor=2c97'] : undefined }, onGrantsChanged: (listener: (origin: string, scope?: 'code') => void) => { ledgerListeners.push(listener); return () => {} } }
     const listeners: Array<() => void> = []
     const integrations = {
       entries: () => rows.current,
@@ -97,8 +101,8 @@ describe('forgetIntegrationDevicesWhenGrantEnds', () => {
     }
     const approvals = new HidApprovals(null, () => 1, INTEGRATION_SUBJECTS)
     approvals.approve(LEDGER, SECOND)
-    forgetIntegrationDevicesWhenGrantEnds(integrations as never, approvals)
-    return { approvals, rows, record, change: () => { for (const listener of listeners) listener() } }
+    forgetIntegrationDevicesWhenGrantEnds(integrations as never, approvals, broker as never)
+    return { approvals, rows, record, held, change: () => { for (const listener of listeners) listener() }, ledgerChanged: (scope?: 'code') => { for (const listener of ledgerListeners) listener(LEDGER, scope) } }
   }
 
   it('keeps the devices while the row is on, and while the whole Account is only switched off', () => {
@@ -110,10 +114,12 @@ describe('forgetIntegrationDevicesWhenGrantEnds', () => {
     expect(on.approvals.list(LEDGER)).toHaveLength(1)
   })
 
-  it('forgets them when the row is switched off', () => {
+  it('forgets them when the ledger no longer holds the grant, and not for a change of a standard code\'s grant', () => {
     const run = rig({ entries: [{ builtIn: false, principal: LEDGER, declaration: account, state: 'on' }], hidOn: true })
-    run.record.current = { grants: [{ id: 'hid', on: false }] }
-    run.change()
+    run.held.current = false
+    run.ledgerChanged('code')
+    expect(run.approvals.list(LEDGER)).toHaveLength(1)
+    run.ledgerChanged()
     expect(run.approvals.list(LEDGER)).toEqual([])
   })
 
@@ -123,7 +129,7 @@ describe('forgetIntegrationDevicesWhenGrantEnds', () => {
     removed.change()
     expect(removed.approvals.list(LEDGER)).toEqual([])
     const narrowed = rig({ entries: [{ builtIn: false, principal: LEDGER, declaration: account, state: 'on' }], hidOn: true })
-    narrowed.rows.current = [{ builtIn: false, principal: LEDGER, declaration: { ...account, hid: undefined }, state: 'on' }]
+    narrowed.rows.current = [{ builtIn: false, principal: LEDGER, declaration: { ...account, capabilities: undefined }, state: 'on' }]
     narrowed.change()
     expect(narrowed.approvals.list(LEDGER)).toEqual([])
   })

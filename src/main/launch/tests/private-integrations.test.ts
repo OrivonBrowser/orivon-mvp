@@ -185,18 +185,16 @@ describe('the integrations a private session starts with', () => {
     expect(createAccountKeyPins({ dir: join(grandchild, 'wallet'), writable: false, log }).blocked()).toEqual({ cause: 'form' })
   })
 
-  it('keep the hid grant row of an allowed Account in its private copy', () => {
+  it('copy an allowed Account that declares USB devices as any other, with its record and no device grant of the ledger', () => {
     const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
-    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], hid: [{ vendorId: 0x2c97 }] }
+    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], capabilities: { devices: { hid: [{ vendorId: 0x2c97 }] } } }
     install(ledger, 'account', { allow: true, withCodes: false })
     const service = open(from)
-    const record = service.grants.get(principalOf(ledger))
-    if (record === undefined) throw new Error('no record')
-    service.grants.put({ ...record, grants: [...record.grants, { id: 'hid', on: true, risk: 3, optional: true }] })
+    expect(service.grants.get(principalOf(ledger))).toBeDefined()
     const copied = copyPrivateIntegrations(from, into, { log })
     expect(messages).toEqual([])
     expect(copied).toEqual(['https://site.example#ledger'])
-    expect(open(into, true).grants.get(principalOf(ledger))?.grants.find((item) => item.id === 'hid')).toMatchObject({ on: true })
+    expect(open(into, true).grants.get(principalOf(ledger))).toBeDefined()
   })
 
   describe('an installed Account', () => {
