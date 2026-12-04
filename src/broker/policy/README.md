@@ -67,8 +67,7 @@ loopback listeners Orivon runs (the verifier, held local nodes, route fronts) ar
 a webRequest gate that an `orivon.net` socket never passes through, so `connect` and `connectSecure`
 refuse this machine on those ports after the grant check. The held ports come from the caller
 (`CreateBrokerOptions.ownLoopbackPort`), because they live in the main process and change while it
-runs. The caller is told who asks: a port an installed integration's declaration lists for its page's
-listeners is held for that integration alone, so another principal's `localhost:*` never reaches it.
+runs.
 
 **[`picker-blocklist.ts`](picker-blocklist.ts) lets the account's own temporary folder through the
 system-folder rule.** macOS keeps it at `/var/folders/...`, and `/var` is a symlink into
