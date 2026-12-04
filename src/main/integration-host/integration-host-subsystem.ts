@@ -8,6 +8,7 @@ import { fail } from '../../broker/errors.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { createControlLimiter } from '../../broker/transport/control-limiter.js'
+import type { ControlLimiter } from '../../broker/transport/control-limiter.js'
 import { realPortPair } from '../../broker/transport/ipc-subsystem.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import type { IntegrationHostsReading } from '../diagnostics/diagnostics-facts.js'
@@ -63,6 +64,8 @@ export interface IntegrationHost extends HostPool {
   readonly lifetime: IntegrationLifetime
   /** Starts the host of every integration given Background execution. Once the channels can be made (the standards' providers are installed), and never rejects. */
   launch: () => Promise<void>
+  /** The control budget every door of an integration's host counts against, per principal. The browser's panel of an Account counts against it too, so a panel is metered as its host is. */
+  readonly limiter: ControlLimiter
   /** The loopback SOCKS5 server of each tunnel integration that carries something now, over the streams its host opens. */
   readonly tunnels: IntegrationTunnels
   /** Whether the connections a tunnel integration is asked to open are being refused, and why: what its row says while it is, read when the row's health is asked. */
@@ -358,6 +361,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
           stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf, report: kept.report,
           strike: kept.strike, noteLack: kept.noteLack, lacksOf: kept.lacksOf, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
         },
+        limiter,
         tunnels,
         tunnelHealth: tunnelConditions
       })
