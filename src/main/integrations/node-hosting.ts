@@ -37,6 +37,7 @@ export type StartedNode =
     /** Stops the host, waits for it to leave, and clears its session. Rejects when the host does not leave. */
     readonly end: () => Promise<void>
   }
+  /** `reason` is why the host did not start, in the words of the pool or the page; an install carries it into the refusal's detail. */
   | { readonly ok: false, readonly reason: string }
 
 export interface NodeHosting {

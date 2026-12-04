@@ -25,7 +25,9 @@ import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
-import { startPreinstalls } from '../preinstalled/start.js'
+import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, settledWithin } from '../preinstalled/launch.js'
+import { retryPreinstalls, startPreinstalls } from '../preinstalled/start.js'
+import type { StartPreinstallsDeps } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { publisherNamesOver } from '../integrations/publisher-names.js'
@@ -165,11 +167,16 @@ export const integrationInstallSubsystem: Subsystem = {
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     // Each installed principal is registered from the declaration its row holds, so its persisted grants come back here, bounded by that declaration, before anything runs.
     await registerInstalledPrincipals({ integrations, broker })
-    // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry.
-    // One that is not added is noted and tried again at the next start; the start goes on without it.
-    const preinstall = async (sites: typeof listed.packets): ReturnType<typeof startPreinstalls> => await startPreinstalls({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites })
+    // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry,
+    // but not past PACKETS_LAUNCH_WAIT_MS, so a host that never answers does not hold the launch; the pass then goes on in the background.
+    // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites })
     markStartup('packetsStart')
-    await preinstall(listed.packets).catch((error: unknown) => { console.error('[preinstalled] the packages this browser carries were not added:', error) })
+    const packets = startPreinstalls(preinstallOf(listed.packets)).catch((error: unknown) => {
+      console.error('[preinstalled] the packages this browser carries were not added:', error)
+      return []
+    })
+    if (!await settledWithin(packets, PACKETS_LAUNCH_WAIT_MS)) console.warn('[preinstalled] the packages this browser carries are still being added: the start does not wait for them')
     markStartup('packetsAdded')
     publishIntegrationInstall(ctx, { ...install, listedDeclarations: await listedDeclarations(listed.packets) })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
@@ -189,7 +196,14 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     installIntegrationInstallTestHook(install)
     installIntegrationHostSeam(installDeps, ctx.integrationHost, standards)
-    // Adds the sites the build vendors, once each, in the background once the packages are in: the start does not wait for them.
-    preinstall(listed.sites).catch((error: unknown) => { console.error('[preinstalled] the sites this browser carries were not added:', error) })
+    // Adds the sites the build vendors, once each, in the background once the packages are in: the start does not wait for them. Then, after a wait, each site a pass left refused for a
+    // reason that comes and goes (none of which counts as a try) is tried again, a few times; one after the other, so a single list of tries is written to at a time.
+    packets.then(async (first) => {
+      const sites = await startPreinstalls(preinstallOf(listed.sites)).catch((error: unknown) => {
+        console.error('[preinstalled] the sites this browser carries were not added:', error)
+        return []
+      })
+      await retryPreinstalls(preinstallOf([...listed.packets, ...listed.sites]), [...first, ...sites], RETRY_WAITS_MS)
+    }).catch((error: unknown) => { console.error('[preinstalled] the sites this browser carries were not tried again:', error) })
   }
 }

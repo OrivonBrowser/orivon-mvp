@@ -1,8 +1,11 @@
 // Adds the sites a build lists at the start of a profile, each through the install runner as an install the person pressed Add on, with the
 // files from the build's packet store, checked against the bundle hash the build embedded. The site is written down before anything is added and again with its outcome. A site that was added, or whose
-// integrations the profile already held, is not tried again, so what the person removed is never added back; one that was not added is tried at the next start, until it has had three tries.
+// integrations the profile already held, is not tried again, so what the person removed is never added back; one that was not added is tried at the next start, until it has had three counted tries.
+// A try counts when it ended in an answer about the site; one refused for a passing reason (`isPassingRefusal`) or cancelled does not, so it is tried again whenever the browser starts, and `again` tries it
+// once more in the same run.
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { InstallRunner } from '../integrations/install-runner.js'
+import { isPassingRefusal } from '../integrations/run-refusals.js'
 import { manifestOf } from '../shipped-bundle/listed-files.js'
 import type { ListedSite } from './listed.js'
 import { MAX_PREINSTALL_TRIES } from './record.js'
@@ -36,13 +39,32 @@ export interface PreinstallDeps {
 export interface Preinstaller {
   /** Tries each listed site the record allows, one after the other; what happened to each. */
   readonly run: () => Promise<readonly PreinstallResult[]>
+  /** After a run: tries once more, in turn, each site whose last try was refused for a passing reason or cancelled, and nothing else. */
+  readonly again: () => Promise<readonly PreinstallResult[]>
 }
 
-/** What a report says of a site that was not added: fixed words, the site's name, and the reason's own code. `tries` is how many tries the site has had, when this note is about the end of one. */
-function noteRefused (origin: string, code: string, words: string, tries?: number): void {
+/** Whether a try that ended in `outcome` says nothing about the site: it was cancelled, or refused for a reason that comes and goes. Such a try is not one of the site's counted tries. */
+export const isPassingOutcome = (outcome: string): boolean => outcome === 'cancelled' || (outcome.startsWith('refused-') && isPassingRefusal(outcome.slice('refused-'.length)))
+
+/** How a try that was not added stands for the count: it is the `tries`th counted try, or it does not count and the site is tried again. */
+type Standing = { readonly tries: number } | 'passing'
+
+const standingOf = (code: string, tries: number): Standing => isPassingRefusal(code) ? 'passing' : { tries }
+
+/** The longest reason a report's log line carries: the start of a host's own words. */
+const REASON_CHARS = 300
+
+/** What a report says of a site that was not added: fixed words, the site's name, and the reason's own code; the reason the install found goes to the log line with it. `standing` is given when this note is about the end of a try. */
+function noteRefused (origin: string, code: string, words: string, standing?: Standing, reason?: string): void {
   const site = new URL(origin).host
-  const later = tries === undefined ? '' : tries >= MAX_PREINSTALL_TRIES ? `: try ${String(tries)} of ${String(MAX_PREINSTALL_TRIES)}, and it will not be tried again` : `: try ${String(tries)} of ${String(MAX_PREINSTALL_TRIES)}, and it is tried again the next time the browser starts`
-  noteProblem({ area: AREA, code: `preinstall-refused:${code}`.slice(0, 64), summary: `A site this browser carries, ${site}, was not added when this profile started: ${words}`, detail: `${origin}${later}` })
+  const max = String(MAX_PREINSTALL_TRIES)
+  const later = standing === undefined
+    ? ''
+    : standing === 'passing'
+      ? `: it does not count as one of its ${max} tries, so it is tried again`
+      : standing.tries >= MAX_PREINSTALL_TRIES ? `: try ${String(standing.tries)} of ${max}, and it will not be tried again` : `: try ${String(standing.tries)} of ${max}, and it is tried again the next time the browser starts`
+  const why = reason === undefined || reason === '' ? '' : `. Why: ${reason.slice(0, REASON_CHARS)}`
+  noteProblem({ area: AREA, code: `preinstall-refused:${code}`.slice(0, 64), summary: `A site this browser carries, ${site}, was not added when this profile started: ${words}`, detail: `${origin}${later}${why}` })
 }
 
 /** A site's files read and checked against the list, or the code of the refusal and what to log with it. */
@@ -78,7 +100,7 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
   const loaded = ahead ?? await load(listed, origin)
   if ('code' in loaded) {
     if (loaded.log !== undefined) deps.log?.(loaded.log)
-    noteRefused(origin, loaded.code, loaded.code === 'no-files' ? 'this build carries none of its files.' : 'its files are not the ones this build lists.', tries)
+    noteRefused(origin, loaded.code, loaded.code === 'no-files' ? 'this build carries none of its files.' : 'its files are not the ones this build lists.', { tries })
     return loaded.code === 'no-files' ? 'refused-no-files' : 'refused-other-files'
   }
   const notices: string[] = []
@@ -87,15 +109,18 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
     for (const words of notices) noteRefused(origin, 'notice', words)
     if (result.outcome === 'installed') return 'installed'
     if (result.outcome === 'cancelled') {
-      noteRefused(origin, 'cancelled', 'the install was stopped before it finished.', tries)
+      noteRefused(origin, 'cancelled', 'the install was stopped before it finished.', 'passing')
       return 'cancelled'
     }
     if (result.refusals.length > 0 && result.refusals.every((refusal) => refusal.code === 'already-added')) return 'present'
-    const first = result.refusals[0]
-    noteRefused(origin, first?.code ?? 'none', result.refusals.map((refusal) => refusal.words).join(' '), tries)
-    return `refused-${first?.code ?? 'none'}`
+    // The refusal that names the try is the first one that is about the site; the try passes only when every refusal comes and goes.
+    const shown = result.refusals.find((refusal) => !isPassingRefusal(refusal.code)) ?? result.refusals[0]
+    const code = shown?.code ?? 'none'
+    const reason = result.refusals.flatMap((refusal) => 'detail' in refusal && refusal.detail !== undefined ? [refusal.detail] : []).join('; ')
+    noteRefused(origin, code, result.refusals.map((refusal) => refusal.words).join(' '), standingOf(code, tries), reason)
+    return `refused-${code}`
   } catch (error) {
-    noteRefused(origin, 'error', 'it could not be installed.', tries)
+    noteRefused(origin, 'error', 'it could not be installed.', { tries })
     deps.log?.(`[preinstalled] the install of ${origin} failed: ${String(error)}`)
     return 'refused-error'
   }
@@ -103,44 +128,44 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
 
 /** A site whose last try was cut short and that has no try left: written down as such, once, so a report names it. */
 function settleInterrupted (deps: PreinstallDeps, origin: string): void {
-  if (deps.record.outcomeOf(origin) !== 'started' || deps.record.triesOf(origin) < MAX_PREINSTALL_TRIES) return
-  noteRefused(origin, 'interrupted', 'the browser stopped while adding it.', deps.record.triesOf(origin))
-  deps.record.finish(origin, 'refused-interrupted')
+  if (deps.record.cutShortOf(origin) === 0) return
+  noteRefused(origin, 'interrupted', 'the browser stopped while adding it.', { tries: MAX_PREINSTALL_TRIES })
+  deps.record.giveUp(origin, 'refused-interrupted')
 }
 
 export function createPreinstaller (deps: PreinstallDeps): Preinstaller {
-  return {
-    run: async () => {
-      const results: PreinstallResult[] = []
-      if (deps.privateSession) return results
-      for (const listed of deps.sites) {
-        let origin: string
-        try {
-          origin = originOf(listed.site)
-        } catch (error) {
-          noteProblem({ area: AREA, code: 'preinstall-bad-address', summary: 'A site this browser carries was not added: its address is not one a site can have.' })
-          deps.log?.(`[preinstalled] ${String(error)}`)
-          continue
-        }
-        if (!deps.record.mayTry(origin)) {
-          settleInterrupted(deps, origin)
-          continue
-        }
-        // With the extensions off, the files are read first: a site that lists nothing but extensions is neither tried nor written down, and what cannot be read is refused below as it is with them on.
-        const ahead = deps.withExtensions === false ? await load(listed, origin) : undefined
-        if (ahead !== undefined && 'files' in ahead && idsToAdd(deps, listed.site, ahead.files).length === 0) {
-          results.push({ origin, outcome: 'skipped' })
-          continue
-        }
-        if (!deps.record.start(origin)) {
-          noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
-          continue
-        }
-        const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin), ahead)
-        if (!deps.record.finish(origin, outcome)) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
-        results.push({ origin, outcome })
+  const pass = async (again: boolean): Promise<readonly PreinstallResult[]> => {
+    const results: PreinstallResult[] = []
+    if (deps.privateSession) return results
+    for (const listed of deps.sites) {
+      let origin: string
+      try {
+        origin = originOf(listed.site)
+      } catch (error) {
+        noteProblem({ area: AREA, code: 'preinstall-bad-address', summary: 'A site this browser carries was not added: its address is not one a site can have.' })
+        deps.log?.(`[preinstalled] ${String(error)}`)
+        continue
       }
-      return results
+      if (again && !isPassingOutcome(deps.record.outcomeOf(origin) ?? '')) continue
+      if (!deps.record.mayTry(origin)) {
+        settleInterrupted(deps, origin)
+        continue
+      }
+      // With the extensions off, the files are read first: a site that lists nothing but extensions is neither tried nor written down, and what cannot be read is refused below as it is with them on.
+      const ahead = deps.withExtensions === false ? await load(listed, origin) : undefined
+      if (ahead !== undefined && 'files' in ahead && idsToAdd(deps, listed.site, ahead.files).length === 0) {
+        results.push({ origin, outcome: 'skipped' })
+        continue
+      }
+      if (!deps.record.start(origin)) {
+        noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
+        continue
+      }
+      const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
+      if (!deps.record.finish(origin, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
+      results.push({ origin, outcome })
     }
+    return results
   }
+  return { run: async () => await pass(false), again: async () => await pass(true) }
 }

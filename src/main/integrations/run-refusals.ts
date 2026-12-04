@@ -39,6 +39,23 @@ export type RunRefusalCode =
   | 'too-many-rows'
   | 'not-saved'
 
+/**
+ * The codes that say nothing about what a site carries: Orivon could not reach something, start something or write something at this moment, and a later try may find
+ * it otherwise. A caller that tries again by itself (the pre-install at a profile's start) does not count such a refusal as a try. Every other code, and one this list
+ * does not name, is lasting: it is about the files, the declarations or what this build can do, and a later try meets it again.
+ */
+const PASSING: ReadonlySet<RunRefusalCode> = new Set<RunRefusalCode>([
+  'node-not-started',
+  'node-not-stopped',
+  'provider-silent',
+  'feed-unreadable',
+  'bundle-unavailable',
+  'not-saved'
+])
+
+/** Whether a refusal with `code` comes and goes (see `PASSING`). */
+export const isPassingRefusal = (code: string): boolean => PASSING.has(code as RunRefusalCode)
+
 export interface RunRefusal {
   readonly code: RunRefusalCode
   readonly words: string
@@ -121,8 +138,11 @@ export const listUnusable = (name: string, code: string, why: string): RunRefusa
 export const nodeUnchecked = (name: string): RunRefusal =>
   refusal('node-unchecked', `This version of Orivon cannot test ${name} yet, so it does not add it.`)
 
-export const nodeNotStarted = (name: string): RunRefusal =>
-  refusal('node-not-started', `Orivon could not start ${name} to test it, so it is not added.`)
+/** `reason` is why the host did not start (what the pool or the page said); it travels as the refusal's detail, never in the words. */
+export const nodeNotStarted = (name: string, reason?: string): RunRefusal => ({
+  ...refusal('node-not-started', `Orivon could not start ${name} to test it, so it is not added.`),
+  ...(reason === undefined || reason === '' ? {} : { detail: reason })
+})
 
 export const nodeNotStopped = (name: string): RunRefusal =>
   refusal('node-not-stopped', `Orivon could not stop ${name} after testing it, so it is not added.`)
@@ -164,7 +184,7 @@ export const notSaved = (): RunRefusal =>
 export function inUpdate (refused: RunRefusal): RunRefusal {
   switch (refused.code) {
     case 'node-unchecked': return refusal('node-unchecked', 'This version of Orivon cannot test an integration of this site that runs as a page, so nothing of this site was updated.')
-    case 'node-not-started': return refusal('node-not-started', 'Orivon could not start an integration of this site to test it, so nothing of this site was updated.')
+    case 'node-not-started': return { ...refusal('node-not-started', 'Orivon could not start an integration of this site to test it, so nothing of this site was updated.'), ...(refused.detail === undefined ? {} : { detail: refused.detail }) }
     case 'node-not-stopped': return refusal('node-not-stopped', 'Orivon could not stop an integration of this site after testing it, so nothing of this site was updated.')
     default: return refused.update === undefined ? refused : refusal(refused.code, refused.update)
   }

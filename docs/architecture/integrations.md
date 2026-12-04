@@ -480,12 +480,21 @@ a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds
 - **The profile writes each try down first** (`integrations/preinstalled-sites.json`, an entry `<origin> <outcome> <tries>`) and writes how it
   ended after. A site whose outcome is `installed` is never tried again, so a row the person removed is not added back by a later start; nor is a site whose
   outcome is `present`, which the profile already held in full (the person added it before this build listed it) and so counts as added. Any
-  other outcome, a refusal, a cancel or a try a crash left as `started`, is tried again at the next start, up to three tries in all; after the
-  third the site is left. A record that cannot be read tries no site, and the file is kept as it is.
+  other outcome, a refusal, a cancel or a try the browser stopped in the middle of (left as `started`), is tried again at the next start. Only
+  a try that ended in an answer about the site counts, up to three in all, after which the site is left: it was added, it was held, or it was
+  refused for a lasting reason (its files, its declarations, a vector that failed). A refusal that comes and goes (a host that did not start, a
+  provider or a feed that did not answer, a download or a write that failed: the list is `PASSING` in `src/main/integrations/run-refusals.ts`,
+  by refusal code and never by site) and a cancel count for nothing, so a start offline never uses the tries up; a run of five starts the
+  browser stopped in the middle of, with no answer between them, gives the site up as well. A record that cannot be read tries no site, and the
+  file is kept as it is.
+- **The first window waits for the packets' first pass, up to a minute.** A pass that has not finished by then goes on in the background and
+  the launch does not wait for it. After the packets and the vendored sites, each site a pass left refused for a passing reason is tried again in
+  the background, after 15 seconds, a minute and five minutes; what is still refused is tried at the next start (`src/main/preinstalled/launch.ts`).
 - **A try that does not add the site is reported.** Its files not matching the list, a refusal of the install, a row of the same id held as
-  another version of it, a cancel and an error are each noted through diagnostics with the site, the reason and the number of the try, so `orivon://report`
-  names it; the third try's note says the site will not be tried again, and so does the note of a site whose three tries were all cut
-  short. Nothing is shown over a tab.
+  another version of it, a cancel and an error are each noted through diagnostics with the site and the reason, so `orivon://report`
+  names it, and the log line of the note carries the number of the counted try (or says the refusal is not counted and the site is tried again)
+  and, for a host that did not start, the reason the host gave; the third counted try's note says the site will not be tried again, and so does the note of a
+  site given up after its starts were cut short. Nothing is shown over a tab.
 - **The row is an ordinary added copy.** It has the origin, bundle hash, declaration snapshot, grants and publisher baseline a network add of
   the same files writes, and is judged under the same identity, `integration:<bundle hash>#<id>`. It follows the site's name to new
   versions as any added copy does, one update question for the site. Remove removes it and it stays removed; "Add from a site..." adds it back
