@@ -38,7 +38,7 @@ it leaves as the local nodes do beside the tunnel: the session that follows the 
 tunnel, the ordinary one when it is not, so a proxy the system sets is never gone around.
 
 **A call serves a site only where the verifier would.** A call made for a website on a tunnel of its own is answered only while
-`nodesMayServeTunnelSites` holds for that tunnel, and `unavailable` otherwise; one made for an app routed through a tunnel is
+`nodesMayServeTunnelSites` holds for that tunnel, and `unavailable` otherwise (so is a call that serves a website in a tunnel's profile, which names the tunnel and no origin of its own); one made for an app routed through a tunnel is
 `unavailable`, since the node would leave by its own route and not the app's. A node the browser ships as an integration is held to the route of its own origin instead, as an installed one is.
 
 **The level is Orivon's.** Integration L1 is the label of a public server nobody checks, and the row reads it under the provider that

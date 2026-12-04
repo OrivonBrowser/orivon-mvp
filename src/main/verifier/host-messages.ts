@@ -381,6 +381,9 @@ function isCallValue (value: unknown, budget: { nodes: number }, depth = 0): boo
 /** A call's lane is the one the protocol names, or none. */
 const isCallLane = (value: unknown): boolean => value === undefined || value === 'page'
 
+/** The tunnel a call's website lives in is one of the three a website can have, or none. */
+const isCallRoute = (value: unknown): boolean => value === undefined || value === 'nym' || value === 'socks5' || value === 'integration'
+
 /** The name a call to an installed resolver asks about: in its punycode spelling, and the one argument of `NAMES_0_1.resolve`. */
 const isResolvedName = (value: unknown): boolean => typeof value === 'string' && /^[a-z0-9.-]{1,253}$/.test(value)
 
@@ -393,7 +396,7 @@ function isCodeCall (message: Record<string, unknown>): boolean {
   const resolver = (NAMES_CODES as readonly unknown[]).includes(code)
   return isCount(message['id']) && (code === ETH_READONLY_CODE || resolver) && typeof message['fn'] === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(message['fn']) &&
     Array.isArray(args) && args.length <= MAX_CODE_CALL_ARGS && args.every((arg) => isCallValue(arg, { nodes: 0 })) &&
-    (!resolver || (message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]))) &&
+    (!resolver || (message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]))) && (resolver || message['route'] === undefined) && isCallRoute(message['route']) &&
     typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= (resolver ? MAX_NAMES_CALL_MS : MAX_CODE_CALL_MS) &&
     isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && (resolver ? NAME_HANDLE_PATTERN : ETH_HANDLE_PATTERN).test(message['provider']) &&
     isProgressAsk(message['progress']) && isCallLane(message['lane'])

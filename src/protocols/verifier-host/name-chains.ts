@@ -17,14 +17,17 @@ import type { AskRow, ChainEnd, ChainRow } from './name-chain.js'
 import { INSTALLED_RESOLVER_ID, createRowAsker } from './integration-resolver.js'
 import type { IntegrationNames } from './integration-names.js'
 import { isEngineEntry } from './protocol.js'
-import type { NameChainEntry } from './protocol.js'
+import type { NameChainEntry, TunnelRoute } from './protocol.js'
+import type { FixtureSeam } from './fixture-resolver.js'
 import { FAILURE_TTL_MS, SITE_TTL_MS } from './serve/sites.js'
 import { listWalk } from './walk-listing.js'
 import type { ListWalk, WalkListing } from './walk-listing.js'
 
 export interface IntegrationNamesRoute {
-  /** The protocols serve a website in a tunnel's profile. */
-  readonly tunnelled: boolean
+  /** The tunnel whose profile the websites these protocols serve live in; absent for the direct route's. */
+  readonly tunnel?: TunnelRoute
+  /** A test build's fixture names, asked ahead of the rows of a group for the names they map (`fixture-resolver.ts`). Absent in every other build. */
+  readonly fixtures?: FixtureSeam
   readonly allowLoopback: boolean
   /** How long a name may take in all on this route. */
   readonly budgetMs: () => number
@@ -57,6 +60,9 @@ export const OUTCOME_TTL_MS = SITE_TTL_MS
 export const FAILED_OUTCOME_TTL_MS = FAILURE_TTL_MS
 /** The most ends kept: a page can name any number of hosts. */
 export const MAX_KEPT_OUTCOMES = 64
+
+/** What a record the fixture seam answered is credited to. */
+export const FIXTURE_RESOLVER_ID = 'fixture'
 
 /** The last line a walk said, kept for the mount that takes the walk, whose step lists what the walk said. */
 interface Said {
@@ -133,7 +139,7 @@ function groupOf (entries: readonly NameChainEntry[], namespace: Namespace, hasO
 }
 
 export function createNameChains (protocols: readonly Protocol[], names: IntegrationNames, route: IntegrationNamesRoute): NameChains {
-  const askerOf = createRowAsker({ asker: names.asker, tunnelled: route.tunnelled, allowLoopback: route.allowLoopback, budgetMs: route.budgetMs, log: route.log })
+  const askerOf = createRowAsker({ asker: names.asker, tunnel: route.tunnel, allowLoopback: route.allowLoopback, budgetMs: route.budgetMs, log: route.log })
   const ownOf = (namespace: Namespace): readonly NameResolver[] => protocols.flatMap((protocol) => protocol.resolvers).filter((resolver) => resolver.namespaces.includes(namespace))
   /** The finished walk of each name (the newest last), the walks under way, and the walks that began and were not forgotten since: only such a walk may leave its end. */
   const kept = new Map<string, Kept>()
@@ -165,6 +171,26 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     }
   }
   const fresh = (held: Kept): boolean => Date.now() - held.at < (held.end.kind === 'stop' ? FAILED_OUTCOME_TTL_MS : OUTCOME_TTL_MS)
+
+  /**
+   * The row of a test build's fixture seam, for a name its map holds: it ends the chain whatever rows the group has above it, and asks nothing of them.
+   * It stands in for the host's own resolvers, which answered fixture names before the seam, so it takes the handle of the group's own row when the group has one:
+   * a page a fixture name loaded is held to the rating of the row it was held to.
+   */
+  const fixtureRowFor = (name: string, rows: readonly ChainRow[]): ChainRow | undefined => {
+    const seam = route.fixtures
+    if (seam?.holds(name) !== true) return undefined
+    const ask: AskRow = async (asked, signal) => ({ kind: 'records', records: await seam.resolve(asked, signal), answeredBy: FIXTURE_RESOLVER_ID })
+    const handle = rows.find((row) => row.kind === 'integration' && row.own === true)
+    return { kind: 'integration', state: 'on', name: FIXTURE_RESOLVER_ID, own: true, ask, ...(handle?.kind === 'integration' && handle.handle !== undefined ? { handle: handle.handle } : {}) }
+  }
+
+  /** The rows `name`'s chain walks: the fixture seam's row when the map holds the name and the group has rows to be ahead of, else the group's. */
+  function rowsFor (name: string, namespace: Namespace): ChainRow[] {
+    const rows = rowsOf(namespace)
+    const fixture = rows.length === 0 ? undefined : fixtureRowFor(name, rows)
+    return fixture === undefined ? rows : [fixture]
+  }
 
   function rowsOf (namespace: Namespace): ChainRow[] {
     const own = ownOf(namespace)
@@ -198,7 +224,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     const token = {}
     live.set(token, name)
     try {
-      const end = await walkChain(rowsOf(namespace), name, { signal, ...(report === undefined ? {} : { report }), ...(options === undefined ? {} : { options }) })
+      const end = await walkChain(rowsFor(name, namespace), name, { signal, ...(report === undefined ? {} : { report }), ...(options === undefined ? {} : { options }) })
       if (plain && live.has(token)) {
         keep(name, end, undefined, true)
         for (const [waiting, adopt] of adopters) if (live.get(waiting) === name) adopt(end)
@@ -256,7 +282,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     const stop = new AbortController()
     const limit = deadlineSignal(stop.signal, route.budgetMs())
     let said: Said | undefined
-    const rows = rowsOf(namespace)
+    const rows = rowsFor(name, namespace)
     const listing = listWalk(route.listWalk, host, name, chainTitle(rows), HANDOFF_TTL_MS)
     const report: StepReport = (detail, fraction) => {
       said = { detail, ...(fraction === undefined ? {} : { fraction }) }

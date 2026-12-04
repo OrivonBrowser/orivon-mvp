@@ -8,9 +8,9 @@ import { fakeProvider, worldOf } from '../../og/tests/world.js'
 import type { World } from '../../og/tests/world.js'
 import { ProtocolRegistry } from '../../registry.js'
 import { ResolutionError } from '../../resolution/records.js'
-import { createFixtureResolver } from '../fixture-resolver.js'
+import { createFixtureResolver, createFixtureSeam } from '../fixture-resolver.js'
 import type { HostConfig } from '../protocol.js'
-import { offResolver, ogProtocol } from '../protocols.js'
+import { fixtureSeamOf, offResolver, ogProtocol } from '../protocols.js'
 import type { HostDeps } from '../service.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -27,13 +27,13 @@ const provider = { request: async (): Promise<unknown> => { throw new Error('the
 
 describe('the `.og` protocol', () => {
   it('answers its own namespace only, under the id and title of its resolver', () => {
-    const protocol = ogProtocol(config(), deps(false), { provider })
+    const protocol = ogProtocol(deps(false), { provider })
     expect(protocol.descriptor.id).toBe('og')
     expect(protocol.resolvers.map((r) => [r.id, r.title, ...r.namespaces])).toEqual([['og', 'Linagee', '.og']])
   })
 
   it('answers every name with the reason when the light client is off', async () => {
-    const protocol = ogProtocol(config(), deps(false), { off: 'the light client is off, so no .eth or .og name can be verified' })
+    const protocol = ogProtocol(deps(false), { off: 'the light client is off, so no .eth or .og name can be verified' })
     const failure = await new ProtocolRegistry([protocol]).resolve('linagee.og').catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(ResolutionError)
     expect((failure as ResolutionError).failure).toBe('unavailable')
@@ -41,15 +41,9 @@ describe('the `.og` protocol', () => {
     expect(protocol.resolvers.map((r) => [r.id, ...r.namespaces])).toEqual([['og', '.og']])
   })
 
-  it('gives a test build\'s fixture names their own resolver, ahead of the light client', async () => {
-    const protocol = ogProtocol(config({ 'fixture.eth': `ipfs://${CID}`, 'fixture.og': 'ipns://k51qzi5uqu5dgtwmsgn9hnlo4oj2zkg6dealewvsaq9h9gwd454si59i0vpl0s' }), deps(true), { off: 'off' })
-    expect(protocol.resolvers.map((r) => [r.id, ...r.namespaces])).toEqual([['fixture', '.og'], ['og', '.og']])
-    expect((await new ProtocolRegistry([protocol]).resolve('fixture.og')).records[0]?.pointer.kind).toBe('ipns-key')
-  })
-
-  it('holds no fixture name when the build does not allow them', () => {
-    const protocol = ogProtocol(config({ 'fixture.og': `ipfs://${CID}` }), deps(false), { off: 'off' })
-    expect(protocol.resolvers.map((r) => r.id)).toEqual(['og'])
+  it('holds no resolver of a test build\'s fixture names: they are a seam ahead of the rows of a group, not a resolver of the protocol', () => {
+    const protocol = ogProtocol(deps(true), { off: 'off' })
+    expect(protocol.resolvers.map((r) => [r.id, ...r.namespaces])).toEqual([['og', '.og']])
   })
 })
 
@@ -69,7 +63,7 @@ describe('a `.og` name whose history the light client cannot prove', () => {
     }
   })
   const resolveOn = async (provider: ReturnType<typeof fakeProvider>, servers?: ReturnType<typeof fakeProvider>): Promise<unknown> => {
-    const protocol = ogProtocol(config(), deps(false), { provider, ...(servers === undefined ? {} : { servers }) })
+    const protocol = ogProtocol(deps(false), { provider, ...(servers === undefined ? {} : { servers }) })
     return (await new ProtocolRegistry([protocol]).resolve(`${PASSING.label}.og`)).records.map((record) => record.pointer)
   }
 
@@ -105,10 +99,28 @@ describe('the resolver that says why a name cannot be proved', () => {
   })
 })
 
-describe('a fixture resolver', () => {
-  const names = { 'a.eth': `ipfs://${CID}`, 'b.og': `ipfs://${CID}` }
+describe('the fixture seam of a test build', () => {
+  const names = { 'a.eth': `ipfs://${CID}`, 'b.og': `ipfs://${CID}`, 'c.sol': 'ipns://k51qzi5uqu5dgtwmsgn9hnlo4oj2zkg6dealewvsaq9h9gwd454si59i0vpl0s' }
 
-  it('holds only the names under its namespace', async () => {
+  it('holds the names of its map whatever their namespace, and answers each as a fixture', async () => {
+    const seam = fixtureSeamOf(config(names), deps(true))
+    expect(['a.eth', 'b.og', 'c.sol', 'd.eth'].map((name) => seam?.holds(name))).toEqual([true, true, true, false])
+    expect((await seam?.resolve('c.sol'))?.[0]).toMatchObject({ provenance: { via: 'fixture' }, pointer: { kind: 'ipns-key' } })
+    await expect(seam?.resolve('d.eth')).rejects.toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('does not exist in a build that does not allow fixtures, whatever the config maps', () => {
+    expect(fixtureSeamOf(config(names), deps(false))).toBeUndefined()
+    expect(fixtureSeamOf(config(), deps(true))).toBeUndefined()
+  })
+
+  it('refuses a name no group can be asked about, so a typo fails loudly', () => {
+    expect(() => createFixtureSeam({ 'a.eth': `ipfs://${CID}`, localhost: `ipfs://${CID}` })).toThrow(/localhost/)
+    expect(() => createFixtureSeam({ '203.0.113.5': `ipfs://${CID}` })).toThrow(/203\.0\.113\.5/)
+    expect(() => createFixtureSeam({ 'A.ETH': `ipfs://${CID}` })).toThrow(/A\.ETH/)
+  })
+
+  it('is held as the resolver of one namespace by a registry stood up without the host\'s chains', async () => {
     const eth = createFixtureResolver(names, '.eth')
     const og = createFixtureResolver(names, '.og')
     expect(eth.namespaces).toEqual(['.eth'])
@@ -116,11 +128,6 @@ describe('a fixture resolver', () => {
     expect((await og.resolve('b.og'))[0]?.provenance).toEqual({ via: 'fixture' })
     await expect(og.resolve('a.eth')).rejects.toMatchObject({ failure: 'unavailable' })
     await expect(eth.resolve('b.og')).rejects.toMatchObject({ failure: 'unavailable' })
-  })
-
-  it('refuses a name under no namespace of a built-in resolver, whichever namespace it is built for', () => {
-    expect(() => createFixtureResolver({ 'a.example': `ipfs://${CID}` }, '.og')).toThrow(/not a \.eth or \.og name/)
-    expect(() => createFixtureResolver({ 'a.eth': `ipfs://${CID}`, 'a.example': `ipfs://${CID}` }, '.eth')).toThrow(/a\.example/)
   })
 
   it('refuses a value that points at nothing it can load', () => {

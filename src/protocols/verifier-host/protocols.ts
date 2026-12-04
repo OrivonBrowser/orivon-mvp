@@ -31,7 +31,8 @@ import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.j
 import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
 import { lazyLightClient } from './lazy-light-client.js'
-import { createFixtureResolver } from './fixture-resolver.js'
+import { createFixtureSeam } from './fixture-resolver.js'
+import type { FixtureSeam } from './fixture-resolver.js'
 import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
 import type { EndpointTransport } from './endpoint-fence.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
@@ -141,21 +142,19 @@ export type OgLightClient =
 /** The reason given when the host has no light client and main said nothing more. */
 export const LIGHT_CLIENT_NOT_RUNNING = 'Helios, the Ethereum light client, is not running, so no .eth or .og name can be verified'
 
-/** A test build's fixture resolver of the names under `protocol`'s top-level domain, asked before any other; none in any other build. */
-export function fixturesOf (config: HostConfig, deps: HostDeps, protocol: ProtocolDescriptor): NameResolver[] {
-  const [namespace] = namespacesOf(protocol)
-  if (config.fixtures === undefined || !deps.fixturesAllowed || namespace === undefined) return []
-  return [createFixtureResolver(config.fixtures, namespace, deps.post)]
+/** A test build's fixture names, asked ahead of the rows of any group (`name-chains.ts`); none in any other build, so a release has no seam at all. */
+export function fixtureSeamOf (config: Pick<HostConfig, 'fixtures'>, deps: Pick<HostDeps, 'fixturesAllowed' | 'post'>): FixtureSeam | undefined {
+  return config.fixtures === undefined || !deps.fixturesAllowed ? undefined : createFixtureSeam(config.fixtures, deps.post)
 }
 
 /**
- * `.og`: a test build's fixture names, then the resolver the light client allows, or the one that says why it cannot answer. Only the light client is asked,
+ * `.og`: the resolver the light client allows, or the one that says why it cannot answer. Only the light client is asked,
  * never the other Ethereum nodes of the person's order: the resolver counts a log as proven only when the light client returned it. Its wait is reported as
  * a read of Ethereum, since the light client answers it in this process.
  */
-export function ogProtocol (config: HostConfig, deps: HostDeps, client: OgLightClient): Protocol {
+export function ogProtocol (deps: Pick<HostDeps, 'post'>, client: OgLightClient): Protocol {
   const real = 'off' in client ? offResolver(client.off, OG) : reportingEthWait({ ...createOgResolver({ provider: client.provider, servers: client.servers }), title: RESOLVER_TITLES.og }, deps.post)
-  return defineProtocol(OG, { resolvers: [...fixturesOf(config, deps, OG), real] })
+  return defineProtocol(OG, { resolvers: [real] })
 }
 
 /** What the shell can change while the host runs. */
@@ -311,7 +310,7 @@ function readsThroughFront (config: HostConfig, light: LightClientConfig, deps: 
 
 /** `.eth` and `.og`, the names the light client proves: ENS over the person's Ethereum nodes, the light client among them, and `.og` over the light client alone. */
 function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace, nodes: EthNodes): { ens: Protocol, og: Protocol, lightClient: LightClient | undefined, eth: EthSource } {
-  const resolvers: NameResolver[] = fixturesOf(config, deps, ENS)
+  const resolvers: NameResolver[] = []
   const route = ethereumRoute(config, deps, tunnel)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
   /** The resolver over the person's nodes in their order, the light client among them when it runs. A name is allowed what a mount is, shared out among the nodes. */
@@ -325,7 +324,7 @@ function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace, node
     const off = offResolver(why)
     const over = resolverOver(undefined)
     resolvers.push(ensOrOff(over, off, nodes.hasNodes))
-    return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(config, deps, { off: why }), lightClient: undefined, eth: offEthSource(why) }
+    return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(deps, { off: why }), lightClient: undefined, eth: offEthSource(why) }
   }
   if (config.lightClient === undefined) return withoutLightClient(config.lightClientOff ?? LIGHT_CLIENT_NOT_RUNNING)
   const reach = lightClientFetch(config.lightClient, route.web, deps.localFetch, 'the light client')
@@ -340,7 +339,7 @@ function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace, node
   resolvers.push(reportingEthWait(resolverOver(lightClient), deps.post, nodes.heliosFirst))
   // `route.ccip` is the outside path only when the light client runs outside, and then the page's reads are answered by a client that leaves by the front (`pageCcipDeps`), never by this one.
   const eth: EthSource = route.outside ? readsThroughFront(config, config.lightClient, deps, tunnel) : { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios' }
-  return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(config, deps, { provider: lightClient.provider, servers: lightClient.serverReads }), lightClient, eth }
+  return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(deps, { provider: lightClient.provider, servers: lightClient.serverReads }), lightClient, eth }
 }
 
 /** The EthFS protocol: a file named by a record or an `eth://` address is read from the Ethereum nodes the person ordered, the light client among them when it runs. */

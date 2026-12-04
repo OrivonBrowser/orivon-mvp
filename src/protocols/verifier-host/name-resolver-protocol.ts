@@ -24,7 +24,7 @@ export const NAME_HANDLE_PATTERN = /^[a-z0-9]{1,32}$/
  * One row of a namespace's group that is a name resolver, as the host is told of it: the namespace is a top-level domain (`.sol`) or `*`, every
  * name no group of its own covers. The host never learns a provider's id: `handle` is the short
  * name main gave it (the host hands it back to say whom to ask; main refuses one it did not give), `name` what the person sees in "As <name>
- * said, not proven", and `reaches` whether its declaration uses other codes, which a website in a tunnel profile cannot let it do.
+ * said, not proven", and `reaches` whether it opens a connection of its own, which a website in a tunnel profile cannot let it do.
  */
 export interface NameResolverEntry {
   readonly namespace: string

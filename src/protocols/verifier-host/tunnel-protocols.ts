@@ -7,7 +7,7 @@
 import { defineProtocol } from '../protocol.js'
 import type { LoadSource, Protocol } from '../protocol.js'
 import { ResolutionError } from '../resolution/records.js'
-import type { DataGatherer } from '../resolution/providers.js'
+import type { DataGatherer, NameResolver } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
 import { heliosOnly } from '../ens/eth-net-selection.js'
@@ -27,7 +27,7 @@ import { lazyLightClient } from './lazy-light-client.js'
 import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
-import { LIGHT_CLIENT_NOT_RUNNING, fixturesOf, ipfsNodeSource, nodeRouteOf, offResolver, ogProtocol, withGatherSources } from './protocols.js'
+import { LIGHT_CLIENT_NOT_RUNNING, ipfsNodeSource, nodeRouteOf, offResolver, ogProtocol, withGatherSources } from './protocols.js'
 import { INTEGRATION_NOT_TUNNELLED, gatherRows } from './integration-source.js'
 import type { HostControls, SharedStores } from './protocols.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
@@ -82,26 +82,26 @@ export function tunnelCcipDeps (fetch: HostDeps['fetch']): CcipDeps {
 
 /** `.eth` and `.og` for a website of this tunnel, proved by the tunnel's own light client, and that client as the source of the website's reads. */
 function startNames (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], route: RoutePace, tunnel: TunnelRoute): { readonly ens: Protocol, readonly og: Protocol, readonly eth: EthSource } {
-  const resolvers = fixturesOf(config, deps, ENS)
+  const resolvers: NameResolver[] = []
   const { lightClient } = config
   if (lightClient === undefined) {
     const why = config.lightClientOff ?? LIGHT_CLIENT_NOT_RUNNING
     resolvers.push(offResolver(why))
-    return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(config, deps, { off: why }), eth: offEthSource(config.lightClientOff ?? 'Helios, the Ethereum light client, is not running') }
+    return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(deps, { off: why }), eth: offEthSource(config.lightClientOff ?? 'Helios, the Ethereum light client, is not running') }
   }
   const reach = lightClientFetch(lightClient, fetch, deps.localFetch, 'the light client')
   if ('off' in reach) {
     // The refusal depends on the config alone, so the shared client has already reported it to the shell (protocols.ts).
     const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
     resolvers.push(offResolver(why))
-    return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(config, deps, { off: why }), eth: offEthSource(why) }
+    return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(deps, { off: why }), eth: offEthSource(why) }
   }
   const { provider, servers, status } = lazyLightClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { ...lightClientPace(paceOn(route)), startAfterMs: 0 }))
   const ccip = tunnelCcipDeps(fetch)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
   // Only the tunnel's own light client, whatever nodes the person ordered: a node that main reaches leaves the browser by its own route, and a tunnelled visit's name sent that way would be tied to this computer's address.
   resolvers.push(reportingEthWait(createEnsResolver({ ethNet: lightClientOnly(provider, ccipRequest) }), deps.post))
-  return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(config, deps, { provider, servers }), eth: { provider, status, ccipRequest, by: 'helios' } }
+  return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(deps, { provider, servers }), eth: { provider, status, ccipRequest, by: 'helios' } }
 }
 
 function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], stores: SharedStores, node: NodeLink | undefined, controls: HostControls, route: RoutePace, readsNodes: boolean): Protocol {

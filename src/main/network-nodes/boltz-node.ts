@@ -69,6 +69,7 @@ export function createBoltzProvider (deps: BoltzNodeDeps): CodeProvider {
     name: 'Boltz (api.boltz.exchange)',
     where: 'api.boltz.exchange',
     codes: ['BOLTZ_NET_0_1'],
+    servesTunnel: true,
     async call (_code, fn, args, context: ProviderContext) {
       checkServed(deps, servedBy(deps, context))
       const signal = AbortSignal.any([context.signal, AbortSignal.timeout(msLeft(deps, context))])

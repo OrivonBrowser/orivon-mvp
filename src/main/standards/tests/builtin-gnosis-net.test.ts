@@ -61,7 +61,7 @@ describe('GNOSIS_NET_0_1 over the Gnosis Chain light client', () => {
     const value = await createGnosisNetProvider(verifier, env).call('GNOSIS_NET_0_1', fn, args, ctx)
     expect(value).toEqual(answer)
     expect(declaredShape(fn, value)).toBe(true)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined, ctx.signal, 'gnosis', undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined, ctx.signal, 'gnosis', undefined, undefined)
   })
 
   it('answers every function of the module, and no other', () => {
@@ -90,7 +90,7 @@ describe('GNOSIS_NET_0_1 over the Gnosis Chain light client', () => {
     const verifier = verifierOf(ok('0x1'))
     const browser: ProviderContext = { ...ctx }
     await createGnosisNetProvider(verifier, { ...env, partiesOf: (context) => context === browser ? { caller: BROWSER } : undefined }).call('GNOSIS_NET_0_1', 'blockNumber', [], browser)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(BROWSER, 'eth_blockNumber', [], 20_000, undefined, browser.signal, 'gnosis', undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(BROWSER, 'eth_blockNumber', [], 20_000, undefined, browser.signal, 'gnosis', undefined, undefined)
   })
 
   describe('call', () => {
@@ -115,7 +115,7 @@ describe('GNOSIS_NET_0_1 over the Gnosis Chain light client', () => {
       const value = await createGnosisNetProvider(verifier, env).call('GNOSIS_NET_0_1', 'call', [{ to: ADDRESS }, 'latest', { ccipRead: true }], ctx)
       expect(value).toEqual({ data: null, revert: new Uint8Array([0x55, 0x6f, 0x18, 0x30]) })
       expect(declaredShape('call', value)).toBe(true)
-      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false, ctx.signal, 'gnosis', undefined)
+      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false, ctx.signal, 'gnosis', undefined, undefined)
     })
 
     it('fails a call the client could not answer with the code of the failure, never with an empty answer', async () => {
@@ -137,7 +137,7 @@ describe('GNOSIS_NET_0_1 over the Gnosis Chain light client', () => {
       expect(value).toBe(HASH)
       expect(declaredShape('sendRawTransaction', value)).toBe(true)
       expect(verifier.verifierEthRpc).toHaveBeenCalledTimes(1)
-      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x02f801'], 20_000, undefined, ctx.signal, 'gnosis', undefined)
+      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x02f801'], 20_000, undefined, ctx.signal, 'gnosis', undefined, undefined)
     })
 
     it('is invalid when the network refused the transaction, and unavailable only when the host says nothing was sent', async () => {

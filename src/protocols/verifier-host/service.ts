@@ -19,7 +19,7 @@ import { createSchemeRows } from './scheme-rows.js'
 import { ResolutionError } from '../resolution/records.js'
 import { loopbackAllowed } from './record-source.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
-import { startProtocols } from './protocols.js'
+import { fixtureSeamOf, startProtocols } from './protocols.js'
 import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
@@ -208,8 +208,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The readers of this process (the URL fence, the server's check of a host, the guard of its lookups) ask the table the browser's readers ask, which holds the sets main sent.
   const followPaths = (): void => { NAME_ROUTER.setPaths(livePaths.current()) }
   followPaths()
-  const namesOn = (via: RoutePace, tunnelled: boolean, travels: FetchRoute): Parameters<typeof createNameChains>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) }, listWalk: postingWalks(travels, deps.post) })
-  const chains = createNameChains(protocols, names, namesOn(route, false, 'direct'))
+  const fixtures = fixtureSeamOf(config, deps)
+  const namesOn = (via: RoutePace, travels: FetchRoute): Parameters<typeof createNameChains>[2] => ({ ...(travels === 'direct' ? {} : { tunnel: travels }), ...(fixtures === undefined ? {} : { fixtures }), allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) }, listWalk: postingWalks(travels, deps.post) })
+  const chains = createNameChains(protocols, names, namesOn(route, 'direct'))
   const registry = new ProtocolRegistry(chains.protocols, chains.resolverOf)
   // The schemes integrations claim are read in every table this host holds: the registry's, each tunnel's, and the one the URL fence and the light client read.
   const schemeRows = createSchemeRows(config.protocolSchemes)
@@ -259,7 +260,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { ens, og, eth }, tunnel, web3ReadsIn(tunnel))
-      const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, true, tunnel))
+      const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, tunnel))
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       schemeRows.follow(tunnelRegistry.addresses)
       set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true), route: protocolsOf.route, eth: protocolsOf.eth }

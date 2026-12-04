@@ -24,6 +24,9 @@ window.askedNames = () => asked
 /** The name and the sorted keys of the context of each call, in the order the calls arrived. */
 const contexts = []
 window.askedContexts = () => contexts
+/** What the call `fixtureReads` names came back with for each `resolve`, in the order the calls arrived: `{ name, value }` or `{ name, error }`. */
+const reads = []
+window.askedReads = () => reads
 /** The name and coin type of each payTo call, in the order the calls arrived. */
 const payments = []
 window.askedPayments = () => payments
@@ -47,11 +50,25 @@ const refuse = (code, message) => Object.assign(new Error(message), { code })
 
 const isName = (name) => typeof name === 'string' && name.length <= 253 && NAME.test(name.toLowerCase())
 
+/** The call a spec asked every `resolve` to make inside it (`window.fixtureReads`), made through the handle the chain's own parties give, and what came back kept. */
+const readInside = async (context, lowered) => {
+  const wanted = window.fixtureReads
+  if (wanted === undefined) return
+  try {
+    const handle = await context.use(wanted.code)
+    if (handle === null) throw Object.assign(new Error('no handle'), { code: 'no-handle' })
+    reads.push({ name: lowered, value: await handle[wanted.fn](...(wanted.args ?? [])) })
+  } catch (error) {
+    reads.push({ name: lowered, error: error?.code ?? String(error) })
+  }
+}
+
 const resolve = async (context, name) => {
   if (!isName(name)) throw refuse('invalid', 'not a name')
   const lowered = name.toLowerCase()
   asked.push(lowered)
   contexts.push({ name: lowered, keys: Object.keys(context).sort() })
+  await readInside(context, lowered)
   if (window.fixtureSerial !== true) return await answer(lowered)
   const mine = turn.then(async () => await answer(lowered))
   turn = mine.catch(() => {})

@@ -123,7 +123,7 @@ describe('the row of an installed name resolver', () => {
 
   it('hands the report of its step to the call it makes to the installed resolver', async () => {
     const asked: Array<NodeCall> = []
-    const ask = createRowAsker({ asker: { ask: async (call: NodeCall) => { asked.push(call); return { records: [] } } }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000, log: () => {} })(entry)
+    const ask = createRowAsker({ asker: { ask: async (call: NodeCall) => { asked.push(call); return { records: [] } } }, tunnel: undefined, allowLoopback: false, budgetMs: () => 45_000, log: () => {} })(entry)
     const report = reportInto([])
     const signal = new AbortController().signal
     await ask('bisq.fixturens', signal, report, undefined)

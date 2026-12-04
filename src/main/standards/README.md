@@ -125,9 +125,17 @@ profile is not refused: its reads travel its tunnel.
 
 **An installed node or resolver is asked only for a call its own route can carry.** `hosted-providers.ts` gives the provider of an installed
 row the check `network-nodes/serve-check.ts` applies to the browser's own nodes, before the host's channel is asked: a call that serves a
-routed app is `unavailable`, and so is one that serves a website on a tunnel of its own or in a tab with a tunnel choice unless the site that offered the integration leaves by that
+routed app is `unavailable`, and so is one that serves a website on a tunnel of its own, in a tab with a tunnel choice, or in a tunnel's profile (the load of a name the
+host walks, `ServedParties.tunnel`) unless the site that offered the integration leaves by that
 same tunnel (the route its requests take, `RouteHub.kindOf`). The router then walks on to the next provider, the light client or the tunnel's
-own client. A row whose type reaches no network and that calls no other code is not looked at, since it has no address to show.
+own client. A row that opens no connection of its own (`opensConnection` in `integrations/reach-tables.ts`: its type is `logic` and its declaration lists no servers) is not looked at,
+whatever codes it uses: what it reads it reads through the providers of those codes, and every call it makes while serving a call carries that call's parties, tab and tunnel
+(`nested` in `standards/call-context.ts`, which the channel and the hosted provider keep), so each of those providers checks the same website.
+
+**A chain in a tunnel's profile is asked only of the providers that route by the tunnel.** The verifier host names the tunnel of a name it walks (`route` on the `code-call` of a
+name resolver), `code-call-answerer.ts` hands it to the router as `tunnel`, and the router asks of the providers of the code only those with `servesTunnel`, which answer by that
+tunnel's route or refuse. A provider without the flag is never asked for such a call, so a core provider that was written to answer by its caller's route cannot answer a tunnelled
+walk by mistake. The Ethereum and Gnosis providers, the THORChain and Boltz nodes and every hosted integration hold it.
 
 **A read follows the route of the party the chain serves.** The providers that ask the host tell it the origin `routeOriginOf` names: the
 party of the chain when there is one, else the caller. A resolver that reads IPFS inside a tunnelled site's call is therefore read through

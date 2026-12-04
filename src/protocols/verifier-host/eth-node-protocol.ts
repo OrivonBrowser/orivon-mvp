@@ -5,6 +5,7 @@
 // whole vocabulary stays one import.
 
 import type { NamesCode } from './name-resolver-protocol.js'
+import type { TunnelRoute } from './protocol.js'
 
 /** The code a name's Ethereum reads wait on, and the longest `onBehalfOf` a code wait may carry. */
 export const ETH_READONLY_CODE = 'ETH_NET_0_1_READONLY'
@@ -57,7 +58,8 @@ export type CodeCallLane = 'page'
  * resolver to answer `NAMES_0_1.resolve` for one name of its namespace, for the load `onBehalfOf` names, within `deadlineMs`. Main answers
  * with `code-reply` of the same `id`, and only for a handle it last sent for that code; it never walks on to another provider. `progress: true`: the host
  * shows the provider's lines of what it is doing for this call, so main sends them as `call-progress`. `lane: 'page'`: main keeps room for the call beside
- * the calls it counts apart; the provider is never told.
+ * the calls it counts apart; the provider is never told. `route`: the call is made for the load of a website in that tunnel's profile, so main serves it, and every
+ * call made inside it, as it serves that website (`ServedParties.tunnel`); absent: the load is not in a tunnel's profile.
  */
 export interface CodeCallMessage {
   readonly type: 'code-call'
@@ -70,6 +72,7 @@ export interface CodeCallMessage {
   readonly provider: string
   readonly progress?: true
   readonly lane?: CodeCallLane
+  readonly route?: TunnelRoute
 }
 
 /** The host no longer waits for the answer to `code-call` `id`: main stops that call. */

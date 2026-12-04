@@ -5,7 +5,7 @@
 
 import { createHash } from 'node:crypto'
 import { parsePrincipal } from '../../broker/policy/principal.js'
-import { entryUses } from '../../integrations/dependency-graph.js'
+import { opensConnection } from '../integrations/reach-tables.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NameGroup } from '../../protocols/name-router.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
@@ -104,7 +104,7 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
           namespace: group.key,
           handle,
           name: integrationSourceName(entry.name),
-          reaches: entryUses(entry).length > 0,
+          reaches: opensConnection(entry),
           state: row.state,
           ...(code === undefined ? {} : { code }),
           ...(own ? { own: true as const } : {})
