@@ -76,3 +76,24 @@ describe('routed fetch -- a body being read survives a garbage collection', () =
     expect(sockets[0]!.closed).toBe(true)
   })
 })
+
+describe('routed fetch -- a kept connection survives a garbage collection', () => {
+  it('is not closed by the collection of the earlier response that used it', async () => {
+    const { fetch, sockets } = target()
+    const earlier = async (): Promise<string> => {
+      const pending = fetch('https://api.example/1')
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      sockets[0]!.push(bytes('HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\none'))
+      return await (await pending).text()
+    }
+    expect(await earlier()).toBe('one')
+    const second = fetch('https://api.example/2')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await collectGarbage()
+    await collectGarbage()
+    expect(sockets).toHaveLength(1)
+    expect(sockets[0]!.closed).toBe(false)
+    sockets[0]!.push(bytes('HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\ntwo'))
+    expect(await (await second).text()).toBe('two')
+  })
+})

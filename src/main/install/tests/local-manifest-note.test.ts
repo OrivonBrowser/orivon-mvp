@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { MASK } from '../../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { MASK } from '../../../protocols/servers/endpoint-mask.js'
 import { redactAddresses } from '../../diagnostics/address-redact.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'

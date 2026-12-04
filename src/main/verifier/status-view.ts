@@ -9,7 +9,7 @@ import type { FetchProblem } from './checkpoint-fetch.js'
 import type { LightClientState } from '../../protocols/verifier-host/protocol.js'
 import type { SwarmNodeState } from '../../protocols/swarm-node/protocol.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
-import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { displayEndpoint } from '../../protocols/servers/endpoint-mask.js'
 import type { GnosisClientView } from './gnosis-view.js'
 
 export interface LightClientView {

@@ -44,9 +44,9 @@ export const web3: Section = {
     },
     {
       id: 'web3-eth-gateway',
-      label: 'Open .eth.limo addresses as .eth names',
-      help: 'An address like https://vitalik.eth.limo/ goes through a public gateway, which decides what the page is. Orivon opens vitalik.eth itself instead, checked on this computer, and keeps the rest of the address. This applies to .eth.limo and .eth.link pages opened in a tab and to what any page loads from such an address (images, scripts, stylesheets and requests), and not while Helios is off or cannot start. Frames are the one thing that keeps loading through the gateway, because a .eth site refuses to be framed by another site. Sign-ins, wallet connections and data a site keeps under its eth.limo address stay there and are not seen at the .eth name.',
-      keywords: ['eth.limo', 'eth.link', 'gateway', 'redirect', 'ens'],
+      label: 'Open gateway addresses as names',
+      help: "A gateway is a public website that shows a name's page at an address under its own domain, so the gateway decides what the page is. A name system Orivon ships, or one you added and accepted, can list the gateways it knows. With this on, Orivon opens the name itself instead, checked on this computer, and keeps the rest of the address. This applies to gateway pages opened in a tab and to what any page loads from such an address (images, scripts, stylesheets and requests), and not while the name cannot be loaded here. Frames are the one thing that keeps loading through the gateway, because a name's site refuses to be framed by another site. Sign-ins, wallet connections and data a site keeps under its gateway address stay there and are not seen at the name.",
+      keywords: ['gateway', 'redirect', 'name', 'address', 'link'],
       control: { type: 'toggle', key: 'web3.ethGatewayRedirect' }
     },
     {

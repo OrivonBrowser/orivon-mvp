@@ -23,7 +23,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 [`unchecked-source.ts`](unchecked-source.ts) among them is handed the broker, the tabs and the way a question is put in a tab.
 
 **What it depends on.** [`../diagnostics/host-fork.ts`](../diagnostics/host-fork.ts) (how a utility process is forked, with its output piped to the log), [`../diagnostics/load-hook.ts`](../diagnostics/load-hook.ts) and [`../loading-screen/load-progress-store.ts`](../loading-screen/load-progress-store.ts) (where the steps of a load go, `load-progress-events.ts`), [`../diagnostics/problem-hook.ts`](../diagnostics/problem-hook.ts) (how `load-choices.ts` and `code-partitions.ts` tell orivon://report what they keep unread, in a count and never a site), [`../diagnostics/name-router-hook.ts`](../diagnostics/name-router-hook.ts) (where `name-router-feed.ts` puts the router's table for orivon://report: sets and a count, never a host), [`../../protocols/`](../../protocols/) (`name-router.ts`, `verifier-host/protocol.ts`,
-`verifier-host/swarm-chunk-files.ts`, `verifier-host/swarm-chunk-sites.ts`, `builtin.ts`, `resolution/`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
+`verifier-host/swarm-chunk-files.ts`, `verifier-host/swarm-chunk-sites.ts`, `servers/endpoint-mask.ts` (the mask every shown address goes through), `servers/server-address.ts` (what a server address may be), `builtin.ts`, `resolution/`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),
@@ -39,8 +39,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 **What it must never import.** The verifier host's code, as opposed to its protocol types: it
 runs in another process, and only [`host-supervisor.ts`](host-supervisor.ts) talks to it. Some files of the host are
 the exception, because main and the host must apply one rule: `chain-params.ts` (the numbers of each chain a light client follows, which
-the checkpoint here and the chain check there both read; it imports only the types of `protocol.ts`), `light-client/endpoint-mask.ts` (the mask every shown address goes
-through), `light-client/server-address.ts` (what a server address may be), `local-rpc-fetch.ts` (how a server on this
+the checkpoint here and the chain check there both read; it imports only the types of `protocol.ts`), `local-rpc-fetch.ts` (how a server on this
 computer is reached, which `checkpoint-fetch-net.ts` uses for a beacon server of the person's that is local) and
 `swarm-chunk-files.ts` (which files hold kept Swarm chunks, so that main deletes exactly the files the host names and
 sweeps when data is cleared; it imports only `node:crypto`) and `swarm-chunk-sites.ts` (the keys a partition's
@@ -117,7 +116,7 @@ and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a prin
 siblings), `verifierEthRpc`, `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) and `verifierNamePayTo` (the account a name is paid to on a coin, for a page's `NAMES_PAY_0_1` call, whose reply `name-pay-to-reply.ts` bounds) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
-A test build can have `verifierEthRpc` answer the fixture node's (`ORIVON_TEST_ETH_RPC`) `eth_getCode` and `eth_getStorageAt` as proven at a named block (`ORIVON_TEST_ETH_PROVEN_BLOCK=<n>`, `fixtureProvenReply` in [`test-seam.ts`](test-seam.ts)), so a spec can rate a contract by its code with no light client. It changes nothing else: the host still answers `proven: false` for every other method and on every other network, and the wrap compiles out of an ordinary build (listed in `check:dev-grant-absent`).
+A test build can have `verifierEthRpc` answer the fixture node's (`ORIVON_TEST_ETH_RPC`) `eth_getCode` and `eth_getStorageAt` as proven at a named block (`ORIVON_TEST_ETH_PROVEN_BLOCK=<n>`, `fixtureProvenReply` in [`test-seam.ts`](test-seam.ts)), so a spec can rate a contract by its code. The router's calls reach it through [`../standards/fixture-node.ts`](../standards/fixture-node.ts) (`ORIVON_TEST_NODE_RPC`). Nothing else is proven; both compile out of an ordinary build (`check:dev-grant-absent`).
 
 [`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready, because Chromium reads it once: `--host-resolver-rules`
 ([`resolver-rules.ts`](resolver-rules.ts)) carries the developer-mode names, every `.localhost` name, the refusal of every name under a domain found for a proxy at start (`DESIGN.md`) and a test run's hermetic
@@ -273,7 +272,7 @@ per gateway, since a PAC script can answer differently per URL.
 **`verifierServesName` says whether a `.eth` name would load in this run.** [`verifier-access.ts`](verifier-access.ts) answers it
 from what `verifier-subsystem.ts` provides: true for a developer-mode name, a test-build fixture, or while the light client can
 start from a usable checkpoint; false with the light client off or unable to start, and before anything has provided it. A
-feature that sends a person to a `.eth` name, such as [`eth-gateway-rule.ts`](../eth-gateway/eth-gateway-rule.ts), asks it
+feature that sends a person to a `.eth` name, such as [`gateway-rule.ts`](../name-gateways/gateway-rule.ts), asks it
 first, so it never replaces an address that works with one that cannot load.
 
 **A local node runs on demand, beside the verifier host and under the same idle rule.** There are two kinds, the

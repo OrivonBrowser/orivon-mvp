@@ -1,0 +1,69 @@
+// The gateways name resolvers have declared, as the claims a new declaration may not overlap: one integration answers for a host, and the
+// browser's own rows list theirs. The check an install makes before the person is asked, beside the one for contracts (./name-call-claims.ts).
+import { parse } from 'tldts'
+import type { Integration, NameGateway } from '../../contracts/index.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { gatewayWhy } from './gateway-words.js'
+import type { GatewayRefusal } from './gateway-words.js'
+import { gatewayDeclarationRefused } from './run-refusals.js'
+import type { RunRefusal } from './run-refusals.js'
+
+/** A host some integration lists, and who: the integration's name, or `the browser` for a row it ships. */
+export interface ClaimedGateway {
+  readonly host: string
+  readonly by: string
+}
+
+/** The browser's own claimant. */
+const THE_BROWSER = 'the browser'
+
+/** The gateways one declaration lists; none for a declaration that lists none. */
+export function gatewaysOf (declaration: Integration): readonly NameGateway[] {
+  return declaration.type === 'name-resolution' ? declaration.gateways ?? [] : []
+}
+
+/** The hosts one declaration lists, each claimed by the integration's name. */
+export function gatewayClaimsOf (declaration: Integration): readonly ClaimedGateway[] {
+  return gatewaysOf(declaration).map((gateway) => ({ host: gateway.host, by: declaration.name }))
+}
+
+/**
+ * What the rows the browser ships list and what the installed integrations claim, once each. An integration whose id is in `replaced` is left out: a declaration
+ * that is being installed or updated stands in place of the one the registry holds, and answers for its own claims.
+ */
+export function installedGatewayClaims (entries: readonly IntegrationEntry[], replaced: ReadonlySet<string>): readonly ClaimedGateway[] {
+  const seen = new Set<string>()
+  return entries.flatMap((entry) => {
+    if (entry.builtIn) return (entry.gateways ?? []).map((gateway) => ({ host: gateway.host, by: THE_BROWSER }))
+    if (entry.declaration === undefined || replaced.has(entry.id) || seen.has(entry.id)) return []
+    seen.add(entry.id)
+    return gatewayClaimsOf(entry.declaration)
+  })
+}
+
+/** Whether `host` is itself a public suffix, ICANN's or a private one (`github.io`): a site under it belongs to someone else. */
+const isPublicSuffix = (host: string): boolean => parse(host, { allowPrivateDomains: true }).publicSuffix === host
+
+/** How `host` overlaps `claimed`: equal to it, under it or over it; undefined when it does not. */
+function overlap (host: string, claimed: string): 'equal' | 'under' | 'over' | undefined {
+  if (host === claimed) return 'equal'
+  if (host.endsWith(`.${claimed}`)) return 'under'
+  if (claimed.endsWith(`.${host}`)) return 'over'
+  return undefined
+}
+
+/** Why the first gateway of `declaration` that may not be declared is refused, or undefined when each may be: none is a public suffix, and none overlaps a host in `claimed`. */
+export function gatewayRefusalOf (declaration: Integration, claimed: readonly ClaimedGateway[]): RunRefusal | undefined {
+  for (const { host } of gatewaysOf(declaration)) {
+    const found = ((): GatewayRefusal | undefined => {
+      if (isPublicSuffix(host)) return { kind: 'public-suffix' }
+      for (const other of claimed) {
+        const kind = overlap(host, other.host)
+        if (kind !== undefined) return { kind, by: other.by }
+      }
+      return undefined
+    })()
+    if (found !== undefined) return gatewayDeclarationRefused(declaration.name, `Its gateway ${host}`, gatewayWhy(found))
+  }
+  return undefined
+}

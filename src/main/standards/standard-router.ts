@@ -115,7 +115,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
 
   /** The providers that may answer this call, in the order to ask them. */
   function candidates (caller: Principal, code: string, fn: string, args: readonly unknown[], moduleCode: string, group: string, keyed: boolean, only: string | undefined): readonly CodeProvider[] {
-    const table = registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : providers.providersFor(moduleCode, caller)
+    const table = registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : [...providers.aheadFor?.(moduleCode) ?? [], ...providers.providersFor(moduleCode, caller)]
     let key: string | null = null
     let byNamespace = false
     if (keyed) {

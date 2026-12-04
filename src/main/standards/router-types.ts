@@ -91,6 +91,11 @@ export interface ProviderTable {
   providersFor (code: string, caller?: Principal): readonly CodeProvider[]
   /** The providers the browser itself registered for the module code, which answer its coreAnswered codes and groups. */
   coreFor (code: string): readonly CodeProvider[]
+  /**
+   * The providers a test build stands in front of every row of the module code: the router asks them before the table's own, for a call that walks the table, and no other
+   * reader of the table sees them. Absent, none.
+   */
+  aheadFor? (code: string): readonly CodeProvider[]
 }
 
 export interface InternalCallOptions {

@@ -74,7 +74,7 @@ describe('routed WebSocket -- the opening handshake', () => {
     for (const install of [installRoutedWire, installWebSocketFrames].map((fn) => reserialised(fn))) install(true, target)
     const frames = (target as Record<symbol, WebSocketSlot>)[Symbol.for('orivon.routed-network')]!.webSocketFrames!
     const head = (accept: string): ResponseHead => ({
-      status: 101, statusText: 'Switching Protocols', rest: new Uint8Array(0),
+      status: 101, statusText: 'Switching Protocols', rest: new Uint8Array(0), keepAlive: false,
       headers: [['Upgrade', 'websocket'], ['Connection', 'Upgrade'], ['Sec-WebSocket-Accept', accept]]
     })
     // RFC 6455 section 1.3.

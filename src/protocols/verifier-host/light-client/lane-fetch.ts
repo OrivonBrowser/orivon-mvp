@@ -6,8 +6,8 @@
 import { EgressRefused, allowlisted } from '../egress.js'
 import type { WebFetch } from '../egress.js'
 import type { LightClientConfig } from '../protocol.js'
-import { isLocalLiteral, maskEndpoint } from './endpoint-mask.js'
-import { isInternetHost } from './server-address.js'
+import { isLocalLiteral, maskEndpoint } from '../../servers/endpoint-mask.js'
+import { isInternetHost } from '../../servers/server-address.js'
 
 /** The lane's fetch (`send`), or why this lane may not start: said in words that hold no part of an address. */
 export type LightClientFetch = { readonly send: WebFetch } | { readonly off: string }

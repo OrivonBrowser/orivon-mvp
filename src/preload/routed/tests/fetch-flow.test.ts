@@ -72,8 +72,9 @@ function limitedTarget (allowance: number): { target: FetchRouteTarget, open: Fa
   return { target, open, dials: () => dials }
 }
 
+/** An answer that ends its connection, so each request here holds a socket of its own and the allowance is what queues them. */
 function answer (socket: FakeSocket, text: string): void {
-  socket.push(bytes(`HTTP/1.1 200 OK\r\nContent-Length: ${text.length}\r\n\r\n${text}`))
+  socket.push(bytes(`HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ${text.length}\r\n\r\n${text}`))
 }
 
 describe('routed fetch -- queueing at the socket allowance', () => {
@@ -208,7 +209,7 @@ describe('routed fetch -- a streamed response body', () => {
     const { target, sockets } = holdingTarget()
     const pending = target.fetch!('https://api.example/x')
     await settle()
-    sockets[0]!.push(OK_RESPONSE)
+    sockets[0]!.push(bytes('HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 5\r\n\r\nhello'))
     await pending
     await settle()
     expect(sockets[0]!.closed).toBe(true)

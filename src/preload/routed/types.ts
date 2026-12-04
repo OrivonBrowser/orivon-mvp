@@ -79,6 +79,8 @@ export interface RoutedRequest {
 export interface Framer {
   readonly done: boolean
   readonly endsAtClose: boolean
+  /** Bytes fed past the end of the body: the peer sent more than it framed, so the connection cannot carry another exchange. */
+  readonly excess: number
   feed: (bytes: Uint8Array) => Uint8Array[]
 }
 
@@ -87,6 +89,8 @@ export interface ResponseHead {
   readonly statusText: string
   readonly headers: Array<[string, string]>
   readonly rest: Uint8Array
+  /** The peer allows another request on this connection: HTTP/1.1 and no `Connection: close`. */
+  readonly keepAlive: boolean
 }
 
 /** ./wire.ts: the HTTP/1.1 codec. */
@@ -101,17 +105,24 @@ export interface RoutedWire {
   decode: (stream: ReadableStream<Uint8Array>, contentEncoding: string) => ReadableStream<Uint8Array>
 }
 
-/** A dialled socket as the routed path holds it: one reader, one writer, and a close that frees a queue slot. */
+/**
+ * One use of a connection, as the routed path holds it: a reader, a writer, and a way to end the use. `close` ends the connection and
+ * frees a queue slot; `release` hands it back to ./dial.ts's pool for the next request to the same host. Whichever comes first ends the
+ * use, and the other does nothing, so a late `close` can never reach a connection another request now holds.
+ */
 export interface RoutedSocket {
-  readonly reader: ReadableStreamDefaultReader<Uint8Array>
+  readonly reader: { read: () => Promise<ReadableStreamReadResult<Uint8Array>> }
   write: (bytes: Uint8Array) => Promise<void>
   close: () => Promise<void>
+  release: () => void
+  /** True when the connection came from the pool, had returned no byte of this exchange and was ended or failed by the peer: a stale connection, never a slow one, so the request has not been acted on and may be sent again on a new one. */
+  readonly stale: boolean
 }
 
 /** ./dial.ts: dialling through the per-origin socket allowance. */
 export interface RoutedDial {
-  /** Resolves `undefined` when the first hop's host is not granted, so the caller can go native. */
-  open: (url: URL, signal: AbortSignal | undefined, firstHop: boolean) => Promise<RoutedSocket | undefined>
+  /** Resolves `undefined` when the first hop's host is not granted, so the caller can go native. `reuse` allows a pooled connection; a socket that is to be kept for life (a WebSocket) never asks for one. */
+  open: (url: URL, signal: AbortSignal | undefined, firstHop: boolean, reuse?: boolean) => Promise<RoutedSocket | undefined>
 }
 
 /** ./core.ts: one whole routed exchange, redirects included. */

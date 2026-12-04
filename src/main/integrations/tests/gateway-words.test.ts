@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { GATEWAYS_GRANT_ID, gatewayWhy, gatewaysRow } from '../gateway-words.js'
+
+describe('the row an install question shows for the gateways a resolver lists', () => {
+  it('is one row of risk 6 under the id name-gateways, naming the host and the namespace', () => {
+    expect(GATEWAYS_GRANT_ID).toBe('name-gateways')
+    expect(gatewaysRow([{ host: 'names.example', namespace: '.test' }])).toEqual({ risk: 6, words: 'Opens links to names.example as .test names' })
+  })
+
+  it('names every host in one row, the hosts of a namespace together', () => {
+    expect(gatewaysRow([{ host: 'a.example', namespace: '.one' }, { host: 'b.example', namespace: '.one' }, { host: 'c.example', namespace: '.one' }]).words).toBe('Opens links to a.example, b.example and c.example as .one names')
+    expect(gatewaysRow([{ host: 'a.example', namespace: '.one' }, { host: 'b.example', namespace: '.two' }, { host: 'c.example', namespace: '.one' }]).words).toBe('Opens links to a.example and c.example as .one names and b.example as .two names')
+  })
+
+  it('names a host once, though it is listed twice', () => {
+    expect(gatewaysRow([{ host: 'a.example', namespace: '.one' }, { host: 'a.example', namespace: '.one' }]).words).toBe('Opens links to a.example as .one names')
+  })
+})
+
+describe('the reasons a gateway is refused', () => {
+  it('say what overlaps and who lists it', () => {
+    expect(gatewayWhy({ kind: 'public-suffix' })).toBe('it is a public suffix, so every site under it would be a gateway')
+    expect(gatewayWhy({ kind: 'equal', by: 'Other names' })).toBe('Other names lists it already')
+    expect(gatewayWhy({ kind: 'under', by: 'Other names' })).toBe('it is under a host Other names lists')
+    expect(gatewayWhy({ kind: 'over', by: 'the browser' })).toBe('a host the browser lists is under it')
+  })
+})

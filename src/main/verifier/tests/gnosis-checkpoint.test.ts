@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CHAIN_PARAMS } from '../../../protocols/verifier-host/chain-params.js'
-import { serverAddressProblem } from '../../../protocols/verifier-host/light-client/server-address.js'
+import { serverAddressProblem } from '../../../protocols/servers/server-address.js'
 import { chooseRunTimeCheckpoint, slotTimestamp } from '../checkpoint.js'
 import { NotFoundAnswer } from '../checkpoint-fetch.js'
 import { GNOSIS_ENDPOINTS } from '../endpoints.js'

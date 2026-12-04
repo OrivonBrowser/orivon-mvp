@@ -2,7 +2,7 @@
 // credential vault so the token can never be sent to an address it was not checked against. The record is read for each use and handed to the
 // request that needs it; the view the settings page gets names the host and says whether the connection outlives this run, and never the token.
 
-import { maskEndpoint } from '../../../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { maskEndpoint } from '../../../../protocols/servers/endpoint-mask.js'
 import { checkBaseUrl } from '../../../../main/standards/model-providers/connection.js'
 import type { CredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
 

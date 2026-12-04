@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GATEWAY_CORS_HEADERS, MAX_MAPPED_REQUESTS, MappedRequests, mapsResourceType, withGatewayCors } from '../eth-gateway-embedded.js'
+import { GATEWAY_CORS_HEADERS, MAX_MAPPED_REQUESTS, MappedRequests, mapsResourceType, withGatewayCors } from '../gateway-embedded.js'
 
 describe('mapsResourceType', () => {
   it('maps a page and what a page loads, but no frame, object, socket, ping or report', () => {
@@ -15,7 +15,7 @@ describe('withGatewayCors', () => {
     expect(out['access-control-allow-origin']).toEqual(['*'])
     expect(out['access-control-allow-methods']).toEqual(['GET, HEAD, OPTIONS, POST'])
     expect(out['access-control-allow-headers']).toEqual(['Content-Type,Range,User-Agent,X-Requested-With'])
-    expect(out['access-control-expose-headers']).toEqual(['Content-Length,Content-Range,X-Chunked-Output,X-Ipfs-Path,X-Ipfs-Roots,X-Stream-Output'])
+    expect(out['access-control-expose-headers']).toEqual(['Content-Length,Content-Range'])
     expect(out['access-control-allow-credentials']).toEqual(['false'])
   })
 
