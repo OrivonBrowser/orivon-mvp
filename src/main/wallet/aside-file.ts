@@ -1,14 +1,8 @@
-// The copies of a keystore file or of the file of saved Account keys that this build set beside it, and the one move the person may ask for. A file this build cannot use is never
+// The copies of the file of saved Account keys that this build set beside it, and the one move the person may ask for. A file this build cannot use is never
 // deleted, never written over and, until the person says so, never moved: a copy is kept beside it. README.md's Design notes say why.
 import { randomBytes } from 'node:crypto'
-import { readFileSync, readdirSync, renameSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { copyBeside } from '../integrations/stored-file.js'
-import { readKeystore } from './keystore-file.js'
-
-export const KEYSTORE_FILE = 'keystore.json'
-/** What a copy of an unusable keystore is called, followed by a time and random digits: a copy of a keystore is a reason this is not a first start. */
-export const ASIDE_PREFIX = `${KEYSTORE_FILE}.unreadable-`
 
 /** The most copies a page is told of. */
 const MOST_NAMED = 8
@@ -17,11 +11,6 @@ const MOST_NAMED = 8
 export type StartAgainResult = { readonly ok: true, readonly copy: string } | { readonly ok: false, readonly reason: 'not-blocked' | 'not-moved' }
 
 const stampOf = (now: number): string => `${String(now)}-${randomBytes(4).toString('hex')}`
-
-/** What the report says of a keystore this build cannot read, by whether a copy of it could be kept. A summary is cut at 200 characters. */
-export const unusableReport = (copied: boolean): string => copied
-  ? 'The file that holds your wallet accounts is not one this version of Orivon can read. It was left as it is, a copy was kept beside it, and no account is created or imported until it is settled.'
-  : 'The file that holds your wallet accounts is not one this version of Orivon can read. It was left as it is, no copy of it could be kept, and no account is created or imported until it is settled.'
 
 /** Whether `name` is a copy a stop cut short, which is no copy (`stored-file.ts`). */
 const isPartial = (name: string): boolean => name.endsWith('.partial')
@@ -33,23 +22,6 @@ export function copiesBeside (dir: string, prefix: string): readonly string[] {
   } catch {
     return []
   }
-}
-
-/** The names of the copies of a keystore standing in `dir`, oldest first by name. Empty when the folder cannot be read. */
-export const asideCopies = (dir: string): readonly string[] => copiesBeside(dir, ASIDE_PREFIX)
-
-/** Whether a copy of a keystore stands in `dir`. */
-export function hasAside (dir: string): boolean {
-  try {
-    return readdirSync(dir).some((name) => name.startsWith(ASIDE_PREFIX) && !isPartial(name))
-  } catch {
-    return false
-  }
-}
-
-/** Keeps a copy of the keystore at `path` beside it and leaves it where it is; the name of the copy. Throws when none can be made. */
-export function keepCopy (path: string, now: number): string {
-  return copyBeside(path, ASIDE_PREFIX, stampOf(now))
 }
 
 /**
@@ -93,11 +65,3 @@ function readIfThere (path: string): Buffer | undefined {
   }
 }
 
-/** Whether the file at `path` is a keystore this version reads, within `maxBytes`: it was mended since it was set down as unusable. False when it cannot be read. */
-export function readsAsKeystore (path: string, maxBytes: number): boolean {
-  try {
-    return statSync(path).size <= maxBytes && readKeystore(readFileSync(path, 'utf8')) !== undefined
-  } catch {
-    return false
-  }
-}

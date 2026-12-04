@@ -48,7 +48,7 @@ export interface NetworkOption {
 }
 
 /** Where `Open wallet` and the buttons beside it lead; main builds the address from its own state. */
-export type WalletTarget = 'wallet' | 'backup' | 'import' | 'send'
+export type WalletTarget = 'wallet' | 'backup' | 'send'
 
 export const PRIVATE_NOTICE = 'The Orivon wallet is not available in a private window.'
 export const PRIVATE_HINT = 'To use your account here, turn on Allow in private windows for it on the Integrations page, in a normal window.'
@@ -120,7 +120,6 @@ export interface SeriesView {
 export type PopoverView =
   | { readonly state: 'private', readonly notice: string, readonly hint?: string }
   | { readonly state: 'setting-up' }
-  | { readonly state: 'needs-setup', readonly keyring: boolean, readonly reason: string }
   | { readonly state: 'no-account' }
   | {
     readonly state: 'ready'

@@ -1,6 +1,7 @@
 // A series signed through an Account that signs several requests in one call: one call for a site's series, calls of at most eight for a longer one, a
 // fallback to one request at a time, and all or none: a signature that fails after the Account made the others marks no place signed, shows the words on the
 // sheet, fails every line of the log and lets every place go.
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { parseTransaction } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,7 +11,7 @@ import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
 import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import { planWrite, signable } from '../../../protocols/ethfs/write.js'
 import type { AccountRefusal, SignManyResult, SignRequest } from '../../../wallet/account.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+
 import { call, nodeAnswers, recordingDoor, sendSeries, seriesOf, transfer, untilEnds } from './series-support.js'
 import { codeOf, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
@@ -71,7 +72,7 @@ function sent (fixture: WalletFixture): Uint8Array[] {
 
 /** Gives the person's Account the row of an installed one, which the wallet may count a lie against. */
 function installed (fixture: WalletFixture): void {
-  const row = fixture.flow.entryOf(MNEMONIC_ACCOUNT_ID) as IntegrationEntry
+  const row = fixture.flow.entryOf(FIXTURE_ACCOUNT_ID) as IntegrationEntry
   vi.spyOn(fixture.flow, 'entryOf').mockReturnValue({ ...row, builtIn: false, principal: PRINCIPAL } as IntegrationEntry)
 }
 

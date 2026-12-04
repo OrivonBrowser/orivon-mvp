@@ -6,8 +6,7 @@ import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { SubsystemContext } from '../registry.js'
 import { paymentsFeed, privatePaymentsFeed } from './payments-feed.js'
 import { seriesViewOf } from './series-item.js'
-import { walletReaders } from './wallet-readers.js'
-import { walletHealth } from './wallet-health.js'
+import { onWalletReaders, walletReaders } from './wallet-readers.js'
 import type { WalletPopoverSource } from './wallet-popover.js'
 import { createWalletSummary } from './wallet-summary.js'
 import { walletServices } from './wallet-subsystem.js'
@@ -27,7 +26,6 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
   const summary = createWalletSummary({
     isPrivate: facts.isPrivate,
     allowedInPrivate: () => ctx.integrations?.entries().some((entry) => entry.type === 'account' && allowedInPrivateWindows(entry)) ?? false,
-    health: walletHealth.account,
     sources: async () => await (walletReaders()?.service.sources() ?? Promise.reject(new Error('the wallet has not started'))),
     accountOf: (entryId) => walletReaders()?.service.accountOf(entryId),
     triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
@@ -49,11 +47,11 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
     onBalances: (listener) => {
       // A popover opened before the wallet started has no balance reader yet: it takes it, and redraws, when the wallet's state changes.
       let stopBalances = walletReaders()?.balances.onChange(listener)
-      const stopHealth = walletHealth.onChange(() => {
+      const stopReaders = onWalletReaders(() => {
         stopBalances ??= walletReaders()?.balances.onChange(listener)
         listener()
       })
-      return () => { stopBalances?.(); stopHealth() }
+      return () => { stopBalances?.(); stopReaders() }
     },
     copy: facts.copy,
     // A private window moves no file aside: its payments keep none, and its list does not offer the button.
@@ -64,12 +62,12 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
       onChange: (listener) => {
         // A popover opened before the wallet started has no records to listen to yet: it listens, and redraws, when the wallet's state changes.
         let stopSeries = walletServices()?.series.onChange(listener)
-        const stopHealth = walletHealth.onChange(() => {
+        const stopReaders = onWalletReaders(() => {
           if (stopSeries !== undefined) return
           stopSeries = walletServices()?.series.onChange(listener)
           listener()
         })
-        return () => { stopSeries?.(); stopHealth() }
+        return () => { stopSeries?.(); stopReaders() }
       }
     }
   }

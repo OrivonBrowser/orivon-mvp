@@ -231,7 +231,7 @@ describe('connecting', () => {
 })
 
 describe('a window with no Account', () => {
-  it.each(['private', 'needs-keyring', 'no-account'] as const)('shows the %s notice, asks nothing, and declines only once the notice is closed', async (reason) => {
+  it.each(['private', 'no-account'] as const)('shows the %s notice, asks nothing, and declines only once the notice is closed', async (reason) => {
     let close: () => void = () => {}
     const { handle, noticed } = handlerOf({
       provided: () => false,

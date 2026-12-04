@@ -16,7 +16,7 @@ import { codeOf, ETH_ADDRESS_0, SITE, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
 
 type Cryptos = NonNullable<FixtureOptions['cryptos']>
-import { PHRASE_A } from './keystore-support.js'
+import { PHRASE_A } from './phrases.js'
 
 const bodyOf = (spec: ConfirmSpec): SeriesBody => {
   if (spec.body.kind !== 'series') throw new Error(`a ${spec.body.kind} body`)

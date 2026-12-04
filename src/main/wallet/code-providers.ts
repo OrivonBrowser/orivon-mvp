@@ -223,7 +223,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
         return key ?? refused('failed')
       }
       // The browser's own payments spend the coins at the addresses the wallet took for the person's own receiving, which no page's call does.
-      const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service, session.address) : []
+      const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service) : []
       const crypto = adaptCoreCrypto(createBtcCrypto({ publicKey: session.readKey, getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) }), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'sentences' })
       if (fn === 'buildTransaction') {
         const built = await crypto.build(args as readonly PlainValue[], session.source)

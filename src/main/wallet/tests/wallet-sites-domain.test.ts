@@ -20,6 +20,7 @@ import type { WalletHost } from '../wallet-domain.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import type { WalletService } from '../wallet-service.js'
 import { ETH_ADDRESS_0, walletFixture } from './wallet-fixture.js'
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 
 const ETH = 'ETH_0_1'
 const BTC = 'BTC_0_1'
@@ -71,15 +72,9 @@ async function rig (options: { privateSession?: boolean, extraLists?: readonly A
         }
       }
   const host: WalletHost = {
-    keystore: fixture.keystore,
     privateSession: options.privateSession === true,
-    allowedInPrivate: () => true,
     vault: () => undefined,
-    clipboard: { copy: async () => await Promise.resolve(true) },
     ask: async (_caller, spec) => { asked.push(spec); return await Promise.resolve(state.answer) },
-    serving: async () => [],
-    forget: () => {},
-    lockSigner: () => {},
     sites: {
       service: () => service,
       triage,
@@ -555,7 +550,7 @@ describe('the connected sites', () => {
 
 describe('the signing log', () => {
   const sign = (r: Awaited<ReturnType<typeof rig>>, at: number, principal: string, outcome: 'signed' | 'rejected' | 'failed' = 'signed', kind: 'sign' | 'cipher' = 'sign'): void => {
-    r.log.append({ at, principal, accountEntryId: 'builtin:orivon-mnemonic', accountId: r.accountId, kind, operation: kind === 'sign' ? 'eth-personal-message' : 'encrypt', scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', outcome, ...(kind === 'sign' ? { headline: `Sign a message ${String(at)}` } : {}) })
+    r.log.append({ at, principal, accountEntryId: FIXTURE_ACCOUNT_ID, accountId: r.accountId, kind, operation: kind === 'sign' ? 'eth-personal-message' : 'encrypt', scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', outcome, ...(kind === 'sign' ? { headline: `Sign a message ${String(at)}` } : {}) })
   }
 
   it('lists the lines newest first with the words a person reads, and continues from the oldest it gave', async () => {
@@ -590,7 +585,7 @@ describe('the signing log', () => {
   it('says an account that is gone is not available, and has no line for a log that is empty', async () => {
     const r = await rig()
     expect(await r.send({ type: 'log.read' })).toEqual({ ok: true, rows: [], older: null, sites: [] })
-    r.log.append({ at: 1, principal: site('a'), accountEntryId: 'builtin:orivon-mnemonic', accountId: 'gone', kind: 'sign', operation: 'eth-personal-message', scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', outcome: 'signed' })
+    r.log.append({ at: 1, principal: site('a'), accountEntryId: FIXTURE_ACCOUNT_ID, accountId: 'gone', kind: 'sign', operation: 'eth-personal-message', scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', outcome: 'signed' })
     const { rows } = await r.send({ type: 'log.read' })
     expect(rows[0]).toMatchObject({ account: 'An account that is not available', what: 'Signed eth-personal-message' })
   })
@@ -618,8 +613,7 @@ describe('before the wallet is ready', () => {
   it('answers unavailable instead of throwing when the wallet service is not up', async () => {
     const r = await rig()
     const domain = walletDomain({
-      keystore: r.keystore, privateSession: false, allowedInPrivate: () => true, vault: () => undefined, clipboard: { copy: async () => await Promise.resolve(true) },
-      ask: async () => await Promise.resolve(CANCELLED), serving: async () => [], forget: () => {}, lockSigner: () => {},
+      privateSession: false, vault: () => undefined, ask: async () => await Promise.resolve(CANCELLED), 
       sites: { service: () => undefined, triage: r.triage, connections: r.connections, signingLog: r.log, holders: () => [], groupsOf: () => [], revoke: () => {}, setDefault: () => false, defaultRefused: () => false, favicon: () => null, display: (origin) => origin }
     })
     for (const type of ['addresses.list', 'connections.list', 'log.read']) expect(await domain.handle({ type }, caller())).toEqual({ ok: false, reason: 'unavailable' })
@@ -640,7 +634,7 @@ describe('an installed Account\'s account is named with the site it comes from w
 
   it('names it in the signing log too', async () => {
     const r = await rig({ installedAccount: hostile })
-    r.log.append({ at: 1, principal: site('a'), accountEntryId: 'builtin:orivon-mnemonic', accountId: r.accountId, kind: 'sign', operation: 'eth-personal-message', scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', outcome: 'signed', headline: 'Sign a message' })
+    r.log.append({ at: 1, principal: site('a'), accountEntryId: FIXTURE_ACCOUNT_ID, accountId: r.accountId, kind: 'sign', operation: 'eth-personal-message', scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', outcome: 'signed', headline: 'Sign a message' })
     expect((await r.send({ type: 'log.read' })).rows[0].account).toBe('Savings from keys.example')
   })
 

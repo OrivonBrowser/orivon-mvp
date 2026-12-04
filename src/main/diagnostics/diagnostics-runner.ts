@@ -27,6 +27,7 @@ import { attachShellPageLog } from './shell-page-log.js'
 import { exposeWindowSystemEnd } from './window-end-test-seam.js'
 import { isNetworkServiceEnd } from '../sessions/network-service-restart.js'
 import { isShellSchemeUrl } from '../shell/shell-session.js'
+import { isIntegrationHost } from '../integration-host/host-view.js'
 
 let service: DiagnosticsService | undefined
 let classify: (contents: WebContents) => { internalPage: string | undefined, isTab: boolean } = () => ({ internalPage: undefined, isTab: true })
@@ -109,7 +110,7 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
     app.on('render-process-gone', (_event, contents, details) => {
       if (isOrdinaryEnd('renderer', details.reason, quitting) || contents.isDestroyed() || takeEndedOnPurpose(contents.id)) return
       const url = contents.getURL()
-      const name = processName({ ...classify(contents), url, devOrigin: devOrigin() })
+      const name = processName({ ...classify(contents), integrationHost: isIntegrationHost(contents), url, devOrigin: devOrigin() })
       // Written before the record, which flushes the file: the line is on disk with it.
       console.error(rendererGoneLine(name, details.reason, details.exitCode, url))
       started.record({

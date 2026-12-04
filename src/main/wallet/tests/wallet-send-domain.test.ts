@@ -12,7 +12,7 @@ import { walletDomain } from '../wallet-domain.js'
 import type { WalletHost } from '../wallet-domain.js'
 import { SEND_REQUESTS } from '../wallet-send-domain.js'
 import type { FromLine } from '../wallet-send-domain.js'
-import { make } from './keystore-support.js'
+
 
 const ACCOUNT = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
 const FROM_ETH: FromLine = { label: 'Main account', address: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F' }
@@ -30,8 +30,7 @@ interface Rigged {
 }
 
 function rig (options: { privateSession?: boolean, noSend?: boolean, answerer?: AnswererKind } = {}): Rigged {
-  const made = make({ privateSession: options.privateSession === true })
-  const asked: Rigged['asked'] = []
+    const asked: Rigged['asked'] = []
   const reads = { from: 0, testNetworks: 0, lookup: 0 }
   const gone: Rigged['gone'] = []
   const state = { reply: async (): Promise<unknown> => await Promise.resolve({ recipient: ACCOUNT, provenance: { by: 'Fixture names', proven: false } }), testNetworks: false, chain: 1 as number | null, from: { ETH_0_1: FROM_ETH, BTC_0_1: FROM_BTC } as Record<string, FromLine | undefined> }
@@ -42,15 +41,9 @@ function rig (options: { privateSession?: boolean, noSend?: boolean, answerer?: 
   const real = createSendLookups({ callInternal, answererOf: () => options.answerer ?? 'installed', now: () => 1_000, counts: createSendStats(), noteProblem: () => undefined, log: () => {} })
   const lookups: SendLookups = { ...real, lookup: async (...call) => { reads.lookup += 1; return await real.lookup(...call) } }
   const host: WalletHost = {
-    keystore: made.keystore,
     privateSession: options.privateSession === true,
-    allowedInPrivate: () => true,
     vault: () => undefined,
-    clipboard: { copy: async () => await Promise.resolve(true) },
     ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }),
-    serving: async () => [],
-    forget: () => {},
-    lockSigner: () => {},
     ...(options.noSend === true
       ? {}
       : {
@@ -228,8 +221,7 @@ describe('a request that throws', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const failing = { ...rig().lookups, lookup: async (): Promise<never> => { throw new Error('secret shop.fixturens 0xd8dA') } }
     const broken = walletDomain({
-      keystore: make({}).keystore, privateSession: false, allowedInPrivate: () => true, vault: () => undefined, clipboard: { copy: async () => await Promise.resolve(true) },
-      ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }), serving: async () => [], forget: () => {}, lockSigner: () => {},
+      privateSession: false, vault: () => undefined, ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }), 
       send: { testNetworks: () => false, ethereumChain: async () => await Promise.resolve(1), from: async () => await Promise.resolve(undefined), lookups: failing, book: () => undefined, door: () => undefined, now: () => 1_000, pageGone: () => {} }
     })
     expect(await broken.handle({ type: 'send.lookup', text: 'shop.fixturens', asset: 'ETH' }, tab())).toEqual({ ok: false, reason: 'failed' })

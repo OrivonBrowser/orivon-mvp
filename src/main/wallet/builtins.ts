@@ -1,7 +1,5 @@
-// What the registry lists for the built-in wallet: the Account, the three Cryptos and the Address lists they derive
-// from. The Account is a row of the Account list, as the ones a site offers are. A new row of the Account type answers
-// 'Allow in private windows' with no (`allowedInPrivateWindows`), so a private session lists it only when the person turned
-// that switch on in a normal window; the Cryptos and the lists are built in and stay registered there.
+// What the registry lists for the built-in wallet: the three Cryptos and the Address lists they derive from. The Account is no
+// built-in row: an Account is an integration the person has installed, and the build lists one as it lists any packet.
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { COIN_FILES } from '../../standards/coins/index.js'
 import { BTC_ADDRESS_LISTS } from '../../wallet/btc/btc-address-lists.js'
@@ -9,12 +7,6 @@ import { ETH_ADDRESS_LISTS } from '../../wallet/eth/eth-address-lists.js'
 import { nip06List } from '../../wallet/nostr/nostr-crypto.js'
 import type { CryptoRequires } from '../../wallet/crypto.js'
 import type { DerivationListInfo } from '../../wallet/address-list.js'
-
-export const MNEMONIC_ACCOUNT_ID = 'builtin:orivon-mnemonic'
-/** What the person reads on its card and in its page. */
-export const MNEMONIC_ACCOUNT_NAME = 'Main account (this computer)'
-/** What the Account keeps, in the words of its card and of its row in the Integrations page. */
-export const MNEMONIC_ACCOUNT_WORDS = 'Recovery phrase on this computer'
 
 export const ETH_CRYPTO_ID = 'builtin:orivon-ethereum'
 export const BTC_CRYPTO_ID = 'builtin:orivon-bitcoin'
@@ -40,10 +32,6 @@ export const WALLET_LISTS: readonly DerivationListInfo[] = [...ETH_ADDRESS_LISTS
 
 /** A list for a network that holds no value starts off: the person turns it on to try a wallet against it. */
 export const listStartsOff = (list: DerivationListInfo): boolean => list.format?.endsWith('-testnet') === true || list.format?.endsWith('-regtest') === true
-
-export const accountSource = (): readonly NewBuiltIn[] => [
-  { builtIn: true, id: MNEMONIC_ACCOUNT_ID, type: 'account', key: 'account', name: MNEMONIC_ACCOUNT_NAME, note: MNEMONIC_ACCOUNT_WORDS, installedAt: 0 }
-]
 
 export const cryptoSource = (): readonly NewBuiltIn[] => [
   { builtIn: true, id: ETH_CRYPTO_ID, type: 'crypto', key: 'ETH_0_1', name: ETH_CRYPTO_NAME, provides: ['ETH_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }], installedAt: 0 },

@@ -17,7 +17,6 @@ import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.j
 import { balancesOverStandards } from './balances-source.js'
 import { createBitcoinLinks } from './bitcoin-link.js'
 import type { LinkPayer } from './bitcoin-link-plan.js'
-import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletCoreProviders, createWalletProviders } from './code-providers.js'
 import type { WalletProvidersDeps } from './code-providers.js'
 import { createNameCalls } from './name-call-context.js'
@@ -92,7 +91,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const now = deps.now ?? Date.now
   const events = createWalletEvents()
   wallet.triage.onChange(events.changed)
-  wallet.keystore.onChange(events.changed)
   integrations.onChange(events.changed)
   installedAccountsOf(ctx).onChange(events.changed)
   const cryptos = installedCryptosOf(ctx)
@@ -101,7 +99,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const service = createWalletService({
     entries: () => cryptos.effective(integrations.entries()),
     installed: cryptos.offers,
-    accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: wallet.account }, ...installedAccountsOf(ctx).sources()],
+    accounts: () => installedAccountsOf(ctx).sources(),
     triage: wallet.triage,
     kindOf: (code) => standards.view.lookup(code)?.kind,
     events
