@@ -14,6 +14,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
 import type { NewBuiltIn } from '../../src/integrations/registry-edit.js'
 import { BITCOIN_DECLARATION_ID, NODES_ORIGIN } from '../../src/packages/nodes/integration/declaration.js'
+import { THORNODE_ROW_ID } from '../../src/packages/thorchain/integration/declaration.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, SITE, builtIn, describeBuiltIns, entryPath, installedRow, openIntegrations, seedGrant, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -362,12 +363,14 @@ it('reads the page of the Bitcoin node the browser ships as an installed node\'s
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('reads the built-in THORChain node\'s page, rated as an installed node is', async () => {
+it('reads the page of the THORChain node the browser comes with as an installed node\'s, rated as one is, and removable', async () => {
   const { app, chrome } = await launch()
   try {
-    const page = await openEntry(app, chrome, 'builtin:thornode')
+    const page = await openEntry(app, chrome, THORNODE_ROW_ID)
     expect(await page.locator('h2.type-title').textContent()).toBe('THORNode (Nine Realms, Liquify)')
     expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration not rated')
+    // An added row like any other: the person may remove it.
+    expect(await texts(page, '.entry-actions .btn')).toEqual(['Remove'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

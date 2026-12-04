@@ -24,7 +24,6 @@ vi.mock('../../integration-host/installed-host-spec.js', () => ({ addedLibraries
 vi.mock('../../integration-host/node-hosting.js', () => ({ createNodeHosting: vi.fn(() => ({})) }))
 vi.mock('../../integrations/integration-bundles.js', () => ({ bundlesNamedBy: vi.fn(), createIntegrationBundles: vi.fn(() => ({ settle: async () => {} })) }))
 vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader: vi.fn(() => ({})) }))
-vi.mock('../../shipped-bundle/grants.js', () => ({ seedShippedGrants: vi.fn(() => { built.calls.push('shipped grants seeded'); return [] }) }))
 vi.mock('../../preinstalled/listed.js', () => ({
   listedSites: () => built.listed,
   addsOf: (packets: typeof built.listed.packets) => packets.map((each) => ({ origin: `https://${each.site.folder}.orivon.eth`, ids: [`${each.site.folder}-id`] })),
@@ -68,7 +67,7 @@ function started (privateSession: boolean) {
   const userData = mkdtempSync(join(tmpdir(), 'orivon-subsystem-'))
   folders.push(userData)
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, privateSession)
-  publishIntegrations(ctx, { grants: { list: () => [] } } as never)
+  publishIntegrations(ctx, { grants: { list: () => [], put: () => { built.calls.push('grant written') } } } as never)
   publishLoader(ctx, {} as never)
   publishStandards(ctx, { view: {}, registry: {}, router: { callInternal: built.callInternal } } as never)
   publishBroker(ctx, {} as never)
@@ -76,7 +75,7 @@ function started (privateSession: boolean) {
 }
 
 describe('the integration install subsystem', () => {
-  it('records what each integration the browser ships may use once the standards are put back, and asks the install to release what sites are owed once it is published, and never before', async () => {
+  it('puts the standards back, writes no grant of its own at a start, and asks the install to release what sites are owed once it is published, and never before', async () => {
     const { ctx } = started(false)
     const publishedAtRelease: boolean[] = []
     const { createIntegrationInstall } = await import('../../integrations/integration-install.js')
@@ -85,7 +84,7 @@ describe('the integration install subsystem', () => {
       return { releaseLeftovers: async () => { publishedAtRelease.push(ctx.integrationInstall !== undefined); built.calls.push('leftovers released'); return [] } }
     }) as never)
     await integrationInstallSubsystem.afterReady?.(ctx)
-    expect(built.calls).toEqual(['standards restored', 'shipped grants seeded', 'leftovers released'])
+    expect(built.calls).toEqual(['standards restored', 'leftovers released'])
     expect(publishedAtRelease).toEqual([true])
   })
 

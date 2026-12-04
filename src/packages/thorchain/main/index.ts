@@ -1,7 +1,13 @@
-// The one door core uses to reach the THORChain package: the declaration the browser ships for its THORNode node, the names of its row, the row, the hash it pinned the bundle's files
-// under, and the shipped integration (declaration, principal and the spec its host is started from) that the grant seed and the host start read from the list of every package.
-// Nothing else under src/packages/thorchain/ is imported from outside it. Tied to Electron through the host service types of `host-spec.ts`.
-export { THORCHAIN_ORIGIN, THORNODE_DECLARATION, THORNODE_KEY, THORNODE_NAME, THORNODE_ROW_ID } from '../integration/declaration.js'
-export { embeddedThorchainBundleHash } from './embedded.js'
-export { thorchainRows } from './rows.js'
-export { THORCHAIN_SHIPPED } from './host-spec.js'
+// The one door core uses to reach the THORChain package: the listing of its packet, which `../../preinstalled.ts` adds to the list of the sites a build pre-installs. The package's
+// files are built from `../packet.ts`, and what the browser does with them is the install every added integration takes. Nothing else under src/packages/thorchain/ is imported
+// from outside it. Not tied to Electron: the build imports it to make the packet's files.
+import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
+import { THORCHAIN_ADDRESS, THORNODE_DECLARATION_ID } from '../integration/declaration.js'
+
+/** The package `orivon.thorchain`: its site is `thorchain.orivon.eth`, the THORNode node is added from it, and the name's controller is the publisher the build records for it. */
+export const THORCHAIN_PACKET: PacketListing = {
+  name: 'thorchain',
+  address: THORCHAIN_ADDRESS,
+  ids: [THORNODE_DECLARATION_ID],
+  publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
+}

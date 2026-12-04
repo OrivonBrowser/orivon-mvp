@@ -10,11 +10,9 @@ import { licenceNotices } from './scripts/build/bundles/licence-notices-plugin.j
 import { buildCommit } from './scripts/build/build-commit.js'
 import { CHUNK_CHECK_WORKER_SOURCE, chunkCheckWorkerCode } from './scripts/build/bundles/chunk-check-worker-bundle.js'
 import { BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE, builtinAgentBundle } from './scripts/build/bundles/builtin-agent-bundle.js'
-import { BUILTIN_THORCHAIN_SOURCE, builtinThorchainBundle } from './scripts/build/bundles/builtin-thorchain-bundle.js'
 import { embedBundle } from './scripts/build/bundles/embed-bundle-plugin.js'
 import { embedPreinstalled } from './scripts/build/bundles/preinstalled-sites-bundle.js'
 import { AGENT_DECLARATION_ID } from './src/builtin-agent/declaration.js'
-import { THORNODE_DECLARATION_ID } from './src/packages/thorchain/integration/declaration.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
 
 export const root = dirname(fileURLToPath(import.meta.url))
@@ -199,11 +197,10 @@ export function chunkCheckWorker (): Plugin {
   }
 }
 
-/** The built-in integrations whose files the main build embeds, each in the one file that carries them (`embed-bundle-plugin.ts`), and the pre-installed sites, whose files it writes to the packet store and whose names and hashes it embeds. */
+/** The built-in integration whose files the main build embeds, in the one file that carries them (`embed-bundle-plugin.ts`), and the pre-installed sites, whose files it writes to the packet store and whose names and hashes it embeds. */
 function builtinBundles (): Plugin[] {
   return [
     embedBundle(root, { name: 'builtin-agent', placeholder: '__ORIVON_BUILTIN_AGENT_BUNDLE__', file: 'src/main/builtin-agent/embedded.ts', sources: [BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE], declarationId: AGENT_DECLARATION_ID, make: builtinAgentBundle }),
-    embedBundle(root, { name: 'builtin-thorchain', placeholder: '__ORIVON_BUILTIN_THORCHAIN_BUNDLE__', file: 'src/packages/thorchain/main/embedded.ts', sources: [BUILTIN_THORCHAIN_SOURCE], declarationId: THORNODE_DECLARATION_ID, make: builtinThorchainBundle }),
     embedPreinstalled(root)
   ]
 }

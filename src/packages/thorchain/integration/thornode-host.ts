@@ -1,4 +1,4 @@
-// The built-in THORChain node's hidden page, as the browser serves it from the files it ships: it answers `THORNODE_NET_0_1` from the operators its declaration names, like any
+// The THORChain node's hidden page, as the browser serves it from the files of its packet: it answers `THORNODE_NET_0_1` from the operators its declaration names, like any
 // network node a site offers.
 import type { OrivonIntegrationHost } from '../../../contracts/index.js'
 import { THORNODE_CODE } from './declaration.js'

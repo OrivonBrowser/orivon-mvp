@@ -14,7 +14,7 @@ import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../packages/nodes/integration/declaration.js'
 import { ETHFS_NODE_ID } from '../../network-nodes/builtins.js'
-import { THORNODE_ROW_ID } from '../../../packages/thorchain/main/index.js'
+import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ROW_ID } from '../../../packages/thorchain/integration/declaration.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
@@ -57,6 +57,9 @@ interface World {
 
 const READY: LocalNodeState = { state: 'ready', peers: 3 }
 
+/** The THORNode node as the browser adds it from its package's site: an installed row under the site's origin, like any network node a person adds. */
+const thornodeNode = (): NewInstalled => installed(THORNODE_DECLARATION, THORNODE_CODE, THORCHAIN_ORIGIN)
+
 /** The Boltz node as the browser adds it from its package's site: an installed row under the site's origin, like any network node a person adds. */
 const BOLTZ_NODE_ID = 'https://boltz.orivon.eth#boltz-node'
 const boltzNode = (): NewInstalled => installed(nodeDeclaration('boltz-node', ['BOLTZ_NET_0_1']), 'BOLTZ_NET_0_1', 'https://boltz.orivon.eth')
@@ -71,8 +74,8 @@ function world (): World {
     nym: { state: 'idle' },
     providers: new Set(),
     account: { status: 'working' },
-    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// row and the Boltz node).
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), boltzNode()),
+    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// row, the THORNode node and the Boltz node).
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), thornodeNode(), boltzNode()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
@@ -368,7 +371,7 @@ describe('what a row uses', () => {
     off(BOLTZ_NODE_ID, 'BOLTZ_NET_0_1')
     expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'needs-setup', reason: 'no Boltz node', code: 'BOLTZ_NET_0_1' })
     expect(of(THORCHAIN_ID)).toEqual({ status: 'working' })
-    off(THORNODE_ROW_ID, 'THORNODE_NET_0_1')
+    off(THORNODE_ROW_ID, THORNODE_CODE)
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no THORChain node', code: 'THORNODE_NET_0_1' })
   })
 

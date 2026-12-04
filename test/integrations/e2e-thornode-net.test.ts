@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
+import { THORNODE_ROW_ID } from '../../src/packages/thorchain/integration/declaration.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { BTC_VAULT, ETH_ROUTER, ETH_VAULT, KNOWN_DEPOSIT, MIN_AMOUNT_IN, PAID_OUT_TX, QUOTE_LIFETIME_SECONDS, RATE, THORCHAIN_NAMES, startThorchainNames } from '../support/devnets/thorchain-mock.js'
 import type { ThorchainMock, ThorchainNames } from '../support/devnets/thorchain-mock.js'
@@ -29,7 +30,7 @@ let names: ThorchainNames
 let mock: ThorchainMock
 
 beforeAll(async () => {
-  // One mock operator for each server the THORChain node declares, reached under its real name over https (`ORIVON_TEST_INTEGRATION_SERVERS`).
+  // One mock operator for each server the THORChain node declares, reached under its real name over https (`ORIVON_TEST_INTEGRATION_SERVERS`). The node is the row the first start adds from its packet.
   names = await startThorchainNames()
   mock = names.mock
   const launched = await launchShell({ env: names.env })
@@ -52,7 +53,7 @@ const value = (answer: Routed): Record<string, unknown> => {
 }
 const queries = (): URLSearchParams[] => mock.requests.filter((request) => request.url.startsWith('/thorchain/quote/swap')).map((request) => new URL(request.url, 'http://mock.test').searchParams)
 
-it('[app:thornode-net-0-1-answers-a-quote] the browser\'s own payments are answered a quote, the vaults and a deposit by the built-in THORChain node, and the destination is sent only in the request that names it', async () => {
+it('[app:thornode-net-0-1-answers-a-quote] the browser\'s own payments are answered a quote, the vaults and a deposit by the THORChain node the browser comes with, and the destination is sent only in the request that names it', async () => {
   // A quote of the pair and the amount alone: the node is told nothing of who pays or who is paid.
   const bare = value(await ask('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: AMOUNT.toString() }))
   const out = AMOUNT * RATE
@@ -159,7 +160,8 @@ it('a site cannot reach the node: its ask for the code is the ask for a code not
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-const ROW = 'builtin:thornode'
+/** The row the node's packet adds at the first start. */
+const ROW = THORNODE_ROW_ID
 const card = (page: Page) => page.locator(`.health-card[data-id="${ROW}"]`)
 const cardShown = async (page: Page): Promise<boolean> => (await page.locator('.health-card').evaluateAll((all) => all.map((each) => (each as HTMLElement).dataset['id'] ?? ''))).includes(ROW)
 
