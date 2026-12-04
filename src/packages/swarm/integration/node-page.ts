@@ -4,6 +4,7 @@
 import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
 import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
 import { NODE_CHAIN_IMPORT } from '@orivon/shim/wasi-p2/jco-output.js'
+import { scrubbedOf } from '../../../protocols/local-node/secret-scrub.js'
 import { loadComponentFrom } from '../../../protocols/local-node/component-source.js'
 import type { LoaderSeams, ReadChecked } from '../../../protocols/local-node/component-source.js'
 import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
@@ -67,7 +68,9 @@ const describe = (error: unknown): string => error instanceof Error ? error.mess
 /** Starts the node and resolves once its component is loaded and running; rejects, after saying why through `onState`, when it cannot be set up. */
 export async function startSwarmNode (deps: SwarmNodePageDeps): Promise<RunningSwarmNode> {
   const port = deps.apiPort ?? SWARM_API_PORT
-  const tell = (state: LocalNodeState): void => { deps.onState?.(state) }
+  // The password stands in the node's arguments, so a line it writes or a reason it fails with may hold it: nothing leaves this page without it taken out.
+  const scrub = scrubbedOf(deps.secret?.value)
+  const tell = (state: LocalNodeState): void => { deps.onState?.(state.state === 'failed' ? { ...state, reason: scrub(state.reason) } : state) }
   const post = (message: FromNode): void => {
     if (message.type === 'listening') tell({ state: 'starting' })
     else if (message.type === 'peers') tell({ state: 'starting', peers: message.count })
@@ -77,7 +80,8 @@ export async function startSwarmNode (deps: SwarmNodePageDeps): Promise<RunningS
   tell({ state: 'starting' })
   const tail: string[] = []
   let logPeers: number | undefined
-  const onLine = (line: string): void => {
+  const onLine = (raw: string): void => {
+    const line = scrub(raw)
     tail.push(line)
     if (tail.length > 40) tail.shift()
     logPeers = peerCountOfLog(line) ?? logPeers
