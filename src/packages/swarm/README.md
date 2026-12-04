@@ -10,7 +10,8 @@
 | `main/own-node-domain.ts` | What the page may ask of the node the person named: view, check, choose and forget | No |
 | `renderer/index.ts` | The door: the page's module, the storage section and the parts that load it | No: DOM code over the bridge |
 | `integration/` | The Swarm node's declaration, its hidden page and what the page runs: the node over the page's sockets and files, its chain, its lifecycle | No: plain TypeScript for a Chromium page |
-| `node/` | What makes the node run: its YAML and arguments, data directory, peer readiness, chain import, the key password's sealing (`secret.ts`) and the keystore (`keystore.ts`) | No |
+| `main/move/` | An earlier version's node folder (keystore, stamp counters, chequebook) and key password, lent to the node's page while they are there and removed only after the page opened the key ([`previous-node.ts`](main/move/previous-node.ts)) | Only `install-move.ts` |
+| `node/` | What makes the node run: its YAML and arguments, data directory, peer readiness, chain import, the key password's sealing (`secret.ts`) and the keystore (`keystore.ts`) and the page's half of the move (`import-offered.ts`) | No |
 | `packet.ts` | The package as the build reads it, to make the site a browser can pre-install: the page, its script and the node's pinned files | No |
 
 **The node's page.** `integration/` runs the Swarm node in a hidden page of this package, declared as any network node a site offers declares itself (`declaration.ts`: a `page` node that runs on this computer, in
@@ -20,6 +21,10 @@ which keeps nothing of the node's key past the run), loads the node's pinned com
 `GNOSIS_NET_0_1` behind the same broadcast gate; `lifecycle.ts` starts the node at the first call and stops it after ten minutes with nothing asking. The packet (`packet.ts`, `integration/listing.ts`'s `SWARM_PACKET`) is built by
 the build's packet bundler and is listed in `../preinstalled.ts` after the IPFS packet and before web3, so a build installs it with the `secrets` grant its declaration lists. The node's key
 is a keystore in the page's files whose password the principal's `secrets` seals (`node/secret.ts`, `node/keystore.ts`); where nothing seals it, as in a private session, the password and the key live for the run only.
+**Moving an earlier node in.** A profile of the released version holds the node's folder and its key password in the system's secret store. While those files are there, the browser lends them to the node's page
+(`../../main/integration-host/host-offer.ts` is the door), the keystore and the state files only, with the password sealed for the page's principal; the page copies them into its storage, opens the keystore with the
+password, and tells the browser, which then removes the earlier files. What the node rebuilds (chunk cache, upload jobs, peer list) is left out, and a key left in plain hex becomes a keystore on the way. The page does not
+start the node while the browser cannot offer yet, so the node never makes a wallet of its own on the empty storage. A move that cannot finish leaves every earlier file, says so on the report and on the wallet section.
 Core reads the node at the loopback port the installed declaration lists (`../../main/verifier/page-node.ts`), with no branch on Swarm. The page does not yet answer a purchase or draw the node's wallet.
 
 **What is still in core, and why.** The storage itself (the wallet, the node's quote, the batches: `../../main/verifier/swarm-storage.ts`) and the own node's service (`../../main/swarm-publish/own-node/`)
