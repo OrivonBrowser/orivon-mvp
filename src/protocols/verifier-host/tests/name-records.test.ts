@@ -105,6 +105,14 @@ describe('the records of a name, written as addresses', () => {
     expect(unproven.provenance).toEqual({ by: 'dRPC', proven: false, block: 7 })
   })
 
+  it('carries an installed resolver\'s word on its proof, and its block, as it gave them', () => {
+    const said = (proof: { readonly proven: boolean, readonly block?: number }): NameRecord => record('contenthash', { kind: 'ipfs', cid }, { via: 'integration', provider: 'Fixture names', ...proof })
+    expect(answerOfRecords([said({ proven: false })]).provenance).toEqual({ by: 'Fixture names', proven: false })
+    expect(answerOfRecords([said({ proven: true })]).provenance).toEqual({ by: 'Fixture names', proven: true })
+    expect(answerOfRecords([said({ proven: true, block: 18_000_000 })]).provenance).toEqual({ by: 'Fixture names', proven: true, block: 18_000_000 })
+    expect(answerOfRecords([record('contenthash', { kind: 'ipfs', cid }, chain(9)), said({ proven: false, block: 8 })]).provenance).toEqual({ by: 'Helios', proven: false, block: 8 })
+  })
+
   it('takes the weakest of mixed sources: unproven if any is, at the oldest block', () => {
     const mixed = answerOfRecords([
       record('contenthash', { kind: 'ipfs', cid }, chain(9)),

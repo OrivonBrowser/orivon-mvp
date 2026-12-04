@@ -1,7 +1,8 @@
 // One row of a group that an installed name resolver answers: it asks that resolver through main, over the highest names code it provides, and reads what comes
-// back as the records of a name or, from a `NAMES_0_3` resolver, as the addresses of a server. A resolver is third-party code, so nothing it says is believed:
-// its records pass the parsers and the URL fence an ENS record passes, its count and sizes are bounded before any of them is read, and the source its records
-// name is the name of its registry row, never a word of its reply.
+// back as the records of a name or, from a `NAMES_0_3` resolver, as the addresses of a server. A resolver is third-party code: its records pass the parsers and
+// the URL fence an ENS record passes, its count and sizes are bounded before any of them is read, and the source its records name is the name of its registry
+// row, never a word of its reply. Whether the answer was proven is its word, believed when it says so with a block that is a whole number or none; the level
+// shown beside what it served is what the person judges that word by.
 
 import { hexToBytes } from 'viem'
 import type { Hex } from 'viem'
@@ -39,6 +40,16 @@ const CONTENT_HASH_TYPE = 'contentHash'
 const CONTENT_HASH_HEX = /^0x(?:[0-9a-fA-F]{2})+$/
 
 const HOST_NAME = /^[a-z0-9.-]{1,253}$/
+
+/** What a reply says of its own proof: unproven unless it says `proven`, and unproven whatever it says when the block it names is not a safe whole number. */
+function proofOf (reply: Record<string, unknown>): { readonly proven: boolean, readonly block?: number } {
+  const given = reply['provenance']
+  if (typeof given !== 'object' || given === null || Array.isArray(given)) return { proven: false }
+  const { proven, block } = given as Record<string, unknown>
+  if (block === undefined) return { proven: proven === true }
+  if (typeof block !== 'number' || !Number.isSafeInteger(block) || block < 0) return { proven: false }
+  return { proven: proven === true, block }
+}
 
 export interface RowAskerOptions {
   readonly asker: Pick<NodeAsker, 'ask'>
@@ -96,7 +107,7 @@ export async function recordsOfReply (reply: unknown, entry: NameResolverEntry, 
   if (typeof reply !== 'object' || reply === null || Array.isArray(reply)) throw unusable(entry)
   const { ownerDefault, records } = reply as Record<string, unknown>
   if (!Array.isArray(records)) throw unusable(entry)
-  const provenance: Provenance = { via: 'integration', provider: integrationSourceName(entry.name), proven: false }
+  const provenance: Provenance = { via: 'integration', provider: integrationSourceName(entry.name), ...proofOf(reply as Record<string, unknown>) }
   const found: NameRecord[] = []
   const owner = ownerDefault === null || ownerDefault === undefined ? undefined : ownerDefaultOf(ownerDefault, provenance)
   if (owner !== undefined) found.push(owner)

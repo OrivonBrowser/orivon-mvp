@@ -38,7 +38,7 @@
     "src/broker/policy/derive-p256.ts": 1,
     "src/broker/policy/derive.ts": 1,
     "src/broker/policy/extension-install-description.ts": 1,
-    "src/broker/policy/pin.ts": 25,
+    "src/broker/policy/pin.ts": 24,
     "src/broker/policy/principal.ts": 5,
     "src/broker/route/provider.ts": 1,
     "src/broker/transport/compat-validation.ts": 4,

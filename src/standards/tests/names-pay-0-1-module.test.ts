@@ -92,7 +92,7 @@ describe('NAMES_PAY_0_1 as a module', () => {
     const text = module?.behaviour?.text ?? ''
     expect(text).toMatch(/first resolver/)
     expect(text).toMatch(/ends the call/)
-    expect(text).toMatch(/never proven/)
+    expect(text).toMatch(/proven when the resolver says it proved it/)
     expect(text).toMatch(/row/)
     expect(text).toMatch(/light client/)
     expect(text).toMatch(/verified block/)

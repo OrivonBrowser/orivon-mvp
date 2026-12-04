@@ -18,8 +18,8 @@ export function contentAddressOf (provenance: SiteProvenance): ContentAddress | 
   }
   const root = provenance.root
   if (first?.step !== 'contenthash' || root === undefined || 'identity' in root || root.kind === 'ddoc') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
-  // A name an installed resolver said proves nothing a pin could record: it has no block and no node to name, and would read as unproven by a DNSLink.
-  if (first.provenance.via === 'integration') throw new Error(`${provenance.host} was named by an installed name resolver, which cannot prove it, so it is not kept`)
+  // A pin records the node that answered and its block, and a name resolver's answer is neither, so a name it said is not kept, whatever it said of its proof.
+  if (first.provenance.via === 'integration') throw new Error(`${provenance.host} was named by an installed name resolver, whose answer a pin has no place to record, so it is not kept`)
   const via = first.pointer.kind
   if (via !== 'ipfs' && via !== 'ipns-key' && via !== 'dnslink' && via !== 'swarm') throw new Error(`${provenance.host} was not mounted from a contenthash naming IPFS or Swarm content`)
   // Only the text records a bundle may come from are written down; the owner's contenthash is what a pin without a record means.

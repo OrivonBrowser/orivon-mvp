@@ -390,9 +390,16 @@ describe('the content address of a bundle fetched from IPFS', () => {
     expect(parsePinRecord({ ...validRaw(), content: { ...content, pointersVerified: true, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } } })).toBeNull()
   })
 
-  it('makes the whole record unreadable when a node other than the light client is recorded as having proved its answer', () => {
-    expect(parsePinRecord({ ...validRaw(), content: { ...content, answeredBy: { id: 'drpc', provider: 'dRPC', proven: true } } })).toBeNull()
-    expect(parsePinRecord({ ...validRaw(), content: { ...content, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })?.content).toEqual({ ...content, answeredBy: { id: 'helios', provider: 'Helios', proven: true } })
+  it('believes the node a pin records as having proved its answer, by its word and not by its id', () => {
+    for (const id of ['drpc', 'helios', 'a-node-the-person-installed']) {
+      const answeredBy = { id, provider: 'Some node', proven: true }
+      expect(parsePinRecord({ ...validRaw(), content: { ...content, answeredBy } })?.content, id).toEqual({ ...content, answeredBy })
+    }
+  })
+
+  it('still reads a pin recorded with the light client by its old id, proven', () => {
+    const answeredBy = { id: 'helios', provider: 'Helios', proven: true }
+    expect(parsePinRecord({ ...validRaw(), content: { ...content, pointersVerified: true, answeredBy } })?.content).toEqual({ ...content, pointersVerified: true, answeredBy })
   })
 
   it('makes the whole record unreadable when a recorded node is malformed', () => {

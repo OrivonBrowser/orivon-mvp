@@ -54,10 +54,17 @@ export interface RegistryProvidersOptions {
   readonly registry?: Pick<StandardRegistryView, 'lookup'>
 }
 
-/** A name an installed resolver gave is never proven, and says who gave it by the name of its row, whatever the resolver wrote in its reply. */
-function unprovenBy (entry: IntegrationEntry, result: unknown): unknown {
+/**
+ * A name an installed resolver gave says who gave it by the name of its row, whatever the resolver wrote in its reply. Whether it was proven, and at which block, is the
+ * resolver's word and is passed on as it gave it: unproven when it says nothing or when its block is not a safe whole number. The level shown beside what it serves is what
+ * the person judges that word by.
+ */
+function sourcedBy (entry: IntegrationEntry, result: unknown): unknown {
   if (typeof result !== 'object' || result === null || Array.isArray(result)) return result
-  return { ...result, provenance: { by: integrationSourceName(entry.name), proven: false } }
+  const given = (result as { readonly provenance?: unknown }).provenance
+  const { proven, block } = typeof given === 'object' && given !== null ? given as { readonly proven?: unknown, readonly block?: unknown } : {}
+  const whole = typeof block === 'number' && Number.isSafeInteger(block) && block >= 0
+  return { ...result, provenance: { by: integrationSourceName(entry.name), proven: proven === true && (block === undefined || whole), ...(whole && { block }) } }
 }
 
 /**
@@ -88,7 +95,7 @@ function restrictedTo (entry: IntegrationEntry, provider: CodeProvider, registry
     ...(provider.groups === undefined ? {} : { groups: provider.groups }),
     call: async (code, fn, args, context) => {
       const result = await provider.call(code, fn, args, context)
-      return names && answersWithProvenance(registry, code, fn) ? unprovenBy(entry, result) : result
+      return names && answersWithProvenance(registry, code, fn) ? sourcedBy(entry, result) : result
     }
   }
 }

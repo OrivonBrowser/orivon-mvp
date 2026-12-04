@@ -729,7 +729,9 @@ resolvers). The checks run for an install.
 **What a resolver's answer holds.** `resolve` answers `{ ownerDefault, records, provenance }` (`src/standards/official/names-0-1.json`), and the browser reads
 the records as it reads an ENS name's (`src/protocols/verifier-host/integration-resolver.ts`): it reads the default and at most sixteen `records`, each a
 `type` and a `value` of at most 2048 characters, and keeps a record only when its type is in the table, its value is that type's own form and, for a
-server, the URL fence passes it. It drops any other record on its own, and never reads `provenance`: the source is the name of the resolver's row. A
+server, the URL fence passes it. It drops any other record on its own. The source is the name of the resolver's row, never a word of `provenance.by`;
+`provenance.proven` and `block` are the resolver's word and are believed as it gave them (unproven when it says nothing, or when `block` is not a safe whole
+number), and the level shown beside what the resolver served is what the person judges that word by. A
 reply that held something and kept nothing is a failure of the row, never a name with no records. A resolver that has no record for a name answers
 `ownerDefault: null` and `records: []`.
 

@@ -97,6 +97,14 @@ interface Read {
 
 type Asked = { readonly read: Read } | { readonly failure: LookupFailure }
 
+/**
+ * What a send holds of an answer. A name resolver the person installed may say that it proved the account, and a page that asks reads it as said; a send that moves money does not hold it as proof,
+ * because its sheets show no level beside the answer to judge that word by, so they keep their caution for such an answer, as `kind` (main's own reading of the provider) says.
+ */
+function heldAs (read: Read, kind: LookupKind): Read {
+  return kind === 'installed' && read.proven ? { account: read.account, by: read.by, proven: false } : read
+}
+
 const FAILURE_ENDINGS: Readonly<Record<LookupFailure, SendEnding>> = {
   'no-account': 'lookupNoAccount', invalid: 'lookupInvalid', unavailable: 'lookupUnavailable', timeout: 'lookupTimeout', limit: 'lookupLimit', closed: 'lookupClosed'
 }
@@ -220,8 +228,8 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     // An answer that came after the lookup was replaced belongs to a text the form no longer shows.
     if (controller.signal.aborted) return refused('closed', number)
     if ('failure' in asked) return refused(asked.failure, number)
-    const { read } = asked
     const kind = kindOf(reading.ending)
+    const read = heldAs(asked.read, kind)
     const held = keep(page, { text: reading.name, coinType: asset.coinType, account: read.account, by: read.by, proven: read.proven, ...(read.block === undefined ? {} : { block: read.block }), kind }, number)
     if (held === undefined) return refused('limit', number)
     end(read.proven ? 'lookupProven' : 'lookupAnswered', number, read.proven ? 'proven' : kind)
@@ -251,7 +259,7 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     if (held.coinType === undefined) return unread(number)
     const asked = await ask(held.text, held.coinType, signal)
     if (signal.aborted || 'failure' in asked) return unread(number)
-    const { read } = asked
+    const read = heldAs(asked.read, held.kind)
     if (read.account === held.account && read.by === held.by && read.proven === held.proven) {
       end('recheckSame', number, 'recheck same')
       return 'same'
