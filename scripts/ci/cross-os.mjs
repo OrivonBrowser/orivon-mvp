@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { isInvokedDirectly } from '../lib/cli.mjs'
+import { git, isInvokedDirectly } from '../lib/cli.mjs'
 import { formatReport } from '../qa/first-start-probe.mjs'
 import { listSpecs, packShards, WEIGHTS } from './select-e2e.mjs'
 
@@ -191,10 +191,6 @@ function gh (...args) {
   return retryingServerErrors(() => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }))
 }
 
-function git (...args) {
-  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-}
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function arg (name) {
@@ -211,9 +207,9 @@ export function listRuns (workflow, branch, event) {
 
 /** Starts `workflow` on the current branch and returns the new run's id; `title` is a part of the run's name. */
 export async function dispatch (workflow, inputs, title) {
-  const branch = git('rev-parse', '--abbrev-ref', 'HEAD')
-  const sha = git('rev-parse', 'HEAD')
-  const pushed = git('ls-remote', 'origin', `refs/heads/${branch}`).split(/\s/)[0]
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).trim()
+  const sha = git(['rev-parse', 'HEAD']).trim()
+  const pushed = git(['ls-remote', 'origin', `refs/heads/${branch}`]).trim().split(/\s/)[0]
   if (pushed !== sha) {
     throw new Error(`origin/${branch} is ${pushed || 'missing'} and HEAD is ${sha.slice(0, 12)}: push the branch first, since the runners test it as it is on GitHub`)
   }

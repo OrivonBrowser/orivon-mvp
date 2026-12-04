@@ -9,9 +9,8 @@
  * Prints `changed=true` or `changed=false` (and appends the same line to $GITHUB_OUTPUT). A base that cannot be
  * read counts as changed: the gate then runs where it might have been skipped. Imports `node:*` only.
  */
-import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
-import { isInvokedDirectly } from '../lib/cli.mjs'
+import { gitShow, isInvokedDirectly } from '../lib/cli.mjs'
 
 /**
  * The Electron a package.json asks for and a package-lock.json resolves; undefined for a file that does not
@@ -40,14 +39,6 @@ export function electronChanged(base, head) {
   const before = electronVersions(base.packageJson, base.lockJson)
   const after = electronVersions(head.packageJson, head.lockJson)
   return before.range !== after.range || before.resolved !== after.resolved
-}
-
-function gitShow(ref, path) {
-  try {
-    return execFileSync('git', ['show', `${ref}:${path}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 })
-  } catch {
-    return undefined
-  }
 }
 
 function main() {

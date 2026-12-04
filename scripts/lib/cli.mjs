@@ -1,8 +1,5 @@
-// Small pieces of scaffolding duplicated across the check:* guard scripts
-// (guards/no-native-modules.mjs, guards/contracts-pure.mjs, guards/no-secrets.mjs,
-// guards/comments.mjs, guards/size.mjs) and the launch scripts (dev.mjs,
-// build-ordinary.mjs, build-e2e.mjs, run-headless.mjs, qa.mjs) --
-// docs/development/code-guidelines.md Rule 3.
+// Scaffolding the check:* guards and the build, CI, QA and agent scripts share: whether a module is the entry
+// point, repository-relative paths, git, and spawning a command from PATH (docs/development/code-guidelines.md Rule 3).
 
 import { execFileSync, spawnSync } from 'node:child_process'
 import { relative, sep } from 'node:path'
@@ -29,6 +26,52 @@ export function relativeToRoot (root, full) {
   return relative(root, full).split(sep).join('/')
 }
 
+/** Room for the longest answer a caller reads: the file list or the blob ids of a whole checkout. */
+const GIT_MAX_OUTPUT = 1024 * 1024 * 1024
+
+/**
+ * What `git <args>` writes on stdout, untrimmed. Throws when git fails, with git's exit code as `status` and its
+ * stderr on the error: stderr is piped, so a failure a caller expects leaves no fatal line on the console.
+ * @param {string[]} args
+ * @param {{ cwd?: string, input?: string }} [options] `cwd` is this process's directory when absent; `input` is stdin.
+ * @returns {string}
+ */
+export function git (args, { cwd, input } = {}) {
+  return execFileSync('git', args, {
+    cwd,
+    input,
+    encoding: 'utf8',
+    maxBuffer: GIT_MAX_OUTPUT,
+    stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe']
+  })
+}
+
+/**
+ * The text of `path` at `ref`, or undefined when git cannot show it: no such file there, or no such ref.
+ * @param {string} ref
+ * @param {string} path Root-relative, forward-slashed.
+ * @param {{ cwd?: string }} [options]
+ * @returns {string | undefined}
+ */
+export function gitShow (ref, path, options) {
+  try {
+    return git(['show', `${ref}:${path}`], options)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The commit where `head` left `base`. Throws when the two share none, or one of them names no commit.
+ * @param {string} base
+ * @param {string} [head]
+ * @param {{ cwd?: string }} [options]
+ * @returns {string}
+ */
+export function mergeBaseOf (base, head = 'HEAD', options) {
+  return git(['merge-base', base, head], options).trim()
+}
+
 /**
  * Every path git tracks under `root`, forward-slashed and root-relative.
  *
@@ -37,23 +80,12 @@ export function relativeToRoot (root, full) {
  * cannot, and scanning them produces false alarms that get the guard switched
  * off.
  *
- * THROWS when `root` is not a git working tree, or `git` itself fails --
- * R-S5-04. This used to swallow every failure into `[]`, which a caller could
- * not tell apart from "nothing is tracked", and both of today's callers read
- * that as a clean scan. A guard that scans nothing must fail loudly, not pass.
+ * THROWS when `root` is not a git working tree, or `git` itself fails: a
+ * swallowed failure would be an empty list, which a caller cannot tell from
+ * "nothing is tracked" and reads as a clean scan.
  */
 export function trackedFiles (root) {
-  // stderr is piped, not inherited: a failing git then lands in the thrown
-  // error's message (which both callers report) instead of the console of an
-  // otherwise-quiet run -- the R-S5-04 negative tests run git outside a work
-  // tree on purpose, and its fatal line is theirs, not the suite's.
-  const out = execFileSync('git', ['ls-files', '-z'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
-  return out.split('\0').filter(Boolean)
+  return git(['ls-files', '-z'], { cwd: root }).split('\0').filter(Boolean)
 }
 
 /** An argument cmd.exe passes through unchanged, so it needs no quotes. */

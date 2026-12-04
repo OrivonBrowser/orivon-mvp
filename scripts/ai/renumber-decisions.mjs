@@ -4,9 +4,8 @@
 // get their references to a renumbered id rewritten. Run it from the worktree root, read what it prints, then commit.
 //
 //   node scripts/ai/renumber-decisions.mjs
-import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { isInvokedDirectly } from '../lib/cli.mjs'
+import { git, gitShow, isInvokedDirectly } from '../lib/cli.mjs'
 
 export const LOG = 'docs/decisions/decision-log.md'
 const CONFLICT = /^<<<<<<< [^\n]*\n([\s\S]*?)^=======\n([\s\S]*?)^>>>>>>> [^\n]*\n/m
@@ -58,13 +57,12 @@ if (isInvokedDirectly(import.meta.url)) {
   try { resolved = resolveLog(readFileSync(LOG, 'utf8')) } catch (error) { console.error(error.message); process.exit(1) }
   const { text, mapping } = resolved
   writeFileSync(LOG, text)
-  const changed = execFileSync('git', ['diff', '--name-only', 'origin/main...HEAD'], { encoding: 'utf8' })
+  const changed = git(['diff', '--name-only', 'origin/main...HEAD'])
     .split('\n').filter((file) => file !== '' && file !== LOG)
   for (const file of mapping.size === 0 ? [] : changed) {
     let body
     try { body = readFileSync(file, 'utf8') } catch { continue }
-    let main
-    try { main = execFileSync('git', ['show', `origin/main:${file}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) } catch { main = '' }
+    const main = gitShow('origin/main', file) ?? ''
     const out = rewriteLines(body, new Set(main.split('\n')), mapping)
     if (out !== body) { writeFileSync(file, out); console.log(`rewrote ids in ${file}`) }
   }

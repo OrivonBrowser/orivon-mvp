@@ -10,7 +10,7 @@
 # This is one of three layers, and none of them is sufficient alone:
 #   1. this hook            -- before the commit exists (bypassable: --no-verify)
 #   2. CI `check:secrets`   -- before a merge (runs after push)
-#   3. branch protection    -- nothing reaches main without the owner
+#   3. branch protection    -- main asks for a pull request whose `check` passed
 #
 # Enable with:  git config core.hooksPath .githooks
 set -u
