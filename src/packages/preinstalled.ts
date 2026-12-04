@@ -13,6 +13,7 @@ import { IPFS_PACKET } from './ipfs/listing.js'
 import { NODES_PACKET } from './nodes/main/index.js'
 import { OG_PACKET } from './og/main/index.js'
 import { SEARCH_PACKET } from './search/main/index.js'
+import { SWARM_PACKET } from './swarm/main/index.js'
 import { THORCHAIN_PACKET } from './thorchain/main/index.js'
 import { WEB3_PACKET } from './web3/main/index.js'
 
@@ -20,6 +21,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   NODES_PACKET,
   BOLTZ_PACKET,
   IPFS_PACKET,
+  SWARM_PACKET,
   ETHFS_PACKET,
   WEB3_PACKET,
   THORCHAIN_PACKET,

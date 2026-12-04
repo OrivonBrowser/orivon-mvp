@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { NewBuiltIn, NewInstalled } from '../../../integrations/registry-edit.js'
 import { setState } from '../../../integrations/registry-edit.js'
-import type { LocalNodeState } from '../../../protocols/local-node/protocol.js'
 import type { NymState } from '../../route/nym-status.js'
 import { createBuiltinHealth, nounFor } from '../builtin-health.js'
 import { usesFactsOf } from '../uses-facts.js'
 import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
-import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
@@ -46,7 +45,6 @@ interface World {
   settings: Partial<Record<HealthSettingKey, unknown>>
   light: { state: 'off' | 'waiting' | 'starting' | 'syncing' | 'synced' | 'failed' | 'down', summary: string, gnosis?: { state: 'off' | 'starting' | 'syncing' | 'synced' | 'failed', summary: string } }
   forcedOff: boolean
-  swarm: LocalNodeState
   nym: NymState
   providers: ReadonlySet<string>
   account: AccountHealth
@@ -58,8 +56,6 @@ interface World {
   nodes: Map<string, { reason: string, since: number, strikes: number }>
 }
 
-const READY: LocalNodeState = { state: 'ready', peers: 3 }
-
 /** The THORNode node as the browser adds it from its package's site: an installed row under the site's origin, like any network node a person adds. */
 const thornodeNode = (): NewInstalled => installed(THORNODE_DECLARATION, THORNODE_CODE, THORCHAIN_ORIGIN)
 
@@ -69,10 +65,9 @@ const boltzNode = (): NewInstalled => installed(nodeDeclaration('boltz-node', ['
 
 function world (): World {
   return {
-    settings: { 'web3.lightClient': true, 'web3.swarmNode': true, 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
+    settings: { 'web3.lightClient': true, 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
     light: { state: 'synced', summary: '' },
     forcedOff: false,
-    swarm: READY,
     nym: { state: 'idle' },
     providers: new Set(),
     account: { status: 'working' },
@@ -90,7 +85,6 @@ function builtinHealthOver (w: World, now = () => 1000) {
   const sources: HealthSources = {
     settings: { get: (key) => w.settings[key] },
     lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
-    swarm: { state: () => w.swarm },
     nym: { state: () => w.nym },
     wallet: { account: () => w.account },
     entries: () => w.entries,
@@ -115,19 +109,19 @@ describe('the health of a row Orivon turned off', () => {
   it('is off, with the words of the list, whatever the row would report and whatever state it is in', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[SWARM_NODE_ID, 'It sent addresses away.']])
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
-    w.swarm = { state: 'failed', reason: 'it stopped' }
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.revoked = new Map([[HELIOS_ID, 'It sent addresses away.']])
+    expect(of(HELIOS_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.light = { state: 'failed', summary: 'it stopped' }
+    expect(of(HELIOS_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
   })
 
   it('reports the row as it is once the list no longer names it', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[SWARM_NODE_ID, 'No.']])
-    expect(of(SWARM_NODE_ID).status).toBe('off')
+    w.revoked = new Map([[HELIOS_ID, 'No.']])
+    expect(of(HELIOS_ID).status).toBe('off')
     w.revoked = new Map()
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'working' })
+    expect(of(HELIOS_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -137,7 +131,7 @@ describe('the health of an integration that waits for the person to accept its p
   const sourcesOf = (w: World, stops: Map<string, { reason: 'new-publisher' | 'not-recorded', at: number }>) => {
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed(declaration, 'ETH_NET_0_1'))
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, swarm: { state: () => w.swarm },
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), stopOf: (who) => stops.get(who),
       hasProvider: () => true, hosted: (who) => w.hosted.get(who), onChange: () => () => {}, now: () => 1000
     })
@@ -165,46 +159,12 @@ describe('the health of an integration that waits for the person to accept its p
   })
 })
 
-describe('the health of a node', () => {
-  it('works once it is ready and while it sleeps until a page needs it, and is starting while it starts', () => {
-    const w = world()
-    const of = healthOver(w)
-    w.settings['web3.swarmNode'] = true
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'working' })
-    w.swarm = { state: 'off' }
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'working' })
-    w.swarm = { state: 'starting' }
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'starting' })
-  })
-
-  it('needs setup, in the words of Settings, when the person turned the node off', () => {
-    const w = world()
-    const of = healthOver(w)
-    w.settings['web3.swarmNode'] = false
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
-  })
-
-  it('needs setup with the reason a node gives for not starting, and fails with its failure, keeping the moment it began', () => {
-    const w = world()
-    let clock = 1000
-    const of = healthOver(w, () => clock)
-    w.swarm = { state: 'off', reason: 'the folder cannot be written' }
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'needs-setup', reason: 'the folder cannot be written' })
-    w.swarm = { state: 'failed', reason: 'it stopped' }
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'failing', reason: 'it stopped', since: 1000, strikes: 1 })
-    clock = 5000
-    expect(of(SWARM_NODE_ID)).toMatchObject({ status: 'failing', since: 1000 })
-    w.swarm = READY
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'working' })
-    w.swarm = { state: 'failed', reason: 'again' }
-    expect(of(SWARM_NODE_ID)).toMatchObject({ status: 'failing', since: 5000 })
-  })
-
+describe('the health of a node row', () => {
   it('is off when the row is off, and is not the one in use when the row is idle', () => {
     const w = world()
     const of = healthOver(w)
-    w.entries = (setState(w.entries, { id: SWARM_NODE_ID, key: 'SWARM_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'off' })
+    w.entries = (setState(w.entries, { id: HELIOS_ID, key: 'ETH_NET_0_1_READONLY' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
+    expect(of(HELIOS_ID)).toEqual({ status: 'off' })
     expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Not the one in use' })
   })
 })
@@ -214,15 +174,15 @@ describe('a row turned off while failing', () => {
     const w = world()
     let clock = 1000
     const of = healthOver(w, () => clock)
-    const ref = { id: SWARM_NODE_ID, key: 'SWARM_0_1' }
+    const ref = { id: HELIOS_ID, key: 'ETH_NET_0_1_READONLY' }
     const switchTo = (state: 'on' | 'off'): void => { w.entries = (setState(w.entries, ref, state) as { entries: readonly IntegrationEntry[] }).entries }
-    w.swarm = { state: 'failed', reason: 'it stopped' }
-    expect(of(SWARM_NODE_ID)).toMatchObject({ status: 'failing', since: 1000 })
+    w.light = { state: 'failed', summary: 'it stopped' }
+    expect(of(HELIOS_ID)).toMatchObject({ status: 'failing', since: 1000 })
     switchTo('off')
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'off' })
+    expect(of(HELIOS_ID)).toEqual({ status: 'off' })
     clock = 10000
     switchTo('on')
-    expect(of(SWARM_NODE_ID)).toMatchObject({ status: 'failing', since: 10000 })
+    expect(of(HELIOS_ID)).toMatchObject({ status: 'failing', since: 10000 })
   })
 })
 
@@ -688,8 +648,7 @@ describe('the health of the built-in Account', () => {
     const health = createBuiltinHealth({
       settings: { get: () => undefined },
       lightClient: { view: () => w.light, forcedOff: () => false },
-        swarm: { state: () => w.swarm },
-      nym: { state: () => w.nym },
+          nym: { state: () => w.nym },
       entries: () => w.entries,
       revocationOf: () => undefined,
       hasProvider: () => false,
@@ -731,7 +690,7 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
     const w = world()
     const stuck = new Map<string, { reason: string, since: number }>()
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, swarm: { state: () => w.swarm },
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: (id) => stuck.get(id), onChange: () => () => {}, now: () => 1000
     })
     const row = w.entries.find((entry) => entry.type === 'payment') as IntegrationEntry
@@ -746,7 +705,7 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
     const w = world()
     const stuck = new Map<string, { reason: string, since: number }>()
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, swarm: { state: () => w.swarm },
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), hasProvider: () => true, paymentCondition: (id) => stuck.get(id), onChange: () => () => {}, now: () => 1000
     })
     const row = w.entries.find((entry) => entry.type === 'payment') as IntegrationEntry
@@ -763,9 +722,9 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
   it('leaves a row of another type alone', () => {
     const w = world()
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, swarm: { state: () => w.swarm },
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: () => ({ reason: 'x', since: 1 }), onChange: () => () => {}, now: () => 1000
     })
-    expect(health.healthOf(w.entries.find((entry) => entry.id === SWARM_NODE_ID) as IntegrationEntry).status).not.toBe('failing')
+    expect(health.healthOf(w.entries.find((entry) => entry.id === HELIOS_ID) as IntegrationEntry).status).not.toBe('failing')
   })
 })

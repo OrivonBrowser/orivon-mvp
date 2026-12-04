@@ -10,6 +10,7 @@
 | `main/own-node-domain.ts` | What the page may ask of the node the person named: view, check, choose and forget | No |
 | `renderer/index.ts` | The door: the page's module, the storage section and the parts that load it | No: DOM code over the bridge |
 | `integration/` | The Swarm node's declaration, its hidden page and what the page runs: the node over the page's sockets and files, its chain, its lifecycle | No: plain TypeScript for a Chromium page |
+| `node/` | What makes the node run: its YAML and arguments, data directory, peer readiness, chain import, the key password's sealing (`secret.ts`) and the keystore (`keystore.ts`) | No |
 | `packet.ts` | The package as the build reads it, to make the site a browser can pre-install: the page, its script and the node's pinned files | No |
 
 **The node's page.** `integration/` runs the Swarm node in a hidden page of this package, declared as any network node a site offers declares itself (`declaration.ts`: a `page` node that runs on this computer, in
@@ -17,7 +18,9 @@ the background, asking for public hosts, its two loopback ports, datagrams for i
 which keeps nothing of the node's key past the run), loads the node's pinned component from bytes it checked (`checked-bytes.ts`, `../../protocols/local-node/component-source.ts`) and runs it on the Node shim's WASI host over
 `orivonIntegration.net` (`page-net.ts`: the node's own limits and its resolver-only datagram rule, over what the grants allow). Its one import of the browser, the chain, is answered by `chain-use.ts`, which asks the package's own grant of
 `GNOSIS_NET_0_1` behind the same broadcast gate; `lifecycle.ts` starts the node at the first call and stops it after ten minutes with nothing asking. The packet (`packet.ts`, `integration/listing.ts`'s `SWARM_PACKET`) is built by
-the build's packet bundler and is on no build's list yet. Nothing yet keeps the node's key across runs, answers a read through the page, or draws the node's wallet there.
+the build's packet bundler and is listed in `../preinstalled.ts` after the IPFS packet and before web3, so a build installs it with the `secrets` grant its declaration lists. The node's key
+is a keystore in the page's files whose password the principal's `secrets` seals (`node/secret.ts`, `node/keystore.ts`); where nothing seals it, as in a private session, the password and the key live for the run only.
+Core reads the node at the loopback port the installed declaration lists (`../../main/verifier/page-node.ts`), with no branch on Swarm. The page does not yet answer a purchase or draw the node's wallet.
 
 **What is still in core, and why.** The storage itself (the wallet, the node's quote, the batches: `../../main/verifier/swarm-storage.ts`) and the own node's service (`../../main/swarm-publish/own-node/`)
 stay where they are. Publishing a site to Swarm builds and calls the own node on every upload, reads its words and its read-back, and counts its outcomes in its own report, so those files are part of the
