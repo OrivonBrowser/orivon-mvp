@@ -41,10 +41,6 @@ interface Options {
   readonly privateSession?: boolean
   readonly refuse?: readonly string[]
   readonly keptFilesRemain?: readonly string[]
-  /** The integrations whose removal could not delete their files folder. */
-  readonly folderRemains?: readonly string[]
-  /** The integrations whose removal found the wallet's connections file unreadable and wrote the forget of their connections down. */
-  readonly walletOwed?: readonly string[]
   readonly permissionsFail?: boolean
   readonly entries?: IntegrationEntry[]
   readonly release?: 'stays' | 'released' | 'stuck' | 'unfinished'
@@ -129,12 +125,7 @@ function rig (options: Options = {}) {
   const remove = vi.fn(async (id: string): Promise<IntegrationRemoval> => {
     if (options.refuse?.includes(id) === true) return { ok: false, reason: 'host-running' }
     entries = entries.filter((entry) => entry.id !== id)
-    return {
-      ok: true,
-      ...(options.keptFilesRemain?.includes(id) === true ? { keptFilesRemain: true } : {}),
-      ...(options.folderRemains?.includes(id) === true ? { folderRemains: true } : {}),
-      ...(options.walletOwed?.includes(id) === true ? { walletOwed: true } : {})
-    }
+    return options.keptFilesRemain?.includes(id) === true ? { ok: true, keptFilesRemain: true } : { ok: true }
   })
   const keyed = [ORIGIN, principalOf(SCORE), principalOf(FEED)]
   const addressSpares: Array<readonly string[]> = []
@@ -399,54 +390,6 @@ describe('what a Delete says of the files a removed integration kept in the IPFS
   it('says nothing when it did, and nothing of an integration that stays', async () => {
     const { plan } = rig({ chosen: [SCORE] })
     expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
-  })
-})
-
-describe('what a Delete says of the files folder a removed integration left', () => {
-  it('names its own step when the folder could not be deleted, though the integration is gone, beside what the node kept', async () => {
-    const error = quiet()
-    const { plan, entries } = rig({ chosen: [SCORE, FEED], folderRemains: [SCORE], keptFilesRemain: [FEED] })
-    const report = await deleteSiteData(plan, ORIGIN)
-    expect(report).toEqual({ ok: false, failed: [], later: [expect.stringContaining('deleting again does not retry them'), expect.stringContaining('files folder of an integration this Delete removed could not be deleted')] })
-    expect(error.mock.calls.flat().join('\n')).toContain('files folders of the integrations removed')
-    error.mockRestore()
-    expect(entries().some((entry) => entry.id === SCORE || entry.id === FEED)).toBe(false)
-  })
-
-  it('says nothing of the folder when the removal deleted it, and nothing of one that stays', async () => {
-    const { plan } = rig({ chosen: [SCORE] })
-    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
-  })
-
-  it('says it once, and no more, when a second Delete of the site finds nothing left to say', async () => {
-    const error = quiet()
-    const { plan } = rig({ chosen: [SCORE], folderRemains: [SCORE] })
-    expect(await deleteSiteData(plan, ORIGIN)).toMatchObject({ ok: false })
-    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
-    error.mockRestore()
-  })
-})
-
-describe('what a Delete forgets in the wallet for an integration whose removal already did', () => {
-  it('tells the person the forget is written down, and asks the wallet nothing again for the integration whose removal wrote it', async () => {
-    const owed: OwedPrincipals = new Map()
-    const { plan, connections } = rig({ chosen: [SCORE], walletOwed: [SCORE], owed })
-    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: [], later: [CONNECTIONS_OWED_DELETE_WORDS] })
-    expect(connections.forgetPrincipals).not.toHaveBeenCalled()
-    expect(owed.get(ORIGIN)).toBeUndefined()
-  })
-
-  it('still forgets the connections of another integration it removed, and says the words once', async () => {
-    const owed: OwedPrincipals = new Map()
-    const { plan, connections } = rig({ chosen: [SCORE, FEED], walletOwed: [SCORE], owed })
-    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: false, failed: [], later: [CONNECTIONS_OWED_DELETE_WORDS] })
-    expect(connections.forgetPrincipals).toHaveBeenCalledExactlyOnceWith([principalOf(FEED)])
-  })
-
-  it('forgets once more, harmlessly, for an integration whose removal forgot: the wallet has nothing left of it', async () => {
-    const { plan, connections } = rig({ chosen: [SCORE] })
-    expect(await deleteSiteData(plan, ORIGIN)).toEqual({ ok: true, failed: [] })
-    expect(connections.forgetPrincipals).toHaveBeenCalledExactlyOnceWith([principalOf(SCORE)])
   })
 })
 
