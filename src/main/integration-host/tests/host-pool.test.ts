@@ -305,6 +305,9 @@ describe('the host pool: memory pressure', () => {
     memory.reading = LOW
     expect(await pool.checkMemory()).toBeUndefined()
     expect(logs.some((line) => line.includes('did not exit'))).toBe(true)
+    // It is asleep as far as the pool can tell: the next check does not wait for it again.
+    expect(await pool.checkMemory()).toBeUndefined()
+    expect(logs.filter((line) => line.includes('is put to sleep'))).toHaveLength(1)
   })
 
   it('says in the log which host it put to sleep and why, and in its reading the last one, with the memory it saw', async () => {

@@ -278,10 +278,11 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
 
   /**
    * Puts the on-demand host used longest ago that holds a view and may sleep to sleep, because `memory` is short. Never one that runs in
-   * the background, one `busy` protects or one that is leaving. A host in the middle of answering a call is not told apart.
+   * the background, one `busy` protects, one that is leaving, or one already told to sleep whose view has not gone yet (waiting for it
+   * again would hold every start back for nothing). A host in the middle of answering a call is not told apart.
    */
   const sleepOne = async (memory: MemoryReading): Promise<Principal | undefined> => {
-    const candidates = [...entries.values()].filter((entry) => holdsView(entry) && !entry.stopping && !entry.spec.background && deps.busy?.(entry.spec.principal) !== true)
+    const candidates = [...entries.values()].filter((entry) => holdsView(entry) && wantsToRun(entry) && !entry.stopping && !entry.spec.background && deps.busy?.(entry.spec.principal) !== true)
     const victim = candidates.sort((a, b) => a.lastUsed - b.lastUsed)[0]
     if (victim === undefined) return undefined
     lastSlept = { kind: hostKindOf(victim.spec), freeMb: memory.freeMb, lineMb: memory.lineMb }
