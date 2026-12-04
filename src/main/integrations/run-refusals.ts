@@ -30,6 +30,7 @@ export type RunRefusalCode =
   | 'node-not-started'
   | 'node-not-stopped'
   | 'other-bundle'
+  | 'files-changed'
   | 'already-added'
   | 'declared-differently'
   | 'extension-not-added'
@@ -128,6 +129,9 @@ export const nodeNotStopped = (name: string): RunRefusal =>
 
 export const otherBundle = (origin: string): RunRefusal =>
   refusal('other-bundle', `Update the integrations of ${origin} first: they run another version of its files.`)
+
+export const filesChanged = (origin: string): RunRefusal =>
+  refusal('files-changed', `The files of ${origin} changed after they were read for the question about its integrations that hold keys, so nothing was updated. Try again.`)
 
 export const keptOtherBundle = (origin: string, kind: KeptBundleKind): RunRefusal =>
   refusal('other-bundle', keptBundle(origin, kind).words)

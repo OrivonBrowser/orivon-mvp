@@ -5,7 +5,9 @@
 // site's own pin. A version that asks for nothing more is not asked about. A name that changes owner stops the integrations of the
 // site until the person accepts the new publisher. The install is the real one and the look is the standing watch's, started through
 // the test hook; every question is answered in the panel. A site opened as an app is a second, separate thing: its own update
-// and the integrations' are different questions about different files, and answering one leaves the other as it was.
+// and the integrations' are different questions about different files, and answering one leaves the other as it was. An Account
+// whose declaration is the one accepted but whose page changed is asked about in one row, since a page declares no hash of its
+// code: Keep the old version leaves the copy whole, and Update moves it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-update.test.ts
 import { createHash } from 'node:crypto'
@@ -26,6 +28,7 @@ import { eventually, launchPhase, pinOf, profileOf, runsAsApp, startRig } from '
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { providerFiles } from '../apps/integrations/score-site/site.mjs'
+import { testAccountSiteFiles } from '../apps/integrations/test-account/site.mjs'
 
 const SITE = 'updsite.eth'
 const PROVIDER = 'updprov.eth'
@@ -284,3 +287,71 @@ it('[app:integration-update-site-app-apart] a site opened as an app and the inte
     }
   })
 }, SITEPIN_TIMEOUT_MS)
+
+/** The site of the Account fixture, which keeps its keys in its own page; `build` heads the page's script, so two builds declare the Account the same way and run other code. */
+async function accountSiteFiles (build: string): Promise<Record<string, string>> {
+  const files = testAccountSiteFiles({ appId: 'update.keys.example' })
+  return await withDeclaredTree({ ...files, 'account.js': `// ${build}\n${files['account.js']}` })
+}
+
+it('[app:integration-update-keys-ask] an Account whose declaration is the one accepted and whose page changed is asked about in one row, Keep the old version leaves it whole, and Update moves its files', async () => {
+  await runPhase('integration-update-keys', async (check) => {
+    let rig: Rig | undefined
+    let app: ElectronApplication | undefined
+    try {
+      rig = await startRig({ v1: await accountSiteFiles('build 1'), v2: await accountSiteFiles('build 2'), v3: await accountSiteFiles('build 3') }, {})
+
+      // Added at build 1; the same files are not asked about.
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE } })
+      await stubNativeDialogs(app)
+      let userData = profileOf(app)
+      await call(app, 'install', `${ORIGIN}/`)
+      await answerQuestion(app, 'Add to browser')
+      const added = await last(app, 'outcomes', 1)
+      check(`the Account is added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 1 && added.bundleHash !== undefined)
+      const before = added.bundleHash
+      const declaration = recordOf(userData, 'keys')?.declarationHash
+      check('its record holds the files it runs from', recordOf(userData, 'keys')?.bundleHash === before && declaration !== undefined)
+      await call(app, 'update', ORIGIN)
+      check('the same files are not asked about', (await last(app, 'updated', 1)).outcome === 'none' && await questionGone(app))
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      // Build 2 declares the Account as it was accepted and runs other code: one question, the one row, and Keep the old version changes nothing.
+      app = await launchPhase(rig, { names: { [SITE]: 'v2' }, owners: { [SITE]: ALICE }, reuse: userData })
+      await stubNativeDialogs(app)
+      userData = profileOf(app)
+      await call(app, 'update', ORIGIN)
+      const page = await waitQuestion(app, 120_000)
+      await page.waitForSelector('.q:not(.arming)')
+      const asked = await readQuestion(page)
+      check(`the question names the Account (${asked.title})`, asked.title === 'Update Fixture Keys?')
+      check(`it asks in one row that the code which holds the keys is replaced (${JSON.stringify(asked.choices)})`, asked.choices.length === 1 && asked.choices[0]?.includes('Replaces the code that holds your keys') === true)
+      check(`and has the two buttons (${JSON.stringify(asked.buttons)})`, JSON.stringify(asked.buttons) === JSON.stringify(['Keep the old version', 'Update']))
+      await answerQuestion(app, 'Keep the old version')
+      check('keeping the old version is an outcome of kept', (await last(app, 'updated', 1)).outcome === 'kept')
+      check('and the record, its declaration and the files the Account runs from are as they were', recordOf(userData, 'keys')?.bundleHash === before && recordOf(userData, 'keys')?.declarationHash === declaration && bundleOf(userData) === before)
+      await call(app, 'update', ORIGIN)
+      check('the same build is not asked about again', (await last(app, 'updated', 2)).outcome === 'kept' && await questionGone(app))
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      // The name moves to build 3: asked again, and Update moves the Account to the new files with its declaration as it was.
+      app = await launchPhase(rig, { names: { [SITE]: 'v3' }, owners: { [SITE]: ALICE }, reuse: userData })
+      await stubNativeDialogs(app)
+      userData = profileOf(app)
+      await call(app, 'update', ORIGIN)
+      check('a further move of the name asks again', (await readQuestion(await waitQuestion(app, 120_000))).title === 'Update Fixture Keys?')
+      await answerQuestion(app, 'Update')
+      const moved = await last(app, 'updated', 1)
+      check(`Update moves the Account (${JSON.stringify(moved)})`, moved.outcome === 'updated' && moved.bundleHash !== undefined && moved.bundleHash !== before)
+      check('its record and the integrations\' store name the new files, and its declaration is the one accepted', recordOf(userData, 'keys')?.bundleHash === moved.bundleHash && bundleOf(userData) === moved.bundleHash && recordOf(userData, 'keys')?.declarationHash === declaration)
+      await call(app, 'update', ORIGIN)
+      check('nothing more is asked once the build is accepted', (await last(app, 'updated', 2)).outcome === 'none' && await questionGone(app))
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig?.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)

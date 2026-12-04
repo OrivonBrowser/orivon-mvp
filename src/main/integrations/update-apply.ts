@@ -28,7 +28,7 @@ import { plannedUses } from './planned-uses.js'
 import { heldSchemes, readSystemApps } from './scheme-holder.js'
 import type { SystemApp } from './scheme-holder.js'
 import { withAskEachTime } from './link-scheme-rows.js'
-import { bundleUnavailable, fileMissing, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
+import { bundleUnavailable, fileMissing, filesChanged, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { createUpdatePin } from './update-pin.js'
 import type { UpdatePin } from './update-pin.js'
@@ -223,6 +223,8 @@ async function attempt (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMa
   const { origin, offered: plan, items } = update
   const missing = staged === undefined ? undefined : needed.find((path) => !deps.bundles.hasFetched(staged, path))
   if (missing !== undefined) return { ok: false, refusal: fileMissing(origin, missing) }
+  // The files read for the question about the code that holds keys are the ones pinned: a name or a folder that moved since offers other code than the person was asked about.
+  if (staged !== undefined && update.files !== undefined && staged.tree.root !== update.files.root) return { ok: false, refusal: filesChanged(origin) }
   // A record this build cannot read that runs from the files now pinned would find other files under it after the update.
   const moved = staged === undefined ? undefined : await movesKeptBundle(deps, origin, staged.tree.root)
   if (moved !== undefined) return { ok: false, refusal: keptOtherBundle(origin, moved) }
