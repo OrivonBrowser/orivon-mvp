@@ -50,7 +50,7 @@ function fakeNodes (made: Rig, answer: (code: string, fn: string, args: readonly
     start: async (request): Promise<StartedNode> => {
       started.push(request)
       seen.push({ record: made.integrations.grants.get(principalOf(request.declaration.id)), pinned: await made.bundles.pinnedHash(request.origin), rows: made.integrations.entries().filter((entry) => !entry.builtIn).length })
-      if (over.refuseStart === true) return { ok: false, reason: 'at-capacity' }
+      if (over.refuseStart === true) return { ok: false, reason: 'closed' }
       return {
         ok: true,
         invokeFor: (code): ConformanceInvoke => async (fn, args) => { asked.push(`${request.declaration.id}:${code}.${fn}`); return await answer(code, fn, args) },

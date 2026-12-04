@@ -15,7 +15,7 @@ describe('the status line of the node runner', () => {
 
   it('puts why before the state when the integration fails or needs the person', () => {
     expect(runnerStatusWords({ state: 'failed', condition: { status: 'failing', reason: 'did not answer 3 times', since: 1, strikes: 3 }, background: true })).toBe('Failing: did not answer 3 times')
-    expect(runnerStatusWords({ state: 'idle', condition: { status: 'needs-setup', reason: 'too many integrations run' }, background: false })).toBe('Needs setup: too many integrations run')
+    expect(runnerStatusWords({ state: 'idle', condition: { status: 'needs-setup', reason: 'it needs a key' }, background: false })).toBe('Needs setup: it needs a key')
   })
 
   it('says only why for a host Orivon could not start, since that is no setup the person owes', () => {
@@ -25,7 +25,7 @@ describe('the status line of the node runner', () => {
 
 describe('the words for a host that did not start', () => {
   it('says each reason the pool gives in a sentence a person can act on, and never the code', () => {
-    const reasons = ['private-window', 'at-capacity', 'ending', 'restarting', 'closed', 'failed', 'anything else']
+    const reasons = ['private-window', 'ending', 'restarting', 'closed', 'failed', 'anything else']
     for (const reason of reasons) {
       const words = startRefusalWords(reason)
       expect(words).toMatch(/^[A-Z][^_]*\.$/)

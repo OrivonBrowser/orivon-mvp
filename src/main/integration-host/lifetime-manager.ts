@@ -1,7 +1,6 @@
 // How long each host lives, and whether the integration behind it is well. A host with Background execution is started with the browser
-// and kept, in the order of the person's integrations while the pool's background budget has room; any other is started by the first call
-// and put to sleep after ten minutes without one, or sooner when the pool needs its room for a host asked for since. A host that stops is started again by
-// its supervisor on a backoff; one that stops three times in ten minutes, answers badly three times or misses its deadline three times is
+// and kept; any other is started by the first call and put to sleep after ten minutes without one (or sooner by the pool, when the machine
+// is short of memory). No host is refused for room. A host that stops is started again by its supervisor on a backoff; one that stops three times in ten minutes, answers badly three times or misses its deadline three times is
 // failing, and the router leaves it out of the order until a call is let through to find out. No Electron: the pool, the clock and the
 // registry's view of the hosts come in, so the rules run under plain vitest.
 import { parsePrincipal } from '../../broker/policy/principal.js'
@@ -11,7 +10,7 @@ import type { HostedCondition, LifetimeEvent, LifetimeState } from '../../integr
 import { RETRY_AFTER_MS, createStrikes, failingWords } from '../../integrations/strikes.js'
 import type { Failing, ProviderOutcomes, StrikeKind, Strikes } from '../../integrations/strikes.js'
 import { createConditionReports } from './condition-reports.js'
-import type { AcquireRefusal, AcquireResult, HostEvent, HostPool, HostPoolName, HostSpec } from './host-pool.js'
+import type { AcquireResult, HostEvent, HostPool, HostSpec } from './host-pool.js'
 
 /** A code the host's document refused to take because its implementation lacks `missing`, functions of the standard that were added after it was built. */
 export interface Lack {
@@ -30,8 +29,6 @@ export interface IntegrationLifetime {
   conditionOf: (principal: Principal) => HostedCondition | undefined
   /** What the integration says of how it stands (`orivonIntegration.condition`): a report under `id` with `words`, or without them the clearing of `id`. Never throws; a report that breaks a rule is dropped and logged. It changes how the row reads and never its place in the router's order. */
   report: (principal: Principal, id: string, words: string | undefined) => void
-  /** Why a host was not started when the browser asked, if the pool refused it. */
-  refusalOf: (principal: Principal) => AcquireRefusal | undefined
   /** Counts a strike against an integration for something the channel or the adapter saw. */
   strike: (principal: Principal, kind: StrikeKind, reason: string) => void
   /** Notes that the document of a host refused `code` for want of `missing`, or, with none, that it provides `code` after all. The note lasts until a host of the integration provides the code, or the integration is forgotten: a host asleep or restarted is not a provider that gained the function. */
@@ -95,11 +92,9 @@ interface Life {
   retryTimer: (() => void) | undefined
 }
 
-const TOO_MANY = 'Too many integrations run in the background'
-const TOO_MANY_AT_ONCE = 'Too many integrations are running at once'
 const NOT_STARTED = 'Could not start in the background'
 /** Refusals that waiting a minute can change. */
-const RETRIED: ReadonlySet<string> = new Set(['failed', 'at-capacity', 'ending', 'restarting'])
+const RETRIED: ReadonlySet<string> = new Set(['failed', 'ending', 'restarting'])
 
 const realTimer = (run: () => void, ms: number): (() => void) => {
   const timer = setTimeout(run, ms)
@@ -115,7 +110,6 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const setTimer = deps.setTimer ?? realTimer
   const log = deps.log ?? (() => {})
   const lives = new Map<Principal, Life>()
-  const refusals = new Map<Principal, { readonly reason: AcquireRefusal, readonly pool: HostPoolName | undefined }>()
   /** The functions the document of a host lacked, by code, as the host told. */
   const lacks = new Map<Principal, Map<string, readonly string[]>>()
   /** The background hosts that were asked to start and did not. */
@@ -279,13 +273,11 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       throw error
     }
     if (result.ok) {
-      refusals.delete(principal)
       step(principal, 'up')
       watchIdle(principal)
     } else {
       if (result.reason === 'unknown') lives.delete(principal)
       else step(principal, 'exit')
-      if (result.reason === 'at-capacity') refusals.set(principal, { reason: result.reason, pool: result.pool })
       announce(principal)
     }
     return result
@@ -348,11 +340,8 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       const reported = reports.failingOf(principal)
       if (reported !== undefined) return { status: 'failing', ...reported }
       if (lives.get(principal)?.state === 'starting') return { status: 'starting' }
-      const refusal = refusals.get(principal)
-      if (refusal?.reason === 'at-capacity') return { status: 'needs-setup', reason: refusal.pool === 'on-demand' ? TOO_MANY_AT_ONCE : TOO_MANY }
       return unstarted.has(principal) ? { status: 'needs-setup', reason: NOT_STARTED, startFailed: true } : undefined
     },
-    refusalOf: (principal) => refusals.get(principal)?.reason,
     report (principal, id, words) {
       if (isIntegration(principal)) reports.report(principal, id, words)
     },
@@ -408,7 +397,6 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       if (life !== undefined) stopAll(life)
       reports.forget(principal)
       lives.delete(principal)
-      refusals.delete(principal)
       lacks.delete(principal)
       unstarted.delete(principal)
       announce(principal)

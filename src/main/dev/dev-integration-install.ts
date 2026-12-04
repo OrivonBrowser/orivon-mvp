@@ -46,7 +46,7 @@ export interface IntegrationHostSeam extends HostCallSeam, LifetimeSeam {
   /** Puts the row of integration `id` under `key` at place `index` among the rows of that key, as dragging it on the Integrations page does. */
   place: (id: string, key: string, index: number) => { readonly ok: boolean, readonly reason?: string }
   /** Starts the host of `principal` and resolves once its document is up. */
-  start: (principal: Principal) => Promise<{ readonly ok: boolean, readonly reason?: string, readonly detail?: string, readonly pool?: string }>
+  start: (principal: Principal) => Promise<{ readonly ok: boolean, readonly reason?: string, readonly detail?: string }>
   /** Ends it as removing the integration does. */
   end: (principal: Principal) => Promise<void>
   /** Puts its host to sleep as an idle host is: its process leaves and its storage stays, so the next start finds what the document kept. */
@@ -55,7 +55,7 @@ export interface IntegrationHostSeam extends HostCallSeam, LifetimeSeam {
   tunnelServer: (principal: Principal) => Promise<{ readonly port: number, readonly secret: string }>
   /** The principals whose host holds a view now. */
   live: () => readonly Principal[]
-  /** Both pools against their memory budgets, as the pool counts them: each live host with its kind, pool and cost. */
+  /** Each host the pool holds, with its kind and whether it runs in the background, and the last one the machine's memory put to sleep. */
   poolReading: () => HostPoolReading
   /** Every web contents the process holds that is an integration's, whatever the pool says. */
   hosts: () => readonly HostFacts[]
@@ -147,7 +147,7 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
     },
     start: async (principal) => {
       const result = await host.start(principal)
-      return result.ok ? { ok: true } : { ok: false, reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }), ...(result.pool === undefined ? {} : { pool: result.pool }) }
+      return result.ok ? { ok: true } : { ok: false, reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }) }
     },
     end: async (principal) => { await host.end(principal) },
     sleep: async (principal) => { await host.sleep(principal) },

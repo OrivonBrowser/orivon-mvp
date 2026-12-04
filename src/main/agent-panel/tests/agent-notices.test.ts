@@ -53,8 +53,8 @@ describe('what the AI agent entry says when it has no page', () => {
 
   it('says when its panel stopped working, and when its host did not start, with the reason', () => {
     expect(noticeOf(ready, 'gone').text).toBe('The panel of Helper stopped working.')
-    const refused = noticeOf(ready, { refused: 'Too many integrations are running.' })
-    expect(refused.text).toBe('Helper did not start. Too many integrations are running.')
+    const refused = noticeOf(ready, { refused: 'It is not allowed in private windows.' })
+    expect(refused.text).toBe('Helper did not start. It is not allowed in private windows.')
     expect(refused.link?.goes).toBe('start')
   })
 })

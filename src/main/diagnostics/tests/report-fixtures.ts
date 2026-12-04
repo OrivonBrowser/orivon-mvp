@@ -64,12 +64,8 @@ export const FACTS: DiagnosticsFacts = {
     { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', at: '2026-11-05T20:00:01Z' }
   ],
   integrationHosts: {
-    pools: {
-      background: { budgetMb: 256, usedMb: 32, hosts: [{ kind: 'component', costMb: 32, source: 'installed', state: 'live' }] },
-      'on-demand': { budgetMb: 160, usedMb: 24, hosts: [{ kind: 'page', costMb: 24, source: 'installed', state: 'live' }] }
-    },
-    lastRefused: { pool: 'background', kind: 'page', costMb: 24, usedMb: 248, budgetMb: 256 },
-    lastSlept: { pool: 'on-demand', kind: 'page', costMb: 24, usedMb: 160, budgetMb: 160, forKind: 'component', forCostMb: 32 }
+    hosts: [{ kind: 'component', background: true, source: 'installed', state: 'live' }, { kind: 'page', background: false, source: 'installed', state: 'live' }],
+    lastSlept: { kind: 'page', freeMb: 410, lineMb: 1638 }
   },
   models: [],
   webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: {} },

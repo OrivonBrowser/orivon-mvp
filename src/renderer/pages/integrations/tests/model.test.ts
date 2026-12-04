@@ -299,10 +299,10 @@ describe('the cards of the Health view', () => {
 
   it('offers no report on a row that waits for the person, whose setup is not Orivon\'s to report', () => {
     const waiting = row('https://s.example#n', 'k', 0, { builtIn: false, health: { status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' } })
-    const capped = row('https://s.example#m', 'k', 1, { builtIn: false, health: { status: 'needs-setup', reason: 'Too many integrations run in the background' } })
+    const keyless = row('https://s.example#m', 'k', 1, { builtIn: false, health: { status: 'needs-setup', reason: 'Waiting for a key' } })
     const publisher = row('https://s.example#p', 'k', 2, { builtIn: false, health: { status: 'needs-ok', reason: 'new publisher' } })
-    const data = snapshot([waiting, capped, publisher], [])
-    for (const each of [waiting, capped, publisher]) expect(healthCard(each, data, false, true, true).report).toBe(false)
+    const data = snapshot([waiting, keyless, publisher], [])
+    for (const each of [waiting, keyless, publisher]) expect(healthCard(each, data, false, true, true).report).toBe(false)
   })
 
   it('offers no report on a row Orivon turned off, whatever it reported before', () => {
@@ -380,7 +380,7 @@ describe('the words', () => {
 
   it('says that Orivon could not start a row in the reason alone, not as a setup the person owes', () => {
     expect(healthWords({ status: 'needs-setup', reason: 'Could not start in the background', startFailed: true })).toBe('Could not start in the background')
-    expect(healthWords({ status: 'needs-setup', reason: 'Too many integrations run in the background' })).toBe('Needs setup: Too many integrations run in the background')
+    expect(healthWords({ status: 'needs-setup', reason: 'Waiting for a key' })).toBe('Needs setup: Waiting for a key')
   })
 
   it('reads a row Orivon turned off with the reason, and offers it no control but Remove', () => {

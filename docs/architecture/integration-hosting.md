@@ -59,11 +59,16 @@ Which hosts run, and when:
   ends the browser and every host with it, with no tray and no resident process. Where the browser stays resident (macOS outside a
   private session), the hosts stay up with it ([`ADR-TBD`](../decisions/ADR-TBD-background-execution-and-integration-lifetime.md)).
 - **A host may be lent something once.** A package that must carry a one-time move into its principal's storage lends its host an offer (files and sealed texts) under `/.orivon-offer/` in the host's own session; the page imports it and says what it holds, and only then does the package let go of the originals ([`DESIGN.md`](../../src/main/integration-host/DESIGN.md) of the integration host).
-- **A memory budget for each set of hosts.** A host counts for what it costs (a page 24 MB, a component 32 MB; provisional), so one
-  origin's many integrations cannot pass a budget. The hosts that run in the background hold 256 MB between them, and a start past it
-  is refused with the integration shown as needing setup, with that reason; no host is put to sleep for it. Every other host holds
-  160 MB (six pages or five components), and a start past it puts the hosts used least recently to sleep until it fits, never one
-  that runs in the background. `orivon://report` lists each host's kind, pool and cost, and the last start refused and host put to sleep for room.
+- **No limit on hosts, and sleep only under memory pressure.** However many integrations are installed, a host starts on its first
+  call (or with the browser, with Background execution) and a start is never refused for room: a machine with more memory runs more
+  of them. Every ten seconds the browser reads the machine's free memory (`os.freemem()` on Linux and Windows, which is the kernel's
+  available memory with its cache; `process.availableMemory()` on macOS, which counts inactive and purgeable pages, where `os.freemem()`
+  reads low on a healthy machine). Below a line, provisionally a tenth of the machine's memory, it puts one host to sleep: the
+  on-demand host used longest ago. The next check does it again while memory is still short, and stops once it is above the line.
+  Never put to sleep: a host that runs in the background, a tunnel carrying open connections, a host whose panel is open. A host in the
+  middle of answering a call is not told apart, so under real pressure it can be the one chosen. A host that sleeps starts again on its
+  next call with its storage kept. `orivon://report` lists each host's kind, whether it runs in the background, its source and its state,
+  and the last host put to sleep with the free memory and the line at that moment.
 - **Failing is a record, and a router rule.** Three strikes inside ten minutes (a missed deadline, a reply that is not the shape
   the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
   leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for

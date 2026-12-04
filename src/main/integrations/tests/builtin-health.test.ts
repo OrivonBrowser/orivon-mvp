@@ -509,8 +509,8 @@ describe('the health of an installed integration with a host', () => {
     const principal = entryOf(w).principal as string
     w.hosted.set(principal, { status: 'needs-setup', reason: 'Could not start in the background', startFailed: true })
     expect(of(entryOf(w).id)).toEqual({ status: 'needs-setup', reason: 'Could not start in the background', startFailed: true })
-    w.hosted.set(principal, { status: 'needs-setup', reason: 'Too many integrations run in the background' })
-    expect(of(entryOf(w).id)).toEqual({ status: 'needs-setup', reason: 'Too many integrations run in the background' })
+    w.hosted.set(principal, { status: 'needs-setup', reason: 'Waiting for a key' })
+    expect(of(entryOf(w).id)).toEqual({ status: 'needs-setup', reason: 'Waiting for a key' })
   })
 
   it('still needs setup for a use nothing answers when its host says nothing', () => {
