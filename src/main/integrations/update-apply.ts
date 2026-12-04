@@ -9,7 +9,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { Integration } from '../../contracts/index.js'
 import { NET_GRANT_PREFIX, declaredNet, netGrantId } from '../../standards/net-need.js'
-import { CAMERA_GRANT_ID, HID_GRANT_ID, netServerRow } from '../../standards/risk-table.js'
+import { BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, netServerRow } from '../../standards/risk-table.js'
 import { updateDeclaration } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
@@ -17,7 +17,7 @@ import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
 import { answerOf, offered } from './code-grant-plan.js'
-import type { Refusal } from './install-plan.js'
+import type { PlannedGrant, Refusal } from './install-plan.js'
 import type { ItemAnswer } from './install-prompt.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -75,6 +75,11 @@ export function withoutDroppedCamera (grants: readonly IntegrationGrantItem[], d
   return declaration.type === 'account' && declaration.camera === true ? grants : grants.filter((grant) => grant.id !== CAMERA_GRANT_ID)
 }
 
+/** A `browser-calls` row stays only while the offered declaration still provides a code only the browser calls: a row for an answer the node no longer gives would be a grant the person cannot explain. */
+export function withoutDroppedBrowserCalls (grants: readonly IntegrationGrantItem[], offered: readonly PlannedGrant[]): readonly IntegrationGrantItem[] {
+  return offered.some((grant) => grant.id === BROWSER_CALLS_GRANT_ID) ? grants : grants.filter((grant) => grant.id !== BROWSER_CALLS_GRANT_ID)
+}
+
 /**
  * An integration's net grants after an update: the grant of a server the declaration no longer names is dropped, each that remains takes the
  * declaration's word on whether it is optional, a required one on, and a server the declaration names that the record holds no grant for (the list of an
@@ -110,7 +115,7 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     scope: next.declaration.type === 'tunnel' ? scopeOfKey(next.entries[0]?.key ?? BROWSER_SCOPE) : BROWSER_SCOPE,
     declarationHash: next.declarationHash,
     version,
-    grants: typeChanged ? given?.grants ?? [] : netGrantsAfter(withoutDroppedCamera(withoutDroppedHid(mergedGrants(held.grants, given?.grants ?? []), next.declaration), next.declaration), next.declaration),
+    grants: typeChanged ? given?.grants ?? [] : netGrantsAfter(withoutDroppedBrowserCalls(withoutDroppedCamera(withoutDroppedHid(mergedGrants(held.grants, given?.grants ?? []), next.declaration), next.declaration), next.grants), next.declaration),
     uses: typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? []),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
     ...(report === undefined ? {} : { conformance: { ...report, at } }),

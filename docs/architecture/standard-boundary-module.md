@@ -154,7 +154,7 @@ the stream ends with, whether before the first item or after; `equals` is for th
 
 | Flag | Meaning |
 |---|---|
-| `browserOnly` | Only internal principals (the wallet, the passwords store, payments) use it. A site's ask for it is treated exactly like an unknown code. At group level, the group is browser-only and the rest is not |
+| `browserOnly` | Only internal principals (the wallet, the passwords store, payments) use it. A site's ask for it is treated exactly like an unknown code. At group level, the group is browser-only and the rest is not. An integration may provide it only when the browser itself calls it on that type: a network node may provide a browser-only module of kind `network-node`, under the grant `browser-calls` |
 | `coreAnswered` | The core answers it; no integration may provide it. At group level, the core answers that group and an integration providing the code implements only its other groups (for example the page-visible fetch group of `DATA_GATHERING_0_1`) |
 
 A module that is routed by an argument says so with `keyedBy` (`arg`, and a `kind` of `namespace` or
