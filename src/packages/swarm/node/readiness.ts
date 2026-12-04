@@ -1,8 +1,8 @@
 // How many peers the node has, from its HTTP API (Bee's shape) or, when the
 // API answers in a shape that has no count, from its log.
 
-import type { Fetcher } from '../local-node/kind.js'
-import type { FromNode } from '../local-node/protocol.js'
+import type { Fetcher } from '../../../protocols/local-node/kind.js'
+import type { FromNode } from '../../../protocols/local-node/protocol.js'
 
 export type { Fetcher }
 

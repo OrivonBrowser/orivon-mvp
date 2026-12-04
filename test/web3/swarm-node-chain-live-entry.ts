@@ -5,7 +5,7 @@
 import { createParentChain } from '../../src/protocols/local-node/chain-source.js'
 import type { LocalNodeConfig, ToNode } from '../../src/protocols/local-node/protocol.js'
 import { startNode } from '../../src/protocols/local-node/service.js'
-import { SWARM_NODE } from '../../src/protocols/swarm-node/kind.js'
+import { SWARM_NODE } from '../../src/packages/swarm/node/kind.js'
 
 const config = JSON.parse(process.argv[2] ?? '{}') as LocalNodeConfig
 const send = (message: unknown): void => { process.send?.(message) }

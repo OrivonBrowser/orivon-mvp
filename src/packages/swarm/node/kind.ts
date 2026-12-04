@@ -2,13 +2,13 @@
 // peer-count readiness and its one import of the browser, which are all the
 // shared host needs from it.
 
-import type { NodeKind } from '../local-node/kind.js'
+import type { NodeKind } from '../../../protocols/local-node/kind.js'
 import { NODE_CHAIN_IMPORT } from '@orivon/shim/wasi-p2/jco-output.js'
 import { createChainImport } from './chain-import.js'
 import { nodeArguments } from './config.js'
 import { prepareDataDir } from './data-dir.js'
 import { peerCountOfLog, watchReadiness } from './readiness.js'
-import { SWARM_NODE_IDENTITY } from './protocol.js'
+import { SWARM_NODE_IDENTITY } from '../../../protocols/swarm-node/protocol.js'
 
 export const SWARM_NODE: NodeKind = {
   ...SWARM_NODE_IDENTITY,

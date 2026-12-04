@@ -7,9 +7,9 @@ import { instantiateFrom, listenerFixture, tourFixture } from '@orivon/shim/wasi
 import { hasJspi, jspiWebAssembly } from '@orivon/shim/wasi/tests/support/jspi.js'
 import { CONFIG_FILE } from '../config.js'
 import { SWARM_NODE } from '../kind.js'
-import { MAX_FAILURE_MESSAGE } from '../../local-node/protocol.js'
-import type { FromNode, LocalNodeConfig, PinnedFile } from '../../local-node/protocol.js'
-import { startNode } from '../../local-node/service.js'
+import { MAX_FAILURE_MESSAGE } from '../../../../protocols/local-node/protocol.js'
+import type { FromNode, LocalNodeConfig, PinnedFile } from '../../../../protocols/local-node/protocol.js'
+import { startNode } from '../../../../protocols/local-node/service.js'
 
 let directory: string
 const posted: FromNode[] = []
