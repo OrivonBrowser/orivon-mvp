@@ -10,7 +10,7 @@ import type { ImportDeps } from '../../../node/import-offered.js'
 import { keySecretOf } from '../../../node/secret.js'
 import { createPageFs } from '../../../node/storage/page-fs.js'
 import { memoryBackend } from '../../../node/tests/memory-backend.test-helpers.js'
-import { MOVE_STATE_FILE, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, PREVIOUS_KEY_ID, previousNodeOffer } from '../previous-node.js'
+import { MOVE_STATE_FILE, NotReady, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, PREVIOUS_KEY_ID, previousNodeOffer } from '../previous-node.js'
 import type { PreviousNodeDeps } from '../previous-node.js'
 
 const ORIGIN = 'https://ipfs.example'
@@ -172,6 +172,15 @@ describe('moving an earlier node into the node page', () => {
       expect(existsSync(join(folder, PREVIOUS_KEY_FILE)), why).toBe(true)
       expect(seen.says.join('\n'), why).not.toContain(SECRET)
     }
+  })
+
+  it('waits for the next start, recording nothing, while the browser cannot seal yet', async () => {
+    earlierProfile()
+    const seen = seenOf()
+    expect(await previousNodeOffer(depsOf(seen, { seal: async () => { throw new NotReady() } }))()).toBeUndefined()
+    expect(seen.refusals).toEqual([])
+    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+    expect((await pageStart(previousNodeOffer(depsOf(seenOf())))).outcome).toBe('imported')
   })
 
   it('refuses the move when the page holds other files than were offered', async () => {

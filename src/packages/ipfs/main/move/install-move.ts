@@ -12,7 +12,7 @@ import { lendHostOffer } from '../../../../main/integration-host/host-offer-hook
 import { devPasswordStorage } from '../../../../main/passwords/dev-password-storage.js'
 import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
 import { IPFS_NODE_DECLARATION_ID } from '../../node/declaration.js'
-import { NOT_MOVED_WORDS, PREVIOUS_KEY_FILE, previousNodeOffer } from './previous-node.js'
+import { NOT_MOVED_WORDS, NotReady, PREVIOUS_KEY_FILE, previousNodeOffer } from './previous-node.js'
 
 export interface MoveInputs {
   /** The profile's folder; without it nothing is moved. */
@@ -29,7 +29,7 @@ export function lendPreviousNode ({ folder, isPrivate, origin, broker }: MoveInp
   if (isPrivate || folder === undefined || principal === null) return
   const secrets = (): Broker['secrets'] => {
     const live = broker()
-    if (live === undefined) throw new Error('the broker is not published yet')
+    if (live === undefined) throw new NotReady()
     return live.secrets
   }
   lendHostOffer(principal, previousNodeOffer({

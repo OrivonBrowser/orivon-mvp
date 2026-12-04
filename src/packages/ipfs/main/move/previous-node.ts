@@ -46,6 +46,14 @@ export interface PreviousNodeDeps {
   readonly refuse: (why: string) => void
 }
 
+/** What `seal` throws while the browser cannot seal yet (its broker is not published): the offer waits for the next start and nothing is recorded. */
+export class NotReady extends Error {
+  constructor () {
+    super('the browser is not ready to seal')
+    this.name = 'NotReady'
+  }
+}
+
 /** A reason the move cannot go on, in words a report may keep. */
 class Refused extends Error {
   constructor (readonly why: string) {
@@ -166,7 +174,7 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
     try {
       prepared = await prepare()
     } catch (error) {
-      fail(reasonOf(error))
+      if (!(error instanceof NotReady)) fail(reasonOf(error))
       return undefined
     }
     const { files, values } = prepared
