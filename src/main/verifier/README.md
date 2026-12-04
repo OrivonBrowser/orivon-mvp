@@ -277,11 +277,10 @@ first, so it never replaces an address that works with one that cannot load.
 
 **A local node runs on demand, beside the verifier host and under the same idle rule.** The Swarm node and the IPFS node are each an installed integration's
 page, and core reads each at the loopback port the installed declaration lists, through the one [`page-node.ts`](page-node.ts) ([`ipfs-node.ts`](ipfs-node.ts) and
-[`swarm-node-subsystem.ts`](swarm-node-subsystem.ts) give it the node's declared row and, for Swarm, when a test build serves its content otherwise, and the words of a node
-that is switched off or not installed); the host sleeps when where a node is or whether it is there changes (`installedNodesChanged`).
+[`swarm-node-subsystem.ts`](swarm-node-subsystem.ts) give it the node's declared row and, for Swarm, when a test build serves its content otherwise).
 [`local-node-controller.ts`](local-node-controller.ts) starts a node of a `kinds.ts` kind, which lists none in this build, when a mount asks
 for it (`node-wanted`, by the node's name; [`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared
-asking, state and endpoint); [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
+asking, state and endpoint; [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
 imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
@@ -301,7 +300,7 @@ The Swarm node's reads of the chain (`chain-call` messages from a process, or th
 process goes, none with arguments over the size bound (`local-node-supervisor.ts` drops one that is, unread, and the answerer counts it as `oversized`;
 [`../../protocols/local-node/README.md`](../../protocols/local-node/README.md) says why the bound is applied in the node's process first), made through the standards' router as the browser itself, and `unavailable` while the built-in provider of the code has no light client to answer it
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)).
-The key password of the data directory core keeps for the Swarm node is [`swarm-node-key.ts`](swarm-node-key.ts)'s (the page node's own is sealed by the page's `secrets`: [`../../packages/swarm/README.md`](../../packages/swarm/README.md)): it generates the password, seals it with the
+The key password of the data directory core keeps for the Swarm node is [`swarm-node-key.ts`](swarm-node-key.ts)'s (the page node's is sealed by its page): it generates the password, seals it with the
 credential vault (so with Electron's `safeStorage` and the system's keyring), hands it to each start in the start message
 (`secret`), notes it for the log scrub, and moves a plain password file (`swarm-node.password`) into the vault once, deleting the file after reading the
 sealed one back. Where no real keyring is behind the vault, in a private session and when the vault cannot read what it

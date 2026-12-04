@@ -1,19 +1,17 @@
 # `src/protocols/swarm-node/`: Orivon's own Swarm light node
 
-**What lives here.** What core and the verifier use of Orivon's Swarm light node (Rust, `wasm32-wasip2`, by jco), which runs in the hidden page of
-[`../../packages/swarm/`](../../packages/swarm/): its YAML and arguments, data directory, readiness, chain import, keystore and key password are in
-[`../../packages/swarm/node/`](../../packages/swarm/node/). Here, [`node-key.ts`](node-key.ts) makes the keystore of the key in the data directory core keeps,
-[`key-files.ts`](key-files.ts) names the files a key is kept under (it stays here because `node-key.ts` imports it, and core imports a package only through its
-`main/index.ts` or `renderer/index.ts`, which `src/packages/tests/boundary.test.ts` enforces; the package may import core, so its page reads the names from here),
-[`chain-mapper.ts`](chain-mapper.ts) turns the node's reads of the chain into calls,
+**What lives here.** What core and the verifier use of Orivon's Swarm light node (Rust, `wasm32-wasip2`, by jco), which runs in the page of
+[`../../packages/swarm/`](../../packages/swarm/) (arguments, YAML, data directory, readiness, chain import and keystore: its `node/`). Here:
+[`node-key.ts`](node-key.ts) makes the keystore of the data directory core keeps, [`key-files.ts`](key-files.ts) names the key's files (it stays because
+`node-key.ts` imports it and core imports a package only through its doors, `src/packages/tests/boundary.test.ts`), [`chain-mapper.ts`](chain-mapper.ts) maps the node's chain reads to calls,
 [`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads when buying storage and publishing, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
 and [`protocol.ts`](protocol.ts) is its name and the notices main and the verifier host exchange. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
 that endpoint and verifies every one of them, so nothing here is trusted for content. Core finds the endpoint at the loopback port the installed
-declaration lists ([`../../main/verifier/page-node.ts`](../../main/verifier/page-node.ts)), and the page runs the node on the Node shim's WASI host over the grants that declaration lists.
+declaration lists ([`page-node.ts`](../../main/verifier/page-node.ts)).
 
 **Durable.** Every file here takes what it needs as arguments and runs under plain vitest; the page it runs
 in ([`../../packages/swarm/integration/`](../../packages/swarm/integration/)) is plain TypeScript for Chromium. The main process's side is
-[`../../main/verifier/`](../../main/verifier/) (`swarm-node-subsystem.ts`, over `page-node.ts`).
+[`../../main/verifier/`](../../main/verifier/) (`swarm-node-subsystem.ts`).
 
 **What it depends on.** [`../local-node/`](../local-node/) (the protocol types) and
 [`wasi-p2/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi-p2/) of `@orivon/shim` (`jco-output.ts`, which names the node's one import of the browser).
@@ -107,14 +105,11 @@ a light client cannot prove, so a scan over the contract's whole history cannot 
 **The key is a keystore, and its password is the secret store's.** The node reads its identity from
 `<data-dir>/keys/swarm.key` only when that file exists (`main.rs` 476 to 484), as a Web3 Secret Storage v3 keystore opened with
 `--password` (`keystore.rs`, `decrypt_v3`); without one it writes `identity.json` and `signing.key` as plain hex beside its
-state. So a keystore (pbkdf2 with 262144 rounds, AES-128-CTR, a keccak-256 MAC: the parameters the node itself reads) is made before each start, and the
-password that opens it reaches the node as `--password` and nothing else: neither the YAML nor any file of the data directory holds it. In the page,
-[`../../packages/swarm/node/keystore.ts`](../../packages/swarm/node/keystore.ts) makes or opens `keys/swarm.key` in the page's files, and the password is generated
-(24 random bytes) the first time, sealed by the principal's `orivonIntegration.secrets` and kept as ciphertext in the page's storage
-([`../../packages/swarm/node/secret.ts`](../../packages/swarm/node/secret.ts)); the page's storage keeps the keystore and never an identity in plain hex
-(`keptInStorage`). A keystore the password does not open is set aside as `keys/swarm.key.unopened`, never deleted, and a new key is made. Core's own keystore of the data directory it keeps
-is [`node-key.ts`](node-key.ts), opened with the password the credential vault seals ([`../../main/verifier/swarm-node-key.ts`](../../main/verifier/swarm-node-key.ts)); the
-wallet address core shows is read from that one, so it is not the page node's address in this build (*provisional*: the two meet when the node's data moves into the package).
+state. So a keystore (pbkdf2 with 262144 rounds, AES-128-CTR, a keccak-256 MAC: the node's own parameters) is made before each start, and its password
+reaches the node as `--password` and nothing else: neither the YAML nor any file of the data directory holds it. The page ([`keystore.ts`](../../packages/swarm/node/keystore.ts))
+makes or opens `keys/swarm.key` in its files; the password is sealed by the principal's `orivonIntegration.secrets`
+([`secret.ts`](../../packages/swarm/node/secret.ts)), and the page's storage keeps the keystore, never a plain identity. Core's keystore of its own data directory
+([`node-key.ts`](node-key.ts), sealed by [`swarm-node-key.ts`](../../main/verifier/swarm-node-key.ts)) gives core's wallet address, not the page node's.
 
 A plain key in the data directory moves into the keystore once: a key in `identity.json` or `signing.key` (the node writes them when it finds no keystore) becomes the keystore (the same
 key, so the node's wallet address stays; the node derives its overlay address and network identity from the key, as it does
@@ -220,7 +215,7 @@ the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 se
 after the start.
 
 **What a report says of the node.** `orivon://report` carries `swarmNode` ([`../../main/diagnostics/swarm-node-hook.ts`](../../main/diagnostics/swarm-node-hook.ts)):
-whether a chain is configured (read from the YAML text the node is given), where the key stands (`kept`, `session` or `unused`),
+where the key stands (`kept`, `session` or `unused`),
 whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended (`ok`, a failure's code, or `oversized` for a call main dropped for its size), the broadcasts the gate passed and
 those it refused, counted by reason, the purchases of storage counted by how each ended (`bought`, `declined`, `not-funded`,
 `not-ready`, `busy`, `node-refused`, `failed`, `quote-refused`) and the newest batch's state in fixed words. Never an address, a key, a password,
