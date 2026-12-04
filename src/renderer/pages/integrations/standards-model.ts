@@ -35,6 +35,7 @@ export const GROUP_OF_CODE: Readonly<Record<string, KnownGroup>> = {
   ADDRESS_LIST_0_1: 'Accounts',
   CRYPTO_ACCESS_0_1: 'Accounts',
   CRYPTO_RULES_0_1: 'Accounts',
+  CRYPTO_RULES_0_2: 'Accounts',
   NOSTR_0_1: 'Accounts',
   PASSWORD_0_1: 'Accounts',
   ETHFS_0_1: 'Storage',
