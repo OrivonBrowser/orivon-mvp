@@ -3,8 +3,8 @@
 **What lives here.** The wallet's library of Nostr: what core's checks and the installed Crypto both read, and nothing that holds a key. The
 Crypto of `NOSTR_0_1` itself (`crypto.ts`, the facts of a signature in `facts.ts`, the four functions of `CRYPTO_RULES_0_2` in `provider.ts`) is the
 wallet package's, [`src/packages/wallet/nostr/`](../../packages/wallet/README.md). `nostr-code.ts` is the code, its scheme, the codes it requires, the
-npub of a key (`nostrKeyAnswer`) and `NOSTR_SPELLING`, the spelling core's address views use. `nostr-answer.ts` is the check of a signature against the
-event id (`nostrAnswerHolds`), which the signing flow runs on every Account's answer. `nostr-cipher.ts` is the two functions that turn `nip44Encrypt`
+npub of a key (`nostrKeyAnswer`), `NOSTR_SPELLING`, the spelling core's address views use, and the check of a signature against the event id
+(`nostrAnswerHolds`), which the signing flow runs on every Account's answer. `nostr-cipher.ts` is the two functions that turn `nip44Encrypt`
 and `nip44Decrypt` into a request for an Account's cipher operation and its answer back into a result (`prepareNostrCipher`, `finishNostrCipher`).
 `nip44.ts` is NIP-44 version 2 as pure functions over bytes, which the signer calls with a private key it holds (`cipher`) and the conformance run
 needs. `nostr-decoder.ts` is the decoder `nostr-0-1` and the tone of a signature (`nostrTone`). `npub.ts` is the npub of NIP-19 and hexadecimal.

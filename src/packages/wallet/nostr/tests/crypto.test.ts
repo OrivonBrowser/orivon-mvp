@@ -6,7 +6,7 @@ import type { CryptoOperation, SigningSource } from '../../../../wallet/crypto.j
 import { nostrEventDigest } from '../../../../wallet/sign-payloads/nostr.js'
 import { MNEMONIC, kindOf, LEDGER, descriptor, ECDSA } from '../../../../wallet/tests/fixtures.js'
 import { signSchnorr } from '../../../../wallet/keys/secp256k1.js'
-import { nostrAnswerHolds } from '../../../../wallet/nostr/nostr-answer.js'
+import { nostrAnswerHolds } from '../../../../wallet/nostr/nostr-code.js'
 import { NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrKeyAnswer } from '../../../../wallet/nostr/nostr-code.js'
 import { createNostrCrypto } from '../crypto.js'
 import table from '../../../../standards/coins/nostr-0-1.vectors.json'

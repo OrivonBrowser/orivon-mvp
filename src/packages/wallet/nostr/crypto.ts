@@ -1,7 +1,7 @@
 // The Crypto of NOSTR_0_1 in the wallet package. It holds no key: it names the keys it needs, writes a signing request the Account can sign, and assembles the signed event. The private-message calls
 // (`nip44Encrypt`, `nip44Decrypt`) are no work of a Crypto: the Account does them (`src/wallet/nostr/nostr-cipher.ts`).
 import type { AddressRequest, CryptoOperation, CoreCrypto, CryptoRefusal, FinishResult, PlainValue, PrepareResult, SigningSource } from '../../../wallet/crypto.js'
-import { nostrAnswerHolds } from '../../../wallet/nostr/nostr-answer.js'
+import { nostrAnswerHolds } from '../../../wallet/nostr/nostr-code.js'
 import { NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrKeyAnswer } from '../../../wallet/nostr/nostr-code.js'
 import { bytesOfHex, hexOf, publicKeyOfNpub } from '../../../wallet/nostr/npub.js'
 import { encodeNostrEvent, NOSTR_EVENT, nostrEventId, parseNostrEvent, type NostrEventFields } from '../../../wallet/sign-payloads/nostr.js'
