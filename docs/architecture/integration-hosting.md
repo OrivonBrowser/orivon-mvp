@@ -58,9 +58,11 @@ Which hosts run, and when:
 - **Quits with the last window.** A host is an offscreen view, not a window, so it keeps nothing alive: closing the last window
   ends the browser and every host with it, with no tray and no resident process. Where the browser stays resident (macOS outside a
   private session), the hosts stay up with it ([`ADR-TBD`](../decisions/ADR-TBD-background-execution-and-integration-lifetime.md)).
-- **At most four.** `MAX_LIVE_HOSTS` counts hosts, so one origin's many integrations cannot pass it. A fifth puts the host used
-  least recently to sleep, never one that runs in the background; when every live host does, the fifth is refused and the
-  integration shows as needing setup, with that reason.
+- **A memory budget for each set of hosts.** A host counts for what it costs (a page 24 MB, a component 32 MB; provisional), so one
+  origin's many integrations cannot pass a budget. The hosts that run in the background hold 256 MB between them, and a start past it
+  is refused with the integration shown as needing setup, with that reason; no host is put to sleep for it. Every other host holds
+  160 MB (six pages or five components), and a start past it puts the hosts used least recently to sleep until it fits, never one
+  that runs in the background. `orivon://report` lists each host's kind, pool and cost, and the last start refused and host put to sleep for room.
 - **Failing is a record, and a router rule.** Three strikes inside ten minutes (a missed deadline, a reply that is not the shape
   the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
   leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for

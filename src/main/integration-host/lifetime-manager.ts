@@ -1,5 +1,6 @@
 // How long each host lives, and whether the integration behind it is well. A host with Background execution is started with the browser
-// and kept; any other is started by the first call and put to sleep after ten minutes without one. A host that stops is started again by
+// and kept, in the order of the person's integrations while the pool's background budget has room; any other is started by the first call
+// and put to sleep after ten minutes without one, or sooner when the pool needs its room for a host asked for since. A host that stops is started again by
 // its supervisor on a backoff; one that stops three times in ten minutes, answers badly three times or misses its deadline three times is
 // failing, and the router leaves it out of the order until a call is let through to find out. No Electron: the pool, the clock and the
 // registry's view of the hosts come in, so the rules run under plain vitest.
@@ -9,7 +10,7 @@ import { IDLE_MS, dueToSleep, lifetimeStep, wakesAtLaunch } from '../../integrat
 import type { HostedCondition, LifetimeEvent, LifetimeState } from '../../integrations/lifetime.js'
 import { RETRY_AFTER_MS, createStrikes, failingWords } from '../../integrations/strikes.js'
 import type { Failing, ProviderOutcomes, StrikeKind, Strikes } from '../../integrations/strikes.js'
-import type { AcquireRefusal, AcquireResult, HostEvent, HostPool, HostSpec } from './host-pool.js'
+import type { AcquireRefusal, AcquireResult, HostEvent, HostPool, HostPoolName, HostSpec } from './host-pool.js'
 
 /** A code the host's document refused to take because its implementation lacks `missing`, functions of the standard that were added after it was built. */
 export interface Lack {
@@ -90,6 +91,7 @@ interface Life {
 }
 
 const TOO_MANY = 'Too many integrations run in the background'
+const TOO_MANY_AT_ONCE = 'Too many integrations are running at once'
 const NOT_STARTED = 'Could not start in the background'
 /** Refusals that waiting a minute can change. */
 const RETRIED: ReadonlySet<string> = new Set(['failed', 'at-capacity', 'ending', 'restarting'])
@@ -108,7 +110,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const setTimer = deps.setTimer ?? realTimer
   const log = deps.log ?? (() => {})
   const lives = new Map<Principal, Life>()
-  const refusals = new Map<Principal, AcquireRefusal>()
+  const refusals = new Map<Principal, { readonly reason: AcquireRefusal, readonly pool: HostPoolName | undefined }>()
   /** The functions the document of a host lacked, by code, as the host told. */
   const lacks = new Map<Principal, Map<string, readonly string[]>>()
   /** The background hosts that were asked to start and did not. */
@@ -274,7 +276,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     } else {
       if (result.reason === 'unknown') lives.delete(principal)
       else step(principal, 'exit')
-      if (result.reason === 'at-capacity') refusals.set(principal, result.reason)
+      if (result.reason === 'at-capacity') refusals.set(principal, { reason: result.reason, pool: result.pool })
       announce(principal)
     }
     return result
@@ -335,10 +337,11 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       const failing = strikes.failing(principal)
       if (failing !== undefined) return { status: 'failing', reason: failingWords(failing), since: failing.since, strikes: failing.strikes }
       if (lives.get(principal)?.state === 'starting') return { status: 'starting' }
-      if (refusals.get(principal) === 'at-capacity') return { status: 'needs-setup', reason: TOO_MANY }
+      const refusal = refusals.get(principal)
+      if (refusal?.reason === 'at-capacity') return { status: 'needs-setup', reason: refusal.pool === 'on-demand' ? TOO_MANY_AT_ONCE : TOO_MANY }
       return unstarted.has(principal) ? { status: 'needs-setup', reason: NOT_STARTED, startFailed: true } : undefined
     },
-    refusalOf: (principal) => refusals.get(principal),
+    refusalOf: (principal) => refusals.get(principal)?.reason,
     noteLack (principal, code, missing) {
       if (!isIntegration(principal)) return
       const kept = new Map(lacks.get(principal))

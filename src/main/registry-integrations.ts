@@ -57,7 +57,7 @@ export interface IntegrationsContext {
 
 export const integrationsSlot = createPublishedSlot<IntegrationsService>('integrations', 'a second one would hold a second registry of the person\'s integrations, and a change made to one would not reach what the other keeps')
 export const integrationInstallSlot = createPublishedSlot<IntegrationInstall>('integrationInstall', 'a second one would keep a second line of installs, and two of them could add the same integration at once')
-export const integrationHostSlot = createPublishedSlot<IntegrationHost>('integrationHost', 'a second one would run a second set of hosts, so the cap on live hosts and the end of a host before its integration is removed would each cover only part of them')
+export const integrationHostSlot = createPublishedSlot<IntegrationHost>('integrationHost', 'a second one would run a second set of hosts, so the memory budgets of the hosts and the end of a host before its integration is removed would each cover only part of them')
 export const catalogueSlot = createPublishedSlot<CatalogueService>('catalogue', 'a second one would read the feeds again and offer entries the first never matched')
 export const integrationHealthSlot = createPublishedSlot<BuiltinHealth>('integrationHealth', 'a second one would report a row working that the first reports needing setup')
 export const dashboardSlot = createPublishedSlot<DashboardService>('dashboard', 'a second one would choose another page for a new tab, so the tab and the page that explains why it fell back would disagree')

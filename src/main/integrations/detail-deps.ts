@@ -40,11 +40,15 @@ function holdersFacts (ctx: SubsystemContext, standards: NonNullable<SubsystemCo
   })
 }
 
-export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps, 'detail' | 'packages' | 'standardHolders'> {
+/** What the background pool counts for the host of an integration, read when the list is asked for. */
+const backgroundCostOf = (ctx: SubsystemContext): NonNullable<IntegrationsDomainDeps['hostCostOf']> => (principal) => ctx.integrationHost?.reading().pools.background.hosts.find((host) => host.principal === principal)?.costMb
+
+export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps, 'detail' | 'packages' | 'standardHolders' | 'hostCostOf'> {
   const standards = ctx.standards
-  if (standards === undefined) return { packages: packageFacts(ctx) }
+  if (standards === undefined) return { packages: packageFacts(ctx), hostCostOf: backgroundCostOf(ctx) }
   return {
     packages: packageFacts(ctx),
+    hostCostOf: backgroundCostOf(ctx),
     standardHolders: holdersFacts(ctx, standards),
     detail: detailFactsOf({
       standards,

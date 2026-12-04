@@ -63,6 +63,14 @@ export const FACTS: DiagnosticsFacts = {
     { row: 'builtin:ethfs', type: 'data-gathering', filedBy: 'builtin', outcome: 'judged', lead: 1, level: 3, at: '2026-11-05T20:00:00Z' },
     { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', at: '2026-11-05T20:00:01Z' }
   ],
+  integrationHosts: {
+    pools: {
+      background: { budgetMb: 256, usedMb: 32, hosts: [{ kind: 'component', costMb: 32, source: 'installed', state: 'live' }] },
+      'on-demand': { budgetMb: 160, usedMb: 24, hosts: [{ kind: 'page', costMb: 24, source: 'installed', state: 'live' }] }
+    },
+    lastRefused: { pool: 'background', kind: 'page', costMb: 24, usedMb: 248, budgetMb: 256 },
+    lastSlept: { pool: 'on-demand', kind: 'page', costMb: 24, usedMb: 160, budgetMb: 160, forKind: 'component', forCostMb: 32 }
+  },
   models: [],
   webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: {} },
   hostedRoads: { models: { 'connected-inside': 1 }, 'sign-in': {}, pinning: { inside: 2, proxy: 1 } },

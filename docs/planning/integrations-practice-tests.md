@@ -1813,7 +1813,7 @@ PT-S4-02b-1  Memory of an idle host with four hosts live stays under 100 MB each
   Setup:     The e2e build; a profile with four installed integrations that host a page, from the probe site or four sites, installed through __orivonDevIntegrationHosting.install; a system monitor, or app.getAppMetrics() read through Playwright
   Steps:     1. Start the host of each of the four with __orivonDevIntegrationHosting.start. 2. Wait a minute with no call into any. 3. Read the working set of each host's process (the pid from __orivonDevIntegrationHosting.hosts) and of the browser process. 4. Start a fifth and read __orivonDevIntegrationHosting.live
   Expected:  Step 3 shows each host under 100 MB. Step 4 shows four hosts live, the one used least recently gone
-  Failure:   A host over 100 MB at rest: the cap is too high for a machine with little memory, or the host page loads more than the integration's own files, and MAX_LIVE_HOSTS or the page needs changing. A fifth host live beside four: the cap does not hold
+  Failure:   A host over 100 MB at rest: the cap is too high for a machine with little memory, or the host page loads more than the integration's own files, and the memory budget (`HOST_COST_MB`, `ON_DEMAND_BUDGET_MB`) or the page needs changing. Hosts live past their pool's budget: the budget does not hold
   Evidence:  The working set of each process and the list of live principals
   Status:    open
 ````

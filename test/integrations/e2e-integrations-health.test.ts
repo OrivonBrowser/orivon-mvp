@@ -24,7 +24,8 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { launchNode, seam } from './channel-support.js'
-import { launchSites } from './lifetime-support.js'
+import { launchSites, reaches } from './lifetime-support.js'
+import { HOST_COST_MB } from '../../src/main/integration-host/host-pool.js'
 import { leaveBitcoinUnprovided } from './use-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -242,6 +243,32 @@ it('offers Report this problem on the card of an installed integration that fail
     expect(label).toContain('(integration,')
     expect(label).not.toContain('Chain node')
     expect(label).not.toContain(new URL(run.nodeOrigin).host)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it('says on the row of an installed node that its host runs in the background, and what it costs, while it does', async () => {
+  const run = await launchSites({ nodeBackground: true })
+  try {
+    // A host asking for Background execution starts with the browser, not with the install.
+    await run.relaunch()
+    const { app } = run
+    expect(await reaches(app, run.node, ['running'])).toBeDefined()
+    const id = `${run.nodeOrigin}#node`
+    const page = await openIntegrations(app, findChrome(app), '/health')
+    const noteOf = async (): Promise<string | undefined> => await page.evaluate(async (wanted) => {
+      const list = await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' }) as { rows: Array<{ id: string, note?: string }> }
+      return list.rows.find((row) => row.id === wanted)?.note
+    }, id)
+    expect(await noteOf()).toBe(`Runs in the background, about ${String(HOST_COST_MB.page)} MB`)
+    // And the list of the code's providers draws it after the row's name.
+    const nodes = await openIntegrations(app, findChrome(app), '/type/network-node?code=ETH_NET_0_1_READONLY')
+    expect(await waitFor(async () => (await nodes.locator('.row-note', { hasText: 'Runs in the background' }).count()) > 0)).toBe(true)
+    // Asleep, it costs nothing and the row says nothing of it.
+    await seam(app, 'sleep', run.node)
+    expect(await waitFor(async () => await noteOf() === undefined)).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await run.close()

@@ -1,5 +1,5 @@
 // The sealed hosts that are live, one per hosted declaration, and the rules for how many and which. No Electron: what makes a
-// host is injected, so the cap, the sleep order, the private-window rule and the end of a host run under plain vitest.
+// host is injected, so the memory budgets, the sleep order, the private-window rule and the end of a host run under plain vitest.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ComponentLaunch } from './component-launch.js'
@@ -7,8 +7,33 @@ import type { HostSource } from './host-handler.js'
 import { HostSupervisor } from './host-process.js'
 import type { HostMessage, HostPort, HostProcessAdapter } from './host-process.js'
 
-/** Hosts that may be live at once. A host is a renderer process, so the cap is what keeps a site with many integrations from filling memory. */
-export const MAX_LIVE_HOSTS = 4
+/** What a host is made of, which decides what it costs to keep live: a page is one renderer, a component is a renderer and a Worker in it. */
+export type HostKind = 'page' | 'component'
+/**
+ * What each kind of host adds to the browser's memory, in MB: one more host measured +24 for a page and +32 for a component (the
+ * renderer process each is carried by, read as proportional set size on Linux). Provisional until the Windows and macOS probes
+ * measure their own. Hosts are counted by what they cost, never by how many there are, so a site with many integrations cannot fill memory.
+ */
+export const HOST_COST_MB: Readonly<Record<HostKind, number>> = { page: 24, component: 32 }
+
+/** The two sets of hosts, each with a budget of its own: those the browser starts at launch and keeps, and every other. */
+export type HostPoolName = 'background' | 'on-demand'
+/** What the hosts that run in the background may cost together, in MB. Past it a start is refused `at-capacity`, and no on-demand host is put to sleep for it. Provisional. */
+export const BACKGROUND_BUDGET_MB = 256
+/** What the on-demand hosts may cost together, in MB: a start that would pass it puts the least recently used one to sleep, until it fits. Provisional. */
+export const ON_DEMAND_BUDGET_MB = 160
+
+/** The figures a pool counts by: the cost of each kind of host and the budget of each pool, in MB. Left out, the constants above; a test sets them. */
+export interface HostBudget {
+  readonly costMb?: Partial<Readonly<Record<HostKind, number>>>
+  readonly backgroundMb?: number
+  readonly onDemandMb?: number
+}
+
+/** What a declaration's host is made of: a component integration's host is a component host, any other is a page. */
+export const hostKindOf = (spec: Pick<HostSpec, 'component'>): HostKind => spec.component === undefined ? 'page' : 'component'
+/** The set a host counts in: a host that declares Background execution is in the background one. */
+export const hostPoolOf = (spec: Pick<HostSpec, 'background'>): HostPoolName => spec.background ? 'background' : 'on-demand'
 /** How long an exit is waited for, when a host is put to sleep or ended, before the wait is given up. */
 export const EXIT_WAIT_MS = 10_000
 
@@ -24,7 +49,7 @@ export interface HostSpec {
   readonly kind: 'installed' | 'on-the-fly' | 'install-check'
   /** Whether a private window may run it: the person's switch for an installed row. Not read for an on-the-fly host. */
   readonly allowedInPrivate: boolean
-  /** Whether it keeps running with no tab of its site open, so it is not the one put to sleep for room. */
+  /** Whether it keeps running with no tab of its site open: it counts in the background pool and is never put to sleep for room. */
   readonly background: boolean
   /** Whether the declaration is of a type that reaches the network and holds that reach: only its host is given `orivonIntegration.net`. */
   readonly egress: boolean
@@ -55,7 +80,46 @@ export type AcquireRefusal = 'unknown' | 'private-window' | 'at-capacity' | 'end
 
 export type AcquireResult =
   | { readonly ok: true, readonly adapter: HostProcessAdapter }
-  | { readonly ok: false, readonly reason: AcquireRefusal | 'failed', readonly detail?: string }
+  /** `pool`: the set whose budget had no room, on an `at-capacity` refusal. */
+  | { readonly ok: false, readonly reason: AcquireRefusal | 'failed', readonly detail?: string, readonly pool?: HostPoolName }
+
+/** One live host, as the pool counts it. */
+export interface HostReading {
+  readonly principal: Principal
+  readonly kind: HostKind
+  readonly pool: HostPoolName
+  readonly costMb: number
+  /** Whose host it is: an installed row, a site's own copy, or one an install is testing. */
+  readonly source: HostSpec['kind']
+  /** `restarting`: its process is gone and the supervisor starts it again; it still counts. */
+  readonly state: 'live' | 'restarting'
+}
+
+/** What a pool holds against its budget. */
+export interface PoolReading {
+  readonly budgetMb: number
+  readonly usedMb: number
+  readonly hosts: readonly HostReading[]
+}
+
+/** A start the pool refused for want of room, or a host it put to sleep to make room: the host's kind and cost, and the pool's figures at that moment. */
+export interface RoomNote {
+  readonly pool: HostPoolName
+  readonly kind: HostKind
+  readonly costMb: number
+  readonly usedMb: number
+  readonly budgetMb: number
+  /** For a host put to sleep: the kind and cost of the one it made room for. */
+  readonly forKind?: HostKind
+  readonly forCostMb?: number
+}
+
+/** What a bug report and Settings read of the hosts: both pools and the last time each kind of room decision was made. */
+export interface HostPoolReading {
+  readonly pools: Readonly<Record<HostPoolName, PoolReading>>
+  readonly lastRefused?: RoomNote
+  readonly lastSlept?: RoomNote
+}
 
 export interface HostPoolDeps {
   /** This process is a private session: it hosts the installed integrations the person allowed there and on-the-fly ones. */
@@ -72,13 +136,17 @@ export interface HostPoolDeps {
   readonly now?: () => number
   readonly setTimer?: (callback: () => void, ms: number) => unknown
   readonly exitWaitMs?: number
+  /** What a host costs and what each pool may hold; see `HostBudget`. */
+  readonly budget?: HostBudget
 }
 
 export interface HostPool {
   /**
-   * Makes sure the host of `principal` runs, sleeping the least recently used host that is not a background one when the cap is
-   * reached. `resolve` runs once the pool's turn comes, so it reads what is true then and never what was true when the call was made;
-   * null answers `unknown`. Resolves when the document is up and holds its channel.
+   * Makes sure the host of `principal` runs. A host that runs in the background starts when the background pool's budget has room
+   * for its cost, and is refused `at-capacity` when not; any other starts after the least recently used on-demand hosts are put to
+   * sleep until the on-demand pool's budget has room (refused `at-capacity` when no host may be put to sleep), and a background host
+   * is never put to sleep for it. `resolve` runs once the pool's turn comes, so it reads what is true then and never what was true
+   * when the call was made; null answers `unknown`. Resolves when the document is up and holds its channel.
    */
   acquire: (principal: Principal, resolve: () => HostSpec | null) => Promise<AcquireResult>
   /** Marks the host as just used, for the order hosts are put to sleep in. */
@@ -102,6 +170,8 @@ export interface HostPool {
   adapterOf: (principal: Principal) => HostProcessAdapter | undefined
   /** The principals whose host holds a view now. */
   live: () => readonly Principal[]
+  /** Both pools against their budgets, and the last refusal and the last host put to sleep for room. */
+  reading: () => HostPoolReading
   /** Stops every host, with nothing cleared: the browser is quitting. */
   shutdown: () => Promise<void>
 }
@@ -153,9 +223,19 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     return await result
   }
 
+  const costs: Readonly<Record<HostKind, number>> = { ...HOST_COST_MB, ...deps.budget?.costMb }
+  const budgets: Readonly<Record<HostPoolName, number>> = { background: deps.budget?.backgroundMb ?? BACKGROUND_BUDGET_MB, 'on-demand': deps.budget?.onDemandMb ?? ON_DEMAND_BUDGET_MB }
+  const costOf = (spec: HostSpec): number => costs[hostKindOf(spec)]
+  let lastRefused: RoomNote | undefined
+  let lastSlept: RoomNote | undefined
+
   const holdsView = (entry: Entry): boolean => entry.adapter !== undefined && !entry.adapter.exited
   const wantsToRun = (entry: Entry): boolean => entry.supervisor.processInfo() !== undefined || entry.supervisor.restarting
   const counts = (entry: Entry): boolean => holdsView(entry) || wantsToRun(entry)
+  /** The hosts that take room in `pool` now: a host waiting to be started again still does, or its restart would pass the budget. */
+  const inPool = (pool: HostPoolName, except?: Entry): Entry[] => [...entries.values()].filter((entry) => entry !== except && counts(entry) && hostPoolOf(entry.spec) === pool)
+  const usedMb = (pool: HostPoolName, except?: Entry): number => inPool(pool, except).reduce((sum, entry) => sum + costOf(entry.spec), 0)
+  const note = (spec: HostSpec, except: Entry | undefined): RoomNote => ({ pool: hostPoolOf(spec), kind: hostKindOf(spec), costMb: costOf(spec), usedMb: usedMb(hostPoolOf(spec), except), budgetMb: budgets[hostPoolOf(spec)] })
 
   const exited = async (entry: Entry): Promise<void> => {
     if (!holdsView(entry)) return
@@ -220,11 +300,12 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     return entry
   }
 
-  /** Puts the least recently used host that may sleep to sleep. False when every live host is a background one. */
-  const sleepOne = async (except: Principal): Promise<boolean> => {
-    const candidates = [...entries.values()].filter((entry) => counts(entry) && !entry.spec.background && !entry.stopping && entry.spec.principal !== except && deps.busy?.(entry.spec.principal) !== true)
+  /** Puts the least recently used on-demand host that may sleep to sleep, for the host `wanted`. False when none may: every one is busy or leaving. A background host is never one. */
+  const sleepOne = async (wanted: HostSpec): Promise<boolean> => {
+    const candidates = inPool('on-demand').filter((entry) => !entry.stopping && entry.spec.principal !== wanted.principal && deps.busy?.(entry.spec.principal) !== true)
     const victim = candidates.sort((a, b) => a.lastUsed - b.lastUsed)[0]
     if (victim === undefined) return false
+    lastSlept = { ...note(victim.spec, undefined), forKind: hostKindOf(wanted), forCostMb: costOf(wanted) }
     victim.supervisor.idle()
     try {
       await exited(victim)
@@ -262,13 +343,23 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
         waited = true
         await exited(entry)
       }
-      while ([...entries.values()].filter(counts).length >= MAX_LIVE_HOSTS) {
-        waited = true
-        if (!await sleepOne(principal)) return refused('at-capacity')
+      // What the host costs and the pool it counts in are read from the spec as it is when the room is made, and again if a wait changed them.
+      let current: HostSpec | null = spec
+      for (;;) {
+        const wanted: HostSpec = current
+        while (usedMb(hostPoolOf(wanted), entry) + costOf(wanted) > budgets[hostPoolOf(wanted)]) {
+          waited = true
+          // Only an on-demand host makes room by putting another to sleep: the background pool refuses, and nothing sleeps for it nor for a host dearer than its whole pool.
+          if (hostPoolOf(wanted) === 'background' || costOf(wanted) > budgets['on-demand'] || !await sleepOne(wanted)) {
+            lastRefused = note(wanted, entry)
+            return { ok: false, reason: 'at-capacity', pool: hostPoolOf(wanted) }
+          }
+        }
+        // A wait can outlast a switch-off: what is true after it decides, not what was true when the turn began.
+        current = waited ? resolve() : wanted
+        if (current === null) return refused('unknown')
+        if (hostPoolOf(current) === hostPoolOf(wanted) && costOf(current) === costOf(wanted)) break
       }
-      // A wait can outlast a switch-off: what is true after it decides, not what was true when the turn began.
-      const current = waited ? resolve() : spec
-      if (current === null) return refused('unknown')
       entry.spec = current
       entry.fresh = current
       entry.supervisor.start()
@@ -324,6 +415,13 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
       return entry !== undefined && holdsView(entry) ? entry.adapter : undefined
     },
     live: () => [...entries.values()].filter(holdsView).map((entry) => entry.spec.principal),
+    reading: () => {
+      const poolReading = (pool: HostPoolName): PoolReading => {
+        const hosts = inPool(pool).map((entry): HostReading => ({ principal: entry.spec.principal, kind: hostKindOf(entry.spec), pool, costMb: costOf(entry.spec), source: entry.spec.kind, state: holdsView(entry) ? 'live' : 'restarting' }))
+        return { budgetMb: budgets[pool], usedMb: hosts.reduce((sum, host) => sum + host.costMb, 0), hosts }
+      }
+      return { pools: { background: poolReading('background'), 'on-demand': poolReading('on-demand') }, ...(lastRefused === undefined ? {} : { lastRefused }), ...(lastSlept === undefined ? {} : { lastSlept }) }
+    },
     shutdown: async () => {
       closed = true
       const all = [...entries.values()]

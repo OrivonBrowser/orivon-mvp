@@ -42,7 +42,7 @@ import type { MarkFacts } from './integration-marks.js'
 import { withStandardHolders } from './standard-holders.js'
 import type { HoldersFacts } from './standard-holders.js'
 import { standardIsOn } from '../standards/standard-switch.js'
-import { defaultHealth, listSettings, pageList, withBlockLists, withVerified } from './page-rows.js'
+import { defaultHealth, listSettings, pageList, withBlockLists, withHostCosts, withVerified } from './page-rows.js'
 import type { BlockListFacts, BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
@@ -111,6 +111,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommand
     readonly accounts: (id: string) => Promise<number | null>
     readonly open: (id: string, caller: InternalCaller) => DomainReply
   }
+  /** What the host of an integration costs in MB while it runs in the background pool; undefined when it does not. Without it no row says so. */
+  readonly hostCostOf?: (principal: string) => number | undefined
   /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
   /** The switch of `ai.agent`, which lets an AI agent run: off until the person turns it on. `set` answers whether the setting took it. Without it the AI agent list has no switch. */
@@ -213,7 +215,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
-          const marked = deps.marks === undefined ? held : withMarks(held, entries, deps.marks)
+          const costed = deps.hostCostOf === undefined ? held : withHostCosts(held, entries, deps.hostCostOf)
+          const marked = deps.marks === undefined ? costed : withMarks(costed, entries, deps.marks)
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)

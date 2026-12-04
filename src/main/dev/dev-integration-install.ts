@@ -12,6 +12,7 @@ import { modeOf, setMode } from '../agent-floor/seat.js'
 import { createPageTracker } from '../children/page-tracker.js'
 import { watchPages } from '../children/watch-pages.js'
 import type { HistoryService } from '../history/history-service.js'
+import type { HostPoolReading } from '../integration-host/host-pool.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import type { IntegrationHost } from '../integration-host/integration-host-subsystem.js'
 import { move } from '../../integrations/registry-edit.js'
@@ -45,7 +46,7 @@ export interface IntegrationHostSeam extends HostCallSeam, LifetimeSeam {
   /** Puts the row of integration `id` under `key` at place `index` among the rows of that key, as dragging it on the Integrations page does. */
   place: (id: string, key: string, index: number) => { readonly ok: boolean, readonly reason?: string }
   /** Starts the host of `principal` and resolves once its document is up. */
-  start: (principal: Principal) => Promise<{ readonly ok: boolean, readonly reason?: string, readonly detail?: string }>
+  start: (principal: Principal) => Promise<{ readonly ok: boolean, readonly reason?: string, readonly detail?: string, readonly pool?: string }>
   /** Ends it as removing the integration does. */
   end: (principal: Principal) => Promise<void>
   /** Puts its host to sleep as an idle host is: its process leaves and its storage stays, so the next start finds what the document kept. */
@@ -54,6 +55,8 @@ export interface IntegrationHostSeam extends HostCallSeam, LifetimeSeam {
   tunnelServer: (principal: Principal) => Promise<{ readonly port: number, readonly secret: string }>
   /** The principals whose host holds a view now. */
   live: () => readonly Principal[]
+  /** Both pools against their memory budgets, as the pool counts them: each live host with its kind, pool and cost. */
+  poolReading: () => HostPoolReading
   /** Every web contents the process holds that is an integration's, whatever the pool says. */
   hosts: () => readonly HostFacts[]
   /** Calls the host page's global function `name` with one argument and returns what it resolves to. */
@@ -144,12 +147,13 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
     },
     start: async (principal) => {
       const result = await host.start(principal)
-      return result.ok ? { ok: true } : { ok: false, reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }) }
+      return result.ok ? { ok: true } : { ok: false, reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }), ...(result.pool === undefined ? {} : { pool: result.pool }) }
     },
     end: async (principal) => { await host.end(principal) },
     sleep: async (principal) => { await host.sleep(principal) },
     tunnelServer: async (principal) => await host.tunnels.endpoint(principal),
     live: () => host.live(),
+    poolReading: () => host.reading(),
     hosts: () => webContents.getAllWebContents().filter((candidate) => isIntegrationHost(candidate) && !candidate.isDestroyed()).map((candidate) => ({
       url: candidate.getURL(),
       pid: candidate.getOSProcessId(),
