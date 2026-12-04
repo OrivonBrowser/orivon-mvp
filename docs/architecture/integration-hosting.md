@@ -175,6 +175,7 @@ dashboard, an extension page. A page that finds it in any of those has found a d
 | `condition(id, words?)` | always | Says, in the integration's own words, that something it depends on has gone wrong or is well again; never throws |
 | `refusal(reason)` | always | Makes the error a function throws to decline a call on purpose: the asker reads `'invalid'` and the router's walk ends |
 | `unavailable(words)` | always | Makes the error a function throws to fail in its own words: the asker reads `'unavailable'` with `<the integration's name>: <words>`, the words cleaned as a report's are, and a bare `'unavailable'` when they are empty once cleaned |
+| `secrets` | page hosts, and an Account's panel as `orivonPanel.secrets` | `available`, `encrypt`, `decrypt` of `orivon.secrets`, under the integration's own principal and `secrets` grant; a private window opens what the principal sealed in the profile and seals nothing |
 | `net` | types that reach the network | `connect`, `connectSecure`, `lookup`, with the checks and errors of `orivon.net` |
 | `provideTunnel(open)` | `tunnel` entries | Registers the opener the browser calls to carry its traffic |
 | `agent.plan(steps)` | `ai-agent` entries | Declares the calls the agent intends before one that asks the person; resolves once the person has said Go ahead |

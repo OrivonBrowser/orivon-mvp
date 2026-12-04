@@ -116,6 +116,18 @@ describe('the surface standing in the main world', () => {
     expect(Object.getOwnPropertyDescriptor(target, 'orivonIntegration')).toMatchObject({ writable: false, configurable: false, enumerable: true })
   })
 
+  it('stands secrets when the installer left it, takes it off the window at once, and has none when none was left', () => {
+    const secrets = Object.freeze({ available: async () => await Promise.resolve(true), encrypt: async () => await Promise.resolve(new Uint8Array()), decrypt: async () => await Promise.resolve(new Uint8Array()) })
+    const key = Symbol.for('orivon.integration-secrets')
+    const target: { orivonIntegration?: unknown } & Record<symbol, unknown> = { [key]: secrets }
+    serialised(fakeBridge(), target)
+    const api = target.orivonIntegration as Api & { secrets?: unknown }
+    expect(Object.keys(api).sort()).toEqual(['condition', 'provide', 'refusal', 'secrets', 'unavailable', 'use', 'version'])
+    expect(api.secrets).toBe(secrets)
+    expect(Reflect.getOwnPropertyDescriptor(target, key)).toBeUndefined()
+    expect('secrets' in stand().api).toBe(false)
+  })
+
   it('needs nothing outside its own body: the source evaluated alone works the same as the module', () => {
     const bridge = fakeBridge()
     stand(bridge, serialised).api.provide(CODE, { chainId: () => 1 })

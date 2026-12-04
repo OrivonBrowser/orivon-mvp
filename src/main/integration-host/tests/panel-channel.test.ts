@@ -6,13 +6,13 @@ import type { PanelContext } from '../../shell/confirm-sheet/panel-seam.js'
 const URL = 'https://ledger.example/panel.html'
 const CONTEXT: PanelContext = { code: 'ETH_0_1', facts: { headline: 'Send 0.5 ETH', rows: [{ label: 'To', value: '0x12' }], chips: [] }, operationId: 'op-1' }
 
-function setup () {
+function setup (door?: (method: string, payload: unknown) => Promise<unknown>) {
   const frame = { url: URL }
   const state = { frame: frame as { url: string } | null }
   let handler: ((event: { senderFrame: unknown }, message: unknown) => unknown) | undefined
   const hooks = { reject: vi.fn(), height: vi.fn() }
   const channels: string[] = []
-  answerPanel({ ipc: { handle: (channel, listener) => { channels.push(channel); handler = listener } }, mainFrame: () => state.frame }, URL, CONTEXT, hooks)
+  answerPanel({ ipc: { handle: (channel, listener) => { channels.push(channel); handler = listener } }, mainFrame: () => state.frame }, URL, CONTEXT, hooks, door)
   const ask = (message: unknown, from: unknown = frame): unknown => handler?.({ senderFrame: from }, message)
   return { ask, hooks, state, frame, channels }
 }
@@ -64,5 +64,38 @@ describe('what a panel may ask of the browser', () => {
     state.frame = null
     expect(ask({ type: 'reject', reason: 'x' })).toBeUndefined()
     expect(hooks.reject).not.toHaveBeenCalled()
+  })
+})
+
+describe('what a panel may ask of the Account\'s secrets', () => {
+  it('is answered by the door of the Account, with the result or the failure as an envelope, from the panel\'s main frame at its address only', async () => {
+    const seen: Array<[string, unknown]> = []
+    const door = vi.fn(async (method: string, payload: unknown) => {
+      seen.push([method, payload])
+      if (method === 'secrets.decrypt') throw Object.assign(new Error('not a secret of this origin'), { code: 'invalid' })
+      return Uint8Array.from([1])
+    })
+    const { ask, state, frame } = setup(door)
+    expect(await ask({ type: 'secrets', method: 'secrets.encrypt', payload: { plaintext: new Uint8Array([7]) } })).toEqual({ id: 'secrets', ok: true, result: Uint8Array.from([1]) })
+    expect(await ask({ type: 'secrets', method: 'secrets.decrypt', payload: { ciphertext: new Uint8Array([7]) } })).toMatchObject({ id: 'secrets', ok: false, code: 'invalid' })
+    expect(seen.map(([method]) => method)).toEqual(['secrets.encrypt', 'secrets.decrypt'])
+    expect(ask({ type: 'secrets', method: 'secrets.available' }, { url: URL })).toBeUndefined()
+    state.frame = { url: 'https://elsewhere.example/' }
+    expect(ask({ type: 'secrets', method: 'secrets.available' }, state.frame)).toBeUndefined()
+    state.frame = null
+    expect(ask({ type: 'secrets', method: 'secrets.available' }, frame)).toBeUndefined()
+    expect(door).toHaveBeenCalledTimes(2)
+  })
+
+  it('carries a method that is not text to the door as the empty one, which it refuses', async () => {
+    const door = vi.fn(async () => await Promise.resolve(true))
+    const { ask } = setup(door)
+    await ask({ type: 'secrets', method: { toString: 'x' } })
+    expect(door).toHaveBeenCalledWith('', undefined)
+  })
+
+  it('answers nothing for a panel that was given no door', () => {
+    const { ask } = setup()
+    expect(ask({ type: 'secrets', method: 'secrets.available' })).toBeUndefined()
   })
 })
