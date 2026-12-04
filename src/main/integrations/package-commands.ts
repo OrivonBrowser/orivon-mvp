@@ -22,8 +22,8 @@ import type { CarriedMember, PackageCard, PackageDetail } from './packages.js'
 import type { OfferedCandidate, ScoreLevel } from './catalogue-service.js'
 import type { Request } from './request-fields.js'
 
-/** What carries an extension a package's page offers: the site of an installed package, or the name of a package of this build, whose files the build holds. */
-export type CarrierRef = { readonly origin: string } | { readonly builtIn: string }
+/** What carries an extension a package's page offers: the site of an installed package. */
+export interface CarrierRef { readonly origin: string }
 
 /** What the Integrations domain is given for the packages. */
 export interface PackageCommandDeps {
@@ -44,8 +44,6 @@ export interface PackageFacts {
   readonly candidatesFor?: (name: string) => Promise<readonly OfferedCandidate[]>
   /** The browser extensions the installed package at `origin` carries in its own files, and whether each is added. Without it no Info page offers Add. */
   readonly carriedFor?: (origin: string) => Promise<readonly CarriedOffer[]>
-  /** The browser extensions the built-in package `name` carries in its own files, from the build's list and not from a site, and whether each is added. Without it no built-in package offers Add. */
-  readonly shippedFor?: (name: string) => Promise<readonly CarriedOffer[]>
 }
 
 /**
@@ -172,11 +170,10 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
     }))
   }
 
-  /** What a package carries in its own files, as its carrier lists it: a built-in's from the build's list, an installed package's from its site's manifest, none for a folder loaded for testing. */
-  async function offeredBy (found: Pick<PackageDetail, 'name' | 'builtIn' | 'origin'>): Promise<readonly CarriedOffer[] | undefined> {
+  /** What a package carries in its own files, as its site's manifest lists it: none for a built-in, which carries none, and none for a folder loaded for testing. */
+  async function offeredBy (found: Pick<PackageDetail, 'builtIn' | 'origin'>): Promise<readonly CarriedOffer[] | undefined> {
     const { origin } = found
-    if (found.builtIn) return facts?.shippedFor === undefined ? undefined : await facts.shippedFor(found.name)
-    if (origin === undefined || isUnpackedOrigin(origin) || facts?.carriedFor === undefined) return undefined
+    if (found.builtIn || origin === undefined || isUnpackedOrigin(origin) || facts?.carriedFor === undefined) return undefined
     return await facts.carriedFor(origin)
   }
 
@@ -193,9 +190,9 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
     if (addCarried === undefined) return UNAVAILABLE
     const { name, id } = request
     const held = (await detailsOf(false, false))?.find((each) => each.name === name)
-    const carrier: CarrierRef | undefined = held === undefined ? undefined : held.builtIn ? { builtIn: held.name } : held.origin === undefined ? undefined : { origin: held.origin }
+    const carrier: CarrierRef | undefined = held === undefined || held.builtIn || held.origin === undefined ? undefined : { origin: held.origin }
     if (held === undefined || carrier === undefined) return INVALID
-    if ((held.builtIn ? facts?.shippedFor : facts?.carriedFor) === undefined) return UNAVAILABLE
+    if (facts?.carriedFor === undefined) return UNAVAILABLE
     const offered = await readOrNothing(async () => await offeredBy(held), 'the extensions a package carries')
     return offered?.some((each) => each.id === id && !each.added) === true ? await addCarried(carrier, id, caller) : INVALID
   }

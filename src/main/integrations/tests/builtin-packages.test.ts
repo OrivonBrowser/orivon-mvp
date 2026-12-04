@@ -67,8 +67,8 @@ describe('the packages this build ships', () => {
     expect([...standing].sort()).toEqual(BUILTIN_PROTOCOLS.map((protocol) => protocol.id).sort())
   })
 
-  it('give a page of their own to IPFS, Swarm, the wallet and Default Extensions, and to no other', () => {
-    expect(BUILTIN_PACKAGES.filter((each) => each.gui === true).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.extensions'])
+  it('give a page of their own to IPFS, Swarm and the wallet, and to no other', () => {
+    expect(BUILTIN_PACKAGES.filter((each) => each.gui === true).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.wallet'])
   })
 
   it('gather the standards, the loaders of the web and the parts of Orivon\'s own in Orivon Components, with no package of their own', () => {

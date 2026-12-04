@@ -1,4 +1,4 @@
-// What a new profile starts with: the bookmarks of its bar and the browser extensions it adds. This file
+// What a new profile starts with: the bookmarks of its bar. This file
 // only describes them and reads their files; the stores that keep them seed themselves from it.
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -59,48 +59,4 @@ export async function defaultBookmarks (dir: string): Promise<BookmarkTreeInput[
   return Promise.all(DEFAULT_BOOKMARKS.map(async (entry): Promise<BookmarkTreeInput> => ({
     kind: 'url', title: entry.title, url: entry.url, favicon: await iconOf(dir, entry.icon)
   })))
-}
-
-/** An extension a new profile adds: a declaration of a package that carries a browser extension in its own files, and whether its icon starts in the toolbar. The package says what the extension is and where its files are (`../extensions/package-extensions.ts`). */
-export interface DefaultExtension {
-  readonly package: string
-  readonly declaration: string
-  readonly pinned: boolean
-}
-
-/** The extensions a new profile adds, in order, from the text of `default-extensions.json`. An entry that names no package and declaration is passed to `report` and left out; so is text that is not a list. */
-export function parseDefaultExtensions (text: string, report: (problem: string) => void): DefaultExtension[] {
-  let listed: unknown
-  try {
-    listed = JSON.parse(text)
-  } catch (error) {
-    report(`the default extensions list cannot be read: ${error instanceof Error ? error.message : String(error)}`)
-    return []
-  }
-  if (!Array.isArray(listed)) {
-    report('the default extensions list is not an array')
-    return []
-  }
-  const found: DefaultExtension[] = []
-  for (const entry of listed as unknown[]) {
-    const item = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>
-    const carrier = item['package']
-    const { declaration, pinned } = item
-    if (typeof carrier !== 'string' || typeof declaration !== 'string') {
-      report('a default extensions entry names no package and declaration')
-      continue
-    }
-    found.push({ package: carrier, declaration, pinned: pinned === true })
-  }
-  return found
-}
-
-/** The extensions a new profile adds, read from `default-extensions.json` in the default profile's folder. A list that cannot be read is passed to `report` and gives none. Never throws. */
-export async function defaultExtensions (dir: string, report: (problem: string) => void): Promise<DefaultExtension[]> {
-  try {
-    return parseDefaultExtensions(await readFile(join(dir, 'default-extensions.json'), 'utf8'), report)
-  } catch (error) {
-    report(`the default extensions list cannot be read: ${error instanceof Error ? error.message : String(error)}`)
-    return []
-  }
 }

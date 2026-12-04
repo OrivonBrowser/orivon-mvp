@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { ChangeResult, IntegrationsService, RegistryChange } from '../../integrations/integrations-service.js'
-import { EXTENSIONS_NAME, EXTENSIONS_ORIGIN } from '../../../packages/extensions/main/index.js'
 import type { ExtensionFacts } from '../extensions-view.js'
 import type { InstalledExtension } from '../registry.js'
 import { createExtensionEntries, restoreExtensionEntries } from '../extension-entries.js'
+
+const CARRIED_PACKAGE = 'orivon.carrier'
+const CARRIER_ORIGIN = 'https://carrier.example'
 
 const ID = 'abcdefghijklmnopabcdefghijklmnop'
 const PRINCIPAL = `chrome-extension://${ID}`
@@ -143,13 +145,13 @@ describe('the rows put back after a start', () => {
     expect(service.rows()).toMatchObject([{ id: PRINCIPAL, state: 'off', carrier: { origin: 'https://site.example', hash } }])
   })
 
-  it('files the row of a copy a package of this build carries under that package: its carrier is the package\'s own origin and the file it was unpacked from', async () => {
+  it('files the row of a copy a site carries under that site: its carrier is the site\'s origin and the file it was added from', async () => {
     const service = fakeService()
     const hash = 'cd'.repeat(32)
-    const carried: InstalledExtension = { ...installed(ID, true), source: { kind: 'bundled', folder: 'blocker', package: EXTENSIONS_NAME, declaration: 'blocker', hash } }
-    const older: InstalledExtension = { ...installed(OTHER, true), source: { kind: 'bundled', folder: 'older' } }
+    const carried: InstalledExtension = { ...installed(ID, true), source: { kind: 'site', origin: CARRIER_ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash } }
+    const older: InstalledExtension = { ...installed(OTHER, true), source: { kind: 'bundled', folder: 'older', package: CARRIED_PACKAGE, declaration: 'blocker', hash } }
     await restoreExtensionEntries(createExtensionEntries(() => service), [carried, older], async () => facts('Blocker', []))
-    expect(service.rows()).toMatchObject([{ id: PRINCIPAL, state: 'on', carrier: { origin: EXTENSIONS_ORIGIN, hash } }, { id: `chrome-extension://${OTHER}`, state: 'on' }])
+    expect(service.rows()).toMatchObject([{ id: PRINCIPAL, state: 'on', carrier: { origin: CARRIER_ORIGIN, hash } }, { id: `chrome-extension://${OTHER}`, state: 'on' }])
     expect(service.rows()[1]?.carrier).toBeUndefined()
   })
 

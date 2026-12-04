@@ -21,7 +21,6 @@ export const BUILTIN_MARK_FILES: Readonly<Record<string, string>> = {
   'openai.png': '975fd5525e27197a742ec071c27d534103e61753d4fff794511f949f19236727',
   'openrouter.png': '23ce7846a43d7bdfe0f5d05811c3aea47709a29f872e20afa6df1d21ecdc82a7',
   'orivon.png':'0cc1ee91f6ae068b71eca7e9ed69bb0f9b3641eadfde78d606a691a8a67c8ac9',
-  'shield.png': '5e16cb79b5efac68313eb5730673000665352734c308d31458c99422182d0df8',
   'sqlite.png': '1f80f228e0069be067ba137701e4c81942b0242c7c47accbd9ef451dbba37c60',
   'swarm.png': '807d53004b481dce76940663b75c6ea4db4ba13679318d2a02b5d3e2d545ed24',
   'thorchain.png': '3b7c01eea54dd965b2f513f6ce4bbef56bd790eb0915cbf9b7bab465c25d7353',

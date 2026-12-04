@@ -55,7 +55,9 @@ the person did not ask for.
 - A listed site is a statement by the build: its files, its bundle hash and its publisher. The build fails when the files do not hash to the
   hash listed or a listed id is not declared in the manifest, and the browser checks the same again before it adds.
 - The first start adds with a few things left out that a person's install has: no offer to replace a provider of a code already held, no turn-on
-  of the AI agents switch, none of the extensions a site carries, and no update run. The first copy's pin holds no content root.
+  of the AI agents switch, and no update run. An extension a packet carries is added as an Add adds it, with the question answered as drawn and its toolbar button pinned; a profile
+  that already holds the extension loaded in place from the build's unpacked folder has that copy taken over by the packet's, with its id, choices and data, and gets no second one.
+  The first copy's pin holds no content root.
 - A try that does not add the site is reported through diagnostics, not shown, and the site is tried again at the next start, so one failure
   under start load, on a disk write or at a shutdown does not leave it out of the profile for good. The report of the third try says it will not be
   tried again; the person adds the site from its address after that. A record this build cannot read tries no site.

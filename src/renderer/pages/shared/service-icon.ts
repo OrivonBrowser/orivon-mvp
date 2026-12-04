@@ -25,7 +25,6 @@ export const SERVICE_MARKS: Readonly<Record<string, string>> = {
   openai: new URL('../../assets/integrations/openai.png', import.meta.url).href,
   openrouter: new URL('../../assets/integrations/openrouter.png', import.meta.url).href,
   orivon: new URL('../../assets/integrations/orivon.png', import.meta.url).href,
-  shield: new URL('../../assets/integrations/shield.png', import.meta.url).href,
   sqlite: new URL('../../assets/integrations/sqlite.png', import.meta.url).href,
   swarm: new URL('../../assets/integrations/swarm.png', import.meta.url).href,
   thorchain: new URL('../../assets/integrations/thorchain.png', import.meta.url).href,

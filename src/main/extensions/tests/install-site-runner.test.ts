@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AdmZip from 'adm-zip'
 import type { ExtensionInstallDescription } from '../../../broker/policy/extension-install-description.js'
 import { buildCrx, buildManifestCrx, makeRsaKeyPair } from '../../../../test/extensions/store-crx-support.ts'
 import type { KeyPair } from '../../../../test/extensions/store-crx-support.ts'
-import { DECLINED_REASON, DISMISSED_REASON, installFromFile } from '../install-runner.js'
+import { DECLINED_REASON, DISMISSED_REASON, installBundled, installFromFile } from '../install-runner.js'
+import { prepareBundledFolder, readBundledRecord } from '../bundled-folder.js'
+import { createExtensionPrefsStore } from '../extension-prefs-runner.js'
 import type { InstallContext } from '../install-runner.js'
 import { installFromSite, updateFromSite } from '../install-site-runner.js'
 import type { SiteCrx } from '../install-site-runner.js'
-import { readRegistry } from '../registry-runner.js'
+import { readRegistry, writeRegistry } from '../registry-runner.js'
 import { ALWAYS_ALLOW, ALWAYS_DENY, fakeSession, withTempDir } from './install-runner-fixtures.js'
 
 const ORIGIN = 'https://bisq.eth'
@@ -339,6 +341,92 @@ describe('updateFromSite: a new version arrives only under a new pinned hash, an
       const { session } = fakeSession()
       const crx = carriedCrx(MANIFEST, makeRsaKeyPair())
       expect(await updateFromSite({ userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }, declared(crx))).toEqual({ kind: 'absent' })
+    })
+  })
+})
+
+describe('installFromSite: the first-start install of a packet\'s extension', () => {
+  const PACKAGE = 'orivon.carrier'
+  const holds = (name: string, origin: string): boolean => name === PACKAGE && origin === ORIGIN
+  const NEVER_ASKED: InstallContext['prompt'] = async () => { throw new Error('asked') }
+
+  /** A profile an earlier Orivon started: the extension unpacked from the build's folder, loaded in place, pinned, filed under the package. */
+  async function carriedUnpacked (root: string, bytes: Buffer): Promise<{ ctx: InstallContext, prefs: ReturnType<typeof createExtensionPrefsStore>, id: string }> {
+    const extensionsDir = join(root, 'default-profile', 'extensions')
+    mkdirSync(extensionsDir, { recursive: true })
+    writeFileSync(join(extensionsDir, 'blocker.crx'), bytes)
+    prepareBundledFolder(extensionsDir, 'blocker.crx', 'blocker', sha256(bytes))
+    const record = readBundledRecord(extensionsDir, 'blocker')
+    if (record === undefined) throw new Error('the fixture was not unpacked')
+    const prefs = createExtensionPrefsStore(null)
+    const ctx: InstallContext = { userDataPath: join(root, 'userData'), session: fakeSession().session, prompt: NEVER_ASKED, prefs }
+    const outcome = await installBundled(ctx, { folder: 'blocker', path: join(extensionsDir, 'blocker'), record, carriedBy: { package: PACKAGE, declaration: 'blocker', hash: sha256(bytes) } }, { pinned: true })
+    if (!outcome.installed) throw new Error(outcome.reason)
+    return { ctx, prefs, id: outcome.entry.id }
+  }
+
+  it('adds the file with no question and the toolbar button the default profile gave, and files it under the site', async () => {
+    await withTempDir(async (root) => {
+      const crx = carriedCrx(MANIFEST, makeRsaKeyPair())
+      const question = asking(true)
+      const prefs = createExtensionPrefsStore(null)
+      const outcome = await installFromSite({ userDataPath: join(root, 'userData'), session: fakeSession().session, prompt: question.prompt, prefs }, declared(crx, { preinstall: { holds } }))
+      if (!outcome.installed) throw new Error(outcome.reason)
+      expect(question.asked).toEqual([])
+      expect(prefs.get(crx.id).pinned).toBe(true)
+      expect(readRegistry(join(root, 'userData')).map((entry) => entry.source)).toEqual([{ kind: 'site', origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: sha256(crx.bytes) }])
+    })
+  })
+
+  it('takes over the copy an earlier start carried unpacked: one copy, the same extension id, its choices kept, nothing asked', async () => {
+    await withTempDir(async (root) => {
+      const developer = makeRsaKeyPair()
+      const crx = carriedCrx(MANIFEST, developer)
+      const { ctx, prefs, id } = await carriedUnpacked(root, crx.bytes)
+      expect(id).toBe(crx.id)
+      const [before] = readRegistry(ctx.userDataPath)
+      writeRegistry(ctx.userDataPath, [{ ...before!, enabled: false }])
+      prefs.update(id, { pinned: false })
+      const outcome = await installFromSite(ctx, declared(crx, { preinstall: { holds } }))
+      if (!outcome.installed) throw new Error(outcome.reason)
+      const after = readRegistry(ctx.userDataPath)
+      expect(after).toHaveLength(1)
+      expect(after[0]).toMatchObject({ id, enabled: false, installedAt: before!.installedAt, source: { kind: 'site', origin: ORIGIN, declarationId: 'blocker', hash: sha256(crx.bytes) } })
+      expect(prefs.get(id).pinned).toBe(false)
+    })
+  })
+
+  it('takes nothing over for a request that is not the first-start install: the copy is held and stays', async () => {
+    await withTempDir(async (root) => {
+      const crx = carriedCrx(MANIFEST, makeRsaKeyPair())
+      const { ctx } = await carriedUnpacked(root, crx.bytes)
+      const outcome = await installFromSite(ctx, declared(crx))
+      expect(outcome.installed).toBe(false)
+      expect(outcome.installed ? '' : outcome.reason).toMatch(/installed already/)
+      expect(readRegistry(ctx.userDataPath).map((entry) => entry.source.kind)).toEqual(['bundled'])
+    })
+  })
+
+  it('takes nothing over when the package the copy is filed under is not the one the list pairs with the site', async () => {
+    await withTempDir(async (root) => {
+      const crx = carriedCrx(MANIFEST, makeRsaKeyPair())
+      const { ctx } = await carriedUnpacked(root, crx.bytes)
+      const outcome = await installFromSite(ctx, declared(crx, { preinstall: { holds: () => false } }))
+      expect(outcome.installed).toBe(false)
+      expect(readRegistry(ctx.userDataPath).map((entry) => entry.source.kind)).toEqual(['bundled'])
+    })
+  })
+
+  it('takes nothing over when the site\'s file is not the one the copy was unpacked from, though the extension id is the same', async () => {
+    await withTempDir(async (root) => {
+      const developer = makeRsaKeyPair()
+      const held = carriedCrx(MANIFEST, developer)
+      const { ctx } = await carriedUnpacked(root, held.bytes)
+      const newer = carriedCrx({ ...MANIFEST, version: '1.1.0' }, developer)
+      expect(newer.id).toBe(held.id)
+      const outcome = await installFromSite(ctx, declared(newer, { preinstall: { holds } }))
+      expect(outcome.installed).toBe(false)
+      expect(readRegistry(ctx.userDataPath).map((entry) => entry.source.kind)).toEqual(['bundled'])
     })
   })
 })

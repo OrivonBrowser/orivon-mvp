@@ -1,7 +1,7 @@
 // Registers extensions. `afterReady` constructs the electron-chrome-
 // extensions library (ADR-0043) on session.defaultSession and publishes
 // install/uninstall/enable/list to `ctx.extensions`; `afterWindow` then loads
-// every enabled registry entry into it, seeds a new profile and starts the Web
+// every enabled registry entry into it and starts the Web
 // Store. What `afterReady` published waits for that tail before it acts.
 // Listed after `verifierSubsystem` in `../subsystems.ts` -- README.md's Design
 // notes say why. The library must exist BEFORE the first loadExtension() call,
@@ -14,11 +14,8 @@ import type { Session } from 'electron'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { publishExtensions } from '../registry.js'
 import { readRegistry } from './registry-runner.js'
-import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
-import { addDefaultExtensions, addPackageExtension, carriedOffers, refreshBundledExtensions } from './package-extensions.js'
-import type { CarriedOffer } from './package-extensions.js'
-import { markStartup } from '../startup/startup-marks-runner.js'
+import { refreshBundledExtensions } from './package-extensions.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
 import { installFromSite, recordSiteCheck, updateFromSite } from './install-site-runner.js'
@@ -89,10 +86,6 @@ export interface ExtensionsApi {
   readonly updateFromSite: (site: SiteCrx, where?: InstallWhere) => Promise<SiteUpdateOutcome>
   /** Notes on a site-carried extension that its site was looked at. */
   readonly recordSiteCheck: (id: string, result?: string, outcome?: SiteCheckOutcome) => Promise<void>
-  /** The extensions the build's package `name` carries in its own files, each with whether the browser holds its copy: what the package's page offers. */
-  readonly carriedBy: (name: string) => Promise<readonly CarriedOffer[]>
-  /** Adds the extension the build's package `name` carries under the declaration `id`, from the copy a new profile gets, after the install question asked in the tab `where` names. */
-  readonly addCarried: (name: string, id: string, where?: InstallWhere) => Promise<InstallOutcome>
   /** What the person chose per extension (pins, grants, site access, shortcuts, overrides). */
   readonly prefs: ExtensionPrefsStore
   /** The keys of the commands extensions declare: what the shortcut dispatcher runs and the shortcuts page lists. */
@@ -119,6 +112,8 @@ async function loadEnabledExtensions (userDataPath: string, reasonFor: ReasonFor
     if (!entry.enabled) continue
     // One the revocation list names never runs, not even until the pass that switches it off.
     if (revocationOfExtension(reasonFor, entry) !== undefined) continue
+    // One a first-start install of this run added is loaded already.
+    if (session.defaultSession.extensions.getExtension(entry.id) != null) continue
     try {
       // Never allowFileAccess: true -- extensions never get file:// access
       // (README.md's Design notes).
@@ -232,9 +227,6 @@ export const extensionsSubsystem: Subsystem = {
     const commandKeys = installExtensionCommands({ prefs, userDataPath })
     provideCommandKeys(commandKeys)
 
-    // Decided at boot, before any file of the profile was opened: an existing profile keeps what it has.
-    const seeds = !ctx.privateSession && startsFromDefaultProfile()
-
     // The revocation list in force at the start, for a start where the registry of integrations was not published (it starts before the extensions); the registry answers whenever it is there.
     const startList = indexRevocations(revocationsInForce(userDataPath, bundledRevocations(), (message) => { console.warn(message) }))
     const reasonFor: ReasonFor = (subject) => ctx.integrations === undefined ? startList.reasonFor(subject) : ctx.integrations.revocationFor(subject)
@@ -253,11 +245,6 @@ export const extensionsSubsystem: Subsystem = {
         // windows; every install route refuses there, and the store page's hook still starts (below).
         await loadEnabledExtensions(userDataPath, reasonFor)
         await turnOffRevoked()
-        if (seeds) {
-          markStartup('extensionsSeedStart')
-          await addDefaultExtensions(install, currentDefaultProfileDir())
-          markStartup('extensionsSeeded')
-        }
         // Started in every runtime: a store tab in a private window must never reach the native
         // `chrome.webstorePrivate`. In a private one installs are denied inside it.
         const started = await startWebStore(install, preloadPath)
@@ -292,8 +279,6 @@ export const extensionsSubsystem: Subsystem = {
       installFromSite: async (site, where) => await installFromSite(install, site, where),
       updateFromSite: async (site, where) => await updateFromSite(install, site, where),
       recordSiteCheck: async (id, result, outcome) => { await recordSiteCheck(install, id, result, outcome) },
-      carriedBy: async (name) => ctx.privateSession ? [] : await carriedOffers(userDataPath, currentDefaultProfileDir(), name),
-      addCarried: async (name, id, where) => { await loaded; return await addPackageExtension(install, currentDefaultProfileDir(), name, id, where) },
       prefs,
       commandKeys,
       applyManifest: async (id, mode) => { await loaded; return await manifests.applyManifest(id, mode) },

@@ -139,7 +139,7 @@ it('has the bundled extension loaded before the first web request of a new profi
     expect(extensionsWhenAsked).toContain(UBLOCK_ORIGIN_ID)
 
     const startup = await startupOf(app)
-    expect(reached(startup, 'extensionsSeeded')).toBeLessThanOrEqual(reached(startup, 'afterWindowDone'))
+    expect(reached(startup, 'packetsAdded')).toBeLessThanOrEqual(reached(startup, 'afterWindowDone'))
     expectNoTripwire(app)
   } finally {
     await closeElectron(app)

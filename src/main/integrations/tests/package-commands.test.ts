@@ -184,25 +184,9 @@ describe('the extensions a package carries', () => {
     expect(addCarried).toHaveBeenCalledExactlyOnceWith({ origin: PRICES }, 'blocker', caller)
   })
 
-  it('are added through a package of this build the same way, read from the build\'s own list and never from a site', async () => {
-    const shippedFor = vi.fn(async (name: string) => name === 'orivon.extensions' ? offered : [])
-    const carriedFor = vi.fn(async () => offered)
-    const addCarried = vi.fn(async () => ({ ok: true }) as const)
-    const { handle } = commands({ shippedFor, carriedFor, addCarried })
-    const info = await infoOf(handle, 'orivon.extensions')
-    expect(info.ok && info.package.carries).toEqual(offered)
-    expect(carriedFor).not.toHaveBeenCalled()
-    expect(await handle({ type: 'addCarried', name: 'orivon.extensions', id: 'blocker' }, caller)).toEqual({ ok: true })
-    expect(addCarried).toHaveBeenCalledExactlyOnceWith({ builtIn: 'orivon.extensions' }, 'blocker', caller)
-    // A built-in package that carries nothing, and a copy the browser holds, are not offered.
-    expect(await handle({ type: 'addCarried', name: 'orivon.ipfs', id: 'blocker' }, caller)).toEqual({ ok: false, reason: 'invalid-request' })
-    expect(await handle({ type: 'addCarried', name: 'orivon.extensions', id: 'other' }, caller)).toEqual({ ok: false, reason: 'invalid-request' })
-    expect(addCarried).toHaveBeenCalledTimes(1)
-  })
-
   it('are refused when they are held already, are not the package\'s, or the request is not what a page asks', async () => {
     const addCarried = vi.fn(async () => ({ ok: true }) as const)
-    const { handle } = commands({ carriedFor: async () => offered, shippedFor: async () => [], addCarried })
+    const { handle } = commands({ carriedFor: async () => offered, addCarried })
     const invalid = { ok: false, reason: 'invalid-request' }
     expect(await handle({ type: 'addCarried', name: 'com.example.prices', id: 'other' }, caller)).toEqual(invalid)
     expect(await handle({ type: 'addCarried', name: 'com.example.prices', id: 'unknown' }, caller)).toEqual(invalid)
@@ -215,7 +199,7 @@ describe('the extensions a package carries', () => {
 
   it('are unavailable without what adds them or without the tab that asked', async () => {
     expect(await commands({ carriedFor: async () => offered }).handle({ type: 'addCarried', name: 'com.example.prices', id: 'blocker' }, caller)).toEqual({ ok: false, reason: 'unavailable' })
-    expect(await commands({ addCarried: async () => ({ ok: true }) }).handle({ type: 'addCarried', name: 'orivon.extensions', id: 'blocker' }, caller)).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await commands({ addCarried: async () => ({ ok: true }) }).handle({ type: 'addCarried', name: 'com.example.prices', id: 'blocker' }, caller)).toEqual({ ok: false, reason: 'unavailable' })
     const addCarried = vi.fn(async () => ({ ok: true }) as const)
     expect(await commands({ carriedFor: async () => offered, addCarried }).handle({ type: 'addCarried', name: 'com.example.prices', id: 'blocker' })).toEqual({ ok: false, reason: 'unavailable' })
     expect(addCarried).not.toHaveBeenCalled()

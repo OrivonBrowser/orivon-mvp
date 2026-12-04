@@ -1,5 +1,6 @@
 // test:changed reads resources/preinstalled-sites/ scripts/build/tests/fixtures/ src/packages/
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -9,6 +10,8 @@ import { originOf } from '../../../src/main/preinstalled/snapshot.js'
 import { siteStore } from '../../../src/main/preinstalled/store.js'
 import type { PacketContent, PacketListing } from '../../../src/main/shipped-bundle/packet.js'
 import { PREINSTALLED_SITES_DIR, assemblePacket, builtPackets, carriedPackets, checkWritten, folderFiles, preinstalledFiles, preinstalledRecords } from '../bundles/preinstalled-sites-bundle.js'
+import { EXTENSIONS_DECLARATIONS } from '../../../src/packages/extensions/integration/declaration.js'
+import { EXTENSIONS_PACKET } from '../../../src/packages/extensions/main/index.js'
 import { packet } from './fixtures/packages/fixture/packet.js'
 
 const root = process.cwd()
@@ -118,7 +121,7 @@ describe('a package folder the build turns into a packet', () => {
   it('fails the build for a path the package may not provide, and for a page and a script at the same path', async () => {
     await expect(assemblePacket(listing, { ...packet, pages: { ...packet.pages, 'no-slash.html': 'x' } }, { '/host.js': 'x' })).rejects.toThrow(/no-slash\.html is not a path the package may provide/)
     await expect(assemblePacket(listing, { ...packet, pages: { ...packet.pages, '/.well-known/orivon.json': '{}' } }, { '/host.js': 'x' })).rejects.toThrow(/not a path the package may provide/)
-    await expect(assemblePacket(listing, { ...packet, pages: { ...packet.pages, '/host.js': 'x' } }, { '/host.js': 'x' })).rejects.toThrow(/a page and a script have the same path/)
+    await expect(assemblePacket(listing, { ...packet, pages: { ...packet.pages, '/host.js': 'x' } }, { '/host.js': 'x' })).rejects.toThrow(/have the same path/)
   })
 
   it('fails the build for a package with no packet, and for a package listed twice', async () => {
@@ -145,5 +148,42 @@ describe('the output the build wrote', () => {
     const missing = output(preinstalledFiles(built).filter((file) => !file.fileName.endsWith('/host.js')))
     await expect(checkWritten(missing, built)).rejects.toThrow(/lists host\.js, which the files do not hold/)
     await expect(checkWritten(output([]), built)).rejects.toThrow(/fixture: the build wrote no files/)
+  })
+})
+
+describe('a file a package carries that the repository does not hold', () => {
+  const filed: PacketListing = { name: 'filed', address: 'filed.orivon.eth', ids: ['blocker'], publisher: { kind: 'fixed' } }
+
+  it('is read as it is, by the path the packet names, and served at the path the packet gives it', async () => {
+    const [built] = await builtPackets(root, { packets: [filed], sites: [], packagesDir: PACKAGES })
+    expect(built?.files.get('/data.bin')).toEqual(new Uint8Array(readFileSync(join(root, PACKAGES, 'filed', 'data.bin'))))
+    expect(JSON.parse(new TextDecoder().decode(built!.files.get('/.well-known/orivon.json'))).assets).toEqual(['data.bin'])
+  })
+
+  it('is hashed into the bundle: the same bytes give the same bundle hash, other bytes another', async () => {
+    const bytes = (value: number): Record<string, Uint8Array> => ({ '/data.bin': new Uint8Array([value]) })
+    const first = await assemblePacket(filed, (await import('./fixtures/packages/filed/packet.js')).packet, {}, bytes(1))
+    expect((await assemblePacket(filed, (await import('./fixtures/packages/filed/packet.js')).packet, {}, bytes(1))).site.bundleHash).toBe(first.site.bundleHash)
+    expect((await assemblePacket(filed, (await import('./fixtures/packages/filed/packet.js')).packet, {}, bytes(2))).site.bundleHash).not.toBe(first.site.bundleHash)
+  })
+
+  it('fails the build when it is not there, and names the fetch that makes it', async () => {
+    await expect(builtPackets(root, { packets: [{ ...filed, name: 'unfilled' }], sites: [], packagesDir: PACKAGES })).rejects.toThrow(/unfilled: scripts\/build\/tests\/fixtures\/packages\/unfilled\/absent\.bin cannot be read.*fetch-bundled-extensions\.mjs/)
+  })
+})
+
+describe('the extensions packet this build lists', () => {
+  it('is built with the `.crx` its declaration pins as a file of its site, and declares exactly the declarations the package carries', async () => {
+    const [built, ...rest] = await builtPackets(root, { packets: [EXTENSIONS_PACKET], sites: [] })
+    expect(rest).toEqual([])
+    const [declaration] = EXTENSIONS_DECLARATIONS
+    const crx = built?.files.get(`/${declaration?.crx ?? ''}`)
+    expect(crx).toBeDefined()
+    expect(createHash('sha256').update(crx!).digest('hex')).toBe(declaration?.hash)
+    const manifest = JSON.parse(new TextDecoder().decode(built!.files.get('/.well-known/orivon.json'))) as { id: string, integrations: unknown, package: { summary: string, picture: string } }
+    expect(manifest.id).toBe('orivon.extensions')
+    expect(manifest.integrations).toEqual(EXTENSIONS_DECLARATIONS)
+    expect([...built!.files.keys()].sort()).toEqual(['/.well-known/orivon.json', '/icon.png', '/index.html', `/${declaration?.crx ?? ''}`].sort())
+    expect(built?.site.ids).toEqual(EXTENSIONS_PACKET.ids)
   })
 })

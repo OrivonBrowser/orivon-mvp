@@ -1,19 +1,15 @@
-// What a revocation list does to the extensions installed: one a Web3site carries, or a package of this build carries in its own files, is switched
-// off when the list names its file or its carrier, and stays off while it does. The list names nothing else of an extension, because a copy from the
-// store, a file or a folder has no carrier that offers it and no hash a declaration pinned. Nothing here reads a file or the clock.
+// What a revocation list does to the extensions installed: one a site carries is switched off when the list names its file or its carrier, and stays off
+// while it does. The list names nothing else of an extension, because a copy from the store, a file or a folder has no carrier that offers it and no hash a
+// declaration pinned, and a copy an earlier Orivon carried unpacked names no site until the site's own copy takes its place. Nothing here reads a file or the clock.
 import type { RevocationSubject } from '../../integrations/revocations.js'
-import { builtinPackageNamed } from '../integrations/builtins/packages.js'
 import type { ExtensionSource, InstalledExtension } from './registry.js'
 
 /** Why a list names a subject, or undefined when it does not: `IntegrationsService.revocationFor`. */
 export type ReasonFor = (subject: RevocationSubject) => string | undefined
 
-/** The origin and the file's hash a copy was added with, or undefined for a copy nothing carries: the site of a Web3site's copy, the package's own origin for a copy a package of this build carries. */
+/** The origin and the file's hash a copy was added with, or undefined for a copy no site carries. */
 export function carrierOf (source: ExtensionSource): { readonly origin: string, readonly hash: string } | undefined {
-  if (source.kind === 'site') return { origin: source.origin, hash: source.hash }
-  if (source.kind !== 'bundled' || source.package === undefined || source.hash === undefined) return undefined
-  const origin = builtinPackageNamed(source.package)?.origin
-  return origin === undefined ? undefined : { origin, hash: source.hash }
+  return source.kind === 'site' ? { origin: source.origin, hash: source.hash } : undefined
 }
 
 /** Why Orivon turned this extension off, or undefined when the list does not name it. */

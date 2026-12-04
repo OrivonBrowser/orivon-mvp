@@ -46,8 +46,7 @@ const EXTENSIONS_PATH = `${INTEGRATIONS_PATH}/type/extension`
 
 /** The packages whose page is one the browser already has: their `orivon://integrations/GUI/<name>` opens that page in its place. */
 export const BUILTIN_GUI_PLACES: Readonly<Record<string, InternalAddress>> = {
-  'orivon.wallet': { page: 'wallet', path: '/' },
-  'orivon.extensions': { page: 'settings', path: EXTENSIONS_PATH }
+  'orivon.wallet': { page: 'wallet', path: '/' }
 }
 
 /** The host an address of `page` carries: the page's own name unless it is served under another place's. */

@@ -1,6 +1,6 @@
 // The files of the sites this build pre-installs, made for the browser to carry. Two kinds of site: a vendored site's folder under resources/preinstalled-sites/
 // is read as the site published it, and a package's folder under src/packages/ is put together from the `packet` its `packet.ts` exports (its pages, the page
-// scripts bundled from their sources, and the manifest). Each is checked against the ids and hash its list records or computes (src/main/preinstalled/snapshot.ts)
+// scripts bundled from their sources, the files read as they are, and the manifest). Each is checked against the ids and hash its list records or computes (src/main/preinstalled/snapshot.ts)
 // and written to its own folder of the packet store beside the main build (out/main/packets/<store>/); electron.vite.config.ts embeds only each folder's name
 // and bundle hash in the main build. A build whose files differ from the list, a package whose manifest is not `orivon.<name>`, or an output folder that does not
 // hold what was hashed fails.
@@ -63,22 +63,22 @@ async function builtSite (root: string, site: PreinstalledSite): Promise<BuiltPa
  * A package's files from its content: the pages, the scripts as the build bundled them (`scripts`, by canonical path) and the manifest that lists them, hashed
  * as a bundle. Throws unless the manifest is `orivon.<name>`, declares every listed id and lists every file the package provides.
  */
-export async function assemblePacket (listing: PacketListing, content: PacketContent, scripts: Readonly<Record<string, string>>): Promise<BuiltPacket> {
-  const provided = [...Object.entries(content.pages), ...Object.entries(scripts)]
+export async function assemblePacket (listing: PacketListing, content: PacketContent, scripts: Readonly<Record<string, string>>, files: Readonly<Record<string, Uint8Array>> = {}): Promise<BuiltPacket> {
+  const provided = [...Object.entries(content.pages), ...Object.entries(scripts), ...Object.entries(files)]
   const paths = provided.map(([path]) => path)
   const bad = paths.find((path) => !path.startsWith('/') || path === MANIFEST_PATH)
   if (bad !== undefined) throw new Error(`${listing.name}: ${bad} is not a path the package may provide (a leading slash, and not the manifest, which the package states)`)
-  if (new Set(paths).size !== paths.length) throw new Error(`${listing.name}: a page and a script have the same path`)
+  if (new Set(paths).size !== paths.length) throw new Error(`${listing.name}: two of its pages, scripts and files have the same path`)
   const encoder = new TextEncoder()
   const bytes = (value: string | Uint8Array): Uint8Array => typeof value === 'string' ? encoder.encode(value) : value
-  const files = new Map<string, Uint8Array>(provided.map(([path, value]) => [path, bytes(value)]))
-  files.set(MANIFEST_PATH, bytes(content.manifest(paths.map((path) => path.slice(1)))))
-  const read = await listedFiles(originOf(listing), files)
+  const held = new Map<string, Uint8Array>(provided.map(([path, value]) => [path, bytes(value)]))
+  held.set(MANIFEST_PATH, bytes(content.manifest(paths.map((path) => path.slice(1)))))
+  const read = await listedFiles(originOf(listing), held)
   if (!read.ok) throw new Error(`${listing.name}: ${read.reason}`)
   if (read.manifest.id !== `orivon.${listing.name}`) throw new Error(`${listing.name}: the manifest's id is ${read.manifest.id}, not orivon.${listing.name}`)
   const site: PreinstalledSite = { address: listing.address, folder: listing.name, ids: listing.ids, bundleHash: read.bundleHash, publisher: listing.publisher }
-  const carried = await checkSnapshot(site, files)
-  const left = [...files.keys()].filter((path) => !carried.has(path))
+  const carried = await checkSnapshot(site, held)
+  const left = [...held.keys()].filter((path) => !carried.has(path))
   if (left.length > 0) throw new Error(`${listing.name}: the manifest lists none of ${left.join(', ')}`)
   return { store: listing.name, site, files: carried }
 }
@@ -102,10 +102,21 @@ async function packetContent (root: string, packagesDir: string, name: string): 
   return packet
 }
 
+/** The files `content` names by repository path, as they are. A file that is not there fails the build and names what makes it. */
+function filesOf (root: string, listing: PacketListing, content: PacketContent): Readonly<Record<string, Uint8Array>> {
+  return Object.fromEntries(Object.entries(content.files ?? {}).map(([path, source]) => {
+    try {
+      return [path, new Uint8Array(readFileSync(resolve(root, source)))] as const
+    } catch (error) {
+      throw new Error(`${listing.name}: ${source} cannot be read (${error instanceof Error ? error.message : String(error)}); node scripts/build/fetch-bundled-extensions.mjs fetches the files a package carries that the repository does not hold`)
+    }
+  }))
+}
+
 async function builtPacket (root: string, packagesDir: string, listing: PacketListing): Promise<BuiltPacket> {
   const content = await packetContent(root, packagesDir, listing.name)
   const scripts = Object.fromEntries(await Promise.all(Object.entries(content.scripts).map(async ([path, source]) => [path, await pageScript(root, source, 'orivonPacket')] as const)))
-  return await assemblePacket(listing, content, scripts)
+  return await assemblePacket(listing, content, scripts, filesOf(root, listing, content))
 }
 
 export interface PreinstalledLists {

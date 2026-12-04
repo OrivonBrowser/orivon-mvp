@@ -1,8 +1,8 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_BOOKMARKS, defaultBookmarks, defaultExtensions, defaultProfileDir, defaultProfileOn, isNewProfile, parseDefaultExtensions } from '../default-profile.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_BOOKMARKS, defaultBookmarks, defaultProfileDir, defaultProfileOn } from '../default-profile.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from '../profile-start.js'
 import { sanitizeBrowserUrl } from '../../browsing/local-file-input.js'
 
@@ -53,68 +53,6 @@ describe('the default bookmarks', () => {
     const tree = await defaultBookmarks(dir)
     expect(tree[0]).toMatchObject({ kind: 'url', title: 'Uniswap', url: 'https://app.uniswap.org', favicon: `data:image/png;base64,${PNG.toString('base64')}` })
     expect(tree.slice(1).every((node) => node.favicon === null)).toBe(true)
-  })
-})
-
-describe('isNewProfile', () => {
-describe('the default extensions', () => {
-  it('are the declarations the list names, in order, each pinned only when it says so', () => {
-    const report = vi.fn()
-    expect(parseDefaultExtensions(JSON.stringify([{ package: 'orivon.extensions', declaration: 'blocker', pinned: true }, { package: 'orivon.search', declaration: 'x' }]), report))
-      .toEqual([{ package: 'orivon.extensions', declaration: 'blocker', pinned: true }, { package: 'orivon.search', declaration: 'x', pinned: false }])
-    expect(report).not.toHaveBeenCalled()
-  })
-
-  it('leave out an entry that names no package and declaration, and give nothing for text that is not a list', () => {
-    const report = vi.fn()
-    expect(parseDefaultExtensions(JSON.stringify([{ package: 'orivon.extensions' }, { declaration: 'x' }, 5, { package: 5, declaration: 'x' }]), report)).toEqual([])
-    expect(report).toHaveBeenCalledTimes(4)
-    expect(parseDefaultExtensions('{not json', report)).toEqual([])
-    expect(parseDefaultExtensions('{}', report)).toEqual([])
-    expect(report).toHaveBeenCalledTimes(6)
-  })
-
-  it('are read from the folder, and none, with a report, when the folder holds no list', async () => {
-    const report = vi.fn()
-    expect(await defaultExtensions(dir, report)).toEqual([])
-    expect(report).toHaveBeenCalledTimes(1)
-    await writeFile(join(dir, 'default-extensions.json'), JSON.stringify([{ package: 'orivon.extensions', declaration: 'blocker', pinned: true }]))
-    expect(await defaultExtensions(dir, report)).toEqual([{ package: 'orivon.extensions', declaration: 'blocker', pinned: true }])
-  })
-
-  it('that the build lists name a package and declaration its bundled-extensions list carries', async () => {
-    const listed = await defaultExtensions(REAL_ICONS, (problem) => { throw new Error(problem) })
-    const shipped = JSON.parse(await readFile(join(REAL_ICONS, 'bundled-extensions.json'), 'utf8')) as Array<{ package: string, declaration: string }>
-    expect(listed.length).toBeGreaterThan(0)
-    for (const each of listed) expect(shipped.some((carried) => carried.package === each.package && carried.declaration === each.declaration)).toBe(true)
-  })
-})
-
-  const put = async (file: string): Promise<void> => {
-    await mkdir(join(dir, file, '..'), { recursive: true })
-    await writeFile(join(dir, file), '')
-  }
-
-  it('is true for a folder with none of the files a run leaves, even one holding only settings.json', async () => {
-    expect(isNewProfile(dir)).toBe(true)
-    await put('settings.json')
-    expect(isNewProfile(dir)).toBe(true)
-  })
-
-  it.each(['history.db', 'bookmarks.json', 'extensions/registry.json'])('is false once %s exists, whatever it holds', async (file) => {
-    await put(file)
-    expect(isNewProfile(dir)).toBe(false)
-  })
-
-  it('counts a corrupt registry.json as a file that exists', async () => {
-    await mkdir(join(dir, 'extensions'))
-    await writeFile(join(dir, 'extensions', 'registry.json'), '{ not json')
-    expect(isNewProfile(dir)).toBe(false)
-  })
-
-  it('asks only the injected existence check', () => {
-    expect(isNewProfile('/nowhere', () => false)).toBe(true)
-    expect(isNewProfile('/nowhere', (path) => path.endsWith('history.db'))).toBe(false)
   })
 })
 

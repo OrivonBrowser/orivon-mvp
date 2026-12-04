@@ -8,6 +8,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { installIntegrationHostSeam, testBuildInvokeFor } from '../dev/dev-integration-install.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
+import { markStartup } from '../startup/startup-marks-runner.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { addedLibraries } from '../integration-host/installed-host-spec.js'
 import { createNodeHosting } from '../integration-host/node-hosting.js'
@@ -158,7 +159,9 @@ export const integrationInstallSubsystem: Subsystem = {
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry.
     // One that is not added is noted and tried again at the next start; the start goes on without it.
     const preinstall = async (sites: typeof listed.packets): ReturnType<typeof startPreinstalls> => await startPreinstalls({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, sites })
+    markStartup('packetsStart')
     await preinstall(listed.packets).catch((error: unknown) => { console.error('[preinstalled] the packages this browser carries were not added:', error) })
+    markStartup('packetsAdded')
     publishIntegrationInstall(ctx, install)
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.

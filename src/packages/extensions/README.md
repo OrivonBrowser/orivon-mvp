@@ -1,22 +1,24 @@
 # `src/packages/extensions/`: the Default Extensions package
 
-**What it is.** The browser extensions that come with the browser, not core ([`../README.md`](../README.md) says what that means). `orivon.extensions` carries uBlock Origin the way a site carries an
-extension: an `extension` declaration whose `hash` is the SHA-256 of the `.crx` ([`integration/declaration.ts`](integration/declaration.ts)), under one reserved origin. A new profile adds each extension its
-default profile lists, as drawn and pinned as the list says, with no question. After that the copy is any carried extension's: it appears under the package on the shelf, is removed on the Extensions page
-like any other, and is added back by the package page's Add after the install question, naming the package as the carrier.
+**What it is.** The browser extensions that come with the browser, not core ([`../README.md`](../README.md) says what that means). `orivon.extensions` is a packet ([`../../main/preinstalled/README.md`](../../main/preinstalled/README.md)):
+the build turns it into the files of the site `https://extensions.orivon.eth`, and a new profile adds the extension that site carries (uBlock Origin) at its first start, with no question and pinned to the toolbar.
+The extension is an `extension` declaration whose `hash` is the SHA-256 of the `.crx` ([`integration/declaration.ts`](integration/declaration.ts)), and the `.crx` is one of the packet's files. After the first start the
+copy is any carried extension's: it appears under the package on the shelf, is removed on the Extensions page like any other, and is added back by the package page's Add after the install question, naming the site as
+the carrier.
 
-| Folder | What it is | Tied to Electron? |
+| Path | What it is | Tied to Electron? |
 |---|---|---|
-| `integration/` | The declaration: the package's name, reserved origin, title, summary and mark, and each extension it carries with the hash of its file | No: plain data over the contracts |
-| `main/index.ts` | The door: what `integrations/builtins/packages.ts` reads to stand the package on the shelf | No |
+| `packet.ts` | The files of the site: its page, its icon, the `.crx` and the manifest that holds the package's title, summary and the declaration | No: data over the contracts, read by the build without Electron |
+| `integration/` | The declaration: the package's name, title and summary, and each extension it carries with the hash of its file | No: plain data over the contracts |
+| `main/index.ts` | The door: `EXTENSIONS_PACKET`, the listing that names the site, its ids and its publisher | No |
 | `main/tests/` | The tests that keep the declaration level with the build's list of fetched files, and that keep core from naming the extension | Run under vitest |
 
-**Where the files are.** The build fetches each `.crx` and unpacks it once into `resources/default-profile/extensions/<folder>` ([`../../../scripts/build/fetch-bundled-extensions.mjs`](../../../scripts/build/fetch-bundled-extensions.mjs));
-`resources/default-profile/bundled-extensions.json` lists what is fetched with the package and declaration each is under and its SHA-256, and `default-extensions.json` lists what a new profile adds. A
-package's declaration and that list say the same file: `declaration.test.ts` fails when they differ, and an install refuses a folder whose record is not the file the declaration pins.
+**Where the files are.** The build fetches each `.crx` and unpacks it once into `resources/default-profile/extensions/<folder>` ([`../../../scripts/build/fetch-bundled-extensions.mjs`](../../../scripts/build/fetch-bundled-extensions.mjs)),
+and `packet.ts` names the `.crx` there as a file of the site: a build with the file missing fails and names the fetch, and the install refuses a file that does not hash to what the declaration pins.
+`resources/default-profile/bundled-extensions.json` lists what is fetched with the package and declaration each is under and its SHA-256; the declaration and that list say the same file, and `declaration.test.ts` fails when they differ.
 
-**Where the list comes from.** The page of a built-in package offers what its declaration carries and the build has the files of, read from those shipped files and never from the network: the package's
-origin is reserved, so it never resolves and an install from it could not be planned.
+**What the unpacked folder is for.** Only a profile that already holds the extension loaded in place from it (a `bundled` copy under this package): the first start takes that copy over as the site's own, with the same
+extension id, choices, grants and data, and no second copy is made. A new profile never reads the folder.
 
 **What it may import.** Core's generic machinery (`../../integrations/`, `../../contracts/`) and its own files. **What it must never import.** Another package. **What core must never import** of it:
 anything but `main/index.ts`. Core names neither the extension's id nor its name: `no-privilege.test.ts` reads `src/main/extensions/`, `src/main/integrations/` and `src/renderer/` for both.

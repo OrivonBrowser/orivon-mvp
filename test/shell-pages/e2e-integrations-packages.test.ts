@@ -69,7 +69,7 @@ it('opens every package as a grid of the shelf\'s cards from "See all packages",
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('groups what the browser ships by the job it does: the search engines, the Bitcoin, Chainlink and Gnosis nodes, the extensions and the parts of Orivon\'s own are one package each, and only the extensions have a GUI', async () => {
+it('groups what the browser ships by the job it does: the search engines, the Bitcoin, Chainlink and Gnosis nodes, the extensions and the parts of Orivon\'s own are one package each, and the Default Extensions package, a packet like any package, draws no GUI of its own', async () => {
   const { app, chrome } = await launchShell()
   try {
     const page = await openIntegrations(app, chrome, '/packages')
@@ -78,7 +78,7 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
     expect(shipped).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components', 'orivon.og'])
     expect(await card(page, 'orivon.components').locator('.pwo-cname').textContent()).toBe('Orivon Components')
     expect(await card(page, 'orivon.components').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
-    expect(await card(page, 'orivon.extensions').getByRole('link', { name: 'Open GUI of Default Extensions' }).getAttribute('href')).toBe('orivon://integrations/GUI/orivon.extensions')
+    expect(await card(page, 'orivon.extensions').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
 
     await card(page, 'orivon.search').getByRole('link', { name: 'Info about Default search' }).click()
     expect(await waitFor(() => page.url() === infoOf('orivon.search'))).toBe(true)
