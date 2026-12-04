@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
-import { listSites, listedSites, pairedNamesOf } from '../listed.js'
+import { createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
+import { listSites, listedDeclarations, listedSites, pairedNamesOf } from '../listed.js'
 import { PREINSTALLED_PACKETS } from '../packets.js'
 import { PREINSTALLED_SITES } from '../sites.js'
 import { checkSnapshot } from '../snapshot.js'
 import { siteStore } from '../store.js'
-import { PUBLISHER } from './site-fixture.js'
+import { PUBLISHER, listedFrom } from './site-fixture.js'
 
 const folders: string[] = []
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }) })
@@ -151,5 +152,28 @@ describe('the list a spec hands a test build', () => {
     const plain = await import('../listed.js')
     expect(plain.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: '/nowhere/list.json' }).packets).toHaveLength(PREINSTALLED_PACKETS.length)
     expect(plain.listedSites({}).sites).toHaveLength(PREINSTALLED_SITES.length)
+  })
+})
+
+describe('what the packets declare', () => {
+  const rigs: Array<ReturnType<typeof createRig>> = []
+  afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+  const served = (): ReturnType<typeof createRig> => {
+    const made = createRig({ site: { integrations: [scoreDeclaration(), searchDeclaration()] } })
+    rigs.push(made)
+    return made
+  }
+
+  it('are the declarations the listing names by id, read from the checked files', async () => {
+    const listed = await listedFrom(served(), ['score'])
+    expect(await listedDeclarations([listed])).toEqual([scoreDeclaration()])
+  })
+
+  it('are nothing for a packet whose files differ from the hash the build embedded, or that has no files', async () => {
+    const listed = await listedFrom(served(), ['score'])
+    const changed = { ...listed, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
+    expect(await listedDeclarations([changed])).toEqual([])
+    expect(await listedDeclarations([{ site: listed.site, read: undefined }])).toEqual([])
+    expect(await listedDeclarations([{ site: listed.site, read: async () => { throw new Error('unreadable') } }])).toEqual([])
   })
 })

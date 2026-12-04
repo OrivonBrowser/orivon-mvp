@@ -194,7 +194,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
   try {
     rmSync(join(userDataPath, 'app-use.json'), { force: true })
   } catch {}
-  const scoreSources = createScoreSources(() => ctx.integrations)
+  const scoreSources = createScoreSources(() => ctx.integrations, () => ctx.integrationInstall?.packageNames)
   return {
     browserUpdate: createBrowserUpdate({ app, windows, kiosk }),
     bookmarks: new BookmarkStore(join(userDataPath, 'bookmarks.json'), undefined, undefined, startsFromDefaultProfile() ? () => defaultBookmarks(currentDefaultProfileDir()) : undefined),

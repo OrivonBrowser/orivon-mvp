@@ -19,7 +19,6 @@ import { passwordsSource } from './passwords.js'
 import { packagedNodesSource } from './packaged-nodes.js'
 import { paymentsSource } from './payments.js'
 import { protocolsSource } from './protocols.js'
-import { scoresSource } from './scores.js'
 import { searchSource } from './search.js'
 import { standardsSource } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
@@ -52,7 +51,6 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   catalogueSource,
   searchSource,
   standardsSource,
-  scoresSource,
   linkSchemesSource,
   sqliteLibrarySource,
   accountSource,

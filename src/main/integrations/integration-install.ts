@@ -1,5 +1,6 @@
 // What the rest of the browser asks to add or remove the integrations a site offers: one service over the runner and the
 // removal, so the two never overlap.
+import type { Integration } from '../../contracts/index.js'
 import { createCarriedUpdates } from './carried-extensions.js'
 import { createCarriedOffers } from './carried-offers.js'
 import type { CarriedOffers } from './carried-offers.js'
@@ -55,6 +56,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly carriedOffers?: CarriedOffers['of']
   /** Which site holds which package name on this profile: what an install keeps and the shelf of packages reads. */
   readonly packageNames: PackageNames
+  /** The declarations of the integrations the build's list of packets adds, read from the packets' own files: what the build carries, which a registry may hold no row of (a private window keeps out what the person did not allow there). */
+  readonly listedDeclarations?: readonly Integration[]
 }
 
 /**

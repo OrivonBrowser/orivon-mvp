@@ -24,7 +24,7 @@ a path string.
 `origin.ts`; `pin.ts`, `connect.ts` types; `principal.ts`, to tell the id of a site's search engine), [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts)
 (`writeFileAtomicAsync`, `bookmarks.ts`'s own write), [`../../trust/`](../../trust/),
 [`../../loader/electron/resolve.ts`](../../loader/electron/resolve.ts),
-[`../integrations/builtins/scores.ts`](../integrations/builtins/scores.ts) (`scoreSourcesOf`, which marks a source `own` when the browser's own files serve its row, by which `mixed-score-client.ts` tells a provider Orivon ships and shows it by the name it publishes),
+[`../integrations/builtins/scores.ts`](../integrations/builtins/scores.ts) (`scoreSourcesOf`, which marks a source `listed` when its row's origin is one the build's list pairs with a package, by which `mixed-score-client.ts` tells such a provider apart and shows it by the name it publishes),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts),
 [`../../protocols/verifier-host/`](../../protocols/verifier-host/) (`chain-params.ts` and `protocol.ts`, which light-client network a chain number is), [`../../wallet/eth/code-shape.ts`](../../wallet/eth/code-shape.ts) (the hash of a code's shape, for `contract-copy-read.ts`), [`../standards/builtin-providers/eth-net.ts`](../standards/builtin-providers/eth-net.ts) (the type of a proven read, which `contract-copy-read.ts` is handed),
 `../../protocols/ipfs/names.ts` (`canonicalCid`),

@@ -8,11 +8,11 @@ describe('the per-provider switch of a block list', () => {
   })
 
   it('turns a provider off by naming it and on by taking its name away, keeping the others in place', () => {
-    const one = withFilterSwitch('', 'builtin:attila', false)
-    expect(one).toBe('builtin:attila')
+    const one = withFilterSwitch('', 'https://first.example#first', false)
+    expect(one).toBe('https://first.example#first')
     const two = withFilterSwitch(one ?? '', 'https://kann.example#kann', false)
-    expect([...filterOffIds(two ?? '')]).toEqual(['builtin:attila', 'https://kann.example#kann'])
-    expect(withFilterSwitch(two ?? '', 'builtin:attila', true)).toBe('https://kann.example#kann')
+    expect([...filterOffIds(two ?? '')]).toEqual(['https://first.example#first', 'https://kann.example#kann'])
+    expect(withFilterSwitch(two ?? '', 'https://first.example#first', true)).toBe('https://kann.example#kann')
     expect(withFilterSwitch('https://kann.example#kann', 'https://kann.example#kann', true)).toBe('')
   })
 
@@ -32,8 +32,8 @@ describe('the per-provider switch of a block list', () => {
 describe('isIdList', () => {
   it('takes nothing, one id and many ids on separate lines', () => {
     expect(isIdList('')).toBe(true)
-    expect(isIdList('builtin:attila')).toBe(true)
-    expect(isIdList('https://kann.example#kann\nbuiltin:attila')).toBe(true)
+    expect(isIdList('https://first.example#first')).toBe(true)
+    expect(isIdList('https://kann.example#kann\nhttps://first.example#first')).toBe(true)
   })
 
   it('refuses a blank line, a control character, an id past its length and more ids than it holds', () => {

@@ -1,8 +1,9 @@
 // Brings the Web3 Score provider a profile's settings file held (`web3.scoreProvider`, which the registry of integrations
 // replaced) into the registry, at each start while the file still holds it. A custom address becomes the installed
 // "Your provider", the only provider on, and the official one stays installed, off; an empty one turns the official provider
-// off; the official address changes nothing. The official provider is any row served from the name the browser reserves for its own
-// integrations (`isOwnRow`). The key leaves the file once the registry keeps the result across a restart.
+// off; the official address changes nothing. The official provider is the Web3 Score provider of a package the build lists: a row whose origin the list pairs with a
+// package, or an address such a package declares, read from the build's files because a private window's registry holds no row it keeps out. The migration runs once the
+// build's packages are added, so their rows are in the registry. The key leaves the file once the registry keeps the result across a restart.
 import type { Integration } from '../../contracts/index.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { setState } from '../../integrations/registry-edit.js'
@@ -12,7 +13,8 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { declarationHashOf } from '../../loader/manifest/integrations.js'
 import type { ScoreSource } from '../../trust/score-mix.js'
 import { parseOmniboxInput } from '../browsing/omnibox.js'
-import { SCORE_KEY, isOwnRow, scoresSource } from './builtins/scores.js'
+import { providerBase } from '../browsing/score-provider-client.js'
+import { SCORE_KEY } from './builtins/scores.js'
 import { parseInstalledEntries, serializeInstalled } from './entry-codec.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { isKept } from './registry-store.js'
@@ -27,9 +29,18 @@ export interface RetiredScoreProvider {
   readonly dropRetired: (key: 'web3.scoreProvider') => void
 }
 
+/** How the build's list of packets is read. */
+export interface ListedPackages {
+  /** Whether the build's list pairs `origin` with a package it carries. */
+  readonly holds: (origin: string) => boolean
+  /** What those packages declare, read from their files. */
+  readonly declarations: readonly Integration[]
+}
+
 export interface ScoreMigrationDeps {
   readonly service: IntegrationsService
   readonly settings: RetiredScoreProvider
+  readonly listed: ListedPackages
   readonly isDevEthName: (host: string) => boolean
   readonly now?: () => number
   readonly log?: (message: string) => void
@@ -69,21 +80,27 @@ const onlyThisOne = (id: string) => (entries: readonly IntegrationEntry[]): Regi
   return { ok: true, entries: current }
 }
 
-/** The rows of the official provider: those the browser's own files serve. */
-const officialRows = (entries: readonly IntegrationEntry[]): IntegrationEntry[] => entries.filter((row) => row.type === 'web3-score' && row.key === SCORE_KEY && isOwnRow(row))
+/** The rows of the official provider: those of a package the build lists. */
+const officialRows = (entries: readonly IntegrationEntry[], listed: ListedPackages): IntegrationEntry[] =>
+  entries.filter((row) => row.type === 'web3-score' && row.key === SCORE_KEY && row.origin !== undefined && listed.holds(row.origin))
 
 const addressOf = (row: { readonly declaration?: Integration }): string[] => row.declaration?.type === 'web3-score' ? [row.declaration.address] : []
 
+/** Whether two addresses are where one provider publishes: the same text, or the same base its files are read under (`ipfs://x.eth/score` and `https://x.eth/score` read one). */
+const sameAddress = (isDevEthName: (host: string) => boolean) => (a: string, b: string): boolean => a === b || (providerBase(a, isDevEthName) !== undefined && providerBase(a, isDevEthName) === providerBase(b, isDevEthName))
+
 /**
- * Whether `address` is where an official provider publishes: a row of the registry the browser's own files serve, or one the browser describes that
- * a private session's registry lacks because the person kept it out of private windows, which a value naming it must not bring back.
+ * Whether `address` is where an official provider publishes: a row of the registry that belongs to a package the build lists, or an address such a package declares
+ * that a private session's registry lacks because the person kept it out of private windows, which a value naming it must not bring back.
  */
-const isOfficialAddress = (entries: readonly IntegrationEntry[], address: string): boolean =>
-  officialRows(entries).some((row) => addressOf(row).includes(address)) || scoresSource().some((row) => addressOf(row.hosted ?? {}).includes(address))
+const isOfficialAddress = (entries: readonly IntegrationEntry[], listed: ListedPackages, address: string, isDevEthName: (host: string) => boolean): boolean => {
+  const same = sameAddress(isDevEthName)
+  return officialRows(entries, listed).some((row) => addressOf(row).some((held) => same(held, address))) || listed.declarations.some((declaration) => addressOf({ declaration }).some((held) => same(held, address)))
+}
 
 /** Every official provider off. */
-function turnOfficialOff (service: IntegrationsService): boolean {
-  return officialRows(service.entries()).every((row) => row.state === 'off' || service.change((entries) => setState(entries, row, 'off')).ok)
+function turnOfficialOff (service: IntegrationsService, listed: ListedPackages): boolean {
+  return officialRows(service.entries(), listed).every((row) => row.state === 'off' || service.change((entries) => setState(entries, row, 'off')).ok)
 }
 
 function installYourProvider (deps: ScoreMigrationDeps, address: string): IntegrationEntry | undefined {
@@ -105,10 +122,10 @@ function installYourProvider (deps: ScoreMigrationDeps, address: string): Integr
 }
 
 /** The providers a private session asks, from the value the profile's file holds: none, the registry's list, or the one address. */
-function privateOverride (entries: readonly IntegrationEntry[], value: unknown): ScoreSource[] | undefined {
+function privateOverride (entries: readonly IntegrationEntry[], listed: ListedPackages, isDevEthName: (host: string) => boolean, value: unknown): ScoreSource[] | undefined {
   if (typeof value !== 'string') return undefined
   const address = value.trim()
-  if (isOfficialAddress(entries, address)) return undefined
+  if (isOfficialAddress(entries, listed, address, isDevEthName)) return undefined
   if (address === '') return []
   const origin = originFromUrl(address)
   return [{ id: `${origin ?? address}#${YOUR_PROVIDER_DECLARATION}`, name: YOUR_PROVIDER_NAME, address }]
@@ -133,7 +150,7 @@ export function migrateScoreProvider (deps: ScoreMigrationDeps): ScoreMigrationR
   const { service, settings } = deps
   const value = settings.retiredValue('web3.scoreProvider')
   if (service.privateSession) {
-    const override = value === undefined ? undefined : privateOverride(service.entries(), value)
+    const override = value === undefined ? undefined : privateOverride(service.entries(), deps.listed, deps.isDevEthName, value)
     return override === undefined ? { outcome: 'private-session' } : { outcome: 'private-session', override }
   }
   if (value === undefined) return { outcome: 'none' }
@@ -142,12 +159,12 @@ export function migrateScoreProvider (deps: ScoreMigrationDeps): ScoreMigrationR
     settings.dropRetired('web3.scoreProvider')
     return { outcome: 'none' }
   }
-  if (isOfficialAddress(service.entries(), address)) {
+  if (isOfficialAddress(service.entries(), deps.listed, address, deps.isDevEthName)) {
     settings.dropRetired('web3.scoreProvider')
     return { outcome: 'default' }
   }
   if (address === '') {
-    if (!turnOfficialOff(service)) return { outcome: 'refused' }
+    if (!turnOfficialOff(service, deps.listed)) return { outcome: 'refused' }
     settings.dropRetired('web3.scoreProvider')
     return { outcome: 'off' }
   }

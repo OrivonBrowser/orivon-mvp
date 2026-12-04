@@ -172,13 +172,13 @@ grant or choice is made "this time only" for these files: an answer that has to 
 leave a row for the next start with no record. A restart sets the file aside again without a second copy (a copy of the same bytes is not made twice), and
 `settlePins` skips every site while the file is not read whole, so the keys pinned for an Account in it are not forgotten.
 
-**The list of Web3 Score providers has one writer, the registry.** `builtins/scores.ts` ships the official provider as a
-row of the `web3-score` key holding only its declaration (`../../packages/components/`), and `scoreSourcesOf` reads the
+**The list of Web3 Score providers has one writer, the registry.** The build describes no provider of its own: the one that comes with the browser is a package's
+packet added at the first start (`../../packages/attila/`), a row like any a person added. `builtins/scores.ts`'s `scoreSourcesOf` reads the
 rows that are on, in the person's order, as the providers `../browsing/mixed-score-client.ts` asks; no setting names one.
-A row served from the browser's reserved name has the source `own`, the one mark telling it from an installed copy of
+A row whose origin the build's list pairs with a package (`listed-origins.ts`, read through the record of package names) has the source `listed`, the one mark telling it from an installed copy of
 the same declaration. A profile whose settings file still holds the retired
-`web3.scoreProvider` is read by `migrate-score-provider.ts` at each start: a custom address becomes the installed "Your
-provider", the only one on and allowed in private windows, with the official provider installed and off (a custom
+`web3.scoreProvider` is read by `migrate-score-provider.ts` at each start, once the packets are added: a custom address becomes the installed "Your
+provider", the only one on and allowed in private windows, with the official provider (a row of a listed package, or an address such a package declares, which a private window's registry lacks) installed and off (a custom
 provider replaces the official one, never joins it), and an empty value turns the official one off. The key leaves the file
 only when the row survives a restart (`survivesRestart`, DESIGN.md).
 

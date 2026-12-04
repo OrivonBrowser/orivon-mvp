@@ -1,4 +1,4 @@
-// test:changed reads src/integrations/ src/main/integrations/ src/trust/ src/main/browsing/
+// test:changed reads src/integrations/ src/main/integrations/ src/trust/ src/main/browsing/ src/main/preinstalled/
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { entryProvides } from '../../../../integrations/dependency-graph.js'
@@ -13,21 +13,23 @@ import { entryDetail } from '../../../../main/integrations/entry-detail.js'
 import type { DetailFacts } from '../../../../main/integrations/entry-detail.js'
 import { identityOfEntry } from '../../../../main/integrations/integration-verdicts.js'
 import { pageList } from '../../../../main/integrations/page-rows.js'
-import { SCORE_KEY, scoreSourcesOf, scoresSource } from '../../../../main/integrations/builtins/scores.js'
-import { ATTILA_DECLARATION, ATTILA_ROW_ID, COMPONENTS_ORIGIN } from '../../integration/declaration.js'
+import { SCORE_KEY, scoreSourcesOf } from '../../../../main/integrations/builtins/scores.js'
+import { ATTILA_DECLARATION } from '../../integration/declaration.js'
+import { ATTILA_PACKET } from '../index.js'
 
 const COPY_ORIGIN = 'https://copy.example'
+const PACKET_ORIGIN = `https://${ATTILA_PACKET.address}`
 const DECLARATION_HASH = declarationHashOf(ATTILA_DECLARATION)
 
-/** The row the browser ships for the provider, and a copy of the same declaration that a site offered and the person installed. */
-const shippedRow = (): IntegrationEntry => seeded(...scoresSource())[0] as IntegrationEntry
+/** The row the first start adds from the package's site, and a copy of the same declaration that another site offered and the person installed: both rows of one registry, which the build's list tells apart only by the origin. */
+const shippedRow = (): IntegrationEntry => seeded(installed(ATTILA_DECLARATION, SCORE_KEY, { origin: PACKET_ORIGIN, declarationHash: DECLARATION_HASH }))[0] as IntegrationEntry
 const copyRow = (): IntegrationEntry => seeded(installed(ATTILA_DECLARATION, SCORE_KEY, { origin: COPY_ORIGIN, declarationHash: DECLARATION_HASH }))[0] as IntegrationEntry
 const nobody = (): IntegrationGrant | undefined => undefined
 
 const without = <T extends object>(value: T, fields: readonly string[]): Partial<T> => Object.fromEntries(Object.entries(value).filter(([key]) => !fields.includes(key))) as Partial<T>
 
-/** What a person reads of a row that differs between a shipped row and a copy only because one is pre-installed: who it is, where it came from, that it cannot be removed, the install's own record, and the private-window default every shipped row has. */
-const ONLY_PRE_INSTALLED = ['id', 'name', 'builtIn', 'origin', 'site', 'removable', 'removeWarning', 'update', 'verification', 'chips', 'privateWindows'] as const
+/** What a person reads of a row that differs between the package's row and a copy only because of where each came from: its id, its site and what the install recorded of it. */
+const ONLY_PRE_INSTALLED = ['id', 'origin', 'site', 'update', 'verification', 'chips'] as const
 
 const FACTS: DetailFacts = {
   titleOf: () => undefined,
@@ -37,24 +39,26 @@ const FACTS: DetailFacts = {
   restarts: new Map()
 }
 
-describe('the shipped Web3 Score provider and an installed copy of its declaration', () => {
-  it('are one row of the registry but for who serves it: a name the browser reserves, and none a site can hold', () => {
+describe('the Web3 Score provider the package adds and an installed copy of its declaration', () => {
+  it('are one row of the registry but for who serves it', () => {
     const own = shippedRow()
     const copy = copyRow()
-    expect(own.origin).toBe(COMPONENTS_ORIGIN)
-    expect(own.principal).toBe(integrationPrincipal(COMPONENTS_ORIGIN, ATTILA_DECLARATION.id))
+    expect(own.origin).toBe(PACKET_ORIGIN)
+    expect(own.builtIn).toBe(false)
+    expect(own.principal).toBe(integrationPrincipal(PACKET_ORIGIN, ATTILA_DECLARATION.id))
     expect(own.declaration).toEqual(copy.declaration)
     expect(own.declarationHash).toBe(copy.declarationHash)
     expect(entryProvides(own)).toEqual(entryProvides(copy))
     expect(entryProvides(own)).toEqual(['WEB3_SCORE_0_1'])
   })
 
-  it('give the same source to ask, but for being the browser\'s own', () => {
-    const [fromShipped] = scoreSourcesOf([shippedRow()])
-    const [fromCopy] = scoreSourcesOf([copyRow()])
-    expect(fromShipped).toEqual({ id: ATTILA_ROW_ID, name: ATTILA_DECLARATION.name, address: ATTILA_DECLARATION.address, own: true })
+  it('give the same source to ask, but for the build\'s list pairing one of them with a package', () => {
+    const listed = (origin: string): boolean => origin === PACKET_ORIGIN
+    const [fromShipped] = scoreSourcesOf([shippedRow()], listed)
+    const [fromCopy] = scoreSourcesOf([copyRow()], listed)
+    expect(fromShipped).toEqual({ id: `${PACKET_ORIGIN}#${ATTILA_DECLARATION.id}`, name: ATTILA_DECLARATION.name, address: ATTILA_DECLARATION.address, listed: true })
     expect(fromCopy).toEqual({ id: `${COPY_ORIGIN}#${ATTILA_DECLARATION.id}`, name: ATTILA_DECLARATION.name, address: ATTILA_DECLARATION.address })
-    expect(without(fromShipped ?? {}, ['id', 'own'])).toEqual(without(fromCopy ?? {}, ['id']))
+    expect(without(fromShipped ?? {}, ['id', 'listed'])).toEqual(without(fromCopy ?? {}, ['id']))
   })
 
   it('ask no more of a shipped row that is off or that asks than of a copy', () => {
@@ -71,11 +75,11 @@ describe('the shipped Web3 Score provider and an installed copy of its declarati
     expect(shipped === undefined ? undefined : integrationIdOf(shipped)).toBe(`integration:decl:${DECLARATION_HASH}`)
   })
 
-  it('are turned off by the revocation list as one: when it names the declaration, and when it names the origin each is served as', () => {
+  it('are turned off by the revocation list as one: when it names the declaration, and when it names the origin each is served from', () => {
     const listing = (value: string, kind: 'hash' | 'origin') => indexRevocations({ issued: 1, entries: [{ kind, value, reason: 'Judges nobody honestly.' }] })
     expect(revocationReasonOf(listing(DECLARATION_HASH, 'hash'), shippedRow())).toBe('Judges nobody honestly.')
     expect(revocationReasonOf(listing(DECLARATION_HASH, 'hash'), copyRow())).toBe('Judges nobody honestly.')
-    expect(revocationReasonOf(listing(COMPONENTS_ORIGIN, 'origin'), shippedRow())).toBe('Judges nobody honestly.')
+    expect(revocationReasonOf(listing(PACKET_ORIGIN, 'origin'), shippedRow())).toBe('Judges nobody honestly.')
     expect(revocationReasonOf(listing(COPY_ORIGIN, 'origin'), copyRow())).toBe('Judges nobody honestly.')
     expect(turnOffRevoked([shippedRow()], listing(DECLARATION_HASH, 'hash')).map((entry) => entry.state)).toEqual(['off'])
     expect(turnOffRevoked([copyRow()], listing(DECLARATION_HASH, 'hash')).map((entry) => entry.state)).toEqual(['off'])

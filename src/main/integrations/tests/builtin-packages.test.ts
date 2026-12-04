@@ -55,11 +55,8 @@ describe('the packages this build ships', () => {
     }
   })
 
-  it('name an origin under the reserved name, and serve each row that is only a declaration from the origin of the package that holds it', () => {
+  it('name an origin under the reserved name', () => {
     for (const each of BUILTIN_PACKAGES) if (each.origin !== undefined) expect(isReservedOrigin(each.origin), each.name).toBe(true)
-    const declared = rows.filter((row) => row.hosted !== undefined && row.type === 'web3-score')
-    expect(declared.length).toBeGreaterThan(0)
-    for (const row of declared) expect(row.hosted?.origin, row.id).toBe(packagesHolding(row)[0]?.origin)
   })
 
   it('stand for each protocol of the build in exactly one package, and for no other', () => {
@@ -73,7 +70,7 @@ describe('the packages this build ships', () => {
 
   it('gather the standards, the loaders of the web and the parts of Orivon\'s own in Orivon Components, with no package of their own', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
-    for (const id of ['builtin:socks5', 'builtin:attila', 'builtin:orivon-agent', 'builtin:newtab', 'builtin:featured', 'builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:std-ETH_0_1']) expect(of(id), id).toBe('orivon.components')
+    for (const id of ['builtin:socks5', 'builtin:orivon-agent', 'builtin:newtab', 'builtin:featured', 'builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:std-ETH_0_1']) expect(of(id), id).toBe('orivon.components')
     expect(rows.filter((row) => row.id.startsWith('builtin:std-')).length).toBeGreaterThan(10)
     expect(BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined).map((each) => each.name)).toEqual(['orivon.components'])
   })

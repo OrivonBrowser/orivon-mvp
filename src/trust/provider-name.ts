@@ -1,8 +1,8 @@
 // The name a Web3 Score provider is shown by. A provider names itself in the description it publishes, which is text it
 // chose, and that name credits its verdicts and its marks on every surface; so a name that would pass for the browser's, or
-// for another provider the person has on, is shown with who said it. Pure. A provider the browser ships is the caller's to tell
-// by its source being marked `own` (`ScoreSource` in ./score-mix.ts, as ../main/browsing/mixed-score-client.ts reads it) and never passes
-// through here: its own name holds the browser's.
+// for another provider the person has on, is shown with who said it. Pure. A provider of a package the build lists is the caller's to tell
+// by its source being marked `listed` (`ScoreSource` in ./score-mix.ts, as ../main/browsing/mixed-score-client.ts reads it) and never passes
+// through here: its name may hold the browser's.
 
 import { drawnLine, MARK_RUN } from '../standards/decoders/hidden-characters.js'
 import { drawnAs } from './reserved-words.js'

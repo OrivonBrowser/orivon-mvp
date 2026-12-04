@@ -45,14 +45,14 @@ export interface MixedScoreClient {
 }
 
 /**
- * Whether `source` is a provider Orivon ships, told by the row it is (`ScoreSource.own`: served from the name the browser reserves) and never by
- * the name it gives itself: the official provider's name holds the browser's own, and a row's name is whatever its site chose.
+ * Whether `source` is a provider of a package the build lists, told by the row it is (`ScoreSource.listed`: its origin is the one the build's list pairs with the package)
+ * and never by the name it gives itself: such a provider's name may hold the browser's own, and a row's name is whatever its site chose.
  */
-const isBrowsersOwn = (source: ScoreSource | undefined): boolean => source?.own === true
+const isListed = (source: ScoreSource | undefined): boolean => source?.listed === true
 
 /**
  * `verdict` with the name its provider gave itself written as `providerNameShown` says, given the names of the other providers
- * that are on. `others` is undefined for the browser's own provider, which is shown by the name it gives.
+ * that are on. `others` is undefined for a listed provider, which is shown by the name it gives.
  */
 function shownAs (verdict: ProviderVerdict, others: readonly string[] | undefined, qualify: boolean): ProviderVerdict {
   return qualify && others !== undefined && 'provider' in verdict ? { ...verdict, provider: { ...verdict.provider, name: providerNameShown(verdict.provider.name, others) } } : verdict
@@ -109,8 +109,8 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
 
   /**
    * The providers to ask, each with its client: every one in the person's order, or only the first when mixing is off. `others`
-   * are, for each, the names of the browser's own provider when it is on (an installed row's name is its site's choice and qualifies no one), which a verdict's provider is shown against (`shown`), and none
-   * for the browser's own provider, which is compared with no one; asked at each read, so a verdict kept from an earlier lookup
+   * are, for each, the names of the listed providers that are on (an added row's name is its site's choice and qualifies no one), which a verdict's provider is shown against (`shown`), and none
+   * for a listed provider, which is compared with no one; asked at each read, so a verdict kept from an earlier lookup
    * follows the registry.
    */
   function asked (mixing: boolean): { readonly clients: ScoreProviderClient[], readonly names: string[], readonly others: (string[] | undefined)[] } {
@@ -118,7 +118,7 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     const everyClient = clientsFor(listed)
     const count = mixing ? everyClient.length : 1
     const kept = listed.slice(0, count)
-    return { clients: everyClient.slice(0, count), names: kept.map((source) => source.name), others: kept.map((source, index) => isBrowsersOwn(source) ? undefined : listed.flatMap((other, at) => at === index || !isBrowsersOwn(other) ? [] : [other.name])) }
+    return { clients: everyClient.slice(0, count), names: kept.map((source) => source.name), others: kept.map((source, index) => isListed(source) ? undefined : listed.flatMap((other, at) => at === index || !isListed(other) ? [] : [other.name])) }
   }
 
   /**
@@ -148,7 +148,7 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
       const listed = sources()
       const named = await clientsFor(listed)[0]?.providerName(origin)
       // The address stands in for a name that could not be read, and is the person's own text, not a name a provider gave.
-      return named === undefined || named === listed[0]?.address || !qualifyNames || isBrowsersOwn(listed[0]) ? named : providerNameShown(named, listed.slice(1).filter(isBrowsersOwn).map((other) => other.name))
+      return named === undefined || named === listed[0]?.address || !qualifyNames || isListed(listed[0]) ? named : providerNameShown(named, listed.slice(1).filter(isListed).map((other) => other.name))
     },
     async verdictFor (id, waitMs, origin) {
       const mixing = mixOn()

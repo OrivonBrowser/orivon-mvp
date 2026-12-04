@@ -15,11 +15,6 @@ import type { Integration } from '../../src/contracts/index.js'
 import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { CODE, FEEDS_PATH, SITE, builtIn, installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { bucketOf, listen } from '../web3/score-provider-support.js'
-import { setState } from '../../src/integrations/registry-edit.js'
-import { findEntry } from '../../src/integrations/registry-model.js'
-import type { IntegrationEntry } from '../../src/integrations/registry-model.js'
-import { ATTILA_ROW_ID as ATTILA_ID } from '../../src/packages/components/integration/declaration.js'
-import { SCORE_KEY, scoresSource } from '../../src/main/integrations/builtins/scores.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
 import { providerRows } from './score-providers-support.js'
 
@@ -136,16 +131,13 @@ export function seedNeedyProfile (address: string): (dir: string) => Promise<voi
   })
 }
 
-/** The profile of two providers in the person's order, the first one first and the browser's own provider off, with `DESK` installed under its site's pinned bundle. */
+/** The profile of two providers in the person's order, the first one first, with `DESK` installed under its site's pinned bundle. The launch lists no packet (`writeListing([], [])`), so no provider the build lists is added beside the two. */
 export function seedTwoProvidersProfile (first: string, second: string, names: readonly [string, string]): (dir: string) => Promise<void> {
   return async (dir) => {
     await mkdir(dir, { recursive: true })
     const service = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
-    service.seedBuiltIns([...BUILT_INS, ...scoresSource()])
+    service.seedBuiltIns(BUILT_INS)
     for (const row of [installedRow(DESK, CODE), ...providerRows([{ address: first }, { address: second }], names)]) expect(service.install(row).ok).toBe(true)
-    const attila = findEntry(service.entries(), { id: ATTILA_ID, key: SCORE_KEY })
-    expect(attila).toBeDefined()
-    expect(service.change((entries) => setState(entries, attila as IntegrationEntry, 'off')).ok).toBe(true)
     seedGrant(dir, DESK, { bundleHash: `sha256:${DESK_BUNDLE}` })
   }
 }

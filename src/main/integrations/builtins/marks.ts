@@ -48,7 +48,6 @@ const MARK_OF_ROW: Readonly<Record<string, string>> = {
   'builtin:socks5': ORIVON,
   'builtin:newtab': ORIVON,
   'builtin:featured': ORIVON,
-  'builtin:attila': ORIVON,
   'builtin:payment-sheet': ORIVON,
   'builtin:orivon-mnemonic': ORIVON,
   'builtin:saved-passwords': ORIVON,
