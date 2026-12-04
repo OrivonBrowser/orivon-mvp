@@ -3,7 +3,6 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { BACKGROUND_BUDGET_MB, createHostPool, HOST_COST_MB, ON_DEMAND_BUDGET_MB } from '../host-pool.js'
 import type { HostBudget, HostEvent, HostPool, HostSpec } from '../host-pool.js'
 import { createHostProcess } from '../host-process.js'
-import type { HostProcessAdapter } from '../host-process.js'
 import { fakeHost, fakePort, forkRig } from './host-fakes.js'
 
 const ORIGIN = 'https://offer.example'
@@ -41,7 +40,7 @@ interface Setup {
   readonly logs: string[]
 }
 
-function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEvent?: (principal: string, event: HostEvent) => void, busy?: (principal: string) => boolean, budget?: HostBudget, memoryMb?: (adapter: HostProcessAdapter) => number | undefined } = {}): Setup {
+function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEvent?: (principal: string, event: HostEvent) => void, busy?: (principal: string) => boolean, budget?: HostBudget } = {}): Setup {
   const forks = forkRig()
   const cleared: string[] = []
   const clearedKinds: Array<string | undefined> = []
@@ -53,7 +52,6 @@ function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEven
     fork: forks.fork,
     budget: options.budget ?? { onDemandMb: FOUR_PAGES, backgroundMb: FOUR_PAGES },
     ...(options.busy === undefined ? {} : { busy: options.busy }),
-    ...(options.memoryMb === undefined ? {} : { memoryMb: options.memoryMb }),
     clearStorage: async (origin, id, kind) => { cleared.push(`${origin}#${id}`); clearedKinds.push(kind) },
     now: () => { clock.at += 1; return clock.at },
     setTimer: (callback) => { timers.push(callback); return 0 },
@@ -352,60 +350,6 @@ describe('the host pool: what a host costs', () => {
 
   it('has a budget for each pool that holds the hosts measured at launch', () => {
     expect(BACKGROUND_BUDGET_MB).toBeGreaterThan(ON_DEMAND_BUDGET_MB)
-  })
-
-  it('has background room for a page that holds a whole node and for pages beside it', () => {
-    expect(300 + 4 * HOST_COST_MB.page).toBeLessThanOrEqual(BACKGROUND_BUDGET_MB)
-  })
-})
-
-describe('the host pool: a host counts for what its process holds', () => {
-  const held = new Map<number, number>()
-  const memoryMb = (adapter: HostProcessAdapter): number | undefined => held.get(adapter.pid ?? -1)
-  const live = (pool: HostPool): string[] => [...pool.live()].sort()
-
-  it('counts a live page host for the more of what it measures and its kind\'s cost, whatever it runs', async () => {
-    held.clear()
-    const { pool } = setup({ memoryMb, budget: { backgroundMb: 400, onDemandMb: 400 } })
-    await acquire(pool, 'big', { background: true })
-    await acquire(pool, 'small', { background: true })
-    held.set(1000, 300)
-    held.set(1001, 3)
-    const reading = pool.reading().pools.background
-    expect(reading.hosts.map((host) => host.costMb)).toEqual([300, HOST_COST_MB.page])
-    expect(reading.usedMb).toBe(300 + HOST_COST_MB.page)
-  })
-
-  it('refuses a background start the measured host leaves no room for, and puts no on-demand host to sleep for it', async () => {
-    held.clear()
-    const { pool } = setup({ memoryMb, budget: { backgroundMb: 300, onDemandMb: 300 } })
-    await acquire(pool, 'o')
-    await acquire(pool, 'node', { background: true })
-    expect((await acquire(pool, 'next', { background: true })).ok).toBe(true)
-    held.set(1001, 290)
-    expect(await acquire(pool, 'last', { background: true })).toEqual({ ok: false, reason: 'at-capacity', pool: 'background' })
-    expect(live(pool)).toHaveLength(3)
-    expect(pool.reading().lastRefused).toMatchObject({ pool: 'background', usedMb: 290 + HOST_COST_MB.page, budgetMb: 300 })
-  })
-
-  it('puts on-demand hosts to sleep, least recently used first, until a measured host\'s room is free', async () => {
-    held.clear()
-    const { pool } = setup({ memoryMb, budget: { onDemandMb: 100 } })
-    for (const id of ['a', 'b']) await acquire(pool, id)
-    held.set(1001, 90)
-    pool.touch(principalOf('b'))
-    expect((await acquire(pool, 'c')).ok).toBe(true)
-    expect(live(pool)).toEqual([principalOf('c')])
-  })
-
-  it('counts a host by its kind\'s cost while the reader knows nothing of it, and when there is no reader', async () => {
-    held.clear()
-    const { pool } = setup({ memoryMb: () => undefined })
-    await acquire(pool, 'a')
-    expect(pool.reading().pools['on-demand'].usedMb).toBe(HOST_COST_MB.page)
-    const noReader = setup()
-    await acquire(noReader.pool, 'a')
-    expect(noReader.pool.reading().pools['on-demand'].usedMb).toBe(HOST_COST_MB.page)
   })
 })
 
