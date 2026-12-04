@@ -4,6 +4,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { makeDefault, move, setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
 import { SEARCH_ENGINES, SEARCH_SITE, rowOf as engineRow, searchPacketRows } from '../../../packages/search/main/tests/engine-rows.js'
 import { chosenInRegistry, chosenRow, defaultRowId, engineSourceOver, enginesSignature, migratedEngineChoices, searchFactsOf, servedBy, servedOver, settingsFor, web2EnginesOf, web3EnginesOf } from '../builtins/search.js'
 import { integrationsDomain } from '../integrations-domain.js'
@@ -95,7 +96,9 @@ describe('the engines the browser comes with, once the package\'s site is added'
 
   it('are listed only while their address\'s scheme is served: https, a protocol built in, or a scheme an installed protocol claims', () => {
     const service = open()
-    const web3 = service.entries().find((row) => row.type === 'protocol' && row.builtIn)
+    expect(servedOver(service.entries(), () => undefined)('web3')).toBe(false)
+    expect(service.install(installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN)).ok).toBe(true)
+    const web3 = service.entries().find((row) => row.id === WEB3_ROW_ID)
     expect(web3).toBeDefined()
     const rows = service.entries()
     expect(servedOver(rows, () => undefined)('https')).toBe(true)

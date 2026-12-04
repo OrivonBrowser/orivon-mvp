@@ -23,7 +23,7 @@ function shippedProviders (): readonly CodeProvider[] {
     createIpfsProvider(unused, unused),
     createSwarmProvider(unused, unused),
     createPasswordsProvider({ env: unused, accounts: async () => [] }),
-    ...createWalletProviders(unused)
+    ...createWalletProviders({ flow: { decode: unused } } as never)
   ]
 }
 

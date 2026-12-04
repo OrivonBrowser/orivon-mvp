@@ -19,7 +19,7 @@ describe('ETH_0_1 series group', () => {
     expect(group).toMatchObject({ section: 'write', risk: 8, coreAnswered: true })
     expect(group?.browserOnly).toBeUndefined()
     expect(registry.isCoreAnswered('ETH_0_1', 'series')).toBe(true)
-    for (const other of ['addresses', 'sign', 'plan']) expect(registry.isCoreAnswered('ETH_0_1', other), other).toBe(false)
+    for (const other of ['addresses', 'sign']) expect(registry.isCoreAnswered('ETH_0_1', other), other).toBe(false)
     expect(registry.isBrowserOnly('ETH_0_1', 'series')).toBe(false)
     expect(registry.riskOf('ETH_0_1', 'series')).toBe(8)
     expect([...registry.functionsFor('ETH_0_1', ['series'])].sort()).toEqual(functions)

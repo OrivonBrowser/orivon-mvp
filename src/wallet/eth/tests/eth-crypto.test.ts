@@ -428,11 +428,11 @@ describe('the module run against the Crypto', () => {
   it('passes every behaviour vector of the module, answers included', async () => {
     const report = await runConformance(module, ethConformanceInvoke(make))
     expect(report.failed).toEqual([])
-    // The series group is the browser's to answer, so a Crypto is held to every vector but the group's own.
-    const series = module.behaviour.vectors.filter((vector) => module.functions[vector.fn]?.group === 'series')
-    expect(series).toHaveLength(4)
-    expect(report.skipped).toBe(series.length)
-    expect(report.ran).toBe(module.behaviour.vectors.length - series.length)
+    // The series and plan groups are the browser's to answer, so a Crypto is held to every vector but those groups' own.
+    const answeredByBrowser = module.behaviour.vectors.filter((vector) => ['series', 'plan'].includes(module.functions[vector.fn]?.group ?? ''))
+    expect(answeredByBrowser).toHaveLength(8)
+    expect(report.skipped).toBe(answeredByBrowser.length)
+    expect(report.ran).toBe(module.behaviour.vectors.length - answeredByBrowser.length)
     expect(report.passed).toBe(report.ran)
     expect(report.answered).toBeGreaterThanOrEqual(8)
   })

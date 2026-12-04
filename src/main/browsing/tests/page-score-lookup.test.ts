@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createPageScoreLookup, PAGE_LOOKUP_CAPACITY } from '../page-score-lookup.js'
 import type { PageScoreDeps } from '../page-score-lookup.js'
 import type { ManifestAtRoot } from '../../../loader/fetch/manifest-at-root.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { referenceCid } from '../../../protocols/swarm/reference.js'
 import { bucketOf } from '../score-provider-client.js'
 import type { FetchedJson } from '../score-provider-client.js'
@@ -95,6 +96,8 @@ describe('createPageScoreLookup -- for a routed app', () => {
 })
 
 describe('createPageScoreLookup', () => {
+  afterEach(() => { routeNothing() })
+
   it('asks nothing when no provider is chosen', async () => {
     const h = harness({}, {}, '   ')
     expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: null, level: null })
@@ -129,8 +132,10 @@ describe('createPageScoreLookup', () => {
     expect(h.resolved).toEqual([{ host: 'scored.eth', partition: CALLER_A }, { host: 'scored.eth', partition: CALLER_B }])
   })
 
-  it('resolves a .og name as it resolves a .eth one, and no other top-level domain', async () => {
+  it('resolves a .og name as it resolves a .eth one while a name resolver serves .og, and no other top-level domain', async () => {
     const h = harness(provided(`cid:${ETH_CID}`, 4), { resolveEthContent: async (host) => host === 'scored.og' ? ETH_CID : undefined })
+    expect(await h.lookup.websiteScore(CALLER_A, 'https://scored.og/page')).toEqual({ provider: 'Test provider', level: null })
+    routeDomains('og')
     expect(await h.lookup.websiteScore(CALLER_A, 'https://scored.og/page')).toEqual({ provider: 'Test provider', level: 4 })
     expect(await h.lookup.websiteScore(CALLER_B, 'SCORED.og')).toEqual({ provider: 'Test provider', level: 4 })
     expect(await h.lookup.websiteScore(CALLER_A, 'scored.example')).toEqual({ provider: 'Test provider', level: null })
