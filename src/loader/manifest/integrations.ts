@@ -28,10 +28,10 @@ const ACCOUNT_INTEGRATION_KEYS = ['type', 'descriptors', 'hid', 'camera']
 const CRYPTO_INTEGRATION_KEYS = ['type', 'codes']
 const ADDRESS_LIST_INTEGRATION_KEYS = ['type', 'codes']
 const PAYMENT_INTEGRATION_KEYS = ['type', 'legs']
-const NETWORK_NODE_INTEGRATION_KEYS = ['type', 'codes', 'local', 'runner']
-const TUNNEL_INTEGRATION_KEYS = ['type', 'kinds']
+const NETWORK_NODE_INTEGRATION_KEYS = ['type', 'codes', 'local', 'runner', 'net']
+const TUNNEL_INTEGRATION_KEYS = ['type', 'kinds', 'net']
 const NAME_RESOLUTION_INTEGRATION_KEYS = ['type', 'namespaces', 'codes', 'contracts']
-const DATA_GATHERING_INTEGRATION_KEYS = ['type', 'records', 'endpoint']
+const DATA_GATHERING_INTEGRATION_KEYS = ['type', 'records', 'endpoint', 'net']
 const WEB3_SCORE_INTEGRATION_KEYS = ['type', 'address', 'outputs']
 const EXTENSION_INTEGRATION_KEYS = ['type', 'crx', 'hash']
 const LIBRARY_INTEGRATION_KEYS = ['type', 'library', 'module', 'hash']
@@ -42,6 +42,9 @@ const SEARCH_INTEGRATION_KEYS = ['type', 'url', 'suggest', 'keyword', 'mode']
 const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes']
 const AI_AGENT_INTEGRATION_KEYS = ['type']
 const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'net']
+
+/** The types that open connections of their own, and so may name the servers they reach in `net`. */
+const NET_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['network-node', 'tunnel', 'data-gathering', 'protocol'])
 
 const TYPE_KEYS: Readonly<Record<IntegrationType, readonly string[]>> = {
   account: ACCOUNT_INTEGRATION_KEYS,
@@ -162,7 +165,7 @@ function readEntry (entry: unknown, path: string): Integration | string {
     const extra = extraKey(entry, [...INTEGRATION_BASE_KEYS, ...TYPE_KEYS[known]])
     if (extra !== null) skip(`${path} has an unrecognised field: ${describeValue(extra)}`)
 
-    const own = known === 'account' ? readAccount(entry, path) : known === 'protocol' ? { ...TYPE_READERS.protocol(entry, path), net: readNet(entry, path) } : TYPE_READERS[known](entry, path)
+    const own = known === 'account' ? readAccount(entry, path) : NET_TYPES.has(known) ? { ...TYPE_READERS[known](entry, path), net: readNet(entry, path) } : TYPE_READERS[known](entry, path)
     const common = readCommon(entry, path)
     checkConsistency(known, common, own, path)
     return compact({ type, ...common, ...own }) as unknown as Integration
@@ -221,7 +224,7 @@ function readUses (entry: Fields, path: string): readonly Fields[] | undefined {
   })
 }
 
-/** The servers a protocol reaches: each one a need of its own, once, with the words the install question and the integration's page show. */
+/** The servers a network node, tunnel, data gatherer or protocol reaches: each one a need of its own, once, with the words the install question and the integration's page show. */
 function readNet (entry: Fields, path: string): readonly Fields[] | undefined {
   const raw = present(entry, 'net')
   if (raw === undefined) return undefined
@@ -256,6 +259,7 @@ function checkConsistency (type: IntegrationType, common: Fields, own: Fields, p
   if (module === undefined && hash !== undefined) reject(`${path}.hash needs the module it is the hash of`)
   if (common.hosting === 'component' && module === undefined) reject(`${path}.module is required when hosting is "component"`)
   if (common.export !== undefined && module === undefined) reject(`${path}.export needs the module that exports it`)
+  if (own.net !== undefined && effectiveHosting({ type, ...common, ...own } as unknown as Integration) === 'data') reject(`${path}.net names servers an entry that runs no code cannot reach: give it a page or a component, or leave net out`)
   if (type === 'library' && (common.uses !== undefined || common.background !== undefined)) reject(`${path} is a library, which has no grants of its own: it declares neither uses nor background`)
 }
 

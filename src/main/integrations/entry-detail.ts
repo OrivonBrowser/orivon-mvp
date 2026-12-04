@@ -16,7 +16,7 @@ import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { protocolReachOf, serverOfNetGrant } from '../../standards/net-need.js'
+import { reachOf, serverOfNetGrant } from '../../standards/net-need.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
 import { useGroupWords } from '../consent/use-group-words.js'
@@ -301,7 +301,7 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
 /** The words of the grant of an entry's type; a resolver that lists `NAMES_0_3` says what that adds, and a protocol the schemes it serves and how far it reaches, as its install did. */
 function typeWordsOf (entry: IntegrationEntry): string {
   const declaration = entry.declaration
-  if (declaration?.type === 'protocol') return protocolSchemesRow(declaration.schemes, protocolReachOf(declaration.net)).words
+  if (declaration?.type === 'protocol') return protocolSchemesRow(declaration.schemes, reachOf(declaration.net)).words
   return declaration?.type === 'name-resolution' ? nameResolutionRow(declaration.codes).words : integrationGrantRow(entry.type).words
 }
 

@@ -949,6 +949,8 @@ and that page, and no other document, has `window.orivonIntegration` (`OrivonInt
   checked against the standard's module: one the module does not define, one it defines and the
   implementation lacks, or a group the core answers itself throws `'invalid'`.
 - `use` is `orivon.use` on the integration's own grants (the codes in its declaration's `uses`).
+- `condition(id, words?)` says, in the integration's own words, that something it depends on has gone wrong or is well again; it never throws and changes only what the person reads.
+- `refusal(reason)` makes the error a function throws to decline a call on purpose: the asker reads `'invalid'` and the router's walk ends.
 - `net` (`connect`, `connectSecure`, `lookup`) exists only on a type that reaches the network.
 - `provideTunnel(open)` exists only on a `tunnel` integration.
 

@@ -1,7 +1,7 @@
-// What a protocol integration may declare about the servers it reaches (`ProtocolIntegration.net`): the grammar of a server, the bounds
-// of the list, the id of the grant each need becomes, and how far a declaration reaches (with no list, any public server; with one, only the
-// servers it names). One place, read by the manifest reader, the install question, Settings, the record of what was accepted and the
-// broker's net path, so none can spell a server another way.
+// What an integration that reaches the network may declare about the servers it reaches (`net` on a network node, a tunnel, data gathering
+// and a protocol): the grammar of a server, the bounds of the list, the id of the grant each need becomes, and how far a declaration reaches
+// (with no list, any public server; with one, only the servers it names). One place, read by the manifest reader, the install question,
+// Settings, the record of what was accepted and the broker's net path, so none can spell a server another way.
 
 /** The most needs one declaration lists. */
 export const MAX_NET_NEEDS = 8
@@ -32,11 +32,11 @@ export function parseNetServer (server: string): { readonly host: string, readon
 
 export const netGrantId = (server: string): string => `${NET_GRANT_PREFIX}${server}`
 
-/** How far a protocol's sockets reach by its declaration: `any` public server (no `net`), only the `named` ones, or `none` (an empty `net`). */
-export type ProtocolReach = 'any' | 'named' | 'none'
+/** How far an integration's sockets reach by its declaration: `any` public server (no `net`), only the `named` ones, or `none` (an empty `net`). */
+export type NetReach = 'any' | 'named' | 'none'
 
-/** The reach a protocol's `net` declares: absent is every public server, as every other type that reaches the network; a list narrows it to the servers it names. */
-export function protocolReachOf (net: readonly unknown[] | undefined): ProtocolReach {
+/** The reach a declaration's `net` gives: absent is every public server the egress rule allows; a list narrows it to the servers it names. */
+export function reachOf (net: readonly unknown[] | undefined): NetReach {
   return net === undefined ? 'any' : net.length === 0 ? 'none' : 'named'
 }
 
