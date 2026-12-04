@@ -46,6 +46,8 @@ export interface NodeCall {
   readonly lane?: Extract<FromHost, { type: 'code-call' }>['lane']
   /** The tunnel whose profile the website this call is made for lives in. Absent: the website is in no tunnel's profile. */
   readonly route?: TunnelRoute
+  /** Told what the node that answered said of its answer, when main sent it (`code-reply` `proven`): once, before the call resolves. */
+  readonly proof?: (said: { readonly proven: boolean, readonly block?: number }) => void
   /** The step the load lists for this call: the provider's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
   readonly report?: StepReport
 }
@@ -66,6 +68,7 @@ interface Pending {
   readonly resolve: (value: unknown) => void
   readonly reject: (error: unknown) => void
   readonly report: StepReport | undefined
+  readonly proof: NodeCall['proof']
 }
 
 export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
@@ -116,7 +119,7 @@ export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
         function onAbort (): void { giveUp(() => signal?.reason) }
         function start (): void {
           waiting = false
-          pending.set(id, { place, until: askedAt + deadlineMs, report: call.report, resolve: (value) => { settle(() => { resolve(value) }); drain() }, reject: (error) => { settle(() => { reject(error) }); drain() } })
+          pending.set(id, { place, until: askedAt + deadlineMs, report: call.report, proof: call.proof, resolve: (value) => { settle(() => { resolve(value) }); drain() }, reject: (error) => { settle(() => { reject(error) }); drain() } })
           post({ type: 'code-call', id, code: call.code ?? ETH_READONLY_CODE, fn: call.fn, args: call.args, deadlineMs: Math.max(1, deadlineMs - (Date.now() - askedAt)), onBehalfOf: call.onBehalfOf, provider: call.provider, ...(call.report === undefined ? {} : { progress: true as const }), ...(place === 'page' ? { lane: 'page' as const } : {}), ...(call.route === undefined ? {} : { route: call.route }) })
         }
         timer = setTimeout(() => { giveUp(() => new NodeCallFailed('timeout', 'the node did not answer in time')) }, deadlineMs + REPLY_GRACE_MS)
@@ -138,7 +141,10 @@ export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
       if (held === undefined) return
       pending.delete(message.id)
       if (Date.now() > held.until) held.reject(new NodeCallFailed('timeout', 'the node answered after its deadline'))
-      else if (message.ok) held.resolve(message.value)
+      else if (message.ok) {
+        try { held.proof?.({ proven: message.proven === true, ...(message.block === undefined ? {} : { block: message.block }) }) } catch { /* what a reader does with the proof is not the call's failure */ }
+        held.resolve(message.value)
+      }
       else held.reject(new NodeCallFailed(CODE_CALL_FAILURES.includes(message.code) ? message.code : 'unavailable', `the node answered ${message.code}`))
     }
   }

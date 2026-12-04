@@ -47,13 +47,19 @@ function revertedWith (data: Uint8Array): Error {
   return Object.assign(new Error('execution reverted'), { code: 3, data: hexOf(data) })
 }
 
-export function ethNodeProvider (node: EthNodeProvider, asker: NodeAsker): Eip1193Provider {
+/** The provider of a node, and whether every answer it has given so far said it was proven (and it has given one): read when a record is judged, after the answers. */
+export interface EthNodeReader extends Eip1193Provider {
+  readonly proven: boolean
+}
+
+export function ethNodeProvider (node: EthNodeProvider, asker: NodeAsker): EthNodeReader {
+  const said = { answers: 0, unproven: 0 }
   const unusable = (): ResolutionError => new ResolutionError('unavailable', `your Ethereum node, ${node.name}, answered something Orivon cannot use`)
 
   async function ask (fn: string, args: readonly unknown[], request: Eip1193Request): Promise<unknown> {
     const deadlineMs = request.deadlineAt === undefined ? DEFAULT_CALL_MS : request.deadlineAt - Date.now()
     try {
-      return await asker.ask({ fn, args, provider: node.handle, onBehalfOf: node.onBehalfOf, deadlineMs }, request.signal)
+      return await asker.ask({ fn, args, provider: node.handle, onBehalfOf: node.onBehalfOf, deadlineMs, proof: (proof) => { said.answers++; if (!proof.proven) said.unproven++ } }, request.signal)
     } catch (error) {
       if (request.signal?.aborted === true) throw error
       if (error instanceof NodeCallFailed) {
@@ -65,6 +71,7 @@ export function ethNodeProvider (node: EthNodeProvider, asker: NodeAsker): Eip11
   }
 
   return {
+    get proven () { return said.answers > 0 && said.unproven === 0 },
     async request (request) {
       const { method } = request
       const params = Array.isArray(request.params) ? request.params as unknown[] : []

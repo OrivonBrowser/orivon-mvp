@@ -60,6 +60,13 @@ function nameAsked (call: CodeCall): string | undefined {
   return fair ? name as string : undefined
 }
 
+/** The reply to a call that was asked with proof (an Ethereum node's): the value, and what the node said of it. Any other call's answer is its value alone. */
+function replyTo (id: number, answer: unknown, proved: boolean): CodeReply {
+  if (!proved || typeof answer !== 'object' || answer === null || !('value' in answer) || typeof (answer as { proven?: unknown }).proven !== 'boolean') return { type: 'code-reply', id, ok: true, value: answer }
+  const { value, proven, block } = answer as { value: unknown, proven: boolean, block?: number }
+  return { type: 'code-reply', id, ok: true, value, ...(proven ? { proven: true as const, ...(block === undefined ? {} : { block }) } : {}) }
+}
+
 function failureOf (error: unknown): CodeCallFailure {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
   return typeof code === 'string' && FORWARDED.has(code) ? code as CodeCallFailure : 'unavailable'
@@ -128,8 +135,8 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
         open.delete(id)
         deps.reply(reply)
       }
-      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }), ...(call.lane === undefined ? {} : { lane: call.lane }), ...(call.route === undefined ? {} : { tunnel: call.route }) }).then(
-        (value) => { finish({ type: 'code-reply', id, ok: true, value }) },
+      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, ...(name === undefined ? { proof: 'with' as const } : {}), ...(progress === undefined ? {} : { progress }), ...(call.lane === undefined ? {} : { lane: call.lane }), ...(call.route === undefined ? {} : { tunnel: call.route }) }).then(
+        (answer) => { finish(replyTo(id, answer, name === undefined)) },
         (error: unknown) => { finish({ type: 'code-reply', id, ok: false, code: late ? 'timeout' : failureOf(error) }) }
       )
     },

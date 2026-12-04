@@ -25,7 +25,20 @@ describe('a node main reaches, seen as the provider the ENS resolver reads throu
     const { asker, asked } = asking(() => ({ number: 255 }))
     const provider = ethNodeProvider(node, asker)
     await expect(provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] })).resolves.toEqual({ number: '0xff' })
-    expect(asked).toEqual([{ fn: 'getBlock', args: ['latest'], provider: 'n1', onBehalfOf: 'load of bisq.eth', deadlineMs: expect.any(Number) }])
+    expect(asked).toEqual([{ fn: 'getBlock', args: ['latest'], provider: 'n1', onBehalfOf: 'load of bisq.eth', deadlineMs: expect.any(Number), proof: expect.any(Function) }])
+  })
+
+  it('proves only what the node said it proved of every answer it gave, and nothing before it has answered', async () => {
+    const said: boolean[] = []
+    const { asker } = asking((call) => { call.proof?.({ proven: said.shift() ?? false }); return { number: 1 } })
+    const provider = ethNodeProvider(node, asker)
+    expect(provider.proven).toBe(false)
+    said.push(true, true)
+    await provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] })
+    await provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] })
+    expect(provider.proven).toBe(true)
+    await provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] })
+    expect(provider.proven).toBe(false)
   })
 
   it('refuses a block that is no number', async () => {
