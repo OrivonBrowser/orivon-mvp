@@ -330,7 +330,7 @@ export function windowOpenHandler (
     const byPerson = host.personInput?.() === true
     if (host.popupBlocked?.(details, from) === true) return { action: 'deny' }
     if (byPerson) host.spendInput?.()
-    // A mailto: or magnet: address has no page to load: a tab would stay blank and nothing would ask the person, as a click on a link to it does.
+    // A link a program or an app takes (a mail address, a file-sharing link) has no page to load: a tab would stay blank and nothing would ask the person, as a click on a link to it does.
     if (readableScheme(details.url) !== null) {
       host.openExternal?.(details.url, byPerson && host.ownPageOnly?.() === true)
       return { action: 'deny' }

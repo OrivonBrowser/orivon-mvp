@@ -9,5 +9,5 @@ export function accept<T> (value: T): { readonly ok: true, readonly value: T } {
   return { ok: true, value }
 }
 
-/** The longest link either parser reads: far past any real payment or Nostr link. */
+/** The longest link a reader of this folder reads: far past any real link a program or an app is handed. */
 export const MAX_LINK_LENGTH = 4096
