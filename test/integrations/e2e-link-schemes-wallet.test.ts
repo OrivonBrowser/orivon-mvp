@@ -18,8 +18,8 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { NO_ROUTE_WORDS } from '../../src/main/wallet/bitcoin-link-plan.js'
 import { shortAddress } from '../../src/main/wallet/wallet-popover-view.js'
-import { startEsploraFixture } from '../support/esplora-fixture.js'
-import type { EsploraFixture } from '../support/esplora-fixture.js'
+import { startEsploraNames } from '../support/esplora-fixture.js'
+import type { EsploraFixture, EsploraNames } from '../support/esplora-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
@@ -46,17 +46,19 @@ const COIN = funding([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 200_000n 
 
 let wallet: AppServer
 let site: AppServer
+let names: EsploraNames
 let esplora: EsploraFixture
 const scratch: string[] = []
 
 beforeAll(async () => {
   wallet = await startAppServer({ '/': { type: HTML, body: APP_PAGE }, '/app.js': { type: JS, body: APP_SCRIPT } })
   site = await startAppServer({ '/': { type: HTML, body: SITE_PAGE } })
-  esplora = await startEsploraFixture({ coins: [{ address: BTC_ADDRESS_0, txid: COIN.txid, hex: hex.encode(COIN.raw), sats: 200_000 }] })
+  names = await startEsploraNames({ coins: [{ address: BTC_ADDRESS_0, txid: COIN.txid, hex: hex.encode(COIN.raw), sats: 200_000 }] })
+  esplora = names.first
 })
 afterAll(async () => {
   for (const server of [wallet, site]) await server.close()
-  await esplora.close()
+  await names.close()
   for (const dir of scratch) rmSync(dir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -76,7 +78,7 @@ function stubOpeners (): { dir: string, launched: () => string } {
 async function launch (seed?: (dir: string) => void): Promise<{ app: ElectronApplication, chrome: Page, launched: () => string }> {
   const openers = stubOpeners()
   const { app, chrome } = await launchShell({
-    env: { PATH: `${openers.dir}:${process.env['PATH'] ?? ''}`, ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}` },
+    env: { PATH: `${openers.dir}:${process.env['PATH'] ?? ''}`, ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...names.env },
     ...(seed === undefined ? {} : { seedProfile: seed })
   })
   try {

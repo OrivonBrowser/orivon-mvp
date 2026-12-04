@@ -10,8 +10,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { runPhase } from '../support/e2e-helpers.js'
-import { startEsploraFixture } from '../support/esplora-fixture.js'
-import type { EsploraFixture } from '../support/esplora-fixture.js'
+import { startEsploraNames } from '../support/esplora-fixture.js'
+import type { EsploraNames } from '../support/esplora-fixture.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -41,11 +41,11 @@ async function openWallet (app: ElectronApplication, chrome: Page): Promise<Page
   return app.windows().find((w) => w.url().includes('/renderer/wallet-popover/index.html') && !w.isClosed()) as Page
 }
 
-interface Fixtures { readonly rpc: RunningEthRpcFixture, readonly esplora: EsploraFixture }
+interface Fixtures { readonly rpc: RunningEthRpcFixture, readonly esplora: EsploraNames }
 
 async function withFixtures<T> (run: (fixtures: Fixtures) => Promise<T>): Promise<T> {
   const rpc = await startEthRpcFixture()
-  const esplora = await startEsploraFixture()
+  const esplora = await startEsploraNames()
   try {
     return await run({ rpc, esplora })
   } finally {
@@ -59,7 +59,7 @@ for (const scheme of SCHEMES) {
     await withFixtures(async ({ rpc, esplora }) => {
       const { app, chrome } = await launchShell({
         scheme,
-        env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}` }
+        env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ...esplora.env }
       })
       try {
         await runPhase('visual state of the wallet popover with a ready account', async (check) => {
@@ -68,7 +68,7 @@ for (const scheme of SCHEMES) {
           await popover.locator('.row[data-chain="bitcoin"] .balance[data-state="ready"]').waitFor({ timeout: 30_000 })
           expect(await popupSized(app, PART)).toBe(true)
           await state(check, app, `wallet-popover-ready-${scheme}`, {
-            expected: 'The wallet popover is open under the Wallet button at the right end of the toolbar, inside the window, about 380px wide. Its header reads "Main account" with an "Open wallet" link at the right. Under the header an amber box says "Back up your account" with a "Back up" button at its right (the account holds coins and is not backed up). Under it three rows, Ethereum, Bitcoin and Nostr, each with the name at the left, a shortened address in a fixed-width face ("0x9858..da94", "bc1qcr..6fyu", "npub1" followed by letters and digits) and a "Copy" button at the right. The Ethereum row has a second line "20 ETH" (the fixture holds 1 ETH at each of the 20 main addresses) with a small badge at its end naming the node that answered; the badge does not say "verified", because the fixture chain cannot be proven. The Bitcoin row has "0 BTC" and a badge "mempool.space" with a level. The Nostr row has no amount. Under the rows the heading "Recent activity" and the grey line "Nothing signed yet." No network selector, and nothing is cut off, overlaps or sits outside the popover.',
+            expected: 'The wallet popover is open under the Wallet button at the right end of the toolbar, inside the window, about 380px wide. Its header reads "Main account" with an "Open wallet" link at the right. Under the header an amber box says "Back up your account" with a "Back up" button at its right (the account holds coins and is not backed up). Under it three rows, Ethereum, Bitcoin and Nostr, each with the name at the left, a shortened address in a fixed-width face ("0x9858..da94", "bc1qcr..6fyu", "npub1" followed by letters and digits) and a "Copy" button at the right. The Ethereum row has a second line "20 ETH" (the fixture holds 1 ETH at each of the 20 main addresses) with a small badge at its end naming the node that answered; the badge does not say "verified", because the fixture chain cannot be proven. The Bitcoin row has "0 BTC" and a badge "mempool.space, not rated": the node is rated by the Web3 Score as any installed node is, and nothing has judged it in this run. The Nostr row has no amount. Under the rows the heading "Recent activity" and the grey line "Nothing signed yet." No network selector, and nothing is cut off, overlaps or sits outside the popover.',
             action: 'Opened the wallet popover on a fresh profile holding the published BIP-39 test phrase, with an Ethereum JSON-RPC fixture and a Bitcoin Esplora fixture, and waited until both balances were read.'
           })
         })

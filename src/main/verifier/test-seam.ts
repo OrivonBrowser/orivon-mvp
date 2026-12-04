@@ -255,15 +255,6 @@ export function shippedCheckpointAgeDays (): number | undefined {
   return Number.isFinite(days) && days >= 0 ? days : undefined
 }
 
-/** Test builds only: the Esplora servers the Bitcoin node asks in place of mempool.space and blockstream.info (`ORIVON_TEST_ESPLORA_URL`, comma separated, each a loopback http origin). */
-export function esploraTestUrls (): readonly string[] | undefined {
-  if (!SEAM_ENABLED) return undefined
-  const urls = list(process.env['ORIVON_TEST_ESPLORA_URL'])
-  if (urls === undefined) return undefined
-  if (!urls.every((url) => /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url))) throw new Error('ORIVON_TEST_ESPLORA_URL must be loopback http://127.0.0.1:<port> origins, comma separated')
-  return urls
-}
-
 /** Test builds only: the THORNode origins the THORChain node asks in place of the public operators (`ORIVON_TEST_THORNODE_URL`, loopback http origins, comma separated: a vault is named only when two of them agree). */
 export function thornodeTestUrls (): readonly string[] | undefined {
   if (!SEAM_ENABLED) return undefined

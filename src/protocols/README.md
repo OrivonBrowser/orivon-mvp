@@ -6,7 +6,7 @@ through; [`address.ts`](address.ts), between the address a person reads (`ipfs:/
 URL a page is served at (`https://<cid>.ipfs.orivon/x`); [`registry.ts`](registry.ts), the
 fallback rule across providers; the provider interfaces ([`resolution/`](resolution/)); each
 protocol ([`ens/`](ens/), [`og/`](og/), [`ipfs/`](ipfs/), [`swarm/`](swarm/), [`ethfs/`](ethfs/): the files kept in EthFS, read through the person's Ethereum nodes, every byte checked against the pointer
-that names it, and the transactions that store one planned), [`web3/client/`](../packages/web3/client/), the web3:// client kept with its integration, [`esplora/`](esplora/), the Esplora client behind the Bitcoin node, with the gateway scheduling the
+that names it, and the transactions that store one planned), [`web3/client/`](../packages/web3/client/), the web3:// client kept with its integration, with the gateway scheduling the
 content-addressed ones share ([`gateways/`](gateways/)); [`verifier-host/`](verifier-host/), the process
 that runs every provider and serves their pages; [`local-node/`](local-node/), the process
 that runs a node of Orivon's own on this computer; [`swarm-node/`](swarm-node/) and

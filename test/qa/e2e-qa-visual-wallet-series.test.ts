@@ -8,8 +8,8 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { startEsploraFixture } from '../support/esplora-fixture.js'
-import type { EsploraFixture } from '../support/esplora-fixture.js'
+import { startEsploraNames } from '../support/esplora-fixture.js'
+import type { EsploraNames } from '../support/esplora-fixture.js'
 import { verifierListening } from '../integrations/code-support.js'
 import { deposit, openSeriesPage, openWalletPopover, sendSeries, seriesStatus, seriesSite, transfer, untilRows, WALLET_ADDRESS, DEPOSIT } from '../integrations/series-wallet-support.js'
 import type { SeriesSite } from '../integrations/series-wallet-support.js'
@@ -34,12 +34,12 @@ const NAMES_A_PORT = 0.002
 const SLOW = 150_000
 
 let chain: RunningSeriesChain
-let esplora: EsploraFixture
+let esplora: EsploraNames
 const sites: SeriesSite[] = []
 
 beforeAll(async () => {
   chain = await startSeriesChain()
-  esplora = await startEsploraFixture()
+  esplora = await startEsploraNames()
 }, 60_000)
 
 afterAll(async () => {
@@ -70,7 +70,7 @@ async function closePopover (app: ElectronApplication): Promise<void> {
 
 for (const scheme of SCHEMES) {
   it(`the wallet popover lists the series sites are sending: going through, being sent, stopping, stopped by the person and stopped at a reverted step (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: chain.url, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}` } })
+    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: chain.url, ...esplora.env } })
     try {
       expect(await verifierListening(app)).toBe(true)
       const where = await seriesSite(app, chrome, `visual-series-${scheme}`)

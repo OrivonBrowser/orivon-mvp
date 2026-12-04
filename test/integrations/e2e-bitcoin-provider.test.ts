@@ -12,8 +12,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { xOnlyOf } from '../../src/wallet/btc/btc-address.js'
 import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownAddress, ownScript, PHRASE, publicKeyAt } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
-import { BROADCAST_TXID, startEsploraFixture } from '../support/esplora-fixture.js'
-import type { EsploraFixture } from '../support/esplora-fixture.js'
+import { BROADCAST_TXID, startEsploraNames } from '../support/esplora-fixture.js'
+import type { EsploraFixture, EsploraNames } from '../support/esplora-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
@@ -46,15 +46,17 @@ const psbtOf = (inputs: Parameters<typeof buildPsbt>[0]): string => base64.encod
 
 let app: ElectronApplication
 let chrome: Page
+let names: EsploraNames
 let esplora: EsploraFixture
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  esplora = await startEsploraFixture({ coins: [
+  names = await startEsploraNames({ coins: [
     { address: PAYMENT, txid: COIN.txid, hex: hex.encode(COIN.raw), sats: 100_000 },
     { address: ownAddress(BIP86(40), 'p2tr'), txid: FOREIGN_FUNDING.txid, hex: hex.encode(FOREIGN_FUNDING.raw), sats: 50_000 }
   ] })
-  const launched = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}` } })
+  esplora = names.first
+  const launched = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...names.env } })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -63,7 +65,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeElectron(app).catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
-  await esplora.close()
+  await names.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 

@@ -7,7 +7,5 @@ export const ESPLORA_FALLBACK = 'https://blockstream.info/api'
 
 export const ESPLORA_ENDPOINTS: readonly string[] = [ESPLORA_PRIMARY, ESPLORA_FALLBACK]
 
-/** The servers a test build asks in place of the public ones (`ORIVON_TEST_ESPLORA_URL`, comma separated), else the public ones. */
-export function esploraEndpoints (seam?: readonly string[]): readonly string[] {
-  return seam === undefined || seam.length === 0 ? ESPLORA_ENDPOINTS : seam
-}
+/** The servers, as the `host:port` the declaration names them, which is what the broker holds the node to. */
+export const ESPLORA_SERVERS: readonly string[] = ESPLORA_ENDPOINTS.map((endpoint) => `${new URL(endpoint).hostname}:443`)

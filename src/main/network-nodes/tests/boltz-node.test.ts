@@ -207,7 +207,6 @@ describe('the Boltz node as a built-in', () => {
     routedApp: () => false,
     siteTunnel: () => undefined,
     mayServeTunnelSite: () => true,
-    esplora: ['https://esplora.test/api'],
     boltz: ENDPOINT,
     callInternal: async () => { throw new Error('the Boltz node makes no nested call') },
     fetchFor: (name) => async (url) => { requested.push(`${name} ${url}`); return new Response(JSON.stringify(PAIRS)) },
@@ -244,7 +243,7 @@ describe('the Boltz node as a built-in', () => {
     publishStandards(subsystem, standards)
     publishRoutes(subsystem, { hub: { isApp: () => false, isRouted: () => false, profileFor: () => 'direct' } } as unknown as RouteService)
     const asked = vi.fn(async () => new Response(JSON.stringify(PAIRS)))
-    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: { integrationFor: async () => await Promise.resolve(mixedVerdict([], true)), integrationKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => asked, mayServeTunnelSite: () => true, esplora: ['https://esplora.test/api'], boltz: ENDPOINT } })
+    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: { integrationFor: async () => await Promise.resolve(mixedVerdict([], true)), integrationKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => asked, mayServeTunnelSite: () => true, boltz: ENDPOINT } })
     expect(standards.providers.providersFor('BOLTZ_NET_0_1').map((provider) => provider.id)).toEqual([BOLTZ_PROVIDER_ID])
     expect(standards.connectionLevels.levelOf(BOLTZ_PROVIDER_ID)).toEqual({ level: 1, by: 'Orivon' })
     const pairs = await standards.router.callInternal('internal:browser', 'BOLTZ_NET_0_1', 'pairs', [], { onBehalfOf: SITE })
