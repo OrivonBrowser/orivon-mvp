@@ -35,8 +35,8 @@ const kinds = (update: UpdatePlan): Record<string, string> => Object.fromEntries
 const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
 const account = (hid: AccountIntegration['hid'], descriptors: AccountIntegration['descriptors'] = [descriptor], camera?: true): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', entry: 'account.html', descriptors, ...(hid === undefined ? {} : { hid }), ...(camera === undefined ? {} : { camera }) })
 // The Account is started like any page, and answers its tests the way a stand-in for the host does.
-const updateOf = async (installedAs: AccountIntegration, next: AccountIntegration): Promise<UpdatePlan> => {
-  const made = createRig({ site: { integrations: [installedAs], files: { 'account.html': '<!doctype html><title>account</title>' } } })
+const updateOf = async (installedAs: Integration, next: Integration, page = 'account.html'): Promise<UpdatePlan> => {
+  const made = createRig({ site: { integrations: [installedAs], files: { [page]: '<!doctype html><title>page</title>' } } })
   rigs.push(made)
   const nodes: NodeHosting = {
     start: async (request): Promise<StartedNode> => ({ ok: true, invokeFor: (code) => conformanceStandIn(made.registry.view)(request.declaration, code) as ConformanceInvoke, end: async () => {} })
@@ -150,6 +150,21 @@ describe('what the next version of a site would do to what is installed', () => 
     const dropped = await updateOf(account(undefined, [descriptor], true), account(undefined, [descriptor]))
     expect(dropped.items[0]?.kind).toBe('moved')
     expect(dropped.items[0]?.grants).toEqual([])
+  })
+
+  it('lists the grant to answer the browser\'s own calls as new when an update adds a code only the browser calls, and only then', async () => {
+    const node = (...codes: string[]): Integration => ({ type: 'network-node', id: 'node', name: 'Node', entry: 'node.html', codes })
+    const widened = await updateOf(node('BTC_NET_0_1'), node('BTC_NET_0_1', 'BOLTZ_NET_0_1'), 'node.html')
+    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { provides: ['BOLTZ_NET_0_1'] } })
+    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['browser-calls'])
+    expect(widened.asks).toBe(true)
+    const another = await updateOf(node('BOLTZ_NET_0_1'), node('BOLTZ_NET_0_1', 'THORNODE_NET_0_1'), 'node.html')
+    expect(another.items[0]?.grants.map((grant) => grant.id)).toEqual(['browser-calls'])
+    const plain = await updateOf(node('BOLTZ_NET_0_1'), node('BOLTZ_NET_0_1', 'BTC_NET_0_1'), 'node.html')
+    expect(plain.items[0]).toMatchObject({ kind: 'widened', widening: { provides: ['BTC_NET_0_1'] } })
+    expect(plain.items[0]?.grants).toEqual([])
+    const narrowed = await updateOf(node('BOLTZ_NET_0_1', 'BTC_NET_0_1'), node('BTC_NET_0_1'), 'node.html')
+    expect(narrowed.items[0]?.grants).toEqual([])
   })
 
   it('lists a code that was optional and is now required', async () => {

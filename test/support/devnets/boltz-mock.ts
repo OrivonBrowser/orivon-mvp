@@ -1,9 +1,12 @@
 // A Boltz API on loopback, speaking the three routes the built-in Boltz node asks (the submarine pair, the making of a swap and a
 // swap's status) over plain HTTP. It answers a swap that is well formed and nothing more: what the person checks of a swap is
 // proven in the unit tests of the facilitator, not here. It records every request with its body, can refuse swaps, and can be told
-// to be down. A mock, not a devnet: it needs no Docker and is not opt-in. Not *.test.ts, so vitest does not collect it as a suite.
+// to be down. A mock, not a devnet: it needs no Docker and is not opt-in. Given a certificate (`tls`, from test/support/integration-servers.ts) it speaks
+// HTTPS, as the real name an integration declares. Not *.test.ts, so vitest does not collect it as a suite.
 import { createServer } from 'node:http'
-import type { Server } from 'node:http'
+import type { RequestListener, Server } from 'node:http'
+import { createServer as createSecureServer } from 'node:https'
+import type { Server as SecureServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 
 export const PAIR_HASH = 'cd'.repeat(32)
@@ -35,10 +38,12 @@ export interface BoltzMock {
   close: () => Promise<void>
 }
 
-export async function startBoltzMock (): Promise<BoltzMock> {
+export async function startBoltzMock (options: { readonly tls?: { readonly cert: string, readonly key: string } } = {}): Promise<BoltzMock> {
   const requests: BoltzRequest[] = []
   const state = { down: false, refuseSwaps: false, made: 0 }
-  const server: Server = createServer((request, response) => {
+  const tls = options.tls
+  const make = (listener: RequestListener): Server | SecureServer => tls === undefined ? createServer(listener) : createSecureServer({ key: tls.key, cert: tls.cert }, listener)
+  const server = make((request, response) => {
     const chunks: Buffer[] = []
     request.on('data', (chunk: Buffer) => chunks.push(chunk))
     request.on('end', () => {

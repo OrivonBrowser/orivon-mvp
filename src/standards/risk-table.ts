@@ -146,6 +146,20 @@ export const SHARE_GRANT_ID = 'share'
 /** The words of that grant; its risk is the group's own, raised to the floor of its section. */
 export const RESOURCE_SHARING_WORDS = 'Shares your bandwidth and storage with the network'
 
+/** The id of the grant to answer the browser's own calls, asked beside the grant of the type when a network node provides a code only the browser calls. */
+export const BROWSER_CALLS_GRANT_ID = 'browser-calls'
+
+/** The words of that grant; the line under them is what the modules of the codes it covers say the node learns. */
+export const BROWSER_CALLS_WORDS = 'Answers your browser\'s own payments'
+
+/**
+ * The grant to answer the browser's own calls: the risk of a payment integration, since what the node answers is what a payment carries
+ * (the invoice, the destination, a refund key), raised to the highest group of the codes it covers. Provisional, as every type row is.
+ */
+export function browserCallsRow (groupRisks: readonly number[]): IntegrationGrantRow {
+  return { risk: Math.max(TYPE_ROWS.payment.risk, ...groupRisks), words: BROWSER_CALLS_WORDS }
+}
+
 /** The id of the grant to use the USB devices an Account declares; it is asked beside the grant of the type and switched on its own. */
 export const HID_GRANT_ID = 'hid'
 

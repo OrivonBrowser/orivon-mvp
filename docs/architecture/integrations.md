@@ -524,7 +524,7 @@ the others of the same site still are.
 | Scheme | A `protocol` scheme that cannot be the label of an address host, or that is reserved (below) |
 | Claimed scheme | A `link-scheme` whose scheme a protocol serves as an address, since the browser opens such links itself |
 | Cycle | A declaration that closes the chain section Registry describes, counting the declarations installed in the same step beside the registry's rows. A cycle the registry already holds is not the new install's |
-| Provided codes | A code whose module is defined for another kind of integration, and a code the core answers itself, as a whole or in every group |
+| Provided codes | A code whose module is defined for another kind of integration, and a code the core answers itself, as a whole or in every group. A code only the browser calls is refused unless the browser itself calls it on that type: a network node may provide one whose module is of kind `network-node` and is then asked for the grant `browser-calls` (section Answering the browser's own calls in [`integration-hosting.md`](integration-hosting.md)) |
 | Defining a code | A `standard` whose code has no definer, one Orivon ships, or one whose definer is not the offering site's own `https` host (no port, no subdomain) |
 | Reach | Below |
 
