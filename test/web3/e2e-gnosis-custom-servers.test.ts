@@ -36,7 +36,7 @@ const CODE = 'GNOSIS_NET_0_1'
 /** Ports other tests and the ports checkout's server hold on this machine. */
 const HELD_PORTS = new Set([8875, 8876, 8885])
 const REFUSED_SCHEME = 'An address starts with https://, or http:// for a computer of yours.'
-const REFUSED_QUERY = 'A beacon server\'s address cannot hold a ? part, because Helios adds its own paths after it.'
+const REFUSED_QUERY = 'A beacon server\'s address cannot hold a ? part, because the light client adds its own paths after it.'
 
 /** The folder the client's files are in, and whether it holds the files this build pins (sizes only: the browser checks the hashes). */
 const BUILD_DIR = process.env['ORIVON_GNOSIS_LIGHT_CLIENT_DIR'] ?? join(process.cwd(), 'resources', 'gnosis-light-client')
