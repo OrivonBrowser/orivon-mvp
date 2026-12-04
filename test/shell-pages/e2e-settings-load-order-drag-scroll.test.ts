@@ -12,7 +12,10 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { LOAD_ROWS, loadRow, savedLoadOrder } from '../support/load-order-support.js'
 import { ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
 import { BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
+import { ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
 
+/** The registry id of the row the eth:// integration brings: a declared row, named by its origin, as any installed row is. */
+const ETHFS_ROW = `${ETHFS_ROW_ID}@ethfs`
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 /** Short enough that the ladder, eight steps tall, runs on well below the window. */
@@ -82,7 +85,7 @@ it('scrolls down by itself while a step is held at the bottom edge, and drops it
     await page.mouse.move(x, target.top + 4, { steps: 6 })
     expect(await page.locator('.load-order .drop-line:not([hidden])').count()).toBe(1)
     await page.mouse.up()
-    await expectSaved(app, page, ['ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', 'owner', 'http'])
+    await expectSaved(app, page, ['ipfs-node', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', 'web3', 'https', 'owner', 'http'])
     expect(await savedLoadOrder(app)).not.toBe(encodeLoadOrder(DEFAULT_LOAD_ORDER))
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
