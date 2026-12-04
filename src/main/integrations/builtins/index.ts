@@ -21,6 +21,7 @@ import { protocolsSource } from './protocols.js'
 import { scoresSource } from './scores.js'
 import { searchSource } from './search.js'
 import { standardsSource } from './standards.js'
+import { thorchainSource } from './thorchain.js'
 import { tunnelsSource } from './tunnels.js'
 import { uniswapSource } from './uniswap.js'
 
@@ -40,6 +41,7 @@ export type BuiltinSource = (env: BuiltinEnv) => readonly NewBuiltIn[]
 export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   networkNodesSource,
   nodesSource,
+  thorchainSource,
   networkNodeRows,
   nameResolutionSource,
   engineRowsSource,

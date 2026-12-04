@@ -12,7 +12,8 @@ import { ENS_ID } from '../builtins/name-resolution.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { BITCOIN_ROW_ID, PRICES_ROW_ID } from '../../../packages/nodes/main/index.js'
-import { BOLTZ_NODE_ID, THORNODE_NODE_ID } from '../../network-nodes/builtins.js'
+import { BOLTZ_NODE_ID } from '../../network-nodes/builtins.js'
+import { THORNODE_ROW_ID } from '../../../packages/thorchain/main/index.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
@@ -347,7 +348,7 @@ describe('what a row uses', () => {
     off(BOLTZ_NODE_ID, 'BOLTZ_NET_0_1')
     expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'needs-setup', reason: 'no Boltz node', code: 'BOLTZ_NET_0_1' })
     expect(of(THORCHAIN_ID)).toEqual({ status: 'working' })
-    off(THORNODE_NODE_ID, 'THORNODE_NET_0_1')
+    off(THORNODE_ROW_ID, 'THORNODE_NET_0_1')
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no THORChain node', code: 'THORNODE_NET_0_1' })
   })
 
@@ -687,16 +688,16 @@ describe('the health of the built-in Bitcoin and prices nodes', () => {
   })
 })
 
-describe('the health of the built-in THORChain node', () => {
+describe('the health of the built-in Boltz node', () => {
   it('reads its own failures as the Bitcoin node does, and a failure of the one does not fail the other', () => {
     const w = world()
     const of = healthOver(w)
-    expect(of(THORNODE_NODE_ID)).toEqual({ status: 'working' })
-    w.nodes.set(THORNODE_NODE_ID, { reason: 'did not answer 3 times', since: 900, strikes: 3 })
-    expect(of(THORNODE_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 900, strikes: 3 })
+    expect(of(BOLTZ_NODE_ID)).toEqual({ status: 'working' })
+    w.nodes.set(BOLTZ_NODE_ID, { reason: 'did not answer 3 times', since: 900, strikes: 3 })
+    expect(of(BOLTZ_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 900, strikes: 3 })
     expect(of(BITCOIN_ROW_ID)).toEqual({ status: 'working' })
     w.nodes.clear()
-    expect(of(THORNODE_NODE_ID)).toEqual({ status: 'working' })
+    expect(of(BOLTZ_NODE_ID)).toEqual({ status: 'working' })
   })
 })
 

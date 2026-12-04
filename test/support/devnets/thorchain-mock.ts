@@ -1,11 +1,16 @@
 // Two THORNodes on loopback, speaking the three routes the built-in THORChain node asks (a swap quote, the inbound addresses and the
-// status of a deposit) over plain HTTP: the two operators whose agreement on a vault a swap needs. They price a swap by a fixed rate,
+// status of a deposit) over plain HTTP, or, given a certificate (`tls`, from test/support/integration-servers.ts), over HTTPS as the two real
+// operators the node declares: the two operators whose agreement on a vault a swap needs. They price a swap by a fixed rate,
 // give a memo only when the request names a destination, know one deposit, record every request, and can be told to halt a chain, to
 // name another vault or router, or to be down, together or one at a time. A mock, not a devnet: it needs no Docker and is not
 // opt-in. Not *.test.ts, so vitest does not collect it as a suite.
 import { createServer } from 'node:http'
-import type { Server } from 'node:http'
+import type { RequestListener, Server } from 'node:http'
+import { createServer as createSecureServer } from 'node:https'
+import type { Server as SecureServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
+import { serverIdentity } from '../integration-servers.js'
+import type { ServerIdentity } from '../integration-servers.js'
 
 export const BTC_VAULT = 'bc1qthorchainmockvault0000000000000000000'
 export const ETH_VAULT = '0x2222222222222222222222222222222222222222'
@@ -42,7 +47,7 @@ export interface ThorchainOperator {
 export interface ThorchainMock {
   /** The first operator's port, which is asked for every quote. */
   readonly port: number
-  /** The two operators' origins, in the order the browser asks them (`ORIVON_TEST_THORNODE_URL` takes them joined by a comma). */
+  /** The two operators' origins on loopback, in the order the browser asks them. */
   readonly urls: readonly [string, string]
   readonly operators: readonly [ThorchainOperator, ThorchainOperator]
   /** One entry per request to either operator, in order. */
@@ -65,13 +70,22 @@ const vault = (chain: string, address: string, extra: object, halted: boolean): 
   ...extra
 })
 
+/** The two operators the THORChain node declares, which a launch maps to the mock's operators (`test/support/integration-servers.ts`), and the path Liquify's gateway serves the routes under. */
+export const THORCHAIN_NAMES = ['thornode.ninerealms.com', 'gateway.liquify.com'] as const
+const LIQUIFY_PREFIX = '/chain/thorchain_api'
+
+interface Tls { readonly cert: string, readonly key: string }
 interface Settings { down: boolean, haltBitcoin: boolean, btcVault: string | undefined, ethVault: string | undefined, router: string | undefined }
 
-async function startOperator (shared: { down: boolean, haltBitcoin: boolean }, requests: ThorchainRequest[]): Promise<{ operator: ThorchainOperator, server: Server }> {
+async function startOperator (shared: { down: boolean, haltBitcoin: boolean }, requests: ThorchainRequest[], where: { readonly tls?: Tls, readonly prefix?: string }): Promise<{ operator: ThorchainOperator, server: Server | SecureServer }> {
   const mine: Settings = { down: false, haltBitcoin: false, btcVault: undefined, ethVault: undefined, router: undefined }
-  const server: Server = createServer((request, response) => {
-    const url = request.url ?? ''
+  const { tls, prefix = '' } = where
+  const listener: RequestListener = (request, response) => {
+    // Over https the operator stands for a real server, which may serve the routes under a path of its own: the requests it records and answers are the routes themselves.
+    const url = (request.url ?? '').startsWith(prefix) ? (request.url ?? '').slice(prefix.length) : request.url ?? ''
     requests.push({ method: request.method ?? '', url, host: request.headers.host ?? '' })
+    // A real operator answers any page; whether the page's fetch asks for it is not what the specs measure.
+    response.setHeader('access-control-allow-origin', '*')
     const send = (status: number, payload: unknown): void => { response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(payload)) }
     const parsed = new URL(url, 'http://mock.test')
     if (shared.down || mine.down) { send(503, { message: 'the node is down' }); return }
@@ -119,12 +133,13 @@ async function startOperator (shared: { down: boolean, haltBitcoin: boolean }, r
         stages: { inbound_observed: { completed: true }, inbound_finalised: { completed: true }, swap_status: { pending: false }, swap_finalised: { completed: true }, outbound_signed: { completed: true } }
       })
     } else send(404, { message: 'not found' })
-  })
+  }
+  const server = tls === undefined ? createServer(listener) : createSecureServer({ key: tls.key, cert: tls.cert }, listener)
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   const port = (server.address() as AddressInfo).port
   const operator: ThorchainOperator = {
     port,
-    url: `http://127.0.0.1:${String(port)}`,
+    url: `${tls === undefined ? 'http' : 'https'}://127.0.0.1:${String(port)}`,
     get down () { return mine.down },
     set down (value: boolean) { mine.down = value },
     get haltBitcoin () { return mine.haltBitcoin },
@@ -139,10 +154,11 @@ async function startOperator (shared: { down: boolean, haltBitcoin: boolean }, r
   return { operator, server }
 }
 
-export async function startThorchainMock (): Promise<ThorchainMock> {
+export async function startThorchainMock (options: { readonly tls?: Tls } = {}): Promise<ThorchainMock> {
   const requests: ThorchainRequest[] = []
   const shared = { down: false, haltBitcoin: false }
-  const [first, second] = await Promise.all([startOperator(shared, requests), startOperator(shared, requests)])
+  const tls = options.tls === undefined ? {} : { tls: options.tls }
+  const [first, second] = await Promise.all([startOperator(shared, requests, tls), startOperator(shared, requests, { ...tls, prefix: options.tls === undefined ? '' : LIQUIFY_PREFIX })])
   return {
     port: first.operator.port,
     urls: [first.operator.url, second.operator.url],
@@ -153,5 +169,33 @@ export async function startThorchainMock (): Promise<ThorchainMock> {
     get haltBitcoin () { return shared.haltBitcoin },
     set haltBitcoin (value: boolean) { shared.haltBitcoin = value },
     close: async () => { await Promise.all([first.server, second.server].map(async (server) => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) })) }
+  }
+}
+
+export interface ThorchainNames {
+  readonly mock: ThorchainMock
+  /** The loopback port that answers for each declared `host:port`, for a launch that reaches other fixtures as well (`ServerIdentity.env` takes the union). */
+  readonly servers: Readonly<Record<string, number>>
+  /** The environment of a launch whose THORChain node reaches the mock's operators under the names it declares, over https. */
+  readonly env: Record<string, string>
+  readonly close: () => Promise<void>
+}
+
+/**
+ * The two operators under the names the THORChain node declares: each is served over https with a certificate for both names, and a launch given `env` dials them when the node asks
+ * thornode.ninerealms.com or gateway.liquify.com. Given an `identity` made for these names and others, the caller owns it and closes it.
+ */
+export async function startThorchainNames (options: { readonly identity?: ServerIdentity } = {}): Promise<ThorchainNames> {
+  const identity = options.identity ?? serverIdentity([...THORCHAIN_NAMES])
+  const mock = await startThorchainMock({ tls: { cert: identity.cert, key: identity.key } })
+  const servers = { [`${THORCHAIN_NAMES[0]}:443`]: mock.operators[0].port, [`${THORCHAIN_NAMES[1]}:443`]: mock.operators[1].port }
+  return {
+    mock,
+    servers,
+    env: identity.env(servers),
+    close: async () => {
+      await mock.close()
+      if (options.identity === undefined) identity.close()
+    }
   }
 }

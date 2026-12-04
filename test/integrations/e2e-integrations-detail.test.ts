@@ -359,12 +359,12 @@ it('reads the built-in Bitcoin node\'s page as an installed node\'s: its rating 
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('reads the built-in THORChain node\'s page with the level Orivon gives it', async () => {
+it('reads the built-in THORChain node\'s page, rated as an installed node is', async () => {
   const { app, chrome } = await launch()
   try {
     const page = await openEntry(app, chrome, 'builtin:thornode')
     expect(await page.locator('h2.type-title').textContent()).toBe('THORNode (Nine Realms, Liquify)')
-    expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration L1 · Orivon')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration not rated')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

@@ -9,6 +9,7 @@ import { createServer as createSecureServer } from 'node:https'
 import type { Server as SecureServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { serverIdentity } from './integration-servers.js'
+import type { ServerIdentity } from './integration-servers.js'
 
 /** The address the fixed chain knows: two coins, one confirmed and one in the pool. */
 export const KNOWN_ADDRESS = 'bc1qesploraknownaddress000000000000000000'
@@ -116,6 +117,8 @@ export interface EsploraNames {
   readonly first: EsploraFixture
   /** Answers for blockstream.info; the same fixture as `first` unless the caller asked for one of its own. */
   readonly second: EsploraFixture
+  /** The loopback port that answers for each declared `host:port`, for a launch that reaches other fixtures as well (`ServerIdentity.env` takes the union). */
+  readonly servers: Readonly<Record<string, number>>
   /** The environment of a launch whose Bitcoin node reaches the fixtures under the names it declares, over https. */
   readonly env: Record<string, string>
   readonly close: () => Promise<void>
@@ -124,21 +127,24 @@ export interface EsploraNames {
 /**
  * The explorers under the names the Bitcoin node declares: each fixture is served over https with a certificate for both names, and a launch given `env` dials the
  * fixtures when the node asks mempool.space or blockstream.info. Without `separate` one fixture answers for both names, so what a spec counts is what the node asked of
- * the explorer and the second name is only the fallback it would have been; with it, each name has a fixture of its own.
+ * the explorer and the second name is only the fallback it would have been; with it, each name has a fixture of its own. Given an `identity` made for these names and others, the caller owns
+ * it and closes it.
  */
-export async function startEsploraNames (options: { readonly coins?: readonly WalletCoin[], readonly separate?: boolean } = {}): Promise<EsploraNames> {
-  const identity = serverIdentity([...ESPLORA_NAMES])
+export async function startEsploraNames (options: { readonly coins?: readonly WalletCoin[], readonly separate?: boolean, readonly identity?: ServerIdentity } = {}): Promise<EsploraNames> {
+  const identity = options.identity ?? serverIdentity([...ESPLORA_NAMES])
   const tls = { cert: identity.cert, key: identity.key }
   const first = await startEsploraFixture({ ...(options.coins === undefined ? {} : { coins: options.coins }), tls })
   const second = options.separate === true ? await startEsploraFixture({ ...(options.coins === undefined ? {} : { coins: options.coins }), tls }) : first
+  const servers = { [`${ESPLORA_NAMES[0]}:443`]: first.port, [`${ESPLORA_NAMES[1]}:443`]: second.port }
   return {
     first,
     second,
-    env: identity.env({ [`${ESPLORA_NAMES[0]}:443`]: first.port, [`${ESPLORA_NAMES[1]}:443`]: second.port }),
+    servers,
+    env: identity.env(servers),
     close: async () => {
       await first.close()
       if (second !== first) await second.close()
-      identity.close()
+      if (options.identity === undefined) identity.close()
     }
   }
 }
