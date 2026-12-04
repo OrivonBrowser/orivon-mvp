@@ -861,6 +861,19 @@ The shapes are the browser's: a name system with a call outside them waits for a
 `contracts` as a member of a name-resolution entry and skips an entry that carries one, listing why: the install checks, the provider
 confirmation and the sheet that read a declaration follow.
 
+**Name gateways.** A resolver may declare `gateways`, at most four: the web hosts that serve the names of one of its namespaces, as
+`{ host: 'eth.limo', namespace: '.eth' }` serves `vitalik.eth` at `vitalik.eth.limo`, so an address `<labels>.<host>` stands for the name
+`<labels><namespace>`. A host is lower-case ASCII of two labels or more, with no scheme, port or path, and each is listed once; the namespace
+is one of the resolver's own, never `*`. The browser refuses the install when a host is a public suffix, ICANN's or a private one, or is equal
+to, under or over a host another installed integration declares or the browser lists itself. A declaration grants nothing: the install
+question lists the gateways in one row ("Opens links to eth.limo and eth.link as .eth names", risk 6, *provisional*), and an update that names
+a host the person has not accepted asks again. A gateway is in force while the resolver's row for the namespace is on and not revoked and the
+person's record holds that row on (the rows the browser ships list theirs themselves and have no row to accept).
+In force, an address under the host opens as the name, a tab's own address and what a page loads from it, a frame excepted, whenever the
+browser can load the name now and the person's setting to open gateway addresses as names is on (Settings, Web3; on by default). A link another
+browser opens for a name in the namespace is written with the first gateway in force for it, and a namespace with none has no such link. The
+core holds the setting and the mapping and no host: every host comes from a declaration.
+
 **The order of resolvers.** The rows of one namespace are asked in the order the person sees them in the list: installed name
 resolvers, Orivon's own ENS resolver for `.eth`, and the browser's own engine as a row among them. Main hands the
 host every group again whenever the registry changes it (`name-resolvers`), and the host reads it for each name, so installing,
@@ -1202,7 +1215,7 @@ threat in [`security-model.md`](security-model.md); the pure decisions (`isPacka
 
 A browser that does not know a top-level field ignores it and logs a warning; one that does not know a type
 skips that entry, and one that does not know a member of an entry skips that entry too, since it cannot tell what
-the member changes (a resolver that declares `contracts` is skipped whole by a browser that does not read them). The
+the member changes (a resolver that declares `contracts` or `gateways` is skipped whole by a browser that does not read them). The
 manifest's other fields and entries apply as written. Nothing in this page changes what a site without these fields
 does.
 
@@ -1223,7 +1236,7 @@ on the Electron shell.
 
 | Part | Where |
 |---|---|
-| The types and their bounds | `src/contracts/integrations.ts`; the Account type and its document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts`; the search type and its keyword grammar in `integration-search.ts` |
+| The types and their bounds | `src/contracts/integrations.ts`; the Account type and its document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts`; the gateways of a name resolver in `name-gateways.ts`; the search type and its keyword grammar in `integration-search.ts` |
 | The manifest fields | `src/contracts/manifest.ts` (`integrations`, `package`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
 | The loader | `src/loader/manifest/integrations.ts`, `package-info.ts`, `standards.ts` and `widgets.ts` validate those fields (`integration-capabilities.ts` reads a declaration's `capabilities` through the site's own reader and holds it to the rule of the declaration's type); `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |

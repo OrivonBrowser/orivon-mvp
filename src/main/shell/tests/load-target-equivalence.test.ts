@@ -2,7 +2,10 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { gatewayRedirectFor } from '../../eth-gateway/eth-gateway-rule.js'
+import { gatewayRedirectFor } from '../../name-gateways/gateway-rule.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 // A link or a redirect must load at the address `loadTarget` gives, in the tab's own handlers. The oracle is each rule as its handler wrote it before it was shared:
 // the served-address handler's `servedUrl`, then the gateway; the pre-commit check's `servedUrl(url) ?? url`.

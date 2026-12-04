@@ -1,8 +1,8 @@
-// What the gateway mapping needs beyond the address rule (./eth-gateway-rule.ts)
+// What the gateway mapping needs beyond the address rule (./gateway-rule.ts)
 // once it covers content inside a page: which resource types it maps, the CORS
 // headers a gateway answers with, and the requests it moved. Durable: no `electron`.
 
-/** Left out: a socket (a `.eth` name serves none), a ping and a violation report (no content), and a frame (`subFrame`, and `object`, which is what an `<object>` or `<embed>` holding a page is), since a `.eth` site refuses to be framed by another site, so a mapped frame would load nothing. */
+/** Left out: a socket (a name serves none), a ping and a violation report (no content), and a frame (`subFrame`, and `object`, which is what an `<object>` or `<embed>` holding a page is), since a name's site refuses to be framed by another site, so a mapped frame would load nothing. */
 const MAPPED_TYPES: ReadonlySet<string> = new Set(['mainFrame', 'stylesheet', 'script', 'image', 'font', 'xhr', 'media', 'other'])
 
 /** Whether a request of this Electron resource type is mapped: a page, and what a page loads except a frame or an object. */
@@ -10,12 +10,12 @@ export function mapsResourceType (resourceType: string): boolean {
   return MAPPED_TYPES.has(resourceType)
 }
 
-/** What a gateway adds to every response (eth.limo answers every request with these), lowercase as Electron lists response headers. */
+/** What a gateway adds to every response (a web gateway answers every request with these, and a declared one is taken to), lowercase as Electron lists response headers. The exposed headers are the two a name's answer carries. */
 export const GATEWAY_CORS_HEADERS: Readonly<Record<string, readonly string[]>> = {
   'access-control-allow-origin': ['*'],
   'access-control-allow-methods': ['GET, HEAD, OPTIONS, POST'],
   'access-control-allow-headers': ['Content-Type,Range,User-Agent,X-Requested-With'],
-  'access-control-expose-headers': ['Content-Length,Content-Range,X-Chunked-Output,X-Ipfs-Path,X-Ipfs-Roots,X-Stream-Output'],
+  'access-control-expose-headers': ['Content-Length,Content-Range'],
   'access-control-allow-credentials': ['false']
 }
 
@@ -30,7 +30,7 @@ export function withGatewayCors (headers: Readonly<Record<string, string[]>>): R
 /** The most request ids kept, so a page that loads without end cannot grow the set. */
 export const MAX_MAPPED_REQUESTS = 1024
 
-/** The ids of the page-content requests the mapping moved from a gateway address to a `.eth` one: only these get the gateway's CORS headers back. */
+/** The ids of the page-content requests the mapping moved from a gateway address to a name's: only these get the gateway's CORS headers back. */
 export class MappedRequests {
   private readonly ids = new Set<number>()
 

@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { copyLinkCommand, copyWebLinkCommand, emailLinkCommand } from '../share-commands.js'
 import type { ShareDeps } from '../share-commands.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 const tabs = [
   { id: 'a', url: 'https://one.example/', displayUrl: 'https://one.example/', title: 'One', isNewTab: false, isInternal: false },

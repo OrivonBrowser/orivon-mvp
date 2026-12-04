@@ -1,5 +1,6 @@
 import type { App } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import type { ShellServices } from '../../shell/shell-services.js'
 
 const owner = { onBeforeRequest: vi.fn(), onHeadersReceived: vi.fn() }
@@ -7,7 +8,16 @@ let active = 0
 let activeHeaders = 0
 let lastRun: ((details: unknown, current: unknown) => unknown) | undefined
 let lastHeaders: ((details: unknown, current: unknown) => unknown) | undefined
+// The installer listens to the one table of the process for good; a test ends its own listeners so the next rig does not hear them.
+const listening: Array<() => void> = []
 beforeEach(() => {
+  const realOnChange = GATEWAY_TABLE.onChange
+  vi.spyOn(GATEWAY_TABLE, 'onChange').mockImplementation((listener) => {
+    const stop = realOnChange(listener)
+    listening.push(stop)
+    return stop
+  })
+  GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
   active = 0
   activeHeaders = 0
   lastRun = undefined
@@ -30,11 +40,18 @@ beforeEach(() => {
 vi.mock('electron', () => ({ session: { defaultSession: { name: 'default' } } }))
 vi.mock('../../sessions/web-request-owner.js', () => ({ webRequestOwnerFor: vi.fn(() => owner) }))
 
-const { installEthGatewayRedirect } = await import('../eth-gateway-redirect.js')
+const { installNameGatewayRedirect } = await import('../gateway-redirect.js')
+const { GATEWAY_TABLE } = await import('../gateway-table.js')
 const { webRequestOwnerFor } = await import('../../sessions/web-request-owner.js')
 const { provideVerifierAccess } = await import('../../verifier/verifier-access.js')
 const provideServing = (serving: boolean): void => { provideVerifierAccess({ start: () => {}, ready: async () => {}, ...(serving ? { servesName: () => true } : {}) }) }
-afterEach(() => { provideServing(false) })
+afterEach(() => {
+  provideServing(false)
+  for (const stop of listening.splice(0)) stop()
+  vi.mocked(GATEWAY_TABLE.onChange).mockRestore()
+  GATEWAY_TABLE.set([])
+  NAME_ROUTER.setGroups([])
+})
 
 function rig (on: boolean) {
   const current: Record<string, boolean> = { 'web3.ethGatewayRedirect': on }
@@ -42,11 +59,11 @@ function rig (on: boolean) {
   const services = {
     settings: { get: (key: string) => current[key], onChange: (listener: (change: { key: string }) => void) => { listeners.push(listener); return () => {} } }
   } as unknown as ShellServices
-  installEthGatewayRedirect.install({} as App, services, {} as never, {} as never)
+  installNameGatewayRedirect.install({} as App, services, {} as never, {} as never)
   return { current, change: () => { for (const listener of listeners) listener({ key: 'web3.ethGatewayRedirect' }) } }
 }
 
-describe('the eth-gateway-redirect installer', () => {
+describe('the name-gateway-redirect installer', () => {
   it('registers nothing while the setting is off, and a handler once it is on', () => {
     const { current, change } = rig(false)
     expect(webRequestOwnerFor).toHaveBeenCalledWith({ name: 'default' })
@@ -77,6 +94,39 @@ describe('the eth-gateway-redirect installer', () => {
     expect(matches('https://eth.limo/')).toBe(false)
     expect(matches('https://example.com/')).toBe(false)
     expect(matches('not a url')).toBe(false)
+    expect(owner.onHeadersReceived).toHaveBeenCalledWith(5, { urls: ['http://*.eth/*', 'https://*.eth/*'] }, expect.any(Function), expect.any(Function))
+  })
+
+  it('registers nothing while no gateway is in force, and a handler once one is', () => {
+    GATEWAY_TABLE.set([])
+    rig(true)
+    expect(active).toBe(0)
+    GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }])
+    expect(active).toBe(1)
+    GATEWAY_TABLE.set([])
+    expect(active).toBe(0)
+    expect(activeHeaders).toBe(0)
+  })
+
+  it('replaces the handler when the hosts in force change, and keeps it when they do not', () => {
+    rig(true)
+    expect(owner.onBeforeRequest).toHaveBeenCalledTimes(1)
+    GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
+    expect(owner.onBeforeRequest).toHaveBeenCalledTimes(1)
+    GATEWAY_TABLE.set([{ host: 'names.example', namespace: '.test' }])
+    expect(active).toBe(1)
+    expect(activeHeaders).toBe(1)
+    expect(owner.onBeforeRequest).toHaveBeenLastCalledWith(5, { urls: ['http://*.names.example/*', 'https://*.names.example/*'] }, expect.any(Function), expect.any(Function))
+    expect(owner.onHeadersReceived).toHaveBeenLastCalledWith(5, { urls: ['http://*.test/*', 'https://*.test/*'] }, expect.any(Function), expect.any(Function))
+  })
+
+  it('redirects an address under a gateway an installed resolver declared, once the table holds it', () => {
+    provideServing(true)
+    NAME_ROUTER.setGroups([{ key: '.test', rows: [{ kind: 'integration', id: 'fixture', state: 'on' }] }])
+    GATEWAY_TABLE.set([{ host: 'names.example', namespace: '.test' }])
+    rig(true)
+    expect(lastRun?.({ id: 1, url: 'https://alice.names.example/a?b=1', resourceType: 'mainFrame' }, {})).toEqual({ redirectURL: 'https://alice.test/a?b=1' })
+    expect(lastRun?.({ id: 2, url: 'https://vitalik.eth.limo/', resourceType: 'mainFrame' }, { cancel: false })).toEqual({ cancel: false })
   })
 
   it('takes the handler out when the setting goes off', () => {

@@ -5,10 +5,13 @@ import { typedAddress } from '../../browsing/typed-address.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
 import { profilePartitionFor } from '../../route/site-partition.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
-import { gatewayRedirectFor } from '../../eth-gateway/eth-gateway-rule.js'
+import { gatewayRedirectFor } from '../../name-gateways/gateway-rule.js'
 import { partitionForTab } from '../../shell/tab-partition.js'
 import { planFetch, planHop } from '../plan.js'
 import type { PlanDeps } from '../plan.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 // The names the address bar reads as outside DNS or a developer's own are the browser's records; the two fakes stand where they would.
 vi.mock('../../dev/eth-resolver.js', () => ({ isDevEthName: (host: string) => host === 'dev.eth' }))

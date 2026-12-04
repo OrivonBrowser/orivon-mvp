@@ -23,6 +23,7 @@ export type RunRefusalCode =
   | 'conformance-failed'
   | 'contract-declaration'
   | 'contract-code'
+  | 'gateway-declaration'
   | 'component-stream'
   | 'account-transport'
   | 'node-unchecked'
@@ -95,6 +96,10 @@ export const conformanceFailed = (name: string, code: string, failed: number, ra
 /** `subject` is what was refused, as a sentence's start ("Its declaration of the contract at 0x1111...1111"), and `why` finishes it. Neither holds a word of the declaration. */
 export const contractDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
   ({ ...refusal('contract-declaration', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
+
+/** `subject` is the gateway refused ("Its gateway names.example"), and `why` finishes the sentence. The host is one the manifest reader accepted, so it holds only lower-case letters, digits, hyphens and dots. */
+export const gatewayDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
+  ({ ...refusal('gateway-declaration', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
 
 /** The same words for a declaration the chain does not bear out: what the person's node showed of the contract is not what the integration says. */
 export const contractCodeRefused = (name: string, subject: string, why: string): RunRefusal =>
