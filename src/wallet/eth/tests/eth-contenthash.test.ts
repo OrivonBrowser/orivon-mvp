@@ -4,7 +4,7 @@ import { base36 } from 'multiformats/bases/base36'
 import { namehash } from 'viem/ens'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
-import { contenthashAddress, encodeContenthash } from '../../../protocols/resolution/contenthash-encode.js'
+import { contenthashAddress, encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
 import { SWARM_ETH } from '../../../protocols/swarm/tests/live-vectors.js'
 import { base32Lower, base36 as base36Digits, nodeOf, spellContenthash } from '../eth-contenthash.js'
 

@@ -4,7 +4,7 @@
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { encodeFunctionData, parseAbi } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { encodeContenthash } from '../../../protocols/resolution/contenthash-encode.js'
+import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
 import { REGISTRY, SET_CONTENT, SIGNATURES_WITH_CONTENT, describing, plain } from '../../integrations/tests/name-call-world.js'
 import { labelOf, nameCallLines, setTextData, worldOf } from './name-call-sheet-support.js'
 import type { WorldOptions } from './name-call-sheet-support.js'

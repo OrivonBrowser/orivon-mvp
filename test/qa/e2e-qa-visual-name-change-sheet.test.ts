@@ -11,7 +11,7 @@ import { encodeAbiParameters, encodeFunctionData, parseAbi, serializeTransaction
 import type { Hex, TransactionSerializable } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
 import { afterAll, expect, it } from 'vitest'
-import { encodeContenthash } from '../../src/protocols/resolution/contenthash-encode.js'
+import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
 import { factsFromLine, withRows } from '../../src/main/wallet/confirm-facts.js'
 import type { NameCallContract } from '../../src/contracts/index.js'

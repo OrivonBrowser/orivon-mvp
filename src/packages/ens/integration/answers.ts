@@ -1,6 +1,6 @@
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { isPayableCoinType } from '../../../protocols/resolution/coin-types.js'
-import { encodeContenthash } from '../../../protocols/resolution/contenthash-encode.js'
+import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
 import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/resolution/pay-to-words.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'

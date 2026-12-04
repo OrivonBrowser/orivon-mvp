@@ -14,7 +14,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { encodeContenthash } from '../../src/protocols/resolution/contenthash-encode.js'
+import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
 
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`

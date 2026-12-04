@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { varint } from 'multiformats'
 import { bytesToHex } from 'viem'
-import { encodeContenthash } from '../../resolution/contenthash-encode.js'
+import { encodeContenthash } from '../../ens/contenthash-encode.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import { planWalk } from '../../resolution/walk.js'
 import { ResolutionError } from '../../resolution/records.js'
