@@ -37,7 +37,7 @@ vi.mock('../../preinstalled/listed.js', () => ({
   listedDeclarations: async () => [],
   pairedNamesOf: (packets: typeof built.listed.packets) => (name: string, origin: string) => packets.some((each) => name === `orivon.${each.site.folder}` && origin === `https://${each.site.folder}.orivon.eth`)
 }))
-vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []) }))
+vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []), retryPreinstalls: vi.fn(async () => []) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
 vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
@@ -127,6 +127,46 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(ctx)
     expect(events).toEqual(['one two: started, install published false', 'one two: done', 'vendored: started, install published true'])
     await vi.waitFor(() => { expect(events).toContain('vendored: done') })
+  })
+
+  it('tries again, in the background after the vendored sites, what the passes left refused, over the packets and the sites together and after each of the waits', async () => {
+    const { ctx } = started(false)
+    const { startPreinstalls, retryPreinstalls } = await import('../../preinstalled/start.js')
+    const { RETRY_WAITS_MS } = await import('../../preinstalled/launch.js')
+    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [{ site: { folder: 'vendored' } }] }
+    vi.mocked(retryPreinstalls).mockClear()
+    vi.mocked(startPreinstalls).mockResolvedValueOnce([{ origin: 'https://one.orivon.eth', outcome: 'refused-node-not-started' }]).mockResolvedValueOnce([{ origin: 'https://vendored.example', outcome: 'installed' }])
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    await vi.waitFor(() => { expect(retryPreinstalls).toHaveBeenCalledTimes(1) })
+    const [deps, passes, waits] = vi.mocked(retryPreinstalls).mock.calls[0]!
+    expect(deps.sites.map((each) => (each as unknown as { site: { folder: string } }).site.folder)).toEqual(['one', 'vendored'])
+    expect(passes).toEqual([{ origin: 'https://one.orivon.eth', outcome: 'refused-node-not-started' }, { origin: 'https://vendored.example', outcome: 'installed' }])
+    expect(waits).toBe(RETRY_WAITS_MS)
+  })
+
+  it('does not hold the first window for packages that are still being added after the bound, and still adds the vendored sites once they are done', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { ctx } = started(false)
+      const { startPreinstalls } = await import('../../preinstalled/start.js')
+      const { PACKETS_LAUNCH_WAIT_MS } = await import('../../preinstalled/launch.js')
+      built.listed = { packets: [{ site: { folder: 'one' } }], sites: [{ site: { folder: 'vendored' } }] }
+      let finish: () => void = () => {}
+      const calls = vi.mocked(startPreinstalls).mock.calls.length
+      vi.mocked(startPreinstalls).mockImplementationOnce((async () => await new Promise<[]>((resolve) => { finish = () => { resolve([]) } })) as never)
+      const launched = integrationInstallSubsystem.afterReady?.(ctx)
+      let done = false
+      launched?.then(() => { done = true }, () => undefined)
+      await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS - 1)
+      expect(done).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      await vi.waitFor(() => { expect(done).toBe(true) })
+      expect(vi.mocked(startPreinstalls).mock.calls.length).toBe(calls + 1)
+      finish()
+      await vi.waitFor(() => { expect(vi.mocked(startPreinstalls).mock.calls.length).toBe(calls + 2) })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each([[undefined, true], ['on', true], ['off', false]])('tells the pre-install whether the extensions are added from the default profile\'s switch (%s)', async (value, expected) => {

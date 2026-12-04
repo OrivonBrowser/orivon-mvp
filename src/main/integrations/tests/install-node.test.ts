@@ -187,6 +187,8 @@ describe('adding a node that runs as a page', () => {
     const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
     expect(refusalCodes(result)).toEqual(['node-not-started'])
     expect(result.outcome === 'refused' ? result.refusals[0]?.words : '').toBe('Orivon could not start Node a to test it, so it is not added.')
+    // The host's own reason travels with the refusal, for a report and the log, and never in the words the question shows.
+    expect(result.outcome === 'refused' ? (result.refusals[0] as { detail?: string }).detail : '').toBe('closed')
     expectUntouched(made)
   })
 
