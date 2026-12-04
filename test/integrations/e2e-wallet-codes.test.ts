@@ -22,6 +22,7 @@ import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { bucketOf, listen, operationBucketFile } from '../web3/score-provider-support.js'
 import { askUseTracked, bytesOf, hexOf, openSite, runCode, verifierListening } from './code-support.js'
+import { accountsOf } from './wallet-package-support.js'
 import type { AppServer, CodeRun, CodeStep } from './code-support.js'
 import { leaveBitcoinUnprovided, registerBareSite, startAppServer } from './use-support.js'
 
@@ -233,23 +234,17 @@ it('[app:nostr-0-1-encrypts-with-nip44] encrypts and decrypts only after Confirm
   expect(JSON.stringify(opened.sheets[0])).not.toContain(secret)
 }, QA_TEST_TIMEOUT_MS)
 
-const walletOutcome = async (): Promise<{ kind: string } | undefined> =>
-  await app.evaluate(() => (globalThis as unknown as { __orivonDevWallet?: { outcome: () => { kind: string } | undefined } }).__orivonDevWallet?.outcome())
-const accountsHeld = async (): Promise<unknown[]> =>
-  await app.evaluate(() => (globalThis as unknown as { __orivonDevWallet: { accounts: () => unknown[] } }).__orivonDevWallet.accounts())
-
 /**
- * Launches a browser that holds no Account, as `launch` says, checks that the wallet decided `outcome` and holds nothing, and asks for
+ * Launches a browser that holds no Account, as `launch` says (the wallet package's Account is listed and has nothing to seal a phrase under), checks that it holds nothing, and asks for
  * the three wallet codes: each is answered `null` once the person allows them, and nothing is drawn to sign.
  */
-async function askWalletCodesWithNoAccount (launch: Parameters<typeof launchShell>[0], outcome: string, id: string): Promise<void> {
+async function askWalletCodesWithNoAccount (launch: Parameters<typeof launchShell>[0], id: string): Promise<void> {
   await closeElectron(app).catch(() => {})
   const bare = await launchShell(launch)
   app = bare.app
   chrome = bare.chrome
   try {
-    expect(await waitFor(async () => (await walletOutcome())?.kind === outcome)).toBe(true)
-    expect(await accountsHeld(), 'the browser holds no account').toEqual([])
+    expect(await waitFor(async () => (await accountsOf(app)).length === 0), 'the browser holds no account').toBe(true)
     await stubNativeDialogs(app)
     const server = await startAppServer()
     servers.push(server)
@@ -267,10 +262,5 @@ async function askWalletCodesWithNoAccount (launch: Parameters<typeof launchShel
 }
 
 it('[app:wallet-code-null-without-an-account] a browser with no Account answers null for the wallet codes after Allow, and asks nothing to sign', async () => {
-  await askWalletCodesWithNoAccount({ env: { ORIVON_TEST_WALLET_MNEMONIC: '', ORIVON_TEST_PASSWORD_KEYRING: '1' }}, 'existing', 'wallet-null')
-}, QA_TEST_TIMEOUT_MS * 2)
-
-// The launch passes --password-store=basic, which only Linux has, so only there does a profile with no keystore meet no keyring and make no account.
-it.skipIf(process.platform !== 'linux')('a computer with no OS keyring (Linux only: --password-store=basic) answers null for the wallet codes after Allow, and asks nothing to sign', async () => {
-  await askWalletCodesWithNoAccount({ env: { ORIVON_TEST_WALLET_MNEMONIC: '' } }, 'needs-setup', 'wallet-null-no-keyring')
+  await askWalletCodesWithNoAccount({ env: { ORIVON_TEST_WALLET_MNEMONIC: '', ORIVON_TEST_PASSWORD_KEYRING: '1' }}, 'wallet-null')
 }, QA_TEST_TIMEOUT_MS * 2)

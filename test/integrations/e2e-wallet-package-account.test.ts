@@ -1,4 +1,4 @@
-// The wallet package's Account, listed as a packet the way a build lists one (the test variable's `packets`) and run by the browser beside the built-in Account. With a keyring the first
+// The wallet package's Account, listed as a packet the way a build lists one (the test variable's `packets`) and the only Account that keeps recovery phrases. With a keyring the first
 // run makes one account whose recovery phrase rests only as ciphertext (a data key sealed through `secrets`, the phrase sealed under it in the host's own storage); the phrase is drawn in the
 // Account's panel when the person asks and nowhere else, and a signature is asked for on the sheet and made by the host, before and after the host slept and after a restart. With no keyring
 // the Account says it needs setup and an imported phrase lives in the host's memory alone. Removing the integration says first that the phrases go with it. The packet's host is given
@@ -6,7 +6,6 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-package-account.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import type { Page } from 'playwright'
 import { confirmGone, pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { openIntegrations, openPlace, pressArmed, pressRowMenu, rowNamed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
@@ -15,9 +14,9 @@ import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { seam } from './channel-support.js'
 import { packageNameOf, recordedOutcome, siteRows } from './preinstalled-support.js'
-import { windowViews, waitForPageAt } from './panel-support.js'
+import { windowViews } from './panel-support.js'
 import { verifies } from './third-party-account-support.js'
-import { MAIN_ACCOUNT, PHRASE, WALLET_NAME, WALLET_ORIGIN, WALLET_PACKAGE, WALLET_PANEL_URL, WALLET_PRINCIPAL, WALLET_ROW, accountsOf, connectAs, filesHolding, hostLive, keyOf, launchWallet, leaveWallet, newSite, startCode, startHost, startWalletSetup } from './wallet-package-support.js'
+import { MAIN_ACCOUNT, PHRASE, WALLET_NAME, WALLET_ORIGIN, WALLET_PACKAGE, WALLET_PANEL_URL, WALLET_PRINCIPAL, WALLET_ROW, accountsOf, closeSetup, connectAs, filesHolding, hostLive, keyOf, launchWallet, leaveWallet, newSite, openSetup, startCode, startHost, startWalletSetup } from './wallet-package-support.js'
 import type { SigningSite, WalletRun, WalletSetup } from './wallet-package-support.js'
 
 const TEST_TIMEOUT_MS = QA_TEST_TIMEOUT_MS * 2
@@ -53,24 +52,6 @@ async function signOnSheet (run: WalletRun, site: SigningSite): Promise<{ pubkey
   return signed.value
 }
 
-/** Opens the Account's setup in the sheet from its row of the Accounts list, and returns the sheet and the panel it draws. */
-async function openSetup (run: WalletRun): Promise<{ sheet: Page, panel: Page, settings: Page }> {
-  const settings = await openIntegrations(run.app, run.chrome, '/type/account')
-  await rowNamed(settings, WALLET_NAME).getByRole('button', { name: new RegExp(`^(?:Set up|Open): ${WALLET_NAME}$`) }).click()
-  const sheet = await waitConfirm(run.app, false)
-  expect(await sheet.locator('.cs-headline').textContent()).toBe(`${WALLET_NAME} setup`)
-  expect(await waitFor(async () => (await windowViews(run.app, WALLET_PANEL_URL)).panel?.visible === true, 30_000)).toBe(true)
-  const panel = await waitForPageAt(run.app, WALLET_PANEL_URL)
-  await panel.waitForLoadState('load')
-  await panel.waitForSelector('#forms textarea')
-  return { sheet, panel, settings }
-}
-
-async function closeSetup (run: WalletRun, sheet: Page): Promise<void> {
-  await sheet.getByRole('button', { name: 'Close' }).click()
-  expect(await waitFor(async () => await confirmGone(run.app), 30_000)).toBe(true)
-}
-
 it('adds the packet at the first start under its package name, makes one account sealed under its own principal, and signs on the sheet, asleep and after a restart, with the phrase shown in the panel only', async () => {
   let run: WalletRun = await launchWallet(setup, { keyring: true })
   try {
@@ -83,11 +64,11 @@ it('adds the packet at the first start under its package name, makes one account
     expect(await waitFor(async () => (await accountsOf(run.app)).length === 1, 60_000)).toBe(true)
     expect(await accountsOf(run.app)).toEqual([expect.objectContaining({ type: 'mnemonic', label: MAIN_ACCOUNT, backedUp: false, state: 'ready' })])
 
-    // A site asked which Account answers: the built-in default first, the packet's second, named by where it is kept. The consent sheet signs.
+    // A site asked which Account answers: the wallet's own is the only one, named by where it is kept. The consent sheet signs.
     const site = await newSite(run, 'wallet-package-sign')
-    const picked = await connectAs(run, site, 1)
-    expect(picked.options.map((option) => option.message)[1]).toBe(WALLET_NAME)
-    expect(picked.options[1]?.detail).toMatch(/^this computer|wallet\.orivon\.eth/)
+    const picked = await connectAs(run, site, 0)
+    expect(picked.options.map((option) => option.message).join(' ')).toContain(MAIN_ACCOUNT)
+    expect(picked.options[0]?.detail).toMatch(/^this computer|wallet\.orivon\.eth/)
     const key = keyOf(await picked.run)
     expect(key).toMatch(/^[0-9a-f]{64}$/)
     expect((await signOnSheet(run, site)).pubkey).toBe(key)
@@ -119,7 +100,7 @@ it('adds the packet at the first start under its package name, makes one account
     await stubNativeDialogs(run.app)
     expect(await accountsOf(run.app)).toEqual([expect.objectContaining({ label: MAIN_ACCOUNT, backedUp: true, state: 'ready' })])
     const again = await newSite(run, 'wallet-package-restart')
-    expect(keyOf(await (await connectAs(run, again, 1)).run)).toBe(key)
+    expect(keyOf(await (await connectAs(run, again, 0)).run)).toBe(key)
     expect((await signOnSheet(run, again)).pubkey).toBe(key)
     expect(filesHolding(run.userData, phrase)).toEqual([])
     expect(await noNativeDialogs(run.app)).toEqual([])
@@ -153,7 +134,7 @@ it('says it needs setup when nothing can seal a phrase, makes no account, and ke
     expect(await accountsOf(run.app)).toEqual([expect.objectContaining({ label: 'Imported', backedUp: true, state: 'ready' })])
 
     const site = await newSite(run, 'wallet-package-memory')
-    const picked = await connectAs(run, site, 1)
+    const picked = await connectAs(run, site, 0)
     const key = keyOf(await picked.run)
     expect((await signOnSheet(run, site)).pubkey).toBe(key)
 

@@ -29,9 +29,8 @@ export const LISTS_SITE = 'lists.eth'
 export const LISTS_ORIGIN = `https://${LISTS_SITE}`
 export const LIST_ROW = `${LISTS_ORIGIN}#addresses`
 export const LIST_PRINCIPAL = `integration:${LISTS_ORIGIN}#addresses`
-/** The row of the browser's own Crypto of Nostr, and of the Account that holds the test phrase. */
+/** The row of the browser's own Crypto of Nostr. */
 export const BUILT_IN_NOSTR = 'builtin:orivon-nostr'
-export const BUILT_IN_ACCOUNT = 'https://wallet.orivon.eth#account'
 
 export interface CryptoRun {
   readonly app: ElectronApplication

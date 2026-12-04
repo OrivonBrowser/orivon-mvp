@@ -10,10 +10,12 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Manifest } from '../../src/contracts/index.js'
 import { WALLET_PACKET } from '../../src/packages/wallet/main/index.js'
 import { grantApp } from '../app-behaviours/app-behaviour-support.js'
+import { confirmGone, waitConfirm } from '../support/confirm-support.js'
+import { openIntegrations, rowNamed } from '../support/integrations-page-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
-import { findChrome } from '../support/smoke-helpers.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -21,6 +23,7 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { runCode } from './code-support.js'
 import type { AppServer, CodeRun } from './code-support.js'
 import { seam } from './channel-support.js'
+import { waitForPageAt, windowViews } from './panel-support.js'
 import { writeListing } from './preinstalled-support.js'
 import type { Listing } from './preinstalled-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
@@ -62,6 +65,10 @@ export interface WalletOptions {
   readonly keyring: boolean
   /** A profile kept by an earlier launch. */
   readonly reuse?: string
+  /** More of the launch's environment, such as the fixtures a chain is read from; it never holds the test phrase, which this launch leaves out. */
+  readonly env?: Record<string, string>
+  /** The colour scheme of a launch that is a visual state. */
+  readonly scheme?: 'light' | 'dark'
 }
 
 export interface WalletRun {
@@ -74,12 +81,13 @@ export interface WalletRun {
  * Starts the shell with the packet listed and no account handed to it by the test build (the first run of the Account decides for itself), loopback sites allowed. The host is given `secrets` and
  * restarted, so its first run finds the grant; a profile that already holds the Account's host keeps what it kept.
  */
-export async function launchWallet (setup: WalletSetup, { keyring, reuse }: WalletOptions): Promise<WalletRun> {
+export async function launchWallet (setup: WalletSetup, { keyring, reuse, env, scheme }: WalletOptions): Promise<WalletRun> {
   const app = await launchPhase(setup.rig, {
     names: { [WALLET_PACKET.address]: 'wallet' },
     owners: { [WALLET_PACKET.address]: OWNER },
     ...(reuse === undefined ? {} : { reuse }),
-    env: { ...setup.listing.env, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: '', ...(keyring ? { ORIVON_TEST_PASSWORD_KEYRING: '1' } : {}) }
+    ...(scheme === undefined ? {} : { scheme }),
+    env: { ...setup.listing.env, ...env, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: '', ...(keyring ? { ORIVON_TEST_PASSWORD_KEYRING: '1' } : {}) }
   })
   try {
     await grantSecrets(app)
@@ -170,7 +178,7 @@ export interface Picked {
   readonly run: Promise<CodeRun>
 }
 
-/** Asks for the site's key, picks the Account at `at` of those the question lists (the built-in default is first), allows it on this site, and returns what the question said. */
+/** Asks for the site's key, picks the Account at `at` of those the question lists (the wallet's own is the only one in a launch that installs no other), allows it on this site, and returns what the question said. */
 export async function connectAs (run: WalletRun, site: SigningSite, at: number): Promise<Picked> {
   await enter(run, site)
   const pending = runCode(site.server, site.view, NOSTR, [{ fn: 'getPublicKey' }], { groups: GROUPS })
@@ -188,3 +196,28 @@ export async function connectAs (run: WalletRun, site: SigningSite, at: number):
 }
 
 export const keyOf = (done: CodeRun): string => ((done.steps[0] as { value: { hex: string } }).value).hex
+
+/** The Account's setup as the Accounts list offers it: the sheet, the panel the sheet draws, and the Integrations page it was opened from. */
+export interface OpenSetup { readonly sheet: Page, readonly panel: Page, readonly settings: Page }
+
+/** Presses Set up (or Open) on the wallet's row of `settings`, an Integrations page at the Accounts list, and returns the sheet and the panel once the panel's form is drawn. */
+export async function pressSetup (run: WalletRun, settings: Page): Promise<OpenSetup> {
+  await rowNamed(settings, WALLET_NAME).getByRole('button', { name: new RegExp(`^(?:Set up|Open): ${WALLET_NAME}$`) }).click()
+  const sheet = await waitConfirm(run.app, false)
+  expect(await sheet.locator('.cs-headline').textContent()).toBe(`${WALLET_NAME} setup`)
+  expect(await waitFor(async () => (await windowViews(run.app, WALLET_PANEL_URL)).panel?.visible === true, 30_000)).toBe(true)
+  const panel = await waitForPageAt(run.app, WALLET_PANEL_URL)
+  await panel.waitForLoadState('load')
+  await panel.waitForSelector('#forms textarea')
+  return { sheet, panel, settings }
+}
+
+/** Opens the Account's setup in the sheet from its row of the Accounts list of the Integrations page. */
+export async function openSetup (run: WalletRun): Promise<OpenSetup> {
+  return await pressSetup(run, await openIntegrations(run.app, run.chrome, '/type/account'))
+}
+
+export async function closeSetup (run: WalletRun, sheet: Page): Promise<void> {
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  expect(await waitFor(async () => await confirmGone(run.app), 30_000)).toBe(true)
+}

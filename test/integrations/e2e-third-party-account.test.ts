@@ -117,7 +117,7 @@ it('asks a site which Account answers when two could, the default first and pres
   const kept = await connectAs(first)
   expect(kept.said.options.map((option) => option.message)).toEqual(['Main account (default)', 'Fixture Keys'])
   expect(kept.said.options.map((option) => option.on)).toEqual([true, false])
-  expect(kept.said.options[0]?.detail).toMatch(/^this computer/)
+  expect(kept.said.options[0]?.detail).toMatch(/^this computer|wallet\.orivon\.eth/)
   expect(kept.said.options[1]?.detail).toMatch(/^keys\.eth/)
   expect(kept.said.note).toContain('The address comes from the account picked above')
   expect(kept.said.lines.join(' ')).not.toContain('(Main account)')
