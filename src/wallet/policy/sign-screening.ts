@@ -36,7 +36,7 @@ export interface Screening {
   readonly risk: ScreeningRisk
   /** Lines the sheet shows as warnings beside the decoder's own. */
   readonly warnings: readonly string[]
-  /** The warnings of the browser's own reading of an Ethereum request (the decoder's lines), which the sheet draws as the browser's cautions whatever the Crypto that read the request says or leaves out. */
+  /** The warnings of the browser's own reading of a request (the decoder's lines), which the sheet draws as the browser's cautions whatever the Crypto that read the request says or leaves out. */
   readonly readingWarnings?: readonly string[]
   /** The contract the request calls or the verifying contract of its typed data. */
   readonly contract?: OperationSubject

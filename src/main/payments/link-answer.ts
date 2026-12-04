@@ -4,7 +4,7 @@
 // send the person's money somewhere the link did not name. The amount is held to the link as well: it is a number the link writes, or the amount of an invoice the link carries, so a row can never ask for
 // more than the link does (the sheet shows it beside the page that held the link, as that page's ask). Pure.
 import type { PaymentAccept, PaymentRequest } from '../../contracts/index.js'
-import { Bolt11Error, decodeBolt11 } from '../../payments/bolt11.js'
+import { decodeBolt11 } from '../../payments/bolt11.js'
 import { parseUnits } from '../../payments/units.js'
 import { hasHidden } from '../../standards/decoders/hidden-characters.js'
 
@@ -49,19 +49,20 @@ function writes (texts: readonly string[], value: string): boolean {
   })
 }
 
-/** Whether an invoice of `ways` (each already found in the link) asks exactly `value` of `unit`, which an invoice states in bitcoin. */
+/** Whether `text` is an invoice that asks `msat` millisatoshis. A text that is not an invoice states no amount. */
+function asks (text: unknown, msat: bigint): boolean {
+  if (typeof text !== 'string') return false
+  try {
+    return decodeBolt11(text).amountMsat === msat
+  } catch {
+    return false
+  }
+}
+
+/** Whether a text of `ways` (each is written in the link) is an invoice that asks exactly `amount`: an invoice states its amount in BTC, and in no other unit. */
 function invoiceAsks (ways: readonly PaymentAccept[], amount: { readonly value: string, readonly unit: string }): boolean {
   const price = amount.unit === 'BTC' ? parseUnits(amount.value, 8) : undefined
-  if (price?.ok !== true) return false
-  return ways.some((way) => {
-    if (way.lightning === undefined) return false
-    try {
-      return decodeBolt11(way.lightning).amountMsat === price.units * 1000n
-    } catch (error) {
-      if (error instanceof Bolt11Error) return false
-      throw error
-    }
-  })
+  return price?.ok === true && ways.some((way) => Object.values(way).some((text) => asks(text, price.units * 1000n)))
 }
 
 function acceptOf (raw: unknown, texts: readonly string[]): PaymentAccept | string {
