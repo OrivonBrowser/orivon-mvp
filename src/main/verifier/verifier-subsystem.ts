@@ -341,14 +341,10 @@ export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))
 
-export function nodeTraffic (node: string): { readonly active: number, readonly bytes: number } {
-  return ledger.read(node)
-}
+export function nodeTraffic (node: string): { readonly active: number, readonly bytes: number } { return ledger.read(node) }
 
 /** The verifier host's process while it runs, for the popup's memory and uptime rows. */
-export function verifierProcessInfo (): ProcessInfo | undefined {
-  return supervisor?.processInfo()
-}
+export function verifierProcessInfo (): ProcessInfo | undefined { return supervisor?.processInfo() }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
 export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: gnosis.state, renewal, ethServers, gnosisServers: gnosis.servers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, ipfsLookupService: () => ipfsLookupServiceChoice() })
