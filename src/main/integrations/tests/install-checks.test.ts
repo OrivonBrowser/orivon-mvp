@@ -342,6 +342,34 @@ describe('an integration that has the network', () => {
     expect(refusedFor(protocol('ETH_NET_0_1_READONLY'))).toEqual([])
   })
 
+  it('may use the wallet\'s codes when it opens no connection of its own: its `net` is empty, as an EthFS node that reads Ethereum through the person\'s nodes', () => {
+    const quiet = (...uses: string[]): Integration => withUses({ ...nodeDeclaration('n', ['ETH_NET_0_1']), net: [] } as Integration, ...uses)
+    expect(refusedFor(quiet('ETH_0_1'))).toEqual([])
+    expect(refusedFor(quiet('XMR_0_1@bisq.eth', 'PAY_0_1@bisq.eth'))).toEqual([])
+    // What a quiet node uses cannot carry data out by the node itself, so a code nobody defines yet is a logic type's to use as well.
+    expect(refusedFor(quiet('UNHEARD_0_1@bisq.eth'))).toEqual([])
+  })
+
+  it('cannot use them once it names a server, whatever else it declares: only an empty `net` gives the connections up', () => {
+    const named = (...uses: string[]): Integration => withUses({ ...nodeDeclaration('n', ['ETH_NET_0_1']), net: [{ server: 'relay.example:443' }] } as Integration, ...uses)
+    expect(refusedFor(named('ETH_0_1'))).toEqual(['egress-keys'])
+    const tunnel = withUses({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], net: [] } as Integration, 'PAY_0_1@bisq.eth')
+    expect(refusedFor(tunnel)).toEqual([])
+  })
+
+  it('cannot use them when it declares a member that reaches a network, whatever its type', () => {
+    for (const capabilities of [{ fetch: {} }, { net: { https: { connect: ['relay.example'] } } }, { web: { isolated: ['https://other.example'] } }]) {
+      const declaration = withUses({ ...resolverDeclaration('r', ['fix']), capabilities } as Integration, 'PAY_0_1@bisq.eth')
+      expect(refusedFor(declaration), JSON.stringify(capabilities)).toContain('egress-keys')
+    }
+    expect(refusedFor(withUses({ ...resolverDeclaration('r', ['fix']), capabilities: { clipboard: {} } } as Integration, 'PAY_0_1@bisq.eth'))).not.toContain('egress-keys')
+  })
+
+  it('is held to what a keys holder is held to as well, when it holds keys and declares such a member', () => {
+    const list = withUses({ type: 'address-list', id: 'l', name: 'L', codes: ['ETH_0_1'], entry: 'list.html', capabilities: { fetch: {} } } as Integration, 'NAMES_0_1', 'XMR_0_1@bisq.eth')
+    expect(codesOf(list).filter((code) => code !== 'not-runnable')).toEqual(['egress-keys', 'sends-out', 'not-orivons-code'])
+  })
+
   it('says it in the words of the type', () => {
     const words = checkDeclaration(node('XMR_0_1@bisq.eth'), CTX).find((refusal) => refusal.code === 'egress-keys')?.words
     expect(words).toBe('A network node cannot use your keys or payments (XMR_0_1@bisq.eth).')
@@ -388,7 +416,7 @@ describe('a logic integration that holds keys or addresses', () => {
     expect(words('IPFS_0_1')).toContain('through IPFS (add)')
     expect(words('BTC_NET_0_1')).toBe('A crypto cannot use BTC_NET_0_1, which can send data out through Bitcoin (broadcast).')
     expect(words('ETH_NET_0_1')).toContain('Ethereum (broadcast)')
-    expect(words('ETH_0_1')).toBe('A crypto cannot use ETH_0_1, which can send data out through Ethereum (a series of transactions you confirm).')
+    expect(words('ETH_0_1')).toBe('A crypto cannot use ETH_0_1, which can send data out through Ethereum (a series of transactions you confirm). | A crypto cannot use ETH_0_1, which can send data out through Ethereum (store data in transactions you confirm).')
   })
 
   it('cannot use a code Orivon does not define, or one it has not classified', () => {
