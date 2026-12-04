@@ -9,7 +9,7 @@ import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { recordAddressOf } from '../resolution/record-address.js'
 import type { RecordAddress } from '../resolution/record-address.js'
 import { ResolutionError } from '../resolution/records.js'
-import type { NameRecord } from '../resolution/records.js'
+import type { NameRecord, RecordType } from '../resolution/records.js'
 import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import type { LoadSource } from '../protocol.js'
@@ -76,5 +76,5 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
 
 /** The row, as a protocol offers it: its pages are the integration's, so a name it loads is shown under the scheme that integration serves. */
 export function schemeRow (source: SchemeRowSource, reads: () => SchemeReads): LoadSource {
-  return { row: source.row, gatherer: createSchemeGatherer(source, reads), scheme: source.scheme }
+  return { row: source.row, gatherer: createSchemeGatherer(source, reads), scheme: source.scheme, installed: { type: source.record as RecordType, name: source.name, integration: source.name } }
 }

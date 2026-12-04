@@ -381,10 +381,7 @@ export interface DataGatheringIntegration extends IntegrationBase {
   readonly endpoint?: string
   /** The servers its sockets reach, narrowed to them; omitted, any public server. At most 8, each once: see `IntegrationNet`. */
   readonly net?: readonly IntegrationNet[]
-  /**
-   * The rows it brings, at most `LOAD_ROW_LIMITS.rows`, ids unique, at most one row of a type without an `id`: one per `records` entry, a missing entry taking
-   * every default and its own `name` as `note`.
-   */
+  /** The rows it brings, at most `LOAD_ROW_LIMITS.rows`, ids unique, at most one row of a type without an `id`: one per `records` entry, a missing one taking every default. */
   readonly loadRows?: readonly LoadRowDeclaration[]
 }
 

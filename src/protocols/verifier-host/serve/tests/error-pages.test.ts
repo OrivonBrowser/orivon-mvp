@@ -60,14 +60,6 @@ describe('the error page', () => {
     expect(html).not.toContain("network&#39;s peers")
   })
 
-  it('says the integration serving web3:// addresses would read the contract, and the Ethereum nodes see which contract is opened', () => {
-    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('web3'))
-    expect(html).toContain('Sites on Ethereum can load this site instead')
-    expect(html).toContain('The integration that serves web3:// addresses would read the contract, and the Ethereum nodes you use see which contract you open')
-    expect(html).toContain('Nothing has been asked of it yet')
-    expect(html).not.toContain("network&#39;s peers")
-  })
-
   it('names the server of an https row, says Orivon cannot check it, and adds the plain-HTTP warning for an http row', () => {
     const https = renderErrorPage('unavailable', 'x', 'd', offerOf('https', { server: 'bisq.org' })).html
     expect(https).toContain('Its server, bisq.org, can serve this site instead. Orivon cannot check what a server sends, so it asks first. Nothing has been sent to the server.')

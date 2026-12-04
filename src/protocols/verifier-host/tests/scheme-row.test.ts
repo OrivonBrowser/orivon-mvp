@@ -129,7 +129,7 @@ describe('a row a protocol brought', () => {
     it('is refused in this build\'s own words for a chain only Ethereum mainnet is verified on, even when the integration reads it, and mounts nothing', async () => {
       const { reads: made, seen } = reads({ canonical: async (_scheme, written) => written })
       const error = await mountOf(made, [record('es-m')]).catch((caught: unknown) => caught)
-      expect(error).toMatchObject({ failure: 'unsupported', message: 'this build opens only contracts on Ethereum mainnet, and the record names one on es-m' })
+      expect(error).toMatchObject({ failure: 'unsupported', message: 'this build verifies contracts on one chain only, and the record names one on es-m' })
       expect(seen.mounted).toEqual([])
     })
   })

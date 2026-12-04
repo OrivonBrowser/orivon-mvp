@@ -3,6 +3,7 @@
 
 import { isRowHandle } from '../scheme-claims.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../resolution/load-order.js'
+import { RECORD_TYPES } from '../resolution/records.js'
 
 export interface SchemeRowSource {
   /** The row's id in the person's order. */
@@ -27,7 +28,7 @@ export function acceptedRowSources (list: readonly unknown[] | undefined): Schem
   for (const candidate of list ?? []) {
     if (typeof candidate !== 'object' || candidate === null) continue
     const { row, record, scheme, handle, name, site } = candidate as Record<string, unknown>
-    if (!isRowId(row) || (BUILTIN_ROW_IDS as readonly string[]).includes(row) || typeof record !== 'string' || !WORD.test(record) || typeof scheme !== 'string' || !WORD.test(scheme) || !isRowHandle(handle)) continue
+    if (!isRowId(row) || (BUILTIN_ROW_IDS as readonly string[]).includes(row) || typeof record !== 'string' || !(RECORD_TYPES as readonly string[]).includes(record) || typeof scheme !== 'string' || !WORD.test(scheme) || !isRowHandle(handle)) continue
     if (typeof name !== 'string' || name.length === 0 || name.length > 64 || (site !== undefined && (typeof site !== 'string' || site.length > 128))) continue
     if (kept.some((each) => each.row === row)) continue
     kept.push({ row, record, scheme, handle, name, ...(typeof site === 'string' ? { site } : {}) })

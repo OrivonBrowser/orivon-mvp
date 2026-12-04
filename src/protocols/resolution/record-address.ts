@@ -6,7 +6,7 @@ import { isContractIdentity, isContractSpelling, MAINNET_CHAIN } from './contrac
 import type { NameRecord } from './records.js'
 
 /** The scheme whose addresses a record type's records name, for a record type whose records are addresses of a scheme an integration may serve. */
-export const SCHEME_OF_RECORD: Readonly<Record<string, string>> = { web3: 'web3', ethfs: 'eth' }
+export const SCHEME_OF_RECORD: Readonly<Record<string, string>> = { web3: 'web3' }
 
 export interface RecordAddress {
   /** The scheme the record's address belongs to. */
@@ -34,6 +34,6 @@ export function recordAddressOf (record: Pick<NameRecord, 'pointer'>): RecordAdd
     noun: 'contract',
     spelledAs: (spelling) => isContractSpelling(spelling, address, chain),
     identifies: (identity) => isContractIdentity(identity, address),
-    ...(chain === MAINNET_CHAIN ? {} : { refusal: `this build opens only contracts on Ethereum mainnet, and the record names one on ${chain}` })
+    ...(chain === MAINNET_CHAIN ? {} : { refusal: `this build verifies contracts on one chain only, and the record names one on ${chain}` })
   }
 }

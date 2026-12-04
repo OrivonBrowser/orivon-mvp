@@ -91,7 +91,6 @@ export { configurePinnedRecord } from './pinned-record.js'
 let hostThroughTunnel = false
 /** How long a request to a verifier-served host waits for the host to listen: about three times the slowest start measured (3 s), so a host that never answers still ends in the ordinary error. */
 const LISTEN_WAIT_MS = 10_000
-
 let fingerprint: string | undefined
 let supervisor: HostSupervisor | undefined
 let store: VerifierStore | undefined
