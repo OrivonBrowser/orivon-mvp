@@ -13,7 +13,7 @@ import { pinOfList } from '../../wallet/address-list.js'
 import { listFits } from '../../wallet/compatibility.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import { createConformanceAccount, nostrConformanceInvoke } from '../../wallet/nostr/conformance.js'
-import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
+import { NOSTR_SPELLING } from '../../wallet/nostr/nostr-code.js'
 import { payloadTypesFor } from '../../wallet/sign-payloads/by-code.js'
 import { formatsOf } from '../../standards/coins/index.js'
 import { CRYPTO_REQUIRES } from '../wallet/builtins.js'
@@ -60,7 +60,7 @@ type MakeCrypto = (builtin: Parameters<typeof createIntegrationCrypto>[0]['built
 
 /** How the vectors of each coin the build can test an installed Crypto for reach it, through the proxy the wallet uses, signed by the test Account. A coin with a coin file and no entry here has no test yet. */
 const CONFORMANCE_DRIVERS: Readonly<Record<string, (make: MakeCrypto) => ConformanceInvoke>> = {
-  NOSTR_0_1: (make) => nostrConformanceInvoke(make(createNostrCrypto()), createConformanceAccount()),
+  NOSTR_0_1: (make) => nostrConformanceInvoke(make(NOSTR_SPELLING), createConformanceAccount()),
   ETH_0_1: (make) => ethConformanceInvoke(() => make(ETH_SPELLING))
 }
 

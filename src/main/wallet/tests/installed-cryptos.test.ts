@@ -3,9 +3,10 @@ import type { Integration } from '../../../contracts/index.js'
 import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE, createConformanceAccount } from '../../../wallet/nostr/conformance.js'
-import { NOSTR_SCHEME, createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
+import { NOSTR_SCHEME, NOSTR_SPELLING } from '../../../wallet/nostr/nostr-code.js'
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
-import { BTC_CRYPTO_ID, cryptoSource, NOSTR_CRYPTO_ID } from '../builtins.js'
+import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+import { BTC_CRYPTO_ID, cryptoSource } from '../builtins.js'
 import { pinOfList } from '../../../wallet/address-list.js'
 import { createInstalledCryptos } from '../installed-cryptos.js'
 import type { InstalledCryptosDeps } from '../installed-cryptos.js'
@@ -16,8 +17,12 @@ const NOSTR_ROW = `${ORIGIN}#test-nostr`
 const LIST_ROW = `${ORIGIN}#my-list`
 const PRINCIPAL = `integration:${NOSTR_ROW}`
 
+/** A build's own Crypto of a coin an installed one can take the place of: the build ships none of Nostr, so the row stands for the kind of row `effective` hands a failing Crypto back to. */
+const NOSTR_CRYPTO_ID = 'builtin:test-own-nostr'
+const OWN_NOSTR: NewBuiltIn = { builtIn: true, id: NOSTR_CRYPTO_ID, type: 'crypto', key: 'NOSTR_0_1', name: 'Own Nostr', provides: ['NOSTR_0_1'], installedAt: 0 }
+
 function registry (...extra: Array<ReturnType<typeof installed>>): readonly IntegrationEntry[] {
-  return seeded(...cryptoSource(), ...extra)
+  return seeded(...cryptoSource(), OWN_NOSTR, ...extra)
 }
 
 const replaced = (entries: readonly IntegrationEntry[], id: string, key: string): readonly IntegrationEntry[] => {
@@ -55,12 +60,12 @@ describe('the installed Cryptos the wallet reads', () => {
       expect(idle.find((row) => row.id === NOSTR_ROW)?.state).toBe('idle')
       const { cryptos } = cryptosOf(() => idle)
       expect(cryptos.effective(idle)).toBe(idle)
-      expect(cryptos.cryptoFor('NOSTR_0_1', createNostrCrypto(), {} as never)).toBeUndefined()
+      expect(cryptos.cryptoFor('NOSTR_0_1', NOSTR_SPELLING, {} as never)).toBeUndefined()
 
       const active = replaced(idle, NOSTR_ROW, 'NOSTR_0_1')
       const second = cryptosOf(() => active)
-      expect(second.cryptos.cryptoFor('NOSTR_0_1', createNostrCrypto(), {} as never)?.code).toBe('NOSTR_0_1')
-      expect(second.cryptos.cryptoFor('ETH_0_1', createNostrCrypto(), {} as never)).toBeUndefined()
+      expect(second.cryptos.cryptoFor('NOSTR_0_1', NOSTR_SPELLING, {} as never)?.code).toBe('NOSTR_0_1')
+      expect(second.cryptos.cryptoFor('ETH_0_1', NOSTR_SPELLING, {} as never)).toBeUndefined()
     })
 
     it('hands a Crypto Orivon turned off, or one that keeps failing, back to the build\'s own for the wallet', () => {
@@ -70,7 +75,7 @@ describe('the installed Cryptos the wallet reads', () => {
         const rows = cryptos.effective(active)
         expect(rows.find((row) => row.id === NOSTR_ROW)?.state).toBe('idle')
         expect(rows.find((row) => row.id === NOSTR_CRYPTO_ID)?.state).toBe('on')
-        expect(cryptos.cryptoFor('NOSTR_0_1', createNostrCrypto(), {} as never)).toBeUndefined()
+        expect(cryptos.cryptoFor('NOSTR_0_1', NOSTR_SPELLING, {} as never)).toBeUndefined()
       }
     })
 
@@ -175,7 +180,7 @@ describe('the installed Cryptos the wallet reads', () => {
     const read = await account.accountGetKey(CONFORMANCE_ACCOUNT_ID, { scheme: NOSTR_SCHEME, path: NOSTR_CONFORMANCE.path })
     if (!read.ok) throw new Error('no key')
     const key = read.publicKey
-    const builtin = createNostrCrypto()
+    const builtin = NOSTR_SPELLING
     const candidate = cryptos.candidate(row, builtin)
     await candidate?.addressFromKey(key, { path: 'm/1' })
     const active = replaced(entries, NOSTR_ROW, 'NOSTR_0_1')

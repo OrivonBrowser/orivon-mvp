@@ -144,6 +144,7 @@ it('draws the Account\'s own panel in the sheet it signs on, and the page is giv
   const sheet = await waitConfirm(app)
   const shown = await readConfirm(sheet)
   expect(`${shown.headline} ${shown.payloadRows.join(' ')}`).toContain('signed by a third-party account')
+  expect(shown.readBy, 'the wallet package\'s Nostr Crypto read the event, whichever Account signs it, and is named as an installed one').toContain('Read by Orivon Nostr (as it names itself)')
   // The panel is a page of its own and loads after the sheet is drawn.
   expect(await waitFor(async () => (await windowViews(app, KEYS_PANEL)).panel !== null, 15_000)).toBe(true)
   const views = await windowViews(app, KEYS_PANEL)

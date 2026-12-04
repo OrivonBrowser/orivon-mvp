@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { ACCOUNT_DECLARATION, ACCOUNT_DECLARATION_ID, ACCOUNT_DESCRIPTORS, ETH_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION_ID, ETH_READ_CODE, LINKS_DECLARATION, LINKS_DECLARATION_ID, WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
+import { ACCOUNT_DECLARATION, ACCOUNT_DECLARATION_ID, ACCOUNT_DESCRIPTORS, ETH_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION_ID, ETH_READ_CODE, LINKS_DECLARATION, LINKS_DECLARATION_ID, NOSTR_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION_ID, WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
 import { LIST_IDS } from '../integration/lists.js'
-import { ETH_HOST_PAGE, HOST_PAGE, LINKS_PAGE, PANEL_PAGE } from '../integration/pages.js'
+import { ETH_HOST_PAGE, HOST_PAGE, LINKS_PAGE, NOSTR_HOST_PAGE, PANEL_PAGE } from '../integration/pages.js'
 import { WALLET_PACKET } from '../main/index.js'
 import { packet } from '../packet.js'
 
@@ -27,11 +27,16 @@ describe('the wallet package\'s declaration', () => {
     for (const own of ['net', 'camera', 'capabilities', 'devices']) expect(ETH_CRYPTO_DECLARATION).not.toHaveProperty(own)
   })
 
-  it('names, in the packet\'s listing, the ids its manifest declares (the Account, the Ethereum Crypto, the links row, then the Address lists), and a manifest that lists every file it is given but its entry', () => {
+  it('declares the Nostr Crypto as a page-hosted Crypto of NOSTR_0_1 that uses no code, holds no network and asks for no grant', () => {
+    expect(NOSTR_CRYPTO_DECLARATION).toMatchObject({ type: 'crypto', id: NOSTR_CRYPTO_DECLARATION_ID, hosting: 'page', entry: 'nostr.html', codes: ['NOSTR_0_1'] })
+    for (const own of ['uses', 'net', 'camera', 'capabilities', 'devices']) expect(NOSTR_CRYPTO_DECLARATION).not.toHaveProperty(own)
+  })
+
+  it('names, in the packet\'s listing, the ids its manifest declares (the Account, the Ethereum and Nostr Cryptos, the links row, then the Address lists), and a manifest that lists every file it is given but its entry', () => {
     expect(WALLET_PACKET).toMatchObject({ name: 'wallet', address: 'wallet.orivon.eth' })
-    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', LINKS_DECLARATION_ID, ...LIST_IDS])
-    const manifest = JSON.parse(walletManifest(['index.html', 'panel.html', 'eth.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'links.js'])) as { id: string, entry: string, assets: string[], integrations: Array<{ id: string }>, capabilities: object }
-    expect(manifest).toMatchObject({ id: 'orivon.wallet', entry: 'index.html', assets: ['panel.html', 'eth.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'links.js'], capabilities: {} })
+    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', 'crypto-nostr', LINKS_DECLARATION_ID, ...LIST_IDS])
+    const manifest = JSON.parse(walletManifest(['index.html', 'panel.html', 'eth.html', 'nostr.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'nostr-host.js', 'links.js'])) as { id: string, entry: string, assets: string[], integrations: Array<{ id: string }>, capabilities: object }
+    expect(manifest).toMatchObject({ id: 'orivon.wallet', entry: 'index.html', assets: ['panel.html', 'eth.html', 'nostr.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'nostr-host.js', 'links.js'], capabilities: {} })
     expect(manifest.integrations.map((each) => each.id)).toEqual(WALLET_PACKET.ids)
   })
 
@@ -40,10 +45,10 @@ describe('the wallet package\'s declaration', () => {
     expect(Object.keys(LINKS_DECLARATION)).not.toContain('capabilities')
   })
 
-  it('serves the Account\'s two documents, the Ethereum Crypto\'s, the links row\'s and a page for each Address list, each loading its script from the bundle and nothing from outside it', () => {
-    expect(Object.keys(packet.pages).sort()).toEqual(['/eth.html', '/index.html', '/links.html', '/panel.html', ...LIST_IDS.map((id) => `/lists/${id}.html`)].sort())
-    expect(Object.keys(packet.scripts).sort()).toEqual(['/eth-host.js', '/host.js', '/links.js', '/lists.js', '/panel.js'])
-    for (const page of [HOST_PAGE, PANEL_PAGE, ETH_HOST_PAGE, LINKS_PAGE, ...LIST_IDS.map((id) => packet.pages[`/lists/${id}.html`] as string)]) {
+  it('serves the Account\'s two documents, the Ethereum and Nostr Cryptos\', the links row\'s and a page for each Address list, each loading its script from the bundle and nothing from outside it', () => {
+    expect(Object.keys(packet.pages).sort()).toEqual(['/eth.html', '/index.html', '/links.html', '/nostr.html', '/panel.html', ...LIST_IDS.map((id) => `/lists/${id}.html`)].sort())
+    expect(Object.keys(packet.scripts).sort()).toEqual(['/eth-host.js', '/host.js', '/links.js', '/lists.js', '/nostr-host.js', '/panel.js'])
+    for (const page of [HOST_PAGE, PANEL_PAGE, ETH_HOST_PAGE, NOSTR_HOST_PAGE, LINKS_PAGE, ...LIST_IDS.map((id) => packet.pages[`/lists/${id}.html`] as string)]) {
       expect(page).not.toMatch(/https?:|\/\/[a-z]/i)
       expect(page.match(/<script src="([^"]+)"><\/script>/g)).toHaveLength(1)
     }

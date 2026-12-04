@@ -4,7 +4,7 @@ import type { StandardCode } from '../../contracts/index.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import type { CoreCrypto } from '../../wallet/crypto.js'
 import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
-import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
+import { NOSTR_SPELLING } from '../../wallet/nostr/nostr-code.js'
 
 const NO_CHAIN = async (): Promise<never> => { throw new Error('an address reads no chain') }
 
@@ -12,6 +12,6 @@ const NO_CHAIN = async (): Promise<never> => { throw new Error('an address reads
 export function builtinCryptoFor (code: StandardCode): Pick<CoreCrypto, 'addressFromKey'> | undefined {
   if (code === 'ETH_0_1') return ETH_SPELLING
   if (code === 'BTC_0_1') return createBtcCrypto({ publicKey: async () => null, getTransaction: NO_CHAIN })
-  if (code === 'NOSTR_0_1') return createNostrCrypto()
+  if (code === 'NOSTR_0_1') return NOSTR_SPELLING
   return undefined
 }

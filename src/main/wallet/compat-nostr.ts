@@ -6,8 +6,8 @@
 import { isOrivonErrorLike } from '../../broker/errors.js'
 import type { CompatHandler, CompatTools } from '../../broker/transport/control-ctx.js'
 import type { CompatReply } from '../../broker/transport/compat-validation.js'
-import { NostrRequestError, declined, errorOfOrivon, keyOfAnswer, moduleEventOf, planNostrRequest, signedEventOf } from '../../wallet/nostr/nip07.js'
-import type { NostrPlan } from '../../wallet/nostr/nip07.js'
+import { NostrRequestError, declined, errorOfOrivon, keyOfAnswer, moduleEventOf, planNostrRequest, signedEventOf } from '../../wallet/compat/nip07.js'
+import type { NostrPlan } from '../../wallet/compat/nip07.js'
 import { pageKeyOf } from './compat-page.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
 

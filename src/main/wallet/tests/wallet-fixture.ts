@@ -40,6 +40,7 @@ import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { sleepOrAbort } from '../../../protocols/resolution/timing.js'
 import { ethPackageCrypto, ethTestCryptoOffer, ethTestCryptoRow } from './eth-package-support.js'
+import { nostrPackageCrypto, nostrTestCryptoOffer, nostrTestCryptoRow } from './nostr-package-support.js'
 import { PHRASE_A } from './phrases.js'
 import { FIXTURE_ACCOUNT_ID, fixtureAccount, installFixtureAccount } from './test-account.js'
 import { seriesGrantFake } from './series-grant-fake.js'
@@ -122,7 +123,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const cipher = vi.spyOn(account, 'accountCipher')
 
   const integrations = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
-  integrations.seedBuiltIns([...describeBuiltins({ modules: OFFICIAL_MODULES }), ethTestCryptoRow(), ...testListRows()])
+  integrations.seedBuiltIns([...describeBuiltins({ modules: OFFICIAL_MODULES }), ethTestCryptoRow(), nostrTestCryptoRow(), ...testListRows()])
   installFixtureAccount(integrations)
   const triage = createTriageStore({ log: () => {} })
   const events = createWalletEvents()
@@ -132,7 +133,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     accounts: () => [{ entryId: FIXTURE_ACCOUNT_ID, provider: account }],
     triage,
     kindOf: (code) => registry.asView().lookup(code)?.kind,
-    installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: TEST_LISTS }),
+    installed: async () => ({ cryptos: [ethTestCryptoOffer(), nostrTestCryptoOffer()], lists: TEST_LISTS }),
     events
   })
 
@@ -235,10 +236,12 @@ export async function walletFixture (options: FixtureOptions = {}) {
     ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges }),
     ...(options.sends === undefined ? {} : { sends: options.sends }),
     ...(options.nameCalls === undefined ? {} : { nameCalls: options.nameCalls }),
-    // The Ethereum Crypto is the package's, in-process: a test that stands in for the Crypto of a code is handed it as the build's own (its `built` argument) to wrap.
+    // The Ethereum and Nostr Cryptos are the package's, in-process: a test that stands in for the Crypto of a code is handed it as the build's own (its `built` argument) to wrap.
     cryptos: {
       cryptoFor: (code, builtin, serving) => {
-        const own = code === 'ETH_0_1' ? ethPackageCrypto({ read: (fn, args) => { netCalls.push({ code: 'ETH_NET_0_1', fn }); return reply.eth(fn, args) }, builtin: builtinCryptoFor('ETH_0_1') ?? builtin }) : undefined
+        const own = code === 'ETH_0_1'
+          ? ethPackageCrypto({ read: (fn, args) => { netCalls.push({ code: 'ETH_NET_0_1', fn }); return reply.eth(fn, args) }, builtin: builtinCryptoFor('ETH_0_1') ?? builtin })
+          : code === 'NOSTR_0_1' ? nostrPackageCrypto({ builtin: builtinCryptoFor('NOSTR_0_1') ?? builtin }) : undefined
         return options.cryptos?.cryptoFor(code, own ?? builtin, serving) ?? own
       }
     },

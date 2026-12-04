@@ -47,8 +47,8 @@ describe('the sheet of a request the build\'s own Crypto read', () => {
     const levelOfRow = vi.fn((_id: string): 1 | 2 | 3 | 4 | null => 3)
     ;(fixture.flow as unknown as { levelOfRow?: typeof levelOfRow }).levelOfRow = levelOfRow
     await fixture.call('NOSTR_0_1', 'signEvent', [{ createdAt: 1_700_000_000, kind: 1, tags: [], content: 'hello' }], { tab })
-    expect(fixture.sheets[0]?.spec.readBy).toEqual({ name: 'Orivon Nostr', level: 3, quoted: false })
-    expect(levelOfRow).toHaveBeenCalledWith('builtin:orivon-nostr')
+    expect(fixture.sheets[0]?.spec.readBy).toEqual({ name: 'Orivon Nostr (as it names itself)', level: 3, quoted: true })
+    expect(levelOfRow).toHaveBeenCalledWith('builtin:test-installed-nostr')
   })
 })
 

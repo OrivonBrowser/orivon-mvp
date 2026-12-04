@@ -1,13 +1,12 @@
 // What the Account answers to `ACCOUNT_0_1`, in the host: the accounts it keeps, a public key, a signature, a cipher. Only the browser calls these, and it asks the person before any call that signs; the checks
 // here are the Account's own, as the built-in Account makes them, so a request that is out of range is refused whoever sent it. A phrase is opened from the Account's own storage on the first call that needs
 // it, its seed is held while the host runs, and nothing of it is returned.
-import { CIPHER_SCHEME } from '../../../wallet/account.js'
+import { CIPHER_SCHEME, MAX_PAYLOAD_CHARS, MAX_PLAINTEXT_BYTES, MIN_PAYLOAD_CHARS } from '../../../wallet/account.js'
 import type { AccountRefusal, CipherRequest, SignContext, SignRequest } from '../../../wallet/account.js'
 import { readOwnIndexes } from '../../../wallet/btc/btc-paths.js'
 import { offersCipher } from '../../../wallet/descriptor.js'
 import { keyListMatches } from '../../../wallet/key-list.js'
 import { canonicalPhrase } from '../../../wallet/keys/mnemonic.js'
-import { MAX_PAYLOAD_CHARS, MAX_PLAINTEXT_BYTES, MIN_PAYLOAD_CHARS } from '../../../wallet/nostr/nip44.js'
 import { isPayloadType } from '../../../wallet/sign-payloads/index.js'
 import type { AccountDescriptor } from '../../../contracts/index.js'
 import { ACCOUNT_DESCRIPTORS } from '../integration/declaration.js'
