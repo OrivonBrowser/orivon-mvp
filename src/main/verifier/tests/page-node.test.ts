@@ -36,9 +36,9 @@ describe('the loopback port a node declares', () => {
 
 describe('the loopback ports every installed integration\'s declaration says its page listens on', () => {
   const principal = (id: string): string => `integration:https://nodes.example#${id}`
-  const declares = (id: string, listen: { readonly local?: readonly string[], readonly network?: readonly string[] }, extra: Partial<IntegrationEntry> = {}): IntegrationEntry => ({
+  const declares = (id: string, listen: { readonly local?: readonly string[], readonly network?: readonly string[] }, extra: Partial<IntegrationEntry> = {}, ownerless = false): IntegrationEntry => ({
     ...row({ id, listen: [] }),
-    principal: principal(id),
+    ...(ownerless ? {} : { principal: principal(id) }),
     declaration: { type: 'network-node', id, name: id, hosting: 'page', entry: 'node.html', codes: [CODE], local: true, capabilities: { net: { tcp: { listen } } } },
     ...extra
   } as IntegrationEntry)
@@ -58,7 +58,7 @@ describe('the loopback ports every installed integration\'s declaration says its
   it('hold nothing for a pattern a listen grant could not carry, a row with no principal, or a declaration with no listener', () => {
     expect(declaredListens([
       declares('a', { local: ['*', '80', '1000-2000', 'not a port', '0443', '24451-1'] }),
-      declares('b', { local: ['24451'] }, { principal: undefined }),
+      declares('b', { local: ['24451'] }, {}, true),
       declares('c', {}),
       { principal: principal('d'), declaration: { type: 'crypto', id: 'd', name: 'd', codes: ['X_0_1'] } } as unknown as IntegrationEntry
     ])).toEqual([])
