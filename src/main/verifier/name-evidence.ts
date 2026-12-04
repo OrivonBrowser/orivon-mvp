@@ -5,13 +5,13 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
-import { isContractIdentity, isContractSpelling } from '../../protocols/resolution/contract-identity.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { loadedUnderOf, provenFirstResolver, unprovenFirstHop } from '../../protocols/resolution/loaded-under.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
 import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
-import { CHECK_WORDS, ROW_SCHEME, rowNameOf } from '../../protocols/resolution/load-order.js'
+import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
+import { recordAddressOf } from '../../protocols/resolution/record-address.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/resolution/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
@@ -204,9 +204,9 @@ function contractEvidence (provenance: SiteProvenance): ContentEvidence | undefi
   const via = provenance.servedFrom?.via
   if (first?.step !== 'contenthash' || first.pointer.kind !== 'web3' || via === undefined) return undefined
   const identity = provenance.root !== undefined && 'identity' in provenance.root ? provenance.root.identity : undefined
-  const { address, chain } = first.pointer
-  if (via.spelling === undefined || !isContractSpelling(via.spelling, address, chain) || identity === undefined || !isContractIdentity(identity, address)) return undefined
-  return { source: 'live', address: `${ROW_SCHEME.web3}://${via.spelling}`, integration: via.name, identity }
+  const named = recordAddressOf(first)
+  if (named === undefined || via.spelling === undefined || !named.spelledAs(via.spelling) || identity === undefined || !named.identifies(identity)) return undefined
+  return { source: 'live', address: `${named.scheme}://${via.spelling}`, integration: via.name, identity }
 }
 
 /**

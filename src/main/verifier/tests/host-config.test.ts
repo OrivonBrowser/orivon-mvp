@@ -71,7 +71,7 @@ describe('buildHostConfig', () => {
   const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', keyScopeSalt: () => keyScopeSalt(), swarmFeedIndexes: () => ({}), allNameSchemes: () => ({ 'page.eth': 'ipfs' }), swarmChunks: () => chunkPlace } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
-    installedSources: { forHost: () => [], gatherForHost: () => [] },
+    installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => [] },
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
     nameResolvers: () => [],
@@ -241,15 +241,21 @@ describe('buildHostConfig', () => {
   it('hands the host the sources installed integrations brought that load by asking a server, and nothing when there are none', async () => {
     expect((await buildHostConfig(inputs('node'))).endpointSources).toBeUndefined()
     const sources = [{ row: 'https://source.example#mirror', record: 'ipfs' as const, endpoint: 'https://gateway.example', name: 'Example mirror' }]
-    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources, gatherForHost: () => [] } })).endpointSources).toEqual(sources)
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources, gatherForHost: () => [], rowsForHost: () => [] } })).endpointSources).toEqual(sources)
     vi.mocked(ethTestSeam).mockReturnValue(seam())
-    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources, gatherForHost: () => [] } })).endpointSources, 'a test build serves them too').toEqual(sources)
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => sources, gatherForHost: () => [], rowsForHost: () => [] } })).endpointSources, 'a test build serves them too').toEqual(sources)
+  })
+
+  it('hands the host the rows protocols brought, each read by the integration that declared it, and nothing when there are none', async () => {
+    expect((await buildHostConfig(inputs('node'))).protocolRows).toBeUndefined()
+    const rows = [{ row: 'https://protocol.example#fixture@web3', record: 'web3', scheme: 'web3', handle: 'p0123456789ab', name: 'Fixture' }]
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => rows } })).protocolRows).toEqual(rows)
   })
 
   it('hands the host the sources that run as pages with the salt their keys are made with, and nothing when there are none', async () => {
     expect((await buildHostConfig(inputs('node'))).gather).toBeUndefined()
     const sources = [{ row: 'https://source.example#arw', record: 'arw' as const, name: 'Example Arweave source' }]
-    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => [], gatherForHost: () => sources } })).gather).toEqual({ sources, partitionSalt: 'salt' })
+    expect((await buildHostConfig({ ...inputs('node'), installedSources: { forHost: () => [], gatherForHost: () => sources, rowsForHost: () => [] } })).gather).toEqual({ sources, partitionSalt: 'salt' })
   })
 
   it('says for each tunnel whether the sources that run as pages may serve its websites', async () => {

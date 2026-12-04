@@ -18,8 +18,9 @@ import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import { createIpfsGatherer } from '../ipfs/gatherer.js'
 import { swarmProtocol, swarmProtocolOf } from '../swarm/protocol.js'
 import { ethfsProtocol } from '../ethfs/protocol.js'
-import { NO_WEB3_READS, web3Row } from './web3-row.js'
-import type { Web3Reads } from './web3-row.js'
+import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
+import type { SchemeReads } from './scheme-row.js'
+import { acceptedRowSources } from './scheme-row-source.js'
 import { dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
@@ -153,7 +154,7 @@ function startSwarm (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'
 }
 
 /** `shared` is the `.eth` protocol and the Ethereum source every other website uses. A website in a tunnel's profile has its name proved by that client when the light client runs outside the tunnel, as every other website's is; its reads are answered by the tunnel's own client whatever the setting says, since a read names addresses the person's own address must not be linked to. `tunnel` is the tunnel these protocols are for. */
-export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores: SharedStores, nodes: NodeLinks, controls: HostControls, shared: { readonly ens: Protocol, readonly eth: EthSource }, tunnel: TunnelRoute, web3: () => Web3Reads = () => NO_WEB3_READS): TunnelProtocols {
+export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores: SharedStores, nodes: NodeLinks, controls: HostControls, shared: { readonly ens: Protocol, readonly eth: EthSource }, tunnel: TunnelRoute, reads: () => SchemeReads = () => NO_SCHEME_READS): TunnelProtocols {
   const latch = new TunnelLatch()
   const fetch = latch.watching(deps.routedFetch(tunnel))
   const route = routeFor(true)
@@ -165,7 +166,7 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   // A website in a tunnel's profile reads its records through that tunnel alone.
   const named = withRecordSources(namesRows(), tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
   // A source that runs as a page leaves by the whole browser's route, not by this tunnel: it serves this set's websites only when that is the same route.
-  const names = withGatherSources(named, [...gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED, tunnel), web3Row(web3)])
+  const names = withGatherSources(named, [...gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED, tunnel), ...acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads))])
   // The file a visit reads names itself to the node that is asked, so only the tunnel's own light client answers, as it does a page's read.
   const ethfs = ethfsProtocol({ ethNet: heliosOnly(own.eth.provider), budgetMs: () => paceOn(route).mountTimeoutMs, log: (line) => { console.error(`[verifier] ${line}`) } })
   return { protocols: [names, proving.ens, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel), ethfs], route, latch, eth: own.eth }

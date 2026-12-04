@@ -25,11 +25,19 @@ describe('the error page', () => {
     expect(html).not.toContain("this computer&#39;s address")
   })
 
+  it('offers a row an installed integration brought with the words its declaration gave, and no word of a built-in row', () => {
+    const installed = { 'https://web3.example#fixture@web3': { type: 'web3' as const, name: 'Fixture', source: 'Sites on Ethereum', note: 'not checked: the integration reads the contract', offer: 'Load from the contract once' } }
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('https://web3.example#fixture@web3'), [], undefined, installed)
+    expect(html).toContain('>Load from the contract once</a>')
+    expect(html).toContain('Sites on Ethereum can load this site instead (not checked: the integration reads the contract)')
+    expect(html).not.toContain('any gateway')
+  })
+
   it('offers nothing when it was not asked to', () => {
     expect(renderErrorPage('unavailable', 'x', 'd').html).not.toContain('load-through')
   })
 
-  it.each(['ipfs-node', 'swarm-node', 'ethfs', 'web3', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
+  it.each(['ipfs-node', 'swarm-node', 'ethfs', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
     const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row))
     expect(html).toContain(`id="load-through-${row}"`)
     expect(html).toContain(`>${escaped(ROW_WORDS[row].offer)}</a>`)

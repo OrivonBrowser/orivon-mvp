@@ -75,7 +75,8 @@ import { createCheckpointAsker } from './checkpoint-asker.js'
 import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
 import type { SchemeAnswerer } from './scheme-answerer.js'
-import type { Web3Reads } from './web3-row.js'
+import type { SchemeReads } from './scheme-row.js'
+import { acceptedRowSources } from './scheme-row-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
 import { hostIsUnder } from './serve/scheme-mount.js'
 import type { SchemeMounter } from './serve/scheme-mount.js'
@@ -199,9 +200,19 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const ethNodes = createEthNodes(config.ethProviders, deps.post)
   // While the whole browser is on a tunnel, a request of the shared table through the host's fetch goes out through it.
   const browserTunnel = config.front === undefined ? undefined : new TunnelLatch()
-  // What the Web3 row asks is made from the registry its own row is part of, so it is looked up when a contract is opened, not when the protocols start.
-  const web3ReadsIn = (tunnel: TunnelRoute | undefined): (() => Web3Reads) => () => ({ claimOf: schemeRows.claimOf, ...schemesIn(tunnel) })
-  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, web3ReadsIn(undefined))
+  // What a row a protocol integration brought asks is made from the answerer its own scheme row is part of, so it is looked up when an address is opened, not when the protocols start.
+  // A table in a tunnel reads them only where the person let integrations serve its sites, as every integration's pages are.
+  const rowReadsIn = (tunnel: TunnelRoute | undefined): (() => SchemeReads) => () => {
+    if (tunnel !== undefined && config.tunnelSitesReadIntegrations?.[tunnel] !== true) {
+      const refused = async (): Promise<never> => { throw new ResolutionError('unavailable', INTEGRATION_NOT_TUNNELLED) }
+      return { canonical: refused, mount: refused }
+    }
+    return {
+      canonical: async (scheme, written, signal, scope, partition, via) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via),
+      mount: async (scheme, name, partition, signal, progress, scope, via) => await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via)
+    }
+  }
+  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
@@ -212,6 +223,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const namesOn = (via: RoutePace, travels: FetchRoute): Parameters<typeof createNameChains>[2] => ({ ...(travels === 'direct' ? {} : { tunnel: travels }), ...(fixtures === undefined ? {} : { fixtures }), allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) }, listWalk: postingWalks(travels, deps.post) })
   const chains = createNameChains(protocols, names, namesOn(route, 'direct'))
   const registry = new ProtocolRegistry(chains.protocols, chains.resolverOf)
+  for (const source of acceptedRowSources(config.protocolRows)) registry.readers.add(source.handle)
   // The schemes integrations claim are read in every table this host holds: the registry's, each tunnel's, and the one the URL fence and the light client read.
   const schemeRows = createSchemeRows(config.protocolSchemes)
   const protocolAsker = createProtocolAsker(deps.post)
@@ -259,9 +271,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
-      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { ens, eth }, tunnel, web3ReadsIn(tunnel))
+      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { ens, eth }, tunnel, rowReadsIn(tunnel))
       const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, tunnel))
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
+      for (const source of acceptedRowSources(config.protocolRows)) tunnelRegistry.readers.add(source.handle)
       schemeRows.follow(tunnelRegistry.addresses)
       set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)

@@ -6,7 +6,7 @@
 import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
 import type { NameRecord, ResolutionFailure } from '../../resolution/records.js'
 import { rowWordsOf } from '../../resolution/load-order.js'
-import type { RowWords } from '../../resolution/load-order.js'
+import type { InstalledRows, RowWords } from '../../resolution/load-order.js'
 import { shortDnslinkValue } from '../../resolution/pointer-text.js'
 import { recordTypeOf } from '../../resolution/walk.js'
 import { FRAME_ANCESTORS_SELF_CSP, PUBLIC_ADDRESS_CSP } from './send-body.js'
@@ -126,7 +126,7 @@ export interface SourceOffer {
 const GATEWAYS = 'ipfs-gateways'
 
 /** What the offer says the row would do and what it costs the person, before they press. */
-function offerWords (offer: SourceOffer, words: RowWords | undefined): string {
+function offerWords (offer: SourceOffer, words: RowWords | undefined, installed?: InstalledRows): string {
   if (offer.row === GATEWAYS) {
     return `Public IPFS gateways can serve this site instead. They would see ${offer.tunnelled ? "the tunnel's exit address" : "this computer's address"} and which content you ask for, so Orivon asks first. Nothing has been sent to any gateway.`
   }
@@ -136,16 +136,17 @@ function offerWords (offer: SourceOffer, words: RowWords | undefined): string {
     return `${server} can serve this site instead${plain}. Orivon cannot check what a server sends, so it asks first. Nothing has been sent to the server.`
   }
   if (words === undefined) return 'Another source can serve this site instead, so Orivon asks first.'
-  if (offer.row === 'web3') return `${words.source} can load this site instead. The integration that serves web3:// addresses would read the contract, and the Ethereum nodes you use see which contract you open, so Orivon asks first. Nothing has been asked of it yet.`
   if (offer.row === 'ethfs') return `${words.source} can load this site instead. It would ask the Ethereum nodes you use for the file, and they see which file you open, so Orivon asks first. Nothing has been asked of them yet.`
+  // A row an integration brought says what loading through it proves or costs in the integration's own words.
+  if (installed !== undefined && Object.hasOwn(installed, offer.row)) return `${words.source} can load this site instead (${words.note}), so Orivon asks first. Nothing has been asked of it yet.`
   return `${words.source} can load this site instead. It would ask the ${words.badge} network's peers for it, so Orivon asks first. Nothing has been asked of it yet.`
 }
 
-function offerHtml (offer: SourceOffer): string {
-  const words = rowWordsOf(offer.row)
+function offerHtml (offer: SourceOffer, installed?: InstalledRows): string {
+  const words = rowWordsOf(offer.row, installed)
   const id = offer.row === GATEWAYS ? 'load-through-gateways' : `load-through-${offer.row}`
   const hint = words === undefined ? '' : `<p class="detail">${escapeHtml(`To load this way every time, ${words.hint}.`)}</p>`
-  return `<p>${escapeHtml(offerWords(offer, words))}</p><p><a class="retry" id="${escapeHtml(id)}" href="${escapeHtml(offer.href)}">${escapeHtml(words?.offer ?? 'Load it once')}</a></p>${hint}`
+  return `<p>${escapeHtml(offerWords(offer, words, installed))}</p><p><a class="retry" id="${escapeHtml(id)}" href="${escapeHtml(offer.href)}">${escapeHtml(words?.offer ?? 'Load it once')}</a></p>${hint}`
 }
 
 /** The website a name's owner lists (its `url` record), when it is one a person can follow. */
@@ -181,12 +182,12 @@ export interface IntegrationSays {
   readonly said: string
 }
 
-export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = [], says?: IntegrationSays): { status: number, html: string } {
+export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = [], says?: IntegrationSays, installed?: InstalledRows): { status: number, html: string } {
   const { status, title } = PAGES[page]
   const lead = page === 'unsupported' ? unsupportedLead(records) ?? PAGES[page].lead : PAGES[page].lead
   // No script runs here: a link to this very address is a navigation, which the verifier answers with a new attempt.
   const retry = MAY_PASS.has(page) ? '<p><a class="retry" href="">Try again</a></p>' : ''
-  const sources = offer === undefined ? '' : offerHtml(offer)
+  const sources = offer === undefined ? '' : offerHtml(offer, installed)
   const website = page === 'not-found' ? listedWebsite(records) : undefined
   // The host never follows it: the person does, and nothing is sent with it.
   const listed = website === undefined ? '' : `<p>Its owner lists a website: <a href="${escapeHtml(website)}" rel="noreferrer">${escapeHtml(website)}</a></p>`

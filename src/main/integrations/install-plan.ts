@@ -8,6 +8,7 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { gluePathOf } from '../../integrations/component-files.js'
 import { claimedSchemes } from '../../integrations/claimed-schemes.js'
 import { keysOf } from '../../integrations/registry-model.js'
+import { declaredRowsOf } from '../../integrations/load-rows.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
 import { isReservedNamespace, isReservedScheme } from '../../integrations/reserved.js'
 import { holdsName, packageNameOf } from '../../integrations/package-name.js'
@@ -313,7 +314,10 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
     principal,
     declaration,
     declarationHash,
-    entries: keysOf(declaration).map((key): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key, installedAt: deps.now() })),
+    entries: [
+      ...keysOf(declaration).map((key): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key, installedAt: deps.now() })),
+      ...declaredRowsOf(declaration).map((facts): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key: facts.record, installedAt: deps.now(), row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } }))
+    ],
     grants,
     uses,
     files: filesOf(declaration),

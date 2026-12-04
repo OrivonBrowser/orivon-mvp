@@ -14,8 +14,8 @@ import { servingRows } from '../../integrations/serving.js'
 import type { PublisherStop } from '../../integrations/publisher.js'
 import { turnedOffWords } from '../../integrations/revoked-rows.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
-import { claimedSchemes } from '../../integrations/claimed-schemes.js'
-import { LOAD_ORDER_PLACE, ROW_SCHEME, loadEntryId } from '../../protocols/resolution/load-order.js'
+import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
+import { declarationIdOf } from '../../integrations/load-rows.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
@@ -28,7 +28,6 @@ import { loadOrderOf } from './builtins/loading.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
 
 /** The row of the load order that reads `web3` records. */
-const WEB3_LOAD_ROW = loadEntryId('web3')
 
 export type HealthSettingKey = 'web3.lightClient' | 'web3.swarmNode' | 'network.nym.enabled' | 'network.route.kind' | 'network.route.proxy'
 
@@ -173,16 +172,14 @@ function ipfsEnabled (sources: HealthSources): boolean {
   return loadOrderOf(sources.entries()).find((row) => row.id === 'ipfs-node')?.mode !== 'off'
 }
 
-/**
- * A row of the load order that reads its records through the integration serving an address scheme: it can load nothing while no integration serves the scheme, or
- * while the one that does is not running.
- */
-function schemeReadingHealth (scheme: string, sources: HealthSources): Own {
-  const entries = sources.entries()
-  const claim = claimedSchemes(entries, sources.revocationOf).find((found) => found.scheme === scheme)
-  if (claim === undefined) return needsSetup(`no integration serves ${scheme}:// addresses`)
-  const serving = entries.find((entry) => entry.id === claim.row && entry.key === claim.scheme)
-  return serving === undefined || serves(serving, sources) ? WORKING : needsSetup(`${claim.name}, which serves ${scheme}:// addresses, is not running`)
+/** Whether `entry` is a row of the load order that a protocol integration brought: its records are read by asking that integration. */
+const isProtocolRow = (entry: IntegrationEntry): boolean => entry.type === 'data-gathering' && !entry.builtIn && entry.declaration?.type === 'protocol'
+
+/** A row a protocol brought can load nothing while the integration that declared it is gone or not running. */
+function protocolRowHealth (entry: IntegrationEntry, sources: HealthSources): Own {
+  const owner = sources.entries().find((each) => each.type === 'protocol' && each.id === declarationIdOf(entry))
+  if (owner === undefined) return needsSetup('the integration that reads it is not installed')
+  return serves(owner, sources) ? WORKING : needsSetup(`${owner.name}, which reads it, is not running`)
 }
 
 /** The row's own condition, before what it uses. */
@@ -195,11 +192,10 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
     case SWARM_NODE_ID: return nodeHealth(sources.settings.get('web3.swarmNode') === true, sources.swarm.state())
     case HELIOS_ID: return lightClientHealth(sources)
     case GNOSIS_LIGHT_CLIENT_ID: return gnosisHealth(sources)
-    case WEB3_LOAD_ROW: return schemeReadingHealth(ROW_SCHEME.web3, sources)
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
     case MNEMONIC_ACCOUNT_ID: return sources.wallet?.account() ?? WORKING
-    default: return isModelRowId(entry.id) ? modelHealth(entry, sources) : isNetworkNodeRow(entry.id) ? nodeFailing(entry, sources) : hostedHealth(entry, sources)
+    default: return isProtocolRow(entry) ? protocolRowHealth(entry, sources) : isModelRowId(entry.id) ? modelHealth(entry, sources) : isNetworkNodeRow(entry.id) ? nodeFailing(entry, sources) : hostedHealth(entry, sources)
   }
 }
 

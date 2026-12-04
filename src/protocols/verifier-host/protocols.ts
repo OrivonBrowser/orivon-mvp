@@ -21,8 +21,9 @@ import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import type { FeedIndexStore } from '../swarm/feed.js'
 import { swarmProtocol } from '../swarm/protocol.js'
 import { ethfsProtocol } from '../ethfs/protocol.js'
-import { NO_WEB3_READS, web3Row } from './web3-row.js'
-import type { Web3Reads } from './web3-row.js'
+import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
+import type { SchemeReads } from './scheme-row.js'
+import { acceptedRowSources } from './scheme-row-source.js'
 import type { DataGatherer } from '../resolution/providers.js'
 import { dohAddressResolver, dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
@@ -347,8 +348,8 @@ function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, st
   return withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes))
 }
 
-/** `web3`: what the Web3 row asks of the integration that serves `web3://` addresses, read each time a contract is opened. */
-export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, ethNodes: EthNodes = createEthNodes(config.ethProviders, deps.post), web3: () => Web3Reads = () => NO_WEB3_READS): RunningProtocols {
+/** `reads`: what the rows protocol integrations brought ask of the integration that declared each, read each time an address is opened. */
+export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, ethNodes: EthNodes = createEthNodes(config.ethProviders, deps.post), reads: () => SchemeReads = () => NO_SCHEME_READS): RunningProtocols {
   const route = routeFor(config.front !== undefined)
   const names = startNames(config, deps, route, ethNodes)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
@@ -362,7 +363,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), [web3Row(web3)]), names.ens, ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route), startEthfs(ethNodes, names.lightClient, route)],
+    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads))), names.ens, ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route), startEthfs(ethNodes, names.lightClient, route)],
     ens: names.ens,
     lightClient: names.lightClient,
     eth: names.eth,

@@ -3,14 +3,15 @@
 // the browser again. Chromium never sees a scheme (every address is served under one suffix on the integration path), so a scheme needs no restart.
 
 import { createHash } from 'node:crypto'
-import { claimedSchemes } from '../../integrations/claimed-schemes.js'
-import type { ClaimedScheme } from '../../integrations/claimed-schemes.js'
+import { claimedRows, claimedSchemes, offeringSite } from '../../integrations/claimed-schemes.js'
+import type { ClaimedRow, ClaimedScheme } from '../../integrations/claimed-schemes.js'
 import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
+import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { ProtocolSchemesMessage } from '../../protocols/verifier-host/protocol.js'
 import { integrationIdOf } from '../../trust/integration-subject.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
@@ -50,6 +51,25 @@ function handleFor (source: ClaimSource, entries: readonly IntegrationEntry[], f
   if (entry === undefined) return handleOf(found.row, found.scheme, undefined)
   const identity = identityOfEntry(entry, (principal) => source.grants?.get(principal))
   return handleOf(found.row, found.scheme, identity === undefined ? undefined : integrationIdOf(identity), source.reachOf?.(entry) ?? 'none')
+}
+
+/** The handle of a row a protocol brought, in the registry `source` reads: it names the row, the scheme it asks about, and the code and reach of the protocol that reads it. */
+function rowHandleFor (source: ClaimSource, entries: readonly IntegrationEntry[], found: ClaimedRow): string {
+  const identity = identityOfEntry(found.reader, (principal) => source.grants?.get(principal))
+  return handleOf(found.row, found.scheme, identity === undefined ? undefined : integrationIdOf(identity), source.reachOf?.(found.reader) ?? 'none')
+}
+
+/** The rows protocols of the registry `source` reads brought, as the host is told of them: each read by the protocol that declared it. */
+export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
+  const entries = source.entries()
+  return claimedRows(entries, source.revocationOf).map((found) => ({
+    row: found.row,
+    record: found.record,
+    scheme: found.scheme,
+    handle: rowHandleFor(source, entries, found),
+    name: found.reader.name,
+    ...(offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string })
+  }))
 }
 
 /**
@@ -123,11 +143,24 @@ export function protocolEntryOf (sources: readonly ClaimSource[], handle: string
   return registryRowOf(sources, handle, scheme).entry
 }
 
+/** The protocol entry that reads the row `handle` stands for, when a registry holds a row a protocol brought with that handle for `scheme`, and the protocol is on and not revoked. */
+function declaredRowReader (sources: readonly ClaimSource[], handle: string, scheme: string): IntegrationEntry | undefined {
+  for (const source of sources) {
+    const entries = source.entries()
+    for (const found of claimedRows(entries, source.revocationOf)) {
+      if (found.scheme === scheme && rowHandleFor(source, entries, found) === handle) return found.reader
+    }
+  }
+  return undefined
+}
+
 /**
  * The provider that answers for the row `handle` stands for (`protocolEntryOf`). With no registry claiming the scheme, the live scope `scope` names
  * answers when `handle` is its own: the integration its site offered, and no other.
  */
 export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string, scope?: string, scopes: Pick<ProtocolScopes, 'principalOf'> = protocolScopes): string | undefined {
+  const declared = declaredRowReader(sources, handle, scheme)
+  if (declared !== undefined) return declared.principal
   const found = registryRowOf(sources, handle, scheme)
   if (found.claimed) return found.entry?.principal
   const served = scopes.principalOf(handle, scheme, scope)

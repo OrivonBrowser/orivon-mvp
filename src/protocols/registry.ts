@@ -6,7 +6,7 @@
 
 import { PLAIN_ORIGIN, ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
-import { CHECK_WORDS, GENERIC_YES, ROW_SCHEME, badgeOfType, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load-order.js'
+import { CHECK_WORDS, GENERIC_YES, badgeOfType, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
 import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
@@ -66,9 +66,9 @@ function anchorsFor (row: string, records: readonly NameRecord[], gatherer: Data
 }
 
 /** What a question about a held load calls the source of a row that asks an integration for a scheme's addresses, where a server would be named. */
-const readerOf = (row: string): string | undefined => {
-  const scheme = ROW_SCHEME[row as keyof typeof ROW_SCHEME]
-  return scheme === undefined ? undefined : `the integration that serves ${scheme}:// addresses`
+const readerOf = (row: string, installed: InstalledRows): string | undefined => {
+  const integration = Object.hasOwn(installed, row) ? installed[row]?.integration : undefined
+  return integration === undefined ? undefined : `the integration ${integration}`
 }
 
 /** The host of the first web server a record of `records` names, for the offer to load from it. */
@@ -93,8 +93,8 @@ const unprovenWho = (step: Extract<WalkStep, { kind: 'try' }>, unproven: string)
 const heldWords = (step: Extract<WalkStep, { kind: 'try' }>): string => step.unprovenBy === undefined ? HELD_WORDS : `${unprovenWho(step, step.unprovenBy)} does not prove its answers`
 
 /** The hold at `step`, a source nothing can check reached by a site that holds permissions the person has not confirmed for one. A load an unproven Ethereum node or an installed name resolver pointed at is held whatever the row, and the question names it. */
-function heldAt (name: string, step: Extract<WalkStep, { kind: 'try' }>): SourceHeld {
-  const server = serverOf([step.record]) ?? readerOf(step.row)
+function heldAt (name: string, step: Extract<WalkStep, { kind: 'try' }>, installed: InstalledRows): SourceHeld {
+  const server = serverOf([step.record]) ?? readerOf(step.row, installed)
   if (step.unprovenBy !== undefined) {
     const resolver = step.record.provenance.via === 'integration'
     return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and ${unprovenWho(step, step.unprovenBy)}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy, resolver ? true : undefined)
@@ -178,6 +178,8 @@ function checkedReport (mounted: MountedSite, type: RecordType, record: NameReco
 
 export class ProtocolRegistry {
   readonly addresses: ProtocolAddresses
+  /** The handles of the integrations that read the rows protocols brought, which this table holds: a page one of them served is answered again only while it is still among them. */
+  readonly readers = new Set<string>()
   private readonly resolvers: readonly NameResolver[]
   private readonly sourceByRow: ReadonlyMap<string, DataGatherer>
   /** The address scheme of what each row serves, for the rows whose source names one. */
@@ -305,7 +307,7 @@ export class ProtocolRegistry {
     if (gatherer === undefined) throw new ResolutionError('unsupported', `no source loads through ${rowNameOf(candidate.row, this.installed)}`)
     const type = this.typeOfRow(candidate.row)
     const step = tryStep(candidate.row, type, candidate.record, records.some((record) => record.type === 'ddoc'))
-    if (isHeldStep(step, request.holdUnchecked)) throw heldAt(name, step)
+    if (isHeldStep(step, request.holdUnchecked)) throw heldAt(name, step, this.installed)
     if (isDataStep(step, request.holdsSiteData)) {
       throw new SourceHeld(candidate.row, `${name} keeps data in this browser, and a plain HTTP server is a source Orivon cannot check, so it is not read for a comparison`, serverOf([candidate.record]))
     }
@@ -374,7 +376,7 @@ export class ProtocolRegistry {
       }
       // Before the row is announced or fetched from, and outside the try below, which would count the hold as a failure and go on to the next row.
       if (isHeldStep(step, request.holdUnchecked)) {
-        const held = heldAt(name, step)
+        const held = heldAt(name, step, this.installed)
         stopAt(step.row, heldWords(step))
         throw held
       }
@@ -401,7 +403,7 @@ export class ProtocolRegistry {
         const report = checkedReport(mounted, type, step.record)
         const checks = checksOf(mounted.root, type, report)
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
-        const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
+        const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row, this.installed)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), failed }
         listed?.done(CHECK_WORDS[checks].words)
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }

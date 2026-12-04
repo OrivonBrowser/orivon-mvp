@@ -7,6 +7,7 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { BROWSER_SCOPE, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, groupOf, isWidgetKey, keysOf, scopeOfKey, widgetKey } from '../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import { declarationHashOf, readIntegrations } from '../../loader/manifest/integrations.js'
+import { declaredRowAt } from '../../integrations/load-rows.js'
 import { UNSAFE_TEXT_CHARS } from '../../loader/manifest/manifest.js'
 import { readWidgets } from '../../loader/manifest/widgets.js'
 import { isRecord } from './stored-file.js'
@@ -177,19 +178,23 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
   const pinned = pinnedDeclaration(declaration)
   if (pinned === undefined || declarationHashOf(pinned) !== declarationHash) return null
   const expected = integrationPrincipal(origin, pinned.id)
-  if (expected === null || principal !== expected || id !== `${origin}#${pinned.id}`) return null
-  if (type !== pinned.type || !keyFits(pinned, key)) return null
-  if (!isState(state) || !STATES_BY_GROUP[groupOf(pinned.type, key)].includes(state) || !isOrder(order)) return null
+  const base = `${origin}#${pinned.id}`
+  // A row a declaration brings to the load order under an id of its own: its place in the file is the one the declaration still names.
+  const declared = typeof id === 'string' && id.startsWith(`${base}@`) ? declaredRowAt(pinned, id.slice(base.length), key) : undefined
+  if (expected === null || principal !== expected || (id !== base && declared === undefined)) return null
+  const entryType = declared === undefined ? pinned.type : 'data-gathering'
+  if (type !== entryType || (declared === undefined && !keyFits(pinned, key))) return null
+  if (!isState(state) || !STATES_BY_GROUP[groupOf(entryType, key)].includes(state) || !isOrder(order)) return null
   if ((isDefault !== undefined && typeof isDefault !== 'boolean') || (privateWindows !== undefined && typeof privateWindows !== 'boolean') || (enginePlaced !== undefined && typeof enginePlaced !== 'boolean')) return null
   if (typeof installedAt !== 'number' || !Number.isFinite(installedAt)) return null
   return {
-    id: `${origin}#${pinned.id}`,
+    id: declared === undefined ? base : id as string,
     principal: expected,
-    type: pinned.type,
+    type: entryType,
     key,
     origin,
     builtIn: false,
-    name: pinned.name,
+    name: declared?.source ?? pinned.name,
     scope: pinned.type === 'tunnel' ? scopeOfKey(key) : BROWSER_SCOPE,
     state,
     order,

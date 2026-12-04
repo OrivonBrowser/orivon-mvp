@@ -1,4 +1,5 @@
-// The Web3 row: a name's `web3` record becomes a call to the integration that serves web3:// addresses, with the record's own authority and no second look-up of the name.
+// A row a protocol brought to the load order: a name's record that names an address of the protocol's scheme becomes a call to the integration that declared the row,
+// with the record's own authority and no second look-up of the name.
 import { describe, expect, it } from 'vitest'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
@@ -6,17 +7,19 @@ import type { MountedSite } from '../../resolution/providers.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import { NoIntegrationNow, createSchemeAnswerer } from '../scheme-answerer.js'
 import type { ProtocolAsk, ProtocolAsker } from '../protocol-asker.js'
-import { NO_WEB3_READS, createWeb3Gatherer, web3Row } from '../web3-row.js'
-import type { Web3Reads } from '../web3-row.js'
+import { NO_SCHEME_READS, createSchemeGatherer, schemeRow } from '../scheme-row.js'
+import type { SchemeReads } from '../scheme-row.js'
+import { acceptedRowSources } from '../scheme-row-source.js'
+import type { SchemeRowSource } from '../scheme-row-source.js'
 
 const ADDRESS = `0x${'ab'.repeat(20)}`
-const CLAIM: SchemeClaim = { scheme: 'web3', followsNames: true, by: { row: 'p0123456789ab', name: 'web3:// on Ethereum' } }
+const SOURCE: SchemeRowSource = { row: 'https://web3.example#fixture@web3', record: 'web3', scheme: 'web3', handle: 'p0123456789ab', name: 'web3:// on Ethereum' }
 const CHAIN = { via: 'integration', provider: 'Fixture names', proven: false } as const
 
 const record = (chain = 'eth', address = ADDRESS): NameRecord => ({ type: 'web3', key: 'contentcontract', pointer: { kind: 'web3', address, chain }, provenance: CHAIN })
 
 const site = (identity: string | undefined = `eip155:1:0x${'ab'.repeat(20)}@19000000`): MountedSite => ({
-  gatherer: CLAIM.by.row,
+  gatherer: SOURCE.handle,
   root: identity === undefined ? undefined : { identity },
   pointers: [],
   open: async () => { throw new Error('not used') },
@@ -26,43 +29,49 @@ const site = (identity: string | undefined = `eip155:1:0x${'ab'.repeat(20)}@1900
 interface Seen {
   readonly canonical: string[]
   readonly mounted: string[]
+  readonly via: SchemeClaim[]
 }
 
-function reads (overrides: Partial<Web3Reads> = {}): { readonly reads: Web3Reads, readonly seen: Seen } {
-  const seen: Seen = { canonical: [], mounted: [] }
+function reads (overrides: Partial<SchemeReads> = {}): { readonly reads: SchemeReads, readonly seen: Seen } {
+  const seen: Seen = { canonical: [], mounted: [], via: [] }
   return {
     seen,
     reads: {
-      claimOf: (scheme) => scheme === 'web3' ? CLAIM : undefined,
-      canonical: async (_scheme, written) => { seen.canonical.push(written); return written.split(':')[0] as string },
+      canonical: async (_scheme, written, _signal, _scope, _partition, via) => { seen.canonical.push(written); seen.via.push(via); return written.split(':')[0] as string },
       mount: async (_scheme, name) => { seen.mounted.push(name); return site(`eip155:1:${name.split(':')[0] as string}@19000000`) },
       ...overrides
     }
   }
 }
 
-const mountOf = async (made: Web3Reads, records: readonly NameRecord[] = [record()]): Promise<MountedSite> =>
-  await createWeb3Gatherer(() => made).mount('x.example', records, undefined, 'https://x.example')
+const mountOf = async (made: SchemeReads, records: readonly NameRecord[] = [record()], source: SchemeRowSource = SOURCE): Promise<MountedSite> =>
+  await createSchemeGatherer(source, () => made).mount('x.example', records, undefined, 'https://x.example')
 
-describe('the Web3 row', () => {
-  it('supports a name with a record that names a contract, and no other', () => {
-    const row = createWeb3Gatherer(() => NO_WEB3_READS)
+describe('a row a protocol brought', () => {
+  it('supports a name with a record that names an address of its scheme, and no other', () => {
+    const row = createSchemeGatherer(SOURCE, () => NO_SCHEME_READS)
     expect(row.supports([record()])).toBe(true)
     expect(row.supports([{ type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: CHAIN }])).toBe(false)
   })
 
-  it('asks the integration about the contract the record names, with the chain as the record wrote it, and mounts the spelling it gives', async () => {
+  it('asks the integration about the address the record names, as the record wrote it, and mounts the spelling it gives', async () => {
     const { reads: made, seen } = reads()
     await mountOf(made, [record('eth')])
     expect(seen.canonical).toEqual([`${ADDRESS}:eth`])
     expect(seen.mounted).toEqual([ADDRESS])
   })
 
-  it('serves the contract as the name\'s own site: the name is the first pointer, and the integration is named as the one the bytes came through', async () => {
+  it('asks the integration that declared the row, whichever integration the scheme is in use with', async () => {
+    const { reads: made, seen } = reads()
+    await mountOf(made)
+    expect(seen.via).toMatchObject([{ scheme: 'web3', by: { row: SOURCE.handle, name: SOURCE.name } }])
+  })
+
+  it('serves the address as the name\'s own site: the name is the first pointer, and the integration is named as the one the bytes came through', async () => {
     const { reads: made } = reads()
     const mounted = await mountOf(made)
     expect(mounted.pointers).toMatchObject([{ step: 'contenthash', name: 'x.example', record: 'web3', pointer: { kind: 'web3', address: ADDRESS, chain: 'eth' } }])
-    expect(mounted.servedFrom).toEqual({ via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: ADDRESS } })
+    expect(mounted.servedFrom).toEqual({ via: { id: SOURCE.handle, name: SOURCE.name, spelling: ADDRESS } })
     expect(mounted.root).toEqual({ identity: `eip155:1:0x${'ab'.repeat(20)}@19000000` })
   })
 
@@ -72,33 +81,32 @@ describe('the Web3 row', () => {
     expect([...seen.canonical, ...seen.mounted].some((asked) => asked.includes('x.example'))).toBe(false)
   })
 
-  it('takes the first record that names a contract, whatever comes before it', async () => {
+  it('takes the first record that names an address, whatever comes before it', async () => {
     const { reads: made, seen } = reads()
     await mountOf(made, [{ type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: CHAIN }, record('eth', `0x${'cd'.repeat(20)}`)])
     expect(seen.canonical).toEqual([`0x${'cd'.repeat(20)}:eth`])
   })
 
-  it('refuses a record that names no contract, as one it cannot load', async () => {
+  it('refuses a record that names no address, as one it cannot load', async () => {
     const { reads: made } = reads()
     await expect(mountOf(made, [])).rejects.toMatchObject({ failure: 'unsupported' })
   })
 
+  it('is shown under the scheme of the integration that reads it', () => {
+    expect(schemeRow(SOURCE, () => NO_SCHEME_READS)).toMatchObject({ row: SOURCE.row, scheme: 'web3' })
+  })
+
   describe('with no integration to ask', () => {
     it('is unavailable, in the words of a scheme nobody serves, and asks nothing', async () => {
-      const { reads: made, seen } = reads({ claimOf: () => undefined })
+      const { reads: made, seen } = reads({ canonical: async () => { throw new NoIntegrationNow('web3') } })
       const error = await mountOf(made).catch((caught: unknown) => caught)
       expect(error).toBeInstanceOf(NoIntegrationNow)
       expect(error).toMatchObject({ failure: 'unavailable', message: 'no integration is on for web3:// addresses' })
-      expect([...seen.canonical, ...seen.mounted]).toEqual([])
+      expect(seen.mounted).toEqual([])
     })
 
     it('says so for a host that has not been given an integration to ask', async () => {
-      await expect(mountOf(NO_WEB3_READS)).rejects.toBeInstanceOf(NoIntegrationNow)
-    })
-
-    it('is unavailable when the integration stops answering between the claim and the call', async () => {
-      const { reads: made } = reads({ canonical: async () => { throw new NoIntegrationNow('web3') } })
-      await expect(mountOf(made)).rejects.toMatchObject({ failure: 'unavailable' })
+      await expect(mountOf(NO_SCHEME_READS)).rejects.toBeInstanceOf(NoIntegrationNow)
     })
   })
 
@@ -114,27 +122,19 @@ describe('the Web3 row', () => {
     })
 
     it('names the integration with the site it came from, when it came from one', async () => {
-      const claim: SchemeClaim = { ...CLAIM, by: { ...CLAIM.by, site: 'web3.example' } }
-      const { reads: made } = reads({ claimOf: () => claim, canonical: async () => { throw new ResolutionError('invalid-name', 'refused', false, REFUSAL) } })
-      await expect(mountOf(made, [record('es-m')])).rejects.toMatchObject({ message: `web3:// on Ethereum from web3.example says: ${REFUSAL}` })
-    })
-
-    it('sends the chain label as written, so the integration is the one that says which chains it reads', async () => {
-      const { reads: made, seen } = reads()
-      await mountOf(made, [record('es-m')]).catch(() => {})
-      expect(seen.canonical).toEqual([`${ADDRESS}:es-m`])
+      const { reads: made } = reads({ canonical: async () => { throw new ResolutionError('invalid-name', 'refused', false, REFUSAL) } })
+      await expect(mountOf(made, [record('es-m')], { ...SOURCE, site: 'web3.example' })).rejects.toMatchObject({ message: `web3:// on Ethereum from web3.example says: ${REFUSAL}` })
     })
 
     it('is refused in this build\'s own words for a chain only Ethereum mainnet is verified on, even when the integration reads it, and mounts nothing', async () => {
       const { reads: made, seen } = reads({ canonical: async (_scheme, written) => written })
       const error = await mountOf(made, [record('es-m')]).catch((caught: unknown) => caught)
-      expect(error).toMatchObject({ failure: 'unsupported' })
-      expect((error as Error).message).toMatch(/^this build opens only contracts on Ethereum mainnet, and x\.example names one on es-m$/)
+      expect(error).toMatchObject({ failure: 'unsupported', message: 'this build opens only contracts on Ethereum mainnet, and the record names one on es-m' })
       expect(seen.mounted).toEqual([])
     })
   })
 
-  describe('for the spelling the integration gives the contract', () => {
+  describe('for the spelling the integration gives the address', () => {
     it('is refused when it names another contract, and mounts nothing', async () => {
       const { reads: made, seen } = reads({ canonical: async () => `0x${'cd'.repeat(20)}` })
       await expect(mountOf(made)).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
@@ -147,11 +147,6 @@ describe('the Web3 row', () => {
       expect(seen.mounted).toEqual([])
     })
 
-    it('is refused when it leaves out the chain a record of another chain wrote', async () => {
-      const { reads: made } = reads({ canonical: async () => ADDRESS })
-      await expect(mountOf(made, [record('es-m')])).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
-    })
-
     it.each([ADDRESS, `${ADDRESS}:1`, `${ADDRESS}:eth`])('is kept as the integration gave it when it is %s, and is what is mounted', async (spelling) => {
       const { reads: made, seen } = reads({ canonical: async () => spelling })
       const mounted = await mountOf(made)
@@ -161,18 +156,19 @@ describe('the Web3 row', () => {
   })
 
   describe('through the real answerer, with a row that answers the two calls', () => {
-    function asked (script: (ask: ProtocolAsk) => unknown): { readonly answered: Web3Reads, readonly calls: ProtocolAsk[] } {
+    function asked (script: (ask: ProtocolAsk) => unknown): { readonly answered: SchemeReads, readonly calls: ProtocolAsk[] } {
       const calls: ProtocolAsk[] = []
       const asker: ProtocolAsker = {
         ask: async (ask) => { calls.push(ask); return script(ask) },
         reply: () => {},
         progress: () => {}
       }
-      const answerer = createSchemeAnswerer({ asker, claimOf: (scheme) => scheme === 'web3' ? CLAIM : undefined, salt: 'ab'.repeat(32), served: () => undefined })
-      return { answered: { claimOf: (scheme) => scheme === 'web3' ? CLAIM : undefined, canonical: answerer.canonical, mount: answerer.mount }, calls }
+      // The scheme is claimed by nobody: the declared row is read by the integration that declared it, so the answerer never consults the claim.
+      const answerer = createSchemeAnswerer({ asker, claimOf: () => undefined, salt: 'ab'.repeat(32), served: () => undefined })
+      return { answered: { canonical: answerer.canonical, mount: async (scheme, name, partition, signal, progress, scope, via) => await answerer.mount(scheme, name, partition, signal, progress, scope, 'direct', via) }, calls }
     }
 
-    it('calls the row for the spelling of the contract, then for its mount, and serves what it mounted at the name', async () => {
+    it('calls the declaring integration for the spelling of the address, then for its mount, and serves what it mounted at the name', async () => {
       const { answered, calls } = asked((ask) => ask.call.fn === 'canonical' ? { name: ask.call.name.split(':')[0], refusal: null } : { mountId: 'm1', identity: `eip155:1:0x${'ab'.repeat(20)}@19000000`, problem: null, detail: null })
       const mounted = await mountOf(answered)
       expect(calls.map((call) => call.call)).toEqual([
@@ -180,14 +176,13 @@ describe('the Web3 row', () => {
         { fn: 'canonical', name: ADDRESS },
         { fn: 'mount', name: ADDRESS, partition: expect.any(String) as string }
       ])
-      expect(calls.every((call) => call.row === CLAIM.by.row && call.scheme === 'web3')).toBe(true)
-      expect(mounted.servedFrom?.via?.id).toBe(CLAIM.by.row)
+      expect(calls.every((call) => call.row === SOURCE.handle && call.scheme === 'web3')).toBe(true)
+      expect(mounted.servedFrom?.via?.id).toBe(SOURCE.handle)
     })
 
     it('refuses a mount whose identity names another contract, as bytes that are not the record\'s', async () => {
       const { answered } = asked((ask) => ask.call.fn === 'canonical' ? { name: ask.call.name.split(':')[0], refusal: null } : { mountId: 'm1', identity: `eip155:1:0x${'cd'.repeat(20)}@19000000`, problem: null, detail: null })
-      const error = await mountOf(answered).catch((caught: unknown) => caught)
-      expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
+      await expect(mountOf(answered)).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
     })
 
     it('refuses a mount whose identity is of another chain, since this build verifies Ethereum mainnet only', async () => {
@@ -202,8 +197,18 @@ describe('the Web3 row', () => {
   })
 })
 
-describe('the scheme the Web3 row names', () => {
-  it('is web3, the scheme of the claim it asks, so a name it loads is shown under whatever integration serves web3://', () => {
-    expect(web3Row(() => NO_WEB3_READS).scheme).toBe('web3')
+describe('the rows main hands the host', () => {
+  it('keeps a well formed row once, and drops what it would not build a gatherer for', () => {
+    const kept = acceptedRowSources([
+      SOURCE,
+      SOURCE,
+      { ...SOURCE, row: 'owner' },
+      { ...SOURCE, row: 'https://web3.example#fixture@https', record: 'Web3 Bad' },
+      { ...SOURCE, row: 'https://web3.example#other@web3', handle: 'not a handle' },
+      { ...SOURCE, row: 'https://web3.example#third@web3', name: '' },
+      'nonsense',
+      null
+    ])
+    expect(kept.map((each) => each.row)).toEqual([SOURCE.row])
   })
 })

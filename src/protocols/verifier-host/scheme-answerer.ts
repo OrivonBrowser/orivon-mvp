@@ -63,16 +63,16 @@ export interface SchemeAnswerer {
   /**
    * The one spelling the row gives `written`, as the host label of its origin will be made from. `partition` is the page the request was stamped for: the call
    * is counted in that profile space, so a page that asks for many spellings fills its own queue and no other page's; the row is told a key that is new each time.
-   * Without one the call is counted in the space shared by every request no page was stamped on. Throws a `ResolutionError`: `invalid-name` carrying the row's refusal.
+   * Without one the call is counted in the space shared by every request no page was stamped on. `via` names the integration to ask in place of the scheme's own claim: the one that declared the load row the call is made for. Throws a `ResolutionError`: `invalid-name` carrying the row's refusal.
    */
-  canonical: (scheme: string, written: string, signal?: AbortSignal, scope?: string, partition?: string) => Promise<string>
+  canonical: (scheme: string, written: string, signal?: AbortSignal, scope?: string, partition?: string, via?: SchemeClaim) => Promise<string>
   /**
    * What the row reads for the address `name`, which is a label host's name, as a site: the name is first held to the row's own spelling of it, so one
    * site has one origin. `progress` lists the two steps on the loading screen, under the integration's name. `scope` is the token the shell stamped on the load, for a scheme
    * a site serves for its own pages. `route` is how the site's profile reaches the network (absent: directly): the row is told another key for the same
    * profile space on each route, so it cannot tell that a site read through a tunnel is the one it saw read directly. Throws a `ResolutionError`.
    */
-  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute) => Promise<MountedSite>
+  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute, via?: SchemeClaim) => Promise<MountedSite>
 }
 
 /** Whom a call is for, in the one spelling a metering key and a progress line may carry. */
@@ -150,14 +150,14 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
   }
 
   return {
-    async canonical (scheme, written, signal, scope, partition) {
-      const claim = claimOf(scheme)
+    async canonical (scheme, written, signal, scope, partition, via) {
+      const claim = via ?? claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
       // A name that is asked only to find its spelling keeps nothing: it is counted in its page's space, and told a key no other call has.
       return await canonicalFor(claim, written, { space: partition === undefined ? SPELLINGS : partitionStoreKey(salt, partition), key: randomBytes(32).toString('base64url'), scope }, signal)
     },
-    async mount (scheme, name, partition, signal, progress, scope, route = 'direct') {
-      const claim = claimOf(scheme)
+    async mount (scheme, name, partition, signal, progress, scope, route = 'direct', via) {
+      const claim = via ?? claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
       // A load with no profile space keeps nothing: a key that is new every time lets the row file nothing under one it has seen.
       const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partitionOnRoute(route, partition))

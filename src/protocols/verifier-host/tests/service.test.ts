@@ -8,8 +8,8 @@ import type { FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import { startProtocols } from '../protocols.js'
 import { NAMES } from '../names-rows.js'
-import { NO_WEB3_READS } from '../web3-row.js'
-import type { Web3Reads } from '../web3-row.js'
+import { NO_SCHEME_READS } from '../scheme-row.js'
+import type { SchemeReads } from '../scheme-row.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { partitionStoreKey } from '../partition-key.js'
 import { chunkStoreKeys } from '../swarm-chunk-sites.js'
@@ -537,19 +537,27 @@ describe('startProtocols', () => {
 
   it('holds the rows every name loads from in that protocol, and none in the protocol of a namespace', () => {
     const { protocols } = startProtocols(config(), deps())
-    expect(protocols.find((p) => p.descriptor.id === NAMES.id)?.sources.map((source) => source.row)).toEqual(expect.arrayContaining(['https', 'http', 'web3']))
+    expect(protocols.find((p) => p.descriptor.id === NAMES.id)?.sources.map((source) => source.row)).toEqual(expect.arrayContaining(['https', 'http']))
     expect(protocols.filter((p) => p.descriptor.rowsOnly !== true).flatMap((p) => p.sources.map((source) => source.row))).not.toEqual(expect.arrayContaining(['https']))
   })
 
-  it('holds the Web3 row once, and asks for what it reads when a contract is opened, not when the protocols start', async () => {
+  it('holds a row a protocol brought once, with the integration that declared it, and asks for what it reads when an address is opened, not when the protocols start', async () => {
     let asked = 0
-    const reads = (): Web3Reads => { asked += 1; return NO_WEB3_READS }
-    const rows = startProtocols(config(), deps(), undefined, undefined, undefined, reads).protocols.flatMap((protocol) => protocol.sources).filter((source) => source.row === 'web3')
+    const reads = (): SchemeReads => { asked += 1; return NO_SCHEME_READS }
+    const row = 'https://web3.example#fixture@web3'
+    const source = { row, record: 'web3', scheme: 'web3', handle: 'p0123456789ab', name: 'Fixture' }
+    const rows = startProtocols(config({ protocolRows: [source, source] }), deps(), undefined, undefined, undefined, reads).protocols.flatMap((protocol) => protocol.sources).filter((each) => each.row === row)
     expect(rows).toHaveLength(1)
     expect(asked).toBe(0)
     const record: NameRecord = { type: 'web3', key: 'contentcontract', pointer: { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }, provenance: { via: 'fixture' } }
     await expect(rows[0]?.gatherer.mount('x.example', [record])).rejects.toMatchObject({ failure: 'unavailable', message: 'no integration is on for web3:// addresses' })
     expect(asked).toBe(1)
+  })
+
+  it('holds no row of a protocol until one is brought', () => {
+    const rows = startProtocols(config(), deps()).protocols.flatMap((protocol) => protocol.sources.map((source) => source.row))
+    expect(rows).not.toContain('web3')
+    expect(rows.filter((row) => row.includes('#'))).toEqual([])
   })
 })
 
