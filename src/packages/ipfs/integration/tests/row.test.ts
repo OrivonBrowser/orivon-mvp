@@ -24,7 +24,7 @@ function rowOver (blocks = dag.blocks) {
   gw.missing.add(GATEWAY)
   const seen: Array<Record<string, string>> = []
   const fetch: typeof gw.fetch = async (url, init) => { seen.push({ url, ...init.headers }); return await gw.fetch(url, init) }
-  return { gw, seen, row: createIpfsRow({ fetch, node: NODE, gateways: [GATEWAY], limits: { blockRetry: undefined, blockTimeoutMs: 500 }, newMountId: (() => { let n = 0; return () => `m${String(++n)}` })() }) }
+  return { gw, seen, row: createIpfsRow({ fetch, node: NODE, gateways: [GATEWAY], limits: { blockRetry: { waitMs: 1, maxRetries: 0, startByMs: 1 }, blockTimeoutMs: 500 }, newMountId: (() => { let n = 0; return () => `m${String(++n)}` })() }) }
 }
 
 const text = (bytes: unknown): string => new TextDecoder().decode(bytes as Uint8Array)
