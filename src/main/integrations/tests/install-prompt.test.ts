@@ -514,3 +514,12 @@ describe('a server a protocol reaches', () => {
     expect(turned).toMatchObject({ accepted: true, items: [{ grants: [{ id: 'protocol', on: true }, { id: `net:${server}`, on: true }, { id: 'net:index.example:443', on: true }] }] })
   })
 })
+
+describe('the row of a capability kind', () => {
+  it('is drawn required, in its own words as one sentence, with the mark of the kind a site\'s prompt draws', () => {
+    const kinded: PromptItem = { ...score, grants: [...score.grants, { id: 'capability:secrets', risk: 8, words: 'Keeps secrets for itself', optional: false, own: true, capability: 'secrets' }] }
+    const rows = describeInstall(model([kinded])).question.choices ?? []
+    expect(rows[2]).toMatchObject({ icon: 'secrets', message: 'Keeps secrets for itself', fixed: true, tag: 'Required' })
+    expect(rows[2]?.detail).toBeUndefined()
+  })
+})

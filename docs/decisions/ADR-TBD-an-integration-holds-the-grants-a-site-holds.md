@@ -20,7 +20,12 @@ system of its own for sockets, secrets or files.
   `capabilities.devices` and `capabilities.media` on one: each has one way to be asked. An address list and every other type may declare
   network kinds. A library has no grants of its own and declares none.
 - **A kind is asked at install, in a site's words.** The install question lists each declared kind as one plain row, with the site
-  prompt's words and the one risk table. An update that widens a kind asks again, by the subset rule over patterns. Removing the
+  prompt's words and the one risk table. Accepting registers the principal from the declaration alone and grants each kind over exactly
+  the patterns the declaration names; the integration's record holds none of them, and every start registers each installed principal
+  again from its installed declaration. An update that widens a kind (a pattern, a quota, a socket count or a curve list beyond the
+  accepted ones) asks again, by the subset rule over patterns, and grants nothing before the answer; a narrower declaration applies
+  without a question, a kind the declaration drops is revoked, and a change of type forgets the old kinds. The update of an Account or
+  a Crypto, the two types that hold keys, asks first in one plain row even when its capabilities are unchanged. Removing the
   integration forgets its grants.
 - **The broker checks an integration's call as it checks a site's.** Patterns match resolved addresses; a private or loopback address
   is reached only when a pattern names it; the system-proxy rule, the quota and the socket count apply to the principal as to an origin.

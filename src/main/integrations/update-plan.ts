@@ -2,6 +2,7 @@
 // the declaration the person accepted for each integration (the snapshot its rows hold), never with the site's pin, which moves
 // with every update of the site itself. Pure over the plan the loader read; it asks and writes nothing.
 import { createHash } from 'node:crypto'
+import { NETWORK_FREE_TYPES } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { keysOf } from '../../integrations/registry-model.js'
@@ -11,8 +12,10 @@ import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { netGrantId } from '../../standards/net-need.js'
 import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
 import { browserCallsGrew } from './browser-calls.js'
+import { GATEWAYS_GRANT_ID } from './gateway-words.js'
 import type { UnreadHold } from './entry-codec.js'
 import { runFilesOf, runnableRefusal } from './install-plan.js'
+import { keyUpdateRow } from './planned-grants.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
 import { droppedIntegration, heldUpdateRefusal, keptBundle, typeWords, updateTooManyRows } from './install-refusals.js'
 import type { KeptBundleKind } from './kept-words.js'
@@ -115,18 +118,31 @@ export function installedOf (rows: readonly { readonly id: string, readonly prin
   return [...seen.values()]
 }
 
+/** Whether the integration is of a type that holds the person's keys: its update asks the person first, whatever it changes. */
+const holdsKeys = (declaration: Integration): boolean => (NETWORK_FREE_TYPES as readonly string[]).includes(declaration.type)
+
+/** Whether a row of the offered declaration asks about something the update widened: a capability kind, or the hosts a name resolver newly lists. */
+function widenedRow (grant: PlannedGrant, widening: IntegrationWidening): boolean {
+  return (grant.capability !== undefined && widening.capabilities?.includes(grant.capability) === true) || (grant.id === GATEWAYS_GRANT_ID && (widening.gateways ?? []).length > 0)
+}
+
 function itemOf (held: InstalledRow, offered: InstallPlan): UpdateItem {
   const next = offered.items.find((candidate) => candidate.id === held.id)
   const base = { id: held.id, principal: held.principal, installed: held.declaration, installedHash: held.declarationHash, next }
   if (next === undefined) return { ...base, kind: 'removed', widening: undefined, grants: [], uses: [], facts: [] }
   const widening = integrationWideningFrom(held.declaration, next.declaration)
   if (widening === 'type-changed') return { ...base, kind: 'type-changed', widening: undefined, grants: next.grants, uses: next.uses, facts: factsOf(held.declaration, next.declaration, undefined, 'type-changed') }
-  if (widening === null || widening === 'removed') return { ...base, kind: next.declarationHash === held.declarationHash ? 'same' : 'moved', widening: undefined, grants: [], uses: [], facts: [] }
+  if (widening === null || widening === 'removed') {
+    if (next.declarationHash === held.declarationHash) return { ...base, kind: 'same', widening: undefined, grants: [], uses: [], facts: [] }
+    // A declaration that holds keys is replaced only once the person says so, even when it asks for nothing more than the one accepted.
+    if (holdsKeys(next.declaration)) return { ...base, kind: 'widened', widening: undefined, grants: [keyUpdateRow(next.declaration, next.grants.find((grant) => grant.id === next.declaration.type)?.risk)], uses: [], facts: [] }
+    return { ...base, kind: 'moved', widening: undefined, grants: [], uses: [], facts: [] }
+  }
   return {
     ...base,
     kind: 'widened',
     widening,
-    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.camera === true && grant.id === CAMERA_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || (widening.net ?? []).some((server) => grant.id === netGrantId(server))),
+    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.camera === true && grant.id === CAMERA_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || (widening.net ?? []).some((server) => grant.id === netGrantId(server)) || widenedRow(grant, widening)),
     uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
     facts: factsOf(held.declaration, next.declaration, widening, 'widened')
   }

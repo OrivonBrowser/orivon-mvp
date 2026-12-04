@@ -137,7 +137,8 @@ describe('what the next version of a site would do to what is installed', () => 
     expect(keys.items[0]).toMatchObject({ kind: 'widened', widening: { keys: true } })
     expect(keys.items[0]?.facts).toEqual(['It now holds keys it did not hold before'])
     const narrowed = await updateOf(account([{ vendorId: 0x2c97 }, { vendorId: 0x1209 }]), account([{ vendorId: 0x2c97 }]))
-    expect(narrowed.items[0]?.grants).toEqual([])
+    // An Account's update asks in the one row of a declaration that holds keys, and never again for a device filter the person already accepted.
+    expect(narrowed.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys'])
   })
 
   it('lists the camera grant as new when an update starts declaring the camera, and drops its row when it stops', async () => {
@@ -148,8 +149,7 @@ describe('what the next version of a site would do to what is installed', () => 
     const both = await updateOf(account(undefined, [descriptor], true), account([{ vendorId: 0x2c97 }], [descriptor], true))
     expect(both.items[0]?.grants.map((grant) => grant.id)).toEqual(['hid'])
     const dropped = await updateOf(account(undefined, [descriptor], true), account(undefined, [descriptor]))
-    expect(dropped.items[0]?.kind).toBe('moved')
-    expect(dropped.items[0]?.grants).toEqual([])
+    expect(dropped.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys'])
   })
 
   it('lists the grant to answer the browser\'s own calls as new when an update adds a code only the browser calls, and only then', async () => {

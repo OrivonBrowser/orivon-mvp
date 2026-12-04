@@ -46,6 +46,10 @@ import { movesKeptBundle } from './kept-bundle.js'
 import { noteRefusedAdds } from './unread-problems.js'
 import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
+import { keptInRecord } from './planned-grants.js'
+import { declaresCapabilities } from './principal-manifest.js'
+import { acceptedKinds, grantAtInstall } from './principal-grants.js'
+import type { PrincipalBroker } from './principal-grants.js'
 import { createTurns } from './turns.js'
 import { usesBesideStandards } from './uses-beside.js'
 import type { Turns } from './turns.js'
@@ -57,6 +61,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly icons?: Pick<InstalledIcons, 'fromFetched'>
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  /** The grant ledger the capability kinds a declaration lists are written to, under the integration's principal. */
+  readonly broker: PrincipalBroker
   readonly provider: ProviderCheckDeps
   readonly decoders?: ConformanceDeps['decoders']
   /** Where a library's module is kept for the next site that carries it. Absent in a run with no store. */
@@ -227,6 +233,11 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     const principal = item.principal
     deps.use.grantPrincipal(principal, offered(item.uses, plan.origin), answerOf(given), { askedAtInstall: true })
     undo.push(() => { deps.use.forgetPrincipal(principal) })
+    // The kinds the declaration lists are granted as the person accepted them, over exactly the patterns it names; the record holds none of them.
+    if (declaresCapabilities(item.declaration)) {
+      undo.push(async () => { await deps.broker.forgetOrigin(principal) })
+      await grantAtInstall(deps.broker, principal, item.declaration, plan.read.manifest.version, acceptedKinds(item.declaration, given.grants))
+    }
     const report = checked.reports.get(item.id)
     const pins = checked.lists.get(item.id)
     const record: IntegrationGrant = {
@@ -235,7 +246,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
       declarationId: item.declaration.id,
       type: item.declaration.type,
       scope: item.declaration.type === 'tunnel' ? scopeOfKey(item.entries[0]?.key ?? BROWSER_SCOPE) : BROWSER_SCOPE,
-      grants: given.grants,
+      grants: keptInRecord(given.grants),
       uses: given.uses,
       providerOverrides: {},
       declarationHash: item.declarationHash,
