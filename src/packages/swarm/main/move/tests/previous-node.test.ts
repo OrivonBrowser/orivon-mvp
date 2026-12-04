@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { OFFER_DONE, OFFER_INDEX } from '../../../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_INDEX, OFFER_NOT_READY } from '../../../../../integrations/host-offer-wire.js'
 import { withOffer } from '../../../../../main/integration-host/host-offer.js'
 import type { OfferMaker } from '../../../../../main/integration-host/host-offer.js'
-import { importOffered } from '../../../node/import-offered.js'
+import { beforeNodeStarts, carryEarlierNode, importOffered } from '../../../node/import-offered.js'
 import { addressOfKey, keptKeyFor, sealKey } from '../../../node/keystore.js'
 import { keySecretOf } from '../../../node/secret.js'
 import type { SecretsApi } from '../../../node/secret.js'
@@ -51,8 +51,8 @@ async function earlierProfile (over: { keystore?: boolean, plain?: Uint8Array, k
   writeFileSync(join(folder, PREVIOUS_KEY_FILE), '{"version":1,"secrets":{}}')
 }
 
-interface Seen { says: string[], refusals: string[], noted: string[], sealed: Uint8Array[] }
-const seenOf = (): Seen => ({ says: [], refusals: [], noted: [], sealed: [] })
+interface Seen { says: string[], refusals: string[], noted: string[], sealed: Uint8Array[], waits: number }
+const seenOf = (): Seen => ({ says: [], refusals: [], noted: [], sealed: [], waits: 0 })
 
 function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNodeDeps {
   return {
@@ -63,6 +63,7 @@ function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNode
     note: (secret) => { seen.noted.push(secret) },
     say: (line) => { seen.says.push(line) },
     refuse: (why) => { seen.refusals.push(why) },
+    waiting: () => { seen.waits += 1 },
     generate: () => NEW_PASSWORD,
     ...over
   }
@@ -74,11 +75,16 @@ const secretsOf = (mask = 0x5a): SecretsApi => ({ available: async () => true, e
 interface Page { readonly store: PageStore, readonly kept: Map<string, string> }
 const freshPage = (): Page => ({ store: createMemoryStore(), kept: new Map() })
 
+/** The host's session over a maker: the maker is asked at the start, and the real offer door answers the page from there, asking it again while it says "not ready" (as `createHostHandler` makes it). */
+async function doorOf (make: OfferMaker): Promise<((request: Request) => Promise<Response>) | undefined> {
+  const offer = await make()
+  return offer === undefined ? undefined : withOffer(async () => new Response(null, { status: 404 }), ORIGIN, offer, make)
+}
+
 /** What the page does with the offer of one start: the real offer door over the maker, and the page's own import. `listed` is what the door's list said. */
 async function pageStart (make: OfferMaker, page: Page, over: { secrets?: SecretsApi, onWord?: () => void, listed?: string[] } = {}): Promise<string> {
-  const offer = await make()
-  if (offer === undefined) return 'no offer'
-  const handler = withOffer(async () => new Response(null, { status: 404 }), ORIGIN, offer)
+  const handler = await doorOf(make)
+  if (handler === undefined) return 'no offer'
   return await importOffered({
     fetch: async (input, init) => {
       if (input === OFFER_DONE) over.onWord?.()
@@ -248,31 +254,148 @@ describe('moving an earlier Swarm node into the node page', () => {
   })
 })
 
-describe('a first start that cannot seal yet', () => {
-  it('leaves the funded key where it is and records nothing; a later start that can moves it, and the node never ran on an empty store in between', async () => {
+describe('a start that cannot seal yet', () => {
+  const notReady = { seal: async (): Promise<Uint8Array> => { throw new NotReady() } }
+  const sleepless = async (): Promise<void> => undefined
+  /** A pause that never ends: the browser quits while the page waits. */
+  const untilQuit = async (): Promise<void> => await new Promise<void>(() => undefined)
+
+  /** The node page's start over the real door: the page carries the earlier node as `host.ts` does, and its node starts only through `beforeNodeStarts`. */
+  async function nodePage (make: OfferMaker, page: Page, sleep: (ms: number) => Promise<void> = sleepless): Promise<{ carry: ReturnType<typeof carryEarlierNode>, said: boolean[], pauses: number[], started: () => Promise<boolean> }> {
+    const handler = await doorOf(make)
+    const said: boolean[] = []
+    const pauses: number[] = []
+    const carry = carryEarlierNode({
+      fetch: async (input, init) => handler === undefined ? new Response(null, { status: 404 }) : await handler(new Request(`${ORIGIN}${input}`, init)),
+      store: page.store,
+      secrets: secretsOf(),
+      keep: (name, value) => { page.kept.set(name, value) },
+      forget: (name) => { page.kept.delete(name) },
+      sleep: async (ms) => { pauses.push(ms); await sleep(ms) },
+      waiting: (on) => { said.push(on) }
+    })
+    /** Whether the node's start got through: it does not while the page waits, and it then never touches the store. */
+    const started = async (): Promise<boolean> => {
+      try {
+        await beforeNodeStarts(carry, (words) => new Error(words))
+        return true
+      } catch (error) {
+        expect((error as Error).message).toMatch(/earlier node/)
+        return false
+      }
+    }
+    return { carry, said, pauses, started }
+  }
+
+  it('answers "not ready", records nothing, and tells the report once however often it is asked', async () => {
     await earlierProfile()
     const seen = seenOf()
-    let ready = false
-    const make = previousNodeOffer(depsOf(seen, { seal: async (plain) => { if (!ready) throw new NotReady(); return xor(plain, 0x5a) } }))
-    expect(await make()).toBeUndefined()
-    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+    const make = previousNodeOffer(depsOf(seen, notReady))
+    expect(await make()).toBe(OFFER_NOT_READY)
+    expect(await make()).toBe(OFFER_NOT_READY)
+    expect(seen.waits).toBe(1)
+    expect(seen.says.filter((line) => line.includes('waits'))).toHaveLength(1)
     expect(seen.refusals).toEqual([])
+    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
     expect(existsSync(at('keys', 'swarm.key'))).toBe(true)
-    ready = true
-    const page = freshPage()
-    expect(await page.store.keys()).toEqual([])
-    expect(await pageStart(make, page)).toBe('imported')
-    expect(await nodeAddress(page)).toEqual({ address: addressOfKey(KEY), setAside: false, kept: true })
-    expect(existsSync(repository())).toBe(false)
+    expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(true)
   })
 
-  it('waits for a password the secret store holds and cannot give back yet, and records nothing', async () => {
+  it('answers "not ready" too for a password the secret store holds and cannot give back yet, and records nothing', async () => {
     await earlierProfile()
     const seen = seenOf()
     const make = previousNodeOffer(depsOf(seen, { vault: () => ({ has: () => true, get: async () => undefined }) }))
-    expect(await make()).toBeUndefined()
+    expect(await make()).toBe(OFFER_NOT_READY)
     expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
     expect(seen.refusals).toEqual([])
+    expect(seen.waits).toBe(1)
+  })
+
+  it('moves the funded key at the next start: the first start left the page\'s store empty and the node unstarted, the second carries it, and the node starts with the earlier address', async () => {
+    await earlierProfile()
+    // The first start: the page is told "not ready" and is still waiting when the browser quits, so its store is empty, its node never started, and nothing was recorded.
+    const firstPage = freshPage()
+    const first = await nodePage(previousNodeOffer(depsOf(seenOf(), notReady)), firstPage, untilQuit)
+    await first.carry.looked
+    expect(first.carry.isWaiting()).toBe(true)
+    expect(await first.started()).toBe(false)
+    expect(await firstPage.store.keys()).toEqual([])
+    expect(firstPage.kept.size).toBe(0)
+    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+    expect(existsSync(at('keys', 'swarm.key'))).toBe(true)
+    // The second start can seal, on the page's still empty storage.
+    const page = freshPage()
+    expect(await pageStart(previousNodeOffer(depsOf(seenOf())), page)).toBe('imported')
+    expect(await nodeAddress(page)).toEqual({ address: addressOfKey(KEY), setAside: false, kept: true })
+    expect(existsSync(repository())).toBe(false)
+    expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(false)
+    expect(stateOf()).toEqual({ state: 'done' })
+  })
+
+  it('moves it in the same run once the browser can seal: the node does not start while the page waits, and then starts with the earlier address', async () => {
+    await earlierProfile()
+    const seen = seenOf()
+    let ready = false
+    const page = freshPage()
+    const make = previousNodeOffer(depsOf(seen, { seal: async (plain) => { if (!ready) throw new NotReady(); return xor(plain, 0x5a) } }))
+    const { carry, said, pauses, started } = await nodePage(make, page, async () => {
+      // While the page waits: its store is empty, its node has not started, nothing is recorded, and every earlier file is where it was.
+      expect(await page.store.keys()).toEqual([])
+      expect(await started()).toBe(false)
+      expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+      expect(existsSync(at('keys', 'swarm.key')) && existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(true)
+      if (pauses.length === 3) ready = true
+    })
+    expect(await carry.settled).toBe('imported')
+    expect(pauses).toEqual([500, 1_000, 2_000])
+    expect(said).toEqual([true, false])
+    expect(seen.waits).toBe(1)
+    expect(await started()).toBe(true)
+    expect(await nodeAddress(page)).toEqual({ address: addressOfKey(KEY), setAside: false, kept: true })
+    expect(existsSync(repository())).toBe(false)
+    expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(false)
+    expect(stateOf()).toEqual({ state: 'done' })
+    expect(seen.refusals).toEqual([])
+  })
+
+  it('keeps the earlier files until the page says it opened the key, even after a long wait', async () => {
+    await earlierProfile()
+    let ready = false
+    let thereAtTheWord: boolean | undefined
+    const page = freshPage()
+    const make = previousNodeOffer(depsOf(seenOf(), { seal: async (plain) => { if (!ready) throw new NotReady(); return xor(plain, 0x5a) } }))
+    const handler = (await doorOf(make))!
+    let asks = 0
+    const outcome = await carryEarlierNode({
+      fetch: async (input, init) => {
+        if (input === OFFER_INDEX && ++asks === 5) ready = true
+        if (input === OFFER_DONE) thereAtTheWord = existsSync(at('keys', 'swarm.key')) && existsSync(at('postage', `${BATCH}.bin`)) && existsSync(join(folder, PREVIOUS_KEY_FILE))
+        return await handler(new Request(`${ORIGIN}${input}`, init))
+      },
+      store: page.store,
+      secrets: secretsOf(),
+      keep: (name, value) => { page.kept.set(name, value) },
+      forget: (name) => { page.kept.delete(name) },
+      sleep: sleepless,
+      waiting: () => undefined
+    }).settled
+    expect(outcome).toBe('imported')
+    expect(asks).toBe(5)
+    expect(thereAtTheWord).toBe(true)
+    expect(existsSync(repository())).toBe(false)
+  })
+
+  it('starts at once for a profile with no earlier node, and for a profile whose earlier move already failed', async () => {
+    const none = freshPage()
+    const first = await nodePage(previousNodeOffer(depsOf(seenOf(), notReady)), none, async () => { throw new Error('must not wait') })
+    expect(await first.carry.settled).toBe('none')
+    expect(await first.started()).toBe(true)
+    expect(first.said).toEqual([])
+    await earlierProfile()
+    writeFileSync(join(folder, MOVE_STATE_FILE), '{"state":"failed","why":"prepare-failed"}')
+    const failed = await nodePage(previousNodeOffer(depsOf(seenOf(), notReady)), freshPage(), async () => { throw new Error('must not wait') })
+    expect(await failed.carry.settled).toBe('none')
+    expect(await failed.started()).toBe(true)
   })
 })
 

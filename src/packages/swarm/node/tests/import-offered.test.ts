@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
+import { FIRST_ASK_MS, LONGEST_ASK_MS } from '../../../../integrations/offer-wait.js'
 import { createMemoryStore } from '../../integration/page-store.js'
 import type { PageStore } from '../../integration/page-store.js'
-import { IMPORTING_MARK, KEY_SECRET_NAME, WAITING_WORDS, beforeNodeStarts, carryEarlierNode, importOffered } from '../import-offered.js'
+import { IMPORTING_MARK, KEY_SECRET_NAME, WAITING_CONDITION_WORDS, beforeNodeStarts, carryEarlierNode, importOffered } from '../import-offered.js'
 import type { ImportDeps } from '../import-offered.js'
 import { addressOfKey, ensureKeystore, sealKey } from '../keystore.js'
 import type { SecretsApi } from '../secret.js'
@@ -16,8 +17,8 @@ const secrets: SecretsApi = { available: async () => true, encrypt: async (plain
 const SEALED = Buffer.from(xor(Uint8Array.from(Buffer.from(PASSWORD, 'hex')))).toString('base64')
 
 interface Lent {
-  /** The door's answer to the list: an offer, or a bare status. */
-  offered: Offered | number | 'garbage'
+  /** The door's answer to the list: an offer, a bare status (`OFFER_NOT_READY_STATUS` carries the door's word), or `'busy'`, a 503 that is not the door's word. */
+  offered: Offered | number | 'garbage' | 'busy'
   files: Record<string, Uint8Array>
   readonly words: Imported[]
   /** The status the word is answered with. */
@@ -28,7 +29,11 @@ interface Lent {
 function fetchOf (lent: Lent): ImportDeps['fetch'] {
   return async (input, init) => {
     const respond = (status: number, body: BodyInit | null = null): Response => new Response(body, { status })
-    if (input === OFFER_INDEX) return typeof lent.offered === 'number' ? respond(lent.offered) : lent.offered === 'garbage' ? respond(200, '{"files": 3}') : respond(200, JSON.stringify(lent.offered))
+    if (input === OFFER_INDEX) {
+      if (lent.offered === OFFER_NOT_READY_STATUS) return respond(OFFER_NOT_READY_STATUS, JSON.stringify({ state: OFFER_NOT_READY }))
+      if (lent.offered === 'busy') return respond(OFFER_NOT_READY_STATUS, '{"state":"overloaded"}')
+      return typeof lent.offered === 'number' ? respond(lent.offered) : lent.offered === 'garbage' ? respond(200, '{"files": 3}') : respond(200, JSON.stringify(lent.offered))
+    }
     if (input.startsWith(OFFER_FILE)) {
       const bytes = lent.files[decodeURIComponent(input.slice(input.indexOf('=') + 1))]
       return bytes === undefined ? respond(404) : respond(200, bytes as BodyInit)
@@ -81,11 +86,19 @@ describe('importing what the browser offers', () => {
 
   it('says it must wait, and touches nothing, when the door says the browser cannot offer yet', async () => {
     const { store, kept, deps } = page()
-    const lent: Lent = { offered: 503, files: {}, words: [] }
+    const lent: Lent = { offered: OFFER_NOT_READY_STATUS, files: {}, words: [] }
     expect(await importOffered(deps(lent))).toBe('waiting')
     expect(await store.keys()).toEqual([])
     expect(kept.size).toBe(0)
     expect(lent.words).toEqual([])
+  })
+
+  it('does not take a 503 that is not the door\'s word for "not ready": it keeps nothing and says it did not import', async () => {
+    const { store, deps } = page()
+    const lent: Lent = { offered: 'busy', files: {}, words: [] }
+    expect(await importOffered(deps(lent))).toBe('failed')
+    expect(await store.keys()).toEqual([])
+    expect(lent.words).toEqual([{ ok: false }])
   })
 
   it('keeps nothing and says so when a file cannot be copied, so the browser keeps the earlier ones', async () => {
@@ -154,7 +167,7 @@ describe('carrying the earlier node before the node starts', () => {
     return { looks: () => looks, fetch: async (input, init) => {
       if (input !== OFFER_INDEX) return await door(input, init)
       looks += 1
-      return looks <= notReady ? new Response(null, { status: 503 }) : await door(input, init)
+      return looks <= notReady ? new Response(JSON.stringify({ state: OFFER_NOT_READY }), { status: OFFER_NOT_READY_STATUS }) : await door(input, init)
     } }
   }
 
@@ -169,7 +182,7 @@ describe('carrying the earlier node before the node starts', () => {
     const carry = carryEarlierNode({ ...deps(lent, { fetch: door.fetch }), sleep: async (ms) => { waits.push(ms); if (waits.length === 2) await gate }, waiting: (on) => { said.push(on) } })
     await carry.looked
     expect(carry.isWaiting()).toBe(true)
-    await expect(beforeNodeStarts(carry, (words) => new Error(words))).rejects.toThrow(WAITING_WORDS)
+    await expect(beforeNodeStarts(carry, (words) => new Error(words))).rejects.toThrow(WAITING_CONDITION_WORDS)
     expect(await store.keys()).toEqual([])
     await untilTrue(() => waits.length === 2)
     expect(door.looks()).toBe(2)
@@ -177,7 +190,7 @@ describe('carrying the earlier node before the node starts', () => {
     release()
     expect(await carry.settled).toBe('imported')
     await beforeNodeStarts(carry, (words) => new Error(words))
-    expect(waits).toEqual([1_000, 2_000])
+    expect(waits).toEqual([FIRST_ASK_MS, FIRST_ASK_MS * 2])
     expect(said).toEqual([true, false])
     expect(kept.get(KEY_SECRET_NAME)).toBe(SEALED)
     expect((await ensureKeystore(store, PASSWORD)).outcome).toBe('opened')
@@ -204,7 +217,8 @@ describe('carrying the earlier node before the node starts', () => {
     const waits: number[] = []
     const carry = carryEarlierNode({ ...deps(lent, { fetch: door.fetch }), sleep: async (ms) => { waits.push(ms) }, waiting: () => {} })
     expect(await carry.settled).toBe('imported')
-    expect(waits).toEqual([1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000])
+    expect(waits).toEqual([500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000])
+    expect(Math.max(...waits)).toBe(LONGEST_ASK_MS)
   })
 })
 

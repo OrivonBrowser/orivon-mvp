@@ -2,11 +2,13 @@
 // counters of the batches the person bought, the cheque books) and the keystore's password, sealed for this page's principal (`orivonIntegration.secrets` opens it, nothing
 // else does), under the paths of `host-offer-wire.ts`. The page copies the files into the store the node runs on, keeps the sealed password where `secret.ts` reads it, opens the
 // keystore with that password, and only then tells the browser what it holds; the browser lets go of the earlier files after that word and not before. A copy that does not
-// finish leaves nothing behind. While the browser cannot make its offer yet, the node does not start: it would make a wallet of its own on the empty storage, and the earlier
-// one could then never be moved in. Plain TypeScript for a Chromium page.
+// finish leaves nothing behind. While the browser cannot make its offer yet (it answers "not ready", never "none") the node does not start: it would make a wallet of its own on
+// the empty storage, and the earlier one could then never be moved in; the page asks again through `askUntilAnswered`, as every page that carries an earlier node does. Plain
+// TypeScript for a Chromium page.
 
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, importedOf } from '../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
+import { askUntilAnswered } from '../../../integrations/offer-wait.js'
 import type { PageStore } from '../integration/page-store.js'
 import { KEYSTORE_PATH, openKey } from './keystore.js'
 import { fromBase64, toHex } from './secret.js'
@@ -16,12 +18,9 @@ import type { SecretsApi } from './secret.js'
 export const KEY_SECRET_NAME = 'key-secret'
 /** Present in the store while a copy runs, so a copy a quit cut short is redone and a store the node wrote to is never written over. */
 export const IMPORTING_MARK = '.importing'
-/** The words the page's condition and the report give while the page waits for the browser. */
-export const WAITING_WORDS = 'waiting to carry the earlier node'
-
-/** The first wait between two looks at an offer the browser could not make yet, and the longest one: the wait doubles up to it, for as long as the page runs. */
-const FIRST_WAIT_MS = 1_000
-const LONGEST_WAIT_MS = 15_000
+/** The condition the page reports under while it waits for the browser, and the words the person reads. */
+export const WAITING_CONDITION = 'earlier-node'
+export const WAITING_CONDITION_WORDS = 'Waiting to carry the earlier node'
 
 export interface ImportDeps {
   readonly fetch: (input: string, init?: { readonly method?: string, readonly body?: string }) => Promise<Pick<Response, 'ok' | 'status' | 'json' | 'arrayBuffer'>>
@@ -35,11 +34,13 @@ export interface ImportDeps {
 /** `none`: nothing was offered. `imported`: the files and the password are here, the keystore opens, and the browser was told. `failed`: nothing was kept, and the browser was told. `waiting`: the browser cannot offer yet. */
 export type ImportOutcome = 'none' | 'imported' | 'failed' | 'waiting'
 
-/** The door's two answers that are not an offer. This is the one place its statuses are read: 404 is "nothing is lent", 503 is "something is lent that cannot be made yet". */
-const NOT_READY_STATUS = 503
-function doorSays (response: Pick<Response, 'ok' | 'status'> | undefined): 'none' | 'not-ready' | 'offer' | 'unusable' {
+/**
+ * The door's answers to the list. This is the one place its statuses are read: 404 is "nothing is lent", 503 with the door's word is "something is lent that cannot be made yet",
+ * and any other 503 is no answer the page can use.
+ */
+async function doorSays (response: Pick<Response, 'ok' | 'status' | 'json'> | undefined): Promise<'none' | 'not-ready' | 'offer' | 'unusable'> {
   if (response === undefined || response.status === 404) return 'none'
-  if (response.status === NOT_READY_STATUS) return 'not-ready'
+  if (response.status === OFFER_NOT_READY_STATUS) return notReadyOf(await response.json().catch((): undefined => undefined)) ? 'not-ready' : 'unusable'
   return response.ok ? 'offer' : 'unusable'
 }
 
@@ -94,7 +95,7 @@ async function undo (deps: ImportDeps, offered: Offered): Promise<void> {
  */
 export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   const response = await deps.fetch(OFFER_INDEX).catch(() => undefined)
-  const door = doorSays(response)
+  const door = await doorSays(response)
   if (door === 'none') return 'none'
   if (door === 'not-ready') return 'waiting'
   let offered: Offered | undefined
@@ -135,39 +136,33 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
 
 export interface CarryDeps extends ImportDeps {
   readonly sleep: (ms: number) => Promise<void>
-  /** Told while the page waits for the browser, and when it stops: the page's condition and so the report say `WAITING_WORDS`. */
+  /** Told while the page waits for the browser, and when it stops: the page's condition and so the report say `WAITING_CONDITION_WORDS`. */
   readonly waiting: (on: boolean) => void
 }
 
 export interface Carry {
   /** Resolves with how the move ended, once it has: never while the browser cannot offer yet. */
-  readonly settled: Promise<ImportOutcome>
+  readonly settled: Promise<Exclude<ImportOutcome, 'waiting'>>
   /** Resolves once the first look at the offer is over, whatever it found. */
   readonly looked: Promise<void>
   /** Whether the page is waiting for the browser's offer now. */
   readonly isWaiting: () => boolean
 }
 
-/** Looks at the offer, and again, with a growing wait, for as long as the browser says it cannot make it yet. The node starts only after `settled`. */
+/** Looks at the offer, and again (`askUntilAnswered`) for as long as the browser says it cannot make it yet. The node starts only after `settled`. */
 export function carryEarlierNode (deps: CarryDeps): Carry {
   let waiting = false
   let looked = (): void => {}
   const first = new Promise<void>((resolve) => { looked = resolve })
-  const settled = (async (): Promise<ImportOutcome> => {
-    for (let wait = FIRST_WAIT_MS; ; wait = Math.min(wait * 2, LONGEST_WAIT_MS)) {
-      const outcome = await importOffered(deps)
-      if (outcome !== 'waiting') {
-        if (waiting) deps.waiting(false)
-        waiting = false
-        looked()
-        return outcome
-      }
-      if (!waiting) deps.waiting(true)
-      waiting = true
-      looked()
-      await deps.sleep(wait)
+  const settled = askUntilAnswered({
+    ask: async () => await importOffered(deps),
+    sleep: deps.sleep,
+    waiting: (on) => {
+      waiting = on
+      deps.waiting(on)
+      if (on) looked()
     }
-  })()
+  }).finally(() => { looked() })
   return { settled, looked: first, isWaiting: () => waiting }
 }
 
@@ -177,6 +172,6 @@ export function carryEarlierNode (deps: CarryDeps): Carry {
  */
 export async function beforeNodeStarts (carry: Carry, unavailable: (words: string) => Error): Promise<void> {
   await carry.looked
-  if (carry.isWaiting()) throw unavailable(WAITING_WORDS)
+  if (carry.isWaiting()) throw unavailable(WAITING_CONDITION_WORDS)
   await carry.settled
 }

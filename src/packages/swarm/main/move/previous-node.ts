@@ -4,15 +4,16 @@
 // (`previous-files.ts`), and the password re-sealed for the page's principal, so the password is never plain on this door and only the page can open it (`previous-key.ts`).
 // The earlier files are removed only after the page says it holds every file at its size, and it said so after opening the keystore with the sealed password; a move that
 // cannot finish leaves them where they are. The trigger is the files: an offer is made at each start of the page's host while they are there and no attempt has been recorded,
-// and the page takes it only into an empty store or one an interrupted copy left. The state is a small file beside them, never a secret and never a path. No Electron: the secret
-// store, the sealing and the report are given.
+// and the page takes it only into an empty store or one an interrupted copy left. While the browser cannot seal yet the move is neither tried nor recorded: the door answers "not
+// ready" and is asked again, so the page waits for the earlier wallet and never starts on an empty store beside it. The state is a small file beside them, never a secret and never
+// a path. No Electron: the secret store, the sealing and the report are given.
 
 import { createReadStream, readFileSync } from 'node:fs'
 import { lstat, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { writeFileAtomic } from '../../../../broker/adapters/atomic-write.js'
-import { importedAll } from '../../../../integrations/host-offer-wire.js'
+import { OFFER_NOT_READY, importedAll } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, OfferedFile } from '../../../../integrations/host-offer-wire.js'
 import type { HostOffer, OfferMaker } from '../../../../main/integration-host/host-offer.js'
 import type { CredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
@@ -32,6 +33,8 @@ export const MOVE_STATE_FILE = 'swarm-node-move.json'
 
 /** The words a report gives when the move did not happen; the reason is in the note's code. */
 export const NOT_MOVED_WORDS = "The earlier Swarm node's wallet and storage were left where they are, and the node started with a wallet of its own"
+/** The words a report gives while the move waits for the browser to be able to seal: the node page does not start until the earlier wallet is carried. */
+export const WAITING_WORDS = "Waiting to carry the earlier Swarm node into the node's page; the node starts once it is carried"
 
 type MoveState = { readonly state: 'imported', readonly plainKeys: boolean } | { readonly state: 'done' } | { readonly state: 'failed', readonly why: string }
 
@@ -50,6 +53,8 @@ export interface PreviousNodeDeps {
   readonly say: (line: string) => void
   /** A move that did not happen, for the report: a short reason in `why` (lowercase letters, digits and hyphens). */
   readonly refuse: (why: string) => void
+  /** A move that waits for the browser to be able to seal, for the report: told once for each maker, however often the door asks again. */
+  readonly waiting: () => void
   /** A new password, for a key that was plain; a random one by default. */
   readonly generate?: () => string
 }
@@ -84,14 +89,9 @@ export function readState (path: string): MoveState | undefined {
 export const notCarried = (folder: string): boolean => readState(join(folder, MOVE_STATE_FILE))?.state === 'failed'
 
 /**
- * What the offer answers while the browser cannot make it yet (it cannot seal until its broker is published, or its secret store is locked). Nothing is recorded, so the
- * next look at the offer asks again; this is the one place that answer is named.
- */
-const notReadyYet = (): undefined => undefined
-
-/**
- * The offer for the node page's host, made at each of its starts: nothing once a move has been tried (the state says so) or when there is nothing to move, the earlier files'
- * removal when an import was confirmed but the removal did not finish, and otherwise the files and the re-sealed password.
+ * The offer for the node page's host, made at each of its starts and asked again while it answers "not ready": nothing once a move has been tried (the state says so) or when
+ * there is nothing to move, the earlier files' removal when an import was confirmed but the removal did not finish, "not ready" while the browser cannot seal the password yet
+ * (its broker is not published, or its secret store is locked), and otherwise the files and the re-sealed password.
  */
 export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
   const repository = join(deps.folder, PREVIOUS_FOLDER)
@@ -99,6 +99,17 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
   const stateFile = join(deps.folder, MOVE_STATE_FILE)
 
   const record = (state: MoveState): void => { writeFileAtomic(stateFile, JSON.stringify(state), 0o600) }
+
+  let waited = false
+  /** The door's "not ready", with the log line and the report's note once. Nothing is recorded, so the next look asks again; this is the one place that answer is named. */
+  const notReadyYet = (): typeof OFFER_NOT_READY => {
+    if (!waited) {
+      waited = true
+      deps.say("[orivon][swarm-node] the earlier node's move waits until the browser can seal; the node page does not start before it is carried")
+      deps.waiting()
+    }
+    return OFFER_NOT_READY
+  }
 
   const fail = (why: string): void => {
     try {

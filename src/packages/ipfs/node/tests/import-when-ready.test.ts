@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
-import { FIRST_ASK_MS, LONGEST_ASK_MS, WAITING_CONDITION, WAITING_CONDITION_WORDS, importWhenReady } from '../import-when-ready.js'
+import { FIRST_ASK_MS, LONGEST_ASK_MS } from '../../../../integrations/offer-wait.js'
+import { WAITING_CONDITION, WAITING_CONDITION_WORDS, importWhenReady } from '../import-when-ready.js'
 import type { WaitDeps } from '../import-when-ready.js'
 import { createPageFs } from '../storage/page-fs.js'
 import { memoryBackend } from './memory-backend.test-helpers.js'

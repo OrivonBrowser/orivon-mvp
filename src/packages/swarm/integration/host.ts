@@ -3,7 +3,7 @@
 import type { CodeHandle, OrivonIntegrationHost } from '../../../contracts/index.js'
 import manifest from '../../../../resources/swarm-node/swarm-node.json'
 import { SWARM_CHAIN_CODE } from './declaration.js'
-import { KEY_SECRET_NAME, WAITING_WORDS, beforeNodeStarts, carryEarlierNode } from '../node/import-offered.js'
+import { KEY_SECRET_NAME, WAITING_CONDITION, WAITING_CONDITION_WORDS, beforeNodeStarts, carryEarlierNode } from '../node/import-offered.js'
 import { keptKeyFor } from '../node/keystore.js'
 import { keySecretOf } from '../node/secret.js'
 import { createCheckedReader } from './checked-bytes.js'
@@ -36,7 +36,7 @@ const earlier = carryEarlierNode({
   keep: (name, value) => { window.localStorage.setItem(name, value) },
   forget: (name) => { window.localStorage.removeItem(name) },
   sleep: async (ms) => { await new Promise((resolve) => { setTimeout(resolve, ms) }) },
-  waiting: (on) => { if (on) surface.condition('node', WAITING_WORDS); else surface.condition('node') }
+  waiting: (on) => { if (on) surface.condition(WAITING_CONDITION, WAITING_CONDITION_WORDS); else surface.condition(WAITING_CONDITION) }
 })
 
 const lifecycle = createNodeLifecycle({
