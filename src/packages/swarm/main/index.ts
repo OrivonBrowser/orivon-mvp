@@ -8,6 +8,8 @@ import { configureSwarmStorage, swarmStorage } from '../../../main/verifier/swar
 import { swarmOwnNodeDomain } from './own-node-domain.js'
 import { swarmStorageDomain } from './swarm-storage-domain.js'
 
+export { SWARM_PACKET } from '../integration/listing.js'
+
 /** The pages that draw the package: its GUI is the package page. */
 const PAGES: readonly InternalPageId[] = ['package-gui']
 
