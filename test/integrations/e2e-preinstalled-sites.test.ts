@@ -238,7 +238,7 @@ it('the sites the build lists are added at a first start, one row for every id e
 it('a listed packet is in the registry when the first window is drawn, holds its package name under the browser\'s prefix, and is off in a private window', async () => {
   await runPhase('preinstalled-packet-first-start', async (check) => {
     const v1 = await packetFiles()
-    const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'ens', owner: ALICE }, PACKET)])
+    const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'owner', owner: ALICE }, PACKET)])
     const rig = await startRig({ v1, page: page(TITLE) }, {})
     let app: ElectronApplication | undefined
     let privateApp: ElectronApplication | undefined
@@ -274,7 +274,7 @@ it('a listed packet is in the registry when the first window is drawn, holds its
 it('a removed packet stays removed across a restart, and \'Add from a site...\' adds it again under its package name', async () => {
   await runPhase('preinstalled-packet-lifecycle', async (check) => {
     const v1 = await packetFiles()
-    const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'ens', owner: ALICE }, PACKET)])
+    const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'owner', owner: ALICE }, PACKET)])
     const rig = await startRig({ v1, page: page(TITLE) }, {})
     let app: ElectronApplication | undefined
     try {
