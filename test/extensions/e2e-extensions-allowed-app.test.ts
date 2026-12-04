@@ -14,7 +14,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from '../web3/first-visit-support.js'
 import { pageAt, pinPath, savedGrants, withDeclaredTree } from '../web3/first-visit-support.js'
@@ -73,7 +73,7 @@ afterAll(async () => {
 
 it('[app:extensions-reach-an-allowed-site] runs the extensions\' content scripts on a site after Grant all, and opens an extension\'s popup from the toolbar with that tab in front', async () => {
   await runPhase('extensions on an allowed site', async (check) => {
-    const gateway = await startFixtureGateway({ allowed: await withDeclaredTree(files('Allowed site', 'extensions.allowed.site')) })
+    const gateway = await startNamedGateway({ allowed: await withDeclaredTree(files('Allowed site', 'extensions.allowed.site')) })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     let gatewayOpen = true
     let popupId = ''
@@ -82,7 +82,7 @@ it('[app:extensions-reach-an-allowed-site] runs the extensions\' content scripts
         appPath: '.',
         args: [HERMETIC_RESOLVER],
         sandbox: true,
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' },
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' },
         seedProfile: async (dir) => {
           seedFixture(dir, 'content-marker')
           popupId = seedFixture(dir, 'action-popup')
@@ -136,7 +136,7 @@ it('[app:extensions-reach-an-allowed-site] runs the extensions\' content scripts
 
 it('[app:extensions-reach-an-allowed-site] runs an allowed site with a tunnel entry of its own in the session of that entry, as a website, and the extensions copy there reaches it', async () => {
   await runPhase('extensions on an allowed site with a tunnel entry', async (check) => {
-    const gateway = await startFixtureGateway({ allowed: await withDeclaredTree(files('Allowed tunnelled site', 'extensions.allowed.entry')) })
+    const gateway = await startNamedGateway({ allowed: await withDeclaredTree(files('Allowed tunnelled site', 'extensions.allowed.entry')) })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       const root = gateway.roots['allowed']!
@@ -146,7 +146,7 @@ it('[app:extensions-reach-an-allowed-site] runs an allowed site with a tunnel en
         appPath: '.',
         args: [HERMETIC_RESOLVER],
         sandbox: true,
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'entry.eth': `ipfs://${root}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' },
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'entry.eth': `ipfs://${root}` }), ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' },
         seedProfile: async (dir) => {
           seedFixture(dir, 'content-marker')
           // The site has an entry of its own that keeps it off the tunnel the rest of the browser follows: a website's session apart from the shared one.

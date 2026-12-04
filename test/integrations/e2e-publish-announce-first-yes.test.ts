@@ -13,6 +13,7 @@ import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -36,14 +37,14 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   const network = createFixtureNetwork()
-  node = await startFixtureGateway({}, { features: READ_MODE, network })
-  peer = await startFixtureGateway({}, { network })
-  publicGateway = await startFixtureGateway({})
+  node = await startNamedGateway({}, { features: READ_MODE, network })
+  peer = await startNamedGateway({}, { network })
+  publicGateway = await startNamedGateway({})
   // No relay and no profile seeded: the router's port is the way to be reached, as on a profile nobody has touched.
   const launched = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-      ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+      ...ipfsGatewayEnv(publicGateway),
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',

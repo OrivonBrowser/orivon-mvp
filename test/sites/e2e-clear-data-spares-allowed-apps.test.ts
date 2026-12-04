@@ -8,7 +8,7 @@ import type { Locator, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { pageAt, withDeclaredTree } from '../web3/first-visit-support.js'
 
@@ -47,12 +47,12 @@ async function clearOnly (block: Locator, chosen: readonly (typeof OPTIONS)[numb
 
 it('clears the websites\' data without the allowed app\'s, and the allowed app\'s with Data of Web3sites kept offline', async () => {
   await runPhase('clear-data-spares-allowed-apps', async (check) => {
-    const gateway = await startFixtureGateway({ good: await withDeclaredTree(files('Spared app', 'spared.app')) })
+    const gateway = await startNamedGateway({ good: await withDeclaredTree(files('Spared app', 'spared.app')) })
     let app: Running | undefined
     try {
       const root = gateway.roots['good']!
       const origin = `https://${root}.ipfs.orivon`
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
       const running = app
       await stubNativeDialogs(running)
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)

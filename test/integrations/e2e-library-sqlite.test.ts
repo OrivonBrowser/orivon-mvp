@@ -13,7 +13,7 @@ import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { SQLITE_LIBRARY } from '../../src/main/libraries/builtin-sqlite.js'
 import { orivonShimPlugin, shimAssets, shimTsconfigRaw } from '@orivon/shim'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { SQLITE_CONSUMER_ENTRY, SQLITE_MODULE, loadedTitle, sqliteConsumerSite } from '../apps/integrations/sqlite-consumer/site.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -71,7 +71,7 @@ it('[app:sqlite-engine-from-shared-library] opens a database through the engine 
   expect(declaration.hash).toBe(SHA)
   expect(declaration.library).toBe(`${SQLITE_LIBRARY.id}@${SQLITE_LIBRARY.version}`)
   const script = await bundlePageScript()
-  const gateway = await startFixtureGateway({
+  const gateway = await startNamedGateway({
     a: sqliteConsumerSite({ label: 'sqlite-a', script, wasm, declaration }),
     b: sqliteConsumerSite({ label: 'sqlite-b', script, wasm, declaration })
   })
@@ -79,7 +79,7 @@ it('[app:sqlite-engine-from-shared-library] opens a database through the engine 
     const rootA = gateway.roots['a']!
     const rootB = gateway.roots['b']!
     expect(rootA).not.toBe(rootB)
-    const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+    const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)}
     const originOf = (root: string): string => `https://${root}.ipfs.orivon`
 
     /** First visit pins the site; the second is served from the pin and is where the shared copy is kept or served. */

@@ -9,6 +9,7 @@ import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitF
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { overlayShown, waitOverlay } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 8 + APP_CLOSE_RACE_MS + 120_000
 
@@ -70,7 +71,7 @@ async function launchWith (gatewayUrl: string): Promise<Awaited<ReturnType<typeo
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
-    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_IPFS_GATEWAYS: gatewayUrl, ORIVON_TEST_DOH: `${gatewayUrl}/dns-query` }
+    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ...ipfsGatewayEnv(gatewayUrl), ORIVON_TEST_DOH: `${gatewayUrl}/dns-query` }
   })
   const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
   if (!listening) throw new Error('the verifier host never reported listening')
@@ -84,7 +85,7 @@ type Gateway = Awaited<ReturnType<typeof startFixtureGateway>>
 
 /** Starts the app over a fresh gateway of `SITE`, hands them to `run`, and stops both. */
 async function withSite (run: (running: Awaited<ReturnType<typeof launchElectron>>, chrome: Page, site: string, gateway: Gateway) => Promise<void>): Promise<void> {
-  const gateway = await startFixtureGateway({ site: SITE })
+  const gateway = await startNamedGateway({ site: SITE })
   let app: Awaited<ReturnType<typeof launchElectron>> | undefined
   try {
     app = await launchWith(gateway.url)

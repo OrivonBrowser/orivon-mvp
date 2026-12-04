@@ -20,7 +20,7 @@ import { windowGeometry } from '../support/qa-evidence.mjs'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { waitOverlay } from '../support/auth-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../src/protocols/resolution/progress.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -138,13 +138,13 @@ function endedWithFiles (startedAt: number, files: PageFiles | undefined): LoadS
 for (const scheme of SCHEMES) {
   it(`the loading screen shows the ruler, the step being tried and what failed before (${scheme})`, async () => {
     const site = { 'index.html': '<!doctype html><meta charset="utf-8"><title>loading screen fixture</title><body>the page</body>' }
-    const node = await startFixtureGateway({ site }, { hang: true })
-    const gateway = await startFixtureGateway({ site })
+    const node = await startNamedGateway({ site }, { hang: true })
+    const gateway = await startNamedGateway({ site })
     const root = gateway.roots['site']!
     const host = `${root}.ipfs.orivon`
     const { app, chrome } = await launchShell({
       scheme,
-      env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
+      env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_NODE: node.url, ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
     })
     try {
       await runPhase('visual states of the loading screen', async (check) => {

@@ -16,7 +16,7 @@ import { sha256 } from 'multiformats/hashes/sha2'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { shortDnslinkValue } from '../../src/protocols/resolution/pointer-text.js'
 import { MOUNT_TIMEOUT_MS } from '../../src/protocols/verifier-host/serve/sites.js'
 import { startDohResponder } from './dnslink-doh-support.js'
@@ -73,7 +73,7 @@ it('[app:ipns-dnslink-loads-from-its-values] loads an ipns:// DNS name from the 
       console.log(`[ipns-dnslink-records] ${pass ? 'ok  ' : 'FAIL'} ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
       record(name, pass, detail)
     }
-    const gateway = await startFixtureGateway({ multi: page('multi fixture'), single: page('single fixture'), second: page('second fixture') }, { ipnsKeys: ['multi'] })
+    const gateway = await startNamedGateway({ multi: page('multi fixture'), single: page('single fixture'), second: page('second fixture') }, { ipnsKeys: ['multi'] })
     const multiKey = gateway.keys['multi']!
     const singleRoot = gateway.roots['single']!
     const secondRoot = gateway.roots['second']!
@@ -94,7 +94,7 @@ it('[app:ipns-dnslink-loads-from-its-values] loads an ipns:// DNS name from the 
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: dns.url }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: dns.url }
       })
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)

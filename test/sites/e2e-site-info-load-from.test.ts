@@ -21,7 +21,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
 const LOAD_TIMEOUT_MS = 45_000
@@ -75,8 +75,8 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       record(name, pass, detail)
     }
     const sites = { pick: { 'index.html': page('pick ipfs') } }
-    const node = await startFixtureGateway(sites)
-    const publicGateway = await startFixtureGateway(sites)
+    const node = await startNamedGateway(sites)
+    const publicGateway = await startNamedGateway(sites)
     const swarm = await startSwarmFixture()
     const pickSwarm = swarm.addSite({ 'index.html': page('pick swarm') })
     const soloSwarm = swarm.addSite({ 'index.html': page('solo swarm') })
@@ -94,7 +94,7 @@ it('[site-info-load-from] the main page names the source that loaded the page an
             'solo.eth': { 'content.bzz': `bzz://${soloSwarm}` },
             'broken.eth': { contenthash: `ipfs://${unreadableCid()}`, 'content.bzz': `bzz://${brokenSwarm}` }
           }),
-          ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+          ...ipfsGatewayEnv(publicGateway),
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: node.url,
             ORIVON_TEST_SWARM_ENDPOINTS: swarm.url

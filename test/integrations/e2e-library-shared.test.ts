@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { LIBRARY_MODULE, libraryWasm, librarySha256, librarySiteAFiles, librarySiteBFiles, loadedTitle } from '../apps/integrations/libraries/site.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -48,12 +48,12 @@ const heldCopies = (userData: string): string[] => {
 
 it('[app:library-served-by-hash] [app:library-module-pinned-as-one-file] keeps a library two pinned Web3sites declare once, holds it on disk as one file under both pins, serves it to both with the bytes unchanged, and never touches the store in a private window', async () => {
   const sha = librarySha256()
-  const gateway = await startFixtureGateway({ a: librarySiteAFiles(), b: librarySiteBFiles() })
+  const gateway = await startNamedGateway({ a: librarySiteAFiles(), b: librarySiteBFiles() })
   try {
     const rootA = gateway.roots['a']!
     const rootB = gateway.roots['b']!
     expect(rootA).not.toBe(rootB)
-    const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+    const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)}
 
     // A person's profile: first visit to each site pins it, the second visit is served from the pin and shares the module.
     const { app, chrome } = await launchShell({ env })

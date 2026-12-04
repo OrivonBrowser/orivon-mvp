@@ -11,7 +11,7 @@ import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { bucketFile, bucketOf, listen, readScore, shippedSourceFiles } from './score-provider-support.js'
 
 const PROVIDER_NAME = 'Offline e2e provider'
@@ -41,8 +41,8 @@ async function askAgain (chrome: ReturnType<typeof findChrome>): Promise<void> {
 it('a loaded .eth site keeps its judged Level 4 while the gateways, the provider and the verifier mounts are gone, and a tampered file still drops it', async () => {
   await runPhase('score-keeps-offline', async (check) => {
     // A gateway that served a tampered block is dropped for the session, so the tampered site has a gateway of its own.
-    const gateway = await startFixtureGateway({ kept: SITE })
-    const liar = await startFixtureGateway({ tampered: TAMPERED })
+    const gateway = await startNamedGateway({ kept: SITE })
+    const liar = await startNamedGateway({ tampered: TAMPERED })
     liar.tamper('tampered', 'app.js')
     const id = `cid:${gateway.roots['kept']!}`
     const asked: string[] = []
@@ -67,7 +67,7 @@ it('a loaded .eth site keeps its judged Level 4 while the gateways, the provider
         env: {
           ORIVON_DEV_ORIGINS: '1',
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'kept.eth': `ipfs://${gateway.roots['kept']!}`, 'tampered.eth': `ipfs://${liar.roots['tampered']!}` }),
-          ORIVON_TEST_IPFS_GATEWAYS: `${gateway.url},${liar.url}`,
+          ...ipfsGatewayEnv(gateway, liar),
           ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS)
         },
         seedProfile: async (dir: string) => {

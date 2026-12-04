@@ -6,7 +6,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { pageValue, withDeclaredTree } from './first-visit-support.js'
 
@@ -70,14 +70,14 @@ async function recordCoverDetails (app: ElectronApplication): Promise<{ details:
 
 it('[app:first-visit-cover-never-counts-a-cancelled-file-failed] says no file failed on the cover after Grant all cancelled the files the first load was still fetching', async () => {
   await runPhase('first-visit-cover-cancelled-files', async (check) => {
-    const gateway = await startFixtureGateway({ many: await withDeclaredTree(files()) })
+    const gateway = await startNamedGateway({ many: await withDeclaredTree(files()) })
     const releases = HELD.map((path) => gateway.hold('many', path))
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)}
       })
       const running = app
       await stubNativeDialogs(running)

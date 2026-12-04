@@ -29,6 +29,7 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { gnomeProxy, launchWithoutDesktop, recordLoadFailures, report, startLoggingProxy, visitReporting } from '../web3/system-proxy-support.js'
 import { web2ResolverFiles } from '../apps/integrations/web2-resolver/site.mjs'
 import type { FrontEndpointsSeam } from '../../src/main/route/front-endpoints-test-seam.js'
+import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
 
 const ENGINE = 'Orivon'
 const RESOLVER = 'Web2 names'
@@ -86,7 +87,7 @@ it.skipIf(process.platform !== 'linux')('the verifier host reads a gateway and a
       const app = await launchWithoutDesktop(async () => await launchPhase(rig, {
         names: { [RESOLVER_SITE]: 'resolver', 'below.eth': 'below', 'above.eth': 'above', 'named.eth': 'dnslink://' + DNSLINK_DOMAIN },
         args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
-        env: { ...desktop.env, ORIVON_TEST_IPFS_GATEWAYS: GATEWAY_URL.replace(/\/$/, ''), ORIVON_TEST_DOH: `${GATEWAY_URL}dns-query`, ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: String(gatewayPort) }
+        env: { ...desktop.env, ...ipfsGatewayEnv(rig.gateway), ORIVON_TEST_DOH: `${GATEWAY_URL}dns-query`, ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: String(gatewayPort) }
       }))
       running = app
       await recordLoadFailures(app)

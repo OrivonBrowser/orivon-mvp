@@ -17,6 +17,7 @@ import { answerAccepting, stubNativeDialogs } from '../support/question-support.
 import { updateApp } from '../apps/app-update/site.mjs'
 import { eventually, launchPhase, pinOf, profileOf, runsAsApp, startRig } from './app-update-support.js'
 import { bucketOf, MARKS_FILE, readBarMarks, readScore, startSite } from './score-provider-support.js'
+import { READER_HOST, ipfsGatewayEnv, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 
 const ORIGIN = 'https://scores.eth'
 const SHOWN = shownOnIpfs(`${ORIGIN}/`)
@@ -114,7 +115,7 @@ it('draws a provider\'s marks as the name leads to now, after a relaunch with th
     }, {})
     const rootA = rig.gateway.roots['a']!
     const gatewayPort = new URL(rig.gateway.url).port
-    const socks = await startSocks5Fixture({ preferAuth: true, names: { [`${GATEWAY}:${gatewayPort}`]: { host: '127.0.0.1', port: Number(gatewayPort) } } })
+    const socks = await startSocks5Fixture({ preferAuth: true, names: { ...tunnelGatewayNames(rig.gateway), [`${GATEWAY}:${gatewayPort}`]: { host: '127.0.0.1', port: Number(gatewayPort) } } })
     let scored: { server: Server, port: number } | undefined
     try {
       // Phase 1: the first visit installs the site, and the browser pins the version the name leads to, the old marks with it.
@@ -135,7 +136,7 @@ it('draws a provider\'s marks as the name leads to now, after a relaunch with th
         names: { 'scores.eth': 'b' },
         reuse: profile,
         args: [`--host-resolver-rules=MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
-        env: { ...DEVELOPER, ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0', ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${gatewayPort}` }
+        env: { ...DEVELOPER, ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0', ...ipfsGatewayEnv(rig.gateway) }
       })
       await stubNativeDialogs(app)
       check('the pin still holds the old version, which the browser serves to the site\'s own pages', pinOf(app, ORIGIN)?.content?.cid === rootA)
@@ -145,7 +146,7 @@ it('draws a provider\'s marks as the name leads to now, after a relaunch with th
       const bar = await readBarMarks(app, true)
       check(`the shield names the provider as the name leads to now (${judged.label})`, judged.label.includes(`judged by ${NEW}`))
       check(`the address bar's mark wears the word the provider's marks give the grade now (${bar.graded.text})`, bar.graded.look === 'web3' && bar.graded.text === NEW_WORD)
-      check('the browser is on the tunnel: the gateway was asked through it', socks.requests.some((request) => request.destination === GATEWAY))
+      check('the browser is on the tunnel: the gateway was asked through it', socks.requests.some((request) => request.destination === READER_HOST))
       expect(judged.label).toContain(`judged by ${NEW}`)
       expect(bar.graded.text).toBe(NEW_WORD)
       expect(pinOf(app, ORIGIN)?.content?.cid).toBe(rootA)

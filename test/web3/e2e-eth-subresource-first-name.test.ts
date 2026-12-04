@@ -7,7 +7,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 6 + APP_CLOSE_RACE_MS + 90_000
 
@@ -57,7 +57,7 @@ it('loads every file a page requests at once from .eth names that no tab has ope
   await runPhase('eth-subresource-first-name', async (check) => {
     const sites: Record<string, Record<string, string | Uint8Array>> = { host: { 'index.html': hostPage() } }
     for (const name of NAMES) sites[name] = { 'p.png': PIXEL, 's.css': `body{--${name}:yes}`, 's.js': `window.loaded_${name} = "yes"`, 'data.txt': 'pic-data' }
-    const gateway = await startFixtureGateway(sites)
+    const gateway = await startNamedGateway(sites)
     let app: ElectronApplication | undefined
     try {
       const fixtures: Record<string, string> = { 'host.eth': `ipfs://${gateway.roots['host']!}` }
@@ -67,7 +67,7 @@ it('loads every file a page requests at once from .eth names that no tab has ope
         args: [HERMETIC_RESOLVER],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures),
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+          ...ipfsGatewayEnv(gateway),
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`
         }
       })

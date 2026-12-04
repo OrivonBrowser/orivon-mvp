@@ -11,6 +11,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -35,7 +36,7 @@ const servers: AppServer[] = []
 const launched: ElectronApplication[] = []
 
 beforeAll(async () => {
-  gateway = await startFixtureGateway({ ipfsScored: page('ipfs scored'), ethScored: page('eth scored'), ipfsPlain: page('ipfs plain'), ethNamed: page('eth named') })
+  gateway = await startNamedGateway({ ipfsScored: page('ipfs scored'), ethScored: page('eth scored'), ipfsPlain: page('ipfs plain'), ethNamed: page('eth named') })
   const roots = gateway.roots
   const entries = [
     { id: `cid:${roots['ipfsScored']!}`, level: SCORED_IPFS_LEVEL },
@@ -65,7 +66,7 @@ beforeAll(async () => {
       [LISTED_NAME]: `ipfs://${roots['ethNamed']!}`,
       'copy.eth': `ipfs://${roots['ethNamed']!}`
     }),
-    ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+    ...ipfsGatewayEnv(gateway)
   }
 }, 60_000)
 

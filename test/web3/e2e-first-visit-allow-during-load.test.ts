@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import { pageAt, pinPath, withDeclaredTree } from './first-visit-support.js'
@@ -39,13 +39,13 @@ afterAll(async () => {
 
 it('[app:first-visit-allow-keeps-the-files] reloads the tab as the app on Allow while its large files are still arriving, with every script reaching the app and what was read not downloaded again', async () => {
   await runPhase('first-visit-allow-during-load', async (check) => {
-    const gateway = await startFixtureGateway({ large: await withDeclaredTree(files()) }, { linkBytesPerSecond: LINK_BYTES_PER_SECOND })
+    const gateway = await startNamedGateway({ large: await withDeclaredTree(files()) }, { linkBytesPerSecond: LINK_BYTES_PER_SECOND })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)}
       })
       const running = app
       await stubNativeDialogs(running)

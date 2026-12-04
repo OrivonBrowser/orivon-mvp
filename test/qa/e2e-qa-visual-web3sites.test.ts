@@ -24,7 +24,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { closeSiteTab, exportButton, importButton, removeChoice, removeChoices, visitInNewTab } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { feedText } from '../integrations/catalogue-support.js'
 import { keepCatalogueFeed, seedInstalledIntegrations } from '../integrations/seed-support.js'
@@ -67,7 +67,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 
 for (const scheme of SCHEMES) {
   it(`Settings > Web3sites looks right with both lists filled, and with a row open (${scheme})`, async () => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       alpha: await withDeclaredTree(keptSiteFiles('web3sites.visual.alpha', 'Kept alpha site', '1.0.0')),
       bare: await withDeclaredTree(keptSiteFiles('web3sites.visual.bare', 'Kept bare site', '2.1.0'))
     })

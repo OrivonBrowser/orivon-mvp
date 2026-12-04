@@ -11,7 +11,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { delay, findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { pageValue, pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -213,7 +213,7 @@ it('reads and writes the storage of a site in the shared default session', async
 
 it('reads and writes the storage of a site kept offline, in the session websites run in', async () => {
   await runPhase('site-storage-reach-kept-offline', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       kept: await withDeclaredTree({
         'index.html': PAGE.replace('<title>loading</title>', '<title>loading</title><link rel="orivon-manifest" href="/.well-known/orivon.json">'),
         'site.js': SITE_SCRIPT,
@@ -222,7 +222,7 @@ it('reads and writes the storage of a site kept offline, in the session websites
     })
     let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url } })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)} })
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')

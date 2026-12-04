@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { expect } from 'vitest'
 import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const electronPath = createRequire(import.meta.url)('electron') as string
 /** Both fit the 1280 by 1024 display the headless runner gives; the second is larger than the window's first size. */
@@ -81,7 +82,7 @@ export async function launchShell (gateway: { url: string }): Promise<Shell> {
   const dir = await mkdtemp(join(tmpdir(), 'orivon-chrome-shown-'))
   const env = {
     ...process.env, PULSE_SERVER: 'unix:/nonexistent', ORIVON_WINDOW_NO_FOCUS: '1', ORIVON_ETH_LIGHT_CLIENT: 'off', ORIVON_INTRO: 'off', ORIVON_UPDATE_CHECK: 'off', ORIVON_SECURE_DNS: 'off',
-    ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query`
+    ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: `${gateway.url}/dns-query`
   } as Record<string, string | undefined>
   delete env['ELECTRON_RUN_AS_NODE']
   const child = spawn(electronPath, ['.', `--user-data-dir=${dir}`, '--inspect=0', '--no-sandbox', '--alsa-output-device=null', HERMETIC_RESOLVER], { env, stdio: ['ignore', 'ignore', 'pipe'], detached: true })
@@ -122,7 +123,7 @@ export async function withShell (
   options: { blockDelayMs: number },
   body: (main: Inspector, gateway: Awaited<ReturnType<typeof startFixtureGateway>>) => Promise<void>
 ): Promise<void> {
-  const gateway = await startFixtureGateway(sites, options)
+  const gateway = await startNamedGateway(sites, options)
   try {
     const shell = await launchShell(gateway)
     try {

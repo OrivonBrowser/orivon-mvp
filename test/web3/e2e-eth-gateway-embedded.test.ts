@@ -13,7 +13,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, findChrome, findViewShowing, HERMETIC_RESOLVER, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS + 120_000
 
@@ -109,7 +109,7 @@ async function scenario (label: string, webIsPublic: boolean): Promise<void> {
     const control = createServer((_request, response) => { response.setHeader('access-control-allow-origin', '*'); response.end('control-data') })
     await new Promise<void>((resolve) => { control.listen(0, '127.0.0.1', resolve) })
     const controlUrl = `http://127.0.0.1:${String((control.address() as AddressInfo).port)}/`
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       host: { 'index.html': embedPage('eth embed page', controlUrl), 'frame.html': '<!doctype html><title>host frame</title><body>framed</body>' },
       pic: { 'p.png': PIXEL, 's.css': 'body{--mapped:yes}', 's.js': 'window.mappedScript = "yes"', 'data.txt': 'pic-data', 'frame.html': '<!doctype html><title>pic frame</title><body>framed</body>' }
     })
@@ -128,7 +128,7 @@ async function scenario (label: string, webIsPublic: boolean): Promise<void> {
         args: [HERMETIC_RESOLVER, ...(webIsPublic ? [`--ip-address-space-overrides=127.0.0.1:${String(port)}=public`] : [])],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'host.eth': `ipfs://${gateway.roots['host']!}`, 'pic.eth': `ipfs://${gateway.roots['pic']!}` }),
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+          ...ipfsGatewayEnv(gateway),
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`
         }
       })

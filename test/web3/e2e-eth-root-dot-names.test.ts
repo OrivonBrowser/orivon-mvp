@@ -21,6 +21,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -68,7 +69,7 @@ let pageUrl = ''
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-root-dot-'))
-  gateway = await startFixtureGateway({ site: SITE })
+  gateway = await startNamedGateway({ site: SITE })
   pageServer = createHttpServer((request, response) => {
     if (request.url === '/favicon.ico') { response.writeHead(404).end(); return }
     response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE)
@@ -93,7 +94,7 @@ async function launchShell (env: Record<string, string>, seedProfile?: (dir: str
     args: [ALL_BUT_ROOT_DOT_RESOLVER],
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'fixture.eth': `ipfs://${gateway.roots['site']!}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+      ...ipfsGatewayEnv(gateway),
       ...env
     },
     ...(seedProfile === undefined ? {} : { seedProfile })

@@ -7,7 +7,7 @@ import { rm } from 'node:fs/promises'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { pageAt, pinPath, savedGrants, withDeclaredTree } from './first-visit-support.js'
 
@@ -98,11 +98,11 @@ afterAll(async () => {
 
 it('answers a request of the shared session for an allowed app from the pinned copy, after a restart with the gateway gone', async () => {
   await runPhase('verifier-serves-pinned-copy', async (check) => {
-    const gateway = await startFixtureGateway({ good: await withDeclaredTree(files('Kept app', 'kept.copy.pinned')) })
+    const gateway = await startNamedGateway({ good: await withDeclaredTree(files('Kept app', 'kept.copy.pinned')) })
     let gatewayOpen = true
     let app: Running | undefined
     let profile: string | undefined
-    const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' }
+    const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' }
     try {
       const root = gateway.roots['good']!
       const origin = `https://${root}.ipfs.orivon`
@@ -146,13 +146,13 @@ it('answers a request of the shared session for an allowed app from the pinned c
 
 it('answers a request of the shared session for an allowed app not yet pinned through the verifier, without sending it back to itself', async () => {
   await runPhase('verifier-serves-live-copy', async (check) => {
-    const gateway = await startFixtureGateway({ good: await withDeclaredTree(files('Live app', 'kept.copy.live')) })
+    const gateway = await startNamedGateway({ good: await withDeclaredTree(files('Live app', 'kept.copy.live')) })
     let app: Running | undefined
     try {
       const root = gateway.roots['good']!
       const origin = `https://${root}.ipfs.orivon`
       // The download is held back for the whole run, so the app is served live: its handler reads the verifier's own server.
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
       const running = app
       const { userData } = await allowApp(running, root, 'Live app')
       check('it is not pinned', !existsSync(pinPath(userData, origin)))

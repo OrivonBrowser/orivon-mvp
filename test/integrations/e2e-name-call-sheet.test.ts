@@ -17,6 +17,7 @@ import { createIntegrationsService } from '../../src/main/integrations/integrati
 import { dispatcher, describing, FUNCTIONS, hashOf as codeHashOf, NAMESPACE, resolverOf, SET_CONTENT, SIGNATURES, SIGNATURES_WITH_CONTENT } from '../../src/main/integrations/tests/name-call-world.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -84,14 +85,14 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   rpc = await startEthRpcFixture({ handle: declaredChain(deployed) })
-  node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns', network: createFixtureNetwork() })
-  publicGateway = await startFixtureGateway({})
+  node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network: createFixtureNetwork() })
+  publicGateway = await startNamedGateway({})
   const tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-name-call-sheet-')), ['127.0.0.1'])
   first = await startProvider(tls, FIRST, {}, filesConfirming([REGISTRY, SPLIT, MOVED, PROXY, SHIFTED, CONTENT]))
   second = await startProvider(tls, SECOND, {}, filesConfirming([REGISTRY, MOVED, PROXY, SHIFTED, CONTENT]))
   const launched = await launchShell({
     args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
-    env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ORIVON_TEST_ETH_PROVEN_BLOCK: PROVEN_BLOCK, ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url, ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`, ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' },
+    env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ORIVON_TEST_ETH_PROVEN_BLOCK: PROVEN_BLOCK, ...ipfsGatewayEnv(publicGateway), ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`, ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' },
     seedProfile: async (dir: string) => {
       await mkdir(dir, { recursive: true })
       await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.ipfsPublishRelay': RELAY } }))
