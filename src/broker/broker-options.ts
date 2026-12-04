@@ -14,30 +14,6 @@ import type { DialSecure } from './secure-dial-contracts.js'
 import type { Bind, Dial, Listen, ListenSecure, ProxyProbe } from './broker-contracts.js'
 import type { LookupAddress } from '../contracts/index.js'
 
-/** What the net path asks of main to serve an integration (`integration:<origin>#<declarationId>`) as a caller. */
-export interface IntegrationEgress {
-  /**
-   * Whether the integration holds a network grant now: it is installed, switched on and of a type that reaches the
-   * network (Network node, Data gathering or Tunnel). Read on every call. Whoever turns it false calls
-   * `Broker.revokeIntegrations` too, because a socket already open is not asked again.
-   */
-  readonly holds: (principal: string) => boolean
-  /**
-   * The servers (`host:port`) the integration is held to now, read on every call alongside `holds`. Defined: its `connectSecure` reaches exactly these
-   * names and ports, and its `connect` and `lookup` are refused. Undefined: it reaches whatever the egress rule allows, as its type does. Whoever
-   * changes the list calls `Broker.revokeIntegrations` too, as for `holds`.
-   */
-  readonly servers?: (principal: string) => readonly string[] | undefined
-  /** Test builds only: this machine is reachable too. It widens loopback and nothing else, never the local network. */
-  readonly allowLoopback?: boolean
-  /**
-   * Test builds only: the loopback port that stands in for a server (`host:port`) a caller is held to, or undefined for one that has none. A secure
-   * connection to such a server dials this machine on that port and keeps the declared name for the handshake, so a fixture can answer for a real name.
-   * A server that is not held is refused before this is asked, and one with no stand-in is reached as it is.
-   */
-  readonly testServer?: (server: string) => number | undefined
-}
-
 export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly dial: Dial
   readonly dialSecure: DialSecure
@@ -49,8 +25,12 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly proxyConfigured: ProxyProbe
   /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */
   readonly ownLoopbackPort?: (port: number) => boolean
-  /** Which integrations may use `orivon.net`, and whether a test build may reach this machine. Omitted, none may. */
-  readonly integrationEgress?: IntegrationEgress
+  /**
+   * Test builds only: the loopback port that stands in for a server (`host:port`) a caller holds an `https.connect` pattern for, or undefined for one that has none.
+   * A secure connection to such a server dials this machine on that port and keeps the name for the handshake, so a fixture can answer for a real name. It is asked
+   * only after the name's own pattern check and never widens it: a name no held pattern names is refused before this is read.
+   */
+  readonly testServer?: (server: string) => number | undefined
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
   readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */

@@ -24,8 +24,7 @@ import type { KeptSiteAll } from './kept-rows.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns, withStops } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
 import { NewListDesk } from './new-list-desk.js'
-import { egressReachKey } from './egress-grant.js'
-import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
+import { netWord } from './declared-sockets.js'
 import type { NewListResult } from './new-list-desk.js'
 import type { SetAsideFile } from './set-aside-list.js'
 import { GRANTS_FILE, INTEGRATIONS_DIR } from './stored-file.js'
@@ -171,7 +170,7 @@ export interface IntegrationsService {
   setPrivateWindows: (id: string, allowed: boolean) => ChangeResult
   /** The revocation list in force now. */
   revocations: () => RevocationList
-  /** What the row's host reaches with the browser's sockets now (`egressReachKey`): `none`, or a word that differs for each other reach. A change of it is announced like a change of the rows. */
+  /** Whether the row's host is given the browser's sockets now (`netWord`): `net` while its declaration declares a socket kind, else `none`. */
   reachOf: (entry: IntegrationEntry) => string
   /** Why Orivon turned this row off, or undefined when the list does not name its integration. A built-in is never named. */
   revocationOf: (entry: IntegrationEntry) => string | undefined
@@ -300,18 +299,13 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     return 'replaced' in edit ? { ok: true, entries: next, replaced: edit.replaced } : { ok: true, entries: next }
   }
 
-  const reachOf = (entry: IntegrationEntry): string => entry.principal === undefined ? 'none' : egressReachKey({ entries: visible, grants }, entry.principal)
-  /** What every row of a type that reaches the network reaches, in one word. */
-  const reachesNow = (): string => visible().filter((entry) => REACH_CLASS_BY_TYPE[entry.type] === 'egress').map((entry) => `${entry.id}=${reachOf(entry)}`).sort().join('\n')
-  // A record that gains or loses its stop, or moves what an integration reaches, changes what the rows read as, so whoever listens to the rows hears of it.
+  const reachOf = (entry: IntegrationEntry): string => entry.principal === undefined ? 'none' : netWord({ entries: visible }, entry.principal)
+  // A record that gains or loses its stop changes what the rows read as, so whoever listens to the rows hears of it.
   let stoppedNow = [...grants.stopped()].sort().join('\n')
-  let reachNow = reachesNow()
   grants.onChange(() => {
     const now = [...grants.stopped()].sort().join('\n')
-    const reach = reachesNow()
-    if (now === stoppedNow && reach === reachNow) return
+    if (now === stoppedNow) return
     stoppedNow = now
-    reachNow = reach
     announce()
   })
 

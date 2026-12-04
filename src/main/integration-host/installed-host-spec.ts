@@ -12,11 +12,10 @@ import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { allowedInPrivateWindows, runsHost } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
-import { hostEgress } from '../integrations/egress-grant.js'
+import { hostHasNet } from '../integrations/declared-sockets.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { PageIntegration } from '../integrations/node-hosting.js'
 import { declaresSocketKind } from '../integrations/declared-sockets.js'
-import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import { COMPONENT_DOCUMENT_PATH, modulePathOf } from './component-handler.js'
 import type { ComponentSource, LibrarySource } from './component-handler.js'
 import type { ComponentLaunch } from './component-launch.js'
@@ -117,7 +116,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (hosting !== 'page' && hosting !== 'component') return null
   const grant = integrations.grants.get(principal)
   if (grant?.bundleHash === undefined) return null
-  const { egress, reach, servers } = hostEgress(integrations, principal)
+  const egress = hostHasNet(integrations, principal)
   const common = {
     principal,
     origin: parsed.origin,
@@ -126,13 +125,11 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     allowedInPrivate: rows.filter((row) => runsHost(row, agentsOn)).every(allowedInPrivateWindows),
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
     egress,
-    reach,
-    ...(servers === undefined ? {} : { servers }),
     tunnel: egress && first.type === 'tunnel' && hosting === 'page',
     ...(first.type === 'ai-agent' ? { agent: true as const } : {})
   }
   if (hosting === 'component') {
-    const host = componentHost(parsed.origin, declaration, functionsOf, REACH_CLASS_BY_TYPE[declaration.type] === 'egress' || declaresSocketKind(declaration), common.background, libraryLinks(parsed.origin, addedLibraries(integrations, parsed.origin)))
+    const host = componentHost(parsed.origin, declaration, functionsOf, declaresSocketKind(declaration), common.background, libraryLinks(parsed.origin, addedLibraries(integrations, parsed.origin)))
     if (host === null) return null
     return { ...common, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash: grant.bundleHash, component: host.module }, component: host.component }
   }

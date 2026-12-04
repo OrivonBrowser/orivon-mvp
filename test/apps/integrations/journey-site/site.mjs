@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ethNodePageFiles } from '../node-pages/eth-site.mjs'
-import { siteFiles } from '../site-files.mjs'
+import { connectCapabilities, siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 const SIBLINGS = fileURLToPath(new URL('../', import.meta.url))
@@ -22,7 +22,7 @@ const sibling = (path) => readFileSync(join(SIBLINGS, path), 'utf8')
 
 /**
  * @param {{ store: string, scoreAddress: string, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, version?: string }} options
- *   `store`: where the data source reads from; `scoreAddress`: where the score provider is published; `names`: the resolver's table, by full name
+ *   `store`: where the data source reads from, which the source's declaration names as a `tcp.connect` pattern; `scoreAddress`: where the score provider is published; `names`: the resolver's table, by full name
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
 export function journeySiteFiles ({ store, scoreAddress, names = {}, version = '1.0.0' }) {
@@ -49,7 +49,7 @@ export function journeySiteFiles ({ store, scoreAddress, names = {}, version = '
       capabilities: {},
       integrations: [
         { type: 'network-node', id: 'node', name: 'Journey node', codes: [JOURNEY_NODE_CODE], entry: 'node.html' },
-        { type: 'data-gathering', id: 'source', name: 'Journey source', records: ['arw'], entry: 'source.html' },
+        { type: 'data-gathering', id: 'source', name: 'Journey source', records: ['arw'], entry: 'source.html', capabilities: connectCapabilities(store) },
         { type: 'web3-score', id: 'score', name: 'Journey score', address: scoreAddress },
         { type: 'name-resolution', id: 'names', name: 'Journey names', namespaces: [JOURNEY_NAMESPACE], entry: 'names.html' }
       ]

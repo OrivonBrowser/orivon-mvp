@@ -156,7 +156,6 @@ beforeAll(async () => {
     env: {
       ORIVON_TEST_NYM_MODULE: moduleDir,
       ORIVON_TEST_NYM_FAKE: nymConfig,
-      ORIVON_TEST_INTEGRATION_LOOPBACK: '1',
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [TUNNEL_SITE]: `ipfs://${rig.gateway.roots['v1']!}`, [ETH_SITE]: `ipfs://${real.roots['tunnelled']!}`, [PLAIN_ETH]: `ipfs://${real.roots['whole']!}` }),
       ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${gatewayPort}`,
       ORIVON_TEST_DOH: `http://${GATEWAY}:${gatewayPort}/dns-query`

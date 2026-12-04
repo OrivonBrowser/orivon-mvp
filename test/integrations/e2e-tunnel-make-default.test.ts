@@ -45,7 +45,7 @@ it('[tunnel-make-default] Make default sets the Default tunnel Settings shows, f
   // A name no tunnel is asked for, resolved to this machine: the tunnel button needs a page that is not a loopback address.
   const address = `http://plain.test:${String((web.address() as AddressInfo).port)}/`
   const folder = siteFolder('make-default-relay', refusingRelayTunnelSiteFiles())
-  const { app, chrome } = await launchShell({ env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' }, args: ['--host-resolver-rules=MAP plain.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] })
+  const { app, chrome } = await launchShell({ args: ['--host-resolver-rules=MAP plain.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] })
   try {
     await runPhase('tunnel make default', async (check) => {
       const saved = (): unknown => {

@@ -15,7 +15,7 @@ import type { IntegrationHostsReading } from '../diagnostics/diagnostics-facts.j
 import { setIntegrationHostsReader } from '../diagnostics/integration-hosts-hook.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_SECRETS_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
-import { egressReachKey, holdsEgress, reachEndsHost } from '../integrations/egress-grant.js'
+import { hostHasNet } from '../integrations/declared-sockets.js'
 import { holdsHid } from '../integrations/hid-grant.js'
 import { publishIntegrationHost } from '../registry.js'
 import { createIntegrationTunnels } from '../route/integration-tunnel-server.js'
@@ -118,23 +118,25 @@ export function createIntegrationHostSubsystem (): Subsystem {
       }
       const limiter = createControlLimiter(() => Date.now())
       const tunnelConditions = createTunnelConditions({ log: (message) => { console.warn(message) } })
-      /** The reach each live host was started under, so a change of what the person holds ends a host whose `net` was fixed at its start. */
-      const reachAtFork = new Map<Principal, string>()
+      /** Whether each live host was started with `net`, so a change of what its declaration declares ends a host whose `net` was fixed at its start. */
+      const netAtFork = new Map<Principal, boolean>()
       /** Whether each live host was started with Background execution, so switching it off or on later changes a host that is already up. */
       const backgroundAtFork = new Map<Principal, boolean>()
-      // A socket that is open is not asked again: when a change takes an integration's network away, or moves the servers it reaches, its sockets end.
-      const revokeUnheld = (): void => {
+      // A socket that is open is not asked again. A grant that moves ends the sockets it carried through the broker; what the rows say moves them here: a row turned off or removed ends its sockets, and a host
+      // whose declaration now declares a socket kind it had not (or no longer declares one) starts again, with `net` as the declaration now says.
+      const endUnheld = (): void => {
         const moved = new Set<string>()
-        for (const principal of pool?.live() ?? []) {
-          const atFork = reachAtFork.get(principal)
-          if (atFork !== undefined && reachEndsHost(atFork, egressReachKey(integrations, principal))) moved.add(principal)
+        const live = new Set<string>(pool?.live() ?? [])
+        for (const principal of live) {
+          const atFork = netAtFork.get(principal)
+          if (atFork !== undefined && atFork !== hostHasNet(integrations, principal)) moved.add(principal)
         }
-        ctx.broker?.revokeIntegrations((principal) => moved.has(principal) || !holdsEgress(integrations, principal)).catch((error: unknown) => { console.warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
-        // The next start forks the host with the network it now holds.
+        ctx.broker?.revokeIntegrations((principal) => moved.has(principal) || !runsNow(principal)).catch((error: unknown) => { console.warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
         for (const principal of moved) pool?.end(principal as Principal).catch((error: unknown) => { console.warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
       }
-      integrations.onChange(revokeUnheld)
-      integrations.grants.onChange(revokeUnheld)
+      /** Whether a row of the integration is on: a row turned off or removed has no host, and what its sockets still carry ends. */
+      const runsNow = (principal: string): boolean => integrations.entries().some((entry) => entry.principal === principal && entry.state !== 'off')
+      integrations.onChange(endUnheld)
       /** Whether a tunnel host carries open connections: putting it to sleep would reset them, so neither the pool nor the lifetime does. */
       const carriesConnections = (principal: Principal): boolean => {
         const adapter = made.adapterOf(principal)
@@ -146,7 +148,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         fork: (spec) => {
           let hostContents: WebContents | undefined
-          reachAtFork.set(spec.principal, spec.reach ?? (spec.egress ? 'type' : 'none'))
+          netAtFork.set(spec.principal, spec.egress)
           backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
             open: async () => {
@@ -160,7 +162,6 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 preload,
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 egress: spec.egress,
-                ...(spec.servers === undefined ? {} : { servers: spec.servers }),
                 tunnel: spec.tunnel,
                 ...(spec.agent === true ? { agent: true } : {}),
                 ...(spec.component === undefined ? {} : { component: spec.component }),
@@ -173,7 +174,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   }
                   if (!spec.egress) return
                   if (spec.component !== undefined) {
-                    answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => holdsEgress(integrations, spec.principal) || await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
+                    answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
                   }
                   const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net, createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) }, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
@@ -184,7 +185,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
               views.add(host.view)
               host.webContents.once('destroyed', () => {
                 views.delete(host.view)
-                reachAtFork.delete(spec.principal)
+                netAtFork.delete(spec.principal)
                 backgroundAtFork.delete(spec.principal)
               })
               return openedHostOf(host)

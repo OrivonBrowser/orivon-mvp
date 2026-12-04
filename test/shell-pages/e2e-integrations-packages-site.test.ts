@@ -1,11 +1,15 @@
 // A package a site offers, on "All packages" and its own Info page in Settings > Integrations: the grid holds the shipped packages and this one, a chip keeps the
 // packages that hold its types, and Info says where it comes from, shows the description as text only (markup a site wrote stays words), its grants read-only
-// (a state, never a switch), its integrations by type each linking to the integration's own page, and the section's search opens it by its title. The site is
-// the fixture of test/apps/integrations/fixture-protocol/, with a search engine, a `package` block and two servers laid over its manifest.
+// (a state, never a switch: a protocol that declares an `https.connect` pattern shows it as a required row in the words the install question used), its integrations
+// by type each linking to the integration's own page, and the section's search opens it by its title. The site is the fixture of
+// test/apps/integrations/fixture-protocol/, with a search engine, a `package` block and a server pattern laid over its manifest.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-packages-site.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { offerCapability } from '../../src/main/consent/capability-row.js'
+import { principalManifest } from '../../src/main/integrations/principal-manifest.js'
+import type { Integration } from '../../src/contracts/index.js'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { backLink, openIntegrations } from '../support/integrations-page-support.js'
@@ -21,21 +25,24 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEO
 const PACKAGE_NAME = 'com.example.fixture.pricing'
 const TITLE = 'Pricing shelf'
 const INDEX = 'orivon://settings/integrations'
-const REQUIRED = 'alpha.fixserver.example:443'
-const OPTIONAL = 'beta.fixserver.example:443'
+const SERVER = 'alpha.fixserver.example:443'
+const CAPABILITIES = { net: { https: { connect: [SERVER] } } }
 const MARKUP = 'Reads <b>prices</b> from public feeds.'
 const SCRIPT = 'Nothing <script>window.pricingRan = true</script> leaves the browser.'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/** The fixture site that offers a protocol reaching two servers (one it needs, one it may use) and a search engine, named `PACKAGE_NAME` and described by a `package` block. */
+/** The words of the row a site's prompt draws for the server pattern: what the package's page must read for the protocol's grant. */
+const SERVER_WORDS = offerCapability(principalManifest({ type: 'protocol', id: 'priced', name: 'Priced protocol', schemes: ['fixpriced'], capabilities: CAPABILITIES } as unknown as Integration, '1.0.0'), 'https.connect')?.message ?? ''
+
+/** The fixture site that offers a protocol that reaches one server by an `https.connect` pattern and a search engine, named `PACKAGE_NAME` and described by a `package` block. */
 function pricingSite (): Record<string, string> {
   const files = fixtureProtocolSiteFiles({
     appId: PACKAGE_NAME,
     protocolId: 'priced',
     protocolName: 'Priced protocol',
     scheme: 'fixpriced',
-    net: [{ server: REQUIRED, why: 'The feed it cannot work without.' }, { server: OPTIONAL, optional: true, why: 'A second feed it may read.' }]
+    capabilities: CAPABILITIES
   })
   const manifest = JSON.parse(files['.well-known/orivon.json'] as string) as { integrations: unknown[] }
   return {
@@ -97,8 +104,8 @@ it('lists the package a site offers beside the shipped ones, keeps it under the 
 
       const grants = page.locator('.pwo-card', { has: page.locator('.pwo-sh', { hasText: 'What it may do' }) })
       await grants.locator('.grant-state').first().waitFor()
-      const stateOf = async (server: string): Promise<string> => (await grants.locator('li', { hasText: server }).locator('.grant-state').allTextContents()).join()
-      check(`the server it needs reads "Required" and the one it may use reads "Off" (${await stateOf(REQUIRED)}, ${await stateOf(OPTIONAL)})`, await stateOf(REQUIRED) === 'Required' && await stateOf(OPTIONAL) === 'Off')
+      const stateOf = async (words: string): Promise<string> => (await grants.locator('li', { hasText: words }).locator('.grant-state').allTextContents()).join()
+      check(`the server its declaration names is listed in the install question's words and reads "Required" (${SERVER_WORDS}: ${await stateOf(SERVER_WORDS)})`, SERVER_WORDS !== '' && await grants.locator('li', { hasText: SERVER_WORDS }).count() === 1 && await stateOf(SERVER_WORDS) === 'Required')
       check('every grant is a state, with no switch to press here', await grants.locator('li').count() === await grants.locator('.grant-state').count() && await grants.locator('.switch, button, input').count() === 0)
 
       const hrefs = await page.locator('a.pwo-irow.linked').evaluateAll((rows) => rows.map((row) => row.getAttribute('href') ?? ''))

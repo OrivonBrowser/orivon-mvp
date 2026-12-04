@@ -327,117 +327,17 @@ describe('manifest.integrations: a protocol', () => {
   })
 })
 
-describe('manifest.integrations: the servers a protocol reaches', () => {
-  const protocol = SAMPLES.protocol
+describe('manifest.integrations: the servers an integration reaches', () => {
   const need = { server: 'rpc.mainnet.ethstorage.io:9545', optional: true, why: 'Fetches the files kept in EthStorage.' }
-  const withNet = (net: unknown): unknown => ({ ...protocol, net })
 
-  it('reads a list of needs back unchanged, each needed unless it says it is optional', () => {
-    const net = [need, { server: 'a.example:443', why: 'The index.' }]
-    expect(read([withNet(net)]).integrations?.[0]).toMatchObject({ net })
-  })
-
-  it('reads a declaration with none as none, so the protocol keeps the reach of its type', () => {
-    expect((read([protocol]).integrations?.[0] as { net?: unknown }).net).toBeUndefined()
-  })
-
-  it('reads an empty list as an empty list, which is not the same as none: the protocol reaches no server', () => {
-    expect(read([withNet([])]).integrations?.[0]).toMatchObject({ net: [] })
-  })
-
-  it('names one lower-case host name and one port, the way a grant of it is named', () => {
-    for (const server of ['a.example:1', 'a.example:65535', 'rpc-1.sub.example.io:9545', 'xn--bcher-kva.example:443', `${'a'.repeat(63)}.example:443`]) {
-      expect(read([withNet([{ ...need, server }])]).integrations, server).toHaveLength(1)
+  it('skips an entry that carries a net list, a server is a pattern of its https.connect or tcp.connect kind, and loads the rest', () => {
+    for (const type of ['protocol', 'network-node', 'tunnel', 'data-gathering'] as const) {
+      for (const net of [[need], []]) {
+        const result = read([{ ...SAMPLES[type], net }, SAMPLES.dashboard])
+        expect(result.integrations, type).toEqual([SAMPLES.dashboard])
+        expect(result.ignored, type).toEqual([expect.stringContaining('has an unrecognised field: "net"')])
+      }
     }
-    const refused = ['*:443', '*.example.io:443', 'example', 'a.example', 'a.example:', ':443', 'a.example:0', 'a.example:65536', 'a.example:0443', 'a.example:443-444', 'a.example:*', 'A.example:443', 'a.example.:443', '-a.example:443', 'a-.example:443', 'a..example:443', '1.2.3.4:443', '[::1]:443', 'a.example:443 ', ' a.example:443', 'a.example:443/path', 'https://a.example:443', 'user@a.example:443', 'b\u00fccher.example:443', 'a_b.example:443', `${'a'.repeat(64)}.example:443`, `${'a'.repeat(60)}.${'b'.repeat(60)}.example:443`]
-    for (const server of refused) expect(rejection([withNet([{ ...need, server }])]), server).toContain('integrations[0].net[0].server')
-  })
-
-  it('holds a need to a server, an optional flag that is true or false, and a why of one to 160 characters', () => {
-    expect(rejection([withNet([{ optional: true, why: 'x' }])])).toContain('integrations[0].net[0].server is required')
-    expect(rejection([withNet([{ server: need.server }])])).toContain('integrations[0].net[0].why is required')
-    expect(rejection([withNet([{ ...need, why: '' }])])).toContain('integrations[0].net[0].why')
-    expect(read([withNet([{ ...need, why: 'w'.repeat(160) }])]).integrations).toHaveLength(1)
-    expect(rejection([withNet([{ ...need, why: 'w'.repeat(161) }])])).toContain('integrations[0].net[0].why')
-    for (const bad of ['yes', 1, null]) expect(rejection([withNet([{ ...need, optional: bad }])]), String(bad)).toContain('integrations[0].net[0].optional must be true or false')
-    expect(read([withNet([{ ...need, optional: false }])]).integrations).toHaveLength(1)
-    for (const bad of ['a\u0007b', 'a\u202eb', 'a\nb']) expect(rejection([withNet([{ ...need, why: bad }])]), JSON.stringify(bad)).toContain('integrations[0].net[0].why contains an unsafe character')
-  })
-
-  it('takes at most eight needs and none twice, and a value that is not a list is refused', () => {
-    const many = (count: number): unknown[] => Array.from({ length: count }, (_, index) => ({ server: `s${String(index)}.example:443`, why: 'x' }))
-    expect(read([withNet(many(8))]).integrations?.[0]).toMatchObject({ net: many(8) })
-    expect(rejection([withNet(many(9))])).toContain('integrations[0].net')
-    expect(rejection([withNet([need, need])])).toContain('integrations[0].net[1].server repeats an earlier need')
-    for (const bad of ['a.example:443', { server: need.server, why: 'x' }, 7]) expect(rejection([withNet(bad)]), JSON.stringify(bad)).toContain('integrations[0].net must be an array')
-    expect(rejection([withNet(['a.example:443'])])).toContain('integrations[0].net[0] must be an object')
-  })
-
-  it('skips an entry whose need carries a member this Orivon does not know, and loads the rest', () => {
-    const result = read([withNet([{ ...need, ports: [1] }]), SAMPLES.dashboard])
-    expect(result.integrations).toEqual([SAMPLES.dashboard])
-    expect(result.ignored).toEqual([expect.stringMatching(/unrecognised field.*: skipped$/)])
-  })
-
-  it('is no member of a type that runs no code of its own to reach the network', () => {
-    for (const type of ['account', 'ai-agent', 'crypto', 'name-resolution', 'web3-score', 'dashboard'] as const) {
-      const result = read([{ ...SAMPLES[type], net: [need] }, SAMPLES.crypto])
-      expect(result.integrations, type).toEqual([SAMPLES.crypto])
-      expect(result.ignored[0], type).toContain('"net"')
-    }
-  })
-
-  it('changes the hash of the declaration, which the record of what was accepted pins', () => {
-    expect(declarationHashOf(withNet([need]) as Integration)).not.toBe(declarationHashOf(protocol))
-  })
-})
-
-describe('manifest.integrations: the servers a network node, a tunnel and data gathering reach', () => {
-  const EGRESS = ['network-node', 'tunnel', 'data-gathering', 'protocol'] as const
-  const need = { server: 'api.example.org:443', why: 'Answers the reads.' }
-  const second = { server: 'mirror.example.net:443', optional: true, why: 'Answers when the first does not.' }
-  // The data gatherer of the sample gives an endpoint alone, which runs no code; a `net` needs the page that holds the sockets.
-  const sample = (type: typeof EGRESS[number]): Record<string, unknown> =>
-    type === 'data-gathering' ? { ...SAMPLES[type], hosting: 'page', entry: 'host.html' } : { ...SAMPLES[type] }
-  const withNet = (type: typeof EGRESS[number], net: unknown): unknown => ({ ...sample(type), net })
-
-  it.each(EGRESS)('reads a list of needs on a %s back unchanged', (type) => {
-    expect(read([withNet(type, [need, second])]).integrations?.[0]).toMatchObject({ net: [need, second] })
-  })
-
-  it.each(EGRESS)('reads a %s with no list as none and with an empty list as an empty list', (type) => {
-    expect((read([sample(type)]).integrations?.[0] as { net?: unknown }).net).toBeUndefined()
-    expect(read([withNet(type, [])]).integrations?.[0]).toMatchObject({ net: [] })
-  })
-
-  it.each(EGRESS)('holds the list of a %s to the bounds of a protocol\'s', (type) => {
-    const many = (count: number): unknown[] => Array.from({ length: count }, (_, index) => ({ server: `s${String(index)}.example:443`, why: 'x' }))
-    expect(read([withNet(type, many(8))]).integrations).toHaveLength(1)
-    expect(rejection([withNet(type, many(9))])).toContain('integrations[0].net')
-    expect(rejection([withNet(type, [need, need])])).toContain('integrations[0].net[1].server repeats an earlier need')
-    expect(rejection([withNet(type, [{ ...need, server: '1.2.3.4:443' }])])).toContain('integrations[0].net[0].server')
-    expect(rejection([withNet(type, [{ ...need, server: '*.example.org:443' }])])).toContain('integrations[0].net[0].server')
-    expect(rejection([withNet(type, [{ ...need, why: 'w'.repeat(161) }])])).toContain('integrations[0].net[0].why')
-    expect(rejection([withNet(type, [{ ...need, optional: 'yes' }])])).toContain('integrations[0].net[0].optional must be true or false')
-    expect(rejection([withNet(type, 'api.example.org:443')])).toContain('integrations[0].net must be an array')
-    const skipped = read([withNet(type, [{ ...need, ports: [1] }]), SAMPLES.dashboard])
-    expect(skipped.integrations).toEqual([SAMPLES.dashboard])
-    expect(skipped.ignored[0]).toMatch(/unrecognised field.*: skipped$/)
-  })
-
-  it.each(EGRESS)('changes the hash of the declaration of a %s', (type) => {
-    expect(declarationHashOf(withNet(type, [need]) as Integration)).not.toBe(declarationHashOf(sample(type) as unknown as Integration))
-  })
-
-  it('refuses a list on a data gatherer that gives an endpoint alone, which has no sockets to narrow', () => {
-    expect(rejection([{ ...SAMPLES['data-gathering'], net: [need] }])).toContain('integrations[0].net names servers an entry that runs no code cannot reach')
-    expect(rejection([{ ...SAMPLES['data-gathering'], net: [] }])).toContain('integrations[0].net')
-    expect(rejection([{ ...SAMPLES['network-node'], hosting: 'data', net: [need] }])).toContain('integrations[0].net')
-  })
-
-  it('takes a list on an entry hosted as a component', () => {
-    const node = { ...SAMPLES['network-node'], net: [need] }
-    expect(read([node]).integrations?.[0]).toMatchObject({ hosting: 'component', net: [need] })
   })
 })
 

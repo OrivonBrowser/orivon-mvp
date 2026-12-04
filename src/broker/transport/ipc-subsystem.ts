@@ -5,7 +5,6 @@
 import { ipcMain, MessageChannelMain, net, session } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
 import type { Subsystem, SubsystemContext } from '../../main/registry.js'
-import { egressReach, holdsEgress } from '../../main/integrations/egress-grant.js'
 import { publishBroker } from '../../main/registry.js'
 import { createBroker } from '../index.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
@@ -23,7 +22,7 @@ import { systemProxyForApp } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, verifierPorts } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
-import { integrationLoopbackAllowed, integrationTestServers } from '../../main/route/integration-test-seam.js'
+import { integrationTestServers } from '../../main/route/integration-test-seam.js'
 import { liveRegistry } from '../../main/standards/live-registry.js'
 import { standardSwitchOf } from '../../main/standards/standard-switch.js'
 import { createWebContextHost } from '../../main/sessions/web-context-host.js'
@@ -114,13 +113,8 @@ export const brokerIpcSubsystem: Subsystem = {
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.
       // Nor a name under a domain found for a carrier other than the route, which would tell that route's far end what the person is about to open.
       routeFor: withoutNames(withoutIntegrationNames(routes.hub.routeFor), (key, host) => foundNames.refuses(key, host)),
-      // An integration reaches the network only while its record holds what carries the reach (the type's grant, or the servers it declared in `net`), read at every call. A test build may reach loopback (the local network never), and may stand a loopback port in for a declared server.
-      integrationEgress: {
-        holds: (principal) => ctx.integrations !== undefined && holdsEgress(ctx.integrations, principal),
-        servers: (principal) => ctx.integrations === undefined ? undefined : egressReach(ctx.integrations, principal)?.servers,
-        ...(integrationLoopbackAllowed(process.env) && { allowLoopback: true }),
-        ...(testServers !== undefined && { testServer: (server: string) => testServers.get(server) })
-      },
+      // A test build may stand a loopback port in for a name a held `https.connect` pattern names, after that pattern's check.
+      ...(testServers !== undefined && { testServer: (server: string) => testServers.get(server) }),
       // T20's fail-closed check (security-model.md, docs/open-questions.md
       // A263): does the SYSTEM's proxy apply to this destination? Asked of a
       // session that only ever follows the system (../../main/route/system-proxy.ts),

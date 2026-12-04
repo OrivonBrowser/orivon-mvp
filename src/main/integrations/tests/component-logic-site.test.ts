@@ -127,8 +127,8 @@ describe('the logic component\'s site with the page that answers a text', () => 
     expect(checkDeclaration(asCrypto, sitesOwn).map((refusal) => refusal.code)).toEqual(['not-orivons-code'])
   })
 
-  it('has a component that may name sockets only where its type has the network, and its glue names none', async () => {
-    expect(await checkComponent(byId('relay'), bundle(), true)).toBeUndefined()
-    expect(await checkComponent(byId('relay'), bundle(), false)).toBeUndefined()
+  it('has a component whose glue names no socket, so it passes with or without a declared socket kind', async () => {
+    expect(await checkComponent(byId('relay'), bundle())).toBeUndefined()
+    expect(await checkComponent({ ...byId('relay'), capabilities: { net: { https: { connect: ['relay.example:443'] } } } } as Integration, bundle())).toBeUndefined()
   })
 })

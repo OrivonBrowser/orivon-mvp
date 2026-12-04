@@ -36,9 +36,8 @@ describe('the Boltz package as a packet', () => {
 
   it('declares one network node that answers BOLTZ_NET_0_1 from one required server, with an icon of its own', () => {
     expect(BOLTZ_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', entry: BOLTZ_ENTRY, icon: BOLTZ_ICON_PATH, codes: [BOLTZ_CODE] })
-    expect(BOLTZ_DECLARATION.net).toHaveLength(1)
-    expect(BOLTZ_DECLARATION.net?.[0]).toMatchObject({ server: BOLTZ_SERVER })
-    expect(BOLTZ_DECLARATION.net?.[0]).not.toHaveProperty('optional')
+    expect(BOLTZ_DECLARATION.capabilities).toEqual({ net: { https: { connect: [BOLTZ_SERVER] } } })
+    expect(BOLTZ_DECLARATION).not.toHaveProperty('net')
   })
 
   it('puts the same files under the same hash every time they are made', async () => {

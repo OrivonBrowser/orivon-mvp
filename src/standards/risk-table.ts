@@ -11,7 +11,6 @@ import { MAX_PATTERNS } from '../broker/policy/connect-preflight.js'
 import { LOCALHOST, hostSpecKind, parsePattern, parsePortSpec } from '../broker/policy/connect-patterns.js'
 import { effectiveRisk } from './floors.js'
 import type { Section } from './floors.js'
-import type { NetReach } from './net-need.js'
 
 /** The risk from which a grant is broad: it reaches what a person keeps, is or runs, or reaches without a limit. */
 export const BROAD_RISK = 8
@@ -262,37 +261,11 @@ export function paymentRoutesRow (routes: readonly string[]): IntegrationGrantRo
   return { risk: TYPE_ROWS.payment.risk, words: named.length === 0 ? TYPE_ROWS.payment.words : `Offers payment routes: ${named.join(', ')}${more}` }
 }
 
-/**
- * The grant of one server a protocol integration declares in `net`: a named server it sends the names and paths of the addresses opened through it to,
- * which is why it sits below the type's own row. Provisional until a real protocol declares one it needs.
- */
-export function netServerRow (server: string): IntegrationGrantRow {
-  return { risk: 5, words: `Connects to ${server}` }
-}
-
-/**
- * The grant of a network node, a tunnel or data gathering, after how far its declaration reaches: the type's own row with no `net` (any public server),
- * the same words followed by where it may go with a list, and with an empty one the row that says it connects to no server. The risk is the type's in
- * every case, so a list never makes a grant look lighter than the type's.
- */
-export function egressTypeRow (type: IntegrationType, reach: NetReach): IntegrationGrantRow {
-  const own = integrationGrantRow(type)
-  if (reach === 'any') return own
-  return reach === 'none' ? { risk: own.risk, words: 'Reaches no server; answers through the codes it uses' } : { risk: own.risk, words: `${own.words}, only to the servers named below` }
-}
-
-/** What the row of a protocol says about the servers it reaches, after what it serves: the install question and Settings both close the row with it. */
-const PROTOCOL_REACH_WORDS: Readonly<Record<NetReach, string>> = {
-  any: 'and connects to any public server on the internet',
-  named: 'and connects only to the servers named below',
-  none: 'and connects to no server'
-}
-
 /** The grant of a protocol integration, which names every scheme it serves (`web3://`): the person decides which addresses it answers for, so none is left to a count. Provisional wording. */
-export function protocolSchemesRow (schemes: readonly string[], reach: NetReach = 'any'): IntegrationGrantRow {
+export function protocolSchemesRow (schemes: readonly string[]): IntegrationGrantRow {
   const named = schemes.map((scheme) => `${scheme}://`)
   const last = named.pop()
   const list = last === undefined ? '' : named.length > 0 ? `${named.join(', ')} and ${last}` : last
   const serves = list === '' ? TYPE_ROWS.protocol.words : `Serves the pages of ${list} addresses in your browser, with no check by Orivon of what it sends`
-  return { risk: TYPE_ROWS.protocol.risk, words: `${serves}, ${PROTOCOL_REACH_WORDS[reach]}` }
+  return { risk: TYPE_ROWS.protocol.risk, words: serves }
 }

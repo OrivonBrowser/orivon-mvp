@@ -38,7 +38,7 @@ function fakeBridge (): Writable<HostNetBridge> & { connects: unknown[][], secur
   }
 }
 
-function stand (bridge: HostNetBridge = fakeBridge(), servers: readonly string[] = []): { target: Record<symbol, unknown>, net: Net, internal: Net & { callerIsPage: () => boolean }, built: unknown[] } {
+function stand (bridge: HostNetBridge = fakeBridge()): { target: Record<symbol, unknown>, net: Net, internal: Net & { callerIsPage: () => boolean }, built: unknown[] } {
   const built: unknown[] = []
   const target: Record<symbol, unknown> = {
     [STREAMS]: vi.fn(() => ({
@@ -47,7 +47,7 @@ function stand (bridge: HostNetBridge = fakeBridge(), servers: readonly string[]
       buildUdpSocket: (descriptor: unknown) => { built.push(descriptor); return { udp: descriptor } }
     }))
   }
-  serialised(bridge, LIMITS, servers, target)
+  serialised(bridge, LIMITS, target)
   return { target, net: target[INTEGRATION_NET] as Net, internal: target[INTERNAL_NET] as Net & { callerIsPage: () => boolean }, built }
 }
 
@@ -73,23 +73,12 @@ describe('the network standing in an egress host\'s main world', () => {
     expect(Object.keys(target)).toEqual([])
   })
 
-  it('names the servers it holds on a frozen list, and the list is a copy the caller\'s array cannot change', () => {
-    const held = ['rpc.example:9545', 'index.example:443']
-    const { net } = stand(fakeBridge(), held)
-
-    expect(Object.keys(net).sort()).toEqual(['connect', 'connectSecure', 'listen', 'listenSecure', 'lookup', 'servers', 'udpBind'])
-    expect((net as unknown as { servers: readonly string[] }).servers).toEqual(['rpc.example:9545', 'index.example:443'])
-    expect(Object.isFrozen((net as unknown as { servers: readonly string[] }).servers)).toBe(true)
-    held.push('later.example:443')
-    expect((net as unknown as { servers: readonly string[] }).servers).toHaveLength(2)
-  })
-
-  it('has no servers member when the declaration lists none, so a page reads "any public server" from its absence', () => {
+  it('has no servers member: what a host may reach is the kinds it was granted, not a list a page reads', () => {
     expect('servers' in stand().net).toBe(false)
   })
 
   it('stands nothing, and says so, when the stream builders were not left', () => {
-    expect(() => { serialised(fakeBridge(), LIMITS, [], {}) }).toThrow(/stream builders/)
+    expect(() => { serialised(fakeBridge(), LIMITS, {}) }).toThrow(/stream builders/)
   })
 
   it('builds a listener and a datagram socket as a page\'s are, and hands the bridge the options as given', async () => {

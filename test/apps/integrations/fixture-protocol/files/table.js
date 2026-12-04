@@ -45,9 +45,6 @@ window.PROTOCOL_TABLE = {
     big: { status: 200, type: 'text/plain; charset=utf-8', generate: 3 * 1024 * 1024 },
     stream: { status: 200, type: 'text/plain; charset=utf-8', generate: 1536 * 1024, unsized: true }
   },
-  servers: {
-    index: { status: 200, type: 'application/json', net: true }
-  },
   liar: {
     index: { status: 206, type: 'text/plain', body: 'a status no protocol may answer' },
     over: { status: 200, type: 'text/plain', body: 'twelve bytes', over: true }

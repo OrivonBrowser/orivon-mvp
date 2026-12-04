@@ -63,8 +63,8 @@ async function attempt (endpoint: Endpoint, host: string, port: number): Promise
 
 it('[tunnel-folder-words] a folder loaded for testing shows the words its code threw on the tunnel\'s pages, and the pages say what is a default and what is only switched on', async () => {
   const echo = await startEcho()
-  const folder = siteFolder(FOLDER, refusingRelayTunnelSiteFiles())
-  const { app, chrome } = await launchShell({ env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' } })
+  const folder = siteFolder(FOLDER, refusingRelayTunnelSiteFiles({ connect: [`127.0.0.1:${String(echo.port)}`] }))
+  const { app, chrome } = await launchShell()
   try {
     await runPhase('tunnel-folder-words', async (check) => {
       const RELAY = integrationPrincipal(folder.origin, 'relay') ?? ''

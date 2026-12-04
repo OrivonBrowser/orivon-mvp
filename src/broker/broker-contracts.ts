@@ -452,10 +452,10 @@ export interface Broker extends BrokerPresenceGrants {
    */
   dropOrigin(origin: string): Promise<void>
   /**
-   * Ends every socket and call in flight of the integrations that `match` accepts (all that ever connected when omitted),
-   * `revoked`, and files their next connect under a new grant. For a change under a live socket: the route of the site that
-   * offers the integration or of the whole browser moved, or the integration was removed or lost its network grant.
-   * Resolves once they are told, as `revoke` does.
+   * Ends every socket, listener and call in flight that the integrations `match` accepts opened under a network grant (all
+   * of them when omitted), `revoked`, and leaves their grants as they are: the next connect is served. For a change under a live
+   * socket that no grant made: the route of the site that offers the integration or of the whole browser moved, or the integration
+   * was turned off. Resolves once they are told, as `revoke` does.
    */
   revokeIntegrations(match?: (principal: string) => boolean): Promise<void>
   /**

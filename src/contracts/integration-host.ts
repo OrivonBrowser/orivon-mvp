@@ -297,14 +297,7 @@ export interface OrivonIntegrationHost {
    * the integration's origin beneath them: a listener or a datagram port is
    * served only under a grant the integration holds, as for a site.
    */
-  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'> & {
-    /**
-     * The servers of the integration's `net` list that it holds now, each as written there; absent when it lists none, so
-     * its sockets reach any public server. The browser reads this once, when it starts the host, and a change of the servers
-     * held ends the host, which it starts again: the list stands for the host's life.
-     */
-    readonly servers?: readonly string[]
-  }
+  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
 
   /**
    * `orivon.secrets` for the integration itself: bytes sealed under a key derived from the browser's identity seed and this integration's

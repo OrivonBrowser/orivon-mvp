@@ -9,7 +9,6 @@ import { keysOf } from '../../integrations/registry-model.js'
 import { integrationWideningFrom } from '../../loader/update-route.js'
 import type { IntegrationWidening } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
-import { netGrantId } from '../../standards/net-need.js'
 import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
 import { browserCallsGrew } from './browser-calls.js'
 import { GATEWAYS_GRANT_ID } from './gateway-words.js'
@@ -106,7 +105,6 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
   if (widening === undefined) return []
   const schemes = addedSchemes(installed, next)
   const provides = (widening.provides ?? []).filter((item) => !schemes.includes(item))
-  const net = widening.net ?? []
   const lines = [
     ...(widening.hosting === true ? ['It now runs another way'] : []),
     ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
@@ -114,8 +112,6 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(widening.keys === true ? ['It now holds keys it did not hold before'] : []),
     ...(widening.hid === true ? ['It now lists a device filter it did not list before'] : []),
     ...(widening.camera === true ? ['It now asks for the camera'] : []),
-    ...(net.length === 0 ? [] : [`It now reaches ${net.slice(0, MOST_LISTED).join(', ')}${net.length > MOST_LISTED ? ' and more' : ''}`]),
-    ...(widening.anyServer === true ? ['It now reaches any public server on the internet'] : []),
     ...(widening.panel === true ? ['It now draws a panel inside confirmations'] : []),
     ...(widening.definition === true && next.type === 'standard' ? [`It now defines ${next.code} another way, so sites that hold it will be asked again`] : [])
   ].map(clipped)
@@ -157,7 +153,7 @@ function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles |
     ...base,
     kind: 'widened',
     widening,
-    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.camera === true && grant.id === CAMERA_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || (widening.net ?? []).some((server) => grant.id === netGrantId(server)) || widenedRow(grant, widening)),
+    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.camera === true && grant.id === CAMERA_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || widenedRow(grant, widening)),
     uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
     facts: factsOf(held.declaration, next.declaration, widening, 'widened')
   }

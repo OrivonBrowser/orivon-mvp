@@ -7,12 +7,12 @@ import { siteFiles } from '../site-files.mjs'
 const ROOT = fileURLToPath(new URL('./btc/', import.meta.url))
 
 /**
- * `net` is the node's declared list of servers: absent, it reaches any public server; given, only those. `capabilities` is the node's own
- * `capabilities`, as a site's manifest declares them: each kind it lists is asked at install and held by the node's principal.
- * @param {{ esplora: string, version?: string, net?: Array<{ server: string, optional?: boolean, why: string }>, capabilities?: Record<string, unknown> }} options
+ * `capabilities` is the node's own `capabilities`, as a site's manifest declares them: each kind it lists is asked at install and held by the node's
+ * principal, and the node reaches only what its patterns name. Absent, the node declares no network kind and every socket it asks for is refused.
+ * @param {{ esplora: string, version?: string, capabilities?: Record<string, unknown> }} options
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function btcNodeSiteFiles ({ esplora, version = '1.0.0', net, capabilities }) {
+export function btcNodeSiteFiles ({ esplora, version = '1.0.0', capabilities }) {
   const files = {
     ...siteFiles(ROOT),
     'config.js': `window.NODE_CONFIG = ${JSON.stringify({ esplora })}\n`
@@ -28,7 +28,7 @@ export function btcNodeSiteFiles ({ esplora, version = '1.0.0', net, capabilitie
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
       integrations: [
-        { type: 'network-node', id: 'node', name: 'Bitcoin node', codes: ['BTC_NET_0_1_READONLY'], entry: 'index.html', ...(net === undefined ? {} : { net }), ...(capabilities === undefined ? {} : { capabilities }) },
+        { type: 'network-node', id: 'node', name: 'Bitcoin node', codes: ['BTC_NET_0_1_READONLY'], entry: 'index.html', ...(capabilities === undefined ? {} : { capabilities }) },
         { type: 'name-resolution', id: 'resolver', name: 'Resolver', namespaces: ['.btcnode'], entry: 'logic.html' }
       ]
     })

@@ -39,10 +39,7 @@ export const THORNODE_DECLARATION: NetworkNodeIntegration = {
   entry: THORNODE_ENTRY,
   icon: THORNODE_ICON,
   codes: [THORNODE_CODE],
-  net: [
-    { server: NINE_REALMS, why: "Answers a swap's price, names the vaults and follows a deposit. Learns the pair and amount of each quote, and once you pay the destination, memo and deposit id." },
-    { server: LIQUIFY, why: 'Names the vaults a second time (a deposit goes only to a vault both name) and answers when Nine Realms cannot. Learns what the first one learns of each swap.' }
-  ]
+  capabilities: { net: { https: { connect: [NINE_REALMS, LIQUIFY] } } }
 }
 
 /** How the package is described on its card. `builtin:thorchain`, the facilitator that swaps through THORChain, is a member of the same card. */

@@ -19,7 +19,6 @@ import { leafOf } from './leaf-hash.js'
 import type { IntegrationsChanged, IntegrationWidening, LoadResult } from './load-result.js'
 import { declarationHashOf, effectiveHosting } from './manifest/integrations.js'
 import { parseManifest } from './manifest/manifest.js'
-import { declaredNet } from '../standards/net-need.js'
 
 /**
  * The pinned manifest itself -- decideUpdate's `previouslyDeclaredPatterns`
@@ -184,26 +183,6 @@ function newCamera (old: Integration, declaration: Integration): boolean {
   return declaration.type === 'account' && declaration.camera === true && !(old.type === 'account' && old.camera === true)
 }
 
-/**
- * The servers `declaration` names, as an integration that opens connections, that `old` did not name, or named only as optional while it now requires
- * them. One that named no list reached any public server, so a list it now names narrows its reach and is no widening: nothing is new in it.
- */
-function newServers (old: Integration, declaration: Integration): readonly string[] {
-  const now = declaredNet(declaration)
-  if (now === undefined) return []
-  const before = declaredNet(old)
-  if (before === undefined) return []
-  return now.filter((need) => {
-    const prior = before.find((each) => each.server === need.server)
-    return prior === undefined || (prior.optional === true && need.optional !== true)
-  }).map((need) => need.server)
-}
-
-/** An integration that listed the servers it reaches (even an empty list) and now lists none: its sockets now reach every public server. */
-function dropsServerList (old: Integration, declaration: Integration): boolean {
-  return declaredNet(old) !== undefined && declaredNet(declaration) === undefined
-}
-
 /** Stands for a score provider that omits `outputs`, which the format reads as every kind it defines. */
 const EVERY = 'every'
 
@@ -288,7 +267,6 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
   const was = new Set(suppliedBefore === EVERY ? [] : suppliedBefore)
   const provides = suppliedNow === EVERY ? (suppliedBefore === EVERY ? [] : ['every output']) : suppliedBefore === EVERY ? [] : suppliedNow.filter((item) => !was.has(item))
   const reachedBefore = new Set(reaches(installed))
-  const servers = newServers(installed, next)
   const kinds = widenedKinds(installed.capabilities, next.capabilities)
   const hosts = newGateways(installed, next)
   const widening: IntegrationWidening = {
@@ -300,8 +278,6 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
     ...(newCamera(installed, next) && { camera: true as const }),
     ...(kinds.length > 0 && { capabilities: kinds }),
     ...(hosts.length > 0 && { gateways: hosts }),
-    ...(servers.length > 0 && { net: servers }),
-    ...(dropsServerList(installed, next) && { anyServer: true as const }),
     ...(provides.length > 0 && { provides }),
     ...(reaches(next).some((address) => !reachedBefore.has(address)) && { reach: true as const }),
     ...(newKeys(installed, next) && { keys: true as const }),

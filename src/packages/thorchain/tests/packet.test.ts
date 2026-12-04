@@ -64,10 +64,7 @@ describe('the files of the THORChain packet, made from the package folder', () =
     expect(manifest['integrations']).toEqual([
       {
         type: 'network-node', id: 'thornode', name: 'THORNode (Nine Realms, Liquify)', hosting: 'page', entry: 'thornode.html', icon: 'icon.png', codes: ['THORNODE_NET_0_1'],
-        net: [
-          { server: 'thornode.ninerealms.com:443', why: expect.stringContaining("Answers a swap's price, names the vaults and follows a deposit") as string },
-          { server: 'gateway.liquify.com:443', why: expect.stringContaining('Names the vaults a second time') as string }
-        ]
+        capabilities: { net: { https: { connect: ['thornode.ninerealms.com:443', 'gateway.liquify.com:443'] } } }
       }
     ])
   })

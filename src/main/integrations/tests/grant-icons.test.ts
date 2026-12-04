@@ -26,7 +26,6 @@ describe('the icon of a grant on an integration\'s page', () => {
       expect(grantIconOf(SHARE_GRANT_ID, type)).toBe('code-network')
       expect(grantIconOf(BROWSER_CALLS_GRANT_ID, type)).toBe('code-network')
       expect(grantIconOf(NAME_CALLS_GRANT_ID, type)).toBe('grant-names')
-      expect(grantIconOf('net:rpc.example:443', type)).toBe('https.connect')
     }
   })
 

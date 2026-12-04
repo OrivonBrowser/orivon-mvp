@@ -79,10 +79,10 @@ it('[tunnel-health] a tunnel whose connections are refused is failing after thre
   await runPhase('tunnel-health', async (check) => {
     const echo = await startEcho()
     const closed = await closedPort()
-    const rig = await startRig({ v1: await withDeclaredTree(refusingRelayTunnelSiteFiles()) }, {})
+    const rig = await startRig({ v1: await withDeclaredTree(refusingRelayTunnelSiteFiles({ connect: [`127.0.0.1:${String(echo.port)}`, `127.0.0.1:${String(closed)}`] })) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
       const running = app
       const chrome = findChrome(running)
       await devGrant(running, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.tunnel', 'Refusing relay tunnel site')))

@@ -57,8 +57,8 @@ describe.each([[false], [true]] as const)('the calculator node site, with wrong 
     expect(checked.ok).toBe(true)
   })
 
-  it('passes the checks an install makes of a component that may be given the network, which it never uses', async () => {
-    expect(await checkComponent(node, filesOf(wrong), true)).toBeUndefined()
+  it('passes the checks an install makes of a component whose glue names no socket', async () => {
+    expect(await checkComponent(node, filesOf(wrong))).toBeUndefined()
   })
 
   it('is a node an install plan lets in, with the module and its glue as the files it needs', async () => {

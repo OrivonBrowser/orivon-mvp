@@ -1,17 +1,18 @@
 // An integration holds the grants a site holds, in the one ledger: its principal is a key beside the origins, and every
-// capability the broker serves reads `ledger.currentGrant(principal, kind)` as it reads it for a site. With no grant a principal
+// capability the broker serves reads `ledger.currentGrant(principal, kind)` as it reads it for a site: connect, connectSecure and lookup
+// included, which check the granted patterns against the resolved addresses (T12). With no grant a principal
 // gets the same `denied` and the same words a site gets; with the grant it is served. An extension's principal and an `internal:`
 // caller are no key, so every capability refuses them with `internal`. Two principals of one origin, and a principal and the
 // site that offers it, share no grant, no socket count, no folder and no secret.
 
 import { describe, expect, it } from 'vitest'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
-import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
+import type { Broker, CreateBrokerOptions, SecureDialTarget } from '../broker-contracts.js'
 import { originHash } from '../grants/origin-hash.js'
 import { rejection, thrown } from '../handles/tests/handles.test-helpers.js'
 import { createBroker } from '../index.js'
 import { INTERNAL_PRINCIPALS } from '../policy/principal.js'
-import { baseDeps, manifestWith, memoryLedgerStorage, okListenedServer, okUdpSocket, stubFs } from './index.test-helpers.js'
+import { baseDeps, manifestWith, memoryLedgerStorage, okListenedServer, okSecureSocket, okUdpSocket, stubFs } from './index.test-helpers.js'
 
 const SITE = 'https://x.example'
 const PRINCIPAL = 'integration:https://x.example#node'
@@ -46,6 +47,10 @@ interface Capability {
 }
 
 const CAPABILITIES: readonly Capability[] = [
+  { kind: 'tcp.connect', patterns: ['93.184.216.34:443'], call: async (broker, holder) => await broker.net.connect(holder, { host: '93.184.216.34', port: 443 }) },
+  { kind: 'https.connect', patterns: ['93.184.216.34:443'], call: async (broker, holder) => await broker.net.connectSecure(holder, { host: '93.184.216.34', port: 443 }) },
+  { kind: 'tcp.connect', patterns: ['localhost:443'], call: async (broker, holder) => await broker.net.lookup(holder, { hostname: 'localhost' }) },
+  { kind: 'udp.send', patterns: ['localhost:6881'], call: async (broker, holder) => await broker.net.lookup(holder, { hostname: 'localhost' }) },
   { kind: 'fs', patterns: [], call: async (broker, holder) => { await broker.fs.writeFile(holder, 'a.txt', BYTES) } },
   { kind: 'fs', patterns: [], call: async (broker, holder) => { await broker.fs.mkdir(holder, 'dir') } },
   { kind: 'id', patterns: ['P-256'], call: async (broker, holder) => await broker.id.publicKey(holder, { curve: 'P-256' }) },
@@ -124,10 +129,9 @@ describe('every capability reads the ledger for an integration as it reads it fo
 
   it('names every kind the broker answers with a method of its own in the table above', () => {
     // A kind added to CapabilityKind fails to compile here until it is placed: in the table when the broker serves a call for it,
-    // or here as one that is not. Connect and lookup keep the egress path for an integration until its network grants are read
-    // there; the media kinds, the clipboard and HID are answered by the shell from the same ledger, not by a broker method.
+    // or here as one that is not. The media kinds, the clipboard and HID are answered by the shell from the same ledger, not by a broker method.
     const inTable: Record<CapabilityKind, boolean> = {
-      'tcp.connect': false, 'https.connect': false, 'media.camera': false, 'media.microphone': false, 'media.screen': false, 'clipboard.read': false, 'devices.hid': false,
+      'tcp.connect': true, 'https.connect': true, 'media.camera': false, 'media.microphone': false, 'media.screen': false, 'clipboard.read': false, 'devices.hid': false,
       'tcp.listen.local': true, 'tcp.listen.network': true, 'udp.bind.local': true, 'udp.bind.network': true, 'udp.send': true,
       fs: true, id: true, 'web.context': true, 'web.embed': true, secrets: true, 'trust.score': true, fetch: true
     }
@@ -144,6 +148,116 @@ describe('every capability reads the ledger for an integration as it reads it fo
       expect(broker.app.grantedPatternsSync(PRINCIPAL, kind), kind).toEqual(['*:*'])
       expect(broker.app.heldSync(SITE, kind), kind).toBe(false)
     }
+  })
+})
+
+/** The addresses a name resolves to in the connect tests below. */
+const ANSWERS: Readonly<Record<string, readonly string[]>> = { 'example.com': ['93.184.216.34'], 'rebind.example': ['10.0.0.8'], 'lan.example': ['192.168.0.10'] }
+
+function reachBroker (): Broker {
+  return brokerWith({
+    resolve: async (host) => ANSWERS[host] ?? [],
+    resolveLookup: async (host) => (ANSWERS[host] ?? []).map((address) => ({ address, family: 'IPv4' as const }))
+  })
+}
+
+type Held = ReadonlyArray<readonly [CapabilityKind, readonly Pattern[]]>
+
+/** What one call answers for each holder in turn, each holding `held`: the words of its refusal, or `served`. */
+async function reachOutcomes (held: Held, call: (broker: Broker, holder: string) => unknown): Promise<string[]> {
+  const outcomes: string[] = []
+  for (const [, holder] of HOLDERS) {
+    const broker = reachBroker()
+    for (const [kind, patterns] of held) await broker.grant(holder, kind, patterns)
+    const outcome = await refusal(() => call(broker, holder))
+    outcomes.push(outcome === undefined ? 'served' : `${outcome.code}: ${outcome.message}`)
+    await broker.dropOrigin(holder)
+  }
+  return outcomes
+}
+
+/** The outcome every holder shares: a site and an integration are checked by one rule, so the outcomes are one. */
+function sameForEveryHolder (outcomes: readonly string[]): string {
+  expect(new Set(outcomes).size, JSON.stringify(outcomes)).toBe(1)
+  return outcomes[0] ?? ''
+}
+
+describe('connect, connectSecure and lookup check the granted patterns for an integration as for a site', () => {
+  const connect = (host: string, port = 443) => async (broker: Broker, holder: string) => await broker.net.connect(holder, { host, port })
+  const secure = (host: string, port = 443) => async (broker: Broker, holder: string) => await broker.net.connectSecure(holder, { host, port })
+  const lookup = (hostname: string) => async (broker: Broker, holder: string) => await broker.net.lookup(holder, { hostname })
+
+  it('serves the server a pattern names and refuses every other', async () => {
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['example.com:443']]], connect('example.com')))).toBe('served')
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['example.com:443']]], connect('other.example')))).toMatch(/^denied: /)
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['example.com:443']]], connect('example.com', 8443)))).toMatch(/^denied: /)
+    expect(sameForEveryHolder(await reachOutcomes([['https.connect', ['example.com:443']]], secure('example.com')))).toBe('served')
+    expect(sameForEveryHolder(await reachOutcomes([['https.connect', ['example.com:443']]], secure('other.example')))).toMatch(/^denied: /)
+  })
+
+  it('serves a kind only to the grant of that kind', async () => {
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['example.com:443']]], secure('example.com')))).toMatch(/^denied: /)
+    expect(sameForEveryHolder(await reachOutcomes([['https.connect', ['example.com:443']]], connect('example.com')))).toMatch(/^denied: /)
+    expect(sameForEveryHolder(await reachOutcomes([['https.connect', ['example.com:443']]], lookup('example.com')))).toMatch(/^denied: /)
+  })
+
+  it('refuses a private or loopback address unless a pattern names it', async () => {
+    for (const [wide, named, address] of [['*:*', '192.168.0.10:443', '192.168.0.10'], ['*:*', '127.0.0.1:443', '127.0.0.1'], ['*:*', 'lan.example:443', 'lan.example']] as const) {
+      expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', [wide]]], connect(address))), `${address} under ${wide}`).toMatch(/^denied: /)
+      if (address !== 'lan.example') expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', [named]]], connect(address))), `${address} under ${named}`).toBe('served')
+    }
+  })
+
+  it('refuses a name whose answers are not all reachable, as a rebinding answer is', async () => {
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['rebind.example:443']]], connect('rebind.example')))).toMatch(/^denied: /)
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['*:*']]], connect('rebind.example')))).toMatch(/^denied: /)
+  })
+
+  it('answers a lookup its pattern covers with the public addresses, and denied for a name no pattern covers', async () => {
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['example.com:443']]], lookup('example.com')))).toBe('served')
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['example.com:443']]], lookup('other.example')))).toMatch(/^denied: /)
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['rebind.example:443']]], lookup('rebind.example')))).toMatch(/^unreachable: /)
+  })
+
+  it('stands a loopback port in for a name in a test build only after the name\'s own pattern matched, and never for a name no pattern names', async () => {
+    const dialed: SecureDialTarget[] = []
+    const asked: string[] = []
+    const broker = brokerWith({
+      testServer: (server) => { asked.push(server); return server === 'example.com:443' ? 41000 : undefined },
+      dialSecure: async (target) => { dialed.push(target); return okSecureSocket() }
+    })
+    await broker.grant(PRINCIPAL, 'https.connect', ['example.com:443'])
+    await broker.net.connectSecure(PRINCIPAL, { host: 'example.com', port: 443 })
+    expect(dialed).toEqual([{ host: 'example.com', port: 41000, addresses: ['127.0.0.1'] }])
+
+    expect((await rejection(broker.net.connectSecure(SIBLING, { host: 'example.com', port: 443 }))).code).toBe('denied')
+    await broker.grant(SIBLING, 'https.connect', ['other.example:443'])
+    expect((await rejection(broker.net.connectSecure(SIBLING, { host: 'example.com', port: 443 }))).code).toBe('denied')
+    expect(dialed).toHaveLength(1)
+    expect(asked).toEqual(['example.com:443'])
+    await broker.dropOrigin(PRINCIPAL)
+  })
+})
+
+describe('revokeIntegrations ends the sockets of the principals it matches and nothing else', () => {
+  it('ends a principal\'s socket, keeps its grant so the next connect is served, and leaves its sibling and every site alone', async () => {
+    const broker = reachBroker()
+    for (const holder of [SITE, PRINCIPAL, SIBLING]) await broker.grant(holder, 'tcp.connect', ['example.com:443'])
+    const sockets = await Promise.all([SITE, PRINCIPAL, SIBLING].map(async (holder) => await broker.net.connect(holder, { host: 'example.com', port: 443 })))
+    expect([SITE, PRINCIPAL, SIBLING].map((holder) => broker.app.socketUsageSync(holder).open)).toEqual([1, 1, 1])
+
+    await broker.revokeIntegrations((principal) => principal === PRINCIPAL)
+    await sockets[1]?.closed.catch(() => undefined)
+
+    expect([SITE, PRINCIPAL, SIBLING].map((holder) => broker.app.socketUsageSync(holder).open)).toEqual([1, 0, 1])
+    expect(broker.app.heldSync(PRINCIPAL, 'tcp.connect')).toBe(true)
+    await broker.net.connect(PRINCIPAL, { host: 'example.com', port: 443 })
+    expect(broker.app.socketUsageSync(PRINCIPAL).open).toBe(1)
+
+    await broker.revokeIntegrations()
+    await sockets[2]?.closed.catch(() => undefined)
+    expect([SITE, PRINCIPAL, SIBLING].map((holder) => broker.app.socketUsageSync(holder).open)).toEqual([1, 0, 0])
+    await Promise.all([SITE, PRINCIPAL, SIBLING].map(async (holder) => { await broker.dropOrigin(holder) }))
   })
 })
 

@@ -17,6 +17,6 @@ export const packet: PacketContent = {
     entry: ENTRY,
     assets: paths.filter((path) => path !== ENTRY),
     capabilities: {},
-    integrations: [{ type: 'network-node', id: 'node', name: 'Fixture node', hosting: 'page', entry: ENTRY, codes: ['BTC_NET_0_1'], net: [] }]
+    integrations: [{ type: 'network-node', id: 'node', name: 'Fixture node', hosting: 'page', entry: ENTRY, codes: ['BTC_NET_0_1'] }]
   }, null, 2)
 }

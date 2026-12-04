@@ -26,10 +26,6 @@ export interface IntegrationWidening {
   readonly capabilities?: readonly CapabilityKind[]
   /** A name resolver now lists web hosts (gateways) the declaration the person accepted did not list. */
   readonly gateways?: readonly string[]
-  /** The servers an integration that opens connections newly names, or that were optional and are now required. */
-  readonly net?: readonly string[]
-  /** An integration that named the servers it reaches now names none, which is every public server. */
-  readonly anyServer?: true
   /** What it newly supplies: a code, namespace, scheme, tunnel kind, payment leg, record type or score output it did not list, or the code a standard now defines. */
   readonly provides?: readonly string[]
   /** It now reaches somewhere it did not: another endpoint, search or suggest address, score address or feed. */

@@ -64,7 +64,7 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
       app = await launchPhase(rig, {
         names: { [SOURCE_SITE]: 'v1', [LOADED_SITE]: { 'content.arw': `ar://${LOADED_ID}` } },
         reuse: profile,
-        env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1', ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' }
+        env: { ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' }
       })
       const liar = integrationPrincipal(SOURCE_ORIGIN, 'arw-liar') ?? ''
       const started = [await seam<{ ok: boolean }>(app, 'start', liar), await seam<{ ok: boolean }>(app, 'start', SOURCE)]

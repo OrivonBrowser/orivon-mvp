@@ -61,13 +61,10 @@ describe('the files of the nodes packet, made from the package folder', () => {
     expect(manifest['integrations']).toEqual([
       {
         type: 'network-node', id: 'bitcoin', name: 'mempool.space (Bitcoin)', hosting: 'page', entry: 'bitcoin.html', icon: 'mempool.png', codes: ['BTC_NET_0_1'],
-        net: [
-          { server: 'mempool.space:443', why: expect.stringContaining('Answers the reads of an address') as string },
-          { server: 'blockstream.info:443', why: expect.stringContaining('Answers a read when mempool.space cannot') as string }
-        ]
+        capabilities: { net: { https: { connect: ['mempool.space:443', 'blockstream.info:443'] } } }
       },
       {
-        type: 'network-node', id: 'prices', name: 'Chainlink prices', hosting: 'page', entry: 'prices.html', icon: 'chainlink.svg', codes: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], net: [],
+        type: 'network-node', id: 'prices', name: 'Chainlink prices', hosting: 'page', entry: 'prices.html', icon: 'chainlink.svg', codes: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'],
         uses: [{ code: 'ETH_NET_0_1_READONLY', why: expect.stringContaining('Reads the price feed of a coin from the Chainlink contract') as string }]
       }
     ])

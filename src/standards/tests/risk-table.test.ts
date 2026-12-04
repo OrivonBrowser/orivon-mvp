@@ -3,8 +3,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/index.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
-import { reachOf } from '../net-need.js'
-import { BACKGROUND_EXECUTION, BROAD_RISK, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, browserCallsRow, cameraAccessRow, capabilityRisk, codeGroupRisk, egressTypeRow, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, browserCallsRow, cameraAccessRow, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -214,30 +213,13 @@ describe('integrationGrantRow', () => {
     expect(isBroadRisk(paymentRoutesRow(['swap ETH to USDC']).risk)).toBe(false)
   })
 
-  it('says after the schemes how far the protocol reaches: any public server with no list, the servers named below with one, none with an empty one', () => {
-    const serves = 'Serves the pages of web3:// addresses in your browser, with no check by Orivon of what it sends'
-    expect(protocolSchemesRow(['web3'], reachOf(undefined)).words).toBe(`${serves}, and connects to any public server on the internet`)
-    expect(protocolSchemesRow(['web3'], reachOf([{ server: 'rpc.example.org:443' }])).words).toBe(`${serves}, and connects only to the servers named below`)
-    expect(protocolSchemesRow(['web3'], reachOf([])).words).toBe(`${serves}, and connects to no server`)
-    expect(new Set(['any', 'named', 'none'].map((reach) => protocolSchemesRow(['web3'], reach as 'any').risk))).toEqual(new Set([6]))
-  })
-
-  it('says how far a network node, a tunnel or data gathering reaches: its own words with no list, where it may go with one, and none with an empty one, at the type\'s risk each time', () => {
-    for (const type of ['network-node', 'tunnel', 'data-gathering'] as const) {
-      const own = integrationGrantRow(type)
-      expect(egressTypeRow(type, reachOf(undefined))).toEqual(own)
-      expect(egressTypeRow(type, reachOf([{ server: 'rpc.example.org:443' }]))).toEqual({ risk: own.risk, words: `${own.words}, only to the servers named below` })
-      expect(egressTypeRow(type, reachOf([]))).toEqual({ risk: own.risk, words: 'Reaches no server; answers through the codes it uses' })
-    }
-  })
-
   it('names every scheme a protocol integration serves, at the protocol type\'s risk, and never counts them', () => {
-    expect(protocolSchemesRow(['web3'])).toEqual({ risk: 6, words: 'Serves the pages of web3:// addresses in your browser, with no check by Orivon of what it sends, and connects to any public server on the internet' })
-    expect(protocolSchemesRow(['web3', 'fixproto']).words).toBe('Serves the pages of web3:// and fixproto:// addresses in your browser, with no check by Orivon of what it sends, and connects to any public server on the internet')
-    expect(protocolSchemesRow(['a', 'b', 'c', 'd', 'e', 'f']).words).toBe('Serves the pages of a://, b://, c://, d://, e:// and f:// addresses in your browser, with no check by Orivon of what it sends, and connects to any public server on the internet')
+    expect(protocolSchemesRow(['web3'])).toEqual({ risk: 6, words: 'Serves the pages of web3:// addresses in your browser, with no check by Orivon of what it sends' })
+    expect(protocolSchemesRow(['web3', 'fixproto']).words).toBe('Serves the pages of web3:// and fixproto:// addresses in your browser, with no check by Orivon of what it sends')
+    expect(protocolSchemesRow(['a', 'b', 'c', 'd', 'e', 'f']).words).toBe('Serves the pages of a://, b://, c://, d://, e:// and f:// addresses in your browser, with no check by Orivon of what it sends')
     const nine = ['fixproto', 'docs', 'wiki', 'media', 'otpauth', 'tg', 'zoommtg', 'steam', 'crx']
     for (const scheme of nine) expect(protocolSchemesRow(nine).words, scheme).toContain(`${scheme}://`)
-    expect(protocolSchemesRow([])).toEqual({ risk: 6, words: `${integrationGrantRow('protocol').words}, and connects to any public server on the internet` })
+    expect(protocolSchemesRow([])).toEqual({ risk: 6, words: integrationGrantRow('protocol').words })
     expect(isBroadRisk(protocolSchemesRow(['web3']).risk)).toBe(false)
     expect(integrationGrantRisk('protocol')).toBeGreaterThan(integrationGrantRisk('data-gathering'))
   })

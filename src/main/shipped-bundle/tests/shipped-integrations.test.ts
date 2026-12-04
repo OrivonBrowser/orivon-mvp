@@ -116,7 +116,6 @@ describe('the host of the integration the browser ships', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
-      reach: 'none',
       provides: {},
       tunnel: false,
       agent: true,

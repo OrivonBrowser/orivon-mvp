@@ -1,7 +1,9 @@
 // A stand-in for EthStorage's JSON-RPC server (`rpc.mainnet.ethstorage.io:9545`), over https on this machine: it answers `readChunk` with a piece
 // recorded from mainnet, so the page's own check against the hash Ethereum holds (the KZG commitment, in the page's worker) passes for it and for
 // nothing else. The shell reaches it by its real name through the integration test seam (`ORIVON_TEST_INTEGRATION_SERVERS`, test/support/integration-servers.ts),
-// which maps the declared `host:port` to the port it listens on; the certificate is one the shell's own sockets trust through `NODE_EXTRA_CA_CERTS`.
+// which maps a `host:port` an `https.connect` pattern of the integration names to the port it listens on; the certificate is one the shell's own sockets trust
+// through `NODE_EXTRA_CA_CERTS`. The web3:// package holds no such pattern while its EthStorage files are off, so no spec starts this server today; the chain
+// fixture reads `STORED_FILE` from here.
 import { createServer } from 'node:https'
 import type { Server } from 'node:https'
 import type { AddressInfo } from 'node:net'
