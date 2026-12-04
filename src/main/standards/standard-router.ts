@@ -25,6 +25,7 @@ import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter
 import { openStream, replayFirst } from './stream-session.js'
 import { admittedAfterAsking, startMetering, type MeteredCall } from './use-metering.js'
 import { paymentWalk } from './who-pays.js'
+import { isTunnelKind } from '../route/route-state.js'
 
 export { BUCKET_CAPACITY, REFILL_PER_SECOND }
 export { addressHeld, isAddressHeld, isProviderCrash, isUnreadableAnswer, providerCrashed, unreadableAnswer } from './error-marks.js'
@@ -465,7 +466,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     forBroker,
     partiesOf (context) {
       const served = parents.get(context)
-      return served === undefined
+      // A chain's tunnel is the route state's name for it; one that names no tunnel is no party at all, never a chain outside one.
+      return served === undefined || (served.tunnel !== undefined && !isTunnelKind(served.tunnel))
         ? undefined
         : {
             caller: served.caller,
