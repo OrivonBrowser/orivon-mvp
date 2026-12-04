@@ -57,4 +57,4 @@ encodings (percent-decoding, bech32, base58check, type-length-value) and never a
 
 **A file that is stricter than a link needs is the safe error.** Each rule is stated to refuse, and `vectors` shows the links that
 decide it: a change to a file is a change to which links reach a program, and `src/protocols/links/tests/grammar-parity.test.ts` runs
-the vectors and the corpus of links through the files, against `src/protocols/links/bip321.ts` and the answers recorded for the other schemes.
+the vectors and the corpus of links through the files, against the `bitcoin:` reader that lives with the integration reading that scheme's links as payments, and the answers recorded for the other schemes.

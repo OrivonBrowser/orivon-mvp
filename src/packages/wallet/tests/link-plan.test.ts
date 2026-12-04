@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { validInvoice } from '../../../payments/tests/invoice-builder.js'
-import { bech32Of } from '../../../protocols/links/tests/encode.js'
-import { parseBitcoinUri } from '../../../protocols/links/bip321.js'
-import { readOffer } from '../../payments/pay-offer.js'
-import { NO_AMOUNT_WORDS, NO_ROUTE_WORDS, NOT_MAINNET_WORDS, PRIVATE_WORDS, planOf } from '../bitcoin-link-plan.js'
+import { readOffer } from '../../../main/payments/pay-offer.js'
+import { parseBitcoinUri } from '../links/bip321.js'
+import { NO_AMOUNT_WORDS, NO_ROUTE_WORDS, NOT_MAINNET_WORDS, planOf } from '../links/plan.js'
+import { bech32Of } from './links/encode.js'
 
 const ADDRESS = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
 const TESTNET = 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx'
@@ -15,10 +15,10 @@ const HASH = new Uint8Array(32).fill(5)
 /** An invoice of `sats`, written at `NOW` and good for an hour unless told otherwise. */
 const invoice = (sats: number | undefined, over: { expirySeconds?: number, hrp?: string } = {}): string => validInvoice({ hash: HASH, ...(sats === undefined ? {} : { amountSats: sats }), timestamp: NOW / 1000, expirySeconds: over.expirySeconds ?? 3600, ...(over.hrp === undefined ? {} : { hrp: over.hrp }) })
 
-function plan (url: string, privateSession = false, now = NOW) {
+function plan (url: string, now = NOW) {
   const link = parseBitcoinUri(url)
   if (!link.ok) throw new Error(`not a link: ${url}`)
-  return planOf(link.value, privateSession, now)
+  return planOf(link.value, now)
 }
 
 describe('what a bitcoin: link asks', () => {
@@ -93,11 +93,6 @@ describe('what a bitcoin: link asks', () => {
   it('says a link for a test network is not paid, since Orivon pays on the main network only', () => {
     expect(plan(`bitcoin:${TESTNET}?amount=0.001`)).toEqual({ kind: 'say', words: NOT_MAINNET_WORDS })
   })
-
-  it('says the private window pays nothing before it reads the rest', () => {
-    expect(plan(`bitcoin:${ADDRESS}?amount=0.001`, true)).toEqual({ kind: 'say', words: PRIVATE_WORDS })
-    expect(plan(`bitcoin:?lno=lno1${'q'.repeat(30)}`, true)).toEqual({ kind: 'say', words: PRIVATE_WORDS })
-  })
 })
 
 describe('the Lightning invoice of a link', () => {
@@ -117,7 +112,7 @@ describe('the Lightning invoice of a link', () => {
     const lightning = invoice(100_000, { expirySeconds: 60 })
     const url = `bitcoin:${ADDRESS}?amount=0.001&lightning=${lightning}`
     expect(accepts(url)).toEqual([{ ...chain, lightning }])
-    expect(plan(url, false, NOW + 61_000)).toMatchObject({ request: { accepts: [chain] } })
+    expect(plan(url, NOW + 61_000)).toMatchObject({ request: { accepts: [chain] } })
   })
 
   it('is dropped, and the chain kept, when it carries no amount', () => {
@@ -135,6 +130,6 @@ describe('the Lightning invoice of a link', () => {
 
   it('does not stand in for an amount the link does not state when it cannot be paid', () => {
     expect(plan(`bitcoin:${ADDRESS}?lightning=${UNREADABLE}`)).toEqual({ kind: 'say', words: NO_AMOUNT_WORDS })
-    expect(plan(`bitcoin:${ADDRESS}?lightning=${invoice(25_000, { expirySeconds: 60 })}`, false, NOW + 61_000)).toEqual({ kind: 'say', words: NO_AMOUNT_WORDS })
+    expect(plan(`bitcoin:${ADDRESS}?lightning=${invoice(25_000, { expirySeconds: 60 })}`, NOW + 61_000)).toEqual({ kind: 'say', words: NO_AMOUNT_WORDS })
   })
 })

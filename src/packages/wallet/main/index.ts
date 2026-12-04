@@ -3,7 +3,7 @@
 import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
 import { ACCOUNT_DECLARATION_ID, WALLET_ADDRESS, WALLET_NAME } from '../integration/declaration.js'
 
-/** The wallet as a packet: its folder, the name it is added from, the one declaration it adds, and its publisher (`orivon.eth`'s owner, as the listing of any package under that name records it). */
+/** The wallet as a packet: its folder, the name it is added from, the declaration it adds (the links row is in the packet too, and a listing that names its id adds it), and its publisher (`orivon.eth`'s owner, as the listing of any package under that name records it). */
 export const WALLET_PACKET: PacketListing = {
   name: WALLET_NAME,
   address: WALLET_ADDRESS,

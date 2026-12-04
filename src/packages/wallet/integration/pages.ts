@@ -1,11 +1,18 @@
 // The two documents of the wallet package: the hidden page of the Account's host, which loads its script from the bundle and nothing from anywhere else, and the page of its panel, which is the
 // Account's setup and the body its signing sheet draws. Neither loads a style, a font or an image from outside the bundle.
-import { ACCOUNT_NAME, HOST_SCRIPT_PATH, PANEL_SCRIPT_PATH } from './declaration.js'
+import { ACCOUNT_NAME, HOST_SCRIPT_PATH, LINKS_NAME, LINKS_SCRIPT_PATH, PANEL_SCRIPT_PATH } from './declaration.js'
 
 export const HOST_PAGE = `<!doctype html>
 <meta charset="utf-8">
 <title>${ACCOUNT_NAME}</title>
 <script src="${HOST_SCRIPT_PATH}"></script>
+`
+
+/** The hidden page of the links row, which loads its script from the bundle and nothing from anywhere else. */
+export const LINKS_PAGE = `<!doctype html>
+<meta charset="utf-8">
+<title>${LINKS_NAME}</title>
+<script src="${LINKS_SCRIPT_PATH}"></script>
 `
 
 export const PANEL_PAGE = `<!doctype html>

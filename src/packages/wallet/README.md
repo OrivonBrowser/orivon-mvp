@@ -7,9 +7,10 @@ this package holds is what an installed Account holds.
 
 | Folder | What it is | Tied to Electron? |
 |---|---|---|
-| `packet.ts` | The files of the site: the two pages, the sources of their scripts, the manifest | No |
-| `integration/` | The declaration (`declaration.ts`: ids, descriptors, the manifest) and the two documents (`pages.ts`) | No: plain TypeScript, read by the build and by the page scripts |
+| `packet.ts` | The files of the site: the three pages, the sources of their scripts, the manifest | No |
+| `integration/` | The declarations (`declaration.ts`: ids, descriptors, the manifest; the Account and the links row) and the three documents (`pages.ts`) | No: plain TypeScript, read by the build and by the page scripts |
 | `account/` | What runs in the Account's pages: the signer, the envelope that seals a phrase, the storage of the accounts, the `ACCOUNT_0_1` answers, the first run and the panel | No: plain TypeScript for a Chromium page |
+| `links/` | The links row: the `bitcoin:` reader (`bip321.ts`, `bech32.ts`), what a link asks as a payment request and every sentence the person is told (`plan.ts`), the answer in the module's shape (`row.ts`) and its hidden page's script (`host.ts`, answering `LINK_PAYMENT_0_1`) | No: plain TypeScript for a Chromium page |
 | `main/index.ts` | The door: `WALLET_PACKET`, the listing core's list of packets takes | No |
 | `tests/` | The no-privilege test, the import-graph test over the page scripts, the packet's assembly | Plain vitest |
 

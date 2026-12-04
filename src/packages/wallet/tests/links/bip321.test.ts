@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPlainBitcoinUri, isWellFormedBitcoinUri, parseBitcoinUri } from '../bip321.js'
+import { isPlainBitcoinUri, isWellFormedBitcoinUri, parseBitcoinUri } from '../../links/bip321.js'
 import { bech32Of, wordsOf } from './encode.js'
 
 const E_ACUTE = String.fromCharCode(233)

@@ -9,11 +9,11 @@ import { WALLET_PACKET } from '../main/index.js'
 const BUILD_TIMEOUT_MS = 120_000
 
 describe('the wallet packet as the build makes it', () => {
-  it('assembles into a site that declares the one Account, carries the pages and both scripts, and hashes as the browser checks it', async () => {
+  it('assembles into a site that declares the Account and the links row, carries the pages and the three scripts, and hashes as the browser checks it', async () => {
     const [built, ...rest] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
     expect(rest).toEqual([])
     expect(built?.store).toBe('wallet')
-    expect([...built?.files.keys() ?? []].sort()).toEqual(['/.well-known/orivon.json', '/host.js', '/index.html', '/panel.html', '/panel.js'])
+    expect([...built?.files.keys() ?? []].sort()).toEqual(['/.well-known/orivon.json', '/host.js', '/index.html', '/links.html', '/links.js', '/panel.html', '/panel.js'])
     expect(built?.site).toMatchObject({ address: 'wallet.orivon.eth', ids: ['account'], folder: 'wallet' })
     await expect(checkSnapshot(built!.site, built!.files)).resolves.toBeDefined()
     expect(carriedPackets([built!])).toEqual([{ store: 'wallet', bundleHash: built?.site.bundleHash }])
@@ -23,7 +23,7 @@ describe('the wallet packet as the build makes it', () => {
   it('bundles scripts that name no network API and no browser-main module, with nothing left to load beside them', async () => {
     const [built] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
     const decoder = new TextDecoder()
-    for (const path of ['/host.js', '/panel.js']) {
+    for (const path of ['/host.js', '/panel.js', '/links.js']) {
       const code = decoder.decode(built?.files.get(path))
       expect(code.length, path).toBeGreaterThan(1000)
       expect(code, path).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection|sendBeacon|importScripts|require\(['"]electron/)

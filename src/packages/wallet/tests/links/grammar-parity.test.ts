@@ -8,10 +8,10 @@
 import { createHash, type Hash } from 'node:crypto'
 import { createBase58check } from '@scure/base'
 import { describe, expect, it } from 'vitest'
-import { askableScheme, attachesAFile, isHandableScheme, readableScheme } from '../../../main/sessions/external-links.js'
-import { LINK_SCHEMES, linkSchemeFile } from '../../../standards/link-schemes/index.js'
-import { isPlainBitcoinUri, isWellFormedBitcoinUri } from '../bip321.js'
-import { readLink } from '../grammar.js'
+import { askableScheme, attachesAFile, isHandableScheme, readableScheme } from '../../../../main/sessions/external-links.js'
+import { LINK_SCHEMES, linkSchemeFile } from '../../../../standards/link-schemes/index.js'
+import { isPlainBitcoinUri, isWellFormedBitcoinUri } from '../../links/bip321.js'
+import { readLink } from '../../../../protocols/links/grammar.js'
 import { bech32Of, wordsOf } from './encode.js'
 import {
   BITCOIN_ACCEPTED, BITCOIN_REFUSED, GATE_LINKS, NOSTR_ACCEPTED, NOSTR_REFUSED, P2PKH, PARSER_EDGES, TEXTS_HANDED, TEXTS_NOT_HANDED
