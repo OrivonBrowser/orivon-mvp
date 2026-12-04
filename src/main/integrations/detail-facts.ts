@@ -10,6 +10,7 @@ import { budgetSettings } from '../standards/budget-rows.js'
 import { BUILTIN_ROW_PROVIDERS } from '../standards/builtin-providers/builtin-connection.js'
 import { NETWORK_NODE_PROVIDERS } from '../network-nodes/builtins.js'
 import type { StandardsService } from '../standards/standards-service.js'
+import { browserCallsOf } from './browser-calls.js'
 import type { DetailFacts, LevelFact, SiteCodeGrant } from './entry-detail.js'
 import { useGroupSettings } from './use-groups.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -65,6 +66,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     titleOf: (code) => standards.view.describe(code)?.title,
     iconOf: (code) => codeIconOf(standards.view, code),
     healthOf: sources.healthOf,
+    browserCallsDetail: (declaration) => browserCallsOf(declaration, standards.view)?.detail,
     connectionOf: async (entry) => {
       const asked = await within(standards.connectionLevels.refresh(providerIdOf(entry), RATING_WAIT_MS), RATING_WAIT_MS + 500)
       return asked ?? standards.connectionLevels.levelOf(providerIdOf(entry))

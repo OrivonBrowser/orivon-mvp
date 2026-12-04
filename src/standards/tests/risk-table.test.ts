@@ -4,7 +4,7 @@ import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/i
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
 import { reachOf } from '../net-need.js'
-import { BACKGROUND_EXECUTION, BROAD_RISK, CAMERA_GRANT_ID, cameraAccessRow, capabilityRisk, codeGroupRisk, egressTypeRow, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, browserCallsRow, cameraAccessRow, capabilityRisk, codeGroupRisk, egressTypeRow, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -353,5 +353,19 @@ describe('cameraAccessRow', () => {
 
   it('writes plain ASCII, as every row of the prompt does', () => {
     expect(cameraAccessRow().words).toMatch(/^[\x20-\x7e]+$/)
+  })
+})
+
+describe('browserCallsRow', () => {
+  it('is the risk of a payment integration, raised to the highest group of the codes it covers', () => {
+    expect(BROWSER_CALLS_GRANT_ID).toBe('browser-calls')
+    expect(browserCallsRow([])).toEqual({ risk: integrationGrantRisk('payment'), words: BROWSER_CALLS_WORDS })
+    expect(browserCallsRow([2, 4, 2]).risk).toBe(integrationGrantRisk('payment'))
+    expect(browserCallsRow([2, 9, 4]).risk).toBe(9)
+  })
+
+  it('says whose calls the node answers, in plain ASCII as every row of the prompt does', () => {
+    expect(BROWSER_CALLS_WORDS).toBe('Answers your browser\'s own payments')
+    expect(BROWSER_CALLS_WORDS).toMatch(/^[\x20-\x7e]+$/)
   })
 })

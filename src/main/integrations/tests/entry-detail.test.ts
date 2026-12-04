@@ -364,6 +364,18 @@ describe('its grants', () => {
     expect(detailOf(all, `${ORIGIN}#mine`, grant).grants.map((item) => [item.words, item.icon])).toEqual([['Connects to the network on its own', 'code-network'], ['Shares your bandwidth and storage with the network', 'code-network']])
   })
 
+  it('words the grant to answer the browser\'s own calls as its install did, with the lines the facts give under it', () => {
+    const node: Integration = { type: 'network-node', id: 'swaps', name: 'Swaps', codes: ['BOLTZ_NET_0_1'] }
+    const all = seeded(installed(node, 'BOLTZ_NET_0_1'))
+    const grant = grantFor(node, ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }, { id: 'browser-calls', risk: 6, optional: false, on: true }] })
+    const asked: Integration[] = []
+    const row = detailOf(all, `${ORIGIN}#swaps`, grant, { browserCallsDetail: (declaration) => { asked.push(declaration); return 'It learns the fees.' } }).grants[1]
+    expect(row).toEqual({ id: 'browser-calls', words: 'Answers your browser\'s own payments', detail: 'It learns the fees.', icon: 'code-network', risk: 6, optional: false, on: true })
+    expect(asked).toEqual([node])
+    const plain = detailOf(all, `${ORIGIN}#swaps`, grant).grants[1]
+    expect(plain).toEqual({ id: 'browser-calls', words: 'Answers your browser\'s own payments', icon: 'code-network', risk: 6, optional: false, on: true })
+  })
+
   it('words the grant of a resolver that lists NAMES_0_3 as one that can send a name to a server it chooses, and the grant of one that does not as the type\'s', () => {
     const plain: Integration = { type: 'name-resolution', id: 'plain', name: 'Plain', namespaces: ['.sol'] }
     const addresses: Integration = { type: 'name-resolution', id: 'addresses', name: 'Addresses', namespaces: ['.sol'], codes: ['NAMES_0_3'] }

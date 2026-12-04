@@ -1,6 +1,6 @@
 # `test/apps/integrations/node-pages/`: network nodes that are pages
 
-**What lives here.** Five sites that each offer a network node (or two integrations) whose page is its script, served as the
+**What lives here.** Six sites that each offer a network node (or two integrations) whose page is its script, served as the
 bundle an integration host runs. A folder holds one site's pages and `<folder>-site.mjs` returns them as a map and as the files of a
 site with its manifest; a spec imports the `*-site.mjs` of the node it needs. Each is described below by its folder.
 
@@ -57,6 +57,13 @@ the page does not answer it. `window.nodeState()` tells what it was asked, in or
 none was asked while the browser was still asking the person.
 
 `swarm-site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node, with the table a spec hands it.
+
+## `boltz/`: a Boltz node that is a page
+
+`boltz/` is the bundle of a site whose page, `node.js`, provides `BOLTZ_NET_0_1`, the code only the browser's own payments call, from the three
+routes of a Boltz API fetched with the page's own `fetch`: the pair's terms, the making of a swap and a swap's status. It refuses what the standard's
+tests ask of a node (an invoice, a key, a hash of the terms or a swap id that is none) and a swap the service refuses is `invalid`. `boltz-site.mjs` returns the
+files as a map, and as the files of a site that offers the page as a network node, with the service's address written into `config.js` and an optional `net`.
 
 ## `bad-eth/`: a network node that fails its tests
 
