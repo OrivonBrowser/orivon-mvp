@@ -8,8 +8,9 @@
 //     hosts, so two renderers, in the one origin;
 //   - background hosts: as many page nodes that ask for Background execution as the ladder holds, started with the browser, every one
 //     of them;
-//   - the processes core runs beside the hosts (the verifier host, the decoder host, Electron's own utility processes) and the
-//     IPFS node started offline, as the shell starts it.
+//   - the processes core runs beside the hosts (the verifier host, the decoder host, Electron's own utility processes), and the IPFS node,
+//     a background page of its own package: the browser at rest, with the page holding the node's API port and no node running, and the
+//     node started offline by a request for /health, which asks nothing of the network.
 // Each scene is read twice: a few seconds after its calls settle, and a minute later with nothing asked, and carries what the pool
 // itself holds (`pool`: each host by its kind, whether it runs in the background, its source and its state) beside the memory read
 // from /proc. The memory-pressure rule (one on-demand host put to sleep per check while the machine's free memory is under its line)
@@ -23,10 +24,8 @@
 //   node scripts/build/build-e2e.mjs && ORIVON_HOST_MEMORY=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-host-memory.test.ts
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { createServer } from 'node:net'
-import { availableParallelism, cpus, release, tmpdir, totalmem } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { availableParallelism, cpus, release, totalmem } from 'node:os'
+import { basename, dirname, resolve } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { pssKbFromRollup } from '../../scripts/qa/perf-probe.mjs'
@@ -35,7 +34,7 @@ import { BITCOIN_CODE, BITCOIN_DECLARATION_ID, ETH_PRICE_CODE, NODES_ORIGIN, PRI
 import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION_ID } from '../../src/packages/thorchain/integration/declaration.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import type { HostPoolReading } from '../../src/main/integration-host/host-pool.js'
-import { routingOptions } from '../../src/protocols/ipfs-node/protocol.js'
+import { IPFS_NODE_DECLARATION_ID, NODE_API_PORT } from '../../src/packages/ipfs/node/declaration.js'
 import { assertNoElectronSurvivors, closeElectron, collectProcessTree } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { ESPLORA_NAMES, startEsploraNames } from '../support/esplora-fixture.js'
@@ -46,6 +45,7 @@ import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-su
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { IPFS_NODE_ORIGIN } from '../web3/local-node-route-support.js'
 import { COMPONENT_NODE_CODE, COMPONENT_NODE_SITE, componentNodeIntegrations, componentNodeSiteFiles } from '../apps/integrations/component-node/site.mjs'
 import { ETH, lifetimes, nodeSiteFiles } from './lifetime-support.js'
 import { seam } from './channel-support.js'
@@ -421,23 +421,18 @@ test(title('background page nodes: every one starts with the browser, however ma
   })
 }, SCENE_TEST_MS)
 
-async function freePort (): Promise<number> {
-  const server = createServer()
-  await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
-  const port = (server.address() as { port: number }).port
-  await new Promise<void>((done) => { server.close(() => { done() }) })
-  return port
-}
-
 const IPFS_FILES = (name: string): string => resolve('resources', 'ipfs-node', name)
 const ipfsNodeFetched = existsSync(IPFS_FILES('ipfs-node.json')) && existsSync(IPFS_FILES('ipfs-node.js'))
 
-test(title('the processes core runs beside the hosts, and the IPFS node started offline'), async () => {
+test(title('the processes core runs beside the hosts, and the IPFS node, a page of its own package, at rest and started offline'), async () => {
   await runPhase('host-memory-utility', async (record) => {
     await withRig({}, async (rig) => await launchPhase(rig, { names: {} }), async (app) => {
       await recordMachine(app)
       const names = new Names()
-      const base = await scene(app, 'utility-processes', 'the browser at rest, no integration host', 0, names)
+      // The node is the page of the IPFS package, a background host the browser starts with itself: it holds the node's API port and runs no node until a connection arrives.
+      names.add(IPFS_NODE_ORIGIN, IPFS_NODE_DECLARATION_ID, 'IPFS node page')
+      const live = async (): Promise<number> => (await seam<string[]>(app, 'live')).length
+      const base = await scene(app, 'utility-processes', 'the browser at rest, the IPFS node\'s page holding its port and no node running', await live(), names)
       const verifier = Object.keys(base.idle60.utilities).filter((name) => name.includes('verifier'))
       record(`the verifier host is among the utility processes (${JSON.stringify(Object.keys(base.idle60.utilities))})`, verifier.length > 0)
       if (!ipfsNodeFetched) {
@@ -445,30 +440,13 @@ test(title('the processes core runs beside the hosts, and the IPFS node started 
         flush()
         return
       }
-      const manifest = JSON.parse(readFileSync(IPFS_FILES('ipfs-node.json'), 'utf8')) as { name: string, files: unknown }
-      const data = await mkdtemp(join(tmpdir(), 'orivon-host-memory-ipfs-'))
-      try {
-        const run = await app.evaluate(async ({ utilityProcess }, arg) => {
-          const started = Date.now()
-          const child = utilityProcess.fork(arg.host, [], { serviceName: 'Orivon IPFS node', stdio: 'ignore' })
-          const held = globalThis as unknown as { __hostMemoryNode?: unknown }
-          held.__hostMemoryNode = child
-          const types: string[] = []
-          let failure: string | undefined
-          child.on('message', (message: { type: string, message?: string }) => {
-            types.push(message.type)
-            if (message.type === 'failed') failure = message.message
-          })
-          child.postMessage({ type: 'start', config: { kind: 'ipfs-node', apiPort: arg.apiPort, dataDir: arg.data, componentDir: arg.componentDir, componentName: arg.name, files: arg.files, dohEndpoints: [], options: arg.options } })
-          while (!types.includes('listening') && failure === undefined && Date.now() - started < arg.listeningByMs) await new Promise((resolveWait) => setTimeout(resolveWait, 250))
-          return { types, failure, ms: Date.now() - started }
-        }, { host: resolve('out/main/local-node-host.js'), apiPort: await freePort(), data, componentDir: resolve('resources', 'ipfs-node'), name: manifest.name, files: manifest.files, options: routingOptions(false), listeningByMs: 60_000 })
-        record(`the IPFS node runs and its API answers (${JSON.stringify(run)})`, run.failure === undefined && run.types.includes('listening'))
-        await scene(app, 'utility-processes', 'the IPFS node running, started offline', 0, names, { ipfs_node_start: run })
-        await app.evaluate(() => { (globalThis as unknown as { __hostMemoryNode?: { kill: () => void } }).__hostMemoryNode?.kill() })
-      } finally {
-        await rm(data, { recursive: true, force: true })
-      }
+      record(`the IPFS node's page is a live host at rest (${JSON.stringify(base.idle60.live)})`, base.idle60.live.includes('IPFS node page'))
+      // The first connection to the page's port starts the node; /health asks nothing of the network, so the node runs with nothing reached: started offline.
+      const started = Date.now()
+      const ready = await waitFor(async () => await fetch(`http://127.0.0.1:${String(NODE_API_PORT)}/health`, { signal: AbortSignal.timeout(5_000) }).then((response) => response.ok, () => false), 60_000)
+      const run = { ready, ms: Date.now() - started }
+      record(`the IPFS node runs and its API answers (${JSON.stringify(run)})`, ready)
+      await scene(app, 'utility-processes', 'the IPFS node running, started offline', await live(), names, { ipfs_node_start: run })
     })
   })
 }, SCENE_TEST_MS)
