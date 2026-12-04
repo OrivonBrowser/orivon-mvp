@@ -42,22 +42,28 @@ function copyButton (address: string): HTMLButtonElement {
   return copy
 }
 
+/** What the wallet section says when the wallet an earlier version's node kept could not be carried over: it was left where it was, and this one is new. */
+export const EARLIER_WALLET_WORDS = "The wallet your earlier Swarm node kept was not carried over: its files were left where they were, and this is a new wallet. Anything held by the earlier one is still there, out of this wallet's reach."
+
 export function renderWallet (state: SettingsState): HTMLElement {
   const part = state.part<SwarmStoragePart>('swarmStorage')
   part.shown()
   const view = part.view
   if (view === null) return h('span', { className: 'muted', textContent: 'Checking…' })
   const node = h('p', { className: 'muted storage-node', textContent: view.nodeWhy === undefined ? NODE_WORDS[view.node] : `${NODE_WORDS[view.node]} ${view.nodeWhy}` })
+  const left = part.earlierWalletLeft ? [h('p', { className: 'muted storage-earlier', textContent: EARLIER_WALLET_WORDS })] : []
   if (view.address === undefined) {
     return h('div', { className: 'storage-wallet' },
       h('p', { className: 'muted', textContent: 'The node makes its wallet the first time it starts, which happens when a Swarm address is opened. It has none yet.' }),
       node,
+      ...left,
       h('button', { className: 'btn small', type: 'button', textContent: 'Start the node', disabled: view.node === 'starting', onclick: () => { void part.start() } }))
   }
   return h('div', { className: 'storage-wallet' },
     h('div', { className: 'storage-address' }, h('code', { className: 'wallet-address', textContent: view.address }), copyButton(view.address)),
     h('p', { className: 'storage-balance', textContent: balanceWords(view) }),
     node,
+    ...left,
     h('button', { className: 'btn small', type: 'button', textContent: 'Check the balance', disabled: view.wallet.state === 'reading', onclick: () => { void part.refresh() } }))
 }
 

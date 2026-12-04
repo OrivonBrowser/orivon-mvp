@@ -11,7 +11,7 @@ import { createFakeKeyring } from '../../../../../main/passwords/dev-password-st
 import { createCredentialVault } from '../../../../../main/standards/model-providers/credential-vault.js'
 import { IPFS_NODE_DECLARATION_ID } from '../../../node/declaration.js'
 import { lendPreviousNode } from '../install-move.js'
-import { PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, PREVIOUS_KEY_ID, WAITING_WORDS } from '../previous-node.js'
+import { HELD_WORDS, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, PREVIOUS_KEY_ID, WAITING_WORDS } from '../previous-node.js'
 
 vi.mock('electron', async () => ({ safeStorage: (await import('../../../../../main/passwords/dev-password-storage.js')).createFakeKeyring() }))
 
@@ -56,5 +56,20 @@ describe('lending the earlier node to the node page', () => {
     live = { secrets: { encrypt: async (_principal, plain) => plain.map((byte) => byte ^ 0x5a), decrypt: async (_principal, sealed) => sealed.map((byte) => byte ^ 0x5a) } }
     const offer = await make()
     expect(offer).toMatchObject({ offered: { files: [{ path: 'blocks.db', size: 6 }] } })
+  })
+
+  it('reports a copy the page could not finish in its own fixed words and the closed code, records nothing, and lends the files again', async () => {
+    folder = mkdtempSync(join(tmpdir(), 'orivon-install-move-'))
+    mkdirSync(join(folder, PREVIOUS_FOLDER), { recursive: true })
+    writeFileSync(join(folder, PREVIOUS_FOLDER, 'blocks.db'), 'blocks')
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    lendPreviousNode({ folder, isPrivate: false, origin: ORIGIN, broker: () => ({ secrets: { encrypt: async (_principal: string, plain: Uint8Array) => plain, decrypt: async (_principal: string, sealed: Uint8Array) => sealed } }) as unknown as ReturnType<Parameters<typeof lendPreviousNode>[0]['broker']> })
+    const make = hostOfferOf(principal)!
+    const offer = await make()
+    await (offer as { imported: (said: { ok: false }) => Promise<void> }).imported({ ok: false })
+    expect(noted).toEqual([{ area: 'ipfs-node-move', code: 'page-did-not-import', summary: HELD_WORDS }])
+    expect(HELD_WORDS).not.toMatch(/\/|\\|[0-9a-f]{32}/)
+    expect(await make()).toMatchObject({ offered: { files: [{ path: 'blocks.db', size: 6 }] } })
   })
 })

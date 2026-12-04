@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
+import type { CarryFailure } from '../../../../integrations/offer-wait.js'
 import { IMPORTING_MARK, KEY_SECRET_NAME, importOffered } from '../import-offered.js'
 import type { ImportDeps } from '../import-offered.js'
 import { createPageFs } from '../storage/page-fs.js'
@@ -89,25 +90,63 @@ describe('importing what the browser offers', () => {
   it('reads a 503 that is not the door\'s word as a failure, never as a wait', async () => {
     const { backend, deps } = page()
     const words: Imported[] = []
-    expect(await importOffered(deps({ offered: 'busy', files, words }))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered: 'busy', files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
     expect(backend.files.size).toBe(0)
+    expect(why).toEqual(['offer-unreadable'])
+  })
+
+  it('takes a door that cannot be reached for no "none": it says it failed and writes nothing, since an earlier node may be lent', async () => {
+    const { backend, deps } = page()
+    const why: CarryFailure[] = []
+    const unreachable = async (): Promise<never> => { throw new Error('the door is gone') }
+    expect(await importOffered({ ...deps({ offered, files, words: [] }), fetch: unreachable, onFailure: (reason) => { why.push(reason) } })).toBe('failed')
+    expect(backend.files.size).toBe(0)
+    expect(why).toEqual(['offer-unreadable'])
   })
 
   it('leaves nothing behind when a file does not arrive whole, and says it did not import', async () => {
     const { backend, kept, deps } = page()
     const words: Imported[] = []
-    expect(await importOffered(deps({ offered, files, words, failing: 'sub/keys.db' }))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered, files, words, failing: 'sub/keys.db' }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
     expect([...backend.files.keys()]).toEqual([])
     expect(kept.size).toBe(0)
     expect(words).toEqual([{ ok: false }])
+    expect(why).toEqual(['copy-failed'])
+  })
+
+  it('leaves the storage empty, folders included, so the next start carries the earlier node into it once', async () => {
+    const { fs, kept, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered, files, words, failing: 'sub/keys.db' }))).toBe('failed')
+    expect(await fs.readdir('.')).toEqual([])
+    expect(kept.size).toBe(0)
+    // The next start: the browser lends the same files, the copy now finishes, and the earlier node is in the storage once.
+    expect(await importOffered(deps({ offered, files, words }))).toBe('imported')
+    expect([...(await fs.readdir('.'))].sort()).toEqual(['blocks.db', 'sub'])
+    expect(kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
+    expect(words.map((word) => word.ok)).toEqual([false, true])
+  })
+
+  it('takes away nothing from storage it could not look at: nothing there is this attempt\'s', async () => {
+    const { backend, fs, deps } = page()
+    const own = await fs.open('blocks.db', 'w')
+    await own.write({ position: 0, data: text('mine') })
+    await own.close()
+    const unreadable = { ...fs, stat: async (): Promise<never> => { throw new Error('the storage is not readable') } } as unknown as ImportDeps['fs']
+    expect(await importOffered({ ...deps({ offered, files, words: [] }), fs: unreadable })).toBe('failed')
+    expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('mine')
   })
 
   it('leaves nothing behind when the browser does not accept the word', async () => {
     const { backend, kept, deps } = page()
     const words: Imported[] = []
-    expect(await importOffered(deps({ offered, files, words, answers: 500 }))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered, files, words, answers: 500 }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
     expect([...backend.files.keys()]).toEqual([])
     expect(kept.size).toBe(0)
+    expect(why).toEqual(['browser-not-told'])
   })
 
   it('never writes over the node\'s own files, and says it did not import', async () => {
@@ -116,10 +155,12 @@ describe('importing what the browser offers', () => {
     await own.write({ position: 0, data: text('mine') })
     await own.close()
     const words: Imported[] = []
-    expect(await importOffered(deps({ offered, files, words }))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered, files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
     expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('mine')
     expect(kept.size).toBe(0)
     expect(words).toEqual([{ ok: false }])
+    expect(why).toEqual(['storage-not-empty'])
   })
 
   it('redoes a copy a quit cut short, from nothing', async () => {
