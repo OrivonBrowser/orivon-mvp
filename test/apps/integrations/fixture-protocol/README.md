@@ -11,7 +11,8 @@ scheme served; `site.mjs` writes it with the manifest.
 
 The options of `fixtureProtocolSiteFiles` name the app, the protocol and its scheme, so a second site can offer `fixproto` too; `lax` makes the page
 answer a mount for any scheme, as a provider that failed a test would; `reserved` adds a second declaration for the scheme `https`, which no
-integration may serve; `onTheFly` marks the protocol to run for the pages its site opens, with no install; `capabilities` is the `capabilities` the protocol declares (none by default: it holds no network); `slowMs` sets how long `slow` takes; `table` replaces the pages
+integration may serve; `onTheFly` marks the protocol to run for the pages its site opens, with no install; `capabilities` is the `capabilities` the protocol declares (none by default: it holds no network); `slowMs` sets how long `slow` takes; `loadRows` gives the protocol a row under "Load sites from" (`FIXTURE_ROW` in `site.mjs` is one, of the record type `ethfs`) and
+`rowIdentity` makes the page report `ethfs:<hex>` for the address a record names (`FIXTURE_ROW_POINTER`, whose page `table.js` holds); `table` replaces the pages
 served. `files/links.html` is a page of the site with a link, a second link and a button that `window.open`s, each to an address of the scheme.
 
 **What it depends on.** Nothing at runtime beyond the page's own files.

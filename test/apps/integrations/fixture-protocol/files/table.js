@@ -45,6 +45,10 @@ window.PROTOCOL_TABLE = {
     big: { status: 200, type: 'text/plain; charset=utf-8', generate: 3 * 1024 * 1024 },
     stream: { status: 200, type: 'text/plain; charset=utf-8', generate: 1536 * 1024, unsized: true }
   },
+  // The file the fixture's row reads (`FIXTURE_ROW_POINTER` in site.mjs): a name's record names it, and the page of the file is this.
+  ['0x' + 'f1'.repeat(20)]: {
+    index: { status: 200, type: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><title>fixture row</title><p>Served through the row of the fixture protocol.</p>' }
+  },
   liar: {
     index: { status: 206, type: 'text/plain', body: 'a status no protocol may answer' },
     over: { status: 200, type: 'text/plain', body: 'twelve bytes', over: true }

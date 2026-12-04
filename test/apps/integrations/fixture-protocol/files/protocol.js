@@ -3,7 +3,7 @@
 // names that stand for one (`down` is unavailable, `locked` is refused, `odd` is unsupported) and takes its time over `slow`, saying so; `read`
 // answers a slice of a page with the status and headers the table gives it. It refuses what the standard's tests ask of a provider: a scheme it
 // does not serve, and a mount id it never minted. A site's configuration (`PROTOCOL_CONFIG`) names the scheme served (or the list `schemes`), how long `slow` takes, and
-// may make the page lax, which answers a mount for any scheme, as a provider that failed a test would.
+// may make the page lax, which answers a mount for any scheme, as a provider that failed a test would, and name a record type (`identity`) whose form the identity of a mount takes: `<record type>:<the name without its 0x>`.
 const config = window.PROTOCOL_CONFIG
 const encoder = new TextEncoder()
 const refuse = (code, message) => Object.assign(new Error(message), { code })
@@ -65,7 +65,8 @@ window.orivonIntegration.provide('PROTOCOL_0_1', {
     minted++
     const mountId = `m${String(minted)}`
     mounts.set(mountId, { name, pages, partition })
-    return { mountId, identity: `${config.scheme}:${name}`, problem: null, detail: null }
+    const identity = config.identity === undefined ? `${config.scheme}:${name}` : `${config.identity}:${name.replace(/^0x/, '')}`
+    return { mountId, identity, problem: null, detail: null }
   },
   read: async (_context, mountId, path, query, offset, length) => {
     const mount = mounts.get(mountId)

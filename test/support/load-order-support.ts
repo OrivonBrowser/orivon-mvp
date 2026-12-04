@@ -1,14 +1,38 @@
-// The load order a running shell has kept, read from the profile's registry file: the data-gathering built-ins in the
-// person's order, as the text form `encodeLoadOrder` gives. A spec that moves or switches a row checks it against this. Also the
-// drag of a row by its number, which holds the pointer where the list stands still.
+// The load order a running shell has kept, read from the profile's registry files: the built-in rows and the rows the installed
+// integrations declare, in the person's order, as the text form `encodeLoadOrder` gives. A spec that moves or switches a row checks
+// it against this. Also the rows a fresh profile lists (the built-in ones and those the pre-installed packages declare) and the drag
+// of a row by its number, which holds the pointer where the list stands still.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
+import { WEB3_ROW_ID } from '../../src/packages/web3/integration/declaration.js'
 import { encodeLoadOrder, loadEntryId, loadTableOf, BUILTIN_ROW_IDS } from '../../src/protocols/resolution/load-order.js'
-import type { TableSource } from '../../src/protocols/resolution/load-order.js'
+import type { LoadRow, TableSource } from '../../src/protocols/resolution/load-order.js'
 import { dragRowBefore } from './list-drag-support.js'
 
 interface StoredChoice { readonly id?: unknown, readonly key?: unknown, readonly order?: unknown, readonly state?: unknown }
+
+/** The ids of the rows the packages every profile starts with declare, as the ladder and the registry hold them: a declared row is named by its integration and its record type. */
+export const ETHFS_ROW = `${ETHFS_ROW_ID}@ethfs`
+export const WEB3_ROW = `${WEB3_ROW_ID}@web3`
+
+/**
+ * The rows a fresh profile lists, in order, with the mode each starts in: the built-in rows, and the rows the pre-installed packages declare, each in the part
+ * of the order it names (tried first: the node, Swarm and EthFS rows; tried after those: the gateways and the Web3 row; then the web servers).
+ */
+export const FRESH_LOAD_ORDER: readonly LoadRow[] = [
+  { id: 'owner', mode: 'on' },
+  { id: 'ipfs-node', mode: 'on' },
+  { id: 'swarm-node', mode: 'on' },
+  { id: ETHFS_ROW, mode: 'on' },
+  { id: 'ipfs-gateways', mode: 'ask' },
+  { id: WEB3_ROW, mode: 'on' },
+  { id: 'https', mode: 'on' },
+  { id: 'http', mode: 'off' }
+]
+export const FRESH_ROW_IDS: readonly string[] = FRESH_LOAD_ORDER.map((row) => row.id)
 
 /** The saved load order of the profile `userData`, or undefined when the registry has not been written yet. */
 export function savedLoadOrderOf (userData: string): string | undefined {
@@ -24,7 +48,9 @@ export function savedLoadOrderOf (userData: string): string | undefined {
     const state = entry.state === 'on' || entry.state === 'ask' ? entry.state : 'off'
     return [{ id: entry.id, key: String(entry.key ?? ''), type: 'data-gathering', builtIn: true, order: entry.order, state }]
   })
-  return sources.length === 0 ? undefined : encodeLoadOrder(loadTableOf(sources).map((each) => each.row))
+  if (sources.length === 0) return undefined
+  const declared = readInstalledEntries(userData).filter((entry) => entry.type === 'data-gathering')
+  return encodeLoadOrder(loadTableOf<TableSource>([...sources, ...declared]).map((each) => each.row))
 }
 
 /** The saved load order of the profile a running shell uses. */

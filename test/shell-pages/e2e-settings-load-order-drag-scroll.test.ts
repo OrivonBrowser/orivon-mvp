@@ -9,13 +9,10 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { LOAD_ROWS, loadRow, savedLoadOrder } from '../support/load-order-support.js'
+import { ETHFS_ROW, FRESH_LOAD_ORDER, FRESH_ROW_IDS, LOAD_ROWS, loadRow, savedLoadOrder, WEB3_ROW } from '../support/load-order-support.js'
 import { ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
-import { BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
-import { ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
+import { encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
 
-/** The registry id of the row the eth:// integration brings: a declared row, named by its origin, as any installed row is. */
-const ETHFS_ROW = `${ETHFS_ROW_ID}@ethfs`
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 /** Short enough that the ladder, eight steps tall, runs on well below the window. */
@@ -57,7 +54,7 @@ async function carryTo (page: Page, id: string, y: number): Promise<number> {
 }
 
 const savedAs = (ids: readonly string[]): string =>
-  encodeLoadOrder(ids.map((id) => DEFAULT_LOAD_ORDER.find((row) => row.id === id) ?? { id, mode: 'on' as const }) as typeof DEFAULT_LOAD_ORDER)
+  encodeLoadOrder(ids.map((id) => FRESH_LOAD_ORDER.find((row) => row.id === id) ?? { id, mode: 'on' as const }))
 
 async function expectSaved (app: ElectronApplication, page: Page, ids: readonly string[]): Promise<void> {
   expect(await waitFor(async () => (await orderOf(page)).join() === ids.join())).toBe(true)
@@ -85,8 +82,8 @@ it('scrolls down by itself while a step is held at the bottom edge, and drops it
     await page.mouse.move(x, target.top + 4, { steps: 6 })
     expect(await page.locator('.load-order .drop-line:not([hidden])').count()).toBe(1)
     await page.mouse.up()
-    await expectSaved(app, page, ['ipfs-node', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', 'web3', 'https', 'owner', 'http'])
-    expect(await savedLoadOrder(app)).not.toBe(encodeLoadOrder(DEFAULT_LOAD_ORDER))
+    await expectSaved(app, page, ['ipfs-node', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'https', 'owner', 'http'])
+    expect(await savedLoadOrder(app)).not.toBe(encodeLoadOrder(FRESH_LOAD_ORDER))
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -113,7 +110,7 @@ it('scrolls up by itself while a step is held at the top edge, and drops it befo
     await page.mouse.move(x, target.top + 4, { steps: 6 })
     expect(await page.locator('.load-order .drop-line:not([hidden])').count()).toBe(1)
     await page.mouse.up()
-    await expectSaved(app, page, ['http', ...BUILTIN_ROW_IDS.filter((id) => id !== 'http')])
+    await expectSaved(app, page, ['http', ...FRESH_ROW_IDS.filter((id) => id !== 'http')])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -136,8 +133,8 @@ it('stops scrolling when the step is dropped, and when the pointer leaves the ba
     await page.keyboard.press('Escape')
     await page.mouse.up()
     expect(await waitFor(async () => await page.locator('.load-order .drag-lifted').count() === 0)).toBe(true)
-    expect(await orderOf(page)).toEqual(BUILTIN_ROW_IDS)
-    expect(await savedLoadOrder(app) ?? encodeLoadOrder(DEFAULT_LOAD_ORDER)).toBe(encodeLoadOrder(DEFAULT_LOAD_ORDER))
+    expect(await orderOf(page)).toEqual(FRESH_ROW_IDS)
+    expect(await savedLoadOrder(app) ?? encodeLoadOrder(FRESH_LOAD_ORDER)).toBe(encodeLoadOrder(FRESH_LOAD_ORDER))
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
