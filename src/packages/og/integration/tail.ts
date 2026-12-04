@@ -1,3 +1,4 @@
+import { SERVER_LOG_BLOCKS } from '../../../protocols/servers/log-window.js'
 import { ChainError } from './chain.js'
 import type { Chain, Log, LogFilter, Transaction } from './chain.js'
 import { createLauncher, newCall } from './launcher.js'
@@ -20,8 +21,8 @@ export const WINDOW = 1024
 /** How far back from the newest block the light client is asked: under the 8,191 blocks it proves, with room for the blocks that come while a scan runs. */
 export const PROVEN_SPAN = 8_000
 
-/** The widest stretch one call reads from the servers: under the 10,000 blocks the widest of them answers. */
-export const OLD_WINDOW = 9_000
+/** The widest stretch one call reads from the servers: the widest range the light client's answer takes, `limit` beyond it (`src/protocols/servers/log-window.ts`). */
+export const OLD_WINDOW = SERVER_LOG_BLOCKS
 
 /** Windows of old history in flight at once: the servers that answer them rate limit bursts. */
 export const OLD_IN_FLIGHT = 2
