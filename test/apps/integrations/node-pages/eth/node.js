@@ -33,6 +33,7 @@ const SAY_PROGRESS = '0x00000000000000000000000000000000000000fd'
 /** Addresses that make the node ask the browser for a transaction of old history with proof asked as `with` or `only`, and record what came back (`nodeState().asked`). */
 const ASK_HISTORY_WITH = '0x00000000000000000000000000000000000000fe'
 const ASK_HISTORY_ONLY = '0x00000000000000000000000000000000000000ff'
+const ASK_HISTORY_PLAIN = '0x00000000000000000000000000000000000000fa'
 /** The transaction the nodes hold for those reads, and its hash. */
 const HISTORY_HASH = `0x${'ab'.repeat(32)}`
 /** What the node says while it answers `SAY_PROGRESS`. */
@@ -43,7 +44,7 @@ const ASKED = '0x00000000000000000000000000000000000000a1'
 const OTHER_WORDS = 'the key of this node is under the mat'
 
 /** What happened here, for a spec to read with the host seam's `call`. */
-const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [], asked: [], read: [] }
+const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [], asked: [], read: [], told: [] }
 window.nodeState = () => state
 window.resetNodeState = () => { for (const each of Object.values(state)) each.length = 0; return true }
 
@@ -111,14 +112,16 @@ async function askedBalance (context, proof, address) {
   return '0x0'
 }
 
-/** Asks the browser for the transaction of `HISTORY_HASH` inside the call being answered, with `proof`, and records what came back as `askedBalance` does. */
+/** Asks the browser for the transaction of `HISTORY_HASH` inside the call being answered, with `proof` (`with`, `only` or none), and records what came back as `askedBalance` does. */
 async function askedHistory (context, proof) {
   try {
-    const handle = await context.use('ETH_NET_0_1', { proof })
+    const handle = await context.use('ETH_NET_0_1', proof === undefined ? undefined : { proof })
     const answer = await handle.getTransaction(HISTORY_HASH)
-    state.asked.push({ proof, value: answer.value === null ? null : answer.value.hash, proven: answer.proven, block: answer.block ?? null })
+    const transaction = proof === undefined ? answer : answer.value
+    const hash = transaction === null ? null : transaction.hash
+    state.asked.push(proof === undefined ? { proof: 'none', value: hash } : { proof, value: hash, proven: answer.proven, block: answer.block ?? null })
   } catch (error) {
-    state.asked.push({ proof, failed: typeof error?.code === 'string' ? error.code : 'unknown', message: String(error?.message ?? '') })
+    state.asked.push({ proof: proof ?? 'none', failed: typeof error?.code === 'string' ? error.code : 'unknown', message: String(error?.message ?? '') })
   }
   return '0x0'
 }
@@ -245,6 +248,7 @@ const readonly = {
       case ASK_PLAIN: return await askedBalance(context, undefined, ASKED)
       case ASK_HISTORY_WITH: return await askedHistory(context, 'with')
       case ASK_HISTORY_ONLY: return await askedHistory(context, 'only')
+      case ASK_HISTORY_PLAIN: return await askedHistory(context, undefined)
       case SAY_PROGRESS:
         context.progress(PROGRESS_LINE, 0.5)
         return BALANCES[ASKED]
@@ -266,6 +270,8 @@ const readonly = {
   feeHistory: unknown,
   getBlock: block,
   getTransaction: (context, hash) => {
+    // What the caller asked of the proof, as the context says it: `with`, `only`, or `none` when the context carries no member.
+    state.told.push(context.proof ?? 'none')
     if (typeof hash !== 'string' || hash.toLowerCase() !== HISTORY_HASH) return null
     if (window.proves === true) context.prove(HEAD)
     return { hash: HISTORY_HASH, blockHash: `0x${'cd'.repeat(32)}`, blockNumber: 1000, from: ASKED, to: ASKED, nonce: 1, value: '0x0', gas: 21000, gasPrice: null, maxFeePerGas: null, maxPriorityFeePerGas: null, input: new Uint8Array(), type: 2 }

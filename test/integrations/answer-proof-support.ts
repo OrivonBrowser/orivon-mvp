@@ -48,6 +48,8 @@ export interface ProofRun {
   proves: (node: Which, on: boolean) => Promise<void>
   /** The addresses the node answered a read of, in the order it did. */
   read: (node: Which) => Promise<readonly string[]>
+  /** What the node's `getTransaction` was told its caller asked of the proof, in the order it answered since the last `askedBy`: `with`, `only` or `none`. */
+  told: (node: Which) => Promise<readonly string[]>
   close: () => Promise<void>
 }
 
@@ -80,7 +82,7 @@ export async function launchProofNodes (): Promise<ProofRun> {
     const placed = await seam<{ ok: boolean }>(running, 'place', `${origin(which)}#node`, row?.key ?? '', index)
     if (!placed.ok) throw new Error(`the ${which} node was not placed: ${JSON.stringify(placed)}`)
   }
-  const state = async (which: Which): Promise<{ asked: Asked[], read: string[] }> => await seam(running, 'call', principal[which], 'nodeState')
+  const state = async (which: Which): Promise<{ asked: Asked[], read: string[], told: string[] }> => await seam(running, 'call', principal[which], 'nodeState')
   return {
     app: running,
     rig,
@@ -96,6 +98,7 @@ export async function launchProofNodes (): Promise<ProofRun> {
     },
     proves: async (node, on) => { await seam(running, 'call', principal[node], 'setProves', on) },
     read: async (node) => (await state(node)).read,
+    told: async (node) => (await state(node)).told,
     close: async () => {
       await closeElectron(running)
       await rig.close()

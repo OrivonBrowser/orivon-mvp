@@ -25,12 +25,13 @@ export const NODE_ADDRESSES = Object.freeze({
   sayOther: '0x00000000000000000000000000000000000000fc',
   /** The node says what it is doing while it answers, in the line `is syncing with the Ethereum network`. */
   sayProgress: '0x00000000000000000000000000000000000000fd',
-  /** The node asks the browser for a transaction of old history, with proof asked as `with` or as `only`. */
+  /** The node asks the browser for a transaction of old history, with proof asked as `with` or as `only`, or not asked. */
   askHistoryWith: '0x00000000000000000000000000000000000000fe',
-  askHistoryOnly: '0x00000000000000000000000000000000000000ff'
+  askHistoryOnly: '0x00000000000000000000000000000000000000ff',
+  askHistoryPlain: '0x00000000000000000000000000000000000000fa'
 })
 
-/** The words the node says while it answers `sayProgress`, and the hash of the transaction `askHistoryWith` and `askHistoryOnly` read. */
+/** The words the node says while it answers `sayProgress`, and the hash of the transaction `askHistoryWith`, `askHistoryOnly` and `askHistoryPlain` read. */
 export const NODE_PROGRESS_LINE = 'is syncing with the Ethereum network'
 export const HISTORY_HASH = `0x${'ab'.repeat(32)}`
 
