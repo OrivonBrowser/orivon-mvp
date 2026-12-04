@@ -22,6 +22,7 @@ import { attachCollectors, holdEvidence } from './qa-evidence.mjs'
 import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitForChromeView } from './smoke-helpers.mjs'
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
 import { largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal } from './launch-env.mjs'
+import { fixtureNodesOf } from './fixture-nodes-env.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
 import { stopWatchingWorkersOf, watchWorkersOf } from './resume-workers.mjs'
 
@@ -258,6 +259,12 @@ export async function launchElectron ({
   // so no test run contacts a mainnet RPC or beacon API. Every real `.eth`
   // name then fails closed; fixture names still load in a test build.
   if (env['ORIVON_ETH_LIGHT_CLIENT'] === undefined) env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
+  // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in
+  // fixture-nodes-env.mjs and nowhere in the core. A suite that sets ORIVON_TEST_NODE_RPC itself is left alone.
+  if (env['ORIVON_TEST_NODE_RPC'] === undefined) {
+    const nodes = fixtureNodesOf(env)
+    if (nodes !== undefined) env['ORIVON_TEST_NODE_RPC'] = nodes
+  }
   // And the welcome screen: off unless a test asks for it. Every launch here
   // has a fresh profile, so the default would put it over every page a test
   // drives, and the window count tests wait for would include its view.

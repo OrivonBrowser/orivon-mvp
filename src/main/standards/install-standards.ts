@@ -49,6 +49,7 @@ import { createEnsNamesProvider, createOgNamesProvider } from './builtin-provide
 import { createSwarmProvider } from './builtin-providers/swarm.js'
 import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
+import { fixtureNodeProvider } from './fixture-node.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
 import { installAgentReads } from './install-agent-reads.js'
@@ -147,6 +148,9 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords), createOgNamesProvider(), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
+  // A test build's suite may stand a node of its own in front of every row of the codes it lists.
+  const fixtureNode = fixtureNodeProvider(env)
+  if (fixtureNode !== undefined) standards.providers.add(fixtureNode, { ahead: true })
   const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: servedByRoutes(ctx).siteTunnel, callInternal: async (...call) => await standards.router.callInternal(...call) })
   for (const node of made) {
     standards.providers.add(node.provider)
