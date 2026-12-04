@@ -1,7 +1,7 @@
 // What a spec of the wallet's three types in orivon://settings/integrations starts a profile with: an Account a site offers, a rival for the
 // built-in Bitcoin rules, and the registry as it stands after the browser has started once.
 import type { Integration } from '../../src/contracts/index.js'
-import { accountSource, cryptoSource } from '../../src/main/wallet/builtins.js'
+import { cryptoSource } from '../../src/main/wallet/builtins.js'
 import { installedRow, seedInstalled } from './integrations-page-support.js'
 
 /** An Account a site offers, whose keys sit on a device. */
@@ -15,10 +15,10 @@ export const OTHER_BITCOIN: Integration = { type: 'crypto', id: 'other-bitcoin',
 
 /** A profile that started once, so the built-ins stand first in their groups, with the Account and the Crypto installed after them. */
 export const seedRivals = (dir: string): void => {
-  seedInstalled(dir, [installedRow(LEDGER, 'account'), installedRow(OTHER_BITCOIN, 'BTC_0_1')], [], [...accountSource(), ...cryptoSource()])
+  seedInstalled(dir, [installedRow(LEDGER, 'account'), installedRow(OTHER_BITCOIN, 'BTC_0_1')], [], cryptoSource())
 }
 
-/** The profile of a person whose builtins.json lists the built-in Account, with its private-windows answer as given. */
+/** The profile of a person whose registry holds the pre-installed wallet's Account row, with its private-windows answer as given. */
 export const seedAccountRow = (privateWindows: boolean) => (dir: string): void => {
-  seedInstalled(dir, [], privateWindows ? ['builtin:orivon-mnemonic'] : [], accountSource())
+  seedInstalled(dir, [], privateWindows ? ['https://wallet.orivon.eth#account'] : [], [])
 }

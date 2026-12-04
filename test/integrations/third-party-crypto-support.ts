@@ -31,7 +31,7 @@ export const LIST_ROW = `${LISTS_ORIGIN}#addresses`
 export const LIST_PRINCIPAL = `integration:${LISTS_ORIGIN}#addresses`
 /** The row of the browser's own Crypto of Nostr, and of the Account that holds the test phrase. */
 export const BUILT_IN_NOSTR = 'builtin:orivon-nostr'
-export const BUILT_IN_ACCOUNT = 'builtin:orivon-mnemonic'
+export const BUILT_IN_ACCOUNT = 'https://wallet.orivon.eth#account'
 
 export interface CryptoRun {
   readonly app: ElectronApplication

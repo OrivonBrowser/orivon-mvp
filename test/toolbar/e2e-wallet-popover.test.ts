@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { accountSource } from '../../src/main/wallet/builtins.js'
 import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../../src/main/wallet/wallet-popover-view.js'
 import { pressKey } from '../support/e2e-helpers.js'
 import { startEsploraNames } from '../support/esplora-fixture.js'
@@ -28,7 +27,7 @@ import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
 const ETH_ADDRESS_0 = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const BTC_ADDRESS_0 = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
-const ACCOUNT_ID = 'builtin:orivon-mnemonic'
+const ACCOUNT_ID = 'https://wallet.orivon.eth#account'
 const FAKE_KEYRING = { ORIVON_TEST_PASSWORD_KEYRING: '1' }
 const MAX_ADDRESSES = 20
 
@@ -254,7 +253,7 @@ it.skipIf(process.platform !== 'linux')('says the wallet needs an OS keyring whe
   }
 }, QA_TEST_TIMEOUT_MS)
 
-const seedAccountRow = (privateWindows: boolean) => (dir: string): void => { seedInstalled(dir, [], privateWindows ? [ACCOUNT_ID] : [], accountSource()) }
+const seedAccountRow = (privateWindows: boolean) => (dir: string): void => { seedInstalled(dir, [], privateWindows ? [ACCOUNT_ID] : [], []) }
 
 it('in a private window says only that the wallet is not available, tells how to turn it on while the switch is off, and reads nothing', async () => {
   await withFixtures(async (fixtures) => {

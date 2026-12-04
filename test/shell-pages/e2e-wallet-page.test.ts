@@ -11,7 +11,6 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { createFakeKeyring } from '../../src/main/passwords/dev-password-storage.js'
-import { accountSource } from '../../src/main/wallet/builtins.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { seedInstalled } from '../support/integrations-page-support.js'
 import { answerQuestion, readQuestion, waitQuestion } from '../support/question-support.js'
@@ -467,8 +466,8 @@ it('says how many saved keys of Accounts that are not installed are kept for now
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-/** The profile of a person whose builtins.json lists the built-in Account, with its private-windows answer as given. */
-const seedAccountRow = (privateWindows: boolean) => (dir: string): void => { seedInstalled(dir, [], privateWindows ? ['builtin:orivon-mnemonic'] : [], accountSource()) }
+/** The profile of a person whose registry holds the pre-installed wallet's Account row, with its private-windows answer as given. */
+const seedAccountRow = (privateWindows: boolean) => (dir: string): void => { seedInstalled(dir, [], privateWindows ? ['https://wallet.orivon.eth#account'] : [], []) }
 
 it('in a private window shows only that the wallet is not available while its switch is off, and creates and imports nothing when it is on', async () => {
   const closed = await launchShell({ args: ['--orivon-private'], env: { ...FAKE_KEYRING, ORIVON_TEST_WALLET_MNEMONIC: TEST_PHRASE }, seedProfile: seedAccountRow(false) })
