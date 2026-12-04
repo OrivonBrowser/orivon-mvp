@@ -1,16 +1,19 @@
 // Removing an integration forgets what its principal holds. A site offers a node and a resolver, each declaring `fs`, `secrets` (and the node
 // `tcp.connect`). Both are installed and run, each stores a token in its host and the node's folder, the resolver's folder and the site's own
-// folder each hold a file. The node is removed: its host ends, its files folder is gone, its storage is cleared and its row is unlisted, while
-// the resolver (a sibling declaration of the same site) keeps its grants, its storage and its folder, and so does the site's folder. The node is
+// folder each hold a file, and the wallet's connections file holds a record for the node, the resolver and the site. The node is removed: its host
+// ends, its files folder is gone, its wallet record is gone, its storage is cleared and its row is unlisted, while the resolver (a sibling
+// declaration of the same site) keeps its grants, its storage, its folder and its wallet record, and so does the site. The node is
 // added again: the question is asked again, a cancelled question leaves it with nothing, and once it is answered the node holds exactly what it
 // declared, finds its folder and its storage empty, and opens what it sealed before (a secret is derived from the profile and the principal, so
 // the same declaration reads its own again, as a forgotten site's does).
 //
 // The host gives a page no `fs` member, so the spec puts a file where `orivon.fs` would, in the folder named by the principal's hash
-// (`appDataRoot`).
+// (`appDataRoot`). The wallet records are written into the profile before the launch, which the harness's `seed` allows. What an installed
+// integration may use of an Account is not covered here: installing an integration ends every Account (specific) grant of its principal and nothing
+// gives an installed one a new grant, so no such grant can be seeded; `remove-forgets-principal.test.ts` covers it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-remove-forgets-principal.test.ts
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
@@ -33,6 +36,16 @@ const SITE = 'removalnode.eth'
 const ORIGIN = `https://${SITE}`
 const NODE = integrationPrincipal(ORIGIN, 'node') ?? ''
 const SIBLING = integrationPrincipal(ORIGIN, 'resolver') ?? ''
+/** A record of the wallet's connections file: how the caller `principal` came to be connected to a code. */
+const RECORD = (principal: string): string => JSON.stringify({ principal, code: 'ETH_0_1', connectedAt: 1, how: 'asked', switchedOff: [] })
+/** The callers the wallet's connections file holds a record for, as it is on disk now; none when it cannot be read. */
+function walletRecords (userData: string): string[] {
+  try {
+    return (JSON.parse(readFileSync(join(userData, 'wallet', 'connections.json'), 'utf8')) as { records: Array<{ principal: string }> }).records.map((record) => record.principal).sort()
+  } catch {
+    return []
+  }
+}
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 300_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -86,9 +99,16 @@ it('[app:removing-an-integration-forgets-its-principal] removing an integration 
     const rig = await startRig({ v1: await withDeclaredTree(removalSiteFiles()) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      app = await launchPhase(rig, {
+        names: { [SITE]: 'v1' },
+        seed: async (dir) => {
+          mkdirSync(join(dir, 'wallet'), { recursive: true })
+          writeFileSync(join(dir, 'wallet', 'connections.json'), `{"version":1,"records":[${[NODE, SIBLING, ORIGIN].map(RECORD).join(',')}]}`)
+        }
+      })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
+      check('the wallet holds a connection for the node, the resolver and the site', [NODE, SIBLING, ORIGIN].every((principal) => walletRecords(userData).includes(principal)))
 
       const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])
       if (installed.outcome !== 'installed') throw new Error(`the integrations were not installed: ${JSON.stringify(installed)}`)
@@ -107,6 +127,7 @@ it('[app:removing-an-integration-forgets-its-principal] removing an integration 
       check('with nothing left that the result says may remain', removed?.ok === true && removed.keptFilesRemain === undefined && removed.folderRemains === undefined)
       check('its host has ended and the sibling\'s still runs', await waitFor(async () => !(await live(app!)).includes(NODE), 30_000) && (await live(app)).includes(SIBLING))
       check('its files folder is deleted, and the resolver\'s and the site\'s stay', !existsSync(appDataRoot(userData, NODE)) && existsSync(join(folders.sibling, 'note.txt')) && existsSync(join(folders.site, 'note.txt')))
+      check('its wallet connection is forgotten, and the resolver\'s and the site\'s stay', await waitFor(async () => !walletRecords(userData).includes(NODE), 30_000) && walletRecords(userData).includes(SIBLING) && walletRecords(userData).includes(ORIGIN))
       const secretOfSibling = await call<Secret>(app, SIBLING, 'probeSecrets', { op: 'available' })
       check(`the resolver keeps its grants: it still reaches its secrets (${JSON.stringify(secretOfSibling)}) and its storage`, secretOfSibling.ok && secretOfSibling.value === true && await call<string | null>(app, SIBLING, 'probeStore') === 'sibling-token')
       check('and the removed node has no host to start', !(await seam<Started>(app, 'start', NODE)).ok)
@@ -134,6 +155,7 @@ it('[app:removing-an-integration-forgets-its-principal] removing an integration 
       if (!restarted.ok) throw new Error(`the host did not start again: ${JSON.stringify(restarted)}`)
       check('its host finds none of the storage the first one kept', await call<string | null>(app, NODE, 'probeStore') === null)
       check('nor a folder: nothing it left is there', !existsSync(appDataRoot(userData, NODE)))
+      check('and no connection of the wallet came back with it', !walletRecords(userData).includes(NODE) && walletRecords(userData).includes(SIBLING))
       const opened = await call<Secret>(app, NODE, 'probeSecrets', { op: 'decrypt', bytes: sealed.value })
       check(`it holds the secrets grant it answered for, and opens what it sealed before (${JSON.stringify(opened)})`, opened.ok && JSON.stringify(opened.value) === JSON.stringify([1, 2, 3, 4]))
       check('while the sibling still has its storage and its folder', await call<string | null>(app, SIBLING, 'probeStore') === 'sibling-token' && existsSync(join(folders.sibling, 'note.txt')) && existsSync(join(folders.site, 'note.txt')))

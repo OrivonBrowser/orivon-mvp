@@ -15,7 +15,7 @@ import { ConnectionsNotRead, ConnectionsOwed } from '../wallet/connections.js'
 import type { Connections } from '../wallet/connections.js'
 import { addressesStep } from './address-steps.js'
 import type { AddressesDeps } from './address-steps.js'
-import { Told, dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, keptRecordsStep, releasedStep, removedConnectionsStep, removedFilesStep, walletConnectionsStep } from './delete-site-data.js'
+import { Told, dashboardHeldStep, integrationsStep, keptDashboardStep, keptFilesStep, keptRecordsStep, releasedStep, removedConnectionsStep, removedFilesStep, removedFoldersStep, walletConnectionsStep } from './delete-site-data.js'
 import type { DeleteStep, IntegrationRemoval, SetAsideDone } from './delete-site-data.js'
 import type { Release } from '../integrations/remove-integration.js'
 import { noteDeleteSpared } from '../integrations/unread-problems.js'
@@ -200,6 +200,8 @@ export interface IntegrationSteps {
   readonly removedConnections: DeleteStep
   /** Says so when the IPFS node did not let go of what a removed integration kept. */
   readonly removedFiles: DeleteStep
+  /** Says so when the files folder of a removed integration could not be deleted. */
+  readonly removedFolders: DeleteStep
   /** Deletes, when ticked, the lasting IPFS addresses of the site and of the integrations that went; an integration that stays keeps its own. */
   readonly addresses: DeleteStep
   /** Gives the dashboard that stays in use the list the permissions step took from its origin, when the site held it. */
@@ -234,6 +236,9 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
     return registry === undefined ? [] : providedBy(registry, origin)
   }
   const filesRemain = new Set<string>()
+  const foldersRemain = new Set<string>()
+  // The origins whose removal wrote the forget of an integration's wallet connections down: the removal made it, so the step below tells the person and forgets nothing again.
+  const walletOwed = new Set<string>()
   const listHeld = new Set<string>()
   return {
     keptRecords: keptRecordsStep(deps.setAsideChosen, deps.setAside),
@@ -268,8 +273,11 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       chosen: deps.chosen,
       remove: deps.remove,
       removed: (origin, { principal }, result) => {
-        if (principal !== undefined) deps.owed.set(origin, [...new Set([...deps.owed.get(origin) ?? [], principal])])
+        // The removal forgets the wallet's records of the principal itself. A principal it wrote the forget down for is not owed again: a second entry would only repeat the first.
+        if (result.walletOwed === true) walletOwed.add(origin)
+        else if (principal !== undefined) deps.owed.set(origin, [...new Set([...deps.owed.get(origin) ?? [], principal])])
         if (result.keptFilesRemain === true) filesRemain.add(origin)
+        if (result.folderRemains === true) foldersRemain.add(origin)
       }
     }),
     released: releasedStep(async (origin) => {
@@ -278,16 +286,21 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
       return released
     }),
     removedConnections: removedConnectionsStep((origin) => {
+      const told = walletOwed.delete(origin)
       const owed = deps.owed.get(origin) ?? []
       const connections = deps.connections()
-      if (owed.length === 0 || connections === undefined) return
-      // An integration installed again since is the person's new one: what its connections hold is not what the removal before owed.
-      const installedNow = installedPrincipals(origin)
-      const principals = owed.filter((principal) => !installedNow.includes(principal))
-      if (principals.length > 0) untilSetAside(() => { connections.forgetPrincipals(principals) }, () => { deps.owed.delete(origin) })
-      deps.owed.delete(origin)
+      if (owed.length > 0 && connections !== undefined) {
+        // An integration installed again since is the person's new one: what its connections hold is not what the removal before owed.
+        const installedNow = installedPrincipals(origin)
+        const principals = owed.filter((principal) => !installedNow.includes(principal))
+        if (principals.length > 0) untilSetAside(() => { connections.forgetPrincipals(principals) }, () => { deps.owed.delete(origin) })
+        deps.owed.delete(origin)
+      }
+      // Told after the forgets of the others, so that a Delete says it once whichever of them was written down.
+      if (told) throw new Told(CONNECTIONS_OWED_DELETE_WORDS)
     }),
     removedFiles: removedFilesStep(filesRemain),
+    removedFolders: removedFoldersStep(foldersRemain),
     addresses: addressesStep({ ...deps.lastingAddresses, principalsOf: (origin) => deps.lastingAddresses.principalsOf(origin, installedPrincipals(origin)) }),
     keptDashboard: keptDashboardStep((origin) => {
       const registry = deps.integrations()

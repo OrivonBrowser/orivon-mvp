@@ -55,7 +55,7 @@ function rigOf (integrations: readonly Integration[]): Rig {
 const keptLoader = (made: Rig): Rig['deps']['loader'] => ({ ...made.deps.loader, pinFor: async () => ({}) as PinRecord })
 
 const serviceOf = (made: Rig, owed: ReturnType<typeof createReleasesOwed>, over: Partial<Parameters<typeof createIntegrationInstall>[0]> = {}) =>
-  createIntegrationInstall({ ...made.deps, nodes, owed, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, ...over })
+  createIntegrationInstall({ ...made.deps, nodes, owed, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, ...over })
 
 const libraryRows = (made: Rig): string[] => made.integrations.entries().filter((entry) => entry.type === 'library').map((entry) => entry.id)
 const addLibrary = (made: Rig): void => { expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true) }

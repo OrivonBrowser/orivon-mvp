@@ -141,7 +141,7 @@ describe('an install that is cancelled after its files were pinned', () => {
   it('leaves the files an earlier install of the site pinned when the record of that install cannot be read', async () => {
     const userData = profile()
     const first = open(userData)
-    const earlier = createIntegrationInstall({ ...first.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {} })
+    const earlier = createIntegrationInstall({ ...first.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const })
     expect((await earlier.install({ hintedUrl: ORIGIN, ids: ['trade'] })).outcome).toBe('installed')
     expect(await first.bundles.holdsFiles(ORIGIN)).toBe(true)
     const record = readFileSync(grantsPath(userData), 'utf8').replace('"grantedAt":1234', '"grantedAt":"yesterday"')
@@ -151,7 +151,7 @@ describe('an install that is cancelled after its files were pinned', () => {
     const next = open(userData)
     expect(next.integrations.grants.list()).toEqual([])
     next.script.press = 0
-    const later = createIntegrationInstall({ ...next.deps, nodes, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {} })
+    const later = createIntegrationInstall({ ...next.deps, nodes, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const })
     expect(await later.install({ hintedUrl: ORIGIN, ids: ['a'] })).toEqual({ outcome: 'cancelled' })
     expect(await next.bundles.holdsFiles(ORIGIN)).toBe(true)
   })
@@ -167,7 +167,7 @@ describe('a site whose only trace is a grant record this build cannot read', () 
     const bundles = { release, holdsFiles: async () => true }
     const owed = createReleasesOwed({ userData: undefined })
     expect(await releaseWithoutTurn({ integrations: made.integrations, bundles, owed }, ORIGIN)).toBe('stays')
-    expect(await releaseIfLast({ integrations: made.integrations, bundles, use: made.use, broker: made.broker, forgetFiles: async () => {}, owed }, ORIGIN)).toBe('stays')
+    expect(await releaseIfLast({ integrations: made.integrations, bundles, use: made.use, broker: made.broker, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, owed }, ORIGIN)).toBe('stays')
     expect(release).not.toHaveBeenCalled()
     expect(owed.list()).toEqual([])
   })

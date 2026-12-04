@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { App } from 'electron'
 import { appDataRoot } from '../../../broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
+import { createConnections } from '../../wallet/connections.js'
+import { createTriageStore } from '../../wallet/triage-store.js'
 
 // Everything the subsystem reaches is replaced by a stub that does nothing, except the registry that publishes what it builds and the store of the
 // releases owed: the subject is what the subsystem gives the install, and when it asks it to release what a site is owed.
@@ -13,7 +16,9 @@ const built = vi.hoisted(() => ({
   calls: [] as string[],
   callInternal: vi.fn(),
   // What the build lists to add at the first start: the packets (each with its package name's folder) and the vendored sites.
-  listed: { packets: [], sites: [] } as { packets: Array<{ site: { folder: string } }>, sites: Array<{ site: { folder: string } }> }
+  listed: { packets: [], sites: [] } as { packets: Array<{ site: { folder: string } }>, sites: Array<{ site: { folder: string } }> },
+  // What the wallet subsystem started, once it has: the install reads it when a removal asks, since the wallet starts after it.
+  wallet: undefined as undefined | Record<string, unknown>
 }))
 
 vi.mock('electron', () => ({ session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn(), onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() } } } }))
@@ -48,6 +53,7 @@ vi.mock('../dialog-caller.js', () => ({ dialogCallerFor: vi.fn() }))
 vi.mock('../site-extensions.js', () => ({ siteExtensionsOf: vi.fn() }))
 vi.mock('../integration-install-test-hook.js', () => ({ installIntegrationInstallTestHook: vi.fn() }))
 vi.mock('../update-watch.js', () => ({ INTEGRATION_CHECK_MS: 1, startUpdateWatch: vi.fn() }))
+vi.mock('../../wallet/wallet-subsystem.js', () => ({ walletServices: () => built.wallet }))
 vi.mock('../../wallet/crypto-replace-seat.js', () => ({ seatedCryptoReplace: vi.fn() }))
 vi.mock('../../integrations/integration-install.js', () => ({
   createIntegrationInstall: vi.fn((deps: Record<string, unknown>) => {
@@ -148,6 +154,27 @@ describe('the integration install subsystem', () => {
     expect(existsSync(appDataRoot(userData, sol))).toBe(false)
     expect(existsSync(appDataRoot(userData, moon))).toBe(true)
     expect(existsSync(appDataRoot(userData, site))).toBe(true)
+  })
+
+  it('gives the removal the wallet\'s records of an integration\'s principal to forget, and none of the site\'s or of another declaration\'s; before the wallet starts it forgets nothing', async () => {
+    const { ctx } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const forgetWallet = built.deps?.['forgetWallet'] as (principal: string) => string
+    const site = 'https://site.example'
+    const [sol, moon] = [integrationPrincipal(site, 'sol') ?? '', integrationPrincipal(site, 'moon') ?? '']
+    expect(forgetWallet(sol)).toBe('not-running')
+    const connections = createConnections({ triage: createTriageStore({ log: () => {} }), log: () => {} })
+    const accountSpecific = createAccountSpecificGrants(null)
+    for (const principal of [sol, moon, site]) connections.connected(principal, ['ETH_0_1'], 'asked')
+    for (const principal of [sol, moon]) accountSpecific.grant({ principal, origin: site, declarationHash: 'a'.repeat(64), account: { entryId: 'builtin:account', accountId: 'a1', label: 'Main' }, duration: 'remembered' })
+    built.wallet = { connections, accountSpecific }
+    try {
+      expect(forgetWallet(sol)).toBe('forgotten')
+    } finally {
+      built.wallet = undefined
+    }
+    expect(connections.list().map((record) => record.principal).sort()).toEqual([moon, site].sort())
+    expect(accountSpecific.all().map((grant) => grant.principal)).toEqual([moon])
   })
 
   it('gives the install a read of the contracts of a name resolver through the router, on behalf of the site and with the answer\'s proof', async () => {

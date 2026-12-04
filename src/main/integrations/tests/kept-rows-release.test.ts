@@ -34,7 +34,7 @@ const open = (userData: string): Rig => {
 }
 
 const installOf = (made: Rig, userData: string, over: Partial<Parameters<typeof createIntegrationInstall>[0]> = {}): IntegrationInstall =>
-  createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, owed: createReleasesOwed({ userData, log: () => {} }), ...over })
+  createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, owed: createReleasesOwed({ userData, log: () => {} }), ...over })
 
 /** A profile whose site keeps a library and its pinned files, and a row of installed.json that a newer build wrote. Returns it as a restarted build finds it. */
 async function leftover (): Promise<{ userData: string, made: Rig, before: string }> {

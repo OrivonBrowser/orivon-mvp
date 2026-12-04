@@ -8,7 +8,7 @@ import type { IntegrationSteps } from '../integration-steps.js'
 
 const named = (name: string): DeleteStep => ({ name, run: () => {} })
 
-const INTEGRATION = ['keptRecords', 'dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'addresses', 'keptDashboard'] as const
+const INTEGRATION = ['keptRecords', 'dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'removedFolders', 'addresses', 'keptDashboard'] as const
 const OTHERS = ['offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries', 'feedKeys', 'choices', 'loadChoices', 'confirmedGrants', 'accountSpecific', 'onTheFly', 'modelCalls', 'extensions', 'browserStorage', 'files', 'list'] as const
 
 function parts (): DeleteParts {
@@ -25,7 +25,7 @@ const ORDER = [
   'choices', 'loadChoices', 'confirmedGrants',
   'walletConnections',
   'accountSpecific', 'onTheFly',
-  'integrations', 'released', 'removedConnections', 'removedFiles', 'feedKeys', 'addresses', 'keptDashboard',
+  'integrations', 'released', 'removedConnections', 'removedFiles', 'removedFolders', 'feedKeys', 'addresses', 'keptDashboard',
   'modelCalls',
   'extensions', 'browserStorage', 'files', 'list'
 ]
@@ -53,10 +53,11 @@ describe('the steps of a Delete', () => {
     expect(names.indexOf('released')).toBeLessThan(names.indexOf('browserStorage'))
   })
 
-  it('forget the connections of a removed integration after its removal, and the files it kept after that', () => {
+  it('forget the connections of a removed integration after its removal, and the files it kept and its files folder after that', () => {
     const names = deleteStepsOf(parts()).map((step) => step.name)
     expect(names.indexOf('removedConnections')).toBe(names.indexOf('released') + 1)
     expect(names.indexOf('removedFiles')).toBe(names.indexOf('removedConnections') + 1)
+    expect(names.indexOf('removedFolders')).toBe(names.indexOf('removedFiles') + 1)
   })
 
   it('delete the lasting addresses after every integration the person ticked is removed, so one that went no longer holds its own, and after the announces were withdrawn', () => {

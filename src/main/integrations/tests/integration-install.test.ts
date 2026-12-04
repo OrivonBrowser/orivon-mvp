@@ -47,7 +47,7 @@ describe('the install of a profile', () => {
   it('holds a removal until an install that is waiting for its answer has ended', async () => {
     const made = createRig({ site: { integrations: [searchDeclaration()] } })
     rigs.push(made)
-    const service = createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {} })
+    const service = createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const })
     const first = await service.install({ hintedUrl: ORIGIN })
     expect(first.outcome).toBe('installed')
     await service.remove(`${ORIGIN}#search`)
@@ -76,7 +76,7 @@ describe('the install of a profile', () => {
     const libraryRows = (made: Rig): string[] => made.integrations.entries().filter((entry) => entry.type === 'library').map((entry) => entry.id)
     const addLibrary = (made: Rig, origin = ORIGIN): void => { expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', origin))).ok).toBe(true) }
     const lateIn = async <T>(run: Promise<T>): Promise<T | 'waited'> => await Promise.race([run, new Promise<'waited'>((resolve) => { setTimeout(() => { resolve('waited') }, 200) })])
-    const serviceOf = (made: Rig, over: Partial<Parameters<typeof createIntegrationInstall>[0]> = {}) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, ...over })
+    const serviceOf = (made: Rig, over: Partial<Parameters<typeof createIntegrationInstall>[0]> = {}) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, ...over })
     const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     /** A site whose only integration is gone and whose files are still pinned: what a removal that was cut short leaves. */
@@ -272,7 +272,7 @@ describe('the install of a profile', () => {
     rigs.push(made)
     const kept = createUpdateKept({ userData: undefined, log: () => {} })
     const { sleep, end, relaunch, publisher } = updatesRig(made)
-    const service = createIntegrationInstall({ ...made.deps, publisher, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, updateExtras: { hosts: { sleep, end }, relaunch, publisher, kept, paused: () => false } })
+    const service = createIntegrationInstall({ ...made.deps, publisher, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, updateExtras: { hosts: { sleep, end }, relaunch, publisher, kept, paused: () => false } })
     expect((await service.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
     kept.keep(ORIGIN, 'root-1')
     expect((await service.remove(`${ORIGIN}#search`)).ok).toBe(true)
@@ -284,7 +284,7 @@ describe('the install of a profile', () => {
     rigs.push(made)
     const kept = createUpdateKept({ userData: undefined, log: () => {} })
     const { sleep, end, relaunch, publisher } = updatesRig(made)
-    const service = createIntegrationInstall({ ...made.deps, publisher, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, updateExtras: { hosts: { sleep, end }, relaunch, publisher, kept, paused: () => false } })
+    const service = createIntegrationInstall({ ...made.deps, publisher, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, updateExtras: { hosts: { sleep, end }, relaunch, publisher, kept, paused: () => false } })
     kept.keep(ORIGIN, 'root-1')
     service.updates?.forgetKept(ORIGIN)
     expect(kept.has(ORIGIN, 'root-1')).toBe(false)

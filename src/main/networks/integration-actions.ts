@@ -25,6 +25,7 @@ export function integrationActionsOf (ctx: SubsystemContext, openWallet: (path: 
     if (asked.clicked !== true || asked.response !== REMOVE) return
     const removed = await ctx.integrationInstall.remove(id)
     if (!removed.ok) await askCaller(undefined, { kind: 'notice', title: 'Not removed', message: `${row.name} could not be removed (${removed.reason}).`, buttons: ['OK'], cancelId: 0 })
+    else if (removed.folderRemains === true) await askCaller(undefined, { kind: 'notice', title: 'Removed', message: `${row.name} was removed, but its files folder on this computer could not be deleted.`, buttons: ['OK'], cancelId: 0 })
   }
   return (id, action) => {
     if (action === 'import-phrase') {

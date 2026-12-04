@@ -238,7 +238,7 @@ describe('a built-in survives every way a person has to remove an integration', 
       refuseStarts: () => {},
       allowStarts: () => {},
       forgetKept: async () => {},
-      forgetFiles: async () => {}
+      forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const
     }, id)
     const domain = integrationsDomain({ service, modules: [], remove })
     expect(await domain.handle({ type: 'remove', id: 'builtin:a' }, caller)).toEqual({ ok: false, reason: 'built-in' })

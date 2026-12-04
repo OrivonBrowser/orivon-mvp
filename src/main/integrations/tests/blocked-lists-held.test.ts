@@ -79,7 +79,7 @@ describe('a change that records nothing, while a file of the registry cannot be 
 
 describe('the removal of a row, and the words about installs, while a file of the registry cannot be used', () => {
   const removal = (service: IntegrationsService): RemoveDeps =>
-    ({ integrations: service, bundles: {} as never, registry: {} as never, use: {} as never, broker: {} as never, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {} })
+    ({ integrations: service, bundles: {} as never, registry: {} as never, use: {} as never, broker: {} as never, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const })
 
   it('say that an address on this computer can still be added for this run, and that nothing can be removed', () => {
     const words = blockedWords(['installed.json'])
