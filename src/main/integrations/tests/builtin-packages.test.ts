@@ -80,7 +80,7 @@ describe('the packages this build ships', () => {
     expect(rows.filter((row) => row.type === 'search')).toEqual([])
     expect(of('builtin:gnosis-light-client')).toBe('orivon.nodes')
     expect([...new Set(rows.filter((row) => packageNameOfRow(row) === 'orivon.nodes').map((row) => row.id))]).toEqual(['builtin:gnosis-light-client'])
-    expect(of('builtin:thornode')).toBe('orivon.thorchain')
+    expect(of('builtin:thorchain')).toBe('orivon.thorchain')
     expect(of('builtin:load-ethfs')).toBe('orivon.ethfs')
     expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.nodes')?.protocols).toBeUndefined()
   })
@@ -96,7 +96,7 @@ describe('the packages this build ships', () => {
     expect(of('builtin:payment-sheet')).toBe('orivon.wallet')
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
     expect(of('builtin:boltz-swap')).toBe('orivon.boltz')
-    expect(of('builtin:thornode')).toBe('orivon.thorchain')
+    expect(of('builtin:thorchain')).toBe('orivon.thorchain')
     expect(of('builtin:std-IPFS_0_1')).toBe('orivon.components')
   })
 

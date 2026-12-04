@@ -1,23 +1,22 @@
 # `src/packages/thorchain/integration/`: the page of the THORChain node
 
-**What lives here.** The source of one hidden page, a `network-node` integration with `hosting: 'page'`. The browser bundles the page into one script, puts it in a bundle with a manifest that declares the integration like any
-site would, pins it when the browser is built and serves it from the integration's own session ([`../main/`](../main/)). The page runs exactly as an installed node's does: it provides the functions of its code
+**What lives here.** The source of one hidden page, a `network-node` integration with `hosting: 'page'`. The build bundles the page into one script and puts it in the files of the packet with a manifest that declares the integration like any
+site would (`../packet.ts`); the browser adds those files at a profile's first start and serves the page from the integration's own session, as for any added node ([`../main/`](../main/)). The page runs exactly as an installed node's does: it provides the functions of its code
 (`provide`), refuses a request that is not well formed or that the operators refuse (`refusal`, which the asker reads as `invalid` and which ends the walk), says in words of its own when its operators differ on a vault
 (`condition`) and holds no privilege a third party's node lacks. It makes its requests with its own `fetch`, which the broker holds to the two servers it declares.
 
 | File | Job |
 |---|---|
-| `declaration.ts` | The declaration (`THORNODE_DECLARATION`), the origin, the row id and key, the servers read from the operators, and the manifest the bundle carries. Read by the build and by the browser |
+| `declaration.ts` | The declaration (`THORNODE_DECLARATION`), the site's address and origin, the row id and key, the servers read from the operators, the card's words and the manifest the packet carries. Read by the build, the packet and the tests |
 | `thornode-row.ts` | The functions of `THORNODE_NET_0_1`: `quote`, `inboundAddresses` and `depositStatus`, over the THORNode client and the quorum of operators, and the condition the page reports while the operators differ |
 | `pages.ts`, `thornode-host.ts` | The document and the script it loads, which hands the row to the browser |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest; `thornode-host.ts` is the only one that touches `window`. Durable: nothing here would change with the engine.
 
-**What it depends on.** [`../../../contracts/`](../../../contracts/) for the types of the host surface and of the declaration, [`../../../integrations/reserved-origin.ts`](../../../integrations/reserved-origin.ts) for the name its origin is built
-from, and the THORNode client, the quorum of operators, the operator list and the THORChain asset table of core ([`../../../payments/`](../../../payments/), named in [`../README.md`](../README.md)).
+**What it depends on.** [`../../../contracts/`](../../../contracts/) for the types of the host surface and of the declaration, and the THORNode client, the quorum of operators, the operator list and the THORChain asset table of core ([`../../../payments/`](../../../payments/), named in [`../README.md`](../README.md)).
 
 **What it must never import.** `electron`, anything under `../main/` or core's `../../../main/`, or a module that reaches a network by itself. The page script names one `globalThis.fetch`, and a unit test
-(`../main/tests/bundle.test.ts`) fails when it names another way out.
+(`../tests/packet.test.ts`) fails when it names another way out.
 
 **Owner stream.** `broker`.
 
