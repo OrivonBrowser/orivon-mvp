@@ -7,10 +7,10 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 
 | File | What it is |
 |---|---|
-| `published-addresses.ts` | `publishedAddresses`: the addresses published for a site (the announcer's list and the manifests of its Swarm feeds), and `spelledAsContenthash`, the same spelled as a contenthash is, for comparing with a name's new value |
+| `published-addresses.ts` | `publishedAddresses`: what this computer published for a site (keys, folders, Swarm feeds), and `spelledAsContenthash` |
 | `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
 | `yes-sheet.ts` | The sheet that asks for the person's yes: pure over the content id, the asker's origin and the ways to be reached (the router's port, a relay) |
-| `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason; waits on the node and the clock, never on the call. When the node says punching cannot work, it has the node started again to listen and tells the person only once the node listens and is still not reached |
+| `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason; waits on the node and the clock, never on the call. |
 | `reach-source.ts` | `ReachSource`: what the announcer reads of the router and how the node started (where the router stands, a tunnel, the port, whether a hole is punched or a port mapped), filled by `index.ts` from the publish port |
 | `reach-sheet.ts` | The notice that says visitors cannot open the site, why, and what the person can do, in order: pure over the reason and the port |
 | `stops.ts` | How a call ends without an answer and is counted: `stop`, `failedWith` (a closed word of the node's reason is kept) |
