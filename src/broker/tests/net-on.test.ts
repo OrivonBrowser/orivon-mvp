@@ -19,7 +19,7 @@ async function target (): Promise<EchoServer> {
 /** Deps that fail the test when the broker dials a name it should have carried by a route. */
 const dialing = () => ({
   dial: vi.fn(async (): Promise<DialedSocket> => okSocket()),
-  dialSecure: vi.fn(async (): Promise<DialedSecureSocket> => okSecureSocket())
+  dialSecure: vi.fn(async (_target: { readonly port: number }): Promise<DialedSecureSocket> => okSecureSocket())
 })
 
 describe('the route of a host instance', () => {
@@ -77,7 +77,7 @@ describe('a test\'s stand-in server', () => {
     await broker.netOn({ loopbackGate: () => true }).connectSecure(APP, { host: 'carried.example', port: 443 })
 
     expect(deps.dialSecure).toHaveBeenCalledTimes(2)
-    expect(deps.dialSecure.mock.calls.map(([target]) => (target as { port: number }).port)).toEqual([4443, 4443])
+    expect(deps.dialSecure.mock.calls.map(([target]) => target.port)).toEqual([4443, 4443])
   })
 
   it('never answers for an instance that has a route: the connection goes by the route, so a test sees what the route carried', async () => {
