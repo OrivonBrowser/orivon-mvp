@@ -2,7 +2,9 @@
 // node's repository in a folder of the profile and the secret that seals the node's keys in a credential file beside it; the node now runs in a page that keeps its
 // repository in its own storage and its secret sealed for its own principal. What is offered here: the repository's files, and the secret re-sealed for the page's
 // principal, so the secret is never plain on this door and only the page can open it. The earlier files are removed only after the page says it holds every file at
-// its size; a move that cannot finish leaves them where they are, and is tried once. The state is a small file beside them, never a secret and never a path.
+// its size; a move that cannot finish leaves them where they are, and is tried once. While the browser cannot seal yet the move is neither tried nor recorded: the
+// door answers "not ready" and is asked again, so the page waits for the earlier node and never starts on empty storage beside it. The earlier files themselves say
+// whether there is a move to make (no flag): it runs while they are there and no move was tried. The state is a small file beside them, never a secret and never a path.
 // No Electron: the secret store, the sealing and the report are given.
 
 import { createReadStream, readFileSync } from 'node:fs'
@@ -10,7 +12,7 @@ import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { writeFileAtomic } from '../../../../broker/adapters/atomic-write.js'
-import { MAX_OFFERED_FILES, importedAll } from '../../../../integrations/host-offer-wire.js'
+import { MAX_OFFERED_FILES, OFFER_NOT_READY, importedAll } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, OfferedFile } from '../../../../integrations/host-offer-wire.js'
 import type { HostOffer, OfferMaker } from '../../../../main/integration-host/host-offer.js'
 import type { CredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
@@ -26,6 +28,8 @@ export const MOVE_STATE_FILE = 'ipfs-node-move.json'
 
 /** The words a report gives when the move did not happen; the reason is in the note's code. */
 export const NOT_MOVED_WORDS = "The earlier IPFS node's data was left where it is and the node started empty"
+/** The words a report gives while the move waits for the browser to be able to seal: the node page does not start until the earlier node is carried. */
+export const WAITING_WORDS = "Waiting to carry the earlier IPFS node into the node's page; the node starts once it is carried"
 
 type MoveState = { readonly state: 'imported' | 'done' } | { readonly state: 'failed', readonly why: string }
 
@@ -44,9 +48,11 @@ export interface PreviousNodeDeps {
   readonly say: (line: string) => void
   /** A move that did not happen, for the report: a short reason in `why` (lowercase letters, digits and hyphens). */
   readonly refuse: (why: string) => void
+  /** A move that waits for the browser to be able to seal, for the report: told once for each maker, however often the door asks again. */
+  readonly waiting: () => void
 }
 
-/** What `seal` throws while the browser cannot seal yet (its broker is not published): the offer waits for the next start and nothing is recorded. */
+/** What `seal` throws while the browser cannot seal yet (its broker is not published): the offer is "not ready", asked again, and nothing is recorded. */
 export class NotReady extends Error {
   constructor () {
     super('the browser is not ready to seal')
@@ -106,8 +112,9 @@ const reasonOf = (error: unknown): string => {
 }
 
 /**
- * The offer for the node page's host, made at each of its starts: nothing once a move has been tried (the state says so) or when there is nothing to move, the
- * earlier files' removal when an import was confirmed but the removal did not finish, and otherwise the files and the re-sealed secret.
+ * The offer for the node page's host, made at each of its starts and asked again while it answers "not ready": nothing once a move has been tried (the state says so)
+ * or when there is nothing to move, the earlier files' removal when an import was confirmed but the removal did not finish, "not ready" while the browser cannot seal
+ * the secret yet, and otherwise the files and the re-sealed secret.
  */
 export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
   const repository = join(deps.folder, PREVIOUS_FOLDER)
@@ -115,6 +122,17 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
   const stateFile = join(deps.folder, MOVE_STATE_FILE)
 
   const record = (state: MoveState): void => { writeFileAtomic(stateFile, JSON.stringify(state), 0o600) }
+
+  let waited = false
+  /** The door's "not ready", with the log line and the report's note once. */
+  const wait = (): typeof OFFER_NOT_READY => {
+    if (!waited) {
+      waited = true
+      deps.say("[orivon][ipfs-node] the earlier node's move waits until the browser can seal; the node page does not start before it is carried")
+      deps.waiting()
+    }
+    return OFFER_NOT_READY
+  }
 
   const fail = (why: string): void => {
     try {
@@ -174,7 +192,8 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
     try {
       prepared = await prepare()
     } catch (error) {
-      if (!(error instanceof NotReady)) fail(reasonOf(error))
+      if (error instanceof NotReady) return wait()
+      fail(reasonOf(error))
       return undefined
     }
     const { files, values } = prepared

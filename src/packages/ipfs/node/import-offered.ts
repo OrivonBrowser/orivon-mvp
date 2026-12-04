@@ -1,10 +1,11 @@
 // The page's half of the one-time move of an earlier node into this one's storage. The browser lends the page the earlier node's files and its key's secret, sealed
 // for this page's principal (`orivonIntegration.secrets` opens it, nothing else does), under the paths of `host-offer-wire.ts`; the page copies the files into the
 // storage the node runs on, keeps the sealed secret where `secret.ts` reads it, and says what it holds, and only then does the browser let go of the earlier files.
-// A copy that does not finish leaves nothing behind, so the node starts empty and the earlier files are still where they were.
+// A copy that does not finish leaves nothing behind, so the node starts empty and the earlier files are still where they were. An earlier node the browser cannot lend
+// yet is `waiting`, never `none`: `import-when-ready.ts` asks again, so the node is never started on empty storage beside an earlier node that is coming.
 
 import type { WasiFs } from '@orivon/shim/wasi/context.js'
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, importedOf } from '../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
 
 /** The name of the sealed key secret among the offered texts, which is also the name `secret.ts` reads it under. */
@@ -19,8 +20,11 @@ export interface ImportDeps {
   readonly forget: (name: string) => void
 }
 
-/** `none`: nothing was offered. `imported`: the files and the secret are here and the browser has them. `failed`: nothing was kept, and the browser was told. */
-export type ImportOutcome = 'none' | 'imported' | 'failed'
+/**
+ * `none`: nothing was offered. `imported`: the files and the secret are here and the browser has them. `failed`: nothing was kept, and the browser was told.
+ * `waiting`: the browser holds an earlier node it cannot lend yet; nothing was written and nothing was said, and the page asks again.
+ */
+export type ImportOutcome = 'none' | 'imported' | 'failed' | 'waiting'
 
 const missing = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'notFound'
 
@@ -88,6 +92,7 @@ async function undo (deps: ImportDeps, offered: Offered): Promise<void> {
 export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   const response = await deps.fetch(OFFER_INDEX).catch(() => undefined)
   if (response === undefined || response.status === 404) return 'none'
+  if (response.status === OFFER_NOT_READY_STATUS && notReadyOf(await response.json().catch((): undefined => undefined))) return 'waiting'
   let offered: Offered | undefined
   try {
     offered = response.ok ? offeredOf(await response.json()) : undefined

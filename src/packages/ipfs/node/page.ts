@@ -8,7 +8,8 @@ import { NODE_API_PORT, STORAGE_WORKER_PATH } from './declaration.js'
 import { createNodeLifecycle } from './lifecycle.js'
 import { packedReader } from './packed.js'
 import { NODE_PINS } from './pins.js'
-import { KEY_SECRET_NAME, importOffered } from './import-offered.js'
+import { KEY_SECRET_NAME } from './import-offered.js'
+import { importWhenReady } from './import-when-ready.js'
 import { keySecretOf } from './secret.js'
 import { startPageNode } from './start.js'
 import { createPageFs } from './storage/page-fs.js'
@@ -49,12 +50,14 @@ const lifecycle = createNodeLifecycle({
   }
 })
 
-// An earlier node's files, when the browser lends them, are copied in before the node ever runs on this storage; whatever happens, the node then starts, and the
-// browser, which was told how the copy ended, is the one that says so on the report.
-void importOffered({
+// An earlier node's files, when the browser lends them, are copied in before the node ever runs on this storage. While the browser has an earlier node it cannot lend
+// yet the page waits and asks again; otherwise the node then starts, and the browser, which was told how the copy ended, is the one that says so on the report.
+void importWhenReady({
   fetch: async (input, init) => await fetch(input, init),
   fs,
   keep: (name, value) => { window.localStorage.setItem(name, value) },
-  forget: (name) => { window.localStorage.removeItem(name) }
+  forget: (name) => { window.localStorage.removeItem(name) },
+  sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
+  condition: (id, words) => { host.condition(id, words) }
 }).then(() => undefined, () => undefined).then(() => lifecycle.hold())
 window.addEventListener('pagehide', () => { void lifecycle.close() })
