@@ -6,7 +6,7 @@
 // installed integrations served over TLS from loopback; the chain is a JSON-RPC fixture whose code and storage the test build treats as proven.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-call-sheet.test.ts
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,17 +14,18 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
-import { dispatcher, describing, FUNCTIONS, hashOf as codeHashOf, NAMESPACE, resolverOf, SIGNATURES } from '../../src/main/integrations/tests/name-call-world.js'
+import { dispatcher, describing, FUNCTIONS, hashOf as codeHashOf, NAMESPACE, resolverOf, SET_CONTENT, SIGNATURES, SIGNATURES_WITH_CONTENT } from '../../src/main/integrations/tests/name-call-world.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
 import { stubNativeDialogs } from '../support/question-support.js'
-import { verifierListening } from './code-support.js'
+import { runCode, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
-import { CHANGED, claimData, declaredChain, HELD_BY, HOLDER_SELECTOR, hashOf, labelOf, linesOf, operationFiles, PROVEN_BLOCK, rowOf, setTextData, sheetOf as readSheet, UNKNOWN, WORDS_FROM } from './name-call-support.js'
+import { CHANGED, claimData, CONTENT_HELD_ADDRESS, contenthashOf, declaredChain, HELD_BY, HOLDER_SELECTOR, hashOf, labelOf, linesOf, operationFiles, PROVEN_BLOCK, rowOf, setContentData, setTextData, sheetAfter, sheetOf as readSheet, UNKNOWN, WORDS_FROM } from './name-call-support.js'
 import type { CallSheet, Held, SheetRig } from './name-call-support.js'
 import { providerRows, startProvider } from './score-providers-support.js'
 import type { Provider } from './score-providers-support.js'
@@ -44,21 +45,28 @@ const SHIFTED = `0x${'77'.repeat(20)}`
 const IMPLEMENTATION = `0x${'88'.repeat(20)}`
 const SHIFTED_IMPLEMENTATION = `0x${'99'.repeat(20)}`
 const REDIRECTED = `0x${'aa'.repeat(20)}`
+/** A contract that points a name at an address, and the relay and the key the fixture node's IPFS side needs. */
+const CONTENT = `0x${'bb'.repeat(20)}`
+const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+/** A key nobody made on this computer. */
+const FOREIGN_KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+const IPFS = { code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'inspect', 'publish', 'address'] }
 
 const honest = dispatcher(SIGNATURES)
 const rewritten = dispatcher(SIGNATURES, [0x60, 0x01])
 /** What a proxy's own code does: hand the call on. It names no selector, and the implementation holds them. */
 const forwarding = dispatcher([], [0x5a, 0xf4])
+const pointing = dispatcher(SIGNATURES_WITH_CONTENT)
 const deployed = new Map<string, Held>([
   [REGISTRY, { code: honest }], [UNLISTED, { code: honest }], [SPLIT, { code: honest }], [MOVED, { code: rewritten }],
   [PROXY, { code: forwarding, implementation: IMPLEMENTATION }], [SHIFTED, { code: forwarding, implementation: REDIRECTED }],
-  [IMPLEMENTATION, { code: honest }], [SHIFTED_IMPLEMENTATION, { code: honest }]
+  [IMPLEMENTATION, { code: honest }], [SHIFTED_IMPLEMENTATION, { code: honest }], [CONTENT, { code: pointing }]
 ])
 
 const contractAt = (address: string, code: Uint8Array = honest) => describing({ code }, { address })
 const behind = (address: string, implementation: string) => describing({ code: forwarding }, { address, namespace: PROXIED, implementation: { address: implementation, codeHash: codeHashOf(honest) } })
 
-const contracts = [contractAt(REGISTRY), contractAt(UNLISTED), contractAt(SPLIT), contractAt(MOVED)]
+const contracts = [contractAt(REGISTRY), contractAt(UNLISTED), contractAt(SPLIT), contractAt(MOVED), describing({ code: pointing }, { address: CONTENT, functions: [...FUNCTIONS, SET_CONTENT] })]
 const proxied = [behind(PROXY, IMPLEMENTATION), behind(SHIFTED, SHIFTED_IMPLEMENTATION)]
 const hashes = Object.fromEntries([...contracts, ...proxied].map((contract) => [contract.address, hashOf(contract)]))
 
@@ -67,6 +75,8 @@ const filesConfirming = (confirms: readonly string[]): Record<string, string> =>
 
 let app: ElectronApplication
 let chrome: Page
+let node: Awaited<ReturnType<typeof startFixtureGateway>>
+let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
 let rpc: RunningEthRpcFixture
 let first: Provider
 let second: Provider
@@ -74,14 +84,17 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   rpc = await startEthRpcFixture({ handle: declaredChain(deployed) })
+  node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns', network: createFixtureNetwork() })
+  publicGateway = await startFixtureGateway({})
   const tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-name-call-sheet-')), ['127.0.0.1'])
-  first = await startProvider(tls, FIRST, {}, filesConfirming([REGISTRY, SPLIT, MOVED, PROXY, SHIFTED]))
-  second = await startProvider(tls, SECOND, {}, filesConfirming([REGISTRY, MOVED, PROXY, SHIFTED]))
+  first = await startProvider(tls, FIRST, {}, filesConfirming([REGISTRY, SPLIT, MOVED, PROXY, SHIFTED, CONTENT]))
+  second = await startProvider(tls, SECOND, {}, filesConfirming([REGISTRY, MOVED, PROXY, SHIFTED, CONTENT]))
   const launched = await launchShell({
     args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
-    env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ORIVON_TEST_ETH_PROVEN_BLOCK: PROVEN_BLOCK },
+    env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ORIVON_TEST_ETH_PROVEN_BLOCK: PROVEN_BLOCK, ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url, ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`, ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' },
     seedProfile: async (dir: string) => {
       await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.ipfsPublishRelay': RELAY } }))
       const profile = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
       for (const row of providerRows([first, second], [FIRST, SECOND])) expect(profile.install(row).ok).toBe(true)
       const declaration = resolverOf(contracts, { id: 'demo', name: 'Demo names' })
@@ -100,7 +113,7 @@ afterAll(async () => {
   await closeElectron(app).catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
   for (const provider of [first, second]) await new Promise<void>((resolve) => { provider.server.close(() => { resolve() }); provider.server.closeAllConnections() })
-  await rpc.close()
+  await Promise.all([node.close(), publicGateway.close(), rpc.close()])
   expect(await assertNoElectronSurvivors()).toEqual([])
 }, 60_000)
 
@@ -179,4 +192,28 @@ it('[app:eth-0-1-sign-warns-when-a-declared-contract-changed-since-its-check] re
   expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name by proxied: now unproven, code proven`, `${WORDS_FROM} not read: implementation-changed`])
   const slots = rpc.calls.filter((call) => call.method === 'eth_getStorageAt' && String(call.params[0]).toLowerCase() === SHIFTED)
   expect(slots.length).toBeGreaterThan(0)
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:eth-0-1-sign-reads-a-declared-name-call] says on the sheet of a call that points a name at an address what the name pointed at, read by the browser, and whether this browser published the new address for the site', async () => {
+  const before = lines().length
+  let key = ''
+  const mine = await sheetAfter(rig(), 'declared-content-mine', CONTENT, [IPFS], async ({ site, view }) => {
+    const made = await runCode(site, view, 'IPFS_0_2', [{ fn: 'keyCreate', args: ['my-site'] }])
+    key = (made.steps[0] as { ok: true, value: { name: string } }).value.name
+    return setContentData('alice', contenthashOf(`ipns://${key}`))
+  })
+  expect(mine.headline).toBe('Change where alice.demo points')
+  expect(rowOf(mine, 'Name')).toBe('alice.demo')
+  expect(rowOf(mine, 'Now')).toBe(`${CONTENT_HELD_ADDRESS} (not verified)`)
+  expect(rowOf(mine, 'New')).toBe(`ipns://${key}`)
+  expect(rowOf(mine, 'Published here')).toBe('Yes, for this site')
+  expect(rowOf(mine, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
+  expect(mine.chips).toEqual([])
+
+  const foreign = await sheetAfter(rig(), 'declared-content-foreign', CONTENT, [IPFS], async () => setContentData('alice', contenthashOf(`ipns://${FOREIGN_KEY}`)))
+  expect(foreign.headline).toBe('Change where alice.demo points')
+  expect(rowOf(foreign, 'New')).toBe(`ipns://${FOREIGN_KEY}`)
+  expect(rowOf(foreign, 'Published here')).toBeUndefined()
+  expect(foreign.chips).toEqual(['Not published here for this site: make sure you control it'])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record by demo: now unproven, code proven`, `${WORDS_FROM} set-record by demo: now unproven, code proven`])
 }, QA_TEST_TIMEOUT_MS * 2)

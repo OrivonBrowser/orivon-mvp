@@ -8,9 +8,10 @@
 // siblings, because the main process loads it as a decoder.
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
-import { dnsNameOf, isDnsName, nodeOf, spellContenthash } from '../eth-contenthash.js'
+import { dnsNameOf, isDnsName, nodeOf } from '../eth-contenthash.js'
 import { chainName } from '../eth-known.js'
 import { visible } from '../eth-facts.js'
+import { wordsOf } from './contenthash-words.js'
 import type { EthReading, FactRow } from '../eth-facts.js'
 
 /** What only the wallet knows about the name change in hand, read for this request alone. */
@@ -49,7 +50,6 @@ const HEAD = 2 * WORD
 /** The longest contenthash read: a 32-byte digest with its namespace and CID prefix is 40 bytes, so this holds any address of the three kinds and a little more. */
 const MAX_VALUE = 128
 const NAME = /^[a-z0-9_.-]{1,253}\.eth$/
-const MAX_UNREADABLE_SHOWN = 24
 /** The longest name of the DNS wire format. */
 const MAX_NAME_BYTES = 255
 
@@ -96,15 +96,6 @@ function parse (data: Uint8Array): Call | null {
   const selector = bytesToHex(data.subarray(0, 4))
   if (selector === NODE_SELECTOR) return parseNode(data.subarray(4))
   return selector === NAME_SELECTOR ? parseName(data.subarray(4)) : null
-}
-
-/** How a contenthash reads: its address, `none` for an empty one, or the start of its bytes for one that is not an address of the three kinds. */
-export function wordsOf (value: Uint8Array): { readonly text: string, readonly address: string | null } {
-  if (value.length === 0) return { text: 'none', address: null }
-  const address = spellContenthash(value)
-  if (address !== null) return { text: address, address }
-  const shown = bytesToHex(value.subarray(0, MAX_UNREADABLE_SHOWN))
-  return { text: `a value the browser cannot read (0x${shown}${value.length > MAX_UNREADABLE_SHOWN ? '...' : ''})`, address: null }
 }
 
 function fits (context: NameChangeContext | undefined, contract: string, by: Call['by']): context is NameChangeContext {

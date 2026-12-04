@@ -6,6 +6,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { encodeAbiParameters, encodeFunctionData, parseAbi } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
+import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
 import { canonicalJson } from '../../src/standards/canonical-json.js'
 import { ERC1967_IMPLEMENTATION_SLOT } from '../../src/wallet/eth/code-walk.js'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
@@ -27,6 +28,19 @@ export const labelOf = (label: string): `0x${string}` => `0x${Buffer.from(label)
 export const claimData = (label: string): string => encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf(label)] } as never).slice(2)
 export const setTextData = (label: string, key: string, value: string): string => encodeFunctionData({ abi: parseAbi(['function setText(bytes32 name, string key, string value)']), args: [labelOf(label), key, value] } as never).slice(2)
 export const HOLDER_SELECTOR = encodeFunctionData({ abi: parseAbi(['function holderOf(bytes32 name)']), args: [labelOf('x')] } as never).slice(2, 10)
+export const CONTENT_SELECTOR = encodeFunctionData({ abi: parseAbi(['function contentOf(bytes32 name)']), args: [labelOf('x')] } as never).slice(2, 10)
+/** The address the fixture node says every name points at before a change: a folder (the example of EIP-1577), and the contenthash that spells it. */
+const held = encodeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4')
+if (!held.ok) throw new Error('the held address is not a contenthash')
+export const CONTENT_HELD_ADDRESS = held.address
+const CONTENT_HELD = `0x${bytesToHex(held.bytes)}` as const
+/** The contenthash of an address, as a call to the declared contract carries it. */
+export const contenthashOf = (address: string): string => {
+  const encoded = encodeContenthash(address)
+  if (!encoded.ok) throw new Error(`not an address: ${address}`)
+  return `0x${bytesToHex(encoded.bytes)}`
+}
+export const setContentData = (label: string, contenthash: string): string => encodeFunctionData({ abi: parseAbi(['function setContent(bytes32 name, bytes hash)']), args: [labelOf(label), contenthash] } as never).slice(2)
 const stringWord = (text: string): string => encodeAbiParameters([{ type: 'string' }], [text]).slice(2)
 
 /** What one address holds on the fixture chain: its code, and the address its implementation slot names, none for a plain contract. */
@@ -48,6 +62,7 @@ export function declaredChain (deployed: ReadonlyMap<string, Held>): (call: RpcC
     }
     if (call.method !== 'eth_call') return undefined
     const data = String((call.params[0] as { data?: string }).data ?? '').slice(2)
+    if (data.startsWith(CONTENT_SELECTOR)) return { result: encodeAbiParameters([{ type: 'bytes' }], [CONTENT_HELD]) }
     return { result: data.startsWith(HOLDER_SELECTOR) ? `0x${'00'.repeat(12)}${HELD_BY.slice(2)}` : `0x${stringWord('https://old.example')}` }
   }
 }
@@ -121,11 +136,24 @@ async function warmed (app: ElectronApplication, opened: { readonly site: AppSer
 }
 
 /** What the sheet of the call says, read as the person sees it, and then rejected: the page is answered `denied`. */
-export async function sheetOf ({ app, chrome, servers, providers }: SheetRig, id: string, to: string, data: string, value?: string): Promise<CallSheet> {
-  const opened = await openSite(app, chrome, id, [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }])
+export async function sheetOf (rig: SheetRig, id: string, to: string, data: string, value?: string): Promise<CallSheet> {
+  return await sheetAfter(rig, id, to, [], async () => data, value)
+}
+
+/** The page a sheet is drawn from, and the site that serves it. */
+export interface OpenedSite {
+  readonly site: AppServer
+  readonly view: Page
+}
+
+/**
+ * `sheetOf` for a call whose data a page has to make first (a key it created, say): the site is granted `grants` besides `ETH_0_1`, and `make` is given the page and answers the call data.
+ */
+export async function sheetAfter ({ app, chrome, servers, providers }: SheetRig, id: string, to: string, grants: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>, make: (opened: OpenedSite) => Promise<string>, value?: string): Promise<CallSheet> {
+  const opened = await openSite(app, chrome, id, [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }, ...grants])
   servers.push(opened.site)
   if (providers !== undefined) await warmed(app, opened, providers, to)
-  return await drawn(app, opened, to, data, value)
+  return await drawn(app, opened, to, await make(opened), value)
 }
 
 /** One transaction of a series as the site asks for it. */

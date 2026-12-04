@@ -36,7 +36,7 @@ export interface NamedCallInput {
   readonly start: NameCallStart
   readonly screening: Pick<Screening, 'contract' | 'power'>
   readonly scoreOf: ScoreOf
-  readonly session: Pick<Session, 'root'>
+  readonly session: Pick<Session, 'root'> & { readonly parties?: Pick<Session['parties'], 'sender'> }
   readonly context: { readonly signal: AbortSignal, readonly deadlineAt: number }
   readonly say: (line: string) => void
   readonly now: () => number
@@ -53,7 +53,7 @@ function readWord (chain: Extract<NameCallChain, { readonly kind: 'read' }>): st
 
 function contextOf (candidate: NameCallCandidate, providers: readonly string[], chain: NameCallChain): NameCallContext {
   const base = { entry: candidate.entry, siblings: candidate.siblings, integration: candidate.integration, providers, signer: candidate.signer }
-  if (chain.kind === 'read') return { ...base, code: chain.code, ...(chain.now === undefined ? {} : { now: chain.now }), ...(chain.nameOf === undefined ? {} : { nameOf: chain.nameOf }) }
+  if (chain.kind === 'read') return { ...base, code: chain.code, ...(chain.now === undefined ? {} : { now: chain.now }), ...(chain.nameOf === undefined ? {} : { nameOf: chain.nameOf }), ...(chain.published === undefined ? {} : { published: chain.published }) }
   return { ...base, code: 'changed' }
 }
 
@@ -74,7 +74,7 @@ export async function readNamedCall (input: NamedCallInput): Promise<NamedCall |
   const stop = (): void => { control.abort() }
   context.signal.addEventListener('abort', stop, { once: true })
   try {
-    const reading = candidate.read({ origin, signal: control.signal, deadlineMs: context.deadlineAt - input.now() })
+    const reading = candidate.read({ origin, root: input.session.root, sender: input.session.parties?.sender, signal: control.signal, deadlineMs: context.deadlineAt - input.now() })
     const rating = await rateOperationFully(input.screening, input.scoreOf, origin)
     const confirmation = confirmedBy(candidate.hash, rating.providers)
     if (confirmation.kind === 'dormant') {

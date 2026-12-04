@@ -18,8 +18,14 @@ export const FUNCTIONS: readonly NameCallFunction[] = [
   { signature: 'claim(bytes32)', shape: 'claim-name', args: [{ role: 'name', as: 'label-bytes32' }], now: HOLDER },
   { signature: 'setText(bytes32,string,string)', shape: 'set-record', args: [{ role: 'name', as: 'label-bytes32' }, { role: 'key' }, { role: 'value', as: 'text' }], now: RECORD }
 ]
+/** A function that points a name at an address, with the read of the address it holds: a declaration may add it to `FUNCTIONS`. */
+export const CONTENT: NameCallRead = { signature: 'contentOf(bytes32)', args: ['name'], returns: 'contenthash' }
+export const SET_CONTENT: NameCallFunction = { signature: 'setContent(bytes32,bytes)', shape: 'set-record', args: [{ role: 'name', as: 'label-bytes32' }, { role: 'value', as: 'contenthash' }], now: CONTENT }
 /** Every selector the honest declaration names, the reads included. */
 export const SIGNATURES: readonly string[] = ['claim(bytes32)', 'holderOf(bytes32)', 'setText(bytes32,string,string)', 'record(bytes32,string)']
+
+/** The selectors of `FUNCTIONS` and of `SET_CONTENT`, for a contract that holds both. */
+export const SIGNATURES_WITH_CONTENT: readonly string[] = [...SIGNATURES, 'setContent(bytes32,bytes)', 'contentOf(bytes32)']
 
 export const hashOf = (code: Uint8Array): string => `0x${bytesToHex(keccak_256(code))}`
 const bytesOf = (hex: string): number[] => hex.match(/../g)?.map((pair) => Number.parseInt(pair, 16)) ?? []
