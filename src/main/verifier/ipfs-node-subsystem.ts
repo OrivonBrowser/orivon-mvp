@@ -4,7 +4,7 @@
 // fails with the node's reason and offers a load through gateways, and Settings
 // shows the same reason.
 
-import { DATABASE_FILE, KEY_SECRET, publishPlanOf } from '../../protocols/ipfs-node/config.js'
+import { DATABASE_FILE, KEY_SECRET, publishPlanOf } from '../../packages/ipfs/node/config.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import { IPFS_NODE_IDENTITY, featureOptions, routingOptions } from '../../protocols/ipfs-node/protocol.js'
 import { keepAnnouncedOptions, relayOptions } from '../../protocols/ipfs-node/relay.js'

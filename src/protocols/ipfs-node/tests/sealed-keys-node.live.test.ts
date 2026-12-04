@@ -22,7 +22,7 @@ import type { IpfsPublishOp, IpfsPublished } from '../../verifier-host/keep-prot
 import { createNodeLink } from '../../verifier-host/node-link.js'
 import { keyScopeOf, partitionStoreKey } from '../../verifier-host/partition-key.js'
 import type { CodeReply, HostConfig } from '../../verifier-host/protocol.js'
-import { KEYS_FILE, KEY_SECRET, nodeArguments } from '../config.js'
+import { KEYS_FILE, KEY_SECRET, nodeArguments } from '../../../packages/ipfs/node/config.js'
 import { IPFS_NODE } from '../kind.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS, featureOptions, routingOptions } from '../protocol.js'
 import { keepAnnouncedOptions, relayOptions } from '../relay.js'

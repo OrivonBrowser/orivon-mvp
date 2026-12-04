@@ -11,7 +11,7 @@ import type { LoaderSeams, ReadChecked } from '../../../protocols/local-node/com
 import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
 import { failure } from '../../../protocols/local-node/protocol.js'
 import type { FromNode, LocalNodeConfig } from '../../../protocols/local-node/protocol.js'
-import { KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY, PROGRAM_NAME, nodeArguments } from '../../../protocols/ipfs-node/config.js'
+import { KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY, PROGRAM_NAME, nodeArguments } from './config.js'
 import { PackedMismatch } from './packed.js'
 
 export interface PageNodeDeps {

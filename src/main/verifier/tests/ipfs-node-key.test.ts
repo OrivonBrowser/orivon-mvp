@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { KEYS_FILE, KEYS_LOCK_DIRECTORY, KEY_SECRET } from '../../../protocols/ipfs-node/config.js'
+import { KEYS_FILE, KEYS_LOCK_DIRECTORY, KEY_SECRET } from '../../../packages/ipfs/node/config.js'
 import { IPFS_NODE_IDENTITY, featureOptions } from '../../../protocols/ipfs-node/protocol.js'
 import { keepAnnouncedOptions, relayOptions } from '../../../protocols/ipfs-node/relay.js'
 import { SESSION_ONLY_STORAGE } from '../../keyring/seed-store.js'

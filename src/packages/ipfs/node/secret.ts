@@ -1,9 +1,9 @@
 // The secret that seals the node's IPNS keys when it publishes. The page seals a random one with the person's `secrets` (the system's keyring through the browser)
 // and keeps the ciphertext in its own storage, so a later start opens the same keys; with no keyring the secret lives for this run and the node keeps its keys in
-// memory, as `kept: false` says to the node's arguments (`../../../protocols/ipfs-node/config.ts`).
+// memory, as `kept: false` says to the node's arguments (`config.ts`).
 
 import type { NodeSecret } from '../../../protocols/local-node/protocol.js'
-import { KEY_SECRET } from '../../../protocols/ipfs-node/config.js'
+import { KEY_SECRET } from './config.js'
 
 /** `orivon.secrets`, as far as this uses it. */
 export interface SecretsApi {

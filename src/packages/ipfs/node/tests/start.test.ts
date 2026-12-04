@@ -4,7 +4,7 @@ import { instantiateFrom, tourFixture } from '@orivon/shim/wasi-p2/tests/support
 import { hasJspi, jspiWebAssembly } from '@orivon/shim/wasi/tests/support/jspi.js'
 import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
 import type { FromNode, PinnedFile } from '../../../../protocols/local-node/protocol.js'
-import { KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY } from '../../../../protocols/ipfs-node/config.js'
+import { KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY } from '../config.js'
 import { packedReader } from '../packed.js'
 import type { PackedSource } from '../packed.js'
 import { startPageNode } from '../start.js'

@@ -3,9 +3,9 @@
 
 import { describe, expect, it } from 'vitest'
 import { nodeArguments, punchSourcePort } from '../config.js'
-import { IPFS_NODE } from '../kind.js'
-import { PUNCH_PORT_OPTION, featureOptions, publishPortOptions, punchModeOptions, punchPortOptions, routingOptions } from '../protocol.js'
-import { keepAnnouncedOptions } from '../relay.js'
+import { IPFS_NODE } from '../../../../protocols/ipfs-node/kind.js'
+import { PUNCH_PORT_OPTION, featureOptions, publishPortOptions, punchModeOptions, punchPortOptions, routingOptions } from '../../../../protocols/ipfs-node/protocol.js'
+import { keepAnnouncedOptions } from '../../../../protocols/ipfs-node/relay.js'
 
 const LISTEN = 51_234
 const PUNCH = 52_000

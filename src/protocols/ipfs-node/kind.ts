@@ -3,7 +3,7 @@
 // needs from it.
 
 import type { NodeKind } from '../local-node/kind.js'
-import { nodeArguments, prepareDataDir, publishListenPort, punchSourcePort } from './config.js'
+import { nodeArguments, prepareDataDir, publishListenPort, punchSourcePort } from '../../packages/ipfs/node/config.js'
 import { IPFS_NODE_IDENTITY } from './protocol.js'
 import { watchReadiness } from './readiness.js'
 

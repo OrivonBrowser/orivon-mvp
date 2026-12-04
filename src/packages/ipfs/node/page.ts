@@ -13,7 +13,7 @@ import type { SecretsApi } from './secret.js'
 import { startPageNode } from './start.js'
 import { createPageFs } from './storage/page-fs.js'
 import { remoteBackend } from './storage/rpc.js'
-import { publishPlanOf } from '../../../protocols/ipfs-node/config.js'
+import { publishPlanOf } from './config.js'
 
 /** Without a connection for this long the component is stopped and the memory it holds given back. */
 const IDLE_MS = 10 * 60 * 1000

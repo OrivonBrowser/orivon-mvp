@@ -36,7 +36,7 @@ Swarm node's key password, and the secret that seals the IPFS node's keys when i
 secret store: it reaches `prepare` and `arguments` and goes nowhere else, so it is never in the data directory in plain text, in
 an environment or in a log line, and `kept: false` says it lives for this run only and what it protects dies with the run. The Swarm node
 turns it into a file for the key; the IPFS node turns it into the argument `--key-secret`, or, when `kept` is false, into none and keeps its keys in memory
-([`../ipfs-node/config.ts`](../ipfs-node/config.ts)). Each has a vault entry of its own.
+([`config.ts`](../../packages/ipfs/node/config.ts)). Each has a vault entry of its own.
 
 The environment variables `ORIVON_<NAME>_DIR` (a directory of files to run, still hash-checked) and
 `ORIVON_<NAME>_LOG` (`1` prints the node's log, and writes all of the host's output to the browser's log, uncapped and uncollapsed:

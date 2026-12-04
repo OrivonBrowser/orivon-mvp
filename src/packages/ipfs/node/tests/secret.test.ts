@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { KEY_SECRET } from '../../../../protocols/ipfs-node/config.js'
+import { KEY_SECRET } from '../config.js'
 import { keySecretOf } from '../secret.js'
 import type { CipherStore, SecretsApi } from '../secret.js'
 

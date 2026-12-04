@@ -1,11 +1,11 @@
 // The node's arguments, from the API port, the data directory, the person's routing choice, the relay and the port it publishes through and the secret that
 // seals its keys. It writes two SQLite databases (with their journals) in the data directory: the cache, and the keys of a node that publishes.
 
-import { GUEST_DATA_DIR } from '../local-node/kind.js'
-import type { LocalNodeConfig } from '../local-node/protocol.js'
-import { FEATURES_OPTION, PUBLISH_PORT_OPTION, PUBLISH_PUNCH_OPTION, PUNCH_PORT_OPTION, ROUTING_OPTION } from './protocol.js'
-import type { RoutingMode } from './protocol.js'
-import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from './relay.js'
+import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
+import type { LocalNodeConfig } from '../../../protocols/local-node/protocol.js'
+import { FEATURES_OPTION, PUBLISH_PORT_OPTION, PUBLISH_PUNCH_OPTION, PUNCH_PORT_OPTION, ROUTING_OPTION } from '../../../protocols/ipfs-node/protocol.js'
+import type { RoutingMode } from '../../../protocols/ipfs-node/protocol.js'
+import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from '../../../protocols/ipfs-node/relay.js'
 
 export const PROGRAM_NAME = 'ipfs-node'
 export const DATABASE_FILE = 'blocks.db'
