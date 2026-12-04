@@ -115,8 +115,8 @@ export interface InternalCallOptions {
    */
   readonly onWork?: (ended: Promise<void>) => void
   /**
-   * Where the lines the provider says of what it is doing go, when this call serves a page load someone watches. Only the first call of a chain has one: a
-   * call made inside it (a `parent` is given) serves the same load but is not the step the person reads, and its lines are not that step's.
+   * Where the lines of the provider that answers the first call of a chain go, when the chain serves a step someone watches (a page load, a sheet). A call made inside
+   * it (a `parent` is given) serves the same step: its own provider's lines reach it under that provider's name (`nestedLines`), and this option is ignored.
    */
   readonly progress?: LineSink
 }
@@ -133,8 +133,10 @@ export interface ServedParties {
   readonly background?: true
   /** Set when the call came through `callInternal`, which only main-process code can make: a caller's name alone never says so. */
   readonly internal?: true
-  /** Where the lines of the provider answering this call go; see `InternalCallOptions.progress`. */
+  /** Where the lines of the provider answering this call go: the chain's step as it is for the first call of the chain, under the provider's own name for a call made inside it; see `InternalCallOptions.progress`. */
   readonly progress?: LineSink
+  /** The chain's step as the first call of the chain was given it, for a provider that makes calls inside this one through a channel of its own: its calls carry it as `CallContext.lines`. */
+  readonly lines?: LineSink
   /** The tunnel whose profile the website the chain serves lives in, when the chain serves the load of one; see `InternalCallOptions.tunnel`. */
   readonly tunnel?: CallTunnel
 }

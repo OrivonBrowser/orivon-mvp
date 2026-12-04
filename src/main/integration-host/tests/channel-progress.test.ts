@@ -13,7 +13,7 @@ const settle = async (ms = 0): Promise<void> => { await vi.advanceTimersByTimeAs
 type Line = readonly [detail: string, fraction: number | undefined]
 
 /** A call the document is asked to answer, with the sink the load it serves listens on; the sink's lines are collected. */
-async function watched (r: Rig, overrides: Partial<Pick<InboundCall, 'progress'>> = {}): Promise<{ id: number, lines: Line[], settled: Promise<unknown> }> {
+async function watched (r: Rig, overrides: Partial<Pick<InboundCall, 'progress' | 'serves'>> = {}): Promise<{ id: number, lines: Line[], settled: Promise<unknown> }> {
   const lines: Line[] = []
   const before = callsOf(r.sent).length
   const settled = r.channel.call({
@@ -128,8 +128,27 @@ describe('the lines of a call the browser asked to hear', () => {
     await expect(call.settled).resolves.toBe(5)
   })
 
-  // A regression guard, not proof: it fails if a nested call is ever handed the sink, but the rule itself is shown by the router's own test.
-  it('gives a call the integration makes inside this one no sink: its lines are not those of the load', async () => {
+  it('gives a call the integration makes inside this one the chain\'s step under the provider\'s own name, and tells the document nothing of it', async () => {
+    const r = rig({ eth: true })
+    r.answerWith(() => 1)
+    const said: string[] = []
+    const sink = (detail: string): void => { said.push(detail) }
+    const call = await watched(r, { progress: sink, serves: { caller: 'https://bisq.eth', depth: 1, deadlineAt: Date.now() + 10_000, lines: sink } })
+    r.channel.receive({ type: 'call-code', id: 90, code: 'ETH_NET_0_1', fn: 'chainId', args: [], serving: call.id })
+    await settle()
+    const nested = r.seen.at(-1)
+    expect(nested).toBeDefined()
+    const parties = nested === undefined ? undefined : r.router.partiesOf(nested.context)
+    parties?.progress?.('is syncing', 0.5)
+    expect(said).toEqual(['double: is syncing'])
+    // What the outer call says of itself still goes to the step as it is said, and the nested provider's words never pass through the outer call's document.
+    r.channel.receive({ type: 'progress', id: call.id, detail: 'reading the record', fraction: 0.1 })
+    expect(said).toEqual(['double: is syncing', 'reading the record'])
+    expect(JSON.stringify(r.sent)).not.toContain('is syncing')
+    expect(r.strikes).toEqual([])
+  })
+
+  it('gives a call the integration makes inside a call that serves no step none', async () => {
     const r = rig({ eth: true })
     r.answerWith(() => 1)
     const call = await watched(r)

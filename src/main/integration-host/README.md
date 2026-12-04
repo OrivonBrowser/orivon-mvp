@@ -221,4 +221,6 @@ word: the first two happen to an honest page, and a flood costs nothing to drop.
 character, a fraction outside 0 to 1, or a field that is not its own) and a line for an id main never handed out are strikes: the bridge
 makes neither. A sink that throws is swallowed, so a fault on the way to a screen never fails a call. The `call` message carries no field
 that says whether a sink exists, and the document sends lines for every call, so no page learns whether anyone is looking: main alone
-decides what to do with a line.
+decides what to do with a line. A call the integration makes inside the one it answers (`call-code` with `serving`) is nested from the call's `serves`, which carries the
+chain's sink (`CallContext.lines`): the provider that answers it says its lines to the same step under its own name, through its own channel's pace,
+and the lines go to the step and never to the document of the outer call.

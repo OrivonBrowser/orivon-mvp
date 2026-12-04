@@ -4,7 +4,11 @@ import { createCodeCallAnswerer } from '../code-call-answerer.js'
 import type { CodeCall } from '../code-call-answerer.js'
 import { createGatherAnswerer } from '../gather-answerer.js'
 import { isFromHost } from '../host-messages.js'
-import type { InternalCallOptions } from '../../standards/standard-router.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { createStandardRouter } from '../../standards/standard-router.js'
+import type { CodeProvider, InternalCallOptions, ProviderContext } from '../../standards/standard-router.js'
+import { ETH_READONLY_CODE } from '../../../protocols/verifier-host/protocol.js'
 
 const RESOLVER = 'integration:https://fixture.example#names'
 const ROW = 'https://arweave.example#arw-source'
@@ -112,6 +116,65 @@ describe('the lines of an installed source, sent to the host that asked for them
     expect(held.sink()).toBeUndefined()
     held.finish({ mountId: 'm1' })
     await answered
+  })
+})
+
+describe('the lines of a provider that answers a call made inside the call the host asked the lines of', () => {
+  const ETH = 'ETH_NET_0_1'
+  /** A chain of providers through the real router: each answers a `blockNumber` after making the same call inside its own, to the next. */
+  function chain (names: readonly string[]) {
+    const contexts: Record<string, ProviderContext> = {}
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const providers: CodeProvider[] = names.map((name, depth) => ({
+      id: name, name, where: 'this computer', codes: [ETH],
+      async call (_code, _fn, _args, context) {
+        contexts[name] = context
+        const next = names[depth + 1]
+        if (next !== undefined) await router.callInternal('internal:verifier', ETH, 'blockNumber', [], { parent: context, provider: next })
+        await held
+        return 7
+      }
+    }))
+    const router = createStandardRouter({ registry: createStandardRegistry(OFFICIAL_MODULES).asView(), providers: { providersFor: () => providers, coreFor: () => [] }, now: Date.now })
+    const lines: CallProgressMessage[] = []
+    const answerer = createCodeCallAnswerer({ router: () => router, providerOf: (handle) => handle === 'n1' ? names[0] : undefined, resolverOf: () => undefined, hasGroup: () => false, reply: () => {}, line: (message) => { lines.push(message) } })
+    const say = (name: string, detail: string, fraction?: number): void => { router.partiesOf(contexts[name] as ProviderContext)?.progress?.(detail, fraction) }
+    return { answerer, lines, say, release: () => { release() } }
+  }
+  const quiet = { id: 3, code: ETH_READONLY_CODE, fn: 'blockNumber', args: [], deadlineMs: 20_000, onBehalfOf: 'load of bisq.eth', provider: 'n1' } as const
+  const read = { ...quiet, progress: true } as const
+
+  it('relays them as call-progress of that call under the nested provider\'s own name, never the outer one\'s', async () => {
+    const { answerer, lines, say, release } = chain(['Outer row', 'Helios'])
+    answerer.answer(read)
+    await settled()
+    say('Outer row', 'asking Helios')
+    say('Helios', 'syncing with the Ethereum network', 0.5)
+    expect(lines).toEqual([
+      { type: 'call-progress', kind: 'code', id: 3, detail: 'asking Helios' },
+      { type: 'call-progress', kind: 'code', id: 3, detail: 'Helios: syncing with the Ethereum network' }
+    ])
+    release()
+  })
+
+  it('does the same two deep, each provider named for itself', async () => {
+    const { answerer, lines, say, release } = chain(['Outer row', 'Helios', 'A server'])
+    answerer.answer(read)
+    await settled()
+    say('A server', 'waiting for an answer')
+    say('Helios', 'asking a server')
+    expect(lines.map((line) => line.detail)).toEqual(['A server: waiting for an answer', 'Helios: asking a server'])
+    release()
+  })
+
+  it('relays none of them for a call the host did not ask the lines of', async () => {
+    const { answerer, lines, say, release } = chain(['Outer row', 'Helios'])
+    answerer.answer(quiet)
+    await settled()
+    say('Helios', 'syncing')
+    expect(lines).toEqual([])
+    release()
   })
 })
 

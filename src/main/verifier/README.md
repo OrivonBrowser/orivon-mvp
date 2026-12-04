@@ -502,7 +502,8 @@ puts a running host to sleep only while the light client is on, since a host sta
 **A line from an installed resolver or source is forwarded only while the call that asked for it is open.** The code-call and gather
 answerers give the call a place for its lines only when the host said it has a step to put them on (`progress: true`), and send each
 as a `call-progress` while the call is still in their table of open calls; the integration says its lines of every call alike, and
-main drops those of a call with no such place. A gather call is also tied to the host generation that asked: a
+main drops those of a call with no such place. A provider that answers a call made inside the asked one (an installed resolver reading Ethereum through `use`) says
+its lines to the same step, and they arrive as `call-progress` of the asked call with the provider's own name before the words (`nestedLines`), at any depth. A gather call is also tied to the host generation that asked: a
 line that arrives after the host restarted is dropped, so it cannot land on a step of the new host's call that reuses the id.
 
 **The scope token is stamped by the shell from the tab, the host and the page on top, and read by main from a live scope alone.** A site that serves a scheme for the pages it opens

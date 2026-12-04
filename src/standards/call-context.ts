@@ -54,6 +54,12 @@ export type CallLane = 'page'
 /** The tunnels a website can have, as the route state names them. */
 export type CallTunnel = 'nym' | 'socks5' | 'integration'
 
+/**
+ * Where the lines the providers of a chain say of what they are doing go: the step of the load (or the sheet) the chain serves. A line is plain text and, when the
+ * provider knows it, how far along it is (0 to 1). Never throws.
+ */
+export type ChainLines = (detail: string, fraction?: number) => void
+
 export interface CallContext {
   readonly caller: Principal
   /** Whom the chain serves ("the load of bisq.eth"), kept for the status line and the integration's page. */
@@ -75,6 +81,11 @@ export interface CallContext {
    * can be held to that tunnel as it would be for a call the website made itself.
    */
   readonly tunnel?: CallTunnel
+  /**
+   * Set by main on the first call of a chain that serves a step someone watches, and carried by each call made inside it. The first call's provider says its lines to it as
+   * they are; a provider answering a call made inside it says them under its own name (`nestedLines`), so the step never shows one provider's words as another's.
+   */
+  readonly lines?: ChainLines
 }
 
 export type NestedCall =
@@ -105,6 +116,7 @@ export function nested (parent: CallContext, caller: Principal, now: number, hop
       ...(parent.sender === undefined ? {} : { sender: parent.sender }),
       ...(parent.lane === undefined ? {} : { lane: parent.lane }),
       ...(parent.tunnel === undefined ? {} : { tunnel: parent.tunnel }),
+      ...(parent.lines === undefined ? {} : { lines: parent.lines }),
       depth: parent.depth + 1,
       deadlineAt
     }
