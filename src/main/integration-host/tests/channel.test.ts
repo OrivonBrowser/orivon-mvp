@@ -171,13 +171,16 @@ describe('a call to the integration', () => {
     expect(r.strikes).toEqual([])
   })
 
-  it('takes the note back when the document provides the code after all, and ignores a note for a code it already provided', () => {
+  it('refuses a code whose lack it was told of, though the document lists it as provided, and ignores a note for a code it already provided', () => {
     const r = rig({ provide: false })
     r.channel.receive({ type: 'lacks', code: NET, missing: ['getOutspend'] })
     r.channel.receive({ type: 'ready', provides: [NET] })
-    expect(r.lacks).toEqual([{ code: NET, missing: ['getOutspend'] }, { code: NET, missing: [] }])
-    r.channel.receive({ type: 'lacks', code: NET, missing: ['getOutspend'] })
-    expect(r.lacks).toHaveLength(2)
+    expect(r.lacks).toEqual([{ code: NET, missing: ['getOutspend'] }])
+    expect(r.channel.provided()).toEqual([])
+    const whole = rig()
+    whole.channel.receive({ type: 'lacks', code: NET, missing: ['getBlockHeight'] })
+    expect(whole.lacks).toEqual([{ code: NET, missing: [] }])
+    expect(whole.channel.provided()).toEqual([NET])
   })
 
   it('tells the note of a code to be taken back each time a document provides it, so one an earlier host left does not outlive it', () => {

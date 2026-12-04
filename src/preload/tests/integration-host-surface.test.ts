@@ -241,27 +241,29 @@ describe('what a page may provide', () => {
     ['a code the declaration does not provide', { [CODE]: ['chainId'] }, 'BTC_NET_0_1', ['chainId']],
     ['a function the module does not define', { [CODE]: ['chainId'] }, CODE, ['chainId', 'notDefined']],
     ['a function of a group the browser answers itself', { [CODE]: ['chainId'] }, CODE, ['chainId', 'sendRawTransaction']],
-    ['a defined function the implementation lacks', { [CODE]: ['chainId', 'getLogs'] }, CODE, ['chainId']],
     ['any code when nothing was declared', {}, CODE, ['chainId']]
   ])('refuses invalid for %s', (_name, allowed, code, names) => {
     expect(attempt(allowed, code, names)).toMatchObject({ code: 'invalid' })
   })
 
-  it('records nothing for a refused provide, and accepts the exact functions of a declared code', () => {
-    const runtime = createHostRuntime({ [CODE]: ['chainId', 'getLogs'] })
-    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
+  it('records nothing for a refused provide, and takes an implementation that leaves functions out as well as one that gives them all', () => {
+    const runtime = createHostRuntime({ [CODE]: ['chainId', 'getLogs'], 'BTC_NET_0_1': ['getBalance'] })
+    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId', 'notDefined'], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
     expect(runtime.provided().size).toBe(0)
-    runtime.bridge.provide(CODE, ['getLogs', 'chainId'], dispatch, () => {}, noPull)
-    expect([...runtime.provided().keys()]).toEqual([CODE])
+    runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}, noPull)
+    runtime.bridge.provide('BTC_NET_0_1', ['getBalance'], dispatch, () => {}, noPull)
+    expect([...runtime.provided().keys()]).toEqual([CODE, 'BTC_NET_0_1'])
+    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId', 'getLogs'], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
   })
 
-  it('tells the browser which functions the implementation lacks, and only for that refusal', () => {
+  it('tells the browser which functions the implementation lacks before it says the code is provided, and nothing when it lacks none or is refused', () => {
     const runtime = createHostRuntime({ [CODE]: ['chainId', 'getLogs'], 'BTC_NET_0_1': ['getBalance'] })
     const port = end()
     runtime.accept(port)
-    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
+    runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}, noPull)
     expect(refused(() => { runtime.bridge.provide('BTC_NET_0_1', ['getBalance', 'notDefined'], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
-    expect(port.sent).toEqual([{ type: 'lacks', code: CODE, missing: ['getLogs'] }])
+    runtime.bridge.provide('BTC_NET_0_1', ['getBalance'], dispatch, () => {}, noPull)
+    expect(port.sent).toEqual([{ type: 'lacks', code: CODE, missing: ['getLogs'] }, { type: 'ready', provides: [CODE] }, { type: 'ready', provides: [CODE, 'BTC_NET_0_1'] }])
   })
 
   it('reads the launch argument, and reads anything unreadable as nothing', () => {

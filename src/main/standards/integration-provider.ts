@@ -15,7 +15,7 @@ import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
 import { failedSaying } from './failure-words.js'
-import { reportedWords } from '../integration-host/channel-words.js'
+import { reportedWords, wasUnsent } from '../integration-host/channel-words.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
 import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
 
@@ -154,6 +154,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         return value
       } catch (error) {
         if (isDeclined(error)) throw declinedCall()
+        // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.
+        if (wasUnsent(error)) throw unavailable('the integration does not answer this function')
         // The words the integration gave reach the asker under its name, bounded as a report's words are, and only for a read: a function that writes answers `timeout`, which carries none.
         const words = conditionWordsOf(reportedWords(error))
         if (words !== undefined && !writes(options.registry, code, fn)) throw failedSaying(`${options.name}: ${words}`)

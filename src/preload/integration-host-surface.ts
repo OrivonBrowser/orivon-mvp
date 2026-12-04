@@ -375,13 +375,10 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       const defined = allowed[code]!
       const unknown = names.find((name) => !defined.includes(name))
       if (unknown !== undefined) throw refusal('invalid', `${unknown} is not a function this integration provides for ${code}`)
-      const lacking = defined.filter((name) => !names.includes(name))
-      if (lacking.length > 0) {
-        // The browser is told which functions, so that the person is told which node answers in its place; the page is refused all the same.
-        try { post({ type: 'lacks', code, missing: lacking }) } catch { /* the browser is told nothing, and the page is refused */ }
-        throw refusal('invalid', `${lacking[0] as string} is a function of ${code} that the implementation lacks`)
-      }
       if (provided.has(code)) throw refusal('invalid', `${code} was provided already`)
+      // The browser is told which functions the implementation leaves out, before it hears the code provided: it answers the groups the page gave whole, leaves the others to the next provider, and refuses the code when the page gave part of a group.
+      const lacking = defined.filter((name) => !names.includes(name))
+      if (lacking.length > 0) { try { post({ type: 'lacks', code, missing: lacking }) } catch { /* the browser hears of the code provided, and judges it whole */ } }
       provided.set(code, { names: Object.freeze([...names]), dispatch, abort, pull })
       post({ type: 'ready', provides: [...provided.keys()] })
     },
