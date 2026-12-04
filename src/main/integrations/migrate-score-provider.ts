@@ -86,7 +86,7 @@ const officialRows = (entries: readonly IntegrationEntry[], listed: ListedPackag
 
 const addressOf = (row: { readonly declaration?: Integration }): string[] => row.declaration?.type === 'web3-score' ? [row.declaration.address] : []
 
-/** Whether two addresses are where one provider publishes: the same text, or the same base its files are read under (`ipfs://x.eth/score` and `https://x.eth/score` read one). */
+/** Whether two addresses are where one provider publishes: the same text, or the same base its files are read under (a content-addressed and an https form of one name read one). */
 const sameAddress = (isDevEthName: (host: string) => boolean) => (a: string, b: string): boolean => a === b || (providerBase(a, isDevEthName) !== undefined && providerBase(a, isDevEthName) === providerBase(b, isDevEthName))
 
 /**
