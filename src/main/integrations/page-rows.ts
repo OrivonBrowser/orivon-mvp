@@ -5,7 +5,6 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { claimedSchemes, listedName } from '../../integrations/claimed-schemes.js'
-import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { isEngineFirstNamespace } from '../../integrations/reserved.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
@@ -26,8 +25,6 @@ import type { SearchFacts } from './builtins/search.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
-import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
-import { unpackedSite } from '../unpacked/unpacked-words.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseVia, UsesSource } from './uses-facts.js'
 
@@ -129,47 +126,6 @@ export interface PageBlockList {
   readonly on: boolean
   /** "1,203 rules", "none published"; absent before the provider was asked. */
   readonly note?: string
-}
-
-/** What the domain knows of the block lists of the Web3 Score providers. */
-export interface BlockListFacts {
-  readonly isOn: (id: string) => boolean
-  readonly noteOf: (id: string) => string | undefined
-}
-
-/** `list` with the block list of each Web3 Score provider's row. */
-export function withBlockLists (list: PageList, facts: BlockListFacts): PageList {
-  return {
-    ...list,
-    rows: list.rows.map((row) => {
-      if (row.type !== 'web3-score') return row
-      const note = facts.noteOf(row.id)
-      return { ...row, blockList: { on: facts.isOn(row.id), ...(note === undefined ? {} : { note }) } }
-    })
-  }
-}
-
-/** `list` with 'verified' on each row of a Crypto or an Address list, for a coin the wallet asks it for, that `isVerified` says earned it. */
-export function withVerified (list: PageList, isVerified: (id: string) => boolean): PageList {
-  const asked = (row: PageRow): boolean => row.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES.includes(row.key) : row.type === 'address-list' && LISTABLE_CODES.includes(row.key)
-  return {
-    ...list,
-    rows: list.rows.map((row) => !row.builtIn && asked(row) && isVerified(row.id) ? { ...row, verified: true as const } : row)
-  }
-}
-
-/**
- * `list` with each row of an integration loaded from a folder drawing `Unpacked · <the folder's name>` where a site is drawn, and `Unpacked` alone when
- * `folderName` no longer knows the folder. Such a row is never a site's and never the browser's, so it is never drawn as one or as 'Built in'.
- */
-export function withUnpacked (list: PageList, folderName: (origin: string) => string | undefined): PageList {
-  return {
-    ...list,
-    rows: list.rows.map((row) => {
-      const origin = row.site === undefined ? undefined : `https://${row.site}`
-      return origin !== undefined && isUnpackedOrigin(origin) ? { ...row, site: unpackedSite(folderName(origin)) } : row
-    })
-  }
 }
 
 /** A stored row of the page, by what addresses it. */
