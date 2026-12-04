@@ -165,6 +165,8 @@ const cardShown = async (page: Page): Promise<boolean> => (await page.locator('.
 
 it('[app:thornode-net-0-1-says-when-its-operators-differ] a read of the vaults on which the operators differ makes the row read failing, in the node\'s own words, after the third; a quote neither sets nor clears it and is still answered; a read on which they agree clears it', async () => {
   const quote = { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: AMOUNT.toString() }
+  // A read in which the operators agree clears what an earlier spec of this launch left reported, so the count below starts at none.
+  expect(await ask('inboundAddresses')).toMatchObject({ ok: true })
   mock.operators[1].btcVault = 'bc1qanothervault00000000000000000000000'
   try {
     for (let read = 0; read < 2; read += 1) {
