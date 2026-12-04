@@ -75,6 +75,28 @@ describe('the provider of a page-hosted integration', () => {
     expect(JSON.stringify(s.page.sent)).not.toContain(SITE)
   })
 
+  it('hands the channel the tunnel the chain serves, and the call the document makes inside it serves that tunnel too', async () => {
+    const s = setup()
+    const asked = s.router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'load of bisq.eth', tunnel: 'nym', provider: NODE })
+    await settle()
+    const sent = callsOf(s.page.sent)
+    s.page.channel.receive({ type: 'call-code', id: 1, code: NET, fn: 'getBlockHeight', args: [], serving: sent.at(-1)?.id })
+    await settle()
+    expect(s.partiesSeen).toEqual([{ caller: 'internal:verifier', onBehalfOf: 'load of bisq.eth', internal: true, tunnel: 'nym' }])
+    expect(s.page.seen.map((one) => one.parties)).toEqual([{ caller: NODE, onBehalfOf: 'load of bisq.eth', tunnel: 'nym' }])
+    s.page.channel.receive({ type: 'reply', id: sent.at(-1)?.id, ok: true, value: 5 })
+    await expect(asked).resolves.toBe(5)
+    expect(s.fallback.calls).toBe(0)
+  })
+
+  it('does not hand a tunnel to a call no tunnel is named for', async () => {
+    const s = setup()
+    const asked = call(s)
+    await answerNext(s, { ok: true, value: 1 })
+    await asked
+    expect(s.partiesSeen).toEqual([{ caller: SITE }])
+  })
+
   it('keeps the places of the host\'s channel that sites\' calls have not left for a call that serves a page the person opened, and posts that call before the sites\' calls waiting', async () => {
     const s = setup()
     const sites = ['https://a.example', 'https://b.example']

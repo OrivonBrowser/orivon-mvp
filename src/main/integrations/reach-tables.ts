@@ -1,6 +1,7 @@
 // What each kind of integration can reach, and what a call of each official function lets a logic integration send out.
 // The reasons are in README.md's Design notes.
-import type { IntegrationType } from '../../contracts/index.js'
+import type { Integration, IntegrationType } from '../../contracts/index.js'
+import { declaredNet } from '../../standards/net-need.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import { OFFICIAL_MODULE_SHA256 } from '../../standards/official/index.js'
 
@@ -26,6 +27,14 @@ export const REACH_CLASS_BY_TYPE: Readonly<Record<IntegrationType, ReachClass>> 
   'link-scheme': 'open',
   'ai-agent': 'logic',
   protocol: 'egress'
+}
+
+/**
+ * Whether an integration may open a connection of its own: its type reaches the network or acts as a site does (`REACH_CLASS_BY_TYPE`), or its declaration lists servers.
+ * A `logic` type that lists none reaches a network only through the codes it uses, so whatever it sends out, a provider of those codes sends.
+ */
+export function opensConnection (row: { readonly type: IntegrationType, readonly declaration?: Integration }): boolean {
+  return REACH_CLASS_BY_TYPE[row.type] !== 'logic' || (row.declaration !== undefined && declaredNet(row.declaration) !== undefined)
 }
 
 /** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */

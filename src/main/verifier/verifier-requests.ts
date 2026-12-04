@@ -114,7 +114,7 @@ export interface VerifierRequests {
   verifierSwarmGet: (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['swarm-get']>
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page), by the route of the tab that shows it. */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
-  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number) => Promise<EthRpcReply>
+  verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number, tunnel?: TunnelRoute) => Promise<EthRpcReply>
   verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean) => Promise<HostReplies['name-records']>
   /** The account the name `name` is paid to on the coin `coinType`, read for the page at `origin` by the route its requests travel, at a block the light client has verified or from the nodes the person ordered. `ccipRead` false follows no offchain gateway, as `verifierNameRecords` does. */
   verifierNamePayTo: (origin: string, name: string, coinType: number, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean) => Promise<HostReplies['name-pay-to']>
@@ -191,11 +191,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * tunnel-profile website's read leaves through its tunnel, any other through the direct route. The route is read once the host is
    * up. `deadlineMs` bounds the whole wait, a first sync included. Rejects when the host is down or does not answer in time;
    * a refusal or a failure of the read itself is the reply. `network` is mainnet unless a test network is named, which the host answers
-   * only while the person has test networks on.
+   * only while the person has test networks on. `tunnel`: the read serves the load of a website in that tunnel's profile, which no origin names (the host walked its name), so it leaves by that tunnel whatever the origin's own route is.
    */
-  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number): Promise<EthRpcReply> {
+  async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number, tunnel?: TunnelRoute): Promise<EthRpcReply> {
     const supervisor = await readySupervisor()
-    const reply = fixtureProvenReply(method, await supervisor.request({ kind: 'eth-rpc', method, params, deadlineMs, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }) }, deadlineMs, signal))
+    const reply = fixtureProvenReply(method, await supervisor.request({ kind: 'eth-rpc', method, params, deadlineMs, ...(tunnel === undefined ? routeForProfile(profileFor(origin, webContentsId)) : { route: tunnel }), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }) }, deadlineMs, signal))
     if (network !== undefined && isEthTestNetwork(network) && !reply.ok) noteTestnetFailure(network, reply.reason)
     return reply
   }

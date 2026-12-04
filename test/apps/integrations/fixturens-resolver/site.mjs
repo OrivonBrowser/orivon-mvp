@@ -11,7 +11,7 @@ const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 export const FIXTURE_NAMESPACE = '.fixturens'
 
 /**
- * @param {{ appId?: string, contracts?: unknown[], version?: string, uses?: Array<{ code: string, why: string, optional?: boolean }>, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }>, claim?: { by: string, proven: boolean, block?: number } }>, namespaces?: string[], accounts?: Record<string, Record<string, string>>, title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean, acceptsAnyChange?: boolean }} [options]
+ * @param {{ appId?: string, contracts?: unknown[], version?: string, uses?: Array<{ code: string, why: string, optional?: boolean }>, reads?: { code: string, fn: string, args?: unknown[] }, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }>, claim?: { by: string, proven: boolean, block?: number } }>, namespaces?: string[], accounts?: Record<string, Record<string, string>>, title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean, acceptsAnyChange?: boolean }} [options]
  *   `appId`: the package name the manifest declares, `fixturens.resolver.example` unless a spec adds two copies of the site to one browser, which then differ in it (the first to add a package name holds it);
  *   `names`: the table, by full name (`site.fixturens`), each with the `claim` its answers write when it is not the resolver's; `namespaces`: what the declaration claims, `.fixturens` unless a spec says otherwise;
  *   `accounts`: what `NAMES_PAY_0_1` answers, by full name and then coin type (`{ 'shop.fixturens': { 60: '0xabc...' } }`), written as given;
@@ -23,10 +23,11 @@ export const FIXTURE_NAMESPACE = '.fixturens'
  *   `serial`: the page answers one call at a time, in the order they arrived;
  *   `acceptsAnyChange`: `setRecord` answers every change it is handed, one the module's vectors call invalid included, which a resolver that passes its install tests never does;
  *   `contracts`: the contracts the declaration lists for the name system's calls, none unless a spec says otherwise;
- *   `uses`: the codes the resolver declares it may ask for, which make it a resolver that reaches other codes (a tunnel does not carry such a resolver)
+ *   `uses`: the codes the resolver declares it may ask for;
+ *   `reads`: a call the resolver makes inside every `resolve` it answers, through the handle of `code` (declared in `uses`), kept with what came back for a spec to read with `askedReads`
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function fixturensResolverFiles ({ appId = 'fixturens.resolver.example', version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], accounts, title = 'Fixture names', codes, claim, delayMs, hold, serial, acceptsAnyChange, contracts, uses = undefined } = {}) {
+export function fixturensResolverFiles ({ appId = 'fixturens.resolver.example', version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], accounts, title = 'Fixture names', codes, claim, delayMs, hold, serial, acceptsAnyChange, contracts, uses = undefined, reads = undefined } = {}) {
   const files = siteFiles(ROOT)
   const assets = [...Object.keys(files), 'records.js'].filter((path) => path !== 'index.html')
   return {
@@ -39,7 +40,8 @@ export function fixturensResolverFiles ({ appId = 'fixturens.resolver.example', 
       ...(delayMs === undefined ? [] : [`window.fixtureDelayMs = ${JSON.stringify(delayMs)}`]),
       ...(hold === true ? ['window.fixtureHold = true'] : []),
       ...(serial === true ? ['window.fixtureSerial = true'] : []),
-      ...(acceptsAnyChange === true ? ['window.fixtureAcceptsAnyChange = true'] : [])
+      ...(acceptsAnyChange === true ? ['window.fixtureAcceptsAnyChange = true'] : []),
+      ...(reads === undefined ? [] : [`window.fixtureReads = ${JSON.stringify(reads)}`])
     ].join('\n'),
     '.well-known/orivon.json': JSON.stringify({
       orivonApiVersion: 0,

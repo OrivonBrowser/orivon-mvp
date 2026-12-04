@@ -35,16 +35,17 @@ export function createGnosisNetProvider (verifier: BuiltinVerifier, env: Builtin
     name: GNOSIS_LIGHT_CLIENT_NAME,
     where: 'this computer',
     codes: [GNOSIS_NET_CODE],
+    servesTunnel: true,
     ...(env.lightClientOff === undefined ? {} : { switchedOff: env.lightClientOff }),
     async call (_code, fn, args, context) {
       const read = FUNCTIONS.has(fn) ? NET_FUNCTIONS[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
       // A nested read is made as the browser for a party: the route is that party's, never the browser's direct one.
       const parties = servedForHost(env, context)
-      const { sender } = parties
+      const { sender, tunnel } = parties
       const origin = routeOriginOf(parties) ?? parties.caller
       const { method, params } = read.request(args)
-      const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), fn === 'call' ? false : undefined, context.signal, 'gnosis', sender)
+      const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), fn === 'call' ? false : undefined, context.signal, 'gnosis', sender, tunnel)
       if (fn === 'sendRawTransaction') return await sent(ask)
       const reply = fn === 'getLogs' ? await countedLogRead(env.noteLogRead, 'gnosis', ask) : await ask()
       if (fn === 'call') return callAnswer(reply)

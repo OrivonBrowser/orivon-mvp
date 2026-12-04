@@ -1,8 +1,7 @@
-// Test builds only: `.eth` and `.og` names mapped to content with no light
-// client, so the end-to-end suite loads `fixture.eth` and `fixture.og`
-// without reaching mainnet. A name maps to one contenthash, or to an object
-// of its records. The host installs it only when the dev-grant build flag is
-// compiled in.
+// Test builds only: names mapped to content with no light client or resolver, so the end-to-end suite loads `fixture.eth`
+// and `fixture.og` without reaching mainnet. A name maps to one contenthash, or to an object of its records. The seam is
+// asked ahead of every row of a group (`name-chains.ts`), for the names its map holds and no others, whatever namespace
+// they are in. The host installs it only when the dev-grant build flag is compiled in.
 
 import { parseEthUrl } from '../resolution/pointer-text.js'
 import { ResolutionError } from '../resolution/records.js'
@@ -13,6 +12,7 @@ import { isPayableCoinType, recipientText } from '../ens/coin-types.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from '../ens/record-keys.js'
 import { parseTextRecord } from '../ens/text-records.js'
 import { whileAskingEthereum } from './eth-wait.js'
+import { spellHost } from './host-spelling.js'
 import type { FromHost } from './protocol.js'
 
 /** The fixture key that holds a name for this many milliseconds before it answers, with the wait on Ethereum reported meanwhile as a slow node's would be. */
@@ -97,7 +97,7 @@ function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
   const contenthash = values['contenthash']
   if (contenthash !== undefined) {
     const pointer = fixturePointer(contenthash)
-    if (pointer === undefined) throw new Error(`fixture name ${name} -> ${contenthash} is not a .eth or .og name mapped to ipfs://, ipns://, dnslink://, bzz:// or eth://`)
+    if (pointer === undefined) throw new Error(`fixture name ${name} -> ${contenthash} is not a name mapped to ipfs://, ipns://, dnslink://, bzz:// or eth://`)
     records.push({ type: 'contenthash', pointer, provenance })
   }
   for (const type of TEXT_RECORD_TYPES) {
@@ -111,30 +111,45 @@ function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
   return records
 }
 
-/** The top-level domains a fixture name may be under. */
-const FIXTURE_NAMESPACES: readonly Namespace[] = ['.eth', '.og']
+/** What answers the names a test build maps: it holds the whole map, whatever the namespaces of its names. */
+export interface FixtureSeam {
+  /** Whether the map holds `name`: a name it does not hold is no business of the seam, and a row of the group answers it. */
+  readonly holds: (name: string) => boolean
+  /** The records of a name the map holds, after the wait its entry asks for. Throws `unavailable` for a name it does not hold. */
+  readonly resolve: (name: string, signal?: AbortSignal) => Promise<NameRecord[]>
+}
 
 /**
- * The fixture names under `namespace`. Throws on a malformed map, whichever namespace it is read for: a test that names content it cannot load should fail
- * loudly, not fall through to real resolution. An entry with `delayMs` answers after that long, and `post` hears of the wait on Ethereum around it.
+ * The seam over `names`. Throws on a malformed map, whatever the namespace of the entry: a test that names content it cannot load should fail loudly, not fall
+ * through to real resolution. An entry with `delayMs` answers after that long, and `post` hears of the wait on Ethereum around it.
  */
-export function createFixtureResolver (names: Readonly<Record<string, FixtureRecords>>, namespace: Namespace = '.eth', post: (message: FromHost) => void = () => {}): NameResolver {
+export function createFixtureSeam (names: Readonly<Record<string, FixtureRecords>>, post: (message: FromHost) => void = () => {}): FixtureSeam {
   const records = new Map<string, { readonly records: NameRecord[], readonly delayMs: number }>()
   for (const [name, entry] of Object.entries(names)) {
-    const under = FIXTURE_NAMESPACES.find((candidate) => name.endsWith(candidate))
-    if (under === undefined) throw new Error(`fixture name ${name} is not a .eth or .og name`)
-    const held = { records: recordsOf(name, entry), delayMs: delayOf(name, entry) }
-    if (under === namespace) records.set(name.toLowerCase(), held)
+    const spelled = spellHost(name)
+    if (spelled.kind !== 'name' || spelled.name !== name) throw new Error(`fixture name ${name} is not a name with a top-level domain`)
+    records.set(spelled.name, { records: recordsOf(name, entry), delayMs: delayOf(name, entry) })
   }
   return {
-    id: 'fixture',
-    namespaces: [namespace],
+    holds: (name) => records.has(name),
     async resolve (name, signal = new AbortController().signal) {
       const held = records.get(name)
-      // Not holding a name proves nothing about it, so this must not outrank another resolver's answer.
       if (held === undefined) throw new ResolutionError('unavailable', `${name} is not a fixture name`)
       if (held.delayMs > 0) await whileAskingEthereum(post, name, async () => { await pause(held.delayMs, signal) })
       return held.records
+    }
+  }
+}
+
+/** The seam as the resolver of one namespace, for a registry stood up without the host's chains: it answers the names it holds under `namespace`, and for any other says it is not holding it, which proves nothing about it. */
+export function createFixtureResolver (names: Readonly<Record<string, FixtureRecords>>, namespace: Namespace = '.eth', post: (message: FromHost) => void = () => {}): NameResolver {
+  const seam = createFixtureSeam(names, post)
+  return {
+    id: 'fixture',
+    namespaces: [namespace],
+    async resolve (name, signal) {
+      if (!name.endsWith(namespace)) throw new ResolutionError('unavailable', `${name} is not a fixture name`)
+      return await seam.resolve(name, signal)
     }
   }
 }

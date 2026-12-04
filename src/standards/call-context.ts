@@ -51,6 +51,9 @@ export interface CallingPage {
  */
 export type CallLane = 'page'
 
+/** The tunnels a website can have, as the route state names them. */
+export type CallTunnel = 'nym' | 'socks5' | 'integration'
+
 export interface CallContext {
   readonly caller: Principal
   /** Whom the chain serves ("the load of bisq.eth"), kept for the status line and the integration's page. */
@@ -67,6 +70,11 @@ export interface CallContext {
   readonly page?: CallingPage
   /** Set on a chain that serves a page the person asked to open, and carried by each call made inside it. */
   readonly lane?: CallLane
+  /**
+   * Set on a chain that serves the load of a website whose profile is a tunnel's, and carried by each call made inside it, so every provider the chain reads through
+   * can be held to that tunnel as it would be for a call the website made itself.
+   */
+  readonly tunnel?: CallTunnel
 }
 
 export type NestedCall =
@@ -74,9 +82,9 @@ export type NestedCall =
   | { readonly ok: false, readonly code: 'limit' | 'timeout' }
 
 /** The context of a call a page made at `now`, with `deadlineMs` (never above `USE_LIMITS.maxCallMs`) to answer, or with no deadline when the function declares none. */
-export function topLevel (caller: Principal, now: number, deadlineMs: number | undefined, onBehalfOf?: string, sender?: number, background?: true, lane?: CallLane): CallContext {
+export function topLevel (caller: Principal, now: number, deadlineMs: number | undefined, onBehalfOf?: string, sender?: number, background?: true, lane?: CallLane, tunnel?: CallTunnel): CallContext {
   const deadlineAt = deadlineMs === undefined ? NO_DEADLINE : now + Math.min(deadlineMs, USE_LIMITS.maxCallMs)
-  return { caller, ...(onBehalfOf === undefined ? {} : { onBehalfOf }), ...(sender === undefined ? {} : { sender }), ...(background === undefined ? {} : { background }), ...(lane === undefined ? {} : { lane }), depth: 1, deadlineAt }
+  return { caller, ...(onBehalfOf === undefined ? {} : { onBehalfOf }), ...(sender === undefined ? {} : { sender }), ...(background === undefined ? {} : { background }), ...(lane === undefined ? {} : { lane }), ...(tunnel === undefined ? {} : { tunnel }), depth: 1, deadlineAt }
 }
 
 /**
@@ -96,6 +104,7 @@ export function nested (parent: CallContext, caller: Principal, now: number, hop
       ...(parent.onBehalfOf === undefined ? {} : { onBehalfOf: parent.onBehalfOf }),
       ...(parent.sender === undefined ? {} : { sender: parent.sender }),
       ...(parent.lane === undefined ? {} : { lane: parent.lane }),
+      ...(parent.tunnel === undefined ? {} : { tunnel: parent.tunnel }),
       depth: parent.depth + 1,
       deadlineAt
     }

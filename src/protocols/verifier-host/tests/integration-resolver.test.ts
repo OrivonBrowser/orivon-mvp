@@ -27,7 +27,7 @@ const SIGNAL = new AbortController().signal
 
 /** The row of `entry`, asked through `ask`. */
 function rowOver (ask: Ask, overrides: Partial<RowAskerOptions> = {}, entry: NameResolverEntry = ENTRY): AskRow {
-  return createRowAsker({ asker: { ask }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000, log: () => {}, ...overrides })(entry)
+  return createRowAsker({ asker: { ask }, tunnel: undefined, allowLoopback: false, budgetMs: () => 45_000, log: () => {}, ...overrides })(entry)
 }
 
 const askOf = async (row: AskRow, name = 'site.fixturens', signal = SIGNAL, report?: Parameters<AskRow>[2], options?: Parameters<AskRow>[3]): Promise<Awaited<ReturnType<AskRow>>> => await row(name, signal, report, options)
@@ -363,19 +363,26 @@ describe('the row of an installed resolver', () => {
 })
 
 describe('the row of an installed resolver, in a tunnel\'s profile', () => {
-  it('answers as usual for a resolver whose declaration uses no code', async () => {
+  it('is asked, and main is told the tunnel the call is made for, for a resolver that opens no connection of its own', async () => {
     const ask = vi.fn<Ask>(async () => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] }))
-    expect(await askOf(rowOver(ask, { tunnelled: true }))).toMatchObject({ kind: 'records' })
+    expect(await askOf(rowOver(ask, { tunnel: 'socks5' }))).toMatchObject({ kind: 'records' })
+    expect(ask.mock.calls[0]?.[0]).toMatchObject({ route: 'socks5', onBehalfOf: 'load of site.fixturens' })
   })
 
-  it('answers unavailable, without asking, for one that uses codes: they leave by routes that are not the tunnel\'s', async () => {
+  it('says no tunnel for a website on the direct route', async () => {
+    const ask = vi.fn<Ask>(async () => ({ ownerDefault: null, records: [] }))
+    await askOf(rowOver(ask))
+    expect(ask.mock.calls[0]?.[0]).not.toHaveProperty('route')
+  })
+
+  it('answers unavailable, without asking, for one that opens a connection of its own: it leaves by a route that is not the tunnel\'s', async () => {
     const ask = vi.fn<Ask>()
     const reaching = { ...ENTRY, reaches: true }
-    await expect(askOf(rowOver(ask, { tunnelled: true }, reaching))).rejects.toMatchObject({ failure: 'unavailable', message: '.fixturens names do not open through a tunnel yet' })
-    await expect(askOf(rowOver(ask, { tunnelled: true }, { ...reaching, namespace: '*' }))).rejects.toMatchObject({ message: 'These names do not open through a tunnel yet' })
+    await expect(askOf(rowOver(ask, { tunnel: 'nym' }, reaching))).rejects.toMatchObject({ failure: 'unavailable', message: '.fixturens names do not open through a tunnel yet' })
+    await expect(askOf(rowOver(ask, { tunnel: 'nym' }, { ...reaching, namespace: '*' }))).rejects.toMatchObject({ message: 'These names do not open through a tunnel yet' })
     expect(ask).not.toHaveBeenCalled()
     const nothing = vi.fn<Ask>(async () => ({ ownerDefault: null, records: [] }))
-    await expect(askOf(rowOver(nothing, { tunnelled: false }, reaching))).resolves.toEqual({ kind: 'nothing' })
+    await expect(askOf(rowOver(nothing, { tunnel: undefined }, reaching))).resolves.toEqual({ kind: 'nothing' })
     expect(nothing).toHaveBeenCalledTimes(1)
   })
 })
@@ -408,7 +415,7 @@ describe('a reply that comes after the deadline', () => {
     try {
       const posted: FromHost[] = []
       const asker = createNodeAsker((message) => { posted.push(message) })
-      const row = createRowAsker({ asker, tunnelled: false, allowLoopback: false, budgetMs: () => 5_000, log: () => {} })(ENTRY)
+      const row = createRowAsker({ asker, tunnel: undefined, allowLoopback: false, budgetMs: () => 5_000, log: () => {} })(ENTRY)
       const outcome = askOf(row).then(() => 'mounted', (error: unknown) => error)
       const call = posted[0]
       expect(call).toMatchObject({ type: 'code-call', code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], provider: 'r1', deadlineMs: 5_000 })

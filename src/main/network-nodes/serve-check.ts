@@ -18,7 +18,8 @@ const refuse = (): never => { throw fail('unavailable', 'no provider can answer 
 /**
  * Throws `unavailable` when a party of the call cannot be answered from here: an app the person routed through a tunnel, since the
  * node would leave by its own route and not the app's, or a website on a tunnel of its own while the nodes are not on that
- * tunnel. A party with no origin, such as the browser's own payments, is not looked at.
+ * tunnel. A party with no origin, such as the browser's own payments, is not looked at. A chain that serves the load of a website in a tunnel's
+ * profile (`parties.tunnel`) is held to that tunnel as a call the website itself made is.
  */
 export function checkServed (deps: ServeCheckDeps, parties: ServedParties): void {
   const check = (origin: string | undefined): void => {
@@ -27,6 +28,7 @@ export function checkServed (deps: ServeCheckDeps, parties: ServedParties): void
     const tunnel = deps.siteTunnel(origin)
     if (tunnel !== undefined && !deps.mayServeTunnelSite(tunnel)) refuse()
   }
+  if (parties.tunnel !== undefined && !deps.mayServeTunnelSite(parties.tunnel)) refuse()
   check(originOf(parties.caller))
   if (parties.onBehalfOf !== undefined) check(originOf(parties.onBehalfOf))
 }

@@ -93,6 +93,7 @@ function restrictedTo (entry: IntegrationEntry, provider: CodeProvider, registry
     codes: provider.codes,
     keys: [entry.key],
     ...(provider.groups === undefined ? {} : { groups: provider.groups }),
+    ...(provider.servesTunnel === undefined ? {} : { servesTunnel: provider.servesTunnel }),
     call: async (code, fn, args, context) => {
       const result = await provider.call(code, fn, args, context)
       return names && answersWithProvenance(registry, code, fn) ? sourcedBy(entry, result) : result
@@ -112,6 +113,8 @@ function standInFor (entry: IntegrationEntry, code: string, known: CodeProvider 
     where: known?.where ?? (entry.origin === undefined ? 'this computer' : new URL(entry.origin).host),
     codes: [code],
     ...(entry.type === 'name-resolution' || entry.type === 'data-gathering' ? { keys: [entry.key] } : {}),
+    // It holds every call, a call in a tunnel's profile included, by refusing it: skipped there, the walk would go on to the row below.
+    servesTunnel: true,
     call: async (_code, fn) => {
       if (answersAlone(code, fn)) noteRefusedCall(code, fn, 'first-cannot-answer')
       throw fail('unavailable', 'The first resolver of the name cannot answer.')

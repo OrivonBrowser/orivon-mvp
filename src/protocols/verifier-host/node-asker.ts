@@ -5,7 +5,7 @@
 import { USE_LIMITS } from '../../contracts/index.js'
 import type { StepReport } from '../resolution/progress.js'
 import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_CODE_CALL_MS } from './protocol.js'
-import type { CodeCallFailure, FromHost, ToHost } from './protocol.js'
+import type { CodeCallFailure, FromHost, ToHost, TunnelRoute } from './protocol.js'
 
 type CalledCode = Extract<FromHost, { type: 'code-call' }>['code']
 
@@ -44,6 +44,8 @@ export interface NodeCall {
   readonly deadlineMs: number
   /** `'page'`: the call serves a page the person asked to open, and main keeps room for it beside the other calls. Absent: any other call. */
   readonly lane?: Extract<FromHost, { type: 'code-call' }>['lane']
+  /** The tunnel whose profile the website this call is made for lives in. Absent: the website is in no tunnel's profile. */
+  readonly route?: TunnelRoute
   /** The step the load lists for this call: the provider's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
   readonly report?: StepReport
 }
@@ -115,7 +117,7 @@ export function createNodeAsker (post: (message: FromHost) => void): NodeAsker {
         function start (): void {
           waiting = false
           pending.set(id, { place, until: askedAt + deadlineMs, report: call.report, resolve: (value) => { settle(() => { resolve(value) }); drain() }, reject: (error) => { settle(() => { reject(error) }); drain() } })
-          post({ type: 'code-call', id, code: call.code ?? ETH_READONLY_CODE, fn: call.fn, args: call.args, deadlineMs: Math.max(1, deadlineMs - (Date.now() - askedAt)), onBehalfOf: call.onBehalfOf, provider: call.provider, ...(call.report === undefined ? {} : { progress: true as const }), ...(place === 'page' ? { lane: 'page' as const } : {}) })
+          post({ type: 'code-call', id, code: call.code ?? ETH_READONLY_CODE, fn: call.fn, args: call.args, deadlineMs: Math.max(1, deadlineMs - (Date.now() - askedAt)), onBehalfOf: call.onBehalfOf, provider: call.provider, ...(call.report === undefined ? {} : { progress: true as const }), ...(place === 'page' ? { lane: 'page' as const } : {}), ...(call.route === undefined ? {} : { route: call.route }) })
         }
         timer = setTimeout(() => { giveUp(() => new NodeCallFailed('timeout', 'the node did not answer in time')) }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })

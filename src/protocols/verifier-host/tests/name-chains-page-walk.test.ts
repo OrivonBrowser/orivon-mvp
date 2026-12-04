@@ -12,7 +12,7 @@ import type { NameResolverEntry } from '../protocol.js'
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const SOL = describeProtocol({ id: 'sol-page-walk', schemes: [], topLevelDomains: ['sol'] })
 const FOUND = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] }
-const ROUTE = { tunnelled: false, allowLoopback: false, budgetMs: () => 5000, log: () => {} }
+const ROUTE = { allowLoopback: false, budgetMs: () => 5000, log: () => {} }
 const ROW: NameResolverEntry = { namespace: '.sol', handle: 'r1', name: 'Names r1', reaches: false }
 
 interface Call { readonly host: string, readonly lane: string | undefined, readonly signal: AbortSignal | undefined }

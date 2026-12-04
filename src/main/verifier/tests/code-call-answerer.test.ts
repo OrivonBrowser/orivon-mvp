@@ -329,6 +329,17 @@ describe('the page lane of the host\'s calls', () => {
     expect(options.map((each) => Object.keys(each).includes('lane'))).toEqual([true, false, false])
   })
 
+  it('passes the tunnel on to the router for a call that names it, and nothing for any other', async () => {
+    const { answerer, router } = setup()
+    answerer.answer(named({ id: 1, route: 'nym' }))
+    answerer.answer(named({ id: 2, route: 'socks5' }))
+    answerer.answer(named({ id: 3 }))
+    await settled()
+    const options = router.callInternal.mock.calls.map((args) => args[4] as Record<string, unknown>)
+    expect(options.map((each) => each['tunnel'])).toEqual(['nym', 'socks5', undefined])
+    expect(options.map((each) => Object.keys(each).includes('tunnel'))).toEqual([true, true, false])
+  })
+
   it('takes the places the other calls may not: a call in the lane is answered where the next other call is refused limit', async () => {
     const { answerer, router, replies } = setup(async () => await new Promise(() => {}))
     for (let id = 1; id <= OTHER_CALLS; id++) answerer.answer(named({ id }))

@@ -128,7 +128,7 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
         open.delete(id)
         deps.reply(reply)
       }
-      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }), ...(call.lane === undefined ? {} : { lane: call.lane }) }).then(
+      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }), ...(call.lane === undefined ? {} : { lane: call.lane }), ...(call.route === undefined ? {} : { tunnel: call.route }) }).then(
         (value) => { finish({ type: 'code-reply', id, ok: true, value }) },
         (error: unknown) => { finish({ type: 'code-reply', id, ok: false, code: late ? 'timeout' : failureOf(error) }) }
       )

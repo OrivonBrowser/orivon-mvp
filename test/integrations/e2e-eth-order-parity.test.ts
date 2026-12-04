@@ -1,6 +1,7 @@
-// Orivon's own ENS resolver and an installed resolver of `.eth` are two rows of one group, asked in the person's order. A name the fixture ENS resolver
-// and the installed resolver both hold opens from ENS while ENS is first, from the installed resolver once the person moves it above ENS (on the next load, with
-// no restart), and from ENS again when it is moved back.
+// Orivon's own ENS resolver and an installed resolver of `.eth` are two rows of one group, asked in the person's order, and the person's move of a row takes
+// effect on the next load with no restart. A test build's fixture names are asked ahead of every row of a group, so a name the fixture and the installed resolver
+// both hold opens from the fixture wherever the installed resolver stands; a name only the installed resolver holds opens from it once the person has moved it
+// above ENS, which with no light client in a test build ends the chain at ENS's own failure while the installed resolver stands below it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-order-parity.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -20,6 +21,7 @@ const ENS = "Orivon's ENS resolver"
 const ENGINE = 'Orivon'
 const INSTALL_SITE = 'fixturens-parity.eth'
 const HELD = 'fixturens-held.eth'
+const ONLY = 'fixturens-only.eth'
 const ROW_ID = `https://${INSTALL_SITE}#fixturens`
 const PAGES = {
   ens: { 'index.html': '<!doctype html><meta charset="utf-8"><title>Answered by ENS</title><body>ENS answered</body>' },
@@ -83,7 +85,7 @@ const move = async (page: Page, id: string, toIndex: number): Promise<unknown> =
 it('a name both the fixture ENS resolver and an installed resolver of .eth hold opens from whichever the person put first, with no restart', async () => {
   await runPhase('eth-order-parity', async (check) => {
     const cid = await installedPageIdentifier()
-    const resolver = await withDeclaredTree(fixturensResolverFiles({ title: 'Parity names', namespaces: ['.fixturens', '.eth'], names: { [HELD]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
+    const resolver = await withDeclaredTree(fixturensResolverFiles({ title: 'Parity names', namespaces: ['.fixturens', '.eth'], names: { [HELD]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } }, [ONLY]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
     const rig = await startRig({ resolver, ...PAGES }, {})
     const names = { [INSTALL_SITE]: 'resolver', [HELD]: 'ens' }
     try {
@@ -96,27 +98,30 @@ it('a name both the fixture ENS resolver and an installed resolver of .eth hold 
       expect(await noNativeDialogs(app)).toEqual([])
       const chrome = findChrome(app)
 
-      // The installed resolver stands below Orivon's own ENS resolver, where an install puts it: ENS answers.
+      // The installed resolver stands below Orivon's own ENS resolver, where an install puts it: the fixture name is answered by the fixture.
       await clickAddressBarRetrying(chrome, `https://${HELD}/?order=default`)
       const first = await bodyOf(app, chrome, 'Answered by ENS')
-      check(`ENS answers while it is first (${first.text})`, first.ok && first.text.includes('ENS answered'))
+      check(`the fixture answers while the installed resolver is below ENS (${first.text})`, first.ok && first.text.includes('ENS answered'))
 
-      // Moved above ENS, the installed resolver answers the next load of the same name, in the same run.
+      // Moved above ENS, the installed resolver is asked first for a name the fixture does not hold, on the next load of it, in the same run; the fixture name is still the fixture's.
       const page = await openIntegrations(app, chrome, '/type/name-resolution')
       const above = await move(page, ROW_ID, 0)
       check(`main accepts a move above ENS (${JSON.stringify(above)})`, JSON.stringify(above) === JSON.stringify({ ok: true }))
       const listed = await waitFor(async () => JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify(['Parity names', ENS, ENGINE]))
       check(`the page lists the installed resolver above ENS, and Orivon last (${JSON.stringify(await namesUnder(page, ETH_HEADING))})`, listed)
-      await clickAddressBarRetrying(chrome, `https://${HELD}/?order=installed`)
+      await clickAddressBarRetrying(chrome, `https://${ONLY}/?order=installed`)
       const second = await bodyOf(app, chrome, 'Answered by the installed resolver')
-      check(`the installed resolver answers once it is above ENS (${second.text})`, second.ok && second.text.includes('the installed resolver answered'))
+      check(`the installed resolver answers a name the fixture does not hold once it is above ENS (${second.text})`, second.ok && second.text.includes('the installed resolver answered'))
+      await clickAddressBarRetrying(chrome, `https://${HELD}/?order=installed`)
+      const held = await bodyOf(app, chrome, 'Answered by ENS')
+      check(`and the fixture still answers the name it holds, ahead of the installed resolver above ENS (${held.text})`, held.ok && held.text.includes('ENS answered'))
 
       // And back, by the same command: ENS is first again and answers.
       const back = await move(await openIntegrations(app, chrome, '/type/name-resolution'), ROW_ID, 1)
       check(`main accepts the move back below ENS (${JSON.stringify(back)})`, JSON.stringify(back) === JSON.stringify({ ok: true }))
       await clickAddressBarRetrying(chrome, `https://${HELD}/?order=ens`)
       const third = await bodyOf(app, chrome, 'Answered by ENS')
-      check(`ENS answers again once it is first (${third.text})`, third.ok && third.text.includes('ENS answered'))
+      check(`the fixture answers the name it holds once the installed resolver is back below ENS (${third.text})`, third.ok && third.text.includes('ENS answered'))
       expect(await noNativeDialogs(app)).toEqual([])
       await closeElectronApp(app)
     } finally {

@@ -465,6 +465,19 @@ describe('a request the integration makes while it answers', () => {
     expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: 7 }])
   })
 
+  it('carries the tab and the tunnel of the chain into every call it makes inside it, with the root of the chain as the party: what a provider it reads through needs to check the same website', async () => {
+    const r = rig()
+    const root = await ask(r, { serves: { caller: SITE, sender: 7, tunnel: 'nym' } })
+    await request(r, { serving: root.id })
+    expect(r.seen[0]?.parties).toEqual({ caller: NODE, onBehalfOf: SITE, sender: 7, tunnel: 'nym' })
+    const walk = await ask(r, { serves: { caller: 'internal:verifier', onBehalfOf: 'load of bisq.eth', tunnel: 'socks5' } })
+    await request(r, { id: 2, serving: walk.id })
+    expect(r.seen[1]?.parties).toEqual({ caller: NODE, onBehalfOf: 'load of bisq.eth', tunnel: 'socks5' })
+    const direct = await ask(r, { serves: { caller: SITE } })
+    await request(r, { id: 3, serving: direct.id })
+    expect(r.seen[2]?.parties).toEqual({ caller: NODE, onBehalfOf: SITE })
+  })
+
   it('keeps the root of the chain at every depth, and refuses the fifth level as limit without reaching the router', async () => {
     const r = rig()
     const root = await ask(r, { depth: 3, serves: { caller: SITE, onBehalfOf: SITE, depth: 3 } })

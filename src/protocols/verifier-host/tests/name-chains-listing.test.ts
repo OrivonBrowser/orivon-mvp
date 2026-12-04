@@ -45,7 +45,6 @@ function heldChains (): Held {
   const listed: Held['listed'] = []
   const names = createIntegrationNames([], { ask: async () => ({}) } as never)
   const chains = createNameChains([defineProtocol(ETH, { resolvers: [resolver] })], names, {
-    tunnelled: false,
     allowLoopback: false,
     budgetMs: () => 5000,
     log: () => {},
@@ -147,7 +146,7 @@ describe('the walk a front asked for', () => {
   it('is listed for no one when the host was not told to', async () => {
     const names = createIntegrationNames([], { ask: async () => ({}) } as never)
     const resolver: NameResolver = { id: 'built-in', namespaces: ['.eth'], resolve: async () => RECORDS }
-    const chains = createNameChains([defineProtocol(ETH, { resolvers: [resolver] })], names, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000, log: () => {} })
+    const chains = createNameChains([defineProtocol(ETH, { resolvers: [resolver] })], names, { allowLoopback: false, budgetMs: () => 5000, log: () => {} })
     expect(await chains.outcome('slow.eth')).toEqual({ kind: 'content' })
   })
 })

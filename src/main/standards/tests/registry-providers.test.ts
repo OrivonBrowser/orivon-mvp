@@ -494,6 +494,20 @@ describe('the providers of a row that provides only some groups of a code', () =
     service.install(installed(resolverDeclaration('res', ['.sol']), '.sol'))
     expect(standards.providers.providersFor('NAMES_0_1').map((entry) => [entry.keys, entry.groups])).toEqual([[['.sol'], { NAMES_0_1: ['read'] }]])
   })
+
+  it('keep what a provider says of a call in a tunnel\'s profile when a row serves one namespace of it, so the router still asks it for such a call', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      hosted: (entry) => entry.principal === undefined ? undefined : provider(entry.principal, 1, { codes: ['NAMES_0_1'], servesTunnel: true })
+    })
+    standards.providers.govern(table)
+    service.install(installed(resolverDeclaration('res', ['.sol']), '.sol'))
+    expect(standards.providers.providersFor('NAMES_0_1').map((entry) => entry.servesTunnel)).toEqual([true])
+  })
 })
 
 describe('the providers of an installed Crypto', () => {

@@ -117,6 +117,7 @@ export function createThornodeProvider (deps: ThornodeNodeDeps): CodeProvider {
     name: 'THORNode (Nine Realms, Liquify)',
     where: deps.operators.map(({ endpoint }) => new URL(endpoint).host).join(', '),
     codes: ['THORNODE_NET_0_1'],
+    servesTunnel: true,
     async call (_code, fn, args, context: ProviderContext) {
       checkServed(deps, servedBy(deps, context))
       const signal = AbortSignal.any([context.signal, AbortSignal.timeout(msLeft(deps, context))])

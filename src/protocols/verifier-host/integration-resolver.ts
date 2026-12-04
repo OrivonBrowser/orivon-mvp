@@ -18,6 +18,7 @@ import { addressRecordsOf } from './address-records.js'
 import type { AskRow, RowAnswer } from './name-chain.js'
 import { NodeCallFailed } from './node-asker.js'
 import type { NodeAsker } from './node-asker.js'
+import type { TunnelRoute } from './protocol.js'
 import { checkUrl } from './url-fence.js'
 
 /** The id a record of an installed resolver is credited to; the resolver's own name is the row's. */
@@ -53,8 +54,11 @@ function proofOf (reply: Record<string, unknown>): { readonly proven: boolean, r
 
 export interface RowAskerOptions {
   readonly asker: Pick<NodeAsker, 'ask'>
-  /** The host serves a website in a tunnel's profile: a resolver that uses other codes reaches the network by routes that are not the tunnel's. */
-  readonly tunnelled: boolean
+  /**
+   * The tunnel whose profile the website lives in, when the host serves one. A row that opens a connection of its own reaches the network by a route that is not the tunnel's, so it is not asked;
+   * any other row is, and main serves it and the calls it makes as it serves that website.
+   */
+  readonly tunnel: TunnelRoute | undefined
   /** A record naming a server on this computer is honoured: a test build only. */
   readonly allowLoopback: boolean
   /** What a name is allowed in all. */
@@ -134,7 +138,7 @@ function failureWords (entry: NameResolverEntry, error: unknown): ResolutionErro
   return new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
 }
 
-/** The sentence for a row of a group that a tunnel's profile cannot ask: `.sol` names, or the names no group covers. */
+/** The sentence for a row of a group that a tunnel's profile cannot ask: a row that opens a connection of its own, for `.sol` names or for the names no group covers. */
 const tunnelWords = (namespace: string): string => `${namespace === '*' ? 'These names' : `${namespace} names`} do not open through a tunnel yet`
 
 /**
@@ -163,11 +167,11 @@ export function createRowAsker (options: RowAskerOptions): (entry: NameResolverE
     // A row main could not map to a provider that answers a names code is still a row of the group: it fails, and the chain ends there.
     if (entry.unaskable === true) throw new ResolutionError('unavailable', `your name resolver, ${entry.name}, is one this browser cannot ask`)
     if (!HOST_NAME.test(host)) throw new ResolutionError('invalid-name', 'that is not a name an installed resolver is asked about')
-    if (options.tunnelled && entry.reaches) throw new ResolutionError('unavailable', tunnelWords(entry.namespace))
+    if (options.tunnel !== undefined && entry.reaches) throw new ResolutionError('unavailable', tunnelWords(entry.namespace))
     signal.throwIfAborted()
     try {
       const deadlineMs = Math.min(MAX_NAMES_CALL_MS, options.budgetMs())
-      const reply = await options.asker.ask({ code: entry.code ?? NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(asked?.lane === undefined ? {} : { lane: asked.lane }), ...(report === undefined ? {} : { report }) }, signal)
+      const reply = await options.asker.ask({ code: entry.code ?? NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(options.tunnel === undefined ? {} : { route: options.tunnel }), ...(asked?.lane === undefined ? {} : { lane: asked.lane }), ...(report === undefined ? {} : { report }) }, signal)
       return await answerOfReply(reply, entry, options.allowLoopback, () => {
         if (told.has(entry.handle)) return
         told.add(entry.handle)

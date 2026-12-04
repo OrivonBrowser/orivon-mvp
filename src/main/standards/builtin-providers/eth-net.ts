@@ -191,16 +191,17 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
     name: HELIOS_NAME,
     where: 'this computer',
     codes: ['ETH_NET_0_1'],
+    servesTunnel: true,
     ...(env.lightClientOff === undefined ? {} : { switchedOff: env.lightClientOff }),
     async call (_code, fn, args, context) {
       const read = Object.hasOwn(NET_FUNCTIONS, fn) ? NET_FUNCTIONS[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
       // A nested read (a price) is made as the browser for a party: the route is that party's, never the browser's direct one.
       const parties = servedForHost(env, context)
-      const { sender } = parties
+      const { sender, tunnel } = parties
       const origin = routeOriginOf(parties) ?? parties.caller
       const { method, params, ccipRead } = read.request(args)
-      const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, undefined, sender)
+      const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, undefined, sender, tunnel)
       if (fn === 'sendRawTransaction') return await sent(ask)
       const reply = fn === 'getLogs' ? await countedLogRead(env.noteLogRead, 'ethereum', ask) : await ask()
       // What the client checked of this very answer, said as an installed node says it: the router hands it to a caller that asked for proof and to no other.

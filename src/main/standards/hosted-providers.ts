@@ -14,7 +14,7 @@ import type { HostLogSink } from '../integration-host/channel.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
-import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
+import { REACH_CLASS_BY_TYPE, opensConnection } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
 import { accountDoor } from '../wallet/account-door-seat.js'
 import { createAgentCounts } from '../agent-floor/counts.js'
@@ -67,9 +67,13 @@ export function servedByRoutes (ctx: Pick<SubsystemContext, 'routes'>): Pick<Ser
 /**
  * The check on whom a hosted integration may answer. Its requests leave by the route of the site that offered it, so a website on a tunnel of its
  * own, or in a tab with a tunnel choice, is served only while that is the same tunnel, and a routed app is not served at all. An integration that
- * sends nothing out and calls no other code (a logic type with no uses) cannot show an address, so it is served whoever asks.
+ * opens no connection of its own (`opensConnection`) has no request of its own to route: what it reads it reads through the providers of the codes it uses,
+ * and each nested call it makes while serving a call carries that call's parties, tab and tunnel (`nested` in `standards/call-context.ts`, which the channel
+ * and the hosted provider keep), so each of those providers checks the same website. It is served whoever asks, as is one that sends nothing out and calls
+ * no other code.
  */
 function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntry, declaration: Integration): Pick<IntegrationProviderOptions, 'checkServed'> {
+  if (!opensConnection({ type: entry.type, declaration })) return {}
   if (REACH_CLASS_BY_TYPE[entry.type] !== 'egress' && usesOf(declaration).length === 0) return {}
   const base: ServeCheckDeps = {
     ...servedByRoutes(ctx),

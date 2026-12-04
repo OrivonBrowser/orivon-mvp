@@ -8,6 +8,7 @@ import { ProtocolRegistry } from '../../registry.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { NameResolver } from '../../resolution/providers.js'
+import { createFixtureSeam } from '../fixture-resolver.js'
 import { createIntegrationNames } from '../integration-names.js'
 import { FAILED_OUTCOME_TTL_MS, HANDOFF_TTL_MS, MAX_KEPT_OUTCOMES, OUTCOME_TTL_MS, createNameChains } from '../name-chains.js'
 import type { NameChains } from '../name-chains.js'
@@ -19,7 +20,7 @@ const SOL = describeProtocol({ id: 'sol-chains', schemes: [], topLevelDomains: [
 const FOUND = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] }
 const NOTHING = { ownerDefault: null, records: [] }
 const ADDRESSES = { ownerDefault: null, records: [{ type: 'ipv4', value: '93.184.216.34' }] }
-const ROUTE = { tunnelled: false, allowLoopback: false, budgetMs: () => 5000, log: () => {} }
+const ROUTE = { allowLoopback: false, budgetMs: () => 5000, log: () => {} }
 const ENS_RECORDS: NameRecord[] = [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]
 
 const row = (namespace: string, handle: string, extra: Partial<NameResolverEntry> = {}): NameResolverEntry => ({ namespace, handle, name: `Names ${handle}`, reaches: false, ...extra })
@@ -164,6 +165,82 @@ describe('the outcome of a name', () => {
       await expect(registry.resolve('a.sol')).rejects.toMatchObject({ failure: 'not-found', message: expect.stringContaining('a.sol'), said: 'No record was found for a.sol: Names r1 gave no usable answer.' })
       expect((await chains.outcome('a.sol')).kind).toBe(rows.length === 1 ? 'stop' : 'engine')
     }
+  })
+})
+
+describe('the fixture seam of a test build, ahead of every group', () => {
+  const seam = createFixtureSeam({ 'fixture.sol': `ipfs://${CID}`, 'fixture.eth': `ipfs://${CID}`, 'fixture.xyz': `ipfs://${CID}` })
+
+  /** The chains with the seam (or none), and every call the rows were asked, whole. */
+  function over (entries: readonly NameChainEntry[], fixtures: typeof seam | null = seam, extra: Partial<Parameters<typeof createNameChains>[2]> = {}) {
+    const calls: Array<{ readonly provider: string, readonly route?: string }> = []
+    const asker = { ask: async (call: { readonly provider: string, readonly route?: string }) => { calls.push(call); return NOTHING } }
+    const protocols = [defineProtocol(ETH, { resolvers: [{ id: 'built-in', namespaces: ['.eth'], resolve: async () => [] } as NameResolver] }), defineProtocol(SOL, { resolvers: [] })]
+    const chains = createNameChains(protocols, createIntegrationNames(entries, asker as never), { ...ROUTE, ...(fixtures === null ? {} : { fixtures }), ...extra })
+    return { chains, calls, registry: new ProtocolRegistry(chains.protocols) }
+  }
+
+  it('answers a name its map holds before every row of its group, in a namespace no built-in resolver serves, and asks none of the rows', async () => {
+    const { chains, calls } = over([row('.sol', 'r1'), row('.sol', 'r2')])
+    expect(await chains.outcome('fixture.sol')).toEqual({ kind: 'content' })
+    expect(calls).toEqual([])
+  })
+
+  it('leaves every other name of the group to its rows, as they were', async () => {
+    const { chains, calls } = over([row('.sol', 'r1')])
+    expect(await chains.outcome('other.sol')).toEqual({ kind: 'stop', reason: 'not-found' })
+    expect(calls.map((call) => call.provider)).toEqual(['r1'])
+  })
+
+  it('is ahead of an installed row above the host\'s own, which a name it holds never reaches', async () => {
+    const { chains, calls } = over([row('.eth', 'r1'), ENS_ROW])
+    expect(await chains.outcome('fixture.eth')).toEqual({ kind: 'content' })
+    expect(calls).toEqual([])
+  })
+
+  it('is credited to the handle of the host\'s own row when the group has one, and to none when it has not', async () => {
+    const withOwn = over([row('.eth', 'r1'), ENS_ROW])
+    expect(await withOwn.registry.resolve('fixture.eth')).toMatchObject({ row: 'r0' })
+    const without = over([row('.sol', 'r1')])
+    const found = await without.registry.resolve('fixture.sol')
+    expect(found).not.toHaveProperty('row')
+  })
+
+  it('has no say where a name has no group to be ahead of, though its map holds the name: it goes to the engine, as every name with no resolver does', async () => {
+    const { chains } = over([row('.sol', 'r1')])
+    expect(await chains.outcome('fixture.xyz')).toEqual({ kind: 'engine' })
+  })
+
+  it('is not there in a build with no seam: the name goes to the rows', async () => {
+    const { chains, calls } = over([row('.sol', 'r1')], null)
+    expect(await chains.outcome('fixture.sol')).toEqual({ kind: 'stop', reason: 'not-found' })
+    expect(calls.map((call) => call.provider)).toEqual(['r1'])
+  })
+})
+
+describe('a walk on a tunnel\'s route', () => {
+  it('asks a row naming the tunnel, so main serves the row and every call inside it as it serves the website', async () => {
+    const calls: Array<{ readonly provider: string, readonly route?: string }> = []
+    const asker = { ask: async (call: { readonly provider: string, readonly route?: string }) => { calls.push(call); return FOUND } }
+    const chains = createNameChains([], createIntegrationNames([row('.sol', 'r1')], asker as never), { ...ROUTE, tunnel: 'nym' })
+    expect(await chains.outcome('a.sol')).toEqual({ kind: 'content' })
+    expect(calls).toMatchObject([{ provider: 'r1', route: 'nym' }])
+  })
+
+  it('names no tunnel on the direct route', async () => {
+    const calls: Array<Record<string, unknown>> = []
+    const asker = { ask: async (call: Record<string, unknown>) => { calls.push(call); return FOUND } }
+    const chains = createNameChains([], createIntegrationNames([row('.sol', 'r1')], asker as never), ROUTE)
+    await chains.outcome('a.sol')
+    expect(Object.keys(calls[0] ?? {})).not.toContain('route')
+  })
+
+  it('refuses a row that opens a connection of its own, as it always did, and asks it not', async () => {
+    const calls: unknown[] = []
+    const asker = { ask: async (call: unknown) => { calls.push(call); return FOUND } }
+    const chains = createNameChains([], createIntegrationNames([row('.sol', 'r1', { reaches: true })], asker as never), { ...ROUTE, tunnel: 'socks5' })
+    expect((await chains.outcome('a.sol')).kind).toBe('stop')
+    expect(calls).toEqual([])
   })
 })
 

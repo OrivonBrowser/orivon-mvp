@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, SITE_CHANNEL_GROUPS, isOfficialModule } from '../reach-tables.js'
+import type { Integration } from '../../../contracts/index.js'
+import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, SITE_CHANNEL_GROUPS, isOfficialModule, opensConnection } from '../reach-tables.js'
 
 const listed = OFFICIAL_MODULES.flatMap((module) => Object.keys(module.functions).map((name) => `${module.code}.${name}`))
 
@@ -77,5 +78,26 @@ describe('isOfficialModule', () => {
   it('holds for the modules Orivon ships and for no other code', () => {
     for (const module of OFFICIAL_MODULES) expect(isOfficialModule(module)).toBe(true)
     expect(isOfficialModule({ ...OFFICIAL_MODULES[0], code: 'BTC_NET_0_1@bisq.eth' } as unknown as (typeof OFFICIAL_MODULES)[number])).toBe(false)
+  })
+})
+
+describe('opensConnection', () => {
+  const declared = (type: string, extra: Record<string, unknown> = {}): Integration => ({ type, ...extra } as unknown as Integration)
+
+  it('is false for a logic type, whatever codes it uses: what it reads it reads through the providers of those codes', () => {
+    expect(opensConnection({ type: 'name-resolution' })).toBe(false)
+    expect(opensConnection({ type: 'name-resolution', declaration: declared('name-resolution', { uses: [{ code: 'ETH_NET_0_1', why: 'reads names' }] }) })).toBe(false)
+    expect(opensConnection({ type: 'account', declaration: declared('account') })).toBe(false)
+  })
+
+  it('is true for every type that is the network or acts as a site does, with or without a declaration', () => {
+    for (const [type, kind] of Object.entries(REACH_CLASS_BY_TYPE)) {
+      if (kind === 'logic') continue
+      expect(opensConnection({ type: type as keyof typeof REACH_CLASS_BY_TYPE }), type).toBe(true)
+    }
+  })
+
+  it('is true for a logic type whose declaration lists servers, never decided by the name of a type', () => {
+    expect(opensConnection({ type: 'library', declaration: declared('network-node', { net: [{ server: 'node.example:443', why: 'its node' }] }) })).toBe(true)
   })
 })

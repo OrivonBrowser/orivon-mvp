@@ -24,7 +24,7 @@ export const NODE = integrationPrincipal('https://node.example', 'node') ?? ''
 export const OTHER_NODE = integrationPrincipal('https://node.example', 'other') ?? ''
 
 /** What the router handed a provider, with whom the chain serves as only the router can tell. */
-export interface Seen { readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly context: ProviderContext, readonly parties: { caller: string, onBehalfOf?: string } | undefined }
+export interface Seen { readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly context: ProviderContext, readonly parties: { caller: string, onBehalfOf?: string, sender?: number, tunnel?: string } | undefined }
 
 export interface Rig {
   readonly channel: IntegrationChannel
@@ -90,7 +90,7 @@ export function rig (options: RigOptions = {}): Rig {
   let answer: (fn: string, args: readonly unknown[], context: ProviderContext) => unknown = () => 7
   let router: StandardRouter | undefined
   const provider: CodeProvider = {
-    id: 'double', name: 'double', where: 'here', codes,
+    id: 'double', name: 'double', where: 'here', codes, servesTunnel: true,
     call: async (code, fn, args, context) => {
       seen.push({ code, fn, args, context, parties: router?.partiesOf(context) })
       return answer(fn, args, context)

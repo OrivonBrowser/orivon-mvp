@@ -25,6 +25,18 @@ describe('topLevel', () => {
   it('never allows more than the longest a call may take', () => {
     expect(topLevel(SITE, 0, 10 * USE_LIMITS.maxCallMs).deadlineAt).toBe(USE_LIMITS.maxCallMs)
   })
+
+  it('carries the tunnel of the website it serves down a chain, at every depth, when told, and names none otherwise', () => {
+    const first = topLevel('internal:verifier', 0, 10_000, 'load of bisq.eth', undefined, undefined, undefined, 'nym')
+    expect(first.tunnel).toBe('nym')
+    const second = nested(first, RESOLVER, 0)
+    const third = second.ok ? nested(second.context, NODE, 0) : second
+    expect(second.ok && second.context.tunnel).toBe('nym')
+    expect(third.ok && third.context.tunnel).toBe('nym')
+    expect('tunnel' in topLevel(SITE, 0, 100)).toBe(false)
+    const direct = nested(topLevel(SITE, 0, 10_000), NODE, 0)
+    expect(direct.ok && 'tunnel' in direct.context).toBe(false)
+  })
 })
 
 describe('nested', () => {

@@ -162,12 +162,12 @@ describe('the rows of the groups handed to the verifier host', () => {
     expect(resolverRows(service({ entries }).resolvers.entries()).map((entry) => entry.name)).toEqual(['Helios (installed resolver)', 'BadName'])
   })
 
-  it('says whether the row uses other codes, from the registry', () => {
+  it('says a row reaches only when it may open a connection of its own: the codes it uses are asked by their own providers, which check the website', () => {
     const entries = seeded(
       resolver('a', '.a'),
       installed({ ...resolverDeclaration('b', ['.b']), uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'it reads names from Ethereum' }] } as Integration, '.b', 'https://two.example')
     )
-    expect(resolverRows(service({ entries }).resolvers.entries()).map((entry) => entry.reaches)).toEqual([false, true])
+    expect(resolverRows(service({ entries }).resolvers.entries()).map((entry) => entry.reaches)).toEqual([false, false])
   })
 
   it('stops at the most the host takes, saying so once', () => {

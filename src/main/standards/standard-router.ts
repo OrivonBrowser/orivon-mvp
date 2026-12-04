@@ -185,7 +185,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     // Before any provider is asked, and before the lack of one is known: a page whose budget is spent is told so whoever could have answered.
     const counting = internal ? null : registry.meterFor(code, fn)
     const metered = counting === null ? null : startMetering({ source: budgets?.(), meter: counting, principal, root: rooted === '' ? undefined : context.onBehalfOf, code, group: found.group, spec: found.spec, args, unavailable: () => fail('unavailable', wordsFor('unavailable')) })
-    const list = candidates(principal, code, fn, args, found.moduleCode, found.group, found.keyed, only)
+    const asked = candidates(principal, code, fn, args, found.moduleCode, found.group, found.keyed, only)
+    // A chain that serves the load of a website in a tunnel's profile is asked only of the providers that hold such a call to the tunnel.
+    const list = context.tunnel === undefined ? asked : asked.filter((provider) => provider.servesTunnel === true)
     if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
     // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on
     // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are
@@ -435,7 +437,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const started = now()
     const unended = !found.streams && found.deadlineMs === undefined && options.signal === undefined
     if (options.parent === undefined) {
-      const context = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane)
+      const context = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane, options.tunnel)
       if (options.progress !== undefined) lines.set(context, options.progress)
       if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
@@ -471,6 +473,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             ...(served.page === undefined ? {} : { page: served.page }),
             ...(served.sender === undefined ? {} : { sender: served.sender }),
             ...(served.background === undefined ? {} : { background: served.background }),
+            ...(served.tunnel === undefined ? {} : { tunnel: served.tunnel }),
             ...(internals.has(context) ? { internal: true as const } : {}),
             ...(lines.has(served) ? { progress: lines.get(served) as LineSink } : {})
           }

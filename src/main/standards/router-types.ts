@@ -4,7 +4,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { RoutedStream, SpentBudget, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
-import type { CallContext, CallingPage, CallLane } from '../../standards/call-context.js'
+import type { CallContext, CallingPage, CallLane, CallTunnel } from '../../standards/call-context.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallTracker } from './call-tracker.js'
 import type { Billing } from './who-pays.js'
@@ -57,6 +57,11 @@ export interface CodeProvider {
   readonly keys?: readonly string[]
   /** For a module code, the groups of its functions it answers (a node declared for a profile); a code not named here is answered in every group. */
   readonly groups?: Readonly<Record<string, readonly string[]>>
+  /**
+   * The provider holds a call that serves the load of a website in a tunnel's profile (`ServedParties.tunnel`) to that tunnel: it answers by the tunnel's route or
+   * refuses the call. Without it the router never asks the provider for such a call, since it would answer by the route of the call's own caller.
+   */
+  readonly servesTunnel?: true
   /** How the person pays for its answers; absent, nothing the router needs to weigh. */
   readonly billing?: Billing
   /**
@@ -100,6 +105,8 @@ export interface InternalCallOptions {
   readonly signal?: AbortSignal
   /** `'page'`: the call serves a page the person asked to open, so it has room beside the calls that serve anything else. Absent: any other call. Ignored when a `parent` is given, whose lane the call keeps. */
   readonly lane?: CallLane
+  /** The tunnel whose profile the website the chain serves lives in, when it serves the load of one: every call made inside it carries it (`ServedParties.tunnel`). Ignored when a `parent` is given. */
+  readonly tunnel?: CallTunnel
   /**
    * Called with a promise for each provider the call asks, before the call answers or fails: it settles when that provider's work no longer counts against the
    * calls in flight of the code, which is when the work ended, or `USE_LIMITS.maxCallMs` after the call's deadline if it never does. A caller that stops
@@ -128,6 +135,8 @@ export interface ServedParties {
   readonly internal?: true
   /** Where the lines of the provider answering this call go; see `InternalCallOptions.progress`. */
   readonly progress?: LineSink
+  /** The tunnel whose profile the website the chain serves lives in, when the chain serves the load of one; see `InternalCallOptions.tunnel`. */
+  readonly tunnel?: CallTunnel
 }
 
 /** A `UseRouter` that carries streams, as this module's router always does. */

@@ -31,7 +31,7 @@ const ENTRY: NameResolverEntry = { namespace: '.fixturens', handle: 'r1', name: 
 const ETH_ENTRY: NameResolverEntry = { namespace: '.eth', handle: 'r2', name: 'Other eth names', reaches: false }
 /** The row of `.eth` the host's own resolvers answer (Orivon's ENS), as main lists it. */
 const ENS_ROW: NameResolverEntry = { namespace: '.eth', handle: 'r0', name: 'Own eth names', reaches: false, own: true }
-const ROUTE = { tunnelled: false, allowLoopback: false, budgetMs: () => 5000, log: () => {} }
+const ROUTE = { allowLoopback: false, budgetMs: () => 5000, log: () => {} }
 const SAID = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [], provenance: { by: 'Helios', proven: true } }
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {

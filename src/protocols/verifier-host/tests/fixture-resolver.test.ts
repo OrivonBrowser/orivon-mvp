@@ -44,7 +44,8 @@ describe('the fixture resolver', () => {
   })
 
   it('throws on a malformed entry rather than serving less than the test named', () => {
-    expect(() => createFixtureResolver({ 'bad.com': `ipfs://${cid}` })).toThrow('.eth')
+    expect(() => createFixtureResolver({ 'bad.eth': `ipfs://${cid}`, 'nodomain': `ipfs://${cid}` })).toThrow('nodomain')
+    expect(() => createFixtureResolver({ 'ok.example': `ipfs://${cid}` })).not.toThrow()
     expect(() => createFixtureResolver({ 'bad.eth': 'https://example.com' })).toThrow('bad.eth')
     expect(() => createFixtureResolver({ 'bad.eth': { contenthash: 'nonsense' } })).toThrow('bad.eth')
     expect(() => createFixtureResolver({ 'bad.eth': { 'content.https': 'https://example.com/?q=1' } })).toThrow('content.https')
