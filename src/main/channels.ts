@@ -262,9 +262,6 @@ export const INTEGRATION_HOST_PROVIDES_ARGUMENT = '--orivon-integration-provides
 /** The launch argument that gives a sealed integration host's preload the network of its type: set only for a host whose own declaration reaches the network and holds that reach (src/main/integration-host/host-view.ts). */
 export const INTEGRATION_HOST_NET_ARGUMENT = '--orivon-integration-net'
 
-/** The launch argument that tells a sealed integration host's preload which servers of its declared `net` list it holds: JSON of an array of strings, set only beside `INTEGRATION_HOST_NET_ARGUMENT` for a host whose declaration lists servers (src/main/integration-host/host-view.ts). */
-export const INTEGRATION_HOST_NET_SERVERS_ARGUMENT = '--orivon-integration-net-servers='
-
 /**
  * A sealed integration host's preload -> main, request and reply (`ipcRenderer.invoke`): the `net.*` calls of `orivonIntegration.net`,
  * in the envelope of CONTROL_CHANNEL. Answered on the host's own web contents, for the integration that host runs for and for no other

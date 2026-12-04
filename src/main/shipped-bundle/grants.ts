@@ -13,7 +13,6 @@ import { grantsOf } from '../integrations/install-plan.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { plannedUses } from '../integrations/planned-uses.js'
 import type { StandardsRead } from '../integrations/planned-uses.js'
-import { netGrantsAfter } from '../integrations/update-apply.js'
 import type { ShippedIntegration } from './shipped.js'
 
 export interface ShippedGrantDeps {
@@ -40,15 +39,14 @@ export function acceptedAll ({ declaration }: Pick<ShippedGrantTarget, 'declarat
 /**
  * The grants and uses of `held`, brought to what `given` (every group of today's declaration) lists, as an accepted update brings an installed copy: what
  * the person switched is kept for what still exists, a new grant arrives as the install question draws it (a required one on, an optional one off), what
- * the declaration no longer names is gone, and the servers go through `netGrantsAfter`, the merge of an accepted update, so a server that turned required
- * is on. A browser update is the accepted update of the shipped row.
+ * the declaration no longer names is gone. A browser update is the accepted update of the shipped row.
  */
-function refreshed ({ declaration }: ShippedGrantTarget, held: IntegrationGrant, given: ItemAnswer): Pick<IntegrationGrant, 'grants' | 'uses'> {
+function refreshed (held: IntegrationGrant, given: ItemAnswer): Pick<IntegrationGrant, 'grants' | 'uses'> {
   return {
-    grants: netGrantsAfter(given.grants.map((grant) => {
+    grants: given.grants.map((grant) => {
       const had = held.grants.find((each) => each.id === grant.id)
       return had === undefined ? grant : { ...grant, on: had.on }
-    }), declaration),
+    }),
     uses: given.uses.map((use) => {
       const had = held.uses.find((each) => each.code === use.code)
       return had === undefined ? use : { code: use.code, groups: had.groups.filter((group) => use.groups.includes(group)) }
@@ -74,7 +72,7 @@ export function seedShippedGrant (shipped: ShippedGrantTarget, deps: ShippedGran
     deps.log(`[${name}] the browser describes none of the codes it uses, so nothing is recorded yet`)
     return held === undefined ? 'failed' : 'held'
   }
-  const wanted = held === undefined ? { grants: given.grants, uses: given.uses } : refreshed(shipped, held, given)
+  const wanted = held === undefined ? { grants: given.grants, uses: given.uses } : refreshed(held, given)
   const uses = plannedUses(declaration, deps.standards)
   const answerOfRecord = (record: Pick<IntegrationGrant, 'grants' | 'uses'>): ItemAnswer => ({ id: declaration.id, grants: record.grants, uses: record.uses })
   // The ledger is told afresh: what it kept of an earlier record is not added to, so a code the declaration dropped is not left granted.

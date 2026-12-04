@@ -4,7 +4,7 @@
 // browser's facts (code titles, integration levels, score, sites' code grants, health) are handed in.
 import type { Principal } from '../../broker/policy/principal.js'
 import { satisfiesCode } from '../../broker/policy/standard-code.js'
-import type { Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
+import type { CapabilityKind, Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
 import { listedName } from '../../integrations/claimed-schemes.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
@@ -16,8 +16,7 @@ import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { declaredNet, reachOf, serverOfNetGrant } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, hidAccessRow, integrationGrantRow, nameResolutionRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
 import { useGroupWords } from '../consent/use-group-words.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
@@ -26,6 +25,7 @@ import { grantIconOf } from './grant-icons.js'
 import type { IntegrationGrantIcon } from './grant-icons.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
+import { capabilityRowsOf } from './planned-grants.js'
 import { siteOf } from './page-rows.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
 import { groupRowsOf } from './use-groups.js'
@@ -78,6 +78,8 @@ export interface DetailFacts {
   readonly browserCallsDetail?: (declaration: Integration) => string | undefined
   /** The names of the USB devices the person approved for an installed Account. */
   readonly approvedDevices?: (principal: Principal) => readonly string[]
+  /** Whether the broker's ledger holds `kind` for `principal` now; read at each ask, since the broker starts after the pages. */
+  readonly heldKind?: (principal: Principal, kind: CapabilityKind) => boolean
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: (principal: Principal) => boolean
   /** The metered groups an integration holds with today's use, and the change of a daily budget. Without it the page shows no limits. */
@@ -300,19 +302,11 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
   })
 }
 
-/** The words of the grant of an entry's type; a resolver that lists `NAMES_0_3` says what that adds, a protocol the schemes it serves and how far it reaches, and any other type that reaches the network how far, as its install did. */
+/** The words of the grant of an entry's type; a resolver that lists `NAMES_0_3` says what that adds, and a protocol the schemes it serves. */
 function typeWordsOf (entry: IntegrationEntry): string {
   const declaration = entry.declaration
-  if (declaration?.type === 'protocol') return protocolSchemesRow(declaration.schemes, reachOf(declaration.net)).words
-  return declaration?.type === 'name-resolution' ? nameResolutionRow(declaration.codes).words : egressTypeRow(entry.type, reachOf(declaration === undefined ? undefined : declaredNet(declaration))).words
-}
-
-/** The server a grant names and the why the declaration gave for it, when the grant is one of the servers an integration declares. */
-function netNeedOf (first: IntegrationEntry, id: string): { readonly server: string, readonly why: string | undefined } | undefined {
-  const server = serverOfNetGrant(id)
-  if (server === undefined) return undefined
-  const declared = first.declaration === undefined ? undefined : declaredNet(first.declaration)?.find((need) => need.server === server)
-  return { server, why: declared?.why }
+  if (declaration?.type === 'protocol') return protocolSchemesRow(declaration.schemes).words
+  return declaration?.type === 'name-resolution' ? nameResolutionRow(declaration.codes).words : integrationGrantRow(entry.type).words
 }
 
 /** The words of the grant that reads a resolver's declared contracts; the id itself when the row no longer declares any. */
@@ -321,17 +315,27 @@ function nameCallsWordsOf (entry: IntegrationEntry): string {
   return declaration?.type === 'name-resolution' && declaration.contracts !== undefined && declaration.contracts.length > 0 ? nameCallsRow(declaration.contracts).words : NAME_CALLS_GRANT_ID
 }
 
+/** A stored item that is a server of an earlier shape or a kind row: the ledger holds the kinds, and the page lists them from it. */
+const LEDGER_OR_EARLIER = /^(net|capability):/
+
+/** Each kind of the declaration the broker's ledger holds for the principal now, in the words the install question drew it, read-only. */
+function heldKindRows (first: IntegrationEntry, facts: DetailFacts): DetailGrant[] {
+  const principal = first.principal
+  const held = facts.heldKind
+  if (principal === undefined || first.declaration === undefined || held === undefined) return []
+  return capabilityRowsOf(first.declaration).flatMap((row): DetailGrant[] => row.capability !== undefined && held(principal, row.capability) ? [{ id: row.id, words: row.words, icon: row.capability, risk: row.risk, optional: false, on: true }] : [])
+}
+
 function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined, facts: DetailFacts): DetailGrant[] {
-  return (grant?.grants ?? []).map((item) => {
+  const recorded = (grant?.grants ?? []).filter((item) => !LEDGER_OR_EARLIER.test(item.id)).map((item) => {
     const hid = item.id === HID_GRANT_ID && first.declaration?.type === 'account' ? first.declaration.hid : undefined
     const devices = hid === undefined || first.principal === undefined ? [] : facts.approvedDevices?.(first.principal) ?? []
     const camera = item.id === CAMERA_GRANT_ID && first.declaration?.type === 'account' && first.declaration.camera === true
-    const net = netNeedOf(first, item.id)
     const answers = item.id === BROWSER_CALLS_GRANT_ID && first.declaration !== undefined ? facts.browserCallsDetail?.(first.declaration) : undefined
-    const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : net?.why ?? answers
+    const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : answers
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === BROWSER_CALLS_GRANT_ID ? BROWSER_CALLS_WORDS : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : hid !== undefined ? hidAccessRow(hid).words : camera ? cameraAccessRow().words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === BROWSER_CALLS_GRANT_ID ? BROWSER_CALLS_WORDS : item.id === first.type ? typeWordsOf(first) : hid !== undefined ? hidAccessRow(hid).words : camera ? cameraAccessRow().words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
       ...(detail === undefined ? {} : { detail }),
       icon: grantIconOf(item.id, first.type),
       risk: item.risk,
@@ -339,6 +343,7 @@ function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined,
       on: item.on
     }
   })
+  return [...recorded, ...heldKindRows(first, facts)]
 }
 
 /** The sites holding a code grant that something this integration provides answers, one line for each site. */

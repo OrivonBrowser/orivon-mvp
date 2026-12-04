@@ -6,13 +6,11 @@ import type { CapabilityKind, Integration } from '../../contracts/index.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
-import { declaredNet, netGrantId, reachOf } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROAD_RISK, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, capabilityRisk, codeGroupRisk, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROAD_RISK, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import { offerCapability } from '../consent/capability-row.js'
 import { browserCallsOf } from './browser-calls.js'
 import { GATEWAYS_GRANT_ID, gatewaysRow } from './gateway-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
-import { integrationSays } from './planned-uses.js'
 import type { StandardsRead } from './planned-uses.js'
 import { principalManifest } from './principal-manifest.js'
 
@@ -67,7 +65,7 @@ const ROW_VERSION = '0.0.0'
  * One required row for each kind the declaration lists in `capabilities`, in the words a site's prompt uses for the same kind and with the one
  * risk table's risk for the patterns the declaration names. A kind the declaration's own limits would not let be granted draws no row.
  */
-function capabilityRowsOf (declaration: Integration): readonly PlannedGrant[] {
+export function capabilityRowsOf (declaration: Integration): readonly PlannedGrant[] {
   if (declaration.capabilities === undefined) return []
   const manifest = principalManifest(declaration, ROW_VERSION)
   return (Object.keys(patternSetFromCapabilities(declaration.capabilities)) as CapabilityKind[]).flatMap((kind): PlannedGrant[] => {
@@ -80,18 +78,6 @@ function capabilityRowsOf (declaration: Integration): readonly PlannedGrant[] {
 export function keyUpdateRow (declaration: Integration, risk: number = BROAD_RISK): PlannedGrant {
   const what = declaration.type === 'account' ? 'the code that holds your keys' : 'the code that builds what your account signs'
   return { id: UPDATE_KEYS_GRANT_ID, risk, words: `Replaces ${what}`, optional: false, own: true }
-}
-
-/** The second line of the row of a server an integration declares: an optional one says it is off, and both give the integration's own reason, led by its name as a use's is. */
-const netDetail = (optional: boolean, name: string, why: string): string => [...(optional ? ['Off until you turn it on.'] : []), integrationSays(name, why)].filter((part) => part !== '').join(' ')
-
-/** The grant of each server an integration declares in `net`: one row each, in the declaration's order, an optional one starting off. */
-function netGrantsOf (declaration: Integration): readonly PlannedGrant[] {
-  return (declaredNet(declaration) ?? []).map((need): PlannedGrant => {
-    const optional = need.optional === true
-    const row = netServerRow(need.server)
-    return { id: netGrantId(need.server), risk: row.risk, words: row.words, optional, ...(optional ? { startsOff: true as const } : {}), own: true, detail: netDetail(optional, declaration.name, need.why) }
-  })
 }
 
 /** The risk of the grant to share resources: the highest of the `share` groups the codes a network node answers define, or undefined when none does. */
@@ -116,7 +102,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   const own = declaration.type === 'payment'
     ? paymentRoutesRow(routeWords(declaration.legs))
     : declaration.type === 'name-resolution' ? nameResolutionRow(declaration.codes)
-    : declaration.type === 'protocol' ? protocolSchemesRow(declaration.schemes, reachOf(declaration.net)) : egressTypeRow(declaration.type, reachOf(declaredNet(declaration)))
+    : declaration.type === 'protocol' ? protocolSchemesRow(declaration.schemes) : integrationGrantRow(declaration.type)
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
   const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
   const sharing = sharingRisk(declaration, standards)
@@ -130,7 +116,6 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
     coins === undefined
       ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : declaration.type === 'search' && declaration.keyword !== undefined ? { detail: keywordDetail(declaration.name, declaration.keyword) } : {}) }
       : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true },
-    ...netGrantsOf(declaration),
     ...capabilityRowsOf(declaration),
     ...(devices === undefined ? [] : [{ id: HID_GRANT_ID, risk: devices.risk, words: devices.words, optional: true }]),
     ...(camera === undefined ? [] : [{ id: CAMERA_GRANT_ID, risk: camera.risk, words: camera.words, optional: true }]),

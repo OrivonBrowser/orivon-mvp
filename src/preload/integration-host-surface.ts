@@ -67,18 +67,6 @@ export function declaredProvides (argv: readonly string[], prefix: string): Host
   }
 }
 
-/** The servers the launch argument names, each a non-empty string; anything unreadable is none. Only main writes the argument, and every dial still goes through the broker's own check of the servers held. Always an array, because it crosses to the main world as one. */
-export function declaredNetServers (argv: readonly string[], prefix: string): readonly string[] {
-  const text = declaredEntry(argv, prefix)
-  if (text === undefined) return []
-  try {
-    const parsed: unknown = JSON.parse(text)
-    return Array.isArray(parsed) && parsed.every((server) => typeof server === 'string' && server !== '') ? Object.freeze([...parsed as string[]]) : []
-  } catch {
-    return []
-  }
-}
-
 const refusal = (code: OrivonErrorCode, message: string, platformCode?: string): ReturnType<typeof toOrivonError> => toOrivonError(code, platformCode === undefined ? { message } : { message, platformCode })
 
 /** What a function of a provided code is run through, in the main world: the answer, `{ ok: true, stream: true }` when it returned an async iterable, or the code it threw. */

@@ -12,7 +12,7 @@ import { declarationHashOf } from '../../../../loader/manifest/integrations.js'
 import { integrationIdOf } from '../../../../trust/integration-subject.js'
 import { BROWSER_CALLS_GRANT_ID } from '../../../../standards/risk-table.js'
 import { governanceRefusals } from '../../../../main/integrations/code-governance.js'
-import { grantsOf } from '../../../../main/integrations/planned-grants.js'
+import { capabilityGrantId, grantsOf } from '../../../../main/integrations/planned-grants.js'
 import { standardsWith } from '../../../../main/integrations/tests/plan-support.js'
 import { createBuiltinHealth } from '../../../../main/integrations/builtin-health.js'
 import type { HealthSources } from '../../../../main/integrations/builtin-health.js'
@@ -157,9 +157,9 @@ describe('what an installed copy of the THORChain node\'s declaration is asked, 
     expect(governanceRefusals(copy, COPY_ORIGIN, standards.view)).toEqual([])
   })
 
-  it('is asked for the grant of its type, each server it declares and the grant to answer the browser\'s own calls: the grants the browser\'s own row holds from the first start', () => {
+  it('is asked for the grant of its type, the row of each capability kind its servers are patterns of and the grant to answer the browser\'s own calls: the grants the browser\'s own row holds from the first start', () => {
     const asked = grantsOf(copy, standards)
-    expect(asked.map((grant) => grant.id)).toEqual(['network-node', ...(node.declaration.net ?? []).map((need) => `net:${need.server}`), BROWSER_CALLS_GRANT_ID])
+    expect(asked.map((grant) => grant.id)).toEqual(['network-node', capabilityGrantId('https.connect'), BROWSER_CALLS_GRANT_ID])
     expect(asked.every((grant) => !grant.optional)).toBe(true)
     expect(asked.find((grant) => grant.id === BROWSER_CALLS_GRANT_ID)?.risk).toBeGreaterThanOrEqual(6)
   })

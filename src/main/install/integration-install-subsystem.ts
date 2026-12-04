@@ -54,6 +54,7 @@ import { integrationWatchPaused } from './watch-paused.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { SHIPPED_INTEGRATIONS } from '../integrations/builtins/shipped.js'
 import { seedShippedGrants } from '../shipped-bundle/grants.js'
+import { grantShippedKinds } from '../shipped-bundle/principal-kinds.js'
 
 /** A first look soon after the start, for what changed while the browser was closed. */
 const FIRST_LOOK_MS = 60_000
@@ -161,6 +162,8 @@ export const integrationInstallSubsystem: Subsystem = {
     await registerInstalledPrincipals({ integrations, broker })
     // What each integration the browser ships may use is recorded once, as an install's answer would have been.
     seedShippedGrants(SHIPPED_INTEGRATIONS, { integrations, use: broker.use, standards: { view: standards.view, providers: standards.providers }, now: () => Date.now(), log: (message) => { console.warn(message) } })
+    // Its principal holds the capability kinds its record accepted, as an installed one's does, so its sockets are checked against them.
+    await grantShippedKinds(SHIPPED_INTEGRATIONS, { integrations, broker, log: (message) => { console.warn(message) } })
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry.
     // One that is not added is noted and tried again at the next start; the start goes on without it.
     const preinstall = async (sites: typeof listed.packets): ReturnType<typeof startPreinstalls> => await startPreinstalls({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, sites })

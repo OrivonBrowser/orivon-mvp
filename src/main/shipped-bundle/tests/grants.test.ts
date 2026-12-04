@@ -5,19 +5,21 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { capabilityGrantId } from '../../integrations/planned-grants.js'
 import { standardsWith } from '../../integrations/tests/plan-support.js'
 import type { ShippedIntegration } from '../shipped.js'
 import { seedShippedGrant, seedShippedGrants } from '../grants.js'
 import type { ShippedGrantDeps } from '../grants.js'
 
 const standards = standardsWith()
-/** Two shipped integrations of one origin, one that declares servers and uses no code and one that declares none and uses a code: the declarations of the nodes package stand in for what a package ships. */
+/** Two shipped integrations of one origin, one that declares servers as patterns of a capability kind and uses no code and one that declares none and uses a code: the declarations of the nodes package stand in for what a package ships. */
 const shipped = (declaration: ShippedIntegration['declaration'], rowId: string): ShippedIntegration =>
   ({ name: `fixture-${declaration.id}`, rowId, origin: NODES_ORIGIN, declaration, principal: integrationPrincipal(NODES_ORIGIN, declaration.id) as Principal, spec: () => null })
 const BITCOIN = shipped(BITCOIN_DECLARATION, 'builtin:fixture-bitcoin')
 const PRICES = shipped(PRICES_DECLARATION, 'builtin:fixture-prices')
 const SHIPPED = [BITCOIN, PRICES]
-const SERVERS = (BITCOIN_DECLARATION.net ?? []).map((need) => `net:${need.server}`)
+/** The one kind the Bitcoin node's servers are patterns of: the row of `capabilities.net.https.connect`. */
+const KINDS = [capabilityGrantId('https.connect')]
 
 function setup (over: { readonly put?: (record: IntegrationGrant) => void, readonly standards?: ShippedGrantDeps['standards'] } = {}) {
   const held = new Map<string, IntegrationGrant>()
@@ -34,38 +36,38 @@ function setup (over: { readonly put?: (record: IntegrationGrant) => void, reado
   return { held, granted, forgotten, logged, deps }
 }
 
-describe('what a shipped integration that declares servers and uses no code holds from the first start', () => {
-  it('records the grant of its type and each server it declares as on, as an install accepted as drawn would, and uses no code', () => {
+describe('what a shipped integration that declares the servers it reaches and uses no code holds from the first start', () => {
+  it('records the grant of its type and the row of each capability kind its servers are patterns of as on, as an install accepted as drawn would, and uses no code', () => {
     const { deps, held, granted } = setup()
     expect(seedShippedGrant(BITCOIN, deps)).toBe('seeded')
     const record = held.get(BITCOIN.principal)
     expect(record).toMatchObject({ principal: BITCOIN.principal, origin: NODES_ORIGIN, declarationId: BITCOIN_DECLARATION.id, type: 'network-node', scope: 'browser', declarationHash: declarationHashOf(BITCOIN_DECLARATION), grantedAt: 99, providerOverrides: {} })
-    expect(record?.grants.map((grant) => grant.id)).toEqual(['network-node', ...SERVERS])
+    expect(record?.grants.map((grant) => grant.id)).toEqual(['network-node', ...KINDS])
     expect(record?.grants.every((grant) => grant.on && !grant.optional)).toBe(true)
     expect(record?.uses).toEqual([])
     expect(granted).toHaveLength(1)
     expect(granted[0]?.principal).toBe(BITCOIN.principal)
   })
 
-  it('holds a record that matches today\'s declaration as it is, so a server the person turned off stays off', () => {
+  it('holds a record that matches today\'s declaration as it is, so a kind the person turned off stays off', () => {
     const { deps, held, granted } = setup()
     seedShippedGrant(BITCOIN, deps)
     const first = held.get(BITCOIN.principal) as IntegrationGrant
-    held.set(BITCOIN.principal, { ...first, grants: first.grants.map((grant) => grant.id === SERVERS[0] ? { ...grant, on: false } : grant) })
+    held.set(BITCOIN.principal, { ...first, grants: first.grants.map((grant) => grant.id === KINDS[0] ? { ...grant, on: false } : grant) })
     expect(seedShippedGrant(BITCOIN, deps)).toBe('held')
-    expect(held.get(BITCOIN.principal)?.grants.find((grant) => grant.id === SERVERS[0])?.on).toBe(false)
+    expect(held.get(BITCOIN.principal)?.grants.find((grant) => grant.id === KINDS[0])?.on).toBe(false)
     expect(granted).toHaveLength(1)
   })
 
-  it('brings a record of another declaration up to date as an accepted update would: a server it newly names arrives on, one it no longer names goes', () => {
+  it('brings a record of another declaration up to date as an accepted update would: a kind it newly names arrives on, one it no longer names goes', () => {
     const { deps, held, forgotten } = setup()
     seedShippedGrant(BITCOIN, deps)
     const first = held.get(BITCOIN.principal) as IntegrationGrant
-    held.set(BITCOIN.principal, { ...first, declarationHash: 'f'.repeat(64), grants: [...first.grants.filter((grant) => grant.id !== SERVERS[1]), { id: 'net:retired.example:443', risk: 5, optional: false, on: true }] })
+    held.set(BITCOIN.principal, { ...first, declarationHash: 'f'.repeat(64), grants: [...first.grants.filter((grant) => grant.id !== KINDS[0]), { id: 'capability:tcp.connect', risk: 5, optional: false, on: true }] })
     expect(seedShippedGrant(BITCOIN, deps)).toBe('updated')
     const record = held.get(BITCOIN.principal)
-    expect(record?.grants.map((grant) => grant.id)).toEqual(['network-node', ...SERVERS])
-    expect(record?.grants.find((grant) => grant.id === SERVERS[1])?.on).toBe(true)
+    expect(record?.grants.map((grant) => grant.id)).toEqual(['network-node', ...KINDS])
+    expect(record?.grants.find((grant) => grant.id === KINDS[0])?.on).toBe(true)
     expect(record?.declarationHash).toBe(declarationHashOf(BITCOIN_DECLARATION))
     expect(forgotten).toEqual([BITCOIN.principal])
   })
