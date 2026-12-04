@@ -1,7 +1,8 @@
 // Feeds the name router (`../../protocols/name-router.ts`) from the registry of integrations: the rows of type `name-resolution`, grouped by
 // namespace and in the person's order, built-in rows among them as any row, and the engine row of each group as the row of the other kind. A domain found for a
-// proxy (`../route/tunnel-domains-service.ts`) that no group of the registry names is a group of its own, holding the engine row alone. The router is the one place
-// that says which path a host takes.
+// proxy (`../route/tunnel-domains-service.ts`) that no group of the registry names is a group of its own, holding the engine row alone. A namespace a resolver the build
+// adds will serve (`pending-resolvers.ts`) and that no group names yet is a group of its own too, closed: its engine row is off, so a name under it opens nowhere and never
+// reaches DNS before the resolver is added. The router is the one place that says which path a host takes.
 
 import type { Principal } from '../../broker/policy/principal.js'
 import { isEngineRow } from '../../integrations/registry-model.js'
@@ -13,6 +14,7 @@ import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NameGroup, NameRouter, NameRow, NameRowState } from '../../protocols/name-router.js'
 import { routableResolverRow } from '../integrations/registry-store.js'
 import type { ClaimSource } from './claim-source.js'
+import { pendingRowId } from './pending-resolvers.js'
 import { mayAnswerAddress } from './name-row-code.js'
 import { claimAddressesFrom } from './scheme-claims.js'
 import type { RevocationOf } from '../integrations/registry-store.js'
@@ -23,6 +25,12 @@ export interface NameRouterSource {
   readonly revocationOf: RevocationOf
   /** The integrations that wait for the person to accept their publisher: the registry reads their rows as off, which would hide that they end the chain. */
   readonly grants: { readonly stopped: () => ReadonlySet<Principal> }
+  readonly onChange: (listener: () => void) => () => void
+}
+
+/** What the feed reads of the namespaces of the resolvers still to be added (`PendingResolvers`). */
+export interface PendingSource {
+  readonly list: () => readonly string[]
   readonly onChange: (listener: () => void) => () => void
 }
 
@@ -66,12 +74,12 @@ const idOf = (entry: IntegrationEntry): unknown => {
 }
 
 /**
- * The groups of the name resolvers in `source`, and a group of its own for each domain in `found` that no group of the registry names: the engine row alone, on the engine
+ * The groups of the name resolvers in `source`, a closed group for each namespace in `pending` that no group of the registry names, and a group of its own for each domain in `found` that no group of the registry names: the engine row alone, on the engine
  * path, whatever a group of `*` puts above the engine (a name under it is the engine's to look up, on the route the tab is on); off, the engine row alone is the group that
  * answers nothing, so a name under it opens nowhere. A row the router cannot take, or that cannot be read, is left out and said once in `log`
  * (`told` remembers what was said, so a registry that changes often does not repeat a line); it never keeps the others from the router.
  */
-export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: (message: string) => void, found: readonly FoundDomain[] = []): NameGroup[] {
+export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: (message: string) => void, found: readonly FoundDomain[] = [], pending: readonly string[] = []): NameGroup[] {
   const said = (id: unknown, why: string): void => {
     const line = `[name-router] the row ${String(id)} is left out of the table: ${why}`
     if (told.has(line)) return
@@ -96,29 +104,31 @@ export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: 
     }
   }
   const named = new Set([...keyed.keys()].map((key) => key.toLowerCase()))
+  const closed = [...new Set(pending)].filter((namespace) => namespace !== '*' && !named.has(namespace))
   return [
     ...[...keyed].map(([key, rows]) => ({ key, rows: rows.sort((a, b) => a.order - b.order).map(({ row }) => row) })),
-    ...found.filter((entry) => !named.has(entry.domain)).map((entry): NameGroup => ({ key: entry.domain, rows: [{ kind: 'engine', id: foundRowId(entry.domain), state: entry.state }] }))
+    ...closed.map((namespace): NameGroup => ({ key: namespace, rows: [{ kind: 'engine', id: pendingRowId(namespace), state: 'off' }] })),
+    ...found.filter((entry) => !named.has(entry.domain) && !closed.includes(entry.domain)).map((entry): NameGroup => ({ key: entry.domain, rows: [{ kind: 'engine', id: foundRowId(entry.domain), state: entry.state }] }))
   ]
 }
 
 /** Feeds `router` now and at every change of the registry or of the record of found domains. Returns how to stop. */
-export function followNameRouter (source: NameRouterSource, router: Pick<NameRouter, 'setGroups'>, log: (message: string) => void, found?: FoundSource): () => void {
+export function followNameRouter (source: NameRouterSource, router: Pick<NameRouter, 'setGroups'>, log: (message: string) => void, found?: FoundSource, pending?: PendingSource): () => void {
   const told = new Set<string>()
-  const feed = (): void => { router.setGroups(nameGroupsOf(source, told, log, found?.list())) }
+  const feed = (): void => { router.setGroups(nameGroupsOf(source, told, log, found?.list(), pending?.list())) }
   feed()
-  const stops = [source.onChange(feed), ...found === undefined ? [] : [found.onChange(feed)]]
+  const stops = [source.onChange(feed), ...found === undefined ? [] : [found.onChange(feed)], ...pending === undefined ? [] : [pending.onChange(feed)]]
   return () => { for (const stop of stops) stop() }
 }
 
 /** The registry of integrations exists: the browser's name router follows it, and the record of found domains when there is one, from now on, and a bug report reads the router's table. */
-export function feedNameRouterFrom (source: NameRouterSource, found?: FoundSource): void {
+export function feedNameRouterFrom (source: NameRouterSource, found?: FoundSource, pending?: PendingSource): void {
   setNameRouterReader(() => NAME_ROUTER.snapshot())
-  followNameRouter(source, NAME_ROUTER, (message) => { console.warn(message) }, found)
+  followNameRouter(source, NAME_ROUTER, (message) => { console.warn(message) }, found, pending)
 }
 
 /** The one call main makes for names and schemes: the registry feeds the namespaces and the address schemes the verifier claims, and the live router with the domains found for a proxy. */
-export function followNamesFrom (source: ClaimSource & NameRouterSource, found?: FoundSource): void {
+export function followNamesFrom (source: ClaimSource & NameRouterSource, found?: FoundSource, pending?: PendingSource): void {
   claimAddressesFrom(source)
-  feedNameRouterFrom(source, found)
+  feedNameRouterFrom(source, found, pending)
 }
