@@ -1,6 +1,6 @@
 # ADR-TBD: A protocol integration names the servers it reaches, and the person may leave one off
 
-- **Status:** proposed; builds on [ADR-TBD](ADR-TBD-an-integration-can-serve-the-pages-of-an-address-scheme.md) (the `protocol` type) and on the optional grants an integration already declares (`background`, `hid`, `uses`)
+- **Status:** superseded by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md): a server an integration reaches is a pattern in `capabilities.net`, every pattern required, so `net`, its optional needs and the egress path it narrowed are gone; it built on [ADR-TBD](ADR-TBD-an-integration-can-serve-the-pages-of-an-address-scheme.md) (the `protocol` type) and on the optional grants an integration already declares (`background`, `hid`, `uses`)
 - **Date:** 2026-11-13
 - **Type:** security / architecture
 - **Decided by:** owner (a built-in row behaves exactly as an installed one, and EthStorage files are fetched and checked only once the person turns them on); AI recommendation, under the owner's delegation of the shape, for everything below, *provisional* where marked
