@@ -281,4 +281,5 @@ const readonly = {
   getProof: unknown
 }
 for (const name of leftOut()) delete readonly[name]
-window.orivonIntegration.provide('ETH_NET_0_1_READONLY', readonly)
+// A site built with `declaresWhole` declares the whole code and gives its read group only, leaving the broadcast group to the next provider.
+window.orivonIntegration.provide(window.declaresWhole === true ? 'ETH_NET_0_1' : 'ETH_NET_0_1_READONLY', readonly)

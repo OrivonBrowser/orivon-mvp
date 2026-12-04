@@ -65,3 +65,4 @@ it('[app:integration-host-listen-and-udp-need-a-grant] a page host that holds no
 // for a port range listens inside it and is refused outside it, an accepted connection and a datagram reach its main frame alone, and a
 // component's `wasi:sockets` bind and listen are served by the same grant.
 it.todo('[host-listen-and-udp-served-with-a-grant] a page host and a component listen and bind inside the ports of the grants their integration holds, and are refused outside them')
+it.todo('[host-listen-port-closed-to-pages] a page, a site\'s or an app\'s, cannot reach the port a page host listens on under the grant its integration holds, by any spelling of 127.0.0.1, while a listener of a site\'s own stays reachable')
