@@ -7,7 +7,7 @@ import { redirectRefusal } from '../../loader/electron/fetch.js'
 import { readCapped } from '../gateways/gateways.js'
 import { EgressRefused } from '../gateways/allowlisted-fetch.js'
 import type { WebFetch } from '../gateways/allowlisted-fetch.js'
-import type { CcipRequestParameters } from '../ens/resolver.js'
+import type { CcipRequestParameters } from '../resolution/eth-call.js'
 import { checkUrl } from './url-fence.js'
 import type { DirectFetch } from './direct-fetch.js'
 

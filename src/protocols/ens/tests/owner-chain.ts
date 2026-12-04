@@ -5,7 +5,7 @@
 import { decodeFunctionData, encodeFunctionResult, parseAbi, toHex } from 'viem'
 import type { Hex } from 'viem'
 import { namehash } from 'viem/ens'
-import type { Eip1193Provider } from '../eth-net-selection.js'
+import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
 import { ENS_REGISTRY, NAME_WRAPPER } from '../owner.js'
 
 export const v1Abi = parseAbi(['function owner(bytes32 node) view returns (address)'])

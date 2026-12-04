@@ -23,7 +23,7 @@ touches `window`. Durable: nothing here would change with the engine.
 **What it depends on.** [`../../../contracts/`](../../../contracts/) for the types of the host surface and of the declaration,
 [`../../../integrations/reserved-origin.ts`](../../../integrations/reserved-origin.ts) for the name its origin is built from,
 [`../client/`](../client/) for the client, [`../../../protocols/resolution/web3-target.ts`](../../../protocols/resolution/web3-target.ts) for the form of a `web3` record and
-[`../../../protocols/ens/offchain-words.ts`](../../../protocols/ens/offchain-words.ts) for the words a name service refuses an offchain name in, and `@noble/hashes` (keccak-256)
+[`../../../protocols/resolution/offchain-words.ts`](../../../protocols/resolution/offchain-words.ts) for the words a name service refuses an offchain name in, and `@noble/hashes` (keccak-256)
 bundled into the script. The worker script carries `micro-eth-signer` and the trusted setup. None is a native module.
 
 **What it must never import.** `electron`, anything under `../main/` or core's `../../../main/`, `../../../trust/` or `../../../protocols/verifier-host/`, or a module that

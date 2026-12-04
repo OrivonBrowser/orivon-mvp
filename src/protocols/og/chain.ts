@@ -1,7 +1,7 @@
 import { hexToBytes } from 'viem'
 import type { Address, Hex } from 'viem'
 import { ResolutionError } from '../resolution/records.js'
-import type { Eip1193Provider } from '../ens/resolver.js'
+import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
 
 // The reads the resolver makes of Ethereum, over an EIP-1193 provider this file never trusts or builds: the verifier host
 // injects one backed by the light client, so state is proven at the block it names, and so is a log returned from the newest 8,000 blocks

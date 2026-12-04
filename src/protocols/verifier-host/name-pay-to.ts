@@ -3,9 +3,9 @@
 // call a caller chooses: the host reads the one record of the one name and coin it was asked.
 
 import { MAX_ADDRESS_NAME } from '../address.js'
-import { isPayableCoinType } from '../ens/coin-types.js'
-import type { EthNetSelection } from '../ens/eth-net-selection.js'
-import { OFFCHAIN_NOT_FOLLOWED } from '../ens/offchain-words.js'
+import { isPayableCoinType } from '../resolution/coin-types.js'
+import type { EthNetSelection } from '../resolution/eth-net-selection.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../resolution/offchain-words.js'
 import { RECORD_NOT_AN_ACCOUNT, readNamePayTo } from '../ens/pay-to.js'
 import type { ProtocolRegistry } from '../registry.js'
 import { ResolutionError } from '../resolution/records.js'

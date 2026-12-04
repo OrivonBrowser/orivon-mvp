@@ -11,7 +11,7 @@
 // clause anywhere on the command line beats every `MAP`, whatever the order,
 // so a command line that excludes `.localhost` names switches this off.
 //
-// The last clauses refuse every name under a domain found for a proxy when the browser starts (`../route/found-domains-store.ts`): a name Chromium would resolve
+// The last clauses refuse every name under a domain found for a proxy when the browser starts (`../route/tunnel-domains-store.ts`): a name Chromium would resolve
 // itself goes to no resolver. A second line: the proxy's own tab reaches such a name through Orivon's front, which Chromium never resolves for, and every other
 // session is stopped before it asks (`../route/found-domain-fence.ts`). A request through a proxy is not resolved here at all. The clauses come after the rules
 // already given, so a test run's own mapping wins. A domain found after the start has none until the next one.

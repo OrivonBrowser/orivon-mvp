@@ -451,7 +451,7 @@ export const verifierSubsystem: Subsystem = {
           changed()
         },
         ...hostKeeps({ store: verifierStore, choose: () => { renewal.choose() }, changed }),
-        ...loadProgressEvents(),
+        ...loadProgressEvents(() => ctx.integrations?.entries() ?? []),
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         ...hostAsks.events((reply) => { host.send(reply) }),
         sourceHeld: (notice) => {

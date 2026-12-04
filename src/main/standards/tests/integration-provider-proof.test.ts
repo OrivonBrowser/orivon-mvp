@@ -4,7 +4,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { callsOf, NET, NODE, rig, SITE } from '../../integration-host/tests/channel-fakes.js'
 import { createIntegrationProvider } from '../integration-provider.js'
-import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { ProviderContext, StandardRouter } from '../standard-router.js'
 

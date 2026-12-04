@@ -4,7 +4,7 @@ import type { Address, PublicClient } from 'viem'
 import { namehash } from 'viem/ens'
 import { ResolutionError } from '../../resolution/records.js'
 import { ENS_REGISTRY, NAME_WRAPPER, ownerAt, readNameOwner } from '../owner.js'
-import type { Eip1193Provider, EthNetEntry } from '../eth-net-selection.js'
+import type { Eip1193Provider, EthNetEntry } from '../../resolution/eth-net-selection.js'
 import {
   ALICE, BOB, CAROL, ETH_REGISTRY, ETH_TLD_OWNER, GRAVEYARD, MIRROR, ORIVONSTACK_OWNER, ORIVONSTACK_REGISTRY, ORIVONSTACK_RESOLVER, PROVEN, ROOT_REGISTRY, ZERO, mainnetRegistries, ownerNode
 } from './owner-chain.js'

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_PROTOCOLS } from '../builtin.js'
 import { isReservedNamespace } from '../../integrations/reserved.js'
 import { forgetCarrier, forgetFound, foundFor, foundRowId, MAX_FOUND_DOMAINS, mayBeFound, namespaceOf, readFound, recordFound, sameCarrier, setFoundState } from '../found-domains.js'
 import type { FoundCarrier, FoundDomain, FoundFacts } from '../found-domains.js'
@@ -11,7 +10,6 @@ const TUNNEL: FoundCarrier = { kind: 'integration', principal: 'integration:http
 /** The facts as main reads them, with the claims of the resolvers a test names. */
 const facts = (claimed: readonly string[] = []): FoundFacts => ({
   reserved: isReservedNamespace,
-  served: (domain) => BUILTIN_PROTOCOLS.some((protocol) => protocol.topLevelDomains.includes(domain.slice(1))),
   claimed: (domain) => claimed.includes(domain)
 })
 
@@ -33,7 +31,7 @@ describe('whether a domain may be found', () => {
   })
 
   it('is no for a domain a built-in protocol serves, which the root zone does not hold either', () => {
-    expect(mayBeFound('.eth', facts())).toBe(false)
+    expect(mayBeFound('.eth', facts(['.eth']))).toBe(false)
   })
 
   it('is no for a domain an installed name resolver claims', () => {
@@ -53,7 +51,7 @@ describe('recording a found domain', () => {
   })
 
   it('is refused for a domain that may not be found, and `.alt` is one', () => {
-    for (const domain of ['.alt', '.com', '.eth', 'not a domain']) expect(recordFound([], { domain, carrier: PROXY, foundAt: 1 }, facts()), domain).toEqual({ ok: false, reason: 'unfit' })
+    for (const domain of ['.alt', '.com', '.eth', 'not a domain']) expect(recordFound([], { domain, carrier: PROXY, foundAt: 1 }, facts(['.eth'])), domain).toEqual({ ok: false, reason: 'unfit' })
   })
 
   it('is refused for a domain a record holds already, whichever carrier asks, and changes nothing', () => {

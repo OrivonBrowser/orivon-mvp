@@ -5,8 +5,8 @@
 // name another way, by showing the person the setting that lets the browser keep and announce a folder, by trying again once the person has answered, by building the transaction with a hash type the wallet signs, or by sending it again with what the refusal says was wrong.
 
 import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../protocols/ens/manager-words.js'
-import { OFFCHAIN_NOT_FOLLOWED } from '../../protocols/ens/offchain-words.js'
-import { RECORD_NOT_AN_ACCOUNT } from '../../protocols/ens/pay-to-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../protocols/resolution/offchain-words.js'
+import { RECORD_NOT_AN_ACCOUNT } from '../../protocols/resolution/pay-to-words.js'
 import { HASH_TYPE_REFUSAL_WORDS } from '../../wallet/btc/psbt-inspect.js'
 import { KEEP_PAGE_WORDS } from '../../protocols/verifier-host/keep-words.js'
 import type { SendRefusalReason } from '../../protocols/verifier-host/light-client/send-refusal.js'

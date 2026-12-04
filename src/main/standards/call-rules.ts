@@ -1,6 +1,6 @@
 // The rules the router keeps for a function whose call or answer the shape language cannot judge: a coin type refused before any provider is asked, one provider
 // that answers, and an answer rewritten to its canonical text. One entry per `module.function`. Plain TypeScript; the router asks, nothing here asks a provider.
-import { isPayableCoinType, recipientText } from '../../protocols/ens/coin-types.js'
+import { isPayableCoinType, recipientText } from '../../protocols/resolution/coin-types.js'
 import { noteRefusedCall } from './answer-form-notes.js'
 
 /** Why these arguments are refused before any provider is asked, or null. */

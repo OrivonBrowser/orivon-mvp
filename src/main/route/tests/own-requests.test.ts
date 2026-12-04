@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FoundDomain } from '../../../protocols/found-domains.js'
-import { foundDomainsSubsystem } from '../found-domains-subsystem.js'
+import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
 import { fetchSigningInToNames, ownDirectSession, ownFetch, ownFetchForTab, ownRequestsSettled, ownRequestsTunnelled, ownRouteFor, ownSiteSession, setOwnRequests } from '../own-requests.js'
 
 const ordinary = vi.fn(async () => new Response('ordinary'))

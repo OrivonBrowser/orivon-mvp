@@ -1,4 +1,4 @@
-// What the judge of found domains (`found-domain-fence.ts`) reads in the running browser: the record `found-domains-subsystem.ts` opens, how the route controller says a
+// What the judge of found domains (`found-domain-fence.ts`) reads in the running browser: the record `tunnel-domains-subsystem.ts` opens, how the route controller says a
 // session leaves, which tunnel integration is active, and whether a session's proxy is being set. One reading for every session that is judged, whether the web-request owner runs the
 // judgement (`route-subsystem.ts`) or a session's own module does because it sets its own request listener (the embedded-page session), so that none of them reads the
 // routes differently. The ways out of an app that have no session, its reach and the route the broker hands its names to, read the route the app leaves by instead. Tied to
@@ -6,7 +6,7 @@
 
 import { createFoundNameJudge } from './found-domain-fence.js'
 import type { FoundDomainJudgeOptions, FoundNameJudge, FoundNameJudgeOptions } from './found-domain-fence.js'
-import { foundDomains } from './found-domains-subsystem.js'
+import { foundDomains } from './tunnel-domains-subsystem.js'
 import { integrationOf } from './integration-identity.js'
 import { proxySetInFlight, proxySetOverran, proxySettled } from './proxy-answers.js'
 import type { RouteService } from './route-service.js'

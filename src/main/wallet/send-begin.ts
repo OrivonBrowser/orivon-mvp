@@ -5,7 +5,7 @@
 // under plain vitest.
 import { randomUUID } from 'node:crypto'
 import { parseUnits } from '../../payments/units.js'
-import { recipientText } from '../../protocols/ens/coin-types.js'
+import { recipientText } from '../../protocols/resolution/coin-types.js'
 import type { RecheckOutcome, SendLookups } from './send-lookups.js'
 import { RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS } from './send-lookups.js'
 import { sendFacts } from './send-facts.js'

@@ -1,5 +1,5 @@
 // How a domain is found: a tab that leaves by the person's own proxy or by a tunnel integration opens a name, the site answers, and the top-level domain of that name
-// is recorded as one the proxy resolves (`found-domains-service.ts`). Discovery only watches: it never tries a name, retries a load or sends anything anywhere, so a
+// is recorded as one the proxy resolves (`tunnel-domains-service.ts`). Discovery only watches: it never tries a name, retries a load or sends anything anywhere, so a
 // tab goes where its own route sends it and nothing else. Electron-free; `found-discovery-subsystem.ts` hands it the answers.
 //
 // What counts is a site's answer to the main frame of a page that was loaded, as the session saw it. A refusal the front makes itself (the proxy did not know the name, no
@@ -11,7 +11,7 @@ import { namespaceOf } from '../../protocols/found-domains.js'
 import type { FoundCarrier } from '../../protocols/found-domains.js'
 import { topLevelDomainOf } from '../../protocols/name-router.js'
 import { FRONT_ANSWER_HEADER } from './front.js'
-import type { FoundDomainsService } from './found-domains-service.js'
+import type { FoundDomainsService } from './tunnel-domains-service.js'
 import type { TunnelKind } from './route-state.js'
 
 /** A main frame's answer started, as a session reports it. */

@@ -7,7 +7,7 @@
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NamePath, NameRouterSnapshot } from '../../protocols/name-router.js'
 import type { FoundCarrier, FoundDomain, FoundState } from '../../protocols/found-domains.js'
-import type { FoundDomainsService, FoundRecordResult } from '../route/found-domains-service.js'
+import type { FoundDomainsService, FoundRecordResult } from '../route/tunnel-domains-service.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true

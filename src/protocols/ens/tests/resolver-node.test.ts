@@ -5,13 +5,13 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { HELIOS, ResolutionError } from '../../resolution/records.js'
 import { createEnsResolver, UNIVERSAL_RESOLVER } from '../resolver.js'
-import type { Eip1193Provider } from '../resolver.js'
+import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
 import { heliosEntry } from '../eth-net-selection.js'
 import { ethNodeProvider } from '../../verifier-host/eth-node-provider.js'
 import { createNodeAsker } from '../../verifier-host/node-asker.js'
 import type { FromHost } from '../../verifier-host/protocol.js'
 import { USE_LIMITS } from '../../../contracts/index.js'
-import type { EthNetEntry } from '../eth-net-selection.js'
+import type { EthNetEntry } from '../../resolution/eth-net-selection.js'
 
 // The path of a node that follows offchain lookups itself (an installed node, reached through main): the resolver asks it not to for
 // all the records at once, and for each record on its own, told to follow, only when the one call needed a lookup.

@@ -6,8 +6,8 @@ against ENSIP-15 normalisation, the name's contenthash read through ENS's Univer
 CCIP-Read on, and the contenthash decoded (ENSIP-7) into an IPFS CID, a Swarm reference, an IPNS key, a DNSLink
 domain, an Arweave id, an EthFS file (a contenthash that starts with the bytes of `eth://`, followed by the text of the
 address; any other `eth://` prefix is refused as malformed), or a kind this build does not load. [`contenthash-encode.ts`](contenthash-encode.ts) writes the other way: an `ipfs://`, `ipns://` (a key, never a DNS name) or `bzz://` address, with no path, as the bytes a resolver stores, and spells a stored value as one of the three. The name's text records are read with it: the
-`content.*` keys and ENSIP-5's `url`, spelled in one place ([`record-keys.ts`](record-keys.ts)) and parsed by
-[`text-records.ts`](text-records.ts). [`coin-types.ts`](coin-types.ts) holds the checks of an account a name is paid to (`NAMES_PAY_0_1`): which coin types a name
+`content.*` keys and ENSIP-5's `url`, spelled in one place ([`record-keys.ts`](../resolution/record-keys.ts)) and parsed by
+[`text-records.ts`](../resolution/text-records.ts). [`coin-types.ts`](../resolution/coin-types.ts) holds the checks of an account a name is paid to (`NAMES_PAY_0_1`): which coin types a name
 may be paid on (Bitcoin, Ethereum and an EVM chain), the coin type of an EVM chain (`coinTypeOfChain`: 60 for Ethereum, the chain id with the high bit set for every other) and the account of a coin read from text or from ENSIP-9 bytes. [`pay-to.ts`](pay-to.ts) reads that account from the chain.
 
 **Not tied to Electron.** Durable. It runs in the verifier host, but nothing here knows that.
@@ -16,7 +16,7 @@ may be paid on (Bitcoin, Ethereum and an EVM chain), the coin type of an EVM cha
 normalisation, ABI coding and CCIP-Read), `multiformats` (CIDs), and `@scure/btc-signer` (the addresses and scripts of Bitcoin).
 
 **What it must never import.** `electron`, any `node:*` module, and every other `src/` directory.
-It is given the person's Ethereum nodes ([`eth-net-selection.ts`](eth-net-selection.ts)) and owns none:
+It is given the person's Ethereum nodes (`../resolution/eth-net-selection.ts`) and owns none:
 the verifier host backs Helios's provider with the light client, so every answer from it is proven. A node
 follows an offchain (CCIP-Read) lookup itself, so the resolver fetches no gateway and holds no function that
 does: the verifier host decides where the light client's lookups may go ([`../verifier-host/lookup-following.ts`](../verifier-host/lookup-following.ts)).
@@ -26,7 +26,7 @@ does: the verifier host decides where the light client's lookups may go ([`../ve
 ## Design notes
 
 **The resolver asks the Ethereum nodes the person chose, in their order, and uses the first that answers.**
-[`eth-net-selection.ts`](eth-net-selection.ts) is a function the resolver calls at each resolution, so a change of
+`EthNetSelection` is a function the resolver calls at each resolution, so a change of
 order applies to the next name: a list of `{ id, name, proven, provider }`. A node that did not answer (unavailable,
 still syncing) passes the name to the next; an answer about the name itself (`not-found`,
 `invalid-name`) and a failed proof (`unverifiable`, a detected lie that the next node's unproven answer would hide)
@@ -82,7 +82,7 @@ returned as a `link` record, which the person can follow and which no row of the
 `content.https` and `content.http` name a server the name loads from, and only `https` or `http` URLs without
 credentials, query or fragment are read.
 
-**A text value is parsed strictly or dropped.** [`text-records.ts`](text-records.ts) trims nothing and repairs nothing: a
+**A text value is parsed strictly or dropped.** `text-records.ts` trims nothing and repairs nothing: a
 CID with a path, a bare host where a URL belongs, or a value over 2048 characters is no record, and the others of the name
 still load. `content.ipfs` also takes `ipns://` and `/ipns/` forms, because the key names where the content is, not which
 network resolves it. This directory may not import `src/broker`, so the bundle hash pattern of `content.ddoc` is repeated

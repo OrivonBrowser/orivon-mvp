@@ -109,7 +109,7 @@ function namespaceRefusals (declaration: Integration): readonly Refusal[] {
   if (declaration.type !== 'name-resolution') return []
   return declaration.namespaces.flatMap((namespace): Refusal[] => {
     if (isReservedNamespace(namespace)) return [reservedNamespace(namespace)]
-    return namespace === OTHER_NAMES_KEY || installedNamesDescriptor([namespace], []) !== undefined ? [] : [unroutableNamespace(namespace)]
+    return namespace === OTHER_NAMES_KEY || installedNamesDescriptor([namespace]) !== undefined ? [] : [unroutableNamespace(namespace)]
   })
 }
 

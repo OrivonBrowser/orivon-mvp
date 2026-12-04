@@ -1,6 +1,6 @@
 // A light client that starts at its first request, so a host that is never asked for what it answers never syncs it.
 
-import type { Eip1193Provider } from '../ens/resolver.js'
+import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
 import type { LightClient } from './service.js'
 
 /** `provider` proves; `servers` asks the same servers for the old history it cannot prove (`LightClient.serverReads`). Either starts the client. */

@@ -108,7 +108,7 @@ export function routableResolverRow (entry: IntegrationEntry, revocationOf: Revo
     if (revoked !== undefined) return { routable: false, why: `it is revoked (${revoked})` }
   }
   if (isReservedNamespace(entry.key)) return { routable: false, why: 'the name is reserved' }
-  if (entry.key !== OTHER_NAMES_KEY && installedNamesDescriptor([entry.key], []) === undefined) return { routable: false, why: 'Orivon cannot route that name' }
+  if (entry.key !== OTHER_NAMES_KEY && installedNamesDescriptor([entry.key]) === undefined) return { routable: false, why: 'Orivon cannot route that name' }
   return { routable: true }
 }
 

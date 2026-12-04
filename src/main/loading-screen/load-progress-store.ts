@@ -1,8 +1,9 @@
 // The steps of the loads the verifier host reports, kept for the loading screen to draw and, once a load ends, for a bug report to tell. The
 // host sends the whole list each time (`load-progress`, `host-messages.ts` checks it), so the store keeps the latest and never grows past its caps.
 
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
 import { BUILTIN_PROTOCOLS, BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { namespacesOf } from '../../protocols/protocol.js'
 import { BUILTIN_ROW_IDS, rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../protocols/resolution/progress.js'
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
@@ -16,10 +17,23 @@ export const MAX_KEPT_LOADS = 64
 /** The most ended loads a report tells. */
 export const REPORTED_LOADS = 20
 
-/** What a report may say a step was done by: the resolvers and rows of the load order every Orivon has, in the words their steps carry. */
-const BUILT_IN_BY: ReadonlySet<string> = new Set(['Orivon', ...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
-const BUILT_IN_NAMESPACES: ReadonlySet<string> = new Set(BUILTIN_PROTOCOLS.flatMap(namespacesOf))
+/** The rows the registry holds, as the store reads them: only the ones the browser ships itself decide what a report may say. */
+export type ShippedRows = () => readonly Pick<IntegrationEntry, 'type' | 'key' | 'name' | 'builtIn'>[]
+
+/** What a report may say a step was done by: the resolvers and rows of the load order every Orivon has, in the words their steps carry. The rows the browser ships (`ShippedRows`) add theirs. */
+const LOAD_ORDER_BY: ReadonlySet<string> = new Set(['Orivon', ...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
+/** The address schemes the browser's own protocols serve, as namespaces; the top-level domains of its own name resolvers come from `ShippedRows`. */
+const SCHEME_NAMESPACES: readonly string[] = BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes.map((scheme) => `${scheme}:`))
 const INSTALLED = 'installed'
+
+/** The words and namespaces a report may carry as the rows the browser ships hold them now: never an integration the person added, whatever it is called. */
+function reportable (rows: ShippedRows): { readonly by: ReadonlySet<string>, readonly namespaces: ReadonlySet<string> } {
+  const shipped = rows().filter((row) => row.builtIn)
+  return {
+    by: new Set([...LOAD_ORDER_BY, ...shipped.map((row) => row.name)]),
+    namespaces: new Set([...SCHEME_NAMESPACES, ...shipped.filter((row) => row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY).map((row) => row.key)])
+  }
+}
 
 type Listener = (steps: LoadSteps) => void
 
@@ -35,15 +49,16 @@ interface Kept {
 }
 
 /** A report's words for a load that ended: the kind of name, the outcome and the time each step took, and nothing the load named or said. `shownMs`: when its page was shown, once told. */
-function readingOf (host: string, steps: LoadSteps, shownMs?: number): LoadReading {
+function readingOf (host: string, steps: LoadSteps, rows: ShippedRows, shownMs?: number): LoadReading {
   const namespace = BUILTIN_ADDRESSES.servedName(host)?.namespace
+  const known = reportable(rows)
   const total = steps.steps.reduce((most, step) => Math.max(most, step.endedMs ?? step.startedMs), 0)
   const { files } = steps
   return {
-    namespace: namespace !== undefined && BUILT_IN_NAMESPACES.has(namespace) ? namespace : INSTALLED,
+    namespace: namespace !== undefined && known.namespaces.has(namespace) ? namespace : INSTALLED,
     outcome: steps.ended ?? 'failed',
     ms: Math.round(total),
-    steps: steps.steps.map((step) => ({ stage: step.stage, by: BUILT_IN_BY.has(step.by) ? step.by : INSTALLED, state: step.state, ms: Math.round(Math.max(0, (step.endedMs ?? total) - step.startedMs)) })),
+    steps: steps.steps.map((step) => ({ stage: step.stage, by: known.by.has(step.by) ? step.by : INSTALLED, state: step.state, ms: Math.round(Math.max(0, (step.endedMs ?? total) - step.startedMs)) })),
     ...(files !== undefined && { files: { asked: files.asked, served: files.served, failed: files.failed, ...(files.cancelled !== undefined && { cancelled: files.cancelled }), bytes: files.bytes, ...(files.lastEndedMs !== undefined && { lastMs: Math.round(files.lastEndedMs) }) } }),
     ...(shownMs !== undefined && { shownMs })
   }
@@ -61,7 +76,12 @@ export class LoadProgressStore {
   /** The start of the last load seen to end under each key, past the load's own time in `kept`, so a message of it that comes late is not taken for a new load. */
   private readonly finished = new Map<string, number>()
 
-  constructor (private readonly now: () => number = Date.now) {}
+  constructor (private readonly now: () => number = Date.now, private rows: ShippedRows = () => []) {}
+
+  /** Reads the rows the browser ships from `rows` from now on, at each load that ends: before this, and without a registry, no name resolver is the browser's own. */
+  followRows (rows: ShippedRows): void {
+    this.rows = rows
+  }
 
   /** The latest message of the load of `host` in `partition` over `route`, as the verifier host sent it and main checked it. */
   record (host: string, partition: string, route: FetchRoute, steps: LoadSteps): void {
@@ -75,7 +95,7 @@ export class LoadProgressStore {
       return
     }
     if (before !== undefined && steps.startedAt < before.steps.startedAt) return
-    const reading = steps.ended === undefined ? undefined : readingOf(host, steps)
+    const reading = steps.ended === undefined ? undefined : readingOf(host, steps, this.rows)
     this.kept.delete(key)
     this.kept.set(key, { host, partition, route, steps, ...(steps.ended !== undefined && { endedAt: this.now() }), ...(reading !== undefined && { reading }) })
     for (const oldest of this.kept.keys()) {
@@ -115,7 +135,7 @@ export class LoadProgressStore {
     const { files } = message
     if (before.steps.ended !== 'loaded' || message.ended !== 'loaded' || files === undefined || wentDown(before.steps.files, files)) return
     const steps: LoadSteps = { ...before.steps, files }
-    const reading = before.reading === undefined ? undefined : readingOf(before.host, steps, before.reading.shownMs)
+    const reading = before.reading === undefined ? undefined : readingOf(before.host, steps, this.rows, before.reading.shownMs)
     this.kept.delete(key)
     this.kept.set(key, { ...before, steps, ...(reading !== undefined && { reading }) })
     if (before.reading !== undefined && reading !== undefined) this.ended = this.ended.map((kept) => kept === before.reading ? reading : kept)
@@ -192,6 +212,8 @@ function tell (listener: Listener, steps: LoadSteps): void {
 
 const store = new LoadProgressStore()
 
+/** Reads the rows the browser ships from the registry, so a report names a name resolver of its own by the namespace it holds and by its name. */
+export const followShippedRows = (rows: ShippedRows): void => { store.followRows(rows) }
 /** Keeps what the verifier host said of a load. */
 export const recordLoadProgress = (host: string, partition: string, route: FetchRoute, steps: LoadSteps): void => { store.record(host, partition, route, steps) }
 /** The steps of the load of `host` in `partition` over `route`, now and as they change: what the loading screen draws. Returns the unsubscribe. */

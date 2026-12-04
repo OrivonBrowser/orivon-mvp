@@ -2,7 +2,7 @@
 // that knows the names of a table; for `NAMES_0_2_READONLY` the answers of the name services of the names a table lists, and of ENS for the
 // `contentcontract` of the names of the first table. It records the codes asked and every call, so a test can say what the page read and how.
 import type { CodeHandle, IntegrationCallContext, OrivonUse } from '../../../../contracts/index.js'
-import { OFFCHAIN_NOT_FOLLOWED } from '../../../../protocols/ens/offchain-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../../../protocols/resolution/offchain-words.js'
 import { decode } from '../../client/abi-decode.js'
 import { encode, selector } from '../../client/abi.js'
 import { concat, toHex } from '../../client/bytes.js'

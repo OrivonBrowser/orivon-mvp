@@ -10,7 +10,7 @@ import { answeredByVerifierNow, servedByVerifier } from '../../../loader/fetch/v
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { builtIn, seeded } from '../../integrations/tests/support.js'
 import type { ClaimSource } from '../claim-source.js'
-import { foundDomains, foundDomainsSubsystem, isFoundHost } from '../../route/found-domains-subsystem.js'
+import { foundDomains, foundDomainsSubsystem, isFoundHost } from '../../route/tunnel-domains-subsystem.js'
 import { isNameOutsideDns } from '../../route/outside-dns.js'
 import { nameRouterSubsystem } from '../name-router-subsystem.js'
 import type { NameRouterSource } from '../name-router-feed.js'

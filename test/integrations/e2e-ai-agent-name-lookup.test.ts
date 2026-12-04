@@ -13,7 +13,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { noNativeDialogs, stubNativeDialogs, questionGone } from '../support/question-support.js'
 import { tracing } from '../web3/reask-support.js'
-import { OFFCHAIN_NOT_FOLLOWED } from '../../src/protocols/ens/offchain-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../src/protocols/resolution/offchain-words.js'
 import { OFFCHAIN, OFFCHAIN_LABEL, ONCHAIN, launchWithEthereumNode, reportedLookups } from './agent-name-lookup-support.js'
 import type { LookupRun } from './agent-name-lookup-support.js'
 import { say } from './builtin-agent-support.js'

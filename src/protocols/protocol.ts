@@ -35,6 +35,8 @@ export interface ProtocolDescriptor {
   readonly followsNames?: false
   /** Shown over a tab while a page of this protocol loads. */
   readonly loadingScreen?: LoadingScreen
+  /** True for the one kind of protocol that serves no namespace: it holds only the rows every name loads from, whichever namespace its resolver answers. Such a protocol declares no scheme and no top-level domain, and no other protocol may be one. */
+  readonly rowsOnly?: true
 }
 
 /**
@@ -103,13 +105,15 @@ export function describeProtocol (descriptor: ProtocolDescriptor): ProtocolDescr
     if (RESERVED_TOP_LEVEL_DOMAINS.has(tld)) throw new Error(`protocol ${id}: .${tld} is reserved`)
   }
   const namespaces = namespacesOf(descriptor)
-  if (namespaces.length === 0) throw new Error(`protocol ${id} serves no scheme and no top-level domain`)
+  if (descriptor.rowsOnly === true && namespaces.length > 0) throw new Error(`protocol ${id} holds only rows, so it serves no scheme and no top-level domain`)
+  if (namespaces.length === 0 && descriptor.rowsOnly !== true) throw new Error(`protocol ${id} serves no scheme and no top-level domain`)
   if (new Set(namespaces).size !== namespaces.length) throw new Error(`protocol ${id} declares a namespace twice`)
   return Object.freeze({
     id,
     schemes: Object.freeze([...schemes]),
     topLevelDomains: Object.freeze([...topLevelDomains]),
     ...(descriptor.followsNames === false ? { followsNames: false as const } : {}),
+    ...(descriptor.rowsOnly === true ? { rowsOnly: true as const } : {}),
     ...(loadingScreen === undefined ? {} : { loadingScreen: describeLoadingScreen(id, loadingScreen) })
   })
 }

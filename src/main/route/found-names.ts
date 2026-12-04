@@ -1,9 +1,9 @@
 // What a way out that looks a name up asks first: whether the name is under a domain found for a proxy or a tunnel integration (`../../protocols/found-domains.ts`). Such a
 // name is looked up by its carrier alone (`found-domain-fence.ts` says which sessions that is), so every other way out refuses it before anything is asked: a resolver that
-// does not hold the domain would be told what the person is about to open. The record is the browser's own (`found-domains-subsystem.ts`); before it is open no domain is found.
+// does not hold the domain would be told what the person is about to open. The record is the browser's own (`tunnel-domains-subsystem.ts`); before it is open no domain is found.
 
 import type { FoundDomain } from '../../protocols/found-domains.js'
-import { foundDomains } from './found-domains-subsystem.js'
+import { foundDomains } from './tunnel-domains-subsystem.js'
 
 /** Whether `host` is a name under a found domain, switched on or off; a way out that is handed one asks it in place of the browser's record. */
 export type IsFoundName = (host: string) => boolean

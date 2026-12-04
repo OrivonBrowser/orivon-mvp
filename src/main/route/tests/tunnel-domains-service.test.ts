@@ -5,9 +5,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
-import { createFoundDomains, proxyAddressOf } from '../found-domains-service.js'
-import type { FoundRegistry } from '../found-domains-service.js'
-import { FoundDomainsStore } from '../found-domains-store.js'
+import { createFoundDomains, proxyAddressOf } from '../tunnel-domains-service.js'
+import type { FoundRegistry } from '../tunnel-domains-service.js'
+import { FoundDomainsStore } from '../tunnel-domains-store.js'
 import type { FoundCarrier } from '../../../protocols/found-domains.js'
 
 const PROXY: FoundCarrier = { kind: 'socks5', address: '127.0.0.1:9050' }
@@ -61,7 +61,7 @@ describe('recording a found domain', () => {
   })
 
   it('is refused for what may not be found, `.alt` among them, and for a domain recorded already, changing and saying nothing', () => {
-    const { service, lines } = setup()
+    const { service, lines } = setup({ entries: [tunnelRow(), ...seeded(builtIn('ens', 'name-resolution', '.eth', { provides: ['NAMES_0_1'] }))] })
     const heard = vi.fn()
     service.onChange(heard)
     expect(service.record('.alt', PROXY)).toEqual({ ok: false, reason: 'unfit' })

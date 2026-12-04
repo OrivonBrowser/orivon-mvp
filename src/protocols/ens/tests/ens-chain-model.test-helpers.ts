@@ -9,7 +9,7 @@ import { decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeFunct
 import type { Address, Hex } from 'viem'
 import { namehash } from 'viem/ens'
 import type { ChainCall, ChainRead, ChainReply } from '../manager.js'
-import type { Eip1193Provider } from '../eth-net-selection.js'
+import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
 import { ENS_REGISTRY, ENSV1_GRAVEYARD, ENSV2_ROOT_REGISTRY, NAME_WRAPPER } from '../owner.js'
 import { UNIVERSAL_RESOLVER } from '../resolver.js'
 

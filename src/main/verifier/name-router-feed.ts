@@ -1,6 +1,6 @@
 // Feeds the name router (`../../protocols/name-router.ts`) from the registry of integrations: the rows of type `name-resolution`, grouped by
 // namespace and in the person's order, built-in rows among them as any row, and the engine row of each group as the row of the other kind. A domain found for a
-// proxy (`../route/found-domains-service.ts`) that no group of the registry names is a group of its own, holding the engine row alone. The router is the one place
+// proxy (`../route/tunnel-domains-service.ts`) that no group of the registry names is a group of its own, holding the engine row alone. The router is the one place
 // that says which path a host takes.
 
 import type { Principal } from '../../broker/policy/principal.js'

@@ -4,8 +4,9 @@
 
 import type { Hex } from 'viem'
 import { ResolutionError } from '../resolution/records.js'
-import { causes } from '../ens/resolver.js'
-import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
+import { causes } from '../resolution/eth-call.js'
+import type { CcipRequest } from '../resolution/eth-call.js'
+import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
 import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLookups, revertData } from './lookup-following.js'

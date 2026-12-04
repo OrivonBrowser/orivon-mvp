@@ -2,7 +2,7 @@
 // page makes to the record (switch a domain on or off, forget it). The record is read at each ask, since the browser publishes it once it is ready. See README.md.
 import { namespaceOf } from '../../protocols/found-domains.js'
 import type { FoundState } from '../../protocols/found-domains.js'
-import type { FoundDomainsService } from '../route/found-domains-service.js'
+import type { FoundDomainsService } from '../route/tunnel-domains-service.js'
 import { withFoundDomains } from './found-rows.js'
 import type { DomainReply } from './integrations-domain.js'
 import type { IntegrationsService } from './integrations-service.js'

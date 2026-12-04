@@ -13,7 +13,7 @@ protocol's `loadingScreen` in its descriptor, or in the claim of an integration 
 **What it depends on.** [`../overlays/`](../overlays/) (`overlay-types.ts`, `tab-slots.ts`); [`../verifier/partition.ts`](../verifier/partition.ts) (`requestPartition`, the partition a main-frame request to the address is filed under), [`../verifier/load-steps-check.ts`](../verifier/load-steps-check.ts) (`LOAD_ROUTES`, the routes a load travels), and for the installer [`../verifier/verifier-subsystem.ts`](../verifier/verifier-subsystem.ts) (`loadRouteOf`, the route of a tab's page);
 [`../../protocols/`](../../protocols/) (`builtin.ts` for the addresses, `protocol.ts` for the `LoadingScreen` type);
 [`../verifier/name-scheme-events.ts`](../verifier/name-scheme-events.ts) (the one value it takes from the verifier: when a `.eth` name's scheme is learned);
-[`../../protocols/`](../../protocols/) also, for what `load-progress-store.ts` reads: `builtin.ts`'s `BUILTIN_PROTOCOLS` and `BUILTIN_ADDRESSES`, `protocol.ts`'s `namespacesOf` (a value), `resolution/load-order.ts`'s `BUILTIN_ROW_IDS` and `rowNameOf`, `resolution/records.ts`'s `RESOLVER_TITLES`, and the `LoadStep` and `LoadSteps` types of `resolution/progress.ts`; [`../diagnostics/diagnostics-facts.ts`](../diagnostics/diagnostics-facts.ts) (the `LoadReading` type only);
+[`../../protocols/`](../../protocols/) also, for what `load-progress-store.ts` reads: `builtin.ts`'s `BUILTIN_PROTOCOLS` and `BUILTIN_ADDRESSES`, `resolution/load-order.ts`'s `BUILTIN_ROW_IDS` and `rowNameOf`, `resolution/records.ts`'s `RESOLVER_TITLES`, and the `LoadStep` and `LoadSteps` types of `resolution/progress.ts`; [`../../integrations/registry-model.ts`](../../integrations/registry-model.ts) (the `IntegrationEntry` type and `OTHER_NAMES_KEY`: the rows of the registry that `load-progress-store.ts` is handed); [`../diagnostics/diagnostics-facts.ts`](../diagnostics/diagnostics-facts.ts) (the `LoadReading` type only);
 [`../sad-tab/sad-tab-text.ts`](../sad-tab/sad-tab-text.ts) (`ADDRESS_LIMIT`); [`../shell/`](../shell/)
 (`window-registry.ts` and `shell-installers.ts`, types only).
 
@@ -28,6 +28,8 @@ not the other way round.
 and `destroyed`. The rule it applies, and the overlay's validation, need nothing of it.
 
 ## Design notes
+
+The notes on how the cover sits and what a report names are in [`DESIGN.md`](DESIGN.md).
 
 **The screen draws a load's steps in one way, and a protocol or an integration words only its own line.** The decision is [`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-core-owns-a-loads-steps-and-a-provider-says-one-line.md). Once the verifier host has reported the load, the page shows a ruler of the stages the load has (Name, Content, Page, and Connection first when it waited on a tunnel), the one step being done with who does it, the time it has taken and a thin bar, and one line of the steps of that stage that failed before (for a page being fetched, the sources the content stage tried before the one it fetches from, since a source that stalls or refuses fails there and the page step belongs to the one that served). A stage is done when its steps ended and one is done, current when it holds the step shown, asking when the walk stopped to ask the person (also after the load ended on that offer), failed when the load ended in it. The step shown is the last one running or asking, else the last one listed. The bar is the fraction a source reported, else the share of the step's limit gone by, else a hairline sliding; it is gone for a step that failed. Which steps there are, in which order, and what each says is the registry's and the host's ([`../../protocols/resolution/progress.ts`](../../protocols/resolution/progress.ts)); a provider's line reaches the screen as the step's detail and cannot add, reorder or end a step. Until the first report the screen is the protocol's own line and a sliding bar. A name served by a protocol that words no screen shows "Loading" and the steps.
 
@@ -68,10 +70,3 @@ stretch it exists for. A failure other than `ERR_ABORTED` (a navigation replaced
 redirect to an address with no screen, a crashed renderer and a destroyed tab all take it away; the load-error
 sheet then takes over for a failure.
 
-**It lies under every sheet and prompt, on purpose.** A page blocked on `alert()` never reaches `dom-ready`, and
-a sign-in sheet or a permission prompt may be what the load is waiting for. The cover layer, not the watcher,
-keeps them on top ([`../overlays/README.md`](../overlays/README.md)).
-
-**It takes no focus and has no button.** The person's keyboard stays in the address bar or the page, and the
-overlay's `request` accepts no command. Escape closes nothing, because the cover is not what the person is
-reading.

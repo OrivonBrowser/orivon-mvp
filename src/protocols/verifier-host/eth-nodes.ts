@@ -3,8 +3,8 @@
 // The list is main's to change while the host runs (`eth-providers`); the selection below reads it at each resolution.
 
 import { heliosEntry } from '../ens/eth-net-selection.js'
-import type { Eip1193Provider, EthNetEntry, EthNetSelection } from '../ens/eth-net-selection.js'
-import type { CcipRequest } from '../ens/resolver.js'
+import type { Eip1193Provider, EthNetEntry, EthNetSelection } from '../resolution/eth-net-selection.js'
+import type { CcipRequest } from '../resolution/eth-call.js'
 import { lightClientEntry } from './lookup-following.js'
 import { ethNodeProvider } from './eth-node-provider.js'
 import { createNodeAsker } from './node-asker.js'

@@ -1,6 +1,6 @@
 import { ResolutionError } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
-import type { Eip1193Provider } from '../ens/resolver.js'
+import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
 import { ChainError, eip1193Chain } from './chain.js'
 import type { Chain } from './chain.js'
 import { readCensus } from './census.js'

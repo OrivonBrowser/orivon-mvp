@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FOUND_DOMAINS } from '../../../protocols/found-domains.js'
 import type { FoundDomain } from '../../../protocols/found-domains.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
-import { FoundDomainsStore } from '../found-domains-store.js'
+import { FoundDomainsStore } from '../tunnel-domains-store.js'
 
 const record = (domain: string, state: FoundDomain['state'] = 'on'): FoundDomain => ({ domain, carrier: { kind: 'socks5', address: '127.0.0.1:9050' }, foundAt: 4, state })
 

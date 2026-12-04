@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { builtIn, seeded } from '../../integrations/tests/support.js'
 import { activeTunnelOf } from '../../integrations/third-party-tunnel-subsystem.js'
 import { carrierOf, createFoundDiscovery, domainOfLoad } from '../found-discovery.js'
 import type { FoundDiscoveryDeps, Leaving, StartedLoad } from '../found-discovery.js'
-import { createFoundDomains } from '../found-domains-service.js'
-import { FoundDomainsStore } from '../found-domains-store.js'
+import { createFoundDomains } from '../tunnel-domains-service.js'
+import { FoundDomainsStore } from '../tunnel-domains-store.js'
 import { FRONT_ANSWER_HEADER } from '../front.js'
 import { MAX_FOUND_DOMAINS } from '../../../protocols/found-domains.js'
 import type { FoundCarrier } from '../../../protocols/found-domains.js'
@@ -55,7 +56,10 @@ describe('who resolved a name', () => {
 /** `following` is a session that follows the computer's setting, which the controller says leaves by no tunnel (`undefined`). */
 function setup (via: Leaving | 'following' = 'socks5', options: { principal?: string | undefined, noService?: boolean } = {}) {
   const lines: string[] = []
-  const service = createFoundDomains({ store: new FoundDomainsStore(undefined), log: (line) => lines.push(line) })
+  // A name resolver of the browser's own holds `.eth`, as its row says.
+  const entries = seeded(builtIn('ens', 'name-resolution', '.eth', { provides: ['NAMES_0_1'] }))
+  const registry = { entries: () => entries, onChange: () => () => {}, blockedFiles: () => [] as never, holdsUnreadable: () => false }
+  const service = createFoundDomains({ store: new FoundDomainsStore(undefined), integrations: registry, log: (line) => lines.push(line) })
   service.followProxy({ get: () => '127.0.0.1:9050', onChange: () => () => {} })
   const target = {}
   const deps: FoundDiscoveryDeps = {

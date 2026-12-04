@@ -5,7 +5,7 @@ import { base58btc } from 'multiformats/bases/base58'
 import * as Digest from 'multiformats/hashes/digest'
 import { bytesToHex, hexToBytes } from 'viem'
 import type { Hex } from 'viem'
-import { decodeContenthash } from '../contenthash.js'
+import { decodeContenthash } from '../../resolution/contenthash.js'
 import { contenthashAddress, encodeContenthash } from '../contenthash-encode.js'
 import { SWARM_ETH } from '../../swarm/tests/live-vectors.js'
 

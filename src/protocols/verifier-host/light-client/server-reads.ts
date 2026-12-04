@@ -1,5 +1,5 @@
 import { retryAfterMs } from '../../gateways/gateway-health.js'
-import type { Eip1193Provider } from '../../ens/resolver.js'
+import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
 import type { WebFetch } from '../egress.js'
 
 // What the light client cannot prove, asked of the servers it uses: the logs and transactions of blocks older than the 8,191 it
