@@ -42,17 +42,3 @@ export const IPFS_NODE_DECLARATION: NetworkNodeIntegration = {
     secrets: {}
   }
 }
-
-/** The manifest of the bundle: `assets` lists every file but the entry and the manifest, as a site's does. */
-export function ipfsManifest (paths: readonly string[]): string {
-  return JSON.stringify({
-    orivonApiVersion: 0,
-    id: IPFS_APP_ID,
-    name: IPFS_PACKAGE_NAME,
-    version: IPFS_VERSION,
-    entry: NODE_ENTRY,
-    assets: paths.filter((path) => path !== NODE_ENTRY),
-    capabilities: {},
-    integrations: [IPFS_NODE_DECLARATION]
-  }, null, 2)
-}

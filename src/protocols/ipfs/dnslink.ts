@@ -3,7 +3,9 @@
 // pointer "via DNS", never a verified one.
 
 import { DNSLINK_VALUE_TEXT, MAX_DNSLINK_VALUE, ResolutionError } from '../resolution/records.js'
+import type { NameRecord } from '../resolution/records.js'
 import { dnslinkRecordType, parseDdocTxt } from '../resolution/pointer-text.js'
+import { withTimeout } from '../resolution/timing.js'
 import { parseContentPath } from './names.js'
 
 /**
@@ -84,4 +86,37 @@ export async function ddocTxtOf (domain: string, resolveTxt: ResolveTxt, signal:
     .flatMap((text) => parseDdocTxt(text) ?? [])
     .slice(0, MAX_DNSLINK_VALUES)
   return found.reduce<(typeof found)[number] | undefined>((best, next) => best === undefined || next.version > best.version ? next : best, undefined)
+}
+
+/** How long a name waits for its `DDOC=` record after its DNSLink values have answered: the record is a check, and never holds a load. */
+export const DDOC_TXT_GRACE_MS = 1000
+
+/**
+ * One record per usable DNSLink value of `domain`, in the order the values sort: the first IPFS value is the Site Owner Default,
+ * the rest are `ipfs` records, and an Arweave or torrent value is typed as such. A `DDOC=` record on the domain follows them.
+ */
+export async function dnslinkRecords (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<NameRecord[]> {
+  const lookups = new AbortController()
+  const together = AbortSignal.any([signal, lookups.signal])
+  try {
+    const values = dnslinkValues(domain, resolveTxt, together)
+    const ddoc = ddocTxtOf(domain, resolveTxt, together)
+    const usable = (await values).flatMap((value) => {
+      const type = dnslinkRecordType(value)
+      return type === undefined ? [] : [{ value, type }]
+    })
+    if (usable.length === 0) throw new ResolutionError('not-found', `${domain} publishes no DNSLink`)
+    const firstIpfs = usable.findIndex((entry) => entry.type === 'ipfs')
+    const records: NameRecord[] = usable.map(({ value, type }, index): NameRecord => ({
+      type: index === firstIpfs ? 'contenthash' : type,
+      key: 'dnslink',
+      pointer: { kind: 'dnslink', domain, target: value },
+      provenance: { via: 'address' }
+    }))
+    // The lookup never rejects: only the wait for it can, and then the name goes on without it.
+    const anchor = await withTimeout(ddoc, DDOC_TXT_GRACE_MS, 'the DDOC record').catch(() => undefined)
+    return anchor === undefined ? records : [...records, { type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: anchor.bundleHash }, provenance: { via: 'dns', domain } }]
+  } finally {
+    lookups.abort()
+  }
 }

@@ -47,16 +47,9 @@ reads wait for it only where a chunk has to come from the node, so a site whose 
 opens while the node is starting, slow or failed ([`../swarm/README.md`](../swarm/README.md) section Design notes). The one
 exception is `HostConfig.swarmSwitchedOff`, set when the person has switched Swarm off: the Swarm gatherer then holds each mount for
 the answer first, which is the refusal, so a site on disk does not open against the switch. Any other reason the node is off
-(a proxy, a tunnel that cannot carry it, files that are missing) stops only a read that needs the node. The IPFS mount waits
-for its node first, as it must choose between the node and gateways.
+(a proxy, a tunnel that cannot carry it, files that are missing) stops only a read that needs the node.
 
-**IPFS reads the node, and a gateway only with the person's yes for this load.** `startIpfs` offers the IPFS protocol two rows of the load order
-(`../resolution/load-order.ts`): `ipfs-node`, when `HostConfig.ipfsNode` is set, and `ipfs-gateways`. The node's row is
-[`ipfs-sources.ts`](ipfs-sources.ts)'s `nodeSource`: a mount asks the link for the node, and reads only the node once it is ready; off, failed,
-still starting, or ready but unable to find the content, it fails `unavailable` in the node's own words. The walk (`../registry.ts`) moves
-on to the next row, and at the gateways row, set to Ask by default, stops with `GatewaysOffered`, which the error page
-([`serve/error-pages.ts`](serve/error-pages.ts)) turns into a button, "Load through public gateways once". Any row may be set to Ask, not only
-the gateways: the walk then stops with a `SourceOffered` for that row, and the page offers it in the row's own words (`ROW_WORDS` in
+**A row set to Ask is read only with the person's yes for this load.** Any row of the load order (`../resolution/load-order.ts`) may be set to Ask: the walk (`../registry.ts`) then stops with a `SourceOffered` for that row, and the error page ([`serve/error-pages.ts`](serve/error-pages.ts)) offers it in the row's own words (`ROW_WORDS` in
 `../resolution/load-order.ts`: the button, the sentences, and the hint that says where to set the row to On, which names the table through
 `LOAD_ORDER_PLACE` and nowhere else). The button is a link to `/.orivon/load-through?source=<row>&token=<token>&to=<path>` on the site's own origin with a token
 only that page was given ([`gateway-consent.ts`](gateway-consent.ts): `SourceConsent`, an HMAC of the site's origin and the row, so a token for one row never grants another or is

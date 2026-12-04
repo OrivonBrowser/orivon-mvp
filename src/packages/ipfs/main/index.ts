@@ -8,6 +8,7 @@ import type { InternalDomain } from '../../../main/pages/internal-ipc.js'
 import type { InternalPageId } from '../../../main/pages/internal-pages.js'
 import { publishPinning } from '../../../main/registry-pinning.js'
 import type { SubsystemContext } from '../../../main/registry.js'
+import { IPFS_DECLARATION_ID } from '../integration/declaration.js'
 import { IPFS_ADDRESS, IPFS_NODE_DECLARATION_ID } from '../node/declaration.js'
 import { installPinning } from './pinning/install-pinning.js'
 import type { InstalledPinning, PinningInputs } from './pinning/install-pinning.js'
@@ -16,11 +17,11 @@ import { stillHeldWords } from './pinning/pinning-service.js'
 import { installedPinningSlot, publishInstalledPinning } from './pinning-slot.js'
 import { lendPreviousNode } from './move/install-move.js'
 
-/** The package `orivon.ipfs`, whose packet holds the node's page: its site is `ipfs.orivon.eth`, and the name's controller is the publisher the build records for it. */
+/** The package `orivon.ipfs`, whose packet holds the node's page and the reader's: its site is `ipfs.orivon.eth`, and the name's controller is the publisher the build records for it. */
 export const IPFS_PACKET: PacketListing = {
   name: 'ipfs',
   address: IPFS_ADDRESS,
-  ids: [IPFS_NODE_DECLARATION_ID],
+  ids: [IPFS_NODE_DECLARATION_ID, IPFS_DECLARATION_ID],
   publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
 }
 

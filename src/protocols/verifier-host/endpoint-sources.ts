@@ -1,11 +1,8 @@
 // The load-order rows installed integrations brought that are loaded by asking a server: one verifying gatherer for each, the same gatherer
-// the built-in IPFS and Swarm rows use, pointed at the one origin the declaration names. Rationale: README.md's Design notes.
+// the Swarm row uses, pointed at the one origin the declaration names. A source that names content of a network a protocol integration serves is read by the integration that declares it reads such sources (`ProtocolIntegration.readsEndpoints`), not here. Rationale: README.md's Design notes.
 
 import type { LoadSource } from '../protocol.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../resolution/load-order.js'
-import { createIpfsGatherer } from '../ipfs/gatherer.js'
-import type { ResolveTxt } from '../ipfs/dnslink.js'
-import type { SequenceStore } from '../ipfs/ipns.js'
 import { createSwarmGatherer } from '../swarm/gatherer.js'
 import type { FeedIndexStore } from '../swarm/feed.js'
 import type { Fetch } from '../gateways/gateways.js'
@@ -22,11 +19,6 @@ interface FenceDeps {
   readonly route: RoutePace
 }
 
-export interface IpfsEndpointDeps extends FenceDeps {
-  readonly resolveTxt: ResolveTxt
-  readonly ipnsSequences: SequenceStore
-}
-
 export interface SwarmEndpointDeps extends FenceDeps {
   readonly feedIndexes: FeedIndexStore
   readonly log: (line: string) => void
@@ -41,7 +33,7 @@ export function acceptedEndpointSources (sources: readonly EndpointSource[] | un
     if (typeof source !== 'object' || source === null) continue
     const { row, record, endpoint, name } = source
     if (!isRowId(row) || (BUILTIN_ROW_IDS as readonly string[]).includes(row) || seen.has(row)) continue
-    if (record !== 'ipfs' && record !== 'bzz') continue
+    if (record !== 'bzz') continue
     const origin = endpointOrigin(endpoint)
     if (origin === undefined) continue
     seen.add(row)
@@ -53,15 +45,6 @@ export function acceptedEndpointSources (sources: readonly EndpointSource[] | un
 /** The fence is made once per source and checks every request it sends, so a source whose server answers from another address, or points at a local one, fails its own loads and no other row's. */
 function fenceOf (source: EndpointSource, deps: FenceDeps): Fetch {
   return fencedEndpoint(source.endpoint, deps.transport, { allowLoopback: deps.allowLoopback, label: `the installed source ${source.name}` })
-}
-
-/** The IPFS rows of the sources, in the order given. No name service is asked: only the endpoint itself is asked for an IPNS record, which the gatherer checks against its signature. */
-export function ipfsEndpointRows (sources: readonly EndpointSource[] | undefined, deps: IpfsEndpointDeps): LoadSource[] {
-  return acceptedEndpointSources(sources).filter((source) => source.record === 'ipfs').map((source) => ({
-    row: source.row,
-    installed: { type: 'ipfs', name: source.name },
-    gatherer: createIpfsGatherer({ fetch: fenceOf(source, deps), gateways: [source.endpoint], ipnsNameServices: [], resolveTxt: deps.resolveTxt, ipnsSequences: deps.ipnsSequences, route: deps.route, sourceName: source.name })
-  }))
 }
 
 /** The Swarm rows of the sources, in the order given. */
