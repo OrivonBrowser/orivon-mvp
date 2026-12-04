@@ -194,6 +194,9 @@ export interface ConfirmText {
   readonly shellRows: string[]
   readonly payloadRows: string[]
   readonly chips: string[]
+  /** The caption of the box that holds the words of an installed Crypto's chips, and those chips as the quoted lines drawn in it; empty when the sheet draws none. */
+  readonly saidBy: string
+  readonly saidChips: string[]
   readonly bodyTitle: string
   /** The framed block a provider's words go in, or `null` when the sheet draws none. */
   readonly explain: ConfirmExplainText | null
@@ -238,6 +241,8 @@ export async function readConfirm (page: Page): Promise<ConfirmText> {
       shellRows: rows('.cs-rows:not(.cs-payload-rows)'),
       payloadRows: rows('.cs-payload-rows'),
       chips: Array.from(document.querySelectorAll('.cs-chip')).map((chip) => (chip.textContent ?? '').trim()),
+      saidBy: (document.querySelector('.cs-payload:has(.cs-said-chips) .cs-payload-caption')?.textContent ?? '').trim(),
+      saidChips: Array.from(document.querySelectorAll('.cs-payload .cs-said-chips li.cs-quoted')).map((line) => (line.textContent ?? '').trim()),
       bodyTitle: text('.cs-body-title'),
       explain: block === null ? null : {
         caption: within('.cs-explain-caption'),

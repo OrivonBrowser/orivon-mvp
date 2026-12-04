@@ -38,14 +38,16 @@ export type OperationScore = 'not rated' | { readonly level: ScoreLevel, readonl
  */
 export interface ConfirmRow { readonly label: string, readonly value: string, readonly payload?: boolean, readonly shell?: true }
 
-/** A flag on the operation: `danger` is black on red with a stop icon, `caution` is amber. */
-export interface ConfirmChip { readonly kind: 'danger' | 'caution', readonly text: string }
+/** A flag on the operation: `danger` is black on red with a stop icon, `caution` is amber. `quoted` marks one an installed Crypto wrote: drawn as its words in the box that names it, and cut before every flag the browser wrote. */
+export interface ConfirmChip { readonly kind: 'danger' | 'caution', readonly text: string, readonly quoted?: true }
 
 /** What the code's decoder read from the payload itself, as plain data. */
 export interface ConfirmFacts {
   readonly headline: string
   readonly rows: readonly ConfirmRow[]
   readonly chips: readonly ConfirmChip[]
+  /** Set by main when the headline is the browser's own words, written over those of the Crypto that read the rest: the sheet then never draws it as the Crypto's quote. */
+  readonly shellHeadline?: true
 }
 
 /** A piece of a provider's sentence: its own words, or a value Orivon read from the call's data. */
@@ -265,14 +267,15 @@ function cleanRows (rows: readonly ConfirmRow[], maxRows = MAX_ROWS, maxValue = 
   return kept
 }
 
+/** The chips, cleaned and cut to `MAX_CHIPS`: every flag the browser wrote keeps its place ahead of the flags a Crypto wrote, which fill what is left. */
 function cleanChips (chips: readonly ConfirmChip[]): readonly ConfirmChip[] {
   const kept: ConfirmChip[] = []
   for (const chip of chips) {
     const text = cleanLine(chip.text, MAX_CHIP)
-    if (text === '' || kept.length >= MAX_CHIPS) continue
-    kept.push({ kind: chip.kind === 'danger' ? 'danger' : 'caution', text })
+    if (text === '') continue
+    kept.push({ kind: chip.kind === 'danger' ? 'danger' : 'caution', text, ...(chip.quoted === true ? { quoted: true as const } : {}) })
   }
-  return kept
+  return [...kept.filter((chip) => chip.quoted !== true), ...kept.filter((chip) => chip.quoted === true)].slice(0, MAX_CHIPS)
 }
 
 const line = (text: unknown): string => cleanLine(text, MAX_ROW_TEXT)
@@ -436,7 +439,7 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     ...(onBehalfOf === '' ? {} : { onBehalfOf }),
     verb: cleanLine(spec.verb, MAX_VERB),
     code: cleanLine(spec.code, MAX_CODE),
-    facts: { headline: cleanLine(spec.facts.headline, MAX_HEADLINE), rows: cleanRows(spec.facts.rows), chips: cleanChips(spec.facts.chips) },
+    facts: { headline: cleanLine(spec.facts.headline, MAX_HEADLINE), rows: cleanRows(spec.facts.rows), chips: cleanChips(spec.facts.chips), ...(spec.facts.shellHeadline === true ? { shellHeadline: true as const } : {}) },
     ...(readBy === undefined ? {} : { readBy }),
     operationScore: cleanOperationScore(spec.operationScore),
     risk,

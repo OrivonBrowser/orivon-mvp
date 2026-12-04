@@ -257,6 +257,19 @@ describe('the facts of a call once its words are known', () => {
     const facts = applyWords(full, { kind: 'plain', why: 'no-fit', reason: 'short-data', chip: 'The data does not fit the function Attila names' })
     expect(facts.chips).toEqual(full.chips)
   })
+
+  it('gives the caution a slot ahead of the chips of an installed Crypto, however many it answered', () => {
+    const theirs = Array.from({ length: 4 }, (_, at) => ({ kind: 'danger' as const, text: `theirs ${at.toString()}`, quoted: true as const }))
+    const facts = applyWords({ ...FACTS, chips: [{ kind: 'caution', text: 'mine' }, ...theirs] }, { kind: 'plain', why: 'disagree', chip: DISAGREE_CHIP })
+    expect(facts.chips).toEqual([{ kind: 'caution', text: 'mine' }, { kind: 'caution', text: DISAGREE_CHIP }, theirs[0], theirs[1]])
+  })
+
+  it('writes the title of a call it explains as the browser\'s own, so a Crypto\'s title it replaced is never drawn as the Crypto\'s quote', () => {
+    const words = wordsFor(input([provider('Attila', REGISTER)]))
+    expect(applyWords(FACTS, words).shellHeadline).toBe(true)
+    expect(applyWords(FACTS, words, true)).not.toHaveProperty('shellHeadline')
+    expect(applyWords(FACTS, { kind: 'plain', why: 'none' })).not.toHaveProperty('shellHeadline')
+  })
 })
 
 const wire = (name: string): string => `0x${[...name.split('.').flatMap((label) => [Buffer.from(label).length.toString(16).padStart(2, '0'), Buffer.from(label).toString('hex')]), '00'].join('')}`

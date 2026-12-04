@@ -80,18 +80,23 @@ export function factsFromLine (line: string, style: FactsStyle): ConfirmFacts {
   return { ...facts, chips: facts.chips.slice(0, MAX_CHIPS) }
 }
 
+/** The chips of `chips` cut to the strip: every one the browser wrote keeps its place ahead of the chips an installed Crypto wrote (`quoted`), which fill only what is left. */
+export function fitChips (chips: readonly ConfirmChip[]): ConfirmChip[] {
+  return [...chips.filter((chip) => chip.quoted !== true), ...chips.filter((chip) => chip.quoted === true)].slice(0, MAX_CHIPS)
+}
+
 /** `warnings` of the screening, ahead of the decoder's own: they say what is wrong with the request, not what it holds. */
 export function withWarnings (facts: ConfirmFacts, warnings: readonly string[]): ConfirmFacts {
   if (warnings.length === 0) return facts
-  const chips: ConfirmChip[] = [...warnings.map((text): ConfirmChip => ({ kind: 'danger', text })), ...facts.chips]
-  return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
+  return { ...facts, chips: fitChips([...warnings.map((text): ConfirmChip => ({ kind: 'danger', text })), ...facts.chips]) }
 }
 
-/** `cautions` the shell adds, as caution chips after every danger chip and before the decoder's own cautions, so a full strip cuts the decoder's last chips and never these. */
+/** `cautions` the shell adds, as caution chips after every danger chip and before the decoder's own cautions, so a full strip cuts the decoder's last chips and never these; the chips of an installed Crypto come last of all. */
 export function withCautions (facts: ConfirmFacts, cautions: readonly string[]): ConfirmFacts {
   if (cautions.length === 0) return facts
   const own = cautions.map((text): ConfirmChip => ({ kind: 'caution', text }))
-  const chips = [...facts.chips.filter((chip) => chip.kind === 'danger'), ...own, ...facts.chips.filter((chip) => chip.kind !== 'danger')]
+  const browser = facts.chips.filter((chip) => chip.quoted !== true)
+  const chips = [...browser.filter((chip) => chip.kind === 'danger'), ...own, ...browser.filter((chip) => chip.kind !== 'danger'), ...facts.chips.filter((chip) => chip.quoted === true)]
   return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
 }
 

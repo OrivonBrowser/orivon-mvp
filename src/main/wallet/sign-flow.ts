@@ -16,7 +16,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { AnchoredConfirmation, AskAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
 import type { Confirmation } from '../shell/confirm-sheet/ask-confirmation.js'
 import type { OpenForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
-import type { ConfirmBody, ConfirmExplained, ConfirmFacts, ConfirmRow, ConfirmSpec, OperationScore, ReadBy } from '../shell/confirm-sheet/confirm-spec.js'
+import type { ConfirmBody, ConfirmChip, ConfirmExplained, ConfirmFacts, ConfirmRow, ConfirmSpec, OperationScore, ReadBy } from '../shell/confirm-sheet/confirm-spec.js'
 import { providerNameShown } from '../../trust/provider-name.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -373,8 +373,12 @@ export interface RequestReading {
   readonly explained?: ConfirmExplained
 }
 
-/** The facts a Crypto answered, drawn as an integration's words: every row is the request's own and never the shell's, whatever its label says. */
-const quoted = (facts: CryptoFacts): ConfirmFacts => ({ headline: facts.headline, rows: facts.rows.map((row): ConfirmRow => ({ label: row.label, value: row.value, payload: true })), chips: facts.chips })
+/** The facts a Crypto answered, drawn as an integration's words: every row is the request's own and never the shell's, whatever its label says, and every chip is the Crypto's and never one of the browser's flags. */
+const quoted = (facts: CryptoFacts): ConfirmFacts => ({
+  headline: facts.headline,
+  rows: facts.rows.map((row): ConfirmRow => ({ label: row.label, value: row.value, payload: true })),
+  chips: facts.chips.map((chip): ConfirmChip => ({ kind: chip.kind, text: chip.text, quoted: true }))
+})
 
 /** What the reader of a job answered for its request, and who it was: the facts, or undefined when it could not read them. A job with no Crypto is read by the decoder of its code, with no reader named. */
 async function readFacts (deps: SignFlowDeps, job: Pick<SignJob, 'code' | 'request' | 'style' | 'crypto'>, hints: ReadHints): Promise<{ readonly facts: ConfirmFacts, readonly by?: CryptoProvider['by'] } | undefined> {

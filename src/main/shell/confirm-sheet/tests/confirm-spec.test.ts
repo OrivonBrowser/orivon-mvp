@@ -242,6 +242,26 @@ describe('who read the facts of a sheet', () => {
   })
 })
 
+describe('the chips of an installed Crypto on a sheet', () => {
+  const theirs = Array.from({ length: 4 }, (_, at) => ({ kind: 'danger' as const, text: `theirs ${String(at)}`, quoted: true as const }))
+
+  it('stay marked as the Crypto\'s, and only when they are marked exactly true', () => {
+    const cleaned = cleanConfirmSpec({ ...SPEC, facts: { headline: 'h', rows: [], chips: [theirs[0] as typeof theirs[0], { kind: 'caution', text: 'x', quoted: 'yes' as never }] } })
+    expect(cleaned.facts.chips).toEqual([{ kind: 'caution', text: 'x' }, theirs[0]])
+  })
+
+  it('never keep one of the browser\'s chips off the sheet: they go ahead of the Crypto\'s whatever order main gave', () => {
+    const cleaned = cleanConfirmSpec({ ...SPEC, facts: { headline: 'h', rows: [], chips: [...theirs, { kind: 'caution', text: 'mine 1' }, { kind: 'danger', text: 'mine 2' }] } })
+    expect(cleaned.facts.chips).toEqual([{ kind: 'caution', text: 'mine 1' }, { kind: 'danger', text: 'mine 2' }, theirs[0], theirs[1]])
+  })
+
+  it('keep the title the browser wrote over theirs marked as the browser\'s, only when it is exactly true', () => {
+    expect(cleanConfirmSpec({ ...SPEC, facts: { headline: 'h', rows: [], chips: [], shellHeadline: true } }).facts.shellHeadline).toBe(true)
+    expect(cleanConfirmSpec({ ...SPEC, facts: { headline: 'h', rows: [], chips: [], shellHeadline: 'yes' as never } }).facts).not.toHaveProperty('shellHeadline')
+    expect(cleanConfirmSpec(SPEC).facts).not.toHaveProperty('shellHeadline')
+  })
+})
+
 describe('the Unprotected mark of a sheet', () => {
   it('is kept only when it is exactly true, and reaches the view', () => {
     expect(cleanConfirmSpec({ ...SPEC, unprotected: true }).unprotected).toBe(true)

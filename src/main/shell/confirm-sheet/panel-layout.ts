@@ -2,7 +2,7 @@
 // The sheet that carries a panel is as tall as the window leaves it (between a least and a most height) and has fixed bands (the asker,
 // the facts and the steps of a series at the top, the buttons at the foot); the panel takes every pixel between them. So the panel's rectangle never depends on what
 // the page measured or on text a payload wrote. What the page reports of its body is only narrowed by this, never widened. Pure, no Electron.
-import type { ConfirmExplained, ConfirmSpec } from './confirm-spec.js'
+import type { ConfirmExplained, ConfirmFacts, ConfirmSpec } from './confirm-spec.js'
 import type { SeriesBody, SeriesStepView } from './series-body.js'
 import type { PanelBox } from './panel-seam.js'
 
@@ -243,11 +243,17 @@ const CHECK_LINE = 17
 const CHECK_CHARS = 80
 const SERIES_CLOSING_PX = 40
 
+/** How many pills the facts' flags draw, and the rows of the request's box the flags of an installed Crypto draw: those are quoted lines in the box, not pills. */
+function flagsOf (chips: ConfirmFacts['chips']): { readonly pills: number, readonly said: ReadonlyArray<{ readonly label: string, readonly value: string }> } {
+  return { pills: chips.filter((chip) => chip.quoted !== true).length, said: chips.filter((chip) => chip.quoted === true).map((chip) => ({ label: '', value: chip.text })) }
+}
+
 function stepHeight (step: SeriesStepView): number {
   const shell = step.facts.rows.filter((row) => row.payload !== true)
-  const payload = step.facts.rows.filter((row) => row.payload === true)
+  const { pills, said } = flagsOf(step.facts.chips)
+  const payload = [...step.facts.rows.filter((row) => row.payload === true), ...said]
   return STEP_PAD + linesOf(step.facts.headline, STEP_HEADLINE_CHARS) * STEP_HEADLINE_LINE + STEP_META_LINE +
-    (step.facts.chips.length === 0 ? 0 : Math.ceil(step.facts.chips.length / CHIPS_PER_ROW) * STEP_CHIP_ROW) +
+    (pills === 0 ? 0 : Math.ceil(pills / CHIPS_PER_ROW) * STEP_CHIP_ROW) +
     (shell.length === 0 ? 0 : rowsHeight(shell, ROW_CHARS, ROW_LINE)) +
     (step.explained === undefined ? 0 : EXPLAIN_PX) +
     (payload.length === 0 ? 0 : STEP_PAYLOAD_CHROME + rowsHeight(payload, PAYLOAD_CHARS, ROW_LINE)) +
@@ -278,11 +284,12 @@ function headHeight (spec: ConfirmSpec): number {
 function factsHeight (spec: ConfirmSpec): number {
   const { headline, rows, chips } = spec.facts
   const shell = rows.filter((row) => row.payload !== true)
-  const payload = rows.filter((row) => row.payload === true)
-  const chipRows = Math.ceil(chips.length / CHIPS_PER_ROW)
+  const { pills, said } = flagsOf(chips)
+  const payload = [...rows.filter((row) => row.payload === true), ...said]
+  const chipRows = Math.ceil(pills / CHIPS_PER_ROW)
   const natural = FACTS_PAD + linesOf(headline, HEADLINE_CHARS) * HEADLINE_LINE +
     under(spec.unprotected === true ? UNPROTECTED_PX : 0) +
-    under(chips.length === 0 ? 0 : chipRows * CHIP_LINE + (chipRows - 1) * CHIP_GAP) +
+    under(pills === 0 ? 0 : chipRows * CHIP_LINE + (chipRows - 1) * CHIP_GAP) +
     under(shell.length === 0 ? 0 : rowsHeight(shell, ROW_CHARS, ROW_LINE)) +
     under(spec.explained === undefined ? 0 : explainedHeight(spec.explained)) +
     under(payload.length === 0 ? 0 : PAYLOAD_BOX + rowsHeight(payload, PAYLOAD_CHARS, PAYLOAD_LINE)) +

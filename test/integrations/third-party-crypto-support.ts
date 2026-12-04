@@ -111,7 +111,7 @@ export async function listState (app: ElectronApplication, principal: string): P
 }
 
 /** Makes the Crypto dishonest, or honest again. */
-export async function misbehave (app: ElectronApplication, principal: string, change: { wrongAddress?: boolean, otherPath?: boolean, extraField?: boolean, noFacts?: boolean }): Promise<void> {
+export async function misbehave (app: ElectronApplication, principal: string, change: { wrongAddress?: boolean, otherPath?: boolean, extraField?: boolean, noFacts?: boolean, chips?: boolean }): Promise<void> {
   await seam(app, 'start', principal)
   await seam(app, 'call', principal, 'cryptoBehaviour', change)
 }

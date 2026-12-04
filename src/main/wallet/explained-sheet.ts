@@ -14,8 +14,9 @@ import type { CalldataRefusal, FunctionRefusal } from '../../wallet/eth/explaine
 import { riskOfCall } from '../../wallet/policy/call-risk.js'
 import type { CallReading, CallRisk, ProviderAnswer } from '../../wallet/policy/call-risk.js'
 import type { ScreeningRisk } from '../../wallet/policy/sign-screening.js'
-import { MAX_CHIPS, MAX_EXPLAINED_ITEMS } from '../shell/confirm-sheet/confirm-spec.js'
+import { MAX_EXPLAINED_ITEMS } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ConfirmExplained, ConfirmFacts, ConfirmSentencePart, OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
+import { fitChips } from './confirm-facts.js'
 import type { Rating } from './operation-rating.js'
 
 export const DISAGREE_CHIP = 'Your Web3 Score providers disagree on what this function is'
@@ -182,11 +183,11 @@ export function sayWords (words: SheetWords, risk: CallRisk, code?: CodeNote): s
 
 /**
  * The facts of a call with its words known. Explained, the title is Orivon's and names the address called, and the row that counted
- * the data's bytes goes: the values say what the data holds. Not explained, the facts stay as they are, with the caution when there is one.
+ * the data's bytes goes: the values say what the data holds. Not explained, the facts stay as they are, with the caution when there is one, which takes a slot ahead of the chips of an installed Crypto.
  * `headlineRead` keeps the title and the rows of a call the browser itself already read from a declaration the person's providers confirm.
  */
 export function applyWords (facts: ConfirmFacts, words: SheetWords, headlineRead = false): ConfirmFacts {
-  if (words.kind === 'explained') return headlineRead ? facts : { ...facts, headline: words.headline, rows: facts.rows.filter((row) => row.label !== 'Data') }
+  if (words.kind === 'explained') return headlineRead ? facts : { ...facts, headline: words.headline, shellHeadline: true, rows: facts.rows.filter((row) => row.label !== 'Data') }
   if (words.why === 'none') return facts
-  return { ...facts, chips: [...facts.chips, { kind: 'caution' as const, text: words.chip }].slice(0, MAX_CHIPS) }
+  return { ...facts, chips: fitChips([...facts.chips, { kind: 'caution' as const, text: words.chip }]) }
 }

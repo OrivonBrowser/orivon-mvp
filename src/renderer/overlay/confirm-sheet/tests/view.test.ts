@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { viewOf } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
-import { asCamera, asPanelHeight, escapeOn, explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, panelNamed, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, shownByParts, shownByText, UNPROTECTED_LINE, waitingWords, withoutPanel } from '../view.js'
+import { asCamera, asPanelHeight, escapeOn, explainsCaption, failureWords, GRANTS_POWER_TAG, headlineQuoted, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, panelNamed, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, shownByParts, shownByText, UNPROTECTED_LINE, waitingWords, withoutPanel } from '../view.js'
 
 const VIEW = {
   id: 'c1',
@@ -25,6 +25,26 @@ describe('isConfirmView and who read the facts', () => {
     expect(isConfirmView({ ...VIEW, readBy: { name: 'Their Crypto', level: 2, quoted: true } })).toBe(true)
     expect(isConfirmView({ ...VIEW, readBy: { name: 'Orivon Nostr', level: null, quoted: false } })).toBe(true)
     for (const bad of [null, 'Their Crypto', {}, { name: 'x', level: 2 }, { name: 'x', level: 9, quoted: true }, { name: 'x', level: 2, quoted: 'yes' }, { name: 4, level: 2, quoted: true }]) expect(isConfirmView({ ...VIEW, readBy: bad })).toBe(false)
+  })
+})
+
+describe('the facts of a view that holds an installed Crypto\'s words', () => {
+  const facts = (over: Record<string, unknown>) => ({ ...VIEW.facts, ...over })
+
+  it('takes a chip marked as the Crypto\'s and a headline marked as the browser\'s, only when each is exactly true', () => {
+    expect(isConfirmView({ ...VIEW, facts: facts({ chips: [{ kind: 'danger', text: 'x', quoted: true }], shellHeadline: true }) })).toBe(true)
+    for (const bad of [false, 'yes', 1, null]) {
+      expect(isConfirmView({ ...VIEW, facts: facts({ chips: [{ kind: 'danger', text: 'x', quoted: bad }] }) })).toBe(false)
+      expect(isConfirmView({ ...VIEW, facts: facts({ shellHeadline: bad }) })).toBe(false)
+    }
+  })
+
+  it('draws the headline as the Crypto\'s quote while the Crypto wrote it, and never once the browser wrote it over the Crypto\'s', () => {
+    const readBy = { name: 'Their Crypto', level: 2 as const, quoted: true }
+    expect(headlineQuoted({ readBy, facts: VIEW.facts })).toBe(true)
+    expect(headlineQuoted({ readBy, facts: { ...VIEW.facts, shellHeadline: true } })).toBe(false)
+    expect(headlineQuoted({ readBy: { ...readBy, quoted: false }, facts: VIEW.facts })).toBe(false)
+    expect(headlineQuoted({ facts: VIEW.facts })).toBe(false)
   })
 })
 
