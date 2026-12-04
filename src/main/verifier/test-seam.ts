@@ -256,10 +256,10 @@ export function shippedCheckpointAgeDays (): number | undefined {
 }
 
 /**
- * Test builds only: `regtest` while a suite runs the browser's payments on a Bitcoin and Lightning network of its own (`ORIVON_TEST_BITCOIN_NETWORK=regtest`), so an invoice and a refund address of that
- * network are the ones a payment takes; undefined in an ordinary build, which is on the main network.
+ * Test builds only: `regtest` while a suite runs the browser's payments on a test network of its own (`ORIVON_TEST_BITCOIN_NETWORK=regtest`), so an invoice and a refund address of that network are the
+ * ones a payment takes; undefined in an ordinary build, which is on the main network.
  */
-export function bitcoinTestNetwork (): 'regtest' | undefined {
+export function paymentsTestNetwork (): 'regtest' | undefined {
   return SEAM_ENABLED && process.env['ORIVON_TEST_BITCOIN_NETWORK']?.trim() === 'regtest' ? 'regtest' : undefined
 }
 
