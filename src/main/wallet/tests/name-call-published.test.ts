@@ -125,11 +125,16 @@ describe('what the resolver that answers for the name says of its other records'
     const own = await say('set')
     expect(noteOf(own)).toBeUndefined()
     expect(own.saidBy).toBeUndefined()
-    expect(noteOf(await say(undefined))?.value).toBe(MAYBE)
+    // With no word the cautious words are the browser's own row, outside the box of what the resolver said, and no one is named as having said them.
+    const unsaid = await say(undefined)
+    expect(noteOf(unsaid)).toEqual({ label: 'Other records', value: MAYBE, shell: true })
+    expect(unsaid.saidBy).toBeUndefined()
   })
 
-  it('ignores the word of a caller that is not the resolver answering for the contract, and draws the cautious words', async () => {
-    expect(noteOf(await say('inherited', SITE))?.value).toBe(MAYBE)
+  it('ignores the word of a caller that is not the resolver answering for the contract, and draws the cautious words as the browser\'s own row', async () => {
+    const site = await say('inherited', SITE)
+    expect(noteOf(site)).toEqual({ label: 'Other records', value: MAYBE, shell: true })
+    expect(site.saidBy).toBeUndefined()
   })
 
   it('says it of a call that sets a record and of no other', async () => {

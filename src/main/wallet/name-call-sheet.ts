@@ -38,11 +38,15 @@ export interface NamedCall {
   readonly notes?: readonly ConfirmRow[]
 }
 
-/** What the integration said of the name's other records, as a line of its own: nothing when it said the name has records of its own, the cautious words when it said nothing or does not know. */
+/** What the integration said of the name's other records, as a line of its own: nothing when it said the name has records of its own or said nothing, the cautious words when it said it does not know. */
 function otherRecordsNote (candidate: NameCallCandidate): ConfirmRow | undefined {
-  if (candidate.shape !== 'set-record' || candidate.otherRecords === 'set') return undefined
+  if (candidate.shape !== 'set-record' || candidate.otherRecords === 'set' || candidate.otherRecords === undefined) return undefined
   return { label: OTHER_RECORDS_LABEL, value: candidate.otherRecords === 'inherited' ? INHERITED_WORDS : MAYBE_INHERITED_WORDS }
 }
+
+/** The browser's own line, outside what any integration said, for a call that changes a record when the integration that made it said nothing of the name's other records: the cautious words. */
+const unsaidRecordsRow = (candidate: NameCallCandidate): readonly ConfirmRow[] =>
+  candidate.shape === 'set-record' && candidate.otherRecords === undefined ? [{ label: OTHER_RECORDS_LABEL, value: MAYBE_INHERITED_WORDS }] : []
 
 export interface NamedCallInput {
   readonly start: NameCallStart
@@ -120,7 +124,7 @@ export async function readNamedCall (input: NamedCallInput): Promise<NamedCall |
     countNameJudgement('now', readWord(chain))
     if (candidate.shape === 'set-record') countNameJudgement('records', candidate.otherRecords ?? 'unknown')
     const note = otherRecordsNote(candidate)
-    return { rating, nameCall, used: true, changed: false, rows: [{ label: DESCRIBED_BY, value: `${candidate.integration}, checked by ${providers.join(', ')}` }], ...(note === undefined ? {} : { notes: [note] }) }
+    return { rating, nameCall, used: true, changed: false, rows: [{ label: DESCRIBED_BY, value: `${candidate.integration}, checked by ${providers.join(', ')}` }, ...unsaidRecordsRow(candidate)], ...(note === undefined ? {} : { notes: [note] }) }
   } finally {
     context.signal.removeEventListener('abort', stop)
     // Whatever way this ends, the node is asked no more for a sheet that is drawn or gone.
