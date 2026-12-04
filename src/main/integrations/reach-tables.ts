@@ -216,7 +216,7 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'BOLTZ_NET_0_1.swap': 'Can send data out through Boltz (make a swap)',
   'BTC_NET_0_1.broadcast': 'Can send data out through Bitcoin (broadcast)',
   'ETH_NET_0_1.broadcast': 'Can send data out through Ethereum (broadcast)',
-  'ETH_0_1.plan': 'Can send data out through Ethereum (store data in transactions you confirm)',
+  'ETH_0_1.plan': 'Can send data out through the wallet (store data in transactions you confirm)',
   'ETH_0_1.series': 'Can send data out through Ethereum (a series of transactions you confirm)',
   'ETHFS_0_1.write': 'Can send data out through Ethereum (store files with EthFS)',
   'FACILITATOR_0_1.prepare': 'Can send data out through a payment facilitator (prepare a payment)',

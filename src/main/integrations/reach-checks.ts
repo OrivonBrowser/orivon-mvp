@@ -1,8 +1,7 @@
 // The reach-class refusals: an integration that can carry data out of the browser gets no code that reaches the person's keys or payments, and a type
 // that holds keys or addresses gets no code that can carry data out. What can carry data out is what the declaration asks for: a member of
-// `NETWORK_CAPABILITIES`, or the type's own connections, which only an empty `net` gives up. A declaration that opens no connection of its own (an
-// EthFS node reads Ethereum through the person's nodes) may use the wallet's codes, each use confirmed on a sheet as a site's is. A code the browser
-// holds no definition of fails closed for both: what it reaches is not known.
+// `NETWORK_CAPABILITIES`, or the type's own connections, which only an empty `net` gives up. A declaration that opens no connection of its own may use
+// the wallet's codes, each use confirmed on a sheet as a site's is. A code the browser holds no definition of fails closed for both: what it reaches is not known.
 import { NETWORK_CAPABILITIES } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
 import { declaredNet, reachOf } from '../../standards/net-need.js'

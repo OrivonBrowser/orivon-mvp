@@ -416,7 +416,7 @@ describe('a logic integration that holds keys or addresses', () => {
     expect(words('IPFS_0_1')).toContain('through IPFS (add)')
     expect(words('BTC_NET_0_1')).toBe('A crypto cannot use BTC_NET_0_1, which can send data out through Bitcoin (broadcast).')
     expect(words('ETH_NET_0_1')).toContain('Ethereum (broadcast)')
-    expect(words('ETH_0_1')).toBe('A crypto cannot use ETH_0_1, which can send data out through Ethereum (a series of transactions you confirm). | A crypto cannot use ETH_0_1, which can send data out through Ethereum (store data in transactions you confirm).')
+    expect(words('ETH_0_1')).toBe('A crypto cannot use ETH_0_1, which can send data out through Ethereum (a series of transactions you confirm). | A crypto cannot use ETH_0_1, which can send data out through the wallet (store data in transactions you confirm).')
   })
 
   it('cannot use a code Orivon does not define, or one it has not classified', () => {
