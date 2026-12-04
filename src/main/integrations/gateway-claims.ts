@@ -3,7 +3,6 @@
 import { parse } from 'tldts'
 import type { Integration, NameGateway } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { BUILTIN_GATEWAYS } from './builtins/gateways.js'
 import { gatewayWhy } from './gateway-words.js'
 import type { GatewayRefusal } from './gateway-words.js'
 import { gatewayDeclarationRefused } from './run-refusals.js'
@@ -29,17 +28,17 @@ export function gatewayClaimsOf (declaration: Integration): readonly ClaimedGate
 }
 
 /**
- * What the browser lists and what the installed integrations claim, once each. An integration whose id is in `replaced` is left out: a declaration
+ * What the rows the browser ships list and what the installed integrations claim, once each. An integration whose id is in `replaced` is left out: a declaration
  * that is being installed or updated stands in place of the one the registry holds, and answers for its own claims.
  */
-export function installedGatewayClaims (entries: readonly IntegrationEntry[], replaced: ReadonlySet<string>, builtin: Readonly<Record<string, readonly NameGateway[]>> = BUILTIN_GATEWAYS): readonly ClaimedGateway[] {
+export function installedGatewayClaims (entries: readonly IntegrationEntry[], replaced: ReadonlySet<string>): readonly ClaimedGateway[] {
   const seen = new Set<string>()
-  const installed = entries.flatMap((entry) => {
-    if (entry.builtIn || entry.declaration === undefined || replaced.has(entry.id) || seen.has(entry.id)) return []
+  return entries.flatMap((entry) => {
+    if (entry.builtIn) return (entry.gateways ?? []).map((gateway) => ({ host: gateway.host, by: THE_BROWSER }))
+    if (entry.declaration === undefined || replaced.has(entry.id) || seen.has(entry.id)) return []
     seen.add(entry.id)
     return gatewayClaimsOf(entry.declaration)
   })
-  return [...Object.values(builtin).flatMap((list) => list.map((gateway) => ({ host: gateway.host, by: THE_BROWSER }))), ...installed]
 }
 
 /** Whether `host` is itself a public suffix, ICANN's or a private one (`github.io`): a site under it belongs to someone else. */

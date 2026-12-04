@@ -7,7 +7,7 @@ import type { InstallRunResult } from '../install-runner.js'
 import { ORIGIN, createRig, refusingNodes } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { NAMESPACE, resolverOf } from './name-call-world.js'
-import { OTHER_ORIGIN, installed } from './support.js'
+import { OTHER_ORIGIN, builtIn, installed } from './support.js'
 
 const FILES = { 'resolver.html': '<!doctype html><title>resolver</title>' }
 const rigs: Rig[] = []
@@ -20,6 +20,7 @@ const resolverWith = (hosts: readonly string[], over: Partial<Integration> = {})
 function install (integrations: readonly Integration[]): { readonly made: Rig, readonly run: () => Promise<InstallRunResult> } {
   const made = createRig({ site: { integrations, files: FILES } })
   rigs.push(made)
+  made.integrations.seedBuiltIns([builtIn('ens', 'name-resolution', '.eth', { gateways: [{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }] })])
   const runner = createInstallRunner({ ...made.deps, nodes: refusingNodes, invokeFor: conformanceStandIn(made.registry.view) })
   return { made, run: async () => await runner.install({ hintedUrl: ORIGIN }) }
 }

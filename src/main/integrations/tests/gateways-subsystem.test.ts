@@ -18,10 +18,10 @@ const registry = (rows: readonly unknown[]): SubsystemContext['integrations'] =>
 
 describe('the subsystem that feeds the table of gateways in force', () => {
   it('gives the table its list from the registry before any window opens', () => {
-    const row = { id: 'builtin:ens', type: 'name-resolution', key: '.eth', builtIn: true, state: 'on', order: 0 }
+    const row = { id: 'builtin:ens', type: 'name-resolution', key: '.eth', builtIn: true, state: 'on', order: 0, gateways: [{ host: 'names.example', namespace: '.eth' }] }
     gatewaysSubsystem.afterReady?.({ integrations: registry([row]) } as SubsystemContext)
-    expect(GATEWAY_TABLE.list().length).toBeGreaterThan(0)
-    expect(GATEWAY_TABLE.firstFor('.eth')).toBeDefined()
+    expect(GATEWAY_TABLE.list()).toEqual([{ host: 'names.example', namespace: '.eth' }])
+    expect(GATEWAY_TABLE.firstFor('.eth')).toEqual({ host: 'names.example', namespace: '.eth' })
     expect(noteProblem).not.toHaveBeenCalled()
   })
 

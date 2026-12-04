@@ -95,8 +95,7 @@ not serve in the gateway's namespace. A name that would itself sit under a gatew
 
 **[`gateway-table.ts`](gateway-table.ts) holds the gateways, and the hooks read it at the moment they map an address.** A gateway is in force while its resolver's row for
 the namespace is on and not revoked, and the person's record of what they accepted holds the grant `name-gateways` on for the declaration the row holds; a row the
-browser ships is in force with no grant, from the list in [`../integrations/builtins/gateways.ts`](../integrations/builtins/gateways.ts) (data keyed by row id, which a row that moves
-into a package leaves). [`../integrations/gateways-subsystem.ts`](../integrations/gateways-subsystem.ts) feeds the table before any window opens, so a tab restored at start maps its saved
+browser ships is in force with no grant, from the `gateways` its own row declares, as an installed resolver's declaration does. [`../integrations/gateways-subsystem.ts`](../integrations/gateways-subsystem.ts) feeds the table before any window opens, so a tab restored at start maps its saved
 entries by it, and again at every change of the rows or of a record. A table with nothing in it maps nothing, and an installed resolver's gateways are in force nowhere until the
 install question that asks for the grant writes it. When the table changes the installer registers its handler again for the hosts now in force, and drops it with none. A link
 another browser opens for a name (`../os/web-link.ts`) is written with the first gateway in force for the name's namespace, and a namespace with none has no such link.
