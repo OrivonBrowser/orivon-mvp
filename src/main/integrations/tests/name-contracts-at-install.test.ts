@@ -71,6 +71,14 @@ describe('checkNameContracts: what the node shows of each contract', () => {
     expect(wordsOf(outcome)).toContain('its code can hand a call to other code')
   })
 
+  it('refuses a plain contract that delegates only to itself when a function it declares reaches the delegation', async () => {
+    // Six words for a DELEGATECALL, the fifth the ADDRESS instruction's: every path of this code reaches it, so each declared call does.
+    const held = plain(SIGNATURES, [0x60, 0, 0x60, 0, 0x60, 0, 0x60, 0, 0x30, 0x5a, 0xf4])
+    const outcome = await checkNameContracts(resolverOf([describing(held)]), over({ [REGISTRY]: held }))
+    expect(codeOf(outcome)).toBe('contract-code')
+    expect(wordsOf(outcome)).toContain('can run another call than the one shown')
+  })
+
   it('refuses a plain contract with a proxy slot set', async () => {
     const held = plain()
     const outcome = await checkNameContracts(resolverOf([describing(held)]), over({ [REGISTRY]: { ...held, implementation: IMPLEMENTATION } }))
