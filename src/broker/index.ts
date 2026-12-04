@@ -392,7 +392,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) } })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration') },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal) },
     net,
     netOn,
     id,

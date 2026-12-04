@@ -31,30 +31,60 @@ export function declaredLoopbackPort (entry: Pick<IntegrationEntry, 'declaration
   return undefined
 }
 
-/** A range of loopback ports one installed integration's declaration says its page listens on. */
+/** A range of loopback ports one installed integration's declaration holds for its page. */
 export interface DeclaredListen {
-  /** The integration's principal: the only caller of `orivon.net` that may reach the range. */
+  /** The integration's principal: the only caller of `orivon.net` that may reach the range, with any other whose range covers the same port. */
   readonly principal: string
   readonly lo: number
   readonly hi: number
 }
 
+/** The most ports a declared range holds from the declaration alone; a wider one holds only the ports its integration listens on. Provisional: what a node declares is a port or a few. */
+export const HELD_RANGE_PORTS = 16
+
+const NO_PORTS: ReadonlySet<number> = new Set()
+
 /**
- * Every port range a row's declaration lists in `tcp.listen.local` or `tcp.listen.network`, with the principal of the row. A network listener answers on loopback too, so both
- * scopes hold. A pattern a listen grant could never carry (`*`, a port under 1024, one that does not parse) holds nothing. A row is read whatever its state, because the page may
- * start at any moment and what the declaration says is what it will hold: nothing here names a package or a port.
+ * The port ranges the rows' declarations hold, with the principal of the row. A row's `tcp.listen.local` and `tcp.listen.network` both count, because a network listener answers on loopback
+ * too. A pattern a listen grant could never carry (`*`, a port under 1024, one that does not parse) holds nothing. A row is read whatever its state, because the page may start at any
+ * moment and what the declaration says is what it will hold, with two bounds so a declaration cannot keep the machine's other ports from the other principals: a range of more than
+ * `HELD_RANGE_PORTS` ports holds only the ports its integration listens on now (`listensNow`), and a port that several declarations hold goes to those of them that listen on it now, or to
+ * all of them while none does. Nothing here names a package or a port.
  */
-export function declaredListens (entries: ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'declaration'>>): readonly DeclaredListen[] {
-  const found: DeclaredListen[] = []
+export function declaredListens (entries: ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'declaration'>>, listensNow: (principal: string) => ReadonlySet<number> = () => NO_PORTS): readonly DeclaredListen[] {
+  /** The principals that claim each port, in the order the rows name them. */
+  const claims = new Map<number, Set<string>>()
+  const claim = (port: number, principal: string): void => { claims.set(port, (claims.get(port) ?? new Set<string>()).add(principal)) }
   for (const { principal, declaration } of entries) {
     const listen = declaration?.capabilities?.net?.tcp?.listen
     if (principal === undefined || listen === undefined) continue
     for (const pattern of [...(listen.local ?? []), ...(listen.network ?? [])]) {
       const spec = typeof pattern === 'string' ? parsePortSpec(pattern.trim()) : null
-      if (spec !== null && spec !== 'any' && spec.lo >= MIN_UNPRIVILEGED_PORT) found.push({ principal, lo: spec.lo, hi: spec.hi })
+      if (spec === null || spec === 'any' || spec.lo < MIN_UNPRIVILEGED_PORT) continue
+      if (spec.hi - spec.lo < HELD_RANGE_PORTS) {
+        for (let port = spec.lo; port <= spec.hi; port++) claim(port, principal)
+      } else {
+        for (const port of listensNow(principal)) if (port >= spec.lo && port <= spec.hi) claim(port, principal)
+      }
     }
   }
-  return found
+  const kept = new Map<string, number[]>()
+  for (const [port, claimants] of claims) {
+    const listening = [...claimants].filter((principal) => listensNow(principal).has(port))
+    for (const principal of listening.length > 0 ? listening : claimants) kept.set(principal, [...kept.get(principal) ?? [], port])
+  }
+  return [...kept].flatMap(([principal, ports]) => rangesOf(ports.sort((a, b) => a - b)).map(([lo, hi]) => ({ principal, lo, hi })))
+}
+
+/** Sorted ports as the runs of consecutive ones. */
+function rangesOf (ports: readonly number[]): ReadonlyArray<readonly [number, number]> {
+  const runs: Array<[number, number]> = []
+  for (const port of ports) {
+    const last = runs[runs.length - 1]
+    if (last !== undefined && port === last[1] + 1) last[1] = port
+    else runs.push([port, port])
+  }
+  return runs
 }
 
 /**

@@ -243,6 +243,8 @@ export interface Broker extends BrokerPresenceGrants {
      * only through a grant. Read at each request a page makes, so it allocates a set and nothing else. Never throws.
      */
     integrationListenPortsSync(): ReadonlySet<number>
+    /** The TCP ports `principal`'s listeners hold now, at either scope: what a declared range that is too wide to hold whole is narrowed to. Read at each ask, allocates a set and nothing else. Never throws. */
+    listenPortsSync(principal: string): ReadonlySet<number>
   }
   /**
    * `net` for the host instance of an integration that has a route and a loopback rule of its own (`CreateBrokerOptions.routeFor`, `loopbackGate`): the same grants,
