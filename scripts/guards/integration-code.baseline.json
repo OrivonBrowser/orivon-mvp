@@ -528,7 +528,6 @@
     "src/wallet/sign-payloads/eth-sign.ts": 1,
     "src/wallet/sign-payloads/eth-transaction.ts": 1,
     "src/wallet/sign-payloads/eth.ts": 2,
-    "src/wallet/sign-payloads/handlers.ts": 9,
     "src/wallet/sign-payloads/nostr.ts": 21
   }
 }
