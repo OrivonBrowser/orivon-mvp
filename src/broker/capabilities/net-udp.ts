@@ -124,6 +124,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const route = deps.routeFor?.(key)
     if (route !== undefined && scope === 'network') throw fail('denied', 'a routed app cannot bind a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'udp.bind', scope, opts.port)
+    // The ports `listen` is kept off (./net-listen.ts): a port an installed integration declares, and one Orivon listens on, is no other principal's to take.
+    if (deps.ownLoopbackPort?.(opts.port, key) === true) throw fail('denied', 'the bind was not authorised')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let bound: BoundUdpSocket
@@ -147,6 +149,11 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         // that is actually bound and holding a port.
         await bound.destroy('revoked')
         throw fail('revoked', 'the grant authorising this bind was withdrawn')
+      }
+      // Port 0 asks the system for one, so the port is known only now.
+      if (deps.ownLoopbackPort?.(bound.localPort, key) === true) {
+        await bound.destroy('failed')
+        throw fail('denied', 'the bind was not authorised')
       }
 
       const routing = route === undefined ? undefined : routeBoundUdp(bound)
