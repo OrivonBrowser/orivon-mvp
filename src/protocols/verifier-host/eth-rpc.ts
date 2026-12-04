@@ -17,6 +17,7 @@ import type { LogReadDeps } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import { displayEndpoint } from './light-client/endpoint-mask.js'
 import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD } from './light-client/server-ask.js'
+import { SERVER_LOG_BLOCKS, SERVER_READ_METHODS } from './light-client/server-reads.js'
 import { serverTroublesOf } from './light-client/server-troubles.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
@@ -29,6 +30,8 @@ export interface EthSource {
   readonly status: () => LightClientState
   readonly ccipRequest: CcipRequest
   readonly by: EthAnsweredBy['provider']
+  /** The same execution servers the light client uses, asked for the history it cannot prove (`serverReads`): their word, which proves nothing. Absent, nothing is asked of them. */
+  readonly servers?: Eip1193Provider
 }
 
 export { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS }
@@ -289,10 +292,53 @@ async function pieceWiseLogs (filter: Record<string, unknown>, span: { readonly 
 }
 
 /**
- * Answers a page's read of Ethereum from `source`; never throws, a refusal and a failure being replies. The offchain lookups of a call end when `cancelled` fires; the light client's own
- * request cannot be taken back. `now` is the clock a log query paces its pieces by; the request's `deadlineMs` bounds what it starts.
+ * Whether the execution servers may be asked in place of the light client for `request`, and whether only they can answer it: a caller that asked for the answer with its proof, a read of
+ * history the client cannot prove (`SERVER_READ_METHODS`) of mainnet through a client that has servers, within what a server answers at once. `alone`: a log range wider than the client is
+ * asked at once, which it would refuse.
+ */
+function serverAsk (request: EthRpcRequest, source: EthSource): { readonly alone: boolean } | undefined {
+  if (request.unprovenHistory !== true || source.servers === undefined || source.by !== 'helios') return undefined
+  if ((request.network !== undefined && request.network !== 'mainnet') || !SERVER_READ_METHODS.has(request.method) || ethRpcRefusal(request.method, request.params) !== undefined) return undefined
+  if (request.method !== 'eth_getLogs') return { alone: false }
+  const { fromBlock, toBlock, blockHash } = (request.params[0] ?? {}) as { fromBlock?: unknown, toBlock?: unknown, blockHash?: unknown }
+  if (blockHash !== undefined) return { alone: false }
+  if (typeof fromBlock !== 'string' || typeof toBlock !== 'string' || !HEX_BLOCK_NUMBER.test(fromBlock) || !HEX_BLOCK_NUMBER.test(toBlock)) return { alone: false }
+  const span = BigInt(toBlock) - BigInt(fromBlock) + 1n
+  if (span > BigInt(SERVER_LOG_BLOCKS)) return undefined
+  return { alone: span > BigInt(MAX_LOG_BLOCKS) }
+}
+
+/** `request` answered by the execution servers: their word, marked unproven, whatever the client could or could not check. */
+async function fromServers (request: EthRpcRequest, source: EthSource, cancelled: AbortSignal | undefined): Promise<EthRpcReply> {
+  try {
+    cancelled?.throwIfAborted()
+    const result = await (source.servers as Eip1193Provider).request({ method: request.method, params: request.params })
+    return { ok: true, result: toJson(result, { nodes: 0 }), answeredBy: { provider: 'helios', proven: false } }
+  } catch (error) {
+    if (error instanceof AnswerTooLarge && request.method === 'eth_getLogs') return refused(rangeTooLarge())
+    const reply = failed(error)
+    noteFailure(request.method, reply, cancelled, serverTroublesOf(error))
+    return reply
+  }
+}
+
+/**
+ * Answers a page's read of Ethereum from `source`; never throws, a refusal and a failure being replies. A caller that asked for proof (`unprovenHistory`) is answered by the light client where it
+ * can prove the answer, and by the execution servers, marked unproven, for the history it cannot; any other caller is answered by the light client alone.
  */
 export async function answerEthRpc (request: EthRpcRequest, source: EthSource, cancelled?: AbortSignal, now: () => number = monotonicNow): Promise<EthRpcReply> {
+  const asks = serverAsk(request, source)
+  if (asks?.alone === true) return await fromServers(request, source, cancelled)
+  const reply = await answerProven(request, source, cancelled, now)
+  // A light client that cannot answer says `unavailable`; a refusal of the request itself, or a revert, is not for the servers.
+  return reply.ok || asks === undefined || reply.failure !== 'unavailable' ? reply : await fromServers(request, source, cancelled)
+}
+
+/**
+ * The light client's answer to a page's read of Ethereum from `source`. The offchain lookups of a call end when `cancelled` fires; the light client's own
+ * request cannot be taken back. `now` is the clock a log query paces its pieces by; the request's `deadlineMs` bounds what it starts.
+ */
+async function answerProven (request: EthRpcRequest, source: EthSource, cancelled: AbortSignal | undefined, now: () => number): Promise<EthRpcReply> {
   const startedAt = now()
   let result: unknown
   let by: EthAnsweredBy

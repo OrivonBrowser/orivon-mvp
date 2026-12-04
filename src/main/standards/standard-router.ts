@@ -12,6 +12,7 @@ import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { ProvedAnswer, RoutedStream, UseCall } from '../../broker/use-contracts.js'
 import type { ProofAsk } from '../../integrations/host-protocol.js'
+import { nestedLines } from '../../integrations/progress-line.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
@@ -97,8 +98,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
   const internals = new WeakSet<ProviderContext>()
-  /** Where the lines of the provider answering a chain's first call go, by the chain's context; a nested context has none. */
-  const lines = new WeakMap<CallContext, LineSink>()
+  /** Where the lines of the provider a context was handed to go: the chain's step as it is for the first call, under the provider's own name for a call made inside it. */
+  const sinks = new WeakMap<ProviderContext, LineSink>()
   /** Who is told of the work a provider has not ended, by the context of the call that asked it. */
   const watchers = new WeakMap<CallContext, (ended: Promise<void>) => void>()
   /** Provider calls whose work has not ended, per principal and code, and the calls in flight by the principal that made them (what `cancelCallsOf` ends). */
@@ -222,10 +223,12 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   }
 
   /** The context a provider is handed, which the router can trace back to the call it serves. */
-  function handOut (context: CallContext, deadlineAt: number, internal: boolean, mark?: Mark): { handed: ProviderContext, controller: AbortController } {
+  function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark, proof?: ProofAsk): { handed: ProviderContext, controller: AbortController } {
     const controller = new AbortController()
-    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) } }
+    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) }, ...(proof === undefined ? {} : { proof }) }
     parents.set(handed, context)
+    // The first call of a chain says its lines to the step as they are; a provider answering a call made inside it says them under its own name.
+    if (context.lines !== undefined) sinks.set(handed, context.depth <= 1 ? context.lines : nestedLines(context.lines, provider.name))
     if (internal) internals.add(handed)
     return { handed, controller }
   }
@@ -263,7 +266,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         metered?.begin(provider.meterOverhead)
         // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
         const mark: Mark | undefined = proof === undefined ? undefined : { proven: false, block: undefined, open: true }
-        const { handed, controller } = handOut(context, context.deadlineAt, internal, mark)
+        const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark, proof)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
         })
@@ -357,7 +360,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
         metered?.begin(provider.meterOverhead)
-        const { handed, controller } = handOut(context, endAt, internal)
+        const { handed, controller } = handOut(context, endAt, internal, provider)
         const session = openStream({
           open: () => provider.call(found.moduleCode, fn, args, handed),
           checker: streamChecker(found.spec) as NonNullable<ReturnType<typeof streamChecker>>,
@@ -438,8 +441,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const started = now()
     const unended = !found.streams && found.deadlineMs === undefined && options.signal === undefined
     if (options.parent === undefined) {
-      const context = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane, options.tunnel)
-      if (options.progress !== undefined) lines.set(context, options.progress)
+      const root = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane, options.tunnel)
+      const context = options.progress === undefined ? root : { ...root, lines: options.progress }
       if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
     }
@@ -477,7 +480,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             ...(served.background === undefined ? {} : { background: served.background }),
             ...(served.tunnel === undefined ? {} : { tunnel: served.tunnel }),
             ...(internals.has(context) ? { internal: true as const } : {}),
-            ...(lines.has(served) ? { progress: lines.get(served) as LineSink } : {})
+            ...(sinks.has(context) ? { progress: sinks.get(context) as LineSink } : {}),
+            ...(served.lines === undefined ? {} : { lines: served.lines })
           }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),

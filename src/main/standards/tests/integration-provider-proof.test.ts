@@ -72,14 +72,6 @@ describe('what an installed integration says of its answer', () => {
     await expect(second).resolves.toEqual({ value: 2, proven: true })
   })
 
-  it('is sent to the document with no word of whether the asker wants proof', async () => {
-    const s = setup()
-    const asked = ask(s, 'with')
-    await settle()
-    expect(JSON.stringify(s.page.sent)).not.toMatch(/proof|with|only/)
-    await reply(s, { ok: true, value: 1 })
-    await asked
-  })
 })
 
 describe('the words an installed integration gives for an unavailable call', () => {
@@ -112,3 +104,29 @@ describe('the words an installed integration gives for an unavailable call', () 
     await expect(second).rejects.toMatchObject({ code: 'timeout' })
   })
 })
+
+describe('what an installed integration is told of the proof its caller asked for', () => {
+  const sentTo = (s: Setup): Record<string, unknown> => callsOf(s.page.sent).at(-1) as unknown as Record<string, unknown>
+
+  it('is `with` or `only` in the call it is sent when the caller asked, and nothing when it asked none', async () => {
+    const withProof = setup()
+    const first = ask(withProof, 'with')
+    await settle()
+    expect(sentTo(withProof)).toMatchObject({ code: NET, fn: 'getBlockHeight', proof: 'with' })
+    await reply(withProof, { ok: true, value: 1 })
+    await first
+    const only = setup()
+    const second = ask(only, 'only')
+    await settle()
+    expect(sentTo(only)).toMatchObject({ proof: 'only' })
+    await reply(only, { ok: true, value: 1, proven: true })
+    await second
+    const none = setup()
+    const third = ask(none)
+    await settle()
+    expect(sentTo(none)).not.toHaveProperty('proof')
+    await reply(none, { ok: true, value: 1 })
+    await third
+  })
+})
+

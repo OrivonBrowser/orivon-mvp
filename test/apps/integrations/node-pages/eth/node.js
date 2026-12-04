@@ -28,13 +28,23 @@ const ASK_PLAIN = '0x00000000000000000000000000000000000000fa'
 /** Addresses whose reading the node fails with `unavailable` in words: the text of the site's `sentence` option, and a text that is no sentence of the browser's. */
 const SAY_SENTENCE = '0x00000000000000000000000000000000000000fb'
 const SAY_OTHER = '0x00000000000000000000000000000000000000fc'
+/** The address whose reading makes the node say what it is doing (`context.progress`) while it answers, as a node still catching up with the chain does. */
+const SAY_PROGRESS = '0x00000000000000000000000000000000000000fd'
+/** Addresses that make the node ask the browser for a transaction of old history with proof asked as `with` or `only`, and record what came back (`nodeState().asked`). */
+const ASK_HISTORY_WITH = '0x00000000000000000000000000000000000000fe'
+const ASK_HISTORY_ONLY = '0x00000000000000000000000000000000000000ff'
+const ASK_HISTORY_PLAIN = '0x00000000000000000000000000000000000000fa'
+/** The transaction the nodes hold for those reads, and its hash. */
+const HISTORY_HASH = `0x${'ab'.repeat(32)}`
+/** What the node says while it answers `SAY_PROGRESS`. */
+const PROGRESS_LINE = 'is syncing with the Ethereum network'
 /** The address the nodes ask for, and answer with the balance of `BALANCES`. */
 const ASKED = '0x00000000000000000000000000000000000000a1'
 /** The text of `unavailable` that is no sentence of the browser's. */
 const OTHER_WORDS = 'the key of this node is under the mat'
 
 /** What happened here, for a spec to read with the host seam's `call`. */
-const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [], asked: [], read: [] }
+const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [], asked: [], read: [], told: [] }
 window.nodeState = () => state
 window.resetNodeState = () => { for (const each of Object.values(state)) each.length = 0; return true }
 
@@ -96,6 +106,20 @@ async function askedBalance (context, proof, address) {
     const handle = await context.use('ETH_NET_0_1', proof === undefined ? undefined : { proof })
     const answer = await handle.getBalance(address)
     state.asked.push(proof === undefined ? { proof: 'none', answer } : { proof, value: answer.value, proven: answer.proven, block: answer.block ?? null })
+  } catch (error) {
+    state.asked.push({ proof: proof ?? 'none', failed: typeof error?.code === 'string' ? error.code : 'unknown', message: String(error?.message ?? '') })
+  }
+  return '0x0'
+}
+
+/** Asks the browser for the transaction of `HISTORY_HASH` inside the call being answered, with `proof` (`with`, `only` or none), and records what came back as `askedBalance` does. */
+async function askedHistory (context, proof) {
+  try {
+    const handle = await context.use('ETH_NET_0_1', proof === undefined ? undefined : { proof })
+    const answer = await handle.getTransaction(HISTORY_HASH)
+    const transaction = proof === undefined ? answer : answer.value
+    const hash = transaction === null ? null : transaction.hash
+    state.asked.push(proof === undefined ? { proof: 'none', value: hash } : { proof, value: hash, proven: answer.proven, block: answer.block ?? null })
   } catch (error) {
     state.asked.push({ proof: proof ?? 'none', failed: typeof error?.code === 'string' ? error.code : 'unknown', message: String(error?.message ?? '') })
   }
@@ -222,6 +246,12 @@ const readonly = {
       case ASK_WITH: return await askedBalance(context, 'with', ASKED)
       case ASK_ONLY: return await askedBalance(context, 'only', ASKED)
       case ASK_PLAIN: return await askedBalance(context, undefined, ASKED)
+      case ASK_HISTORY_WITH: return await askedHistory(context, 'with')
+      case ASK_HISTORY_ONLY: return await askedHistory(context, 'only')
+      case ASK_HISTORY_PLAIN: return await askedHistory(context, undefined)
+      case SAY_PROGRESS:
+        context.progress(PROGRESS_LINE, 0.5)
+        return BALANCES[ASKED]
       case SAY_SENTENCE: throw window.orivonIntegration.unavailable(window.sentence ?? OTHER_WORDS)
       case SAY_OTHER: throw window.orivonIntegration.unavailable(OTHER_WORDS)
       default:
@@ -239,7 +269,13 @@ const readonly = {
   maxPriorityFeePerGas: unknown,
   feeHistory: unknown,
   getBlock: block,
-  getTransaction: unknown,
+  getTransaction: (context, hash) => {
+    // What the caller asked of the proof, as the context says it: `with`, `only`, or `none` when the context carries no member.
+    state.told.push(context.proof ?? 'none')
+    if (typeof hash !== 'string' || hash.toLowerCase() !== HISTORY_HASH) return null
+    if (window.proves === true) context.prove(HEAD)
+    return { hash: HISTORY_HASH, blockHash: `0x${'cd'.repeat(32)}`, blockNumber: 1000, from: ASKED, to: ASKED, nonce: 1, value: '0x0', gas: 21000, gasPrice: null, maxFeePerGas: null, maxPriorityFeePerGas: null, input: new Uint8Array(), type: 2 }
+  },
   getTransactionReceipt: unknown,
   getLogs: logs,
   getProof: unknown

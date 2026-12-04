@@ -82,6 +82,22 @@ describe('what a component says of its answer through the answer import', () => 
   })
 })
 
+describe('what a component is told of the proof its caller asked for', () => {
+  it('reaches the Worker in the context of the call as the caller asked it, and the call of a caller that asked none carries none', async () => {
+    const { runtime, bridge, dispatchers } = recordingRuntime()
+    const worker = new FakeWorker()
+    provideComponent({ bridge, backgroundEnded: runtime.backgroundEnded }, LAUNCH, () => worker)
+    const dispatch = dispatchers.get('CALC_0_1@calc.example') as (...rest: unknown[]) => Promise<unknown>
+    await dispatch(1, 'add', 1, Date.now() + 5000, [1, 2], 'with')
+    await dispatch(2, 'add', 1, Date.now() + 5000, [1, 2], 'only')
+    await dispatch(3, 'add', 1, Date.now() + 5000, [1, 2])
+    await dispatch(4, 'add', 1, Date.now() + 5000, [1, 2], 'always')
+    const contexts = worker.posted.filter((message): message is Extract<ToComponent, { type: 'component-call' }> => message.type === 'component-call').map((message) => message.context)
+    expect(contexts.map((one) => one.proof)).toEqual(['with', 'only', undefined, undefined])
+    expect(contexts.map((one) => 'proof' in one)).toEqual([true, true, false, false])
+  })
+})
+
 describe('a component\'s host document', () => {
   it('provides each code of its launch with the functions the module names, and no other', () => {
     const runtime = createHostRuntime(LAUNCH.codes)

@@ -8,7 +8,7 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { launchProofNodes, NODE_ADDRESSES, PROVEN_BLOCK, SENTENCE } from './answer-proof-support.js'
+import { HISTORY_HASH, launchProofNodes, NODE_ADDRESSES, PROVEN_BLOCK, SENTENCE } from './answer-proof-support.js'
 import type { Asked } from './answer-proof-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
@@ -18,7 +18,7 @@ const KNOWN = NODE_ADDRESSES.known
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-it('[app:integration-says-its-answer-is-proven] [app:integration-asks-for-proof-of-an-answer] [app:integration-fails-in-the-browsers-words] a node says its answer is proven, another asks for proof and reads it, and a failure carries the browser\'s words only', async () => {
+it('[app:integration-says-its-answer-is-proven] [app:integration-asks-for-proof-of-an-answer] [app:integration-reads-older-history-with-proof] [app:integration-is-told-what-its-caller-asked-of-proof] [app:integration-fails-in-the-browsers-words] a node says its answer is proven, another asks for proof and reads it, older history asked with proof is marked by whoever answers, and a failure carries the browser\'s words only', async () => {
   await runPhase('answer-proof', async (record) => {
     const check = (name: string, pass: boolean, detail?: string): void => {
       console.log(`[answer-proof] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
@@ -57,6 +57,19 @@ it('[app:integration-says-its-answer-is-proven] [app:integration-asks-for-proof-
       const none = await askedOnPlain(NODE_ADDRESSES.askOnly)
       check('asked for proof only when no node proves, the call ends unavailable', none.asked?.proof === 'only' && none.asked.failed === 'unavailable', none.detail)
       await run.proves('proving', true)
+
+      // ---- older history: a transaction no light client follows, read with proof, is marked by whoever answers it ----
+      await run.order('plain')
+      const history = await askedOnPlain(NODE_ADDRESSES.askHistoryWith)
+      check('asked with proof for a transaction of older history, the node that does not prove answers it and it is marked unproven, with no block', history.asked?.proof === 'with' && history.asked.value === HISTORY_HASH && history.asked.proven === false && history.asked.block === null, history.detail)
+      check('and that node was told `with`', (await run.told('plain')).join() === 'with')
+      const historyOnly = await askedOnPlain(NODE_ADDRESSES.askHistoryOnly)
+      check(`asked for proof only, that unproven answer is passed over and the node that proves answers it, proven at block ${String(PROVEN_BLOCK)}`, historyOnly.asked?.proof === 'only' && historyOnly.asked.value === HISTORY_HASH && historyOnly.asked.proven === true && historyOnly.asked.block === PROVEN_BLOCK, historyOnly.detail)
+
+      // ---- what an installed node is told of the proof its caller asked for ----
+      check('for the read made for proof only, the node that was passed over and the node that answered were each told `only`', (await run.told('plain')).join() === 'only' && (await run.told('proving')).join() === 'only', JSON.stringify({ plain: await run.told('plain'), proving: await run.told('proving') }))
+      const plainHistory = await askedOnPlain(NODE_ADDRESSES.askHistoryPlain)
+      check('a read made with no proof asked is answered unproven as a plain value, and the node that answered it was told nothing of proof', plainHistory.asked?.proof === 'none' && plainHistory.asked.value === HISTORY_HASH && (await run.told('plain')).join() === 'none', plainHistory.detail)
 
       // ---- the words ----
       const said = await run.askedBy('plain', NODE_ADDRESSES.saySentence)

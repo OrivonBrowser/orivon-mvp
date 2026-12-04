@@ -11,6 +11,12 @@ const proves: IntegrationFunction = (context) => {
   return null
 }
 
+/** What a function may read of the proof its caller asked for: one of the two spellings of `UseOptions.proof`, or no member at all. */
+const asked: IntegrationFunction = (context) => {
+  const proof: 'with' | 'only' | undefined = context.proof
+  return proof === 'with' ? 'more than can be proven' : proof === 'only' ? 'what is proven' : 'what is proven, as before'
+}
+
 const fails = (host: OrivonIntegrationHost): Error => host.unavailable('the transaction is not in a block this browser has checked yet')
 
 const WITH: UseOptions = { proof: 'with' }
@@ -24,6 +30,7 @@ describe('what an integration says beside its answer', () => {
   it('is a call the context and the host accept, and an option a use accepts', () => {
     expect(typeof proves).toBe('function')
     expect(typeof fails).toBe('function')
+    expect(typeof asked).toBe('function')
     expect([WITH.proof, ONLY.proof, NEITHER.proof]).toEqual(['with', 'only', 'always'])
   })
 
@@ -33,5 +40,11 @@ describe('what an integration says beside its answer', () => {
     expect(answer).toContain('unavailable: func(serving: u64, words: string);')
     const world = /world integration \{([\s\S]*?)\n\}/.exec(WIT)?.[1] ?? ''
     expect(world).toMatch(/import progress;\s+import answer;/)
+  })
+
+  it('tells a component what its caller asked of the proof, in the spellings of `UseOptions.proof`', () => {
+    const types = /interface types \{([\s\S]*?)\n\}/.exec(WIT)?.[1] ?? ''
+    expect(/enum proof-ask \{\s*%with,\s*only,\s*\}/.test(types)).toBe(true)
+    expect(/record call-context \{[^}]*proof: option<proof-ask>,/.test(types)).toBe(true)
   })
 })

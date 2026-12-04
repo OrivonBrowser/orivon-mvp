@@ -186,3 +186,35 @@ describe('the document\'s half of a call with proof and of a call that failed in
     await expect(unproven).resolves.toEqual({ value: 5, proven: false })
   })
 })
+
+describe('a function told what its caller asked of the proof', () => {
+  it('reads it in its context when the call asked, and finds no member when the call asked nothing or what it did not ask for', async () => {
+    const seen: Array<{ has: boolean, proof: unknown }> = []
+    const { dispatch } = standing((context) => { seen.push({ has: 'proof' in context, proof: (context as { proof?: unknown }).proof }); return 1 })
+    const at = async (id: number, proof?: unknown): Promise<unknown> => await (dispatch as (...rest: unknown[]) => Promise<unknown>)(id, 'chainId', 1, Date.now() + 60_000, [], proof)
+    await at(1, 'with')
+    await at(2, 'only')
+    await at(3)
+    await at(4, 'always')
+    await at(5, { toString: () => 'with' })
+    expect(seen).toEqual([{ has: true, proof: 'with' }, { has: true, proof: 'only' }, { has: false, proof: undefined }, { has: false, proof: undefined }, { has: false, proof: undefined }])
+  })
+
+  it('is handed on by the document from the call the browser sent, and a call that carries something else is dropped as any message that breaks the protocol', async () => {
+    const handed: unknown[][] = []
+    const port: ChannelEnd & { sent: Array<Record<string, any>> } = { sent: [], onmessage: null, start: () => {}, close: () => {}, postMessage: (message) => { port.sent.push(message as Record<string, any>) } }
+    const runtime = createHostRuntime({ [CODE]: ['chainId'] })
+    runtime.bridge.provide(CODE, ['chainId'], async (...args: unknown[]) => { handed.push(args); return await Promise.resolve({ ok: true, value: 1 }) }, () => {}, async () => await Promise.resolve(null))
+    runtime.accept(port)
+    const send = async (id: number, extra: Record<string, unknown>): Promise<void> => {
+      port.onmessage?.({ data: { type: 'call', id, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: Date.now() + 60_000, ...extra } })
+      await settle()
+    }
+    await send(1, { proof: 'with' })
+    await send(2, { proof: 'only' })
+    await send(3, {})
+    await send(4, { proof: 'always' })
+    expect(handed.map((args) => args[5])).toEqual(['with', 'only', undefined])
+    expect(port.sent.filter((message) => message['id'] === 4)).toEqual([])
+  })
+})

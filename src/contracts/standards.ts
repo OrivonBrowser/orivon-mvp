@@ -31,7 +31,7 @@ export interface UseOptions {
    *
    * Honoured for an integration's own `use` (`OrivonIntegrationHost.use`) and for the `use` of its call context (`IntegrationCallContext.use`). A site's
    * `orivon.use` ignores it and resolves as if it were left out, so no page learns whether a provider proves its answers, or whether the person runs a
-   * light client. *Provisional*: the first site that needs to read proof settles whether this widens.
+   * light client. A provider is told what the call asked (`IntegrationCallContext.proof`), and a site's call never asks. *Provisional*: the first site that needs to read proof settles whether this widens.
    */
   readonly proof?: 'with' | 'only'
 }

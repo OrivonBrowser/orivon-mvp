@@ -40,13 +40,22 @@ interface types {
     limit,
   }
 
+  /// What the caller asked of the proof of a call's answer, when it asked: `with`
+  /// reads whether the answer is proven and `only` passes over one that is not.
+  /// `with` is a WIT keyword, so it is written `%with`.
+  enum proof-ask {
+    %with,
+    only,
+  }
+
   /// All a provider is told of a call: an id to attribute nested calls and
-  /// progress lines to, how deep the chain is and how long is left. Never the site, whom the
-  /// chain serves or the code as asked.
+  /// progress lines to, how deep the chain is, how long is left and what the
+  /// caller asked of the proof. Never the site, whom the chain serves or the code as asked.
   record call-context {
     id: u64,
     depth: u32,
     remaining-ms: u64,
+    proof: option<proof-ask>,
   }
 }
 
