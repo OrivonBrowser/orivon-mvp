@@ -69,6 +69,12 @@ stand-in for a record type no source gathers yet. It starts Off and `setState` r
 leaves it Off, and it moves like any row. A source of its key lands right after it, so it takes the place the placeholder held;
 the placeholder is never removed, so that place is there again once the last source goes.
 
+**A declaration's rows land by one rule.** [`load-rows.ts`](load-rows.ts) reads the `loadRows` of a `protocol` or `data-gathering`
+declaration and `landingIndex` says where a new row of the load order goes: right after the last row of its record type (a
+placeholder for the type counts, wherever the person put it), else after the last row of its part (`early` or `late`), never
+ahead of a row of its own type, and behind every `early` row unless the person ordered rows of its type ahead of them. A row is read
+only by the declaration that brought it, and `claimedRows` lists it only while that protocol is on and not turned off by Orivon.
+
 **Default rows.** An address list keeps one default per code, and search keeps one. The first row of a key becomes
 the default, `makeDefault` moves it and turns the row on, and a default that is turned off or removed passes to the
 next row that is on. A default that is off and alone stays flagged, so turning it on again restores it.
