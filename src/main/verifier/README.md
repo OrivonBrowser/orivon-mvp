@@ -278,9 +278,8 @@ first, so it never replaces an address that works with one that cannot load.
 **A local node runs on demand, beside the verifier host and under the same idle rule.** There are two kinds, the
 Swarm node and the IPFS node: [`local-node-controller.ts`](local-node-controller.ts) starts one when a mount asks
 for it (`node-wanted`, by the node's name; [`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared
-asking, state and endpoint, and [`swarm-node-subsystem.ts`](swarm-node-subsystem.ts) and
-[`ipfs-node-subsystem.ts`](ipfs-node-subsystem.ts) say which kind each is and when a test build serves its content
-otherwise; [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
+asking, state and endpoint, and [`swarm-node-subsystem.ts`](swarm-node-subsystem.ts) says which kind it is and when a test build serves its content
+otherwise ([`ipfs-node.ts`](ipfs-node.ts) reads the IPFS node as an installed page: its declared loopback port, through [`page-node.ts`](page-node.ts)); [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
 imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
@@ -313,15 +312,13 @@ bind of every interface that is let go at once, never the listen port), `publish
 travels in the start's options as `punchPort` under the same conditions as `publishPort`. The node's net reads it ([`../../protocols/local-node/README.md`](../../protocols/local-node/README.md)); nothing listens on it. The node's
 arguments name it (`--punch-port`) only for a start that follows the router's answer that it maps no port: `publish-port.ts` marks that start with the option `publishPunch`, and `config.ts` in
 [`../../protocols/ipfs-node/`](../../protocols/ipfs-node/README.md) turns it into the flag only when the pinned build declares `punch`.
-The IPFS node's keys are sealed the same way by a secret of their own: `createNodeKeySeal` takes the vault name (`ipfs-node-keys`), no plain file and the shape the node takes,
-`ipfs-node-subsystem.ts` asks it only for a start that publishes and says where the keys stand (`ipfsNodeKeyStorage`), and [`ipfs-node-key-launch.ts`](ipfs-node-key-launch.ts)
-is the part that imports `electron` (the vault file is `ipfs-node-key.json` in the profile). The scope those keys are kept under comes from `VerifierStore.keyScopeSalt`
+The IPFS node's keys are the page's: it seals them under the `secrets` its integration holds, so `ipfsNodeKeyStorage` says `unused`. The scope keys are kept under comes from `VerifierStore.keyScopeSalt`
 (`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
 whose file cannot be read starts the host without it (no key is then made or used).
 
 The port the IPFS node publishes through is [`publish-port.ts`](publish-port.ts)'s: it decides when the node listens for peers and the router is asked to forward that one
 port (never before the person's yes, and not while the node follows a tunnel), over the mapper in [`../network/`](../network/README.md), the node and the clock, and hands
-`ipfs-node-subsystem.ts` the option each start reads. The router is asked first and the start waits for its answer (`ANSWER_WAIT_MS`): a mapped port is listened on, and an answer of none is
+`ipfs-node.ts` the option each start reads. The router is asked first and the start waits for its answer (`ANSWER_WAIT_MS`): a mapped port is listened on, and an answer of none is
 remembered for the session and starts the node to punch a hole instead (never both, and neither under a tunnel). A later answer that changes which of the two applies restarts the node once.
 The order is the router's mapping, then punching, then listening again when punching cannot work: the announcer tells `punchFailed` each time the node says `symmetric-nat` or
 `no-public-relay` (it is the one that reads the node's answers), and a node that was started to punch is started again to listen on the port, once, whatever the router then

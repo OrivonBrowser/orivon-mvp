@@ -1,5 +1,5 @@
 // The password of a local node's key, kept by the system's secret store: the Swarm node's keystore (protocols/swarm-node/node-key.ts) and the key
-// file of the IPFS node (ipfs-node-key-launch.ts). What opens a key is a generated secret that only the secret store holds, sealed by the credential
+// file the IPFS node had once. What opens a key is a generated secret that only the secret store holds, sealed by the credential
 // vault, and handed to the node at each start over its parent port. Where no real secret store is behind the vault the secret lives in memory for this
 // run and what it protects dies with it (`kept: false`). Never an address or a key: this file knows neither.
 

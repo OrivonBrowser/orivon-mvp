@@ -1,9 +1,8 @@
 # `src/protocols/ipfs-node/`: Orivon's own IPFS node
 
 **What lives here.** What makes the shared local-node host ([`../local-node/`](../local-node/)) an IPFS
-node (Rust, `wasm32-wasip2`, transpiled by jco): [`kind.ts`](kind.ts) is its `NodeKind`,
-[`config.ts`](../../packages/ipfs/node/config.ts) builds its arguments, [`readiness.ts`](readiness.ts) polls its `/health`, and
-[`protocol.ts`](protocol.ts) is its name, the routing choice and the state main and the verifier host exchange
+node (Rust, `wasm32-wasip2`, transpiled by jco): the node runs as the IPFS package's page ([`../../packages/ipfs/node/`](../../packages/ipfs/node/README.md)),
+whose [`config.ts`](../../packages/ipfs/node/config.ts) builds its arguments, and [`protocol.ts`](protocol.ts) is its name, the routing choice and the state main and the verifier host exchange
 about it. The node serves the trustless gateway API (`/ipfs/<cid>?format=raw`, `/ipns/<key>?format=ipns-record`)
 on a loopback port; the IPFS protocol ([`../ipfs/`](../ipfs/)) reads blocks and IPNS records from that
 endpoint and checks every one of them itself, so nothing here is trusted for content, only for availability,
@@ -12,7 +11,7 @@ the pinned-file check, the start, the idle stop and the backoff) is shared: see 
 
 **Durable.** Every file here takes what it needs as arguments and runs under plain vitest; the process it runs
 in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main process's side is
-[`../../main/verifier/`](../../main/verifier/) (`ipfs-node-subsystem.ts`).
+[`../../main/verifier/`](../../main/verifier/) (`ipfs-node.ts`).
 
 **What it depends on.** [`../local-node/`](../local-node/) (the kind interface and the protocol types).
 
@@ -60,15 +59,15 @@ partition and a key in the site's key scope (below), and a root or key of anothe
 **A publishing node's keys are sealed, kept apart from the cache, and in a scope that clearing the cache does not change.** The node keeps its
 IPNS keys and its own identity in `keys.db` beside `blocks.db`, each sealed under a secret main hands it at the start as `--key-secret <hex>` (32 to 128
 hexadecimal characters; `KEY_SECRET` in [`config.ts`](../../packages/ipfs/node/config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a node that publishes
-takes exactly one of the two. `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which main sets from the credential vault
-([`../../main/verifier/ipfs-node-subsystem.ts`](../../main/verifier/ipfs-node-subsystem.ts), `ipfs-node-key-launch.ts`); the secret reaches the arguments of
-this start and nowhere else, and main asks the secret store only for a start that publishes. The key routes need a second header, `x-orivon-keys`
+takes exactly one of the two. `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which the page sets from the secret its integration seals
+(`secrets`); the secret reaches the arguments of
+this start and nowhere else. The key routes need a second header, `x-orivon-keys`
 (`KEYS_HEADER`): a scope of 1 to 128 characters of `[A-Za-z0-9_-]` that the verifier host makes from the unhashed name of the site's partition at
 generation 0 and a salt of its own ([`../verifier-host/partition-key.ts`](../verifier-host/partition-key.ts) `keyScopeOf`), because the partition's key changes with every clear
 of cached data and every Delete. The key file's lock directory is removed at each start like the cache's (`prepareDataDir`). A key file the secret does not open is
 left as it is and every key route answers `503 {"error":"keys-locked"}`; `GET /orivon/publishing` says `sealed`, `memory` or `locked`, with counts of what the
 node holds and of its republishes, and no key, content id or name. Clearing cached data deletes `blocks.db` and its side files and no file of the keys
-(`IPFS_NODE_KEPT` in `ipfs-node-subsystem.ts`). Announcing is the browser's own act, taken after a check and a yes
+(the page's own files). Announcing is the browser's own act, taken after a check and a yes
 that no page can skip, so the routes are reached only through [`src/main/announce/`](../../main/announce/README.md).
 
 **A node that publishes is held running, and the person's switch for it is an option.** Records the node announced are held by other peers for 48 hours at most,

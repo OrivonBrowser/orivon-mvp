@@ -3,7 +3,7 @@
 // sleep. The process is created the first time something asks, so a run that
 // never needs a kind of node never forks it. Not critical: without a node,
 // what reads from it says so and nothing else changes. A kind's own file
-// (swarm-node-subsystem.ts, ipfs-node-subsystem.ts) says which kind it is and
+// (swarm-node-subsystem.ts, page-node.ts) says which kind it is and
 // when a test build serves its content otherwise.
 
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
