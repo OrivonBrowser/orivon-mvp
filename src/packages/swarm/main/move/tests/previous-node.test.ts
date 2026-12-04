@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_INDEX, OFFER_NOT_READY } from '../../../../../integrations/host-offer-wire.js'
 import { withOffer } from '../../../../../main/integration-host/host-offer.js'
-import type { OfferMaker } from '../../../../../main/integration-host/host-offer.js'
+import type { HostOffer, OfferMaker } from '../../../../../main/integration-host/host-offer.js'
 import { beforeNodeStarts, carryEarlierNode, importOffered } from '../../../node/import-offered.js'
 import { addressOfKey, keptKeyFor, sealKey } from '../../../node/keystore.js'
 import { keySecretOf } from '../../../node/secret.js'
@@ -217,8 +217,8 @@ describe('moving an earlier Swarm node into the node page', () => {
   it('keeps them too when the page says it holds other files than were offered', async () => {
     await earlierProfile()
     const seen = seenOf()
-    const offer = await previousNodeOffer(depsOf(seen))()
-    await expect(offer?.imported({ ok: true, files: [{ path: 'keys/swarm.key', size: 1 }] })).rejects.toThrow()
+    const offer = (await previousNodeOffer(depsOf(seen))()) as HostOffer
+    await expect(offer.imported({ ok: true, files: [{ path: 'keys/swarm.key', size: 1 }] })).rejects.toThrow()
     expect(existsSync(at('keys', 'swarm.key'))).toBe(true)
     expect(seen.refusals).toEqual(['page-files-differ'])
   })
