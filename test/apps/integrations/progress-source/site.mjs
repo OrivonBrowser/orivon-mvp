@@ -6,13 +6,13 @@ import { siteFiles } from '../site-files.mjs'
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
 /**
- * @param {{ store: string, gate: string, version?: string }} options
+ * @param {{ store: string, gate: string, version?: string, nested?: string }} options `nested`: an address whose balance the source's mount reads from the person's Ethereum nodes before it waits for the gate, so that a node answering inside the mount can say what it is doing
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function progressSourceSiteFiles ({ store, gate, version = '1.0.0' }) {
+export function progressSourceSiteFiles ({ store, gate, version = '1.0.0', nested }) {
   const files = {
     ...siteFiles(ROOT),
-    'config.js': `window.SOURCE_CONFIG = ${JSON.stringify({ store, gate })}\n`
+    'config.js': `window.SOURCE_CONFIG = ${JSON.stringify({ store, gate, ...(nested === undefined ? {} : { nested }) })}\n`
   }
   return {
     ...files,
@@ -25,7 +25,7 @@ export function progressSourceSiteFiles ({ store, gate, version = '1.0.0' }) {
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
       integrations: [
-        { type: 'data-gathering', id: 'progress-source', name: 'Chunk reporter', records: ['arw'], entry: 'index.html' }
+        { type: 'data-gathering', id: 'progress-source', name: 'Chunk reporter', records: ['arw'], entry: 'index.html', ...(nested === undefined ? {} : { uses: [{ code: 'ETH_NET_0_1', why: 'To read a balance while it loads a site.' }] }) }
       ]
     })
   }

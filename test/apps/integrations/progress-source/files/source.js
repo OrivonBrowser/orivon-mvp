@@ -37,6 +37,12 @@ window.orivonIntegration.provide('DATA_GATHERING_0_1', {
     context.progress(HOSTILE_LINE)
     await new Promise((resolve) => { setTimeout(resolve, HOSTILE_HOLD_MS) })
     for (let chunk = 1; chunk <= CHUNKS - 2; chunk++) context.progress(`${String(chunk)} of ${String(CHUNKS)} chunks`, chunk / CHUNKS)
+    // A source configured to read an address from the person's Ethereum nodes asks inside this call, so the node that answers is the one saying what it does.
+    if (window.SOURCE_CONFIG.nested !== undefined) {
+      const eth = await context.use('ETH_NET_0_1')
+      if (eth === null) throw refuse('unavailable', 'no Ethereum node is granted to this source')
+      await eth.getBalance(window.SOURCE_CONFIG.nested)
+    }
     await fetch(window.SOURCE_CONFIG.gate, { signal: context.signal })
     context.progress(`${String(CHUNKS)} of ${String(CHUNKS)} chunks`, 1)
     minted++

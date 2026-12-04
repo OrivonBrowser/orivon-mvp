@@ -10,7 +10,7 @@ import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-su
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { ethNodePageSiteFiles, NODE_ADDRESSES } from '../apps/integrations/node-pages/eth-site.mjs'
+import { ethNodePageSiteFiles, HISTORY_HASH, NODE_ADDRESSES } from '../apps/integrations/node-pages/eth-site.mjs'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
 import { ETH, seam } from './channel-support.js'
 
@@ -18,7 +18,7 @@ import { ETH, seam } from './channel-support.js'
 export const SENTENCE = NOT_YET_WORDS
 /** The block the proving node answers at. */
 export const PROVEN_BLOCK = 19_000_000
-export { ETH, NODE_ADDRESSES }
+export { ETH, HISTORY_HASH, NODE_ADDRESSES }
 
 const USES = [{ code: ETH, why: 'To read a balance of its own with proof asked.' }]
 

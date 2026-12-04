@@ -33,3 +33,7 @@ and says which function is missing and which node answers in the provider's plac
    until the answer is right, and the check is made once more just before the first load (`assertHostConfined`).
    `tunnelOf` must read `held`, which is also what lets the route guard pass the host's own load.
 5. The handler is built last, from the pin as it is on disk now, and replaces whatever an earlier start of this session left.
+
+## A call made inside another's carries the chain's step
+
+A call the integration makes inside the one it answers (`call-code` with `serving`) is nested from the call's `serves`, which carries the chain's sink (`CallContext.lines`). The provider that answers it says its lines to the same step under its own name, through its own channel's pace (`channel-progress.ts`), and the lines go to the step and never to the document of the outer call. See `../standards/DESIGN.md`.

@@ -22,8 +22,17 @@ export const NODE_ADDRESSES = Object.freeze({
   askPlain: '0x00000000000000000000000000000000000000fa',
   /** The node fails the reading with `unavailable` in the text of the site's `sentence` option, or in a text that is no sentence of the browser's. */
   saySentence: '0x00000000000000000000000000000000000000fb',
-  sayOther: '0x00000000000000000000000000000000000000fc'
+  sayOther: '0x00000000000000000000000000000000000000fc',
+  /** The node says what it is doing while it answers, in the line `is syncing with the Ethereum network`. */
+  sayProgress: '0x00000000000000000000000000000000000000fd',
+  /** The node asks the browser for a transaction of old history, with proof asked as `with` or as `only`. */
+  askHistoryWith: '0x00000000000000000000000000000000000000fe',
+  askHistoryOnly: '0x00000000000000000000000000000000000000ff'
 })
+
+/** The words the node says while it answers `sayProgress`, and the hash of the transaction `askHistoryWith` and `askHistoryOnly` read. */
+export const NODE_PROGRESS_LINE = 'is syncing with the Ethereum network'
+export const HISTORY_HASH = `0x${'ab'.repeat(32)}`
 
 /**
  * @param {{ table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string }} [options] `table`: the calls the node answers, replacing the empty one; `proves`: the node says its balances are proven; `sentence`: the text its `saySentence` reading fails with
