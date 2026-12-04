@@ -16,10 +16,11 @@ export const LEDGER: Integration = {
 
 /** A rival for the built-in Bitcoin rules, installed beside it. */
 export const OTHER_BITCOIN: Integration = { type: 'crypto', id: 'other-bitcoin', name: 'Other Bitcoin', codes: ['BTC_0_1'] }
+export const OTHER_NOSTR: Integration = { type: 'crypto', id: 'other-nostr', name: 'Other Nostr', codes: ['NOSTR_0_1'] }
 
 /** A profile that started once, so the built-ins stand first in their groups, with the Account and the Crypto installed after them. */
 export const seedRivals = (dir: string): void => {
-  seedInstalled(dir, [installedRow(LEDGER, 'account'), installedRow(OTHER_BITCOIN, 'BTC_0_1')], [], cryptoSource())
+  seedInstalled(dir, [installedRow(LEDGER, 'account'), installedRow(OTHER_BITCOIN, 'BTC_0_1'), installedRow(OTHER_NOSTR, 'NOSTR_0_1')], [], cryptoSource())
 }
 
 /** The id of the row the build's wallet packet adds for its Account, read from the packet's listing. */
