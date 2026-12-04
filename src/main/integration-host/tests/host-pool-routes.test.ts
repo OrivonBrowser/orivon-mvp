@@ -142,6 +142,16 @@ describe('sleeping one instance', () => {
     expect(pool.reading().hosts.map((host) => host.route)).toEqual([undefined, undefined])
   })
 
+  it('puts every host of a principal to sleep at once with `sleepAtOnce`, the own host and each instance on a route, and no other principal\'s', async () => {
+    const { pool } = setup()
+    for (const id of ['a', 'b']) {
+      await own(pool, id)
+      await on(pool, id, 'nym')
+    }
+    await pool.sleepAtOnce(principalOf('a'))
+    expect(pool.reading().hosts.map((host) => `${host.principal === principalOf('a') ? 'a' : 'b'}:${host.route ?? 'own'}`)).toEqual(['b:own', 'b:nym'])
+  })
+
   it('tells each exit and start with the route of the host, and none of an instance as the own host\'s', async () => {
     const { pool, events } = setup()
     await own(pool, 'node')

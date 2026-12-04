@@ -275,10 +275,10 @@ start from a usable checkpoint; false with the light client off or unable to sta
 feature that sends a person to a `.eth` name, such as [`gateway-rule.ts`](../name-gateways/gateway-rule.ts), asks it
 first, so it never replaces an address that works with one that cannot load.
 
-**A local node runs on demand, beside the verifier host and under the same idle rule.** The Swarm node and the IPFS node are each an installed integration's
-page, and core reads each at the loopback port the installed declaration lists, through the one [`page-node.ts`](page-node.ts) ([`ipfs-node.ts`](ipfs-node.ts) and
-[`swarm-node-subsystem.ts`](swarm-node-subsystem.ts) give it the node's declared row and, for Swarm, when a test build serves its content otherwise).
-[`local-node-controller.ts`](local-node-controller.ts) starts a node of a `kinds.ts` kind, which lists none in this build, when a mount asks
+**A local node runs on demand, beside the verifier host and under the same idle rule.** Each of the Swarm and IPFS nodes is an installed integration's
+page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts) ([`ipfs-node.ts`](ipfs-node.ts), [`swarm-node-subsystem.ts`](swarm-node-subsystem.ts)
+give it each node's row; Swarm's also says when a test build serves its content otherwise).
+[`local-node-controller.ts`](local-node-controller.ts) starts a node of a `kinds.ts` kind (none is listed) when a mount asks
 for it (`node-wanted`, by the node's name; [`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared
 asking, state and endpoint; [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
 imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
@@ -296,11 +296,11 @@ over on the node's `route-ask`, and tells the node when the address stops being 
 tunnel cannot carry it
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
-The Swarm node's reads of the chain (`chain-call` messages from a process, or the page's `chain-use.ts`) are answered by [`node-chain-answerer.ts`](node-chain-answerer.ts): nine named functions of `GNOSIS_NET_0_1`, at most eight at a time, each stopped after twenty seconds or when the
+The Swarm node's chain reads (`chain-call` messages, or the page's `chain-use.ts`) are answered by [`node-chain-answerer.ts`](node-chain-answerer.ts): nine named functions of `GNOSIS_NET_0_1`, at most eight at a time, each stopped after twenty seconds or when the
 process goes, none with arguments over the size bound (`local-node-supervisor.ts` drops one that is, unread, and the answerer counts it as `oversized`;
 [`../../protocols/local-node/README.md`](../../protocols/local-node/README.md) says why the bound is applied in the node's process first), made through the standards' router as the browser itself, and `unavailable` while the built-in provider of the code has no light client to answer it
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)).
-The key password of the data directory core keeps for the Swarm node is [`swarm-node-key.ts`](swarm-node-key.ts)'s (the page node's is sealed by its page): it generates the password, seals it with the
+The key password of core's own Swarm data directory is [`swarm-node-key.ts`](swarm-node-key.ts)'s: it generates the password, seals it with the
 credential vault (so with Electron's `safeStorage` and the system's keyring), hands it to each start in the start message
 (`secret`), notes it for the log scrub, and moves a plain password file (`swarm-node.password`) into the vault once, deleting the file after reading the
 sealed one back. Where no real keyring is behind the vault, in a private session and when the vault cannot read what it
