@@ -14,7 +14,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { installedIds } from '../support/preinstalled-packets.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, answeringWith } from '../support/question-support.js'
@@ -52,7 +52,6 @@ interface Started { readonly ok: boolean, readonly reason?: string, readonly det
 interface Installed { readonly outcome: string, readonly ids?: string[], readonly refusals?: Array<{ code: string, words: string }> }
 type Answer = { ok: true, value: unknown } | { ok: false, code: unknown, message: string }
 
-const installedIds = (userData: string): string[] => [...new Set(readInstalledEntries(userData).map((entry) => entry.id))].sort()
 const bundleDirectory = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
 /** Every file kept for an origin's bundle, pin and staging included; an empty folder is not a file. */
 const filesKept = (userData: string, origin: string): string[] => {

@@ -13,10 +13,12 @@ import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { NODES_ORIGIN } from '../../src/packages/nodes/integration/declaration.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
 import { ALL_BUILT_INS, backLink, builtIn, chooseCode, CODE, countHeld, describeBuiltIns, dragBefore, FEEDS, indexRow, installedRow, MINE, namesUnder, openFromIndex, openIntegrations, openPlace, pressArmed, pressRowMenu, redraw, seedInstalled, servedNamesUnder, sidebarDots, SITE, turnOff } from '../support/integrations-page-support.js'
+import { withoutPackets } from '../support/preinstalled-packets.js'
 import { launchShell, startServer, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
@@ -29,6 +31,11 @@ async function launch (options: Launch = {}): Promise<{ app: ElectronApplication
   await describeBuiltIns(shell.app, ALL_BUILT_INS)
   return shell
 }
+
+/** The listing of a launch the build's packets are left out of: the rows the spec describes and seeds are the only rows of their group, so the group's order and what a drag does to it are theirs alone. */
+const noPackets = withoutPackets()
+afterAll(() => { noPackets.dispose() })
+const launchAlone = async (options: Launch = {}): Promise<{ app: ElectronApplication, chrome: Page }> => await launch({ ...options, env: { ...options.env, ...noPackets.env } })
 
 const withMine = { seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } }
 const MINE_PRINCIPAL = integrationPrincipal(SITE, 'mine') ?? ''
@@ -81,12 +88,14 @@ it('lists the types with their counts in the index, and the built-ins of one und
     expect(await page.locator('.type-title').textContent()).toBe('Nodes')
     expect(await page.locator('.type-blurb').textContent()).toBe('Nodes reach blockchains, storage networks and price feeds for your sites. They are listed by what they do. The first one that answers is used.')
 
-    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
-    expect(await positions(page)).toEqual(['1', '2', '3'])
-    expect(await feedsGroup(page).locator('.irow:not(.served-row) .row-origin').allTextContents()).toEqual(['Built in', 'Built in', 'Built in'])
-    expect(await feedsGroup(page).locator('.irow:not(.served-row) .row-health').allTextContents()).toEqual(['Working', 'Working', 'Working'])
-    // The browser's Chainlink prices, stored with the Ether price, serves this code too and is listed after the rows the person places.
-    expect(await servedNamesUnder(page, FEEDS)).toEqual(['Chainlink prices'])
+    // The prices node the browser adds at a profile's first start holds a row of its own under each price code: here it is the fourth row of the group, after the built-ins, an added row like any other and served by no other row.
+    expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'Chainlink prices'])
+    expect(await positions(page)).toEqual(['1', '2', '3', '4'])
+    expect((await feedsGroup(page).locator('.irow:not(.served-row) .row-origin').allTextContents())).toEqual(['Built in', 'Built in', 'Built in', new URL(NODES_ORIGIN).host])
+    const health = await feedsGroup(page).locator('.irow:not(.served-row) .row-health').allTextContents()
+    expect(health.slice(0, 3)).toEqual(['Working', 'Working', 'Working'])
+    expect(health[3]).not.toBe('Working')
+    expect(await servedNamesUnder(page, FEEDS)).toEqual([])
     expect(await row(page, 'Alpha feed').locator('.switch input').getAttribute('aria-label')).toBe('Alpha feed is on')
 
     // A code the browser knows a module for is listed with the rows that serve it, whichever key they are stored under: the Bitcoin node of
@@ -194,7 +203,7 @@ it('keeps a copy that serves a group in it when its switch turns it off, drawn a
 }, QA_TEST_TIMEOUT_MS)
 
 it('moves a row by a pointer drag of its grip, and the order is the same after a relaunch', async () => {
-  const first = await launch()
+  const first = await launchAlone()
   let profile = ''
   try {
     const page = await openIntegrations(first.app, first.chrome, NODES)
@@ -211,7 +220,7 @@ it('moves a row by a pointer drag of its grip, and the order is the same after a
   } finally {
     await closeElectron(first.app, { keepProfile: true })
   }
-  const second = await launch({ reuseProfile: profile })
+  const second = await launchAlone({ reuseProfile: profile })
   try {
     const page = await openIntegrations(second.app, second.chrome, NODES)
     expect(await namesUnder(page, FEEDS)).toEqual(['Gamma feed', 'Alpha feed', 'Beta feed'])
@@ -222,7 +231,7 @@ it('moves a row by a pointer drag of its grip, and the order is the same after a
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('puts everything back on Escape in the middle of a drag, and holds a change from elsewhere until the drop', async () => {
-  const { app, chrome } = await launch()
+  const { app, chrome } = await launchAlone()
   try {
     const page = await openIntegrations(app, chrome, NODES)
     await dragBefore(page, 'Beta feed', 'Alpha feed')
@@ -247,7 +256,7 @@ it('puts everything back on Escape in the middle of a drag, and holds a change f
 }, QA_TEST_TIMEOUT_MS)
 
 it('draws again for a change none of its rows shows, and the rows it already has stay the same elements', async () => {
-  const { app, chrome } = await launch()
+  const { app, chrome } = await launchAlone()
   try {
     const page = await openIntegrations(app, chrome, NODES)
     const names = ['Alpha feed', 'Beta feed', 'Gamma feed']
@@ -272,7 +281,7 @@ it('draws again for a change none of its rows shows, and the rows it already has
 }, QA_TEST_TIMEOUT_MS)
 
 it('holds a change from elsewhere from the press on a grip, before the pointer has moved far enough to drag', async () => {
-  const { app, chrome } = await launch()
+  const { app, chrome } = await launchAlone()
   try {
     const page = await openIntegrations(app, chrome, NODES)
     const grip = row(page, 'Gamma feed').locator('.drag-grip')
@@ -295,7 +304,7 @@ it('holds a change from elsewhere from the press on a grip, before the pointer h
 }, QA_TEST_TIMEOUT_MS)
 
 it('moves a row with Alt+Up and Alt+Down on its grip, keeps the keyboard there and says where the row went', async () => {
-  const { app, chrome } = await launch()
+  const { app, chrome } = await launchAlone()
   try {
     const page = await openIntegrations(app, chrome, NODES)
     await row(page, 'Gamma feed').locator('.drag-grip').focus()
@@ -322,7 +331,7 @@ it('moves a row with Alt+Up and Alt+Down on its grip, keeps the keyboard there a
 }, QA_TEST_TIMEOUT_MS)
 
 it('switches a row off and on, goes back to the built-in on a second press, and makes another dashboard the default', async () => {
-  const { app, chrome } = await launch(withMine)
+  const { app, chrome } = await launchAlone(withMine)
   try {
     const page = await openIntegrations(app, chrome, NODES)
     expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
@@ -364,7 +373,7 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
 }, QA_TEST_TIMEOUT_MS)
 
 it('removes an installed integration on a second press and its record with it, and never removes a built-in', async () => {
-  const { app, chrome } = await launch(withMineGranted)
+  const { app, chrome } = await launchAlone(withMineGranted)
   try {
     const page = await openIntegrations(app, chrome, NODES)
     const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
@@ -401,7 +410,7 @@ const BETA_REASON = 'Its provider was compromised and sent every address it was 
 
 it('reads a row Orivon turned off with the reason, offers it no switch, and removes an installed one on a second press', async () => {
   const MINE_ID = 'https://site.example#mine'
-  const { app, chrome } = await launch(withMine)
+  const { app, chrome } = await launchAlone(withMine)
   try {
     const page = await openIntegrations(app, chrome, NODES)
     await turnOff(app, { [MINE_ID]: 'It sent addresses away.', 'builtin:beta-feed': BETA_REASON })
@@ -460,7 +469,7 @@ it('reads a row the real revocation list turned off as turned off by Orivon, wit
     if (req.url !== '/revocations.json') { res.writeHead(404).end(); return }
     res.writeHead(200, { 'content-type': 'application/json' }).end(body)
   })
-  const { app, chrome } = await launch({ ...withMine, env: { ORIVON_TEST_REVOCATIONS_URL: `${server.origin}/revocations.json` } })
+  const { app, chrome } = await launchAlone({ ...withMine, env: { ORIVON_TEST_REVOCATIONS_URL: `${server.origin}/revocations.json` } })
   try {
     const page = await openIntegrations(app, chrome, NODES)
     expect(await waitFor(async () => (await row(page, 'My feed').locator('.row-health').textContent()) === `Turned off by Orivon: ${reason}`, 30_000)).toBe(true)
@@ -514,7 +523,7 @@ const drawn = async (image: Locator): Promise<boolean> =>
   await waitFor(async () => await image.evaluate((element) => (element as HTMLImageElement).complete && (element as HTMLImageElement).naturalWidth > 0))
 
 it('draws the mark a built-in names beside its name, on its row and on its own page, and the letter tile when this build bundles no such mark', async () => {
-  const { app, chrome } = await launch()
+  const { app, chrome } = await launchAlone()
   try {
     // One mark is a small PNG the build inlines, one an id nothing bundles, and one an SVG too large to inline, which the page serves as a file.
     await describeBuiltIns(app, [

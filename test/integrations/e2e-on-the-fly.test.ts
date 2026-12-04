@@ -13,7 +13,7 @@ import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { installedRows } from '../support/preinstalled-packets.js'
 import { readCachedRevocations } from '../../src/main/integrations/revocation-store.js'
 import { onTheFlySiteFiles } from '../apps/integrations/onthefly-site/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
@@ -259,7 +259,7 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       check('nothing runs yet and nothing is written', (await liveOf(running)).length === 0 && !existsSync(choicesFile(userData)))
       await answerQuestion(running, 'Continue')
       check('the choice is written to a file of its own in the profile', await waitFor(() => chosenSites(userData).join() === ORIGIN, 20_000), JSON.stringify(chosenSites(userData)))
-      check('and the registry of installed integrations holds nothing of it', readInstalledEntries(userData).length === 0)
+      check('and the registry of installed integrations holds nothing of it', installedRows(userData).length === 0)
 
       // 3. The site's next call is answered by its own feed, in a host with a session of its own in memory.
       const held = await usePrice(running, URL_OF_SITE, false)
@@ -393,7 +393,7 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       const reply = await apps.evaluate(async (origin) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('web3siteData', { type: 'delete', origin }), ORIGIN)
       check(`Delete goes through, with nothing left undone (${JSON.stringify(reply)})`, (reply as { ok?: boolean, failed?: string[] }).ok === true)
       check('and the choice is forgotten', await waitFor(() => chosenSites(userData).length === 0, 20_000), JSON.stringify(chosenSites(userData)))
-      check('no host runs, and nothing is in the registry', (await liveOf(running)).length === 0 && (await hostsOf(running)).length === 0 && readInstalledEntries(userData).length === 0)
+      check('no host runs, and nothing is in the registry', (await liveOf(running)).length === 0 && (await hostsOf(running)).length === 0 && installedRows(userData).length === 0)
       check('the shell opened no native message box', (await noNativeDialogs(running)).length === 0)
       void home
     } finally {

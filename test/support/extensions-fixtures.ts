@@ -14,6 +14,7 @@ import { canonicalizeManifestKey, readRegistry } from '../../src/main/extensions
 import { verifyCrx3 } from '../../src/main/extensions/crx.js'
 import { unpackZip } from '../../src/main/extensions/unpack-runner.js'
 import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
+import { keepDefaultExtensionOut } from './preinstalled-packets.js'
 
 export const FIXTURES_DIR = fileURLToPath(new URL('../apps/extensions/', import.meta.url)).replace(/[/\\]$/, '')
 
@@ -27,7 +28,8 @@ export const FIXTURES_DIR = fileURLToPath(new URL('../apps/extensions/', import.
  * produced, so the boot path under test (`extensions-subsystem.ts` reading the
  * registry and calling `session.defaultSession.extensions.loadExtension`) is
  * the real one, never a shortcut through `installFromFolder` itself. Several
- * calls on one profile add several extensions. `sourceDir` is
+ * calls on one profile add several extensions, and the profile holds those alone: the default extension the build carries is left out of its first start
+ * (`keepDefaultExtensionOut`). `sourceDir` is
  * `test/apps/extensions/<slot>/` unless a suite loads a folder from elsewhere.
  * Returns the extension's id.
  */
@@ -56,6 +58,7 @@ export function seedFixture (userDataDir: string, slot: string, sourceDir: strin
   }
   const others = readRegistry(userDataDir).filter((existing) => existing.id !== entry.id)
   writeFileSync(join(userDataDir, 'extensions', 'registry.json'), serializeRegistry([...others, entry]))
+  keepDefaultExtensionOut(userDataDir)
   return entry.id
 }
 

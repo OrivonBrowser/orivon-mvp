@@ -134,7 +134,7 @@ it('[app:btc-price-0-1-reads-chainlink] the price of bitcoin is the dollars of t
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('[app:eth-price-0-1-reads-chainlink] the Integrations page lists Chainlink prices under the Ether price and again under the Bitcoin price it also answers, as the one row, each saying it uses ETH_NET_0_1_READONLY and no word of someone else answering', async () => {
+it('[app:eth-price-0-1-reads-chainlink] the Integrations page lists Chainlink prices under the Ether price and under the Bitcoin price it also answers, as a row of its own under each, each saying it uses ETH_NET_0_1_READONLY and no word of someone else answering', async () => {
   const page = await openIntegrations(app, chrome, `/type/network-node?code=${ETH_PRICE}`)
   const group = (code: string) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: code }) })
   const ether = group(ETH_PRICE)
@@ -147,13 +147,14 @@ it('[app:eth-price-0-1-reads-chainlink] the Integrations page lists Chainlink pr
   const bitcoin = group(BTC_PRICE)
   expect(await bitcoin.locator('.irow .row-name').allTextContents()).toEqual(['Chainlink prices'])
   expect(await bitcoin.locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
-  expect(await bitcoin.locator('.irow.served-row').count()).toBe(1)
-  expect(await bitcoin.locator('.drag-grip').count()).toBe(0)
+  // The prices node holds a row for each code it answers, so under neither is the row a copy that serves the group from another key.
+  expect(await bitcoin.locator('.irow.served-row').count()).toBe(0)
+  expect(await bitcoin.locator('.drag-grip').count()).toBe(await ether.locator('.drag-grip').count())
   expect(await bitcoin.locator('.empty-key').count()).toBe(0)
   expect(await bitcoin.getByRole('button', { name: /^Find one/ }).count()).toBe(0)
   expect(await page.getByText(/Answered by/).count()).toBe(0)
 
-  // The row is drawn under each code and addressed once: every element that keeps the keyboard across a redraw, and every row a drag reads, has a name of its own, and the name under the Bitcoin price is not the one under the Ether price.
+  // Each row is addressed once: every element that keeps the keyboard across a redraw, and every row a drag reads, has a name of its own, and the name under the Bitcoin price is not the one under the Ether price.
   const keysOf = async (): Promise<{ focus: Array<string | null>, rows: Array<string | null> }> => ({
     focus: await page.locator('[data-focus]').evaluateAll((elements) => elements.map((element) => element.getAttribute('data-focus'))),
     rows: await page.locator('.irow[data-row-key]').evaluateAll((elements) => elements.map((element) => element.getAttribute('data-row-key')))
@@ -168,18 +169,16 @@ it('[app:eth-price-0-1-reads-chainlink] the Integrations page lists Chainlink pr
   expect(underBitcoin.rows.filter((key) => underEther.rows.includes(key))).toEqual([])
   await chooseCode(page, BTC_PRICE)
 
-  // Its switch acts on the one stored row: turned off under the Bitcoin price, it is off under the Ether price too, and it stays under the Bitcoin price drawn as off.
+  // Its switch acts on the row under its own code: turned off under the Bitcoin price, the row stays there drawn as off and the row under the Ether price stays on.
   const rowOf = (where: typeof ether) => where.locator('.irow', { hasText: 'Chainlink prices' })
   const isOn = async (where: typeof ether): Promise<boolean> => await rowOf(where).locator('.switch input').isChecked()
   await rowOf(bitcoin).locator('.switch').click()
-  expect(await waitFor(async () => (await bitcoin.locator('.irow.served-row.off').count()) === 1)).toBe(true)
-  expect(await isOn(bitcoin)).toBe(false)
+  expect(await waitFor(async () => !(await isOn(bitcoin)))).toBe(true)
   expect(await bitcoin.locator('.empty-key').count()).toBe(0)
   await chooseCode(page, ETH_PRICE)
-  expect(await waitFor(async () => !(await isOn(ether)))).toBe(true)
-  await rowOf(ether).locator('.switch').click()
+  expect(await isOn(ether)).toBe(true)
   await chooseCode(page, BTC_PRICE)
-  expect(await waitFor(async () => (await bitcoin.locator('.irow.served-row:not(.off)').count()) === 1)).toBe(true)
-  expect(await isOn(bitcoin)).toBe(true)
+  await rowOf(bitcoin).locator('.switch').click()
+  expect(await waitFor(async () => await isOn(bitcoin))).toBe(true)
   expect(await bitcoin.locator('.empty-key').count()).toBe(0)
 }, QA_TEST_TIMEOUT_MS)

@@ -16,7 +16,7 @@ import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-sto
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { readRegistry } from '../../src/main/extensions/registry-runner.js'
+import { installedExtensions, installedIds } from '../support/preinstalled-packets.js'
 import { moduleJson } from '../../src/standards/tests/module-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -68,7 +68,6 @@ async function startInstall (app: ElectronApplication, ids: string[]): Promise<v
 }
 
 const bundleDirectory = (userData: string): string => join(userData, 'integrations', 'bundles', originHash(ORIGIN))
-const installedIds = (userData: string): string[] => [...new Set(readInstalledEntries(userData).map((entry) => entry.id))].sort()
 const codesOf = (userData: string, id: string): string[] => (codeGrantStorageFor(userData, false).read(principalOf(id)) ?? []).map((row) => `${row.code}.${row.group}`)
 
 const NAME = 'Carried blocker'
@@ -104,7 +103,7 @@ it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-
       await stubNativeDialogs(app)
       const userData = profileOf(app)
       const chrome = findChrome(app)
-      const carried = (): number => readRegistry(userData).filter((entry) => entry.source.kind === 'site').length
+      const carried = (): number => installedExtensions(userData).filter((entry) => entry.source.kind === 'site').length
 
       // The site is one the person has permissions for, so Settings > Web3sites lists it; what it added is installed through the real install.
       const grant = grantRequest(ORIGIN, manifestOf('app.orivon.integrations.delete', 'Score site'))

@@ -15,7 +15,7 @@ import type { ElectronApplication } from 'playwright'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { installedIds } from '../support/preinstalled-packets.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
@@ -52,7 +52,6 @@ interface Started { readonly ok: boolean, readonly reason?: string, readonly det
 interface Installed { readonly outcome: string }
 interface Stores { readonly localStorage: string | null, readonly cookie: string | null, readonly indexedDB: string | null, readonly cacheStorage: string | null, readonly opfs: string | null, readonly databases: string[] }
 
-const installedIds = (userData: string): string[] => [...new Set(readInstalledEntries(userData).map((entry) => entry.id))].sort()
 const bundleDirectory = (userData: string): string => join(userData, 'integrations', 'bundles', originHash(ORIGIN))
 const hostsOf = async (app: ElectronApplication): Promise<Facts[]> => await seam<Facts[]>(app, 'hosts')
 const liveOf = async (app: ElectronApplication): Promise<string[]> => await seam<string[]>(app, 'live')

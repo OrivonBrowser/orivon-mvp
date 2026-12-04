@@ -12,7 +12,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
 import type { RevocationList } from '../../src/integrations/revocations.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { installedRows } from '../support/preinstalled-packets.js'
 import { readCachedRevocations, writeCachedRevocations } from '../../src/main/integrations/revocation-store.js'
 import { REVOCATIONS_CHECKED_FILE, REVOCATIONS_FILE } from '../../src/main/integrations/stored-file.js'
 import { moduleJson } from '../../src/standards/tests/module-fixture.js'
@@ -121,7 +121,7 @@ async function removal (app: ElectronApplication, count: number): Promise<Hook['
 }
 
 const statesOf = (userData: string): Record<string, string> =>
-  Object.fromEntries(readInstalledEntries(userData).map((entry) => [entry.id.slice(ORIGIN.length + 1), entry.state]))
+  Object.fromEntries(installedRows(userData).map((entry) => [entry.id.slice(ORIGIN.length + 1), entry.state]))
 const issuedOf = (userData: string): number | undefined => readCachedRevocations(userData)?.issued
 const issuedMs = (body: string): number => Date.parse((JSON.parse(body) as { issued: string }).issued)
 

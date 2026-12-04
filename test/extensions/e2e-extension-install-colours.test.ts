@@ -20,6 +20,7 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
 import { buildManifestCrx, makeRsaKeyPair } from './store-crx-support.js'
 import { waitForExtensionsPage } from './extensions-e2e-helpers.js'
+import { packetExtensionIds } from '../support/preinstalled-packets.js'
 
 const ALL_SITES = { fixture: 'all-sites', name: 'Orivon E2E All Sites' }
 const SITE_LIST = { fixture: 'site-list', name: 'Orivon E2E Site List' }
@@ -69,8 +70,9 @@ async function pressOnce (panel: Page, selector: string): Promise<void> {
   await button.click()
 }
 
+/** The extension rows the spec's installs added: the extension a packet carries is a row of a new profile, and is not one of them. */
 const rowsOf = async (app: ElectronApplication): Promise<readonly Row[]> =>
-  await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations: { entries: () => readonly Row[] } }).__orivonDevIntegrations.entries().filter((row) => row.type === 'extension' && !row.builtIn)) as readonly Row[]
+  await app.evaluate((_electron, packets) => (globalThis as unknown as { __orivonDevIntegrations: { entries: () => readonly Row[] } }).__orivonDevIntegrations.entries().filter((row) => row.type === 'extension' && !row.builtIn && !packets.includes(row.id)), packetExtensionIds(app).map((id) => `chrome-extension://${id}`)) as readonly Row[]
 
 const loadedNames = async (app: ElectronApplication): Promise<string[]> =>
   await app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().map((extension) => extension.name))
