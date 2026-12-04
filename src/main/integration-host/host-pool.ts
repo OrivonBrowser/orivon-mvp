@@ -13,13 +13,15 @@ export type HostKind = 'page' | 'component'
  * What each kind of host adds to the browser's memory, in MB: one more host measured +24 for a page and +32 for a component (the
  * renderer process each is carried by, read as proportional set size on Linux). Provisional until the Windows and macOS probes
  * measure their own. Hosts are counted by what they cost, never by how many there are, so a site with many integrations cannot fill memory.
+ * These are what a host is taken to cost until it runs: once it does and the browser can read the memory of its process (`HostPoolDeps.memoryMb`),
+ * the host counts for what that reads, if more, so a page that holds a whole node is counted as one.
  */
 export const HOST_COST_MB: Readonly<Record<HostKind, number>> = { page: 24, component: 32 }
 
 /** The two sets of hosts, each with a budget of its own: those the browser starts at launch and keeps, and every other. */
 export type HostPoolName = 'background' | 'on-demand'
-/** What the hosts that run in the background may cost together, in MB. Past it a start is refused `at-capacity`, and no on-demand host is put to sleep for it. Provisional. */
-export const BACKGROUND_BUDGET_MB = 256
+/** What the hosts that run in the background may cost together, in MB. Past it a start is refused `at-capacity`, and no on-demand host is put to sleep for it. Room for one page that holds a node (about 300 MB measured) and the pages beside it. Provisional. */
+export const BACKGROUND_BUDGET_MB = 512
 /** What the on-demand hosts may cost together, in MB: a start that would pass it puts the least recently used one to sleep, until it fits. Provisional. */
 export const ON_DEMAND_BUDGET_MB = 160
 
@@ -138,6 +140,11 @@ export interface HostPoolDeps {
   readonly exitWaitMs?: number
   /** What a host costs and what each pool may hold; see `HostBudget`. */
   readonly budget?: HostBudget
+  /**
+   * What the process of a live host holds now, in MB, or undefined when it cannot be read. A host counts for the more of this and its kind's cost, whatever it
+   * runs: the pool never asks what the integration is, so a page that holds a whole node and a page that holds a list cost what each measures.
+   */
+  readonly memoryMb?: (adapter: HostProcessAdapter) => number | undefined
 }
 
 export interface HostPool {
@@ -232,10 +239,15 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
   const holdsView = (entry: Entry): boolean => entry.adapter !== undefined && !entry.adapter.exited
   const wantsToRun = (entry: Entry): boolean => entry.supervisor.processInfo() !== undefined || entry.supervisor.restarting
   const counts = (entry: Entry): boolean => holdsView(entry) || wantsToRun(entry)
+  /** What a host in the pool counts for: its kind's cost until its process can be read, then the more of that and what it holds. A host waiting for its restart has no process and counts its kind's cost. */
+  const heldBy = (entry: Entry): number => {
+    const measured = holdsView(entry) && entry.adapter !== undefined ? deps.memoryMb?.(entry.adapter) : undefined
+    return measured === undefined || !Number.isFinite(measured) ? costOf(entry.spec) : Math.max(costOf(entry.spec), Math.ceil(measured))
+  }
   /** The hosts that take room in `pool` now: a host waiting to be started again still does, or its restart would pass the budget. */
   const inPool = (pool: HostPoolName, except?: Entry): Entry[] => [...entries.values()].filter((entry) => entry !== except && counts(entry) && hostPoolOf(entry.spec) === pool)
-  const usedMb = (pool: HostPoolName, except?: Entry): number => inPool(pool, except).reduce((sum, entry) => sum + costOf(entry.spec), 0)
-  const note = (spec: HostSpec, except: Entry | undefined): RoomNote => ({ pool: hostPoolOf(spec), kind: hostKindOf(spec), costMb: costOf(spec), usedMb: usedMb(hostPoolOf(spec), except), budgetMb: budgets[hostPoolOf(spec)] })
+  const usedMb = (pool: HostPoolName, except?: Entry): number => inPool(pool, except).reduce((sum, entry) => sum + heldBy(entry), 0)
+  const note = (spec: HostSpec, except: Entry | undefined, costMb = costOf(spec)): RoomNote => ({ pool: hostPoolOf(spec), kind: hostKindOf(spec), costMb, usedMb: usedMb(hostPoolOf(spec), except), budgetMb: budgets[hostPoolOf(spec)] })
 
   const exited = async (entry: Entry): Promise<void> => {
     if (!holdsView(entry)) return
@@ -305,7 +317,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     const candidates = inPool('on-demand').filter((entry) => !entry.stopping && entry.spec.principal !== wanted.principal && deps.busy?.(entry.spec.principal) !== true)
     const victim = candidates.sort((a, b) => a.lastUsed - b.lastUsed)[0]
     if (victim === undefined) return false
-    lastSlept = { ...note(victim.spec, undefined), forKind: hostKindOf(wanted), forCostMb: costOf(wanted) }
+    lastSlept = { ...note(victim.spec, undefined, heldBy(victim)), forKind: hostKindOf(wanted), forCostMb: costOf(wanted) }
     victim.supervisor.idle()
     try {
       await exited(victim)
@@ -417,7 +429,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     live: () => [...entries.values()].filter(holdsView).map((entry) => entry.spec.principal),
     reading: () => {
       const poolReading = (pool: HostPoolName): PoolReading => {
-        const hosts = inPool(pool).map((entry): HostReading => ({ principal: entry.spec.principal, kind: hostKindOf(entry.spec), pool, costMb: costOf(entry.spec), source: entry.spec.kind, state: holdsView(entry) ? 'live' : 'restarting' }))
+        const hosts = inPool(pool).map((entry): HostReading => ({ principal: entry.spec.principal, kind: hostKindOf(entry.spec), pool, costMb: heldBy(entry), source: entry.spec.kind, state: holdsView(entry) ? 'live' : 'restarting' }))
         return { budgetMb: budgets[pool], usedMb: hosts.reduce((sum, host) => sum + host.costMb, 0), hosts }
       }
       return { pools: { background: poolReading('background'), 'on-demand': poolReading('on-demand') }, ...(lastRefused === undefined ? {} : { lastRefused }), ...(lastSlept === undefined ? {} : { lastSlept }) }
