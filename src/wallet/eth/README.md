@@ -1,9 +1,7 @@
 # `src/wallet/eth/`: the Ethereum Crypto, its decoder, its address lists and its vectors
 
-**What lives here.** Everything Ethereum that is not a key. `eth-code.ts` holds what core keeps of the Crypto of `ETH_0_1`: its requirements, the spelling of an address from a key (the browser's second opinion of
-every address a Crypto gives) and the constants; `eth-answer.ts` is the check an Account's answer passes before any Crypto sees it. The Crypto itself, which turns
-`signMessage`, `signTypedData` and `signTransaction` into the payload an Account signs, fills a transaction's nonce, gas and fees and builds what the site asked for from the
-signature, is in [`../../packages/wallet/eth/`](../../packages/wallet/eth/).
+**What lives here.** Everything Ethereum that is not a key. `eth-code.ts` is what core keeps of the Crypto of `ETH_0_1` (its requirements, the spelling of an address, the constants);
+`eth-answer.ts` is the check an Account's answer passes before any Crypto sees it. The Crypto itself is in [`../../packages/wallet/eth/`](../../packages/wallet/eth/).
 `eth-decoder.ts` is the built-in decoder `eth-0-1` (`decodeEth`): the facts a person confirms, read from the payload bytes
 with the readers of [`../sign-payloads/`](../sign-payloads/index.ts) (`eth.ts`, `eth-transaction.ts`, `eth-typed-data.ts`,
 `eth-address.ts`), through `eth-calldata.ts` (the token functions), `eth-typed-facts.ts` (permits), `eth-siwe.ts` (EIP-4361),
