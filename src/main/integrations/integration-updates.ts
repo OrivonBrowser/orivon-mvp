@@ -112,7 +112,7 @@ const CHANGED_WHILE_ASKED = 'The integrations changed while you were asked, so n
 const HELD_BACK = 'An integration this version of Orivon cannot read runs from the files of a site, so the integrations of that site are not updated.'
 
 /** Whether a baseline is of a kind a read that was not proven could have contradicted: an account that owns a name, or the key a DNS name names. */
-const comparable = (baseline: Publisher | undefined): boolean => baseline?.kind === 'ens' || baseline?.kind === 'dnslink'
+const comparable = (baseline: Publisher | undefined): boolean => baseline?.kind === 'owner' || baseline?.kind === 'dnslink'
 
 type Asked =
   | { readonly outcome: 'update', readonly answers: ReadonlyMap<string, ItemAnswer> }
@@ -175,7 +175,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
 
   /** Whether `update` is of a `.eth` name that no proving node said where it points: its files would come from an answer nobody checked. */
   function nameUnproven (update: UpdatePlan): boolean {
-    return update.offered.root?.pointersVerified === false && update.items.some((item) => deps.integrations.grants.get(item.principal)?.publisher?.kind === 'ens')
+    return update.offered.root?.pointersVerified === false && update.items.some((item) => deps.integrations.grants.get(item.principal)?.publisher?.kind === 'owner')
   }
 
   /** The press found the name unproven: nothing moves, and the person is told, as they are of any update that is refused. */

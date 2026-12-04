@@ -254,7 +254,7 @@ describe('who publishes the site', () => {
     const up = updatesRig(made)
     up.publishes(ens(ALICE, 'k51abc'))
     await up.runner.install({ hintedUrl: ORIGIN })
-    expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'ens', owner: ALICE, key: 'k51abc' })
+    expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'owner', owner: ALICE, key: 'k51abc' })
     expect(made.integrations.grants.get(principalOf('search'))?.stopped).toBeUndefined()
   })
 
@@ -267,11 +267,11 @@ describe('who publishes the site', () => {
     up.publishes(ens(BOB))
     made.serve({ integrations: [searchDeclaration({ background: true })] })
     expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'stopped' })
-    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toMatchObject({ reason: 'new-publisher', seen: { kind: 'ens', owner: BOB } })
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toMatchObject({ reason: 'new-publisher', seen: { kind: 'owner', owner: BOB } })
     expect(rowOf(made, 'search')?.state).toBe('off')
     expect(up.sleep).toHaveBeenCalledWith(principalOf('search'))
     expect(made.asked).toHaveLength(0)
-    expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'ens', owner: ALICE })
+    expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'owner', owner: ALICE })
   })
 
   it('stops an integration whose name keeps its owner but names another key', async () => {
@@ -334,7 +334,7 @@ describe('who publishes the site', () => {
     expect(made.asked[0]?.facts?.[1]).toMatch(/^Now: the account 0xb2b2/)
     const record = made.integrations.grants.get(principalOf('search'))
     expect(record?.stopped).toBeUndefined()
-    expect(record?.publisher).toEqual({ kind: 'ens', owner: BOB })
+    expect(record?.publisher).toEqual({ kind: 'owner', owner: BOB })
     expect(rowOf(made, 'search')?.state).toBe('on')
   })
 

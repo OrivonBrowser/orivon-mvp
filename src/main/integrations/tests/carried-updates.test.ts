@@ -11,7 +11,7 @@ afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
 
 const FIRST = new Uint8Array([1, 1, 1])
 const SECOND = new Uint8Array([2, 2, 2])
-const ALICE = { kind: 'ens', owner: `0x${'a1'.repeat(20)}` } as const
+const ALICE = { kind: 'owner', owner: `0x${'a1'.repeat(20)}` } as const
 
 const declaration = (bytes: Uint8Array): Integration => ({ type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: sha256(bytes) })
 
@@ -84,7 +84,7 @@ describe('the look at the extensions a site carries', () => {
 
   it('takes nothing from a site whose publisher is not the one recorded, and says so on the extension', async () => {
     const extensions = fakeExtensions([held()])
-    const { updates } = rigWith([declaration(SECOND)], extensions, { read: { ok: true, publisher: { kind: 'ens', owner: `0x${'b2'.repeat(20)}` } } })
+    const { updates } = rigWith([declaration(SECOND)], extensions, { read: { ok: true, publisher: { kind: 'owner', owner: `0x${'b2'.repeat(20)}` } } })
     expect(await updates.check(ORIGIN)).toEqual({ outcome: 'none' })
     expect(extensions.updated).toEqual([])
     expect(extensions.checked).toHaveBeenCalledWith('abc', expect.stringContaining('has a new publisher'))

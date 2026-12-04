@@ -3,14 +3,14 @@
 // person accepts, so it cannot say who the publisher was.
 
 /**
- * What stands for the publisher of a name. `ens`: the account that controls the name (the owner the registry names, or, when the
- * name is wrapped, the owner the wrapper names) and, when the name's contenthash is an IPNS key, that key. `dnslink`: the IPNS key
+ * What stands for the publisher of a name. `owner`: the account that controls the name, as the namespace's first name resolver says it
+ * (`NAMES_OWNER_0_1`), and, when the name's default record is an IPNS key, that key; both answers were proven. `dnslink`: the IPNS key
  * the DNSLink of a DNS name names, as DNS says it; nobody proves a DNS answer, so it is a baseline to notice a change against and
  * no more. `fixed`: an address that is its own content, so nobody can publish under it later. `unobservable`: an https or http
  * address, or a DNS name whose DNSLink names no IPNS key, whose publisher this build cannot read, so nothing is compared.
  */
 export type Publisher =
-  | { readonly kind: 'ens', readonly owner: string, readonly key?: string }
+  | { readonly kind: 'owner', readonly owner: string, readonly key?: string }
   | { readonly kind: 'dnslink', readonly key: string }
   | { readonly kind: 'fixed' }
   | { readonly kind: 'unobservable' }
@@ -40,23 +40,30 @@ export const STOP_WORDS: Readonly<Record<StopReason, string>> = {
   'not-recorded': 'publisher not recorded'
 }
 
-const ADDRESS = /^0x[0-9a-f]{40}$/
+/** An account as `NAMES_OWNER_0_1` answers it: the text its namespace writes an account as, in lower case, of at most 90 characters. */
+const OWNER = /^[a-z0-9]{1,90}$/
 const IPNS_KEY = /^[A-Za-z0-9._-]{1,128}$/
 
-/** Whether `value` is a publisher as this module writes one: a lower-case account address, a key of bounded text, or a kind with nothing more. */
+/** Whether `value` is a publisher as this module writes one: a lower-case account, a key of bounded text, or a kind with nothing more. */
 export function isPublisher (value: unknown): value is Publisher {
   if (typeof value !== 'object' || value === null) return false
   const record = value as Record<string, unknown>
   const keys = Object.keys(record)
   if (record['kind'] === 'fixed' || record['kind'] === 'unobservable') return keys.length === 1
   if (record['kind'] === 'dnslink') return keys.length === 2 && typeof record['key'] === 'string' && IPNS_KEY.test(record['key'])
-  if (record['kind'] !== 'ens') return false
+  if (record['kind'] !== 'owner') return false
   const { owner, key } = record
   if (keys.some((name) => name !== 'kind' && name !== 'owner' && name !== 'key')) return false
-  return typeof owner === 'string' && ADDRESS.test(owner) && (key === undefined || (typeof key === 'string' && IPNS_KEY.test(key)))
+  return typeof owner === 'string' && OWNER.test(owner) && (key === undefined || (typeof key === 'string' && IPNS_KEY.test(key)))
 }
 
-const SAME_KEY = (baseline: Publisher, read: Publisher): boolean => baseline.kind === 'ens' && read.kind === 'ens' && baseline.key === read.key
+/** The publisher a stored value stands for, or undefined when it is none: a record written when an account's publisher was kind `ens` reads as `owner`. */
+export function publisherOf (value: unknown): Publisher | undefined {
+  const stored = typeof value === 'object' && value !== null && (value as { readonly kind?: unknown }).kind === 'ens' ? { ...value, kind: 'owner' } : value
+  return isPublisher(stored) ? stored : undefined
+}
+
+const SAME_KEY = (baseline: Publisher, read: Publisher): boolean => baseline.kind === 'owner' && read.kind === 'owner' && baseline.key === read.key
 
 /**
  * Whether the publisher read now is the one recorded. A baseline of another kind than the read is a change; a read that could not be
@@ -67,7 +74,7 @@ export function judgePublisher (baseline: Publisher | undefined, read: Publisher
   if (!read.ok) return 'unread'
   const now = read.publisher
   if (baseline.kind !== now.kind) return 'changed'
-  if (baseline.kind === 'ens' && now.kind === 'ens') return baseline.owner === now.owner && SAME_KEY(baseline, now) ? 'same' : 'changed'
+  if (baseline.kind === 'owner' && now.kind === 'owner') return baseline.owner === now.owner && SAME_KEY(baseline, now) ? 'same' : 'changed'
   if (baseline.kind === 'dnslink' && now.kind === 'dnslink') return baseline.key === now.key ? 'same' : 'changed'
   return 'same'
 }

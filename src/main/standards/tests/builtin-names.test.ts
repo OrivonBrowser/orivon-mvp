@@ -58,7 +58,7 @@ async function failure (promise: Promise<unknown>): Promise<string> {
 describe('NAMES_0_1 over the ENS resolver', () => {
   it('serves .eth names and nothing else, as a provider the person can order like any other', () => {
     const provider = createEnsNamesProvider(verifierOf(), env)
-    expect(provider).toMatchObject({ id: ENS_PROVIDER_ID, codes: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1'], keys: ['.eth'] })
+    expect(provider).toMatchObject({ id: ENS_PROVIDER_ID, codes: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'], keys: ['.eth'] })
   })
 
   it('asks the host for the name in the space of the caller, and answers the module\'s shape', async () => {

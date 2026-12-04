@@ -19,7 +19,7 @@ import type { FromHost } from './protocol.js'
 export const DELAY_KEY = 'delayMs'
 const MAX_DELAY_MS = 30_000
 
-/** The fixture key that names the account that controls the name (`name-owner`), as a lower-case 0x address. A name without one is controlled by `FIXTURE_OWNER`. */
+/** The fixture key that names the account that controls the name (`name-owner`), as a lower-case 0x address. A name without one is controlled by `FIXTURE_OWNER`. A name that names one stands for a chain that proved its records too, so a read of who publishes a site is as proven as a chain's; any other fixture name's records are never proven. */
 export const OWNER_KEY = 'owner'
 export const FIXTURE_OWNER = `0x${'f1'.repeat(20)}`
 
@@ -83,8 +83,8 @@ export function fixtureRecipientOf (entry: FixtureRecords, coinType: number): st
 }
 
 function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
-  const provenance = { via: 'fixture' } as const
   const values = typeof entry === 'string' ? { contenthash: entry } : entry
+  const provenance = values[OWNER_KEY] === undefined ? { via: 'fixture' } as const : { via: 'fixture', proven: true } as const
   const known = new Set(['contenthash', DELAY_KEY, OWNER_KEY, ...Object.values(RECORD_KEYS)])
   const unknown = Object.keys(values).find((key) => !known.has(key) && !ACCOUNT_KEY.test(key))
   if (unknown !== undefined) throw new Error(`fixture name ${name} has a record key ${unknown} that is not contenthash, addr.<coinType> or one of ${Object.values(RECORD_KEYS).join(', ')}`)

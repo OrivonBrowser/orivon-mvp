@@ -71,6 +71,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierNameForget: vi.fn(async () => ({ forgotten: 0 })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })),
     verifierNamePayTo: vi.fn(async () => ({ ok: true as const, recipient: null, provenance: { by: 'Helios', proven: true, block: 3 } })),
+    verifierNameOwner: vi.fn(async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'no owner' })),
     verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
     verifierIpfsFolder: vi.fn(async () => unavailable),
     verifierIpfsStat: vi.fn(async () => unavailable),

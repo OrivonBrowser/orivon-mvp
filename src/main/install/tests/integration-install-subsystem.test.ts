@@ -22,7 +22,7 @@ vi.mock('../../shipped-bundle/grants.js', () => ({ seedShippedGrants: vi.fn(() =
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
 vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
-vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn(), verifierNameOwner: vi.fn(), verifierEthRpc: built.rpc }))
+vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn(), verifierEthRpc: built.rpc }))
 vi.mock('../../standards/decoder-host/decoder-host-launch.js', () => ({ createDecoderHost: vi.fn() }))
 vi.mock('../../standards/decoder-runner.js', () => ({ createDecoderRunner: vi.fn() }))
 vi.mock('../../../protocols/builtin.js', () => ({ BUILTIN_ADDRESSES: { routedSuffixes: () => [] } }))

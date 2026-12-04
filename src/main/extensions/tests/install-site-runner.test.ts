@@ -207,7 +207,7 @@ describe('updateFromSite: a new version arrives only under a new pinned hash, an
       const dev = makeRsaKeyPair()
       const { session } = fakeSession()
       const ctx: InstallContext = { userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }
-      const publisher = { kind: 'ens', owner: `0x${'a1'.repeat(20)}` } as const
+      const publisher = { kind: 'owner', owner: `0x${'a1'.repeat(20)}` } as const
       expect((await installFromSite(ctx, declared(carriedCrx(MANIFEST, dev), { publisher }))).installed).toBe(true)
       expect(readRegistry(ctx.userDataPath)[0]?.updater).toMatchObject({ publisher })
       await updateFromSite(ctx, declared(carriedCrx({ ...MANIFEST, version: '1.1.0' }, dev)))

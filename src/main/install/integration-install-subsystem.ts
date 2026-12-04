@@ -23,6 +23,7 @@ import { listedSites } from '../preinstalled/listed.js'
 import { startPreinstalls } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
+import { publisherNamesOver } from '../integrations/publisher-names.js'
 import { createReleasesOwed } from '../integrations/releases-owed.js'
 import { systemLinkAppsOf } from '../os/system-link-apps.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
@@ -40,7 +41,7 @@ import { createDecoderRunner } from '../standards/decoder-runner.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
-import { verifierDnslinkValues, verifierEthRpc, verifierNameOwner } from '../verifier/verifier-subsystem.js'
+import { verifierDnslinkValues, verifierEthRpc } from '../verifier/verifier-subsystem.js'
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
@@ -71,7 +72,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const decoders: Pick<DecoderRunner, 'checkVectors'> = {
       checkVectors: async (decoder, wasm) => await (runner ??= createDecoderRunner({ host: createDecoderHost() })).checkVectors(decoder, wasm)
     }
-    const publisher = createPublisherReader({ nameOwner: verifierNameOwner, dnslinkValues: verifierDnslinkValues })
+    const publisher = createPublisherReader({ names: publisherNamesOver({ router: standards.router, providers: standards.providers }), dnslinkValues: verifierDnslinkValues })
     const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
     // A scheme whose links the system hands to a program is not claimed by a protocol integration until the person says so.
     const systemApp = systemLinkAppsOf(ctx.app)

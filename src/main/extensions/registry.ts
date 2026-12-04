@@ -7,7 +7,7 @@
 
 import { isArray, isFiniteNumber, isString, ownProperty } from '../../broker/policy/own-property.js'
 import type { StrippedRecord } from '../../broker/policy/extension-manifest.js'
-import { isPublisher } from '../../integrations/publisher.js'
+import { publisherOf } from '../../integrations/publisher.js'
 import type { Publisher } from '../../integrations/publisher.js'
 
 /** The package of the build that carries an extension unpacked with Orivon, the declaration it is under there and the SHA-256 of the `.crx` it was unpacked from. */
@@ -198,7 +198,8 @@ function parseUpdater (raw: unknown): ExtensionUpdater | undefined {
     const lastResult = ownProperty(raw, 'lastResult', isString)
     const declinedHash = ownProperty(raw, 'declinedHash', isString)
     const refusedHash = ownProperty(raw, 'refusedHash', isString)
-    const publisher = ownProperty(raw, 'publisher', isPublisher)
+    const stored = ownProperty(raw, 'publisher', (value): value is Publisher => publisherOf(value) !== undefined)
+    const publisher = stored === undefined ? undefined : publisherOf(stored)
     return {
       kind,
       ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),

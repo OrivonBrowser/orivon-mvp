@@ -132,8 +132,8 @@ export type Provenance =
   | { readonly via: 'dns', readonly domain: string }
   /** The address itself names the content, as `ipfs://<cid>` does: nothing was looked up to reach it. */
   | { readonly via: 'address' }
-  /** A test build's fixed name, never compiled into an ordinary build. */
-  | { readonly via: 'fixture' }
+  /** A test build's fixed name, never compiled into an ordinary build. `proven`: the fixture stands for a chain that proved what it holds, as a fixture that names an owner does. */
+  | { readonly via: 'fixture', readonly proven?: boolean }
   /** Said by an installed name resolver: `provider` is the name its registry row gives it, never a word of its reply. `proven` and `block` are its word, believed as it gave them, and the level shown beside what it served is what the person judges it by. */
   | { readonly via: 'integration', readonly provider: string, readonly proven: boolean, readonly block?: number }
 

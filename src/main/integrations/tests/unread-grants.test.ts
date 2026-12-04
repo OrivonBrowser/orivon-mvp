@@ -139,7 +139,7 @@ describe('what a grant record this build can read holds that it does not know', 
       bundleHash: 'sha256:abc',
       conformance: { passed: 3, ran: 3, skipped: 1, failed: [], answered: 2, at: 9 },
       listPins: { ETH_0_1: 'pin' },
-      publisher: { kind: 'ens', owner: `0x${'1'.repeat(40)}`, key: 'k' },
+      publisher: { kind: 'owner', owner: `0x${'1'.repeat(40)}`, key: 'k' },
       stopped: { reason: 'not-recorded', at: 4 }
     })
     const userData = profile()

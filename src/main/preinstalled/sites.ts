@@ -28,6 +28,6 @@ export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [
     folder: 'qr-wallet',
     ids: ['qr-wallet'],
     bundleHash: 'sha256:0c2a2cc5d086105d88237ba20af1e4381b5c8dee86fcd5f54fbb02b10482425f',
-    publisher: { kind: 'ens', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
+    publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
   }
 ]

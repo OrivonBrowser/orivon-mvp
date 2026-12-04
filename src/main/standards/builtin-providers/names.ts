@@ -1,6 +1,6 @@
-// NAMES_0_1, NAMES_0_2 and NAMES_PAY_0_1 answered for `.eth` by the ENS resolver Orivon ships. `resolve` goes through the verifier host: the records of the
+// NAMES_0_1, NAMES_0_2, NAMES_PAY_0_1 and NAMES_OWNER_0_1 answered for `.eth` by the ENS resolver Orivon ships. `resolve` goes through the verifier host: the records of the
 // name read as a load of it reads them, with the node that answered and whether it proved the answer. `payTo` goes through it too: the account the name is
-// paid to on one coin, with the same two facts. The host takes the name (and the coin) and nothing else of the call, so a site that may look up names gets
+// paid to on one coin, with the same two facts, and so does `owner`: the account that controls the name, which is proven only when the host proved every part of its answer. The host takes the name (and the coin) and nothing else of the call, so a site that may look up names gets
 // records and accounts and no way to make an Ethereum read of its own choosing. `setRecord` is `../../names/`: the person's wallet signs the change and the
 // person's Ethereum code broadcasts it. The `.og` row's provider answers no code: the host resolves `.og` names for a load only.
 
@@ -45,6 +45,26 @@ async function payTo (verifier: BuiltinVerifier, env: BuiltinEnvironment, args: 
   return { recipient, provenance: { by: provenance.by, proven: provenance.proven, ...(provenance.block !== undefined && { block: provenance.block }) } }
 }
 
+/**
+ * The account that controls the name, as the module writes an answer: in lower case, with who answered and whether the host proved it. A name that holds no owner is an
+ * answer, not a failure; any other failure of the host is what a lookup of records says.
+ */
+async function owner (verifier: BuiltinVerifier, env: BuiltinEnvironment, args: readonly unknown[], context: ProviderContext): Promise<unknown> {
+  const parties = servedForHost(env, context)
+  const reply = await verifier.verifierNameOwner(routeOriginOf(parties) ?? parties.caller, args[0] as string, msLeft(env, context), context.signal)
+  if (!reply.ok) {
+    if (reply.failure === 'not-found') {
+      env.noteNameLookup?.('answered')
+      return { owner: null, provenance: { by: 'Orivon', proven: false } }
+    }
+    env.noteNameLookup?.('failed')
+    return failedWith(codeFailureCode(reply.failure))
+  }
+  env.noteNameLookup?.('answered')
+  const { provenance } = reply
+  return { owner: reply.owner.toLowerCase(), provenance: { by: provenance.by, proven: provenance.proven, ...(provenance.block !== undefined && { block: provenance.block }) } }
+}
+
 /** The provider of the `.og` row: the verifier host resolves those names by itself, for a load, so it answers no code and a site gets no lookup of them. */
 export function createOgNamesProvider (): CodeProvider {
   return {
@@ -63,16 +83,17 @@ export function createEnsNamesProvider (verifier: BuiltinVerifier, env: BuiltinE
     id: ENS_PROVIDER_ID,
     name: ENS_NAME,
     where: 'this computer',
-    codes: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1'],
+    codes: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'],
     keys: ['.eth'],
     async call (code, fn, args, context) {
       if (fn === 'payTo' && code === 'NAMES_PAY_0_1') return await payTo(verifier, env, args, context)
+      if (fn === 'owner' && code === 'NAMES_OWNER_0_1') return await owner(verifier, env, args, context)
       if (fn === 'setRecord' && code === 'NAMES_0_2' && changes !== undefined) {
         const parties = servedForHost(env, context)
         const call = { caller: parties.caller, root: rootOf(parties), origin: routeOriginOf(parties), sender: parties.sender, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal }
         return await changes.setRecord(call, args[0] as string, args[1] as string, args[2] as string)
       }
-      if (fn !== 'resolve' || code === 'NAMES_PAY_0_1') throw fail('unavailable', 'no provider can answer this call now')
+      if (fn !== 'resolve' || code === 'NAMES_PAY_0_1' || code === 'NAMES_OWNER_0_1') throw fail('unavailable', 'no provider can answer this call now')
       const parties = servedForHost(env, context)
       const lookup = [routeOriginOf(parties) ?? parties.caller, args[0] as string, msLeft(env, context), context.signal, parties.sender] as const
       const reply = followsNoOffchain(env, parties) ? await verifier.verifierNameRecords(...lookup, false) : await verifier.verifierNameRecords(...lookup)

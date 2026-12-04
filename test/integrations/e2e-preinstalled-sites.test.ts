@@ -80,7 +80,7 @@ async function versions () {
 it('a listed site is added at a fresh profile\'s first start with no question, as the row a network add writes, and its resolver answers', async () => {
   await runPhase('preinstalled-fresh', async (check) => {
     const { v1 } = await versions()
-    const listing = writeListing([await listFixtureSite(SITE, ['fixturens'], v1 as Record<string, string>, { kind: 'ens', owner: ALICE })])
+    const listing = writeListing([await listFixtureSite(SITE, ['fixturens'], v1 as Record<string, string>, { kind: 'owner', owner: ALICE })])
     const rig = await startRig({ v1, page: page(TITLE) }, {})
     let app: ElectronApplication | undefined
     let network: ElectronApplication | undefined
@@ -123,7 +123,7 @@ it('a listed site is added at a fresh profile\'s first start with no question, a
 it('a listed site is still added at the first start when nothing answers for its name', async () => {
   await runPhase('preinstalled-unreachable', async (check) => {
     const { v1 } = await versions()
-    const listing = writeListing([await listFixtureSite(SITE, ['fixturens'], v1 as Record<string, string>, { kind: 'ens', owner: ALICE })])
+    const listing = writeListing([await listFixtureSite(SITE, ['fixturens'], v1 as Record<string, string>, { kind: 'owner', owner: ALICE })])
     const rig = await startRig({ v1, page: page(TITLE) }, {})
     let app: ElectronApplication | undefined
     try {
@@ -142,7 +142,7 @@ it('a listed site is still added at the first start when nothing answers for its
 it('a pre-installed row follows its name to a new version as an added copy does, stays removed across a restart, and is added again from the site', async () => {
   await runPhase('preinstalled-lifecycle', async (check) => {
     const { v1, v2 } = await versions()
-    const listing = writeListing([await listFixtureSite(SITE, ['fixturens'], v1 as Record<string, string>, { kind: 'ens', owner: ALICE })])
+    const listing = writeListing([await listFixtureSite(SITE, ['fixturens'], v1 as Record<string, string>, { kind: 'owner', owner: ALICE })])
     const rig = await startRig({ v1, v2, page: page(TITLE) }, {})
     let app: ElectronApplication | undefined
     try {

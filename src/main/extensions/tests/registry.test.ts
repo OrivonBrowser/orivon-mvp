@@ -93,7 +93,7 @@ describe('parseRegistry / serializeRegistry round-trip', () => {
         ...BASE,
         id: 'd',
         source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'b'.repeat(64) },
-        updater: { kind: 'site', lastCheckedAt: 7, lastResult: 'installed', declinedHash: 'c'.repeat(64), publisher: { kind: 'ens', owner: `0x${'a1'.repeat(20)}` } }
+        updater: { kind: 'site', lastCheckedAt: 7, lastResult: 'installed', declinedHash: 'c'.repeat(64), publisher: { kind: 'owner', owner: `0x${'a1'.repeat(20)}` } }
       }
     ]
     const result = parseRegistry(serializeRegistry(entries))
@@ -102,9 +102,17 @@ describe('parseRegistry / serializeRegistry round-trip', () => {
   })
 })
 
+describe('parseRegistry: a publisher stored under its earlier kind', () => {
+  it('is read as the publisher of kind owner it stood for', () => {
+    const entry = { ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, updater: { kind: 'site', publisher: { kind: 'ens', owner: `0x${'a1'.repeat(20)}` } } }
+    const parsed = parseRegistry(JSON.stringify({ extensions: [entry] }))
+    expect(parsed.entries[0]?.updater).toEqual({ kind: 'site', publisher: { kind: 'owner', owner: `0x${'a1'.repeat(20)}` } })
+  })
+})
+
 describe('parseRegistry: a publisher the model does not write', () => {
   it('is read as none, which holds the extension\'s updates back rather than taking them from an unknown publisher', () => {
-    const entry = { ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, updater: { kind: 'site', publisher: { kind: 'ens', owner: 'not an address' } } }
+    const entry = { ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, updater: { kind: 'site', publisher: { kind: 'owner', owner: 'not an address' } } }
     const parsed = parseRegistry(JSON.stringify({ extensions: [entry] }))
     expect(parsed.corrupt).toBe(false)
     expect(parsed.entries[0]?.updater).toEqual({ kind: 'site' })
