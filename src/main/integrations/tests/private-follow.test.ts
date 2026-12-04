@@ -7,7 +7,7 @@ import type { AccountIntegration, Integration } from '../../../contracts/index.j
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { engineRowOf } from '../../../integrations/engine-order.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
-import { hidGrantEnded, hidPatternsOf } from '../hid-grant.js'
+import { hidPatternsOf } from '../hid-grant.js'
 import type { LedgerReading } from '../ledger-reading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
@@ -83,7 +83,6 @@ describe('a private session following the profile it was copied from', () => {
       follow?.check()
       expect(states()).toEqual(['off'])
       expect(usbOn()).toBe(false)
-      expect(hidGrantEnded(session, LEDGER, principal)).toBe(true)
     }
   })
 

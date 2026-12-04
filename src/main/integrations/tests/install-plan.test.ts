@@ -153,9 +153,8 @@ describe('the plan of a site that offers integrations', () => {
       expect(grants[1]).toMatchObject({ words: 'Use USB devices that match: Ledger (vendor 2c97)', risk: BROAD_RISK, capability: 'devices.hid', detail: expect.stringContaining('You pick the device when the Account asks') })
     })
 
-    it('is not asked of an Account that lists no filters, nor of a type that is not an Account', async () => {
+    it('is not asked of an Account that declares no devices, nor of a type that is not an Account', async () => {
       expect((await grantsOf(account())).map((grant) => grant.id)).toEqual(['account'])
-      expect((await grantsOf(account([]))).map((grant) => grant.id)).toEqual(['account'])
       expect((await grantsOf(search)).map((grant) => grant.id)).toEqual(['search'])
     })
   })

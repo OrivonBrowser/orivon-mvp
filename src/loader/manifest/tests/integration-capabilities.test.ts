@@ -104,8 +104,9 @@ describe('integration.capabilities: the site manifest\'s reader, for every type'
 
   it('reads a declaration with no `capabilities` as it did, with the member absent', () => {
     for (const type of INTEGRATION_TYPES) {
-      const read = readIntegrations({ integrations: [SAMPLES[type]] }).integrations?.[0]
-      expect(read, type).toEqual(SAMPLES[type])
+      const { capabilities: _declared, ...declared } = SAMPLES[type] as Record<string, unknown>
+      const read = readIntegrations({ integrations: [declared] }).integrations?.[0]
+      expect(read, type).toEqual(declared)
       expect(read && 'capabilities' in read, type).toBe(false)
     }
   })
