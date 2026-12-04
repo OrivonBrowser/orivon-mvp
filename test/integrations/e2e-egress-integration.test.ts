@@ -3,6 +3,8 @@
 // integration. The explorer is on loopback and is named only inside the SOCKS5 fixture, so a request that reached it was sent to the
 // tunnel, as the integration, and by nothing else. The site's resolver beside it is installed in the same prompt and holds no network.
 // Two launches on one profile: the install fetches the site without a tunnel; the run has the whole browser on the fixture's tunnel.
+// A second case gives the node a `net` list and an https explorer that answers for the declared name through the integration test seam
+// (test/support/integration-servers.ts): the node reaches that server and, though another name maps to the same fixture, nothing else.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-egress-integration.test.ts
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -16,6 +18,7 @@ import { integrationIdentityKey, integrationOf } from '../../src/main/route/inte
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase, signInOf } from '../support/e2e-helpers.js'
 import { KNOWN_ADDRESS, TIP_HEIGHT, startEsploraFixture } from '../support/esplora-fixture.js'
+import { serverIdentity } from '../support/integration-servers.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -124,6 +127,58 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       await rig.close()
       await socks.close()
       await explorer.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+const DECLARED = 'esplora.declared.test'
+const MAPPED_ONLY = 'esplora.undeclared.test'
+const DECLARED_NET = [{ server: `${DECLARED}:443`, why: 'Reads the chain from its block explorer.' }]
+
+it('[app:egress-integration-names-the-servers-it-reaches] a node that lists `net` reaches the servers it names and no other, whether another is mapped to a fixture or not', async () => {
+  await runPhase('egress-integration-net', async (check) => {
+    const identity = serverIdentity([DECLARED, MAPPED_ONLY])
+    const explorer = await startEsploraFixture({ tls: identity })
+    const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: `https://${DECLARED}`, net: DECLARED_NET })) }, {})
+    try {
+      let app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.egress', 'Bitcoin node site')))
+      const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])
+      if (installed.outcome !== 'installed') throw new Error(`the node and the resolver were not installed: ${JSON.stringify(installed)}`)
+      const profile = profileOf(app)
+      await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
+
+      // Both names answer from the fixture, so a refusal of the second is the broker's and never the network's.
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: profile, env: identity.env({ [`${DECLARED}:443`]: explorer.port, [`${MAPPED_ONLY}:443`]: explorer.port }) })
+      const started = await seam<{ ok: boolean }>(app, 'start', NODE)
+      if (!started.ok) throw new Error(`the node did not start: ${JSON.stringify(started)}`)
+      const surface = await hostCall<Surface>(app, NODE, 'probeSurface')
+      check(`the node is handed net with the servers it holds (${JSON.stringify(surface)})`, surface.netKeys.join() === 'connect,connectSecure,lookup,servers')
+
+      const utxos = await seam<{ ok: boolean, value?: unknown }>(app, 'routed', { code: BTC, fn: 'getUTXOs', args: [KNOWN_ADDRESS], provider: NODE, timeoutMs: 20_000 })
+      check(`the server it names answers it, over https, under its own name (${JSON.stringify([utxos, explorer.requests])})`,
+        utxos.ok && Array.isArray(utxos.value) && utxos.value.length === 2 && explorer.requests.some((request) => request.url === `/address/${KNOWN_ADDRESS}/utxo` && request.host === DECLARED))
+      const viaFetch = await hostCall<Fetched>(app, NODE, 'probeFetch', `https://${DECLARED}/blocks/tip/height`)
+      check(`the page's own fetch reaches it the same way (${JSON.stringify(viaFetch)})`, viaFetch.ok && viaFetch.status === 200 && viaFetch.text === String(TIP_HEIGHT))
+      const secure = await hostCall<Attempt>(app, NODE, 'probeNet', { kind: 'connectSecure', host: DECLARED, port: 443 })
+      check(`and so is a secure connection to it (${JSON.stringify(secure)})`, secure.ok)
+
+      const reached = explorer.requests.length
+      const refused: Array<readonly [string, Attempt]> = [
+        ['a server mapped to the same fixture but not named', await hostCall<Attempt>(app, NODE, 'probeNet', { kind: 'connectSecure', host: MAPPED_ONLY, port: 443 })],
+        ['the named server on another port', await hostCall<Attempt>(app, NODE, 'probeNet', { kind: 'connectSecure', host: DECLARED, port: 8443 })],
+        ['a plain connection to the named server', await hostCall<Attempt>(app, NODE, 'probeNet', { kind: 'connect', host: DECLARED, port: 443 })],
+        ['a lookup of the named server', await hostCall<Attempt>(app, NODE, 'probeNet', { kind: 'lookup', hostname: DECLARED })],
+        ['a public server nobody mapped', await hostCall<Attempt>(app, NODE, 'probeNet', { kind: 'connectSecure', host: 'example.org', port: 443 })]
+      ]
+      check(`everything else is refused by the broker (${JSON.stringify(refused)})`, refused.every(([, attempt]) => !attempt.ok && attempt.code === 'denied'))
+      const outside = await hostCall<Fetched>(app, NODE, 'probeFetch', `https://${MAPPED_ONLY}/blocks/tip/height`)
+      check(`a fetch of the mapped server it did not name fails (${JSON.stringify(outside)})`, !outside.ok)
+      check(`and nothing was asked of the fixture by the refused ones (${JSON.stringify(explorer.requests.slice(reached))})`, explorer.requests.length === reached)
+    } finally {
+      await rig.close()
+      await explorer.close()
+      identity.close()
     }
   })
 }, TEST_TIMEOUT_MS)

@@ -30,6 +30,12 @@ export interface IntegrationEgress {
   readonly servers?: (principal: string) => readonly string[] | undefined
   /** Test builds only: this machine is reachable too. It widens loopback and nothing else, never the local network. */
   readonly allowLoopback?: boolean
+  /**
+   * Test builds only: the loopback port that stands in for a server (`host:port`) a caller is held to, or undefined for one that has none. A secure
+   * connection to such a server dials this machine on that port and keeps the declared name for the handshake, so a fixture can answer for a real name.
+   * A server that is not held is refused before this is asked, and one with no stand-in is reached as it is.
+   */
+  readonly testServer?: (server: string) => number | undefined
 }
 
 export interface CreateBrokerOptions extends RouteBrokerOptions {

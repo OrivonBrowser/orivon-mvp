@@ -96,7 +96,10 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
   async function connectSecureEgress (caller: EgressCaller, opts: SecureConnectOptions): Promise<FailableSecureTcpSocket> {
     const { key, grantId } = caller
     const { host: hostArg, port, signal: abandon, ...options } = opts
-    const plan = planEgress(deps, caller, hostArg, port, reach, true)
+    const planned = planEgress(deps, caller, hostArg, port, reach, true)
+    // Test builds only: a server the caller is held to may have a loopback port standing in for it. That dial is this machine's, never a route's, as any loopback target's.
+    const standIn = caller.servers === undefined ? undefined : deps.integrationEgress?.testServer?.(`${planned.target.host}:${String(port)}`)
+    const plan = standIn === undefined ? planned : { ...planned, route: undefined, routed: false }
     const { target, route } = plan
 
     return await handleTable.run(key, { on: 'grant', grantId }, async (signal) => {
@@ -106,6 +109,12 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialSecureThroughRoute(route, { host: target.host, port }, options, signal)
+        } else if (standIn !== undefined) {
+          // The name stays the handshake's (`servername` and the certificate identity); only the address and the port are the fixture's.
+          if (reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort)) throw fail('denied', 'the secure connection was not authorised')
+          if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
+          assertSocketRoom(handleTable, key, socketAllowance(key))
+          dialed = await deps.dialSecure({ host: target.host, port: standIn, addresses: ['127.0.0.1'] }, options, signal)
         } else {
           const reached = await directEgress(target, port, { resolve: egressResolve, proxyConfigured: plan.routed ? null : deps.proxyConfigured }, reach)
           if (!reached.allowed) throw egressRefusal(reached, 'the secure connection was not authorised')

@@ -420,6 +420,19 @@ describe('its grants', () => {
     ])
   })
 
+  it('words the grant of a network node by how far it reaches, and the grant of each server it names with the why the declaration gave', () => {
+    const named: Integration = { type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'], net: [{ server: 'api.example.org:443', why: 'Reads the chain.' }] }
+    const grant = grantFor(named, ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }, { id: 'net:api.example.org:443', risk: 5, optional: false, on: true }] })
+    expect(detailOf(seeded(installed(named, 'BTC_NET_0_1')), `${ORIGIN}#node`, grant).grants).toEqual([
+      { id: 'network-node', words: 'Connects to the network on its own, only to the servers named below', icon: 'code-network', risk: 5, optional: false, on: true },
+      { id: 'net:api.example.org:443', words: 'Connects to api.example.org:443', detail: 'Reads the chain.', icon: 'https.connect', risk: 5, optional: false, on: true }
+    ])
+    const closed: Integration = { ...named, net: [] }
+    expect(detailOf(seeded(installed(closed, 'BTC_NET_0_1')), `${ORIGIN}#node`, grantFor(closed)).grants[0]?.words).toBe('Reaches no server; answers through the codes it uses')
+    const open: Integration = { type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'] }
+    expect(detailOf(seeded(installed(open, 'BTC_NET_0_1')), `${ORIGIN}#node`, grantFor(open)).grants[0]?.words).toBe('Connects to the network on its own')
+  })
+
   it('words the grant that reads a resolver\'s contracts as the install question did, and falls back to its id when the row declares none now', () => {
     const declared = resolverOf([describing(plain())])
     const held = grantFor(declared, ORIGIN, { grants: [{ id: 'name-resolution', risk: 6, optional: false, on: true }, { id: 'name-calls', risk: 3, optional: false, on: true }] })

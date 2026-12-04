@@ -23,7 +23,7 @@ import { systemProxyForApp } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, verifierPorts } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
-import { integrationLoopbackAllowed } from '../../main/route/integration-test-seam.js'
+import { integrationLoopbackAllowed, integrationTestServers } from '../../main/route/integration-test-seam.js'
 import { liveRegistry } from '../../main/standards/live-registry.js'
 import { standardSwitchOf } from '../../main/standards/standard-switch.js'
 import { createWebContextHost } from '../../main/sessions/web-context-host.js'
@@ -98,6 +98,7 @@ export const brokerIpcSubsystem: Subsystem = {
     // here: the name goes to its route.
     const resolvers = chromiumResolvers(async (host) => await net.resolveHost(host))
     const foundNames = foundNameJudge(routes)
+    const testServers = integrationTestServers(process.env)
     const deps: CreateBrokerOptions = {
       dial: dialTcp,
       // `dialTls` -- ADR-0017's real node:tls stack, no override, no new
@@ -113,11 +114,12 @@ export const brokerIpcSubsystem: Subsystem = {
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.
       // Nor a name under a domain found for a carrier other than the route, which would tell that route's far end what the person is about to open.
       routeFor: withoutNames(withoutIntegrationNames(routes.hub.routeFor), (key, host) => foundNames.refuses(key, host)),
-      // An integration reaches the network only while its record holds what carries the reach (the type's grant, or for a protocol the servers it declared), read at every call. A test build may reach loopback (the local network never).
+      // An integration reaches the network only while its record holds what carries the reach (the type's grant, or the servers it declared in `net`), read at every call. A test build may reach loopback (the local network never), and may stand a loopback port in for a declared server.
       integrationEgress: {
         holds: (principal) => ctx.integrations !== undefined && holdsEgress(ctx.integrations, principal),
         servers: (principal) => ctx.integrations === undefined ? undefined : egressReach(ctx.integrations, principal)?.servers,
-        ...(integrationLoopbackAllowed(process.env) && { allowLoopback: true })
+        ...(integrationLoopbackAllowed(process.env) && { allowLoopback: true }),
+        ...(testServers !== undefined && { testServer: (server: string) => testServers.get(server) })
       },
       // T20's fail-closed check (security-model.md, docs/open-questions.md
       // A263): does the SYSTEM's proxy apply to this destination? Asked of a

@@ -103,3 +103,67 @@ describe('what else an integration held to named servers cannot do', () => {
     expect(dialSecure).not.toHaveBeenCalled()
   })
 })
+
+describe('a loopback port standing in for a declared server (test builds)', () => {
+  const STAND_IN = 40_443
+  const standIn = (stands: Readonly<Record<string, number>>, extra: Partial<CreateBrokerOptions> = {}): Broker =>
+    createBroker(baseDeps({ resolve: async () => [PUBLIC], integrationEgress: { holds: () => true, servers: only(`${SERVER}:443`, 'other.example:443'), allowLoopback: true, testServer: (server) => stands[server] }, ...extra }))
+
+  it('dials this machine on the stand-in\'s port and keeps the declared name for the handshake', async () => {
+    const dialSecure = vi.fn(async () => okSecureSocket())
+    const resolve = vi.fn(async () => [PUBLIC])
+    const broker = standIn({ [`${SERVER}:443`]: STAND_IN }, { dialSecure, resolve })
+
+    await (await broker.net.connectSecure(PRINCIPAL, { host: SERVER, port: 443 })).close()
+
+    expect(dialSecure).toHaveBeenCalledWith({ host: SERVER, port: STAND_IN, addresses: ['127.0.0.1'] }, {}, expect.any(AbortSignal))
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('leaves a server with no stand-in reached as it is, the rule of the real address', async () => {
+    const dialSecure = vi.fn(async () => okSecureSocket())
+    const broker = standIn({ [`${SERVER}:443`]: STAND_IN }, { dialSecure })
+
+    await (await broker.net.connectSecure(PRINCIPAL, { host: 'other.example', port: 443 })).close()
+
+    expect(dialSecure).toHaveBeenCalledWith({ host: 'other.example', port: 443, addresses: [PUBLIC] }, {}, expect.any(AbortSignal))
+  })
+
+  it('stands in for no server the caller is not held to: it is refused before the map is read', async () => {
+    const dialSecure = vi.fn(async () => okSecureSocket())
+    const testServer = vi.fn((_server: string): number | undefined => STAND_IN)
+    const broker = createBroker(baseDeps({ dialSecure, integrationEgress: { holds: () => true, servers: only(`${SERVER}:443`), allowLoopback: true, testServer } }))
+
+    expect((await rejection(broker.net.connectSecure(PRINCIPAL, { host: 'unnamed.example', port: 443 }))).code).toBe('denied')
+    expect(dialSecure).not.toHaveBeenCalled()
+    expect(testServer).not.toHaveBeenCalled()
+  })
+
+  it('stands in for no caller that holds the reach of its type: it names no server', async () => {
+    const dialSecure = vi.fn(async () => okSecureSocket())
+    const broker = standIn({ [`${SERVER}:443`]: STAND_IN }, { dialSecure })
+
+    await (await broker.net.connectSecure(NODE, { host: SERVER, port: 443 })).close()
+
+    expect(dialSecure).toHaveBeenCalledWith({ host: SERVER, port: 443, addresses: [PUBLIC] }, {}, expect.any(AbortSignal))
+  })
+
+  it('dials it direct even when the caller has a route, as any loopback target is', async () => {
+    const { route, connects } = recordedRoute({ connect: async () => { throw new Error('reached the route') } })
+    const dialSecure = vi.fn(async () => okSecureSocket())
+    const broker = standIn({ [`${SERVER}:443`]: STAND_IN }, { dialSecure, routeFor: () => route })
+
+    await (await broker.net.connectSecure(PRINCIPAL, { host: SERVER, port: 443 })).close()
+
+    expect(connects).toEqual([])
+    expect(dialSecure).toHaveBeenCalledTimes(1)
+  })
+
+  it('never reaches a listener Orivon runs, whatever the map says', async () => {
+    const dialSecure = vi.fn(async () => okSecureSocket())
+    const broker = standIn({ [`${SERVER}:443`]: STAND_IN }, { dialSecure, ownLoopbackPort: (port) => port === STAND_IN })
+
+    expect((await rejection(broker.net.connectSecure(PRINCIPAL, { host: SERVER, port: 443 }))).code).toBe('denied')
+    expect(dialSecure).not.toHaveBeenCalled()
+  })
+})
