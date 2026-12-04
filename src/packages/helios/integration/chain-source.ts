@@ -4,6 +4,7 @@
 import type { Eip1193Provider } from '../../../protocols/resolution/eth-net-selection.js'
 import type { WebFetch } from '../../../protocols/gateways/allowlisted-fetch.js'
 import type { EthSource } from '../../../protocols/verifier-host/eth-rpc.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { startHeliosLightClient } from '../../../protocols/verifier-host/light-client/light-client.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../../../protocols/verifier-host/pace.js'
 import type { FromHost, LightClientConfig, LightClientState } from '../../../protocols/verifier-host/protocol.js'
@@ -11,6 +12,8 @@ import type { LightClient } from '../../../protocols/verifier-host/service.js'
 import { createCcipRequest } from './ccip.js'
 import { SERVERS, checkpointsOf } from './checkpoints.js'
 import type { CheckpointStore, EthereumNetwork } from './checkpoints.js'
+import { ServersWaiting } from './servers.js'
+import type { ServersInUse } from './servers.js'
 
 /** Without a request for this long a client is stopped and its memory given back. The next request starts it again from the newest checkpoint it kept. */
 export const IDLE_MS = 10 * 60_000
@@ -26,15 +29,24 @@ export interface ChainSourceDeps {
   readonly idleMs?: number
   /** Starts a client; the verifier's, unless a test stands one in. */
   readonly start?: typeof startHeliosLightClient
+  /**
+   * The servers a client started now asks, read at each start: the person's choice for Ethereum, which waits for a carry that has not ended. Absent, the network's own are asked (Orivon's).
+   * It rejects with `ServersWaiting` when nothing may be asked yet, and the call is then answered `unavailable` with its words.
+   */
+  readonly servers?: () => Promise<ServersInUse>
 }
 
-export function createChainSource (deps: ChainSourceDeps): EthSource {
+/** The source of one network, and the way to give its client back at once (the person changed the servers). */
+export type ChainSource = EthSource & { readonly release: () => void }
+
+export function createChainSource (deps: ChainSourceDeps): ChainSource {
   const { network, fetch, store } = deps
   const now = deps.now ?? Date.now
   const idleMs = deps.idleMs ?? IDLE_MS
   const start = deps.start ?? startHeliosLightClient
-  const servers = SERVERS[network]
-  const checkpoints = checkpointsOf({ network, fetch, store, now })
+  /** The servers the running client was started with; the checkpoint's voices follow them. */
+  let chosen: ServersInUse | undefined
+  const checkpoints = checkpointsOf({ network, fetch, store, now, servers: () => ({ ...(chosen ?? SERVERS[network]), sole: chosen?.own.consensus === true }) })
   const pace = network === 'mainnet' ? DIRECT_LIGHT_CLIENT_PACE : { ...DIRECT_LIGHT_CLIENT_PACE, startAfterMs: 0, maxRetryMs: TESTNET_RETRY_MS }
 
   let running: Promise<LightClient> | undefined
@@ -49,8 +61,21 @@ export function createChainSource (deps: ChainSourceDeps): EthSource {
   const ensure = async (): Promise<LightClient> => {
     clearTimeout(idle)
     running ??= (async () => {
+      try {
+        chosen = deps.servers === undefined ? undefined : await deps.servers()
+      } catch (error) {
+        throw error instanceof ServersWaiting ? new ResolutionError('unavailable', error.message) : error
+      }
+      const using = chosen ?? SERVERS[network]
       const checkpoint = await checkpoints.start()
-      const config: LightClientConfig = { executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, checkpoint, ...(network === 'mainnet' ? {} : { network }) }
+      const own = chosen?.own
+      const config: LightClientConfig = {
+        executionRpcs: using.executionRpcs,
+        consensusRpc: using.consensusRpc,
+        checkpoint,
+        ...(own !== undefined && (own.execution || own.consensus) ? { ownServers: own } : {}),
+        ...(network === 'mainnet' ? {} : { network })
+      }
       return start(config, fetch, report, 'direct', pace, network === 'mainnet' ? undefined : async () => await checkpoints.renew())
     })()
     try {
@@ -61,15 +86,19 @@ export function createChainSource (deps: ChainSourceDeps): EthSource {
     }
   }
 
+  /** Gives the client back now: its memory goes, and the next call starts another. */
+  const release = (): void => {
+    clearTimeout(idle)
+    const ended = running
+    running = undefined
+    state = { state: 'off' }
+    void ended?.then(async (client) => { await client.stop?.() }, () => {})
+  }
+
   /** Gives the client back once nothing has asked for it for `idleMs`. A request that starts before then takes the timer back. */
   const rest = (): void => {
     clearTimeout(idle)
-    idle = setTimeout(() => {
-      const ended = running
-      running = undefined
-      state = { state: 'off' }
-      void ended?.then(async (client) => { await client.stop?.() }, () => {})
-    }, idleMs)
+    idle = setTimeout(release, idleMs)
   }
 
   const through = (pick: (client: LightClient) => Eip1193Provider): Eip1193Provider => ({
@@ -88,6 +117,7 @@ export function createChainSource (deps: ChainSourceDeps): EthSource {
     servers: through((client) => client.serverReads),
     status: () => state,
     ccipRequest: createCcipRequest(fetch),
-    by: 'helios'
+    by: 'helios',
+    release
   }
 }

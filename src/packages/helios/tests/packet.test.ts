@@ -10,7 +10,8 @@ import type { ConformanceDeps } from '../../../main/integrations/conformance-at-
 import type { StartedNode } from '../../../main/integrations/node-hosting.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { HELIOS_ADDRESS, HELIOS_DECLARATION, HELIOS_ENTRY, HELIOS_GUI, HELIOS_ORIGIN, HELIOS_SCRIPT_PATH } from '../integration/declaration.js'
+import { HELIOS_ADDRESS, HELIOS_DECLARATION, HELIOS_ENTRY, HELIOS_GUI, HELIOS_GUI_SCRIPT_PATH, HELIOS_ICON, HELIOS_ORIGIN, HELIOS_SCRIPT_PATH } from '../integration/declaration.js'
+import { OFFER_INDEX } from '../../../integrations/host-offer-wire.js'
 import { HELIOS_PACKET } from '../main/index.js'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
@@ -33,10 +34,11 @@ describe('the files of the Helios packet, made from the package folder', () => {
     expect(built.site).toMatchObject({ address: 'helios.orivon.eth', folder: 'helios', ids: ['helios'] })
   })
 
-  it('holds the hidden page, its script, the package\'s own page and the manifest, and nothing else', () => {
-    expect([...built.files.keys()].sort()).toEqual([`/${HELIOS_ENTRY}`, HELIOS_SCRIPT_PATH, `/${HELIOS_GUI}`, MANIFEST_PATH].sort())
+  it('holds the hidden page, its script, the package\'s own page with its script, its mark and the manifest, and nothing else', () => {
+    expect([...built.files.keys()].sort()).toEqual([`/${HELIOS_ENTRY}`, HELIOS_SCRIPT_PATH, `/${HELIOS_GUI}`, HELIOS_GUI_SCRIPT_PATH, `/${HELIOS_ICON}`, MANIFEST_PATH].sort())
     expect(textOf(built.files.get(`/${HELIOS_ENTRY}`))).toContain(`<script src="${HELIOS_SCRIPT_PATH}"></script>`)
     expect(textOf(built.files.get(`/${HELIOS_GUI}`))).toContain('Servers it asks')
+    expect(textOf(built.files.get(`/${HELIOS_GUI}`))).toContain(`<script src="${HELIOS_GUI_SCRIPT_PATH}"></script>`)
   })
 
   it('declares the package `orivon.helios` and the one network node, hosted as a page, with the three codes and the patterns it reaches', () => {
@@ -48,7 +50,7 @@ describe('the files of the Helios packet, made from the package folder', () => {
   })
 })
 
-describe('the script the build makes from the source', () => {
+describe('the scripts the build makes from the source', () => {
   const REACHES = ['XMLHttpRequest', 'EventSource', 'sendBeacon', 'importScripts', 'RTCPeerConnection', 'WebTransport', 'SharedWorker', 'new Worker(']
 
   it('is a page script with nothing of Node or Electron in it and no way out but the page\'s own fetch', () => {
@@ -62,6 +64,14 @@ describe('the script the build makes from the source', () => {
     expect(script).not.toMatch(/["']electron["']/)
     for (const reach of REACHES) expect(script.includes(reach), `the script names ${reach}`).toBe(false)
   })
+
+  it('has the package\'s page script reach nothing at all, and import nothing of Node or Electron', () => {
+    const script = textOf(built.files.get(HELIOS_GUI_SCRIPT_PATH))
+    expect(script).not.toMatch(/\brequire\(\s*["']/)
+    expect(script).not.toMatch(/["']node:[a-z/]+["']/)
+    expect(script).not.toMatch(/["']electron["']/)
+    for (const reach of [...REACHES, 'fetch(', 'WebSocket']) expect(script.includes(reach), `the script names ${reach}`).toBe(false)
+  })
 })
 
 /** What the browser's offline host gives a page: the members a node's page uses, a storage that holds nothing and a `fetch` of no network at all. */
@@ -72,7 +82,7 @@ function providedBy (script: string): Map<string, IntegrationImplementation> {
     provide: (code: string, implementation: IntegrationImplementation) => { provided.set(code, implementation) },
     refusal: (reason: string) => Object.assign(new Error(reason), { code: 'invalid' })
   }
-  const window = { orivonIntegration, localStorage: { getItem: () => null, setItem: () => undefined } }
+  const window = { orivonIntegration, localStorage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }, addEventListener: () => undefined }
   new Function('window', script)(window)
   return provided
 }
@@ -109,6 +119,7 @@ describe('the install\'s tests of the node, run in a host that has no network an
     const result = await checkNode(HELIOS_DECLARATION, depsOf())
     expect(result).toMatchObject({ report: { failed: [] } })
     expect((result as { report: { ran: number } }).report.ran).toBeGreaterThan(0)
-    expect(network).not.toHaveBeenCalled()
+    // The one request the page makes is to the host's own door, which answers nothing in an install's check; the network is asked for nothing.
+    expect(network.mock.calls.map(([input]) => String(input)).filter((input) => input !== OFFER_INDEX)).toEqual([])
   }, 120_000)
 })

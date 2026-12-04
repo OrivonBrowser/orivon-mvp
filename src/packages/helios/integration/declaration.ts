@@ -24,6 +24,10 @@ export const HELIOS_ENTRY = 'helios.html'
 export const HELIOS_SCRIPT_PATH = '/helios.js'
 /** The package's own page, shown at `orivon://integrations/GUI/orivon.helios`. */
 export const HELIOS_GUI = 'about.html'
+/** The package's mark, a file of the site that the declaration names. */
+export const HELIOS_ICON = 'helios.png'
+/** The script the package's own page loads. */
+export const HELIOS_GUI_SCRIPT_PATH = '/gui.js'
 
 /**
  * Every server the node asks is an https address on port 443, whether Orivon's or the person's, and a server on this computer is named by its own pattern. Nothing else is
@@ -35,6 +39,7 @@ export const HELIOS_DECLARATION: NetworkNodeIntegration = {
   name: HELIOS_NAME,
   hosting: 'page',
   entry: HELIOS_ENTRY,
+  icon: HELIOS_ICON,
   codes: [...HELIOS_CODES],
   capabilities: { net: { https: { connect: ['*:443', 'localhost:*'] }, tcp: { connect: ['localhost:*'] } } }
 }

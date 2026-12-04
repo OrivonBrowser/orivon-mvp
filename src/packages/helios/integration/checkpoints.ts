@@ -91,6 +91,8 @@ export interface CheckpointDeps {
   readonly fetch: (url: string, init?: RequestInit) => Promise<Response>
   readonly store: CheckpointStore
   readonly now: () => number
+  /** The servers that vouch for a fetched checkpoint, read at each fetch; Orivon's for the network when absent. A consensus server of the person's is the only voice: `sole`. */
+  readonly servers?: () => NetworkServers & { readonly sole?: boolean }
 }
 
 export interface Checkpoints {
@@ -102,13 +104,14 @@ export interface Checkpoints {
   readonly note: (root: string, timestamp: number) => void
 }
 
-export function checkpointsOf ({ network, fetch, store, now }: CheckpointDeps): Checkpoints {
+export function checkpointsOf ({ network, fetch, store, now, servers: serversOf }: CheckpointDeps): Checkpoints {
   const chain = CHAIN_PARAMS[network]
-  const servers = SERVERS[network]
   const get = beaconJson(fetch)
   const nowSeconds = (): number => Math.floor(now() / 1000)
   const fetched = async (): Promise<StoredCheckpoint | undefined> => {
-    const found = await fetchAgreedCheckpoint(get, servers.checkpointBeaconApis, servers.consensusRpc, nowSeconds(), { chain })
+    const servers = serversOf?.() ?? SERVERS[network]
+    const sole = 'sole' in servers && servers.sole === true
+    const found = await fetchAgreedCheckpoint(get, servers.checkpointBeaconApis, servers.consensusRpc, nowSeconds(), { chain, ...(sole ? { minServers: 1 as const } : {}) })
     if (!found.ok) return undefined
     const checkpoint: StoredCheckpoint = { root: found.checkpoint.root, timestamp: found.checkpoint.timestamp, fetchedFrom: found.checkpoint.servers }
     store.write(network, checkpoint)
