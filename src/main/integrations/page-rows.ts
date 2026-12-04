@@ -11,6 +11,7 @@ import { isEngineFirstNamespace } from '../../integrations/reserved.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
 import { NODE_KINDS } from '../../standards/module-format.js'
 import type { NodeKind } from '../../standards/module-format.js'
+import { linkSchemeFile } from '../../standards/link-schemes/index.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
@@ -181,6 +182,8 @@ export interface ServingRow {
 export interface PageLinkChoice {
   readonly current: LinkChoice
   readonly openers: readonly ServingRow[]
+  /** What the scheme's links open, in the person's words: the `about` of its link-scheme file. Absent for a scheme with no file. */
+  readonly about?: string
 }
 
 export interface PageGroup {
@@ -367,6 +370,16 @@ export function expectedKeys (type: IntegrationType, modules: readonly ModuleFac
   return keys
 }
 
+/** What the page reads of a link scheme's group: the choice its links have, the rows that can open them and, when the scheme has a file, what its links open. */
+function linkChoiceView (entries: readonly IntegrationEntry[], scheme: string, revoked: (entry: IntegrationEntry) => boolean): PageLinkChoice {
+  const about = linkSchemeFile(scheme)?.about
+  return {
+    current: linkChoiceOf(entries, scheme),
+    openers: linkOpeners(entries, scheme, revoked).map(({ id, key: storedKey }) => ({ id, key: storedKey })),
+    ...(about === undefined ? {} : { about })
+  }
+}
+
 function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[], revoked: (entry: IntegrationEntry) => boolean, claimed: ReadonlySet<string>): PageGroup {
   const rows = entriesOf(entries, type, key)
   const firstBuiltIn = rows.find((row) => row.builtIn)
@@ -392,7 +405,7 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     ...(type === 'network-node' ? { nodeKind: nodeKindOf(key, modules), ...moduleWordsOf(key, modules) } : {}),
     ...(type === 'name-resolution' && isEngineFirstNamespace(key) ? { engineFirst: true as const } : {}),
     ...(type === 'link-scheme' && claimed.has(key) ? { note: CLAIMED_SCHEME_NOTE } : {}),
-    ...(type === 'link-scheme' ? { linkChoice: { current: linkChoiceOf(entries, key), openers: linkOpeners(entries, key, revoked).map(({ id, key: storedKey }) => ({ id, key: storedKey })) } } : {})
+    ...(type === 'link-scheme' ? { linkChoice: linkChoiceView(entries, key, revoked) } : {})
   }
 }
 

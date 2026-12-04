@@ -4,6 +4,7 @@
 // app chosen for the scheme takes the active place and the built-in rows stay one click back ('Back to the built-in').
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
+import { LINK_SCHEMES } from '../../../standards/link-schemes/index.js'
 import type { BuiltinEnv } from './index.js'
 
 export const ASK_EACH_TIME = 'Ask each time'
@@ -13,8 +14,8 @@ export const DONT_OPEN_THROUGH_ORIVON = "Don't open through Orivon"
 export const PAYMENT_SHEET_ID = 'builtin:payment-sheet'
 export const PAYMENT_SHEET_NAME = 'Orivon payment sheet (built in)'
 
-/** The schemes every start gives rows: the three whose links the browser reads with a grammar of its own, and `mailto`, which the gate asks about like any other. */
-export const ROUTED_SCHEMES: readonly string[] = ['magnet', 'bitcoin', 'nostr', 'mailto']
+/** The schemes every start gives rows: those with a link-scheme file (`src/standards/link-schemes/`), in the order the Link schemes page lists them. */
+export const ROUTED_SCHEMES: readonly string[] = LINK_SCHEMES.map((file) => file.scheme)
 
 /** `builtin:ask-<scheme>`, with a `+` or `.` of the scheme written as a hyphen, which a built-in's id may hold. */
 export const askEachTimeId = (scheme: string): string => `builtin:ask-${scheme.replace(/[+.]/gu, '-')}`
