@@ -542,7 +542,7 @@ describe('telling the wallet popover that a series moved', () => {
   })
 })
 
-describe('a plan, which the person confirmed whole and which is sent with no guards of its own', () => {
+describe('a plan, which the person confirmed whole and which holds at most the grant it was confirmed under', () => {
   const plan = (rigged: ReturnType<typeof rig>, count: number, more: Partial<SeriesStart> = {}): SeriesProgress => rigged.store.start(SITE, {
     chainId: 1,
     site: SITE_ROOT,
@@ -577,11 +577,40 @@ describe('a plan, which the person confirmed whole and which is sent with no gua
     expect(rigged.sent).toEqual([1])
   })
 
-  it('is started with all of the guards or none: some of them lets every signed transaction go and starts nothing', () => {
+  it('is started with all of the guards, the grant alone, or none: some of the others lets every signed transaction go and starts nothing', () => {
+    for (const some of [{ checks: [[], []] }, { read: async () => 1 }, { checks: [[], []], read: async () => 1 }, { checks: [[], []], granted: async () => true }, { read: async () => 1, granted: async () => true }]) {
+      const rigged = rig()
+      expect(() => plan(rigged, 2, some as Partial<SeriesStart>), JSON.stringify(Object.keys(some))).toThrow()
+      expect(rigged.sent).toEqual([])
+      expect(rigged.store.kept(SITE)).toBe(0)
+      expect(rigged.told.filter(([, outcome]) => outcome === 'not-sent')).toHaveLength(2)
+    }
+  })
+
+  it('asks the grant before each step when it is given, sends every step while it is held, and reads no condition', async () => {
+    let asked = 0
+    const rigged = rig({ read: async () => { throw new Error('a plan has no condition to read') } })
+    const ended = await rigged.over(SITE, plan(rigged, 3, { granted: async () => { asked += 1; return true } }).id)
+    expect(ended.state).toBe('done')
+    expect(rigged.sent).toEqual([1, 2, 3])
+    expect(asked).toBe(3)
+  })
+
+  it('stops at the step that finds the grant gone, sends nothing after it, and ends cancelled saying the permission was removed', async () => {
+    let asked = 0
     const rigged = rig()
-    expect(() => plan(rigged, 2, { checks: [[], []] })).toThrow()
-    expect(rigged.sent).toEqual([])
-    expect(rigged.store.kept(SITE)).toBe(0)
+    const ended = await rigged.over(SITE, plan(rigged, 3, { granted: async () => { asked += 1; return asked < 2 } }).id)
+    expect(ended.state).toBe('cancelled')
+    expect(ended.steps.map((step) => step.state)).toEqual(['mined', 'skipped', 'skipped'])
+    expect(ended.steps[1]).toMatchObject({ state: 'skipped', reason: 'revoked' })
+    expect(rigged.sent).toEqual([1])
     expect(rigged.told.filter(([, outcome]) => outcome === 'not-sent')).toHaveLength(2)
+  })
+
+  it('sends nothing when the grant is already gone at the first step', async () => {
+    const rigged = rig()
+    const ended = await rigged.over(SITE, plan(rigged, 2, { granted: async () => false }).id)
+    expect(ended.state).toBe('cancelled')
+    expect(rigged.sent).toEqual([])
   })
 })

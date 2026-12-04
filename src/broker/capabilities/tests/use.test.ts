@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { USE_LIMITS } from '../../../contracts/index.js'
 import { NO_DEADLINE } from '../../../standards/call-context.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { keyedModuleJson, moduleJson, streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { StandardModule } from '../../../standards/module-format.js'
@@ -231,6 +232,20 @@ describe('use.grant', () => {
     use.grant(SITE, use.plan(SITE, [NAMES]), allow('remembered', [NAMES, ['internal', 'resolve']]))
     expect(ledger.has(SITE, NAMES, 'internal')).toBe(false)
     expect(ledger.has(SITE, NAMES, 'resolve')).toBe(true)
+  })
+
+  it('never records a grant of a browser-only group of an official code, for a site or an integration: ETH_0_1 keeps `batch` to the browser beside the `plan` a caller may hold', () => {
+    const eth = OFFICIAL_MODULES.find((module) => module.code === 'ETH_0_1') as StandardModule
+    expect(eth.groups.batch?.browserOnly).toBe(true)
+    expect(eth.groups.plan?.browserOnly).not.toBe(true)
+    for (const holder of [SITE, integrationPrincipal('https://storage.example', 'store') ?? '']) {
+      const ledger = new CodeGrantLedger({ now: () => 1 })
+      const use = createUseCapability({ ledger, standards: createStandardRegistry([eth]), now: () => 1, canonical: (origin) => origin })
+      const plan = use.plan(holder, ['ETH_0_1'])
+      expect(plan.codes[0]?.groups.map((group) => group.id), holder).not.toContain('batch')
+      use.grant(holder, plan, allow('remembered', ['ETH_0_1', ['batch', 'plan']]))
+      expect(ledger.granted(holder).map((row) => `${row.code}:${row.group}`), holder).toEqual(['ETH_0_1:plan'])
+    }
   })
 
   it('drops a group the module no longer has when the answer arrives', () => {

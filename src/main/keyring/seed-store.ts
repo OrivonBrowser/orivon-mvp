@@ -145,7 +145,9 @@ async function readSeedFile (path: string, storage: SafeStorageLike): Promise<Se
   try {
     raw = readFileSync(path, 'utf8')
   } catch (error) {
-    console.error('[keyring] the seed file could not be read', error)
+    // An fs error's message names the file's path, and console lines reach the report: say only what failed.
+    const code = (error as { code?: unknown }).code
+    console.error(`[keyring] the seed file could not be read (${typeof code === 'string' ? code : 'unknown error'})`)
     return { status: 'unreadable' }
   }
 

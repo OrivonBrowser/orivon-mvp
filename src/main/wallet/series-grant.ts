@@ -6,7 +6,7 @@
 export type SeriesGrantDuration = 'this-time' | 'remembered'
 
 export interface SeriesGrantPorts {
-  /** How long the grant of the `series` group that `principal` holds lasts, or undefined when it holds none. */
+  /** How long the grant of the group these ports read that `principal` holds lasts, or undefined when it holds none. */
   readonly durationOf: (principal: string) => SeriesGrantDuration | undefined
   /** Told after a grant of the site `root` (or of an integration it offers) changed, whatever the change; returns the unsubscribe. */
   readonly onChange: (listener: (root: string) => void) => () => void
@@ -20,10 +20,10 @@ export interface GrantBroker {
   readonly onGrantsChanged: (listener: (origin: string) => void) => () => void
 }
 
-/** The ports over the broker's own grants and the shell's open pages. With no broker nothing is held, and a series stops at its first step. */
-export function seriesGrantPorts (broker: GrantBroker | undefined, open: (root: string) => boolean): SeriesGrantPorts {
+/** The ports over the broker's own grants and the shell's open pages, for the grant of `group` of ETH_0_1 (the `series` group, or the `plan` group of a storage plan). With no broker nothing is held, and a series stops at its first step. */
+export function seriesGrantPorts (broker: GrantBroker | undefined, open: (root: string) => boolean, group = 'series'): SeriesGrantPorts {
   return {
-    durationOf: (principal) => broker?.use.granted(principal).find((grant) => grant.code === 'ETH_0_1' && grant.group === 'series')?.duration,
+    durationOf: (principal) => broker?.use.granted(principal).find((grant) => grant.code === 'ETH_0_1' && grant.group === group)?.duration,
     onChange: (listener) => broker?.onGrantsChanged(listener) ?? (() => undefined),
     open
   }

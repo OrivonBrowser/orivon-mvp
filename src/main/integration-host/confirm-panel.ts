@@ -27,7 +27,8 @@ export interface ConfirmPanelDeps {
   readonly tunnelOf: TunnelOf
   /** The broker, read when the panel asks for its secrets: the panel's `secrets` is answered by it, for the Account's principal. */
   readonly broker: () => Pick<Broker, 'secrets'> | undefined
-  readonly limiter?: ControlLimiter
+  /** The control budget the host's own doors count against: the panel's `secrets` is metered by it, so a panel is limited as its host is. */
+  readonly limiter: ControlLimiter
 }
 
 /** The source over the registry as it is when asked. `deps` is read at each call, because the integration host is published after the sheet exists. */

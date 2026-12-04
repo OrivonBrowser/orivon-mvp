@@ -435,6 +435,43 @@ describe('a logic integration that holds keys or addresses', () => {
   })
 })
 
+describe('a code that reaches keys, beside a code that can send data out', () => {
+  const quiet = (...uses: string[]): Integration => withUses<Integration>({ type: 'network-node', id: 'n', name: 'N', codes: ['GNOSIS_NET_0_1'], net: [] }, ...uses)
+  const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable' && code !== 'no-page')
+  const wordsOf = (declaration: Integration): string[] => checkDeclaration(declaration, CTX).filter((refusal) => refusal.code === 'sends-out').map((refusal) => refusal.words)
+
+  it('is refused to a node that opens no connection: its keys are not beside a code that can place what it learns on a network', () => {
+    expect(refusedFor(quiet('ETH_0_1', 'IPFS_0_1'))).toEqual(['sends-out', 'sends-out'])
+    expect(wordsOf(quiet('ETH_0_1', 'IPFS_0_1'))).toEqual([
+      'A network node cannot use IPFS_0_1, which can send what it sees out through IPFS reads, while it uses your keys or payments (ETH_0_1).',
+      'A network node cannot use IPFS_0_1, which can send data out through IPFS (add), while it uses your keys or payments (ETH_0_1).'
+    ])
+    expect(refusedFor(quiet('ETH_0_1', 'ETH_NET_0_1'))).toEqual(['sends-out'])
+    expect(refusedFor(quiet('BTC_NET_0_1', 'ETH_0_1'))).toEqual(['sends-out'])
+  })
+
+  it('is refused whichever code is the key: the wallet\'s own groups that carry data out (a plan) count as data out beside another key code', () => {
+    const words = wordsOf(quiet('XMR_0_1@bisq.eth', 'ETH_0_1'))
+    expect(words).toEqual([
+      'A network node cannot use ETH_0_1, which can send data out through Ethereum (a series of transactions you confirm), while it uses your keys or payments (XMR_0_1@bisq.eth).',
+      'A network node cannot use ETH_0_1, which can send data out through the wallet (store data in transactions you confirm), while it uses your keys or payments (XMR_0_1@bisq.eth).'
+    ])
+  })
+
+  it('is read from the same list for any other type that is not asked about as a site: a name resolver, a payment, a protocol', () => {
+    expect(refusedFor(withUses(resolverDeclaration('r', ['fix']), 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
+    expect(refusedFor(withUses({ type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }, 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
+    expect(refusedFor(withUses<Integration>({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html', net: [] }, 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
+  })
+
+  it('is allowed beside nothing that can send data out: the wallet\'s code alone, with reads, or no keys at all', () => {
+    expect(refusedFor(quiet('ETH_0_1'))).toEqual([])
+    expect(refusedFor(quiet('ETH_0_1', 'ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1'))).toEqual([])
+    expect(refusedFor(quiet('IPFS_0_1', 'ETH_NET_0_1'))).toEqual([])
+    expect(refusedFor(quiet('XMR_0_1@bisq.eth', 'PAY_0_1@bisq.eth'))).toEqual([])
+  })
+})
+
 describe('a logic integration that holds neither', () => {
   it('may use a code that writes, and the prompt names it', () => {
     const payment = withUses({ type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }, 'BTC_NET_0_1', 'IPFS_0_1')

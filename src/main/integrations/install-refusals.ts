@@ -193,6 +193,10 @@ export const unknownReach = (type: IntegrationType, code: StandardCode): Refusal
 export const sendsOut = (type: IntegrationType, code: StandardCode, channel: string): Refusal =>
   refusal('sends-out', `${subject(type)} cannot use ${code}, which can ${channel.replace(/^Can /, '')}.`)
 
+/** A code that can send data out, used beside one that reaches the person's keys or payments: what the second shows the integration, the first could carry out. */
+export const sendsOutBesideKeys = (type: IntegrationType, code: StandardCode, channel: string, keyCode: StandardCode): Refusal =>
+  refusal('sends-out', `${subject(type)} cannot use ${code}, which can ${channel.replace(/^Can /, '')}, while it uses your keys or payments (${keyCode}).`)
+
 export const notOrivonsCode = (type: IntegrationType, code: StandardCode): Refusal =>
   refusal('not-orivons-code', `${subject(type)} can use only the codes Orivon itself defines, and ${code} is not one of them.`)
 

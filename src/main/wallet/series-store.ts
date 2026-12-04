@@ -64,11 +64,11 @@ export interface SeriesStart {
   readonly nonces: readonly number[]
   /** The signed transactions, in order: the record holds them until the series ends. */
   readonly bytes: readonly Uint8Array[]
-  /** The conditions of each step, in order. Given with `read` and `granted`, or with neither: a plan of storage is sent with no guards of its own, the person having confirmed all of it. */
+  /** The conditions of each step, in order. Given with `read` and `granted`, or with neither: a plan of storage holds the grant alone, the person having confirmed all of it. */
   readonly checks?: readonly (readonly SeriesCheck[])[]
   readonly wire: SeriesWire
   readonly read?: SeriesRead
-  /** Whether the site still holds the grant the series was confirmed under. */
+  /** Whether the site still holds the grant the series was confirmed under. Given alone, it is the only guard the run has: a plan of storage stops at the step it finds the grant gone, and reads nothing else. */
   readonly granted?: (signal: AbortSignal) => Promise<boolean>
   /** Asked when a step was mined and reverted (status 0): `true` takes the step as mined all the same, which the series then goes on from. */
   readonly afterReceipt?: SeriesHooks['afterReceipt']
@@ -289,20 +289,22 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
       const steps: Step[] = Array.from({ length: count }, newStep)
       const abort = new AbortController()
       const { checks, read, granted } = start
-      const guarded = checks !== undefined || read !== undefined || granted !== undefined
+      // `granted` alone is a storage plan's; `checks` or `read` without the rest of a series' guards is refused.
+      const guarded = checks !== undefined || read !== undefined
       const guards: SeriesGuards | undefined = checks === undefined || read === undefined || granted === undefined ? undefined : { chainId: start.chainId, signer: start.signer, nonces: start.nonces, checks, read, granted }
+      const guarding = guards !== undefined ? { guards } : granted !== undefined ? { granted } : {}
       const run = createSeriesRun(ports, options, {
         steps,
         address: start.signer.toLowerCase(),
         signal: abort.signal,
         wire: start.wire,
-        ...(guards === undefined ? {} : { guards }),
+        ...guarding,
         ...(start.afterReceipt === undefined ? {} : { hooks: { afterReceipt: start.afterReceipt } })
       })
       // The bytes are the run's from here, so that whatever ends the start lets every one go, and the places they hold go with them.
       run.take(start.bytes)
       try {
-        // A series has every guard or none: one given alone would run with the rest missing.
+        // A series has every guard or none, the grant alone excepted: `checks` or `read` given without the rest would run with the rest missing.
         if (guarded && (checks === undefined || read === undefined || granted === undefined)) throw new Error('a series has all of its guards or none')
         if (count === 0 || start.nonces.length !== count || (checks !== undefined && checks.length !== count)) throw new Error('the series was signed with other numbers than it was asked for')
         if (ownedBy(owner).length >= MAX_KEPT_PER_OWNER) throw fail('limit', `${String(MAX_KEPT_PER_OWNER)} series are kept for this site already; they are forgotten an hour after they end`)

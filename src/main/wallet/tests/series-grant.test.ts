@@ -159,6 +159,17 @@ describe('the ports over the broker', () => {
     expect(ports.durationOf('https://nobody.example')).toBeUndefined()
   })
 
+  it('read the group they are made for: the plan group of ETH_0_1 for a storage plan, never the series group', () => {
+    const { fake } = broker({
+      [SITE]: [row('ETH_0_1', 'series', 'remembered'), row('ETH_0_1', 'plan', 'this-time')],
+      [OTHER]: [row('ETH_0_1', 'series', 'remembered')]
+    })
+    const ports = seriesGrantPorts(fake, () => true, 'plan')
+    expect(ports.durationOf(SITE)).toBe('this-time')
+    expect(ports.durationOf(OTHER)).toBeUndefined()
+    expect(seriesGrantPorts(fake, () => true).durationOf(OTHER)).toBe('remembered')
+  })
+
   it('tell the changes of the broker and give the listener back, and ask the shell for the open pages', () => {
     const { fake, listeners } = broker({})
     const opened: string[] = []
