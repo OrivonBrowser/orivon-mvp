@@ -1,4 +1,6 @@
 == account-descriptors.ts
+import type { HidDeviceFilter } from './devices.js'
+import type { IntegrationBase } from './integrations.js'
 import type { StandardCode } from './standards.js'
 export interface AccountAlgorithm {
   readonly mode: string
@@ -19,6 +21,12 @@ export interface AccountDescriptor {
   readonly algorithm: AccountAlgorithm
   readonly key: AccountKey
   readonly context: AccountContext
+}
+export interface AccountIntegration extends IntegrationBase {
+  readonly type: 'account'
+  readonly descriptors: readonly AccountDescriptor[]
+  readonly hid?: readonly HidDeviceFilter[]
+  readonly camera?: true
 }
 == app.ts
 import type { Grant, Manifest, Pattern } from './manifest.js'
@@ -320,7 +328,6 @@ export type {
   IntegrationHosting,
   IntegrationUse,
   IntegrationBase,
-  AccountIntegration,
   CryptoIntegration,
   AddressListIntegration,
   PaymentIntegration,
@@ -344,12 +351,13 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS } from './integrations.js'
+export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from './integrations.js'
 export type {
   AccountAlgorithm,
   AccountKey,
   AccountContext,
-  AccountDescriptor
+  AccountDescriptor,
+  AccountIntegration
 } from './account-descriptors.js'
 export type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
 export type { SearchIntegration } from './integration-search.js'
@@ -525,10 +533,10 @@ export interface SearchIntegration extends IntegrationBase {
   readonly mode?: 'web2' | 'web3'
 }
 == integrations.ts
-import type { AccountDescriptor } from './account-descriptors.js'
-import type { HidDeviceFilter } from './devices.js'
+import type { AccountIntegration } from './account-descriptors.js'
 import type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
 import type { SearchIntegration } from './integration-search.js'
+import type { Capabilities } from './manifest.js'
 import type { StandardCode } from './standards.js'
 export const INTEGRATION_TYPES = [
   'account',
@@ -551,6 +559,8 @@ export const INTEGRATION_TYPES = [
   'protocol'
 ] as const
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
+export const NETWORK_CAPABILITIES = ['net', 'fetch', 'web'] as const satisfies readonly (keyof Capabilities)[]
+export const NETWORK_FREE_TYPES = ['account', 'crypto'] as const satisfies readonly IntegrationType[]
 export const INTEGRATION_LIMITS = {
   declarations: 16,
   iconBytes: 65536,
@@ -585,14 +595,9 @@ export interface IntegrationBase {
   readonly onTheFly?: boolean
   readonly background?: true
   readonly uses?: readonly IntegrationUse[]
+  readonly capabilities?: Capabilities
   readonly panel?: string
   readonly icon?: string
-}
-export interface AccountIntegration extends IntegrationBase {
-  readonly type: 'account'
-  readonly descriptors: readonly AccountDescriptor[]
-  readonly hid?: readonly HidDeviceFilter[]
-  readonly camera?: true
 }
 export interface CryptoIntegration extends IntegrationBase {
   readonly type: 'crypto'

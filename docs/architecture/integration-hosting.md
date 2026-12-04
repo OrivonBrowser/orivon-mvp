@@ -493,7 +493,8 @@ read asks for at most 64 KiB and a write sends at most 64 KiB, so a long transfe
 the practice tests. The component has no listener and no datagram socket at any scope: a bind is refused, so a component never
 makes this computer reachable from anything. A taken-back grant ends every socket `'revoked'`, which stops the component where
 it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
-the same way, so a node can sync there.
+the same way, so a node can sync there. What a declaration lists under `capabilities` (`net`, for one) is read and kept with it and
+grants nothing here: the sockets above are those of the type's grant, narrowed by `net`.
 An install tests a component node in a host of its own before the person is asked, started like the host of an installed component
 but with no network and no grant to read: its Worker is started `offline`, so glue that names `wasi:sockets` runs (a node that
 reaches the network always does) and the host document refuses every socket the component opens as `denied`, which a component
