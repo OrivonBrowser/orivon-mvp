@@ -9,6 +9,10 @@ import { ClosedStack } from '../../session-restore/closed-stack.js'
 import { MENU_LAYOUT, menuItems, runnableIds } from '../menu-layout.js'
 import type { MenuEntry, MenuItemView } from '../menu-layout.js'
 import type { WindowContext } from '../window-context.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+
+// The gateways in force for this file: the two a name resolver of `.eth` lists, so a `.eth` page has a web link.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 let dir: string
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'orivon-menu-layout-')) })
