@@ -19,9 +19,23 @@ const CONTEXT = '0x00000000000000000000000000000000000000f3'
 const REFUSE = '0x00000000000000000000000000000000000000f4'
 const NESTED_SLOW = '0x00000000000000000000000000000000000000f5'
 const OWN = '0x00000000000000000000000000000000000000f6'
+/** Addresses that make the node ask the browser for a balance of its own, with proof asked or not, and record what came back (`nodeState().asked`). */
+const ASK_WITH = '0x00000000000000000000000000000000000000f7'
+const ASK_ONLY = '0x00000000000000000000000000000000000000f8'
+const ASK_PLAIN = '0x00000000000000000000000000000000000000f9'
+/** Addresses whose reading the node fails with `unavailable` in words: a sentence the browser may say as its own, and a text it may not. */
+const SAY_SENTENCE = '0x00000000000000000000000000000000000000fa'
+const SAY_OTHER = '0x00000000000000000000000000000000000000fb'
+/** Addresses that make the node ask the browser for a reading that fails in words, and record the text the failure came back with. */
+const ASK_SENTENCE = '0x00000000000000000000000000000000000000fc'
+const ASK_OTHER = '0x00000000000000000000000000000000000000fd'
+/** The address the nodes ask for, and answer with the balance of `BALANCES`. */
+const ASKED = '0x00000000000000000000000000000000000000a1'
+/** The text of `unavailable` that is no sentence of the browser's. */
+const OTHER_WORDS = 'the key of this node is under the mat'
 
 /** What happened here, for a spec to read with the host seam's `call`. */
-const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [] }
+const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [], asked: [], read: [] }
 window.nodeState = () => state
 window.resetNodeState = () => { for (const each of Object.values(state)) each.length = 0; return true }
 
@@ -73,6 +87,24 @@ async function ownScore () {
     return told(`own:${typeof error?.code === 'string' ? error.code : 'unknown'}`)
   }
 }
+
+/**
+ * Asks the browser for the balance of `ASKED` inside the call being answered, with `proof` (`with`, `only` or none), and records what came back: the mark of the
+ * answer when proof was asked, the failure's code and text when it failed.
+ */
+async function askedBalance (context, proof, address) {
+  try {
+    const handle = await context.use('ETH_NET_0_1', proof === undefined ? undefined : { proof })
+    const answer = await handle.getBalance(address)
+    state.asked.push(proof === undefined ? { proof: 'none', answer } : { proof, value: answer.value, proven: answer.proven, block: answer.block ?? null })
+  } catch (error) {
+    state.asked.push({ proof: proof ?? 'none', failed: typeof error?.code === 'string' ? error.code : 'unknown', message: String(error?.message ?? '') })
+  }
+  return '0x0'
+}
+
+/** Whether this page says its answers to a balance are proven, at the head of its chain: the page of a site whose files carry `proves.js` does from the start, and a spec turns it on or off. */
+window.setProves = (on) => { window.proves = on === true; return window.proves }
 
 const unknown = () => { throw refuse('unavailable', 'this node does not hold that') }
 
@@ -181,7 +213,17 @@ const readonly = {
         return told(`depth=${String(context.depth)}`)
       case REFUSE: throw refuse('invalid', 'this address is refused')
       case OWN: return await ownScore()
-      default: return BALANCES[key] ?? '0x0'
+      case ASK_WITH: return await askedBalance(context, 'with', ASKED)
+      case ASK_ONLY: return await askedBalance(context, 'only', ASKED)
+      case ASK_PLAIN: return await askedBalance(context, undefined, ASKED)
+      case ASK_SENTENCE: return await askedBalance(context, undefined, SAY_SENTENCE)
+      case ASK_OTHER: return await askedBalance(context, undefined, SAY_OTHER)
+      case SAY_SENTENCE: throw window.orivonIntegration.unavailable(window.sentence ?? OTHER_WORDS)
+      case SAY_OTHER: throw window.orivonIntegration.unavailable(OTHER_WORDS)
+      default:
+        state.read.push(key)
+        if (window.proves === true) context.prove(HEAD)
+        return BALANCES[key] ?? '0x0'
     }
   },
   getTransactionCount: (_context, address) => NONCES[account(address)] ?? 0,
