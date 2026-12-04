@@ -185,7 +185,7 @@ const unprovenNode = (provenance: SiteProvenance): string | undefined => unprove
 function reportCheck (provenance: SiteProvenance): ReportCheck | undefined {
   const first = provenance.pointers[0]
   if (first?.step !== 'contenthash') return undefined
-  const type = recordTypeOf({ type: first.record ?? 'contenthash', pointer: first.pointer, provenance: first.provenance })
+  const type = recordTypeOf({ type: first.record ?? 'contenthash', pointer: first.pointer })
   return type === undefined ? undefined : checkReport(type, first, provenance.root, provenance.pointers)
 }
 
