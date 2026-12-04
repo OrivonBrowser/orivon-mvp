@@ -27,7 +27,10 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 
-/** `sha256_hex(utf8(canonicalOrigin))`. No salt, no prefix, no version tag -- a one-way door once any app has data on a real machine. */
+/**
+ * `sha256_hex(utf8(canonicalOrigin))`. No salt, no prefix, no version tag -- a one-way door once any app has data on a real machine.
+ * An integration's principal (`integration:<origin>#<declarationId>`) is hashed whole, `:` and `#` included, so each declaration of one origin, and the origin itself, name a folder of their own.
+ */
 export function originHash (canonicalOrigin: string): string {
   return createHash('sha256').update(canonicalOrigin, 'utf8').digest('hex')
 }

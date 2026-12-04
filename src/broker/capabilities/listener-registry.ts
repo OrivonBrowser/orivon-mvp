@@ -7,7 +7,7 @@
 // `orivon://report`.
 
 import type { BindScope } from '../../contracts/index.js'
-import { isolationKeyFromUrl } from '../policy/origin.js'
+import { principalKey } from '../policy/principal.js'
 import type { TlsListenerReport, TlsServerFacts } from '../secure-listen-contracts.js'
 
 /** A TLS listener as the registry keeps it: its facts are read each time the report asks, never copied. */
@@ -82,7 +82,7 @@ export function createListenerRegistry (): ListenerRegistry {
   }
 
   function secureOf (origin: string): readonly TlsListenerReport[] {
-    const entries = secure.get(isolationKeyFromUrl(origin) ?? origin)
+    const entries = secure.get(principalKey(origin) ?? origin)
     return entries === undefined ? [] : [...entries].map((entry) => ({ port: entry.port, scope: entry.scope, ...entry.facts() }))
   }
 

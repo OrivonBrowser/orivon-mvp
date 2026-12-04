@@ -31,7 +31,7 @@ import { GrantLedger } from './grants/grant-ledger.js'
 import { CodeGrantLedger } from './grants/code-grant-ledger.js'
 import { createGrantsChangeEmitter, forwardCodeGrantChanges } from './grants/grant-events.js'
 import { socketAllowanceOf, socketUsageOf } from './socket-usage.js'
-import { isolationKeyFromUrl } from './policy/origin.js'
+import { parsePrincipal, principalKey } from './policy/principal.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
 import { createListenerRegistry } from './capabilities/listener-registry.js'
@@ -90,21 +90,26 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   }
 
   /**
-   * The isolation key, through the one definition of it (policy/origin.ts) --
-   * mirrors HandleTable's own private `#key()` exactly, because this
-   * ledger's map is a SEPARATE table keyed on the same string and has to
-   * agree with it. `https://app.example:443` and `https://app.example` must
-   * land on one grant record, not two with half the capabilities each.
+   * The key a grant, a handle table and the data kept for a holder are filed under, through the one definition of it
+   * (policy/principal.ts's `principalKey`) -- the same one HandleTable's own `#key()` uses, because this ledger's map is a
+   * SEPARATE table keyed on the same string and has to agree with it. `https://app.example:443` and `https://app.example` must
+   * land on one grant record, not two with half the capabilities each. A site's key and an integration principal's
+   * (`integration:<origin>#<declarationId>`) are the two keys: an extension id and an `internal:` caller never are.
    *
-   * Reported as 'internal', matching errors.ts: this is a broker fault --
-   * every caller is expected to have already derived a real origin via
-   * `callerKeyFromSenderFrame` (T3) before reaching here -- never an app-visible
-   * denial.
+   * Reported as 'internal', matching errors.ts: this is a broker fault -- every caller is expected to have already derived a
+   * real origin via `callerKeyFromSenderFrame` (T3), which refuses a frame that spells a principal, or to be main handing over
+   * a principal it built -- never an app-visible denial.
    */
   function canonical (origin: string): string {
-    const key = isolationKeyFromUrl(origin)
-    if (key === null) throw fail('internal', 'broker method called with a string that is not an origin')
+    const key = principalKey(origin)
+    if (key === null) throw fail('internal', 'broker method called with a string that is not an origin or an integration principal')
     return key
+  }
+
+  /** The key `use`'s site doors take. An integration's code grants are written through the doors main alone opens (capabilities/use.ts), so a principal is refused here. */
+  function siteCanonical (origin: string): string {
+    if (parsePrincipal(origin)?.kind === 'integration') throw fail('internal', 'broker method called with a string that is not an origin')
+    return canonical(origin)
   }
 
   // orivon.net's three entry points. Lifted to ./capabilities/net.ts once
@@ -143,7 +148,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   const trust = createTrustCapability({ ledger, canonical })
   // orivon.fetch's grant check, the count of reads open at once and the handle that ends a body (./capabilities/fetch.ts).
   const fetch = createFetchCapability({ handleTable, ledger, canonical, limits: LIMITS })
-  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, standardSwitch: deps.standardSwitch, now: deps.now, canonical, meter })
+  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, standardSwitch: deps.standardSwitch, now: deps.now, canonical: siteCanonical, meter })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
   // (ADR-0016) plus mkdir/readdir/stat/rm/rename. Lifted to
@@ -195,7 +200,8 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
    * never a security boundary.
    */
   function registeredOriginsSync (): readonly string[] {
-    return [...new Set([...ledger.registeredOrigins(), ...pinnedManifests.keys()])]
+    // An integration's principal keys the ledger but is never an app of the lists these origins feed.
+    return [...new Set([...ledger.registeredOrigins(), ...pinnedManifests.keys()])].filter((key) => parsePrincipal(key)?.kind !== 'integration')
   }
 
   /** Display only -- see Broker.app.persistedAppsSync and A137. No canonicalisation
@@ -206,19 +212,19 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   }
 
   function isRegisteredSync (origin: string): boolean {
-    const key = isolationKeyFromUrl(origin)
+    const key = principalKey(origin)
     if (key === null) return false
     return registeredManifest(key) !== undefined
   }
 
   function hasGrantsSync (origin: string): boolean {
-    const key = isolationKeyFromUrl(origin)
+    const key = principalKey(origin)
     if (key === null) return false
     return ledger.grantsFor(key).length > 0
   }
 
   function grantedPatternsSync (origin: string, capability: CapabilityKind): readonly Pattern[] | undefined {
-    const key = isolationKeyFromUrl(origin)
+    const key = principalKey(origin)
     return key === null ? undefined : ledger.currentGrant(key, capability)?.patterns
   }
 

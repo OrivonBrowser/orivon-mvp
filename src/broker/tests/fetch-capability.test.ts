@@ -76,10 +76,25 @@ describe('orivon.fetch.acquire', () => {
     expect(() => broker.fetch.acquire(OTHER)).not.toThrow()
   })
 
-  it('refuses a string that is not an origin as internal, so an integration principal gets no slot', async () => {
-    const broker = createBroker(baseDeps({ integrationEgress: { holds: () => true } }))
-    expect(thrown(() => broker.fetch.requireFetchGrant('integration:https://x.example#node')).code).toBe('internal')
-    expect(thrown(() => broker.fetch.acquire('integration:https://x.example#node')).code).toBe('internal')
+  it('refuses a string that is not an origin or an integration principal as internal', async () => {
+    const broker = createBroker(baseDeps())
+    for (const spelled of ['not an origin', 'integration:https://x.example', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'internal:browser']) {
+      expect(thrown(() => broker.fetch.requireFetchGrant(spelled)).code).toBe('internal')
+      expect(thrown(() => broker.fetch.acquire(spelled)).code).toBe('internal')
+    }
+  })
+
+  it('gives an integration principal no slot until it holds the grant, and counts its reads apart from its site\'s', async () => {
+    const principal = 'integration:https://x.example#node'
+    const broker = createBroker(baseDeps())
+    expect(thrown(() => broker.fetch.acquire(principal)).code).toBe('denied')
+
+    await broker.grant(principal, 'fetch', [])
+    await broker.grant(APP, 'fetch', [])
+    const slots = Array.from({ length: LIMITS.concurrentFetches }, () => broker.fetch.acquire(principal))
+    expect(thrown(() => broker.fetch.acquire(principal)).code).toBe('limit')
+    expect(() => broker.fetch.acquire(APP)).not.toThrow()
+    for (const slot of slots) slot.release()
   })
 
   it('frees a place when a read is released', async () => {

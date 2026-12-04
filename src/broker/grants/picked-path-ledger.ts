@@ -16,7 +16,7 @@
 // surface is coordinated through, not a second store.
 
 import type { LedgerStorage, PersistedPick } from './ledger-storage.js'
-import { isPersistableOrigin } from '../policy/origin.js'
+import { isPersistableKey } from '../policy/principal.js'
 
 /** One pick, with the id it is addressed by -- `PersistedPick` plus the key `LedgerStorage` stores it under. */
 export interface PickedPath extends PersistedPick {
@@ -138,7 +138,7 @@ export class PickedPathLedger {
 
   /** Skips loopback and plain-http origins (T13c), the same guard `grant-persistence.ts`'s `persistGrants` applies -- a dev fixture's picks must not survive past its own session either. */
   #persist (origin: string, appName?: string): void {
-    if (this.#storage === undefined || !isPersistableOrigin(origin)) return
+    if (this.#storage === undefined || !isPersistableKey(origin)) return
     const record = this.#origins.get(origin)
     const picks: Record<string, PersistedPick> = {}
     for (const [id, pick] of record ?? []) picks[id] = pick

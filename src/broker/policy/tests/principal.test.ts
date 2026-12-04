@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { callerKeyFromSenderFrame, isReservedPrincipalKey } from '../origin.js'
-import { INTERNAL_PRINCIPALS, extensionPrincipal, integrationNetKey, integrationPrincipal, isInternalPrincipal, parsePrincipal, principalKind, siteOriginOf } from '../principal.js'
+import { INTERNAL_PRINCIPALS, extensionPrincipal, integrationPrincipal, isInternalPrincipal, isPersistableKey, parsePrincipal, principalKey, principalKind, siteOriginOf } from '../principal.js'
 
 describe('parsePrincipal', () => {
   const ACCEPTED: ReadonlyArray<readonly [string, object]> = [
@@ -134,12 +134,52 @@ describe('INTERNAL_PRINCIPALS', () => {
   })
 })
 
-describe('integrationNetKey', () => {
-  it('answers an integration principal as itself, and nothing else', () => {
-    expect(integrationNetKey('integration:https://bisq.eth#node')).toBe('integration:https://bisq.eth#node')
-    for (const text of ['https://bisq.eth', 'internal:browser', 'integration:https://bisq.eth', 'integration:https://bisq.eth/#node', 'integration:https://bisq.eth#Node', 'integration:integration:https://a.eth#b#c', ' integration:https://bisq.eth#node', '']) {
-      expect(integrationNetKey(text)).toBeNull()
-    }
+describe('principalKey', () => {
+  it('answers an integration principal as itself', () => {
+    expect(principalKey('integration:https://bisq.eth#node')).toBe('integration:https://bisq.eth#node')
+    expect(principalKey('integration:file:///home/me/page.html#node')).toBe('integration:file:///home/me/page.html#node')
+  })
+
+  it('answers a site as its isolation key, one key for every spelling of one origin', () => {
+    expect(principalKey('https://bisq.eth')).toBe('https://bisq.eth')
+    expect(principalKey('https://bisq.eth:443/path?x=1')).toBe('https://bisq.eth')
+    expect(principalKey('https://BISQ.eth.')).toBe('https://bisq.eth')
+    expect(principalKey('file:///home/me/page.html')).toBe('file:///home/me/page.html')
+  })
+
+  it('answers null for an extension, an internal caller and a string that only looks like a principal', () => {
+    const refused = [
+      'chrome-extension://abcdefghijklmnopabcdefghijklmnop', ...INTERNAL_PRINCIPALS, 'internal:', 'bisq.eth', 'ipfs://bafy',
+      'integration:https://bisq.eth', 'integration:https://bisq.eth/#node', 'integration:https://bisq.eth:443#node', 'integration:https://bisq.eth#Node',
+      'integration:integration:https://a.eth#b#c', 'integration:internal:wallet#a', 'integration:chrome-extension://abcdefghijklmnopabcdefghijklmnop#a',
+      ' integration:https://bisq.eth#node', 'Integration:https://bisq.eth#node', ''
+    ]
+    for (const text of refused) expect(principalKey(text), text).toBeNull()
+    expect(principalKey(5 as unknown as string)).toBeNull()
+    expect(principalKey(undefined as unknown as string)).toBeNull()
+  })
+
+  it('gives two principals of one origin, and a principal and its offering site, three different keys', () => {
+    const keys = [principalKey('https://x.example'), principalKey('integration:https://x.example#a'), principalKey('integration:https://x.example#b')]
+    expect(new Set(keys).size).toBe(3)
+  })
+})
+
+describe('isPersistableKey', () => {
+  it('follows T13c for a site', () => {
+    expect(isPersistableKey('https://bisq.eth')).toBe(true)
+    expect(isPersistableKey('file:///home/me/page.html')).toBe(true)
+    for (const key of ['http://bisq.eth', 'https://localhost:3000', 'https://app.localhost', 'https://127.0.0.1', 'https://[::1]']) expect(isPersistableKey(key), key).toBe(false)
+  })
+
+  it('follows the origin that offers an integration', () => {
+    expect(isPersistableKey('integration:https://bisq.eth#node')).toBe(true)
+    expect(isPersistableKey('integration:file:///home/me/page.html#node')).toBe(true)
+    for (const key of ['integration:http://bisq.eth#node', 'integration:https://localhost:3000#node', 'integration:https://app.localhost#node', 'integration:https://127.0.0.1#node']) expect(isPersistableKey(key), key).toBe(false)
+  })
+
+  it('is false for an extension, an internal caller and a malformed principal', () => {
+    for (const key of ['chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'internal:wallet', 'integration:https://bisq.eth', 'integration:#node', '']) expect(isPersistableKey(key), key).toBe(false)
   })
 })
 

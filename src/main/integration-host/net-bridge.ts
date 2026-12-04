@@ -22,8 +22,8 @@ import type { ResponseEnvelope } from '../../contracts/index.js'
 import { INTEGRATION_HOST_NET_PORT_CHANNEL } from '../channels.js'
 
 /**
- * What a host may ask for. A datagram socket and a listening server are not here: an integration has no UDP and nothing
- * listens for it (the broker refuses both for a principal too), and a request for either is answered `denied`.
+ * What a host may ask for. A datagram socket and a listening server are not here: this bridge serves neither, and a
+ * request for either is answered `denied`.
  */
 const METHODS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'])
 const REFUSED: ReadonlySet<string> = new Set<NetControlMethod>(['net.udpBind', 'net.listen'])

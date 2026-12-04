@@ -83,7 +83,7 @@ where it runs: `reserved-ports.ts` and `connect-preflight.ts`.
 ### `index.ts` and the files split from it
 
 `index.ts` keeps what every capability shares: the dependency shape `createBroker` fixes, the
-origin-normalising `canonical()`, and the `app` and grant-ledger entry points, which cascade
+key function `canonical()` (a site's isolation key or an integration's principal, `policy/principal.ts`'s `principalKey`), and the `app` and grant-ledger entry points, which cascade
 ledger changes through `handleTable`. Each capability's entry points are in
 [`capabilities/`](capabilities/), taking `HandleTable` and `GrantLedger` as constructed
 dependencies, so `createBroker`'s shape and its stub tests do not change when one moves.

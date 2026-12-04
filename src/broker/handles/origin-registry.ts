@@ -7,8 +7,7 @@
 // -- the same division ./handle-store.ts draws between "one origin's state"
 // and the map of origins.
 
-import { isolationKeyFromUrl } from '../policy/origin.js'
-import { integrationNetKey } from '../policy/principal.js'
+import { principalKey } from '../policy/principal.js'
 import { fail } from '../errors.js'
 import { OriginTable } from './handle-store.js'
 import type { HandleTableFault } from './handle-contracts.js'
@@ -17,7 +16,8 @@ export class OriginRegistry {
   readonly #tables = new Map<string, OriginTable>()
 
   /**
-   * The isolation key, through the one definition of it (policy/origin.ts).
+   * The key, through the one definition of it (policy/principal.ts's `principalKey`): a site's isolation key or an
+   * integration principal as it is.
    *
    * Normalises rather than trusts: `https://app.example:443/path` and
    * `https://app.example` are one app, and keying on the raw string would give
@@ -32,11 +32,11 @@ export class OriginRegistry {
    * origin.ts documents a detached frame resolving to about:blank as an
    * EXPECTED condition -- so this fires in normal operation.
    *
-   * An integration principal is the one other key: its sockets are a table of their own. Only the net path hands it over,
-   * through `integrationNetKey`; every other capability keys on the broker's `canonical`, which refuses a principal.
+   * An integration principal is a key like an origin: its handles are a table of their own, so a principal and the site that
+   * offers it never share a socket count or a revocation. An extension's principal and an internal caller are no key.
    */
   key (origin: string, onFault: (fault: HandleTableFault) => void): string {
-    const canonical = isolationKeyFromUrl(origin) ?? integrationNetKey(origin)
+    const canonical = principalKey(origin)
     if (canonical === null) {
       const error = fail('internal', 'handle table keyed on a string that is not an origin')
       onFault({ origin, handleId: null, error })

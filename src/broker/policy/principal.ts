@@ -4,7 +4,7 @@
 // principal is authority.
 
 import { isExtensionId } from './extension-id.js'
-import { isolationKeyFromUrl } from './origin.js'
+import { isPersistableOrigin, isolationKeyFromUrl } from './origin.js'
 
 /** `https://site.example`, `integration:<origin>#<declarationId>`, `chrome-extension://<id>` or `internal:<name>`. */
 export type Principal = string
@@ -85,13 +85,29 @@ export function principalKind (text: string): ParsedPrincipal['kind'] | null {
 }
 
 /**
- * The key `orivon.net` and the handle table file an integration's sockets under: the principal itself when it is exactly an
- * integration principal, else null. Net-only on purpose. The broker's shared origin key (`isolationKeyFromUrl`) never answers
- * for a principal, so the capabilities that read it (fs, id, secrets, web, embed, trust) refuse one; only the net path asks
- * this, and only with a principal main built.
+ * The one key a grant, a handle table, a stored record and the data kept for a principal are filed under: a site's isolation key
+ * (`isolationKeyFromUrl`, so `https://app.example:443` and `https://app.example` are one key) or an integration principal exactly
+ * as it is. Null for everything else: an extension's principal, an internal caller and a string that only looks like a principal
+ * are never a key, so no capability, ledger or table serves one. An integration principal is built only by main, from what it
+ * has verified; a frame's key is refused when it spells one (`callerKeyFromSenderFrame`, T3).
+ *
+ * Two principals of one origin, and a principal and its offering site, are three different strings, so none shares a grant, a
+ * socket count, a folder (`appDataRoot`) or a secrets key (`deriveSecretKeyBytes`).
  */
-export function integrationNetKey (text: string): Principal | null {
+export function principalKey (text: string): string | null {
+  if (typeof text !== 'string') return null
+  const site = isolationKeyFromUrl(text)
+  if (site !== null) return site
   return parsePrincipal(text)?.kind === 'integration' ? text : null
+}
+
+/**
+ * Whether a record filed under `key` may be written to disk. A site's follows T13c (`isPersistableOrigin`); an integration's
+ * follows the origin that offers it, so one offered from a loopback or plain-http origin is kept for the session only.
+ */
+export function isPersistableKey (key: string): boolean {
+  const parsed = parsePrincipal(key)
+  return isPersistableOrigin(parsed?.kind === 'integration' ? parsed.origin : key)
 }
 
 /**

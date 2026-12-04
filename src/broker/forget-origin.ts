@@ -1,6 +1,6 @@
 // Taking an app away as if the broker had never been asked about it (`Broker.forgetOrigin`): the grants first, through
 // the revoke that closes what each authorised, then what the person picked for it, then the registration (a manifest restored from the pin included), the version floor and the site's own code grants (an integration it offers keeps its own). Split out of index.ts,
-// which wires it.
+// which wires it. An integration's principal is forgotten the same way under its own key, and neither takes the other's records: forgetting a principal leaves the site that offers it, and forgetting a site leaves its integrations. A principal's code grants are the code-grant ledger's own (`forgetPrincipal`).
 
 import type { CapabilityKind, Grant } from '../contracts/index.js'
 import type { CodeGrantLedger } from './grants/code-grant-ledger.js'
