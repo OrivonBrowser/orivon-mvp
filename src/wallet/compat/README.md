@@ -6,9 +6,9 @@ rejection, -32001, -32002 access denied, -32601 for every method it does not ser
 (`getInfo`, the address objects, the connection, the balance). Which inputs of a PSBT are signed is decided in
 [`../btc/psbt-screen.ts`](../btc/psbt-screen.ts), which needs the PSBT library. [`eip1193.ts`](eip1193.ts): the mapping of one `window.ethereum` request (EIP-1193, with EIP-2255 permissions,
 the EIP-3326 chain switch and EIP-5792's batches of calls) to a plan, and the errors a dApp's library reads (`ProviderRpcError`: 3 with the revert's data, 4001, 4100, 4200, 4900, 4902,
-5700, 5710, 5720, 5730, 5740, 5760, -32005, -32601, -32602, -32603). [`eip1193-reads.ts`](eip1193-reads.ts) writes a read's answer back as a node would, and
+5700, 5710, 5720, 5730, 5740, 5760, -32005, -32601, -32602, -32603). [`nip07.ts`](nip07.ts): the mapping of one `window.nostr` request (NIP-07 and its `nip44`) to a plan, and the check that what the Account signed is the event that was asked about, under the key the origin was given. [`eip1193-reads.ts`](eip1193-reads.ts) writes a read's answer back as a node would, and
 [`eip5792.ts`](eip5792.ts) the id and the status of a batch. A plan names the work in the wallet's own terms (an accounts read, a connect, a revoke, a message
-or typed-data signature, a send); `src/main/wallet/compat-ethereum.ts` and `compat-bitcoin.ts` carry it out as the page's own code calls. Everything the
+or typed-data signature, a send); `src/main/wallet/compat-ethereum.ts`, `compat-bitcoin.ts` and `compat-nostr.ts` carry it out as the page's own code calls. Everything the
 page controls (method, parameters, an address, a transaction's fields and sizes) is checked here, before any of that runs.
 
 **What it depends on.** Nothing: no I/O, no clock, no key, no other directory.

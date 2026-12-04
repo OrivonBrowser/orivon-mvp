@@ -143,7 +143,7 @@ let siteA: Site
 let siteB: Site
 const keys: { a: string, b: string } = { a: '', b: '' }
 
-it('refuses a Crypto that spells a Nostr address the coin does not and adds one that passes idle beside the wallet package's, as a verified implementation', async () => {
+it('refuses a Crypto that spells a Nostr address the coin does not and adds one that passes idle beside the wallet package Nostr Crypto, as a verified implementation', async () => {
   const bad = await installFrom(app, BAD_ORIGIN, ['nostr'])
   expect(bad.outcome, JSON.stringify(bad)).not.toBe('installed')
   expect(JSON.stringify(bad)).toMatch(/Test Nostr did not pass the tests for NOSTR_0_1: \d+ of \d+ failed/)

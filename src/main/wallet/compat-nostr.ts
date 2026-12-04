@@ -1,4 +1,4 @@
-// `window.nostr`, answered as the page's own code calls. `src/wallet/nostr/nip07.ts` says what a request asks for and whether the Account's
+// `window.nostr`, answered as the page's own code calls. `src/wallet/compat/nip07.ts` says what a request asks for and whether the Account's
 // answer is the event that was asked about; this carries it out through `CompatTools`, so a grant, a decline, a deadline and the confirm
 // sheet are the ones `orivon.use` has, for the origin the transport read from the sending frame. It holds no key, no account and no
 // grant of its own, never calls as an internal party, and asks for each group at the first call that needs it. `orivon.id.requestIdentity`
