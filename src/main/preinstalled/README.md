@@ -17,7 +17,7 @@ that the row is an added copy like any other: it follows the site's name to new 
 | `as-drawn.ts` | The answer pressing Add gives the install question, and a refusal to anything else |
 | `record.ts` | The per-profile record of the sites tried, with how the last try of each ended and how many tries there were |
 | `run.ts` | Tries each site the record allows, in a normal profile only: reads its files, checks them, adds it, and reports each try that did not add it through diagnostics (no folder, or files that are not the ones the build hashed, are refused as `no-files` and `other-files`) |
-| `start.ts` | Builds the install runner from the install's own parts with the checked files, the answer and the recorded publisher changed (the icon the question shows is read from the files, as an Add reads it), and runs the pre-install |
+| `start.ts` | Builds the install runner from the install's own parts with the checked files, the answer and the recorded publisher changed (the icon the question shows is read from the files, as an Add reads it), marks the extension install as the first start's (`SiteCrx.preinstall` in `../extensions/install-site-runner.ts`: no question, pinned, and the copy an earlier start loaded in place taken over), and runs the pre-install |
 
 **Tied to Electron?** None of these files imports `electron`: they run under plain vitest. `start.ts` is called from
 `../install/integration-install-subsystem.ts`, which is tied to Electron.

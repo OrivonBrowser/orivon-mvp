@@ -93,7 +93,6 @@ describe('the package page, orivon://integrations/GUI/<name>', () => {
       ['/GUI/com.example.app', { page: 'package-gui', path: '/GUI/com.example.app' }],
       ['/GUI/com.example.app?x=1#top', { page: 'package-gui', path: '/GUI/com.example.app' }],
       ['/GUI/orivon.wallet', { page: 'wallet', path: '/' }],
-      ['/GUI/orivon.extensions', { page: 'settings', path: '/integrations/type/extension' }],
       ['/GUI/a/b', { page: 'settings', path: '/integrations/GUI/a/b' }],
       ['/GUI', { page: 'settings', path: '/integrations/GUI' }],
       ['/health', { page: 'settings', path: '/integrations/health' }]
@@ -110,7 +109,7 @@ describe('the package page, orivon://integrations/GUI/<name>', () => {
 
   it('opens a built-in package whose page the browser already has as that page', () => {
     expect(parseInternalUrl('orivon://integrations/GUI/orivon.wallet')).toEqual({ page: 'wallet', path: '/' })
-    expect(BUILTIN_GUI_PLACES['orivon.extensions']?.path).toBe('/integrations/type/extension')
+    expect(Object.keys(BUILTIN_GUI_PLACES)).toEqual(['orivon.wallet'])
     // The built-in packages whose page is drawn here are not in the table, and a package with no page of its own (Orivon Components) has none.
     for (const name of ['orivon.ipfs', 'orivon.swarm', 'orivon.components']) expect(parseInternalUrl(`orivon://integrations/GUI/${name}`)).toEqual({ page: 'package-gui', path: `/GUI/${name}` })
   })

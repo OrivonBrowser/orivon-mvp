@@ -214,8 +214,8 @@ against the namespace grammar or the reserved list: a caller that composes them 
 
 **A built-in is registered by the browser at each start, and its choices are the person's.** `describeBuiltins` lists
 every row from `BUILTIN_SOURCES` and `seedBuiltIns` adds the ones that are not there, so a row keeps the order, state
-and answer to 'Allow in private windows' the person gave it. A source is a pure function of `BuiltinEnv`. A browser extension is no built-in row: the package of the extensions the build carries is a shelf card with no row, and a copy of one in the registry is the
-`chrome-extension://` row of any installed extension, grouped under the package its `carrier` names (`originOfRow` skips a reserved origin, `builtInHolderOf` finds the package). No row is ever removed: the service refuses an edit that drops a
+and answer to 'Allow in private windows' the person gave it. A source is a pure function of `BuiltinEnv`. A browser extension is no built-in row: a copy of one in the registry is the
+`chrome-extension://` row of any installed extension, grouped under the package its `carrier` names (`originOfRow`). No row is ever removed: the service refuses an edit that drops a
 built-in, whichever path asks, and a row that is not described at a start keeps its remembered choices.
 
 **An integration's own provider for a code is a record, not a row.** The choice 'answer this code for this integration with that

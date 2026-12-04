@@ -1,25 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addDefaultExtensions, addPackageExtension, carriedOffers, parseShippedExtensions, refreshBundledExtensions, shippedExtensions } from '../package-extensions.js'
-import type { DeclaredBy } from '../package-extensions.js'
-import { uninstall } from '../install-lifecycle.js'
-import { prepareBundledFolder } from '../bundled-folder.js'
+import { parseShippedExtensions, refreshBundledExtensions } from '../package-extensions.js'
+import { installBundled } from '../install-runner.js'
+import { prepareBundledFolder, readBundledRecord } from '../bundled-folder.js'
 import { readRegistry, writeRegistry } from '../registry-runner.js'
 import { takePendingInstalled } from '../runtime-installed.js'
 import { FIXTURE_MANIFEST, buildCrx, fakeSession, makeRsaKeyPair, withTempDir } from './install-runner-fixtures.js'
 
 const PACKAGE = 'orivon.extensions'
-/** What the default profile lists: the declaration `a` of the package, pinned to the toolbar. */
-const LISTED = JSON.stringify([{ package: PACKAGE, declaration: 'a', pinned: true }])
-
-/** The declaration of `dir`'s package, pinning the file `dir` holds: what the package's own declaration does for the file its build ships. */
-const pinnedBy = (dir: string): DeclaredBy => (name, id) => {
-  if (name !== PACKAGE || id !== 'a') return undefined
-  const [first] = JSON.parse(readFileSync(join(dir, 'bundled-extensions.json'), 'utf8')) as Array<{ sha256: string }>
-  return first === undefined ? undefined : { hash: first.sha256 }
-}
 const NEVER_ASKED = async (): Promise<boolean> => { throw new Error('asked') }
 
 /** A default profile folder holding `a.crx`, unpacked as a build leaves it, and its list. */
@@ -31,7 +21,6 @@ function defaultProfile (root: string, manifest: Record<string, unknown> = FIXTU
   writeFileSync(join(dir, 'extensions', 'a.crx'), bytes)
   prepareBundledFolder(join(dir, 'extensions'), 'a.crx', 'a', sha256)
   writeFileSync(join(dir, 'bundled-extensions.json'), JSON.stringify([{ package: PACKAGE, declaration: 'a', file: 'a.crx', name: 'A', sha256 }]))
-  writeFileSync(join(dir, 'default-extensions.json'), LISTED)
   return dir
 }
 
@@ -65,91 +54,15 @@ describe('the list of extensions the packages carry', () => {
     expect(parseShippedExtensions('{}', '/p', report)).toEqual([])
     expect(report).toHaveBeenCalledTimes(2)
   })
-
-  it('lists an entry whose unpacked folder is present, and reports and skips one whose folder is missing or whose list cannot be read', async () => {
-    await withTempDir(async (root) => {
-      mkdirSync(join(root, 'extensions', 'a'), { recursive: true })
-      writeFileSync(join(root, 'extensions', 'a', 'manifest.json'), '{}')
-      const report = vi.fn()
-      expect(await shippedExtensions(root, report)).toEqual([])
-      expect(report).toHaveBeenCalledTimes(1)
-      writeFileSync(join(root, 'bundled-extensions.json'), JSON.stringify([entry, { ...entry, file: 'b.crx', name: 'B' }]))
-      expect(await shippedExtensions(root, report)).toEqual([{ package: PACKAGE, declaration: 'a', name: 'A', sha256: 'f'.repeat(64), folder: 'a', path: join(root, 'extensions', 'a') }])
-      expect(report).toHaveBeenCalledTimes(2)
-      expect(report.mock.calls[1]![0]).toContain('B')
-    })
-  })
-})
-
-describe('addDefaultExtensions', () => {
-  it('installs each listed extension, and leaves the registry file in place so no later start seeds again', async () => {
-    await withTempDir(async (root) => {
-      const dir = defaultProfile(root)
-      const userDataPath = join(root, 'userData')
-      expect(existsSync(join(userDataPath, 'extensions', 'registry.json'))).toBe(false)
-
-      await addDefaultExtensions({ userDataPath, session: fakeSession().session, prompt: NEVER_ASKED }, dir, pinnedBy(dir))
-
-      expect(readRegistry(userDataPath)).toHaveLength(1)
-      expect(readRegistry(userDataPath)[0]?.path).toBe(join(dir, 'extensions', 'a'))
-      expect(existsSync(join(userDataPath, 'extensions', 'registry.json'))).toBe(true)
-    })
-  })
-
-  it('records each extension as carried by the package and declaration the list names, pinned as the list says', async () => {
-    await withTempDir(async (root) => {
-      const dir = defaultProfile(root)
-      const userDataPath = join(root, 'userData')
-      await addDefaultExtensions({ userDataPath, session: fakeSession().session, prompt: NEVER_ASKED }, dir, pinnedBy(dir))
-      expect(readRegistry(userDataPath)[0]?.source).toEqual({ kind: 'bundled', folder: 'a', package: PACKAGE, declaration: 'a', hash: pinnedBy(dir)(PACKAGE, 'a')?.hash })
-    })
-  })
-
-  it('adds nothing for a declaration no package of the build carries, and says so', async () => {
-    await withTempDir(async (root) => {
-      const dir = defaultProfile(root)
-      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-      writeFileSync(join(dir, 'default-extensions.json'), JSON.stringify([{ package: PACKAGE, declaration: 'other', pinned: false }, { package: 'orivon.search', declaration: 'a', pinned: false }]))
-      await addDefaultExtensions({ userDataPath: join(root, 'userData'), session: fakeSession().session, prompt: async () => true }, dir, pinnedBy(dir))
-      expect(readRegistry(join(root, 'userData'))).toEqual([])
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('other of orivon.extensions was not installed'))
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('a of orivon.search was not installed'))
-      log.mockRestore()
-    })
-  })
-
-  it('logs an extension that is not unpacked and carries on', async () => {
-    await withTempDir(async (root) => {
-      const dir = join(root, 'default-profile')
-      mkdirSync(join(dir, 'extensions'), { recursive: true })
-      writeFileSync(join(dir, 'extensions', 'bad.crx'), 'not a crx')
-      writeFileSync(join(dir, 'bundled-extensions.json'), JSON.stringify([{ package: PACKAGE, declaration: 'a', file: 'bad.crx', name: 'Bad', sha256: 'f'.repeat(64) }]))
-      writeFileSync(join(dir, 'default-extensions.json'), LISTED)
-      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-      await addDefaultExtensions({ userDataPath: join(root, 'userData'), session: fakeSession().session, prompt: async () => true }, dir, pinnedBy(dir))
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('Bad is not installed'))
-      log.mockRestore()
-    })
-  })
-
-  it('logs a folder whose record is missing and carries on', async () => {
-    await withTempDir(async (root) => {
-      const dir = defaultProfile(root)
-      rmSync(join(dir, 'extensions', 'a.bundled.json'))
-      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-      await addDefaultExtensions({ userDataPath: join(root, 'userData'), session: fakeSession().session, prompt: async () => true }, dir, () => ({ hash: 'x' }))
-      expect(log).toHaveBeenCalledWith(expect.stringContaining('A was not installed'))
-      expect(readRegistry(join(root, 'userData'))).toEqual([])
-      log.mockRestore()
-    })
-  })
 })
 
 describe('refreshBundledExtensions', () => {
   async function seeded (root: string, developer = makeRsaKeyPair()): Promise<{ dir: string, userDataPath: string }> {
     const dir = defaultProfile(root, FIXTURE_MANIFEST, developer)
     const userDataPath = join(root, 'userData')
-    await addDefaultExtensions({ userDataPath, session: fakeSession().session, prompt: NEVER_ASKED }, dir, pinnedBy(dir))
+    const record = readBundledRecord(join(dir, 'extensions'), 'a')
+    if (record === undefined) throw new Error('the fixture was not unpacked')
+    await installBundled({ userDataPath, session: fakeSession().session, prompt: NEVER_ASKED }, { folder: 'a', path: join(dir, 'extensions', 'a'), record, carriedBy: { package: PACKAGE, declaration: 'a', hash: record.sha256 } }, { pinned: true })
     return { dir, userDataPath }
   }
 
@@ -169,7 +82,7 @@ describe('refreshBundledExtensions', () => {
       // What a profile written before the package was recorded holds: the same entry, whose source names the folder alone.
       writeRegistry(userDataPath, [{ ...entry!, enabled: false, source: { kind: 'bundled', folder: 'a' } }])
       refreshBundledExtensions(userDataPath, dir)
-      expect(readRegistry(userDataPath)).toEqual([{ ...entry!, enabled: false, source: { kind: 'bundled', folder: 'a', package: PACKAGE, declaration: 'a', hash: pinnedBy(dir)(PACKAGE, 'a')?.hash } }])
+      expect(readRegistry(userDataPath)).toEqual([{ ...entry!, enabled: false, source: { kind: 'bundled', folder: 'a', package: PACKAGE, declaration: 'a', hash: readBundledRecord(join(dir, 'extensions'), 'a')?.sha256 } }])
       const recorded = readRegistry(userDataPath)
       refreshBundledExtensions(userDataPath, dir)
       expect(readRegistry(userDataPath)).toEqual(recorded)
@@ -250,97 +163,6 @@ describe('refreshBundledExtensions', () => {
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       expect(() => { refreshBundledExtensions(userDataPath, dir) }).not.toThrow()
       log.mockRestore()
-    })
-  })
-})
-
-describe('carriedOffers', () => {
-  it('lists what the package carries, and whether the browser holds the copy', async () => {
-    await withTempDir(async (root) => {
-      const dir = defaultProfile(root)
-      const install = { userDataPath: join(root, 'userData'), session: fakeSession().session, prompt: NEVER_ASKED }
-      expect(await carriedOffers(install.userDataPath, dir, PACKAGE, pinnedBy(dir))).toEqual([{ id: 'a', name: 'A', added: false }])
-      await addDefaultExtensions(install, dir, pinnedBy(dir))
-      expect(await carriedOffers(install.userDataPath, dir, PACKAGE, pinnedBy(dir))).toEqual([{ id: 'a', name: 'A', added: true }])
-      await uninstall(install, readRegistry(install.userDataPath)[0]?.id ?? '')
-      expect(await carriedOffers(install.userDataPath, dir, PACKAGE, pinnedBy(dir))).toEqual([{ id: 'a', name: 'A', added: false }])
-    })
-  })
-
-  it('lists nothing for another package, for a declaration the package does not hold, or for files that were not unpacked', async () => {
-    await withTempDir(async (root) => {
-      const dir = defaultProfile(root)
-      const userDataPath = join(root, 'userData')
-      expect(await carriedOffers(userDataPath, dir, 'orivon.search', pinnedBy(dir))).toEqual([])
-      expect(await carriedOffers(userDataPath, dir, PACKAGE, () => undefined)).toEqual([])
-      rmSync(join(dir, 'extensions', 'a'), { recursive: true })
-      expect(await carriedOffers(userDataPath, dir, PACKAGE, pinnedBy(dir))).toEqual([])
-    })
-  })
-})
-
-describe('addPackageExtension', () => {
-  /** A default profile folder shipping one unpacked extension, and the context a profile of its own installs with, answering each install question. */
-  function shipped (root: string, answer: boolean): { dir: string, titles: string[], install: Parameters<typeof addDefaultExtensions>[0] } {
-    const titles: string[] = []
-    return { dir: defaultProfile(root), titles, install: { userDataPath: join(root, 'userData'), session: fakeSession().session, prompt: async (description) => { titles.push(description.title); return answer } } }
-  }
-
-  it('adds the extension the person removed after the install question, naming the package, as the default profile pins it', async () => {
-    await withTempDir(async (root) => {
-      const { dir, install, titles } = shipped(root, true)
-      await addDefaultExtensions(install, dir, pinnedBy(dir))
-      const [first] = readRegistry(install.userDataPath)
-      expect(titles).toEqual([])
-      await uninstall(install, first?.id ?? '')
-      expect(readRegistry(install.userDataPath)).toEqual([])
-      // Removing it only forgets it: the folder is the application's.
-      expect(existsSync(join(dir, 'extensions', 'a', 'manifest.json'))).toBe(true)
-
-      const outcome = await addPackageExtension(install, dir, PACKAGE, 'a', undefined, pinnedBy(dir))
-
-      expect(outcome).toMatchObject({ installed: true, entry: { id: first?.id, enabled: true, path: join(dir, 'extensions', 'a'), source: { kind: 'bundled', folder: 'a', package: PACKAGE, declaration: 'a' } } })
-      expect(titles).toHaveLength(1)
-      expect(titles[0]).toContain('Default Extensions')
-      expect(readRegistry(install.userDataPath).map((entry) => entry.id)).toEqual([first?.id])
-    })
-  })
-
-  it('adds nothing when the person declines the question', async () => {
-    await withTempDir(async (root) => {
-      const { dir, install } = shipped(root, false)
-      const outcome = await addPackageExtension(install, dir, PACKAGE, 'a', undefined, pinnedBy(dir))
-      expect(outcome.installed).toBe(false)
-      expect(readRegistry(install.userDataPath)).toEqual([])
-    })
-  })
-
-  it('refuses to add a copy beside the one the browser holds, before asking anything', async () => {
-    await withTempDir(async (root) => {
-      const { dir, install, titles } = shipped(root, true)
-      await addDefaultExtensions(install, dir, pinnedBy(dir))
-      expect(await addPackageExtension(install, dir, PACKAGE, 'a', undefined, pinnedBy(dir))).toMatchObject({ installed: false, reason: expect.stringContaining('is installed already') })
-      expect(titles).toEqual([])
-    })
-  })
-
-  it('installs nothing the package does not carry, and nothing that is not the file its declaration pins', async () => {
-    await withTempDir(async (root) => {
-      const { dir, install, titles } = shipped(root, true)
-      expect(await addPackageExtension(install, dir, PACKAGE, 'other', undefined, pinnedBy(dir))).toEqual({ installed: false, reason: 'the build does not ship other for orivon.extensions' })
-      expect(await addPackageExtension(install, dir, PACKAGE, 'a', undefined, () => undefined)).toMatchObject({ installed: false, reason: expect.stringContaining('no package of this build carries a') })
-      expect(await addPackageExtension(install, dir, PACKAGE, 'a', undefined, () => ({ hash: '0'.repeat(64) }))).toMatchObject({ installed: false, reason: expect.stringContaining('is not the file orivon.extensions pins') })
-      expect(readRegistry(install.userDataPath)).toEqual([])
-      expect(titles).toEqual([])
-    })
-  })
-
-  it('says why when its record is gone, and never throws', async () => {
-    await withTempDir(async (root) => {
-      const { dir, install } = shipped(root, true)
-      rmSync(join(dir, 'extensions', 'a.bundled.json'))
-      expect(await addPackageExtension(install, dir, PACKAGE, 'a', undefined, pinnedBy(dir))).toMatchObject({ installed: false, reason: expect.stringContaining('is missing') })
-      expect(readRegistry(install.userDataPath)).toEqual([])
     })
   })
 })

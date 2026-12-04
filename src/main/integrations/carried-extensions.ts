@@ -31,6 +31,8 @@ export interface CarriedFile {
   readonly score?: { readonly level: 1 | 2 | 3 | 4, readonly by: string, readonly carrier: string }
   /** Who publishes the site, read when the extension is added. */
   readonly publisher?: Publisher
+  /** Set only by the first-start install of the packages the build carries: what `../extensions/install-site-runner.ts`'s `SiteCrx.preinstall` says. */
+  readonly preinstall?: { readonly holds: (name: string, origin: string) => boolean }
 }
 
 /** An installed extension that came from a site's declaration. */

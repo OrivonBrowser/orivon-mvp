@@ -89,7 +89,6 @@ words `extensions-view.ts` reuses for the page),
 [`../integrations/integrations-service.ts`](../integrations/integrations-service.ts)'s `IntegrationsService` type
 (`extension-entries.ts` keeps the row of each installed extension through them),
 [`../../integrations/publisher.ts`](../../integrations/publisher.ts)'s `Publisher` type (the baseline `install-site-runner.ts` keeps with an extension a site carries),
-[`../integrations/builtins/packages.ts`](../integrations/builtins/packages.ts)'s `builtinPackageNamed` and `carriedDeclaration` (`revoked-extensions.ts` finds a carrying package's origin, `package-extensions.ts` the file its declaration pins, `extensions-view.ts` its title),
 [`../../integrations/revocations.ts`](../../integrations/revocations.ts)'s `indexRevocations` and `RevocationSubject`, with [`../integrations/revocation-store.ts`](../integrations/revocation-store.ts)'s `revocationsInForce` and [`../integrations/bundled-revocations.ts`](../integrations/bundled-revocations.ts) (the list in force before the registry of integrations is published),
 [`../consent/grant-prompt-origin.ts`](../consent/grant-prompt-origin.ts)'s `formatOriginForDisplay` (`install-site-runner.ts` names the site that carries a copy as the question reads it),
 [`../shell/question/`](../shell/question/)'s `QuestionSpec` (the question `extension-install-question.ts` builds),
@@ -105,7 +104,7 @@ and chrome.tabs' own host-access checks, and `site-reach.ts` uses for a person's
 (durable; `permission-gate.ts`'s own `'media'` carve-out reads the same ledger),
 [`../shell/attach-view.ts`](../shell/attach-view.ts)'s `attachShown` (`extension-popup-host.ts` puts a popup's view in its window the way every other view is),
 [`../settings/`](../settings/) (Developer mode is a setting there),
-[`../default-profile/default-profile.ts`](../default-profile/default-profile.ts) (`package-extensions.ts` adds the extensions the default profile lists, loaded in place from the folder `bundled-folder.ts` unpacks at build and recorded as carried by their package; `refreshBundledExtensions` keeps each on it, and `addPackageExtension` adds one again, after the install question, when the person presses Add on its package's page),
+[`../default-profile/default-profile-dir.ts`](../default-profile/default-profile-dir.ts) (the build's default profile folder, where `package-extensions.ts` keeps each extension loaded in place on the folder of the Orivon that runs),
 [`../side-panel/`](../side-panel/) (the window's panel and its guest slot, which `side-panel-runner.ts` fills),
 [`../site-settings/tab-interaction.ts`](../site-settings/tab-interaction.ts)'s `DELIBERATE_INPUT` (what counts as the person's input on an extension's page), `TabInteraction` and `InputTab` (`side-panel-gesture.ts` keeps the person's last click or key in a tab with them),
 [`../window-state/placement.ts`](../window-state/placement.ts)'s `Rect`, `clamp` and `displayFor` (`extension-window-geometry.ts` places the window an extension opens or moves by the rules the shell's own windows follow),
@@ -161,9 +160,7 @@ is installed. The row is the extension's own principal (`chrome-extension://<id>
 the integrations files, so nothing can hold a row for an extension that is gone. An extension a package of this build carries has the row of any other, and is removed as any other is; its row is grouped under that package by the `carrier` it keeps. A refused
 or failed change to the registry of integrations is logged and never undoes or blocks an install, a switch or a removal.
 
-**A copy a package of this build carries is recorded by the package, the declaration and the file.** `installBundled` records `package`, `declaration` and `hash` in the `bundled` source: the label reads
-'Carried by <package title>', the row is filed under the package, and a revocation of that file finds it. The copy holds its id as any extension does (one slot for each id; a `.zip` or a folder with the same
-public `key` is refused). With `ask` the install question is asked, naming the package, when the person pressed Add; a default profile adds as drawn, with none.
+**A copy loaded in place from the build's unpacked folder is recorded by the package, the declaration and the file, and the pre-install of the package's site takes it over.** `installBundled` records `package`, `declaration` and `hash` in the `bundled` source, and a revocation of that file finds it. `installFromSite` with `SiteCrx.preinstall` (set only by `../preinstalled/start.ts`) replaces such an entry in its slot when the site's file is the one it was unpacked from and the list pairs its package with the site's origin: same id, so the choices, grants and data stay, the source becomes the site's, and nothing is asked or widened. The same call adds a copy no profile held with no question, pinned to the toolbar.
 
 **The revocation list reaches an extension a Web3site carries by the site and the file it was added with.** The registry keeps
 both in `source`; the row in the registry of integrations keeps them as `carrier`, so a list that names the file's hash or the

@@ -36,6 +36,12 @@ export interface SiteCrx {
   readonly score?: ExtensionInstallScore
   /** Who publishes the site now, recorded at the add as the baseline every later version is compared with. Absent: none is recorded and no later version is taken. */
   readonly publisher?: Publisher
+  /**
+   * Set only by the first-start install of the packages this build carries (`../preinstalled/start.ts`), never by a request: the question is answered as Add answers it and is not
+   * drawn, the copy is pinned to the toolbar as the default profile pinned one, and a copy the browser carried unpacked from before (`source.kind === 'bundled'`, from the same file, under a
+   * package name `holds` says this site holds) is taken over by the site's copy: it keeps its id, its choices and its data, and no second copy is made.
+   */
+  readonly preinstall?: { readonly holds: (name: string, origin: string) => boolean }
 }
 
 export type SiteInstallOutcome =
@@ -80,7 +86,7 @@ function readCarried (site: SiteCrx): Read {
 const carriedFrom = (site: SiteCrx) => (entry: InstalledExtension): boolean =>
   entry.source.kind === 'site' && entry.source.origin === site.origin && entry.source.declarationId === site.declarationId
 
-function pendingOf (site: SiteCrx, read: Extract<Read, { ok: true }>, preApproved: boolean, result: string, publisher: Publisher | undefined): PendingInstall {
+function pendingOf (site: SiteCrx, read: Extract<Read, { ok: true }>, preApproved: boolean, result: string, publisher: Publisher | undefined, pin?: boolean): PendingInstall {
   const score = scoreForFile(site.score === undefined ? undefined : { ...site.score, fileSha256: site.hash }, site.bytes)
   const name = typeof read.rawManifest['name'] === 'string' ? read.rawManifest['name'] : ''
   const description = typeof read.rawManifest['description'] === 'string' ? read.rawManifest['description'] : ''
@@ -97,6 +103,7 @@ function pendingOf (site: SiteCrx, read: Extract<Read, { ok: true }>, preApprove
     developerPublicKey: read.crx.developerPublicKey,
     preApproved,
     carrier: formatOriginForDisplay(site.origin),
+    ...(pin === undefined ? {} : { pin }),
     ...(score === undefined ? {} : { score }),
     write: (targetDir, manifestJson) => {
       unpackZip(read.crx.archive, targetDir)
@@ -105,9 +112,16 @@ function pendingOf (site: SiteCrx, read: Extract<Read, { ok: true }>, preApprove
   }
 }
 
+/** Whether `held` is the copy the browser carried unpacked from the very file `site` pins, under a package name the first-start install says `site` holds. */
+const takenOver = (held: InstalledExtension, site: SiteCrx): boolean =>
+  site.preinstall !== undefined && held.source.kind === 'bundled' && held.source.package !== undefined && held.source.declaration === site.declarationId && held.source.hash === site.hash &&
+  site.preinstall.holds(held.source.package, site.origin)
+
 /**
  * Adds the extension a site carries, asking the person the install question first. The bytes must be the file the declaration
- * pins, and an extension already installed (from anywhere) is never replaced: its updates stay with whoever delivers them.
+ * pins, and an extension already installed (from anywhere) is never replaced: its updates stay with whoever delivers them. The one
+ * exception is the first-start install taking over the copy the browser carried unpacked (`SiteCrx.preinstall`): the same file, in the same
+ * slot, so its choices, grants and data stay with it, with no question and nothing newly allowed.
  */
 export async function installFromSite (ctx: InstallContext, site: SiteCrx, where?: InstallWhere): Promise<SiteInstallOutcome> {
   const refused = (reason: string): SiteInstallOutcome => ({ installed: false, reason, declined: false })
@@ -115,10 +129,12 @@ export async function installFromSite (ctx: InstallContext, site: SiteCrx, where
   const read = readCarried(site)
   if (!read.ok) return refused(read.reason)
   const held = readRegistry(ctx.userDataPath).find((entry) => entry.id === read.crx.id)
-  if (held !== undefined) {
+  const adopts = held !== undefined && takenOver(held, site)
+  if (held !== undefined && !adopts) {
     return refused(`install refused: ${held.name} is installed already. Remove it before adding the copy ${site.origin} carries.`)
   }
-  const outcome = await finishInstall(ctx, pendingOf(site, read, false, 'installed', site.publisher), where)
+  const asked: InstallContext = site.preinstall === undefined ? ctx : { ...ctx, prompt: async () => true }
+  const outcome = await finishInstall(asked, pendingOf(site, read, adopts, adopts ? 'taken over from the copy carried unpacked' : 'installed', site.publisher, site.preinstall === undefined ? undefined : true), where)
   return outcome.installed ? outcome : { installed: false, reason: outcome.reason, declined: outcome.reason === DECLINED_REASON || outcome.reason === DISMISSED_REASON }
 }
 

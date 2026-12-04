@@ -6,7 +6,7 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 
 | Folder | What it is |
 |---|---|
-| `extensions/` | The Default Extensions package: the extensions a new profile starts with, declared as a site declares a carried one |
+| `extensions/` | The Default Extensions package, a packet: the extensions a new profile starts with, carried as a site carries one |
 | `ipfs/` | The IPFS package: the pinning service and its page |
 | `nodes/` | The network nodes package: the Bitcoin node (`BTC_NET_0_1`) and the prices node (`ETH_PRICE_0_1`, `BTC_PRICE_0_1`), two declarations of one origin, each with a hidden page |
 | `thorchain/` | The THORChain package: the THORNode node (`THORNODE_NET_0_1`), one declaration with a hidden page |
@@ -18,7 +18,7 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 
 A package folder holds `main/` (the code that runs in the main process, tied to Electron) and `renderer/` (its page, durable DOM code over the bridge), as its pieces need, and a `README.md`. A package whose code also runs outside both keeps that in folders of its own, none of which imports `main/` (`web3/` has `client/` and `integration/`; `nodes/` and `thorchain/` have `integration/`).
 
-**A packet.** A package the build pre-installs has a `packet.ts` at its root, outside `main/`: the files of its site (pages, the sources of its page scripts, its manifest) as `PacketContent`, which the build reads without Electron. Its door exports the `PacketListing` that names it, and one line of `../main/preinstalled/packets.ts` lists it (`../main/preinstalled/README.md` says what the build checks).
+**A packet.** A package the build pre-installs has a `packet.ts` at its root, outside `main/`: the files of its site (pages, the sources of its page scripts, the files it names by repository path such as a `.crx`, its manifest) as `PacketContent`, which the build reads without Electron. Its door exports the `PacketListing` that names it, and one line of `../main/preinstalled/packets.ts` lists it (`../main/preinstalled/README.md` says what the build checks).
 
 **The door.** Core reaches a package through exactly two files: `<name>/main/index.ts`, called once from where the standards install and where the internal pages start, and `<name>/renderer/index.ts`,
 imported by `../renderer/pages/package-gui/builtin-modules.ts`, the one list of the pages. Everything else under a package is its own: core imports none of it, and a test of core may. What a

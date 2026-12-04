@@ -7,7 +7,6 @@ import {
   describeHostAccess, describeStrippedPermissions, GRANTED_APPS_CLAUSE, GRANTS_STAY_WITH_APPS
 } from '../../broker/policy/extension-manifest.js'
 import type { ExtensionManifestFacts } from '../../broker/policy/extension-manifest.js'
-import { builtinPackageNamed } from '../integrations/builtins/packages.js'
 import { describeUpdater } from './registry.js'
 import type { ExtensionSource, InstalledExtension } from './registry.js'
 
@@ -69,13 +68,13 @@ export function describeSource (source: ExtensionSource): string {
     case 'file': return `File ${basename(source.fileName)}`
     case 'store': return 'Chrome Web Store'
     case 'site': return `${basename(source.crxPath)} carried by ${source.origin}`
-    case 'bundled': return source.package === undefined ? 'Comes with Orivon' : `Carried by ${packageTitleOf(source) ?? source.package} (${source.package})`
+    case 'bundled': return source.package === undefined ? 'Comes with Orivon' : `Carried unpacked by ${source.package}`
   }
 }
 
-/** The title of the built-in package whose own files carry a copy, or undefined for a copy no package of this build carries. */
+/** The name of the package that carried a copy unpacked, or undefined for a copy no package carried that way. */
 export function packageTitleOf (source: ExtensionSource): string | undefined {
-  return source.kind === 'bundled' && source.package !== undefined ? builtinPackageNamed(source.package)?.title ?? source.package : undefined
+  return source.kind === 'bundled' ? source.package : undefined
 }
 
 export interface IconChoice {

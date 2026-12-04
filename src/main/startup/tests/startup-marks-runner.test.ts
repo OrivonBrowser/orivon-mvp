@@ -43,7 +43,7 @@ describe('the start-up line', () => {
     expect(record?.complete).toBe(true)
     expect(record?.firstRun).toBe(true)
     expect(record?.marks['entry']).toEqual(expect.any(Number))
-    expect(record?.marks['extensionsSeeded']).toBeNull()
+    expect(record?.marks['packetsAdded']).toBeNull()
     expect(record?.hooks).toEqual([{ name: 'broker', phase: 'afterReady', ms: 12 }])
   })
 
@@ -66,9 +66,9 @@ describe('the start-up line', () => {
     runner.markStartup('windowShown')
     runner.markStartup('chromeLoaded')
     runner.markStartup('firstTabLoaded')
-    expect(runner.startupRecord().marks.extensionsSeeded).toBeNull()
-    runner.markStartup('extensionsSeeded')
-    expect(runner.startupRecord().marks.extensionsSeeded).toEqual(expect.any(Number))
+    expect(runner.startupRecord().marks.packetsAdded).toBeNull()
+    runner.markStartup('packetsAdded')
+    expect(runner.startupRecord().marks.packetsAdded).toEqual(expect.any(Number))
   })
 
   it('tells a listener once the line has printed, never before, and at once when it printed already', async () => {

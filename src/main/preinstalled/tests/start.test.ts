@@ -8,10 +8,12 @@ import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { integrationIdOf } from '../../../trust/integration-subject.js'
 import { identityOfEntry } from '../../integrations/integration-verdicts.js'
+import type { Integration } from '../../../contracts/index.js'
+import type { CarriedFile, SiteExtensions } from '../../integrations/carried-extensions.js'
 import { createInstallRunner } from '../../integrations/install-runner.js'
 import { createTurns } from '../../integrations/turns.js'
 import { pngOf } from '../../integrations/tests/icon-fixtures.js'
-import { ORIGIN, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
+import { ORIGIN, createRig, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
 import type { QuestionSpec } from '../../shell/question/question-spec.js'
 import { startPreinstalls } from '../start.js'
@@ -34,8 +36,8 @@ const rig = (...args: Parameters<typeof createRig>): Rig => { const made = creat
 const served = { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } }
 const principal = integrationPrincipal(ORIGIN, 'trade') ?? ''
 
-async function preinstall (made: Rig, listed: Awaited<ReturnType<typeof listedFrom>>, privateSession = false) {
-  return await startPreinstalls({ install: made.deps, turns: createTurns(), userData: made.userData, privateSession, sites: [listed] })
+async function preinstall (made: Rig, listed: Awaited<ReturnType<typeof listedFrom>>, privateSession = false, siteExtensions?: SiteExtensions) {
+  return await startPreinstalls({ install: siteExtensions === undefined ? made.deps : { ...made.deps, siteExtensions }, turns: createTurns(), userData: made.userData, privateSession, sites: [listed] })
 }
 
 describe('a site added from the build\'s snapshot', () => {
@@ -167,5 +169,50 @@ describe('a packet added from the build\'s files', () => {
     const elsewhere = rig({ site })
     expect(await preinstall(elsewhere, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
     expect(questions.asked.map((spec) => spec.icon)).toEqual([undefined])
+  })
+})
+
+describe('an extension a packet carries', () => {
+  const PAIRED: PairedNames = (name, origin) => name === 'orivon.fixture' && origin === ORIGIN
+  const CRX = new Uint8Array([0x43, 0x72, 0x32, 0x34, 1, 2, 3, 4])
+  const blocker = { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: sha256(CRX) } as Integration
+  const packet = { integrations: [blocker], files: { 'blocker.crx': CRX }, manifest: { id: 'orivon.fixture', name: 'Fixture' } }
+  const fakeExtensions = (installs: CarriedFile[]): SiteExtensions => ({
+    installed: () => [],
+    install: vi.fn(async (file: CarriedFile) => { installs.push(file); return { installed: true as const } }),
+    update: vi.fn(async () => ({ kind: 'absent' as const })),
+    checked: vi.fn(async () => {})
+  })
+
+  it('is handed to the extension subsystem with the file from the packet, its pinned hash and the first start\'s mark, and asks no question', async () => {
+    const listed = await listedFrom(rig({ site: packet, paired: PAIRED }), ['blocker'])
+    const made = rig({ paired: PAIRED })
+    const installs: CarriedFile[] = []
+    expect(await preinstall(made, listed, false, fakeExtensions(installs))).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(made.asked).toEqual([])
+    expect(questions.asked).toEqual([])
+    expect(installs).toHaveLength(1)
+    expect(installs[0]).toMatchObject({ origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: sha256(CRX) })
+    expect([...(installs[0]?.bytes ?? [])]).toEqual([...CRX])
+  })
+
+  it('carries a pairing check that holds for the package name the list pairs with the origin and for no other', async () => {
+    const listed = await listedFrom(rig({ site: packet, paired: PAIRED }), ['blocker'])
+    const made = rig({ paired: PAIRED })
+    const installs: CarriedFile[] = []
+    await preinstall(made, listed, false, fakeExtensions(installs))
+    const holds = installs[0]?.preinstall?.holds
+    expect(holds?.('orivon.fixture', ORIGIN)).toBe(true)
+    expect(holds?.('orivon.fixture', 'https://elsewhere.example.com')).toBe(false)
+    expect(holds?.('orivon.other', ORIGIN)).toBe(false)
+  })
+
+  it('is added by no other install: a person\'s add of the same files carries no such mark', async () => {
+    const installs: CarriedFile[] = []
+    const made = rig({ site: packet, paired: PAIRED })
+    const runner = createInstallRunner({ ...made.deps, publisher: async () => ({ ok: true, publisher: PUBLISHER }), siteExtensions: fakeExtensions(installs) })
+    await runner.install({ hintedUrl: `${ORIGIN}/`, ids: ['blocker'] })
+    expect(installs).toHaveLength(1)
+    expect(installs[0]?.preinstall).toBeUndefined()
   })
 })

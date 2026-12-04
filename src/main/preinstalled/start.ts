@@ -7,6 +7,7 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import { fetchManifestAtRoot } from '../../loader/fetch/manifest-at-root.js'
 import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createInstalledIcons } from '../integrations/installed-icons.js'
+import type { SiteExtensions } from '../integrations/carried-extensions.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import type { Turns } from '../integrations/turns.js'
@@ -18,7 +19,7 @@ import { createPreinstaller } from './run.js'
 import type { PreinstallResult } from './run.js'
 
 export interface StartPreinstallsDeps {
-  /** The install's own deps. The parts a person's install uses and a first start must not (replace offers, the AI agents switch, a site's extensions, updates) are left out here. */
+  /** The install's own deps. The parts a person's install uses and a first start must not (replace offers, the AI agents switch, updates) are left out here; the extensions a site carries are added as a first start adds them. */
   readonly install: InstallRunDeps
   /** The turns the install and the removals share, so a pre-install never overlaps either. */
   readonly turns: Turns
@@ -30,7 +31,11 @@ export interface StartPreinstallsDeps {
 
 /** Starts the pre-install of `deps.sites`; what happened to each comes back through the promise, which a caller that needs the rows awaits and one that does not leaves running. */
 export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly PreinstallResult[]> {
-  const { updates: _updates, replaceOffer: _replaceOffer, agentSwitch: _agentSwitch, siteExtensions: _siteExtensions, ...base } = deps.install
+  const { updates: _updates, replaceOffer: _replaceOffer, agentSwitch: _agentSwitch, siteExtensions, ...base } = deps.install
+  // An extension a packet carries is added without a question and pinned, and one the browser carried unpacked under the package the build pairs with the packet's site is taken over by it.
+  const carried: SiteExtensions | undefined = siteExtensions === undefined
+    ? undefined
+    : { ...siteExtensions, install: async (file, caller) => await siteExtensions.install({ ...file, preinstall: { holds: base.packageNames.paired } }, caller) }
   const preinstaller = createPreinstaller({
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
@@ -50,6 +55,7 @@ export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly 
           }
         },
         bundles,
+        ...(carried === undefined ? {} : { siteExtensions: carried }),
         icons: createInstalledIcons(bundles, base.packageNames),
         ask: async (_caller, spec) => {
           if (spec.kind === 'notice') notices.push(spec.message)

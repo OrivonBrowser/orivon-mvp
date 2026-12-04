@@ -4,12 +4,10 @@
 // the load order, the "ask each time" and the "don't open through Orivon" rows of a link scheme), which no package holds, or one of a family a package
 // names by `rowPrefix` (the rows of the standards). A unit test lists every row
 // this build describes and fails for one that no package holds or two do, so a feature that ships a built-in adds its row here with it.
-import type { ExtensionIntegration } from '../../../contracts/index.js'
 import { COMPONENTS_PACKAGE, SCORE_PROVIDER_ROWS } from '../../../packages/components/main/index.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 import { SEARCH_ROWS } from '../../../packages/search/main/index.js'
-import { EXTENSIONS_DECLARATIONS, EXTENSIONS_MARK, EXTENSIONS_NAME, EXTENSIONS_ORIGIN, EXTENSIONS_SUMMARY, EXTENSIONS_TITLE } from '../../../packages/extensions/main/index.js'
 import { markOf } from './marks.js'
 import { STANDARD_ID_PREFIX } from './standards.js'
 
@@ -19,7 +17,7 @@ export interface BuiltinPackage {
   readonly title: string
   /** What the card says in one line; none for a package of one row, whose own page says what it does. */
   readonly summary?: string
-  /** The origin the package's rows that are only a declaration are served as (`NewBuiltIn.hosted`) and its own files are said to come from, under the name the browser reserves for its own integrations: what the rows of an extension it carries are filed under (`IntegrationEntry.carrier`). */
+  /** The origin the package's rows that are only a declaration are served as (`NewBuiltIn.hosted`) and its own files are said to come from, under the name the browser reserves for its own integrations. */
   readonly origin?: string
   /** The id of the bundled mark the card shows (`marks.ts`); absent for a package whose row names none. */
   readonly mark?: string
@@ -31,11 +29,6 @@ export interface BuiltinPackage {
   readonly protocols?: readonly string[]
   /** The package has a page of its own, at `orivon://integrations/GUI/<name>`. */
   readonly gui?: true
-  /**
-   * The browser extensions the package carries in its own files, each as a site's manifest declares one. The package stands and offers Add for each while the browser holds none; the extension added
-   * from one is a row of the Extension type like any a site carries, filed under this package by `origin`.
-   */
-  readonly carries?: readonly ExtensionIntegration[]
 }
 
 const single = (row: string, name: string, title: string, extra: Partial<BuiltinPackage> = {}): BuiltinPackage => {
@@ -81,7 +74,6 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     mark: SEARCH_ROWS[0]?.icon ?? 'orivon',
     rows: SEARCH_ROWS.map((row) => row.rowId)
   },
-  { name: EXTENSIONS_NAME, title: EXTENSIONS_TITLE, summary: EXTENSIONS_SUMMARY, mark: EXTENSIONS_MARK, rows: [], origin: EXTENSIONS_ORIGIN, carries: EXTENSIONS_DECLARATIONS, gui: true },
   single('builtin:sqlite3', 'orivon.sqlite', 'SQLite'),
   {
     ...COMPONENTS_PACKAGE,
@@ -125,12 +117,6 @@ export const packageNameOfRow = (row: Described): string | undefined => packages
 
 /** The built-in package named `name`, or undefined for a name no built-in package holds. */
 export const builtinPackageNamed = (name: string): BuiltinPackage | undefined => BUILTIN_PACKAGES.find((each) => each.name === name)
-
-/** The built-in package whose own files are said to come from `origin`, or undefined for any other origin. */
-export const builtinPackageAt = (origin: string): BuiltinPackage | undefined => BUILTIN_PACKAGES.find((each) => each.origin === origin)
-
-/** The declaration `id` of the extensions the built-in package `name` carries, or undefined when it carries none by that id. */
-export const carriedDeclaration = (name: string, id: string): ExtensionIntegration | undefined => builtinPackageNamed(name)?.carries?.find((each) => each.id === id)
 
 /** The order a package stands in: the shelf's, then the connections the person made. */
 export const BUILTIN_ORDER: readonly string[] = BUILTIN_PACKAGES.map((each) => each.name)

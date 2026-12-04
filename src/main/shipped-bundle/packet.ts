@@ -20,6 +20,8 @@ export interface PacketContent {
   readonly pages: Readonly<Record<string, string | Uint8Array>>
   /** The page scripts: the canonical path a script is served at, and the source file (relative to the repository root) the build bundles into that one file. */
   readonly scripts: Readonly<Record<string, string>>
+  /** The files too large or too binary to be written in the packet: the canonical path a file is served at, and the file (relative to the repository root) the build reads as it is. A file that is not there fails the build. */
+  readonly files?: Readonly<Record<string, string>>
   /** The manifest text, given the paths (no leading slash) of every other file; it lists each one and declares the integrations. */
   readonly manifest: (paths: readonly string[]) => string
 }
