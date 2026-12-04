@@ -18,8 +18,6 @@ the subsystem that starts them:
 | `router-types.ts` | what the router and its providers are made of, as types: the context a provider is handed, a provider, the table that orders them, the doors into the router and its options |
 | `rate-buckets.ts` | the bucket of calls a principal may make on a code, which the router asks once per call |
 | `error-marks.ts` | the marks a call's error carries so that a caller can tell what may have been done: an answer of the wrong shape, a provider that crashed, a wait for an address held by earlier transactions |
-| `router-words.ts` | the one wording the router gives each code of a failure it makes itself |
-| `answer-mark.ts` | what a provider says of the answer it is giving (`context.prove`): proven or not, and at which block, heard only while the router still waits for that provider |
 | `call-tracker.ts` | the calls waiting now, for the status line, and the waits the verifier host reports |
 | `connection-levels.ts` | a provider's integration level: Orivon's own level for what the browser ships, the Web3 Score providers' for an installed provider, judged on the `integration` subject, 1 to 4, under its row's identifier (`refresh` asks them, `levelOf` reads what they settled and asks no one), or the level of the provider another works through (`follow`), capped by the provider it reads through (`bound`), or "not rated"; never the provider's own word |
 | `standards-service.ts` | the registry, router, tracker, provider book and connection levels together: `ctx.standards` |
