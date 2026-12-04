@@ -33,9 +33,9 @@ export interface ProviderContext {
    */
   readonly prove?: (block?: number) => void
   /**
-   * What the caller asked for with `UseOptions.proof`, for the browser's own providers that can answer more when it is asked: the core Ethereum node answers history it cannot prove,
-   * marked unproven, only to a caller that asked `'with'`. Set only when the caller asked; the adapter of an installed integration never passes it on, so no integration learns it, and a
-   * site's own call never asks.
+   * What the caller asked for with `UseOptions.proof`, for a provider that can answer more when it is asked: the core Ethereum node answers history it cannot prove, marked unproven, only
+   * to a caller that asked `'with'`. Set only when the caller asked, and the same for every provider: the adapter of an installed integration sends it on as `IntegrationCallContext.proof`.
+   * A site's own call never asks, so nothing here tells a site whether a provider proves.
    */
   readonly proof?: 'with' | 'only'
 }

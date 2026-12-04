@@ -52,7 +52,8 @@ export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } 
  * `deadlineAt` as the moment it must be answered by, or `Infinity` when the browser sets no time for it (a function of an Account that declares no deadline).
  */
 export type ToIntegration =
-  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number }
+  /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. */
+  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk }
   | { readonly type: 'cancel', readonly id: number }
   /** Asks for the next item of the stream the integration answered call `id` with (a `reply` with `stream`), one read at a time. */
   | { readonly type: 'pull', readonly id: number }
@@ -305,12 +306,13 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
   if (!isId(id)) return refuse(undefined, 'a message names its request')
   switch (type) {
     case 'call': {
-      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt'])
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt', 'proof'])
       if (extra !== undefined) return refuse(id, extra)
-      const { code, fn, args, depth, deadlineAt } = data
+      const { code, fn, args, depth, deadlineAt, proof } = data
       if (typeof code !== 'string' || parseStandardCode(code) === null || !isUsableName(fn) || !isArgs(args)) return refuse(id, 'call names a code, a function and a list of arguments')
       if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !(Number.isFinite(deadlineAt) || deadlineAt === Number.POSITIVE_INFINITY)) return refuse(id, 'call carries its depth and its deadline')
-      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt } }
+      if (proof !== undefined && !isProofAsk(proof)) return refuse(id, 'proof is with or only')
+      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }) } }
     }
     case 'cancel':
     case 'pull': {

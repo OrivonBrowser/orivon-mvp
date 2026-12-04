@@ -145,6 +145,15 @@ describe('what the browser may say, as the host document reads it', () => {
     expect(parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: '1000' })).toMatchObject({ ok: false })
   })
 
+  it('reads what the caller asked of the proof when the call carries it, and refuses any other spelling', () => {
+    const call = { type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: 1000 }
+    expect(parseToIntegration({ ...call, proof: 'with' })).toMatchObject({ ok: true, message: { proof: 'with' } })
+    expect(parseToIntegration({ ...call, proof: 'only' })).toMatchObject({ ok: true, message: { proof: 'only' } })
+    const plain = parseToIntegration(call)
+    expect(plain.ok && 'proof' in plain.message).toBe(false)
+    for (const proof of ['always', '', 1, null, true]) expect(parseToIntegration({ ...call, proof }), String(proof)).toMatchObject({ ok: false })
+  })
+
   it('carries no caller, origin, declaration or party: a call that names one is refused', () => {
     for (const field of ['caller', 'origin', 'declarationId', 'onBehalfOf']) {
       const refused = parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: 1000, [field]: 'x' })

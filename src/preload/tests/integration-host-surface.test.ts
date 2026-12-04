@@ -292,7 +292,7 @@ describe('a call from the browser', () => {
     provideOne(runtime.bridge, CODE, dispatch)
     port.arrive(call({ args: ['0xabc'] }))
     await flush()
-    expect(dispatch).toHaveBeenCalledWith(4, 'chainId', 2, 99, ['0xabc'])
+    expect(dispatch).toHaveBeenCalledWith(4, 'chainId', 2, 99, ['0xabc'], undefined)
     expect(port.sent.at(-1)).toEqual({ type: 'reply', id: 4, ok: true, value: { height: 5 } })
   })
 

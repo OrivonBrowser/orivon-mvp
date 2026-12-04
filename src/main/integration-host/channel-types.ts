@@ -3,7 +3,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import type { CodeHandleSpec, UseAuthorization, UseRouter } from '../../broker/use-contracts.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
-import type { ToIntegration } from '../../integrations/host-protocol.js'
+import type { ProofAsk, ToIntegration } from '../../integrations/host-protocol.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import type { CallContext, CallLane } from '../../standards/call-context.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
@@ -83,6 +83,8 @@ export interface InboundCall {
   /** Where main relays the lines the integration says of this call, when the call serves a page load someone may watch; without it, main drops them. Nothing of it is sent. */
   readonly progress?: LineSink
   readonly lane?: CallLane
+  /** What the caller asked of the proof of the answer, when it asked: sent to the integration as `IntegrationCallContext.proof`, and with it only. */
+  readonly proof?: ProofAsk
   /**
    * Called with the block the integration named, or undefined, when its reply says the answer is proven, just before the call resolves with the value. Never called for a call that has
    * ended or for a function that streams its result, and nothing of it is sent: the integration's own `prove` travels on its reply.

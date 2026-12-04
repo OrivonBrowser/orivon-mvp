@@ -82,7 +82,7 @@ export function declaredNetServers (argv: readonly string[], prefix: string): re
 const refusal = (code: OrivonErrorCode, message: string, platformCode?: string): ReturnType<typeof toOrivonError> => toOrivonError(code, platformCode === undefined ? { message } : { message, platformCode })
 
 /** What a function of a provided code is run through, in the main world: the answer, `{ ok: true, stream: true }` when it returned an async iterable, or the code it threw. */
-export type HostDispatch = (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[]) => Promise<unknown>
+export type HostDispatch = (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only') => Promise<unknown>
 /** The next read of the async iterable call `id` returned, in the main world: `{ ok: true, done, value }` or the code it threw. */
 export type HostPull = (id: number) => Promise<unknown>
 
@@ -266,7 +266,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
     } else {
       try {
-        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown } | null
+        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args, message.proof) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown } | null
         if (result?.ok === true && result.stream === true) {
           heldStreams.set(message.id, target)
           outcome = { type: 'reply', id: message.id, ok: true, stream: true }
