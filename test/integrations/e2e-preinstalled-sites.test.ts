@@ -204,6 +204,8 @@ it('the packets and sites the build lists are added at a first start, one row fo
   await runPhase('preinstalled-listed', async (check) => {
     check('the build lists at least one site', PREINSTALLED_SITES.length > 0)
     check('the build lists the .og package', PREINSTALLED_PACKETS.some((packet) => packet.name === 'og' && packet.address === 'og.orivon.eth'))
+    const listed = PREINSTALLED_PACKETS.map((packet) => packet.name)
+    check('the build lists the Swarm package after IPFS and before web3', listed.indexOf('ipfs') < listed.indexOf('swarm') && listed.indexOf('swarm') < listed.indexOf('web3') && PREINSTALLED_PACKETS.some((packet) => packet.name === 'swarm' && packet.address === 'swarm.orivon.eth'))
     const rig = await startRig({}, {})
     const env = { ORIVON_TEST_PREINSTALLED_SITES: 'list' }
     const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_SITES.map((site) => [site.folder, { rows: siteRows(userData, originOf(site)), records: siteRecords(userData, originOf(site)), tries: recordedTries(userData, originOf(site)) }]))
