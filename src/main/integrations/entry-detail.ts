@@ -17,7 +17,7 @@ import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import { declaredNet, reachOf, serverOfNetGrant } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
 import { useGroupWords } from '../consent/use-group-words.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
@@ -74,6 +74,8 @@ export interface DetailFacts {
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
   /** What deletes the data a built-in that keeps data of its own holds, by the id of its row. */
   readonly clears?: ReadonlyMap<string, () => Promise<void>>
+  /** What the modules of the browser-only codes a network node provides say it learns, one line for each; undefined for a declaration that provides none. Absent, the grant shows its words alone. */
+  readonly browserCallsDetail?: (declaration: Integration) => string | undefined
   /** The names of the USB devices the person approved for an installed Account. */
   readonly approvedDevices?: (principal: Principal) => readonly string[]
   /** Whether an installed Account answered another key for an address it gave before. */
@@ -325,10 +327,11 @@ function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined,
     const devices = hid === undefined || first.principal === undefined ? [] : facts.approvedDevices?.(first.principal) ?? []
     const camera = item.id === CAMERA_GRANT_ID && first.declaration?.type === 'account' && first.declaration.camera === true
     const net = netNeedOf(first, item.id)
-    const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : net?.why
+    const answers = item.id === BROWSER_CALLS_GRANT_ID && first.declaration !== undefined ? facts.browserCallsDetail?.(first.declaration) : undefined
+    const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : net?.why ?? answers
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : hid !== undefined ? hidAccessRow(hid).words : camera ? cameraAccessRow().words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === BROWSER_CALLS_GRANT_ID ? BROWSER_CALLS_WORDS : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : hid !== undefined ? hidAccessRow(hid).words : camera ? cameraAccessRow().words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
       ...(detail === undefined ? {} : { detail }),
       icon: grantIconOf(item.id, first.type),
       risk: item.risk,

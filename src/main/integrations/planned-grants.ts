@@ -5,7 +5,8 @@ import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-l
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { declaredNet, netGrantId, reachOf } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, codeGroupRisk, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, codeGroupRisk, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { browserCallsOf } from './browser-calls.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { integrationSays } from './planned-uses.js'
 import type { StandardsRead } from './planned-uses.js'
@@ -31,6 +32,8 @@ export interface PlannedGrant {
   readonly own?: boolean
   /** An optional grant the question draws off: accepting the install never turns it on. Absent, an optional grant starts on. */
   readonly startsOff?: true
+  /** The codes the grant is for, when asking again depends on them: an update that adds one the person did not accept asks the grant again. */
+  readonly covers?: readonly string[]
 }
 
 /** The second line of the row of a server an integration declares: an optional one says it is off, and both give the integration's own reason, led by its name as a use's is. */
@@ -71,6 +74,8 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
   const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
   const sharing = sharingRisk(declaration, standards)
+  // A network node that provides a code only the browser calls is asked for a grant of its own: what it answers is what a payment carries.
+  const browserCalls = browserCallsOf(declaration, standards.view)
   // An Account that lists device filters is offered them as a grant of their own, which the person can switch off and keep the Account.
   const devices = declaration.type === 'account' && declaration.hid !== undefined && declaration.hid.length > 0 ? hidAccessRow(declaration.hid) : undefined
   // The camera is offered the same way: a grant of its own, which the person can switch off and keep the Account.
@@ -84,6 +89,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
     ...(camera === undefined ? [] : [{ id: CAMERA_GRANT_ID, risk: camera.risk, words: camera.words, optional: true }]),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
     ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }]),
+    ...(browserCalls === undefined ? [] : [{ id: BROWSER_CALLS_GRANT_ID, risk: browserCalls.risk, words: browserCalls.words, optional: false, own: true, detail: browserCalls.detail, covers: browserCalls.codes }]),
     ...(declaration.type === 'name-resolution' && declaration.contracts !== undefined && declaration.contracts.length > 0 ? [{ id: NAME_CALLS_GRANT_ID, ...nameCallsRow(declaration.contracts), optional: false, own: true }] : [])
   ]
 }
