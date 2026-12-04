@@ -1,5 +1,5 @@
 // The format of a coin file (orivon-coin/1): what Orivon holds of one crypto code besides the code's own standard module, the payload types
-// a Crypto of the code may ask an Account to sign and the keys it will ask for. One file per code; the wallet reads them for every Crypto of
+// a Crypto of the code may ask an Account to sign and the keys it will ask for. One entry of `coins.json` per code; the wallet reads them for every Crypto of
 // the code, so a Crypto can neither word a request another code covers nor ask for a key outside its coin's subtree. A digest type is in no
 // file: an Account signs the 32 bytes of one without reading them, so a Crypto that could ask for one could have the person sign anything.
 

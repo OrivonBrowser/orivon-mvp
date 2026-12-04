@@ -1,11 +1,9 @@
-// The coin files Orivon holds, one JSON file each, named after the crypto code and read by the wallet for every Crypto of the code, however it is
-// installed. Each file is validated when this module loads, and no payload type belongs to two coins.
+// The coin files Orivon holds, one entry of `coins.json` for each crypto code, read by the wallet for every Crypto of the code, however it is
+// installed. Each entry is validated when this module loads, and no payload type belongs to two coins.
 
-import btc from './btc-0-1.json'
+import coins from './coins.json'
 import { validateCoin } from './coin.js'
 import type { CoinFile, CoinRequires } from './coin.js'
-import eth from './eth-0-1.json'
-import nostr from './nostr-0-1.json'
 
 function defined (input: unknown): CoinFile {
   const result = validateCoin(input)
@@ -14,7 +12,7 @@ function defined (input: unknown): CoinFile {
 }
 
 /** The coins with a file, in the order the wallet lists their rows. */
-export const COIN_FILES: readonly CoinFile[] = [eth, btc, nostr].map(defined)
+export const COIN_FILES: readonly CoinFile[] = coins.map(defined)
 
 const owners = new Map<string, string>()
 for (const file of COIN_FILES) {
