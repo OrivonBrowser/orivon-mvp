@@ -1,8 +1,7 @@
 # `src/packages/wallet/`: the wallet package
 
 **What it is.** The Account of the wallet as an integration: one `account` declaration (`orivon.wallet`, served as `wallet.orivon.eth`) that keeps recovery phrases in its own storage and signs with them in its own
-hidden page. It is a packet (`packet.ts`): the build turns this folder into a site's files, and a build that lists it pre-installs it as any added Account. In this build the packet is listed only through the test
-seam (`../../main/preinstalled/README.md`), beside the built-in Account, which is untouched. Core keeps the Wallet System: the Account proxy, the signing sheet and its consent, key pins and the answer checks. What
+hidden page. It is a packet (`packet.ts`): the build turns this folder into a site's files, and a build that lists it pre-installs it as any added Account. This build lists it (`../preinstalled.ts`), and it is the only Account that keeps recovery phrases: the person removes it as any installed Account, and its phrases are deleted with it. Core keeps the Wallet System: the Account proxy, the signing sheet and its consent, key pins and the answer checks. What
 this package holds is what an installed Account holds.
 
 | Folder | What it is | Tied to Electron? |
