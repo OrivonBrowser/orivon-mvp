@@ -28,6 +28,12 @@ describe('the network code an integration follows', () => {
     expect(followedCodeOf(node(['ETH_NET_0_1_READONLY'], ['rpc.example:443']), view)).toBeUndefined()
   })
 
+  it('is nothing for a declaration that declares any network capability, a fetch or a web member as much as a socket kind', () => {
+    for (const capabilities of [{ fetch: ['https://feed.example/'] }, { web: ['feed.example'] }, { net: {} }]) {
+      expect(followedCodeOf({ ...node(['ETH_NET_0_1_READONLY']), capabilities } as never as Integration, view)).toBeUndefined()
+    }
+  })
+
   it('is nothing when it reads no network code, a code the registry does not hold, or more than one network code', () => {
     expect(followedCodeOf(node([]), view)).toBeUndefined()
     expect(followedCodeOf(node(['NAMES_0_1']), view)).toBeUndefined()

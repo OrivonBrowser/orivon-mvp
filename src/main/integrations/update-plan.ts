@@ -53,7 +53,7 @@ export interface UpdateItem {
 export interface OfferedFiles {
   /** The tree root of the offered files, which the update applies only if the files it fetches to pin are these. */
   readonly root: string
-  /** The ids of the integrations that hold keys, declared as they were accepted, whose records hold the root of other files. */
+  /** The ids of the integrations that hold keys and run from the files, whose records hold the root of other files or none. */
   readonly moved: ReadonlySet<string>
 }
 
@@ -64,7 +64,7 @@ export interface UpdatePlan {
   readonly offered: InstallPlan
   /** Every integration of the site that is installed. */
   readonly items: readonly UpdateItem[]
-  /** The offered files, read only when an integration that holds keys runs from files and is declared as accepted; undefined otherwise. */
+  /** The offered files, read only when an integration that holds keys runs from files; undefined otherwise. */
   readonly files: OfferedFiles | undefined
   /** Some integration asks for more, is another type now, or holds keys and runs other code: the person is asked. */
   readonly asks: boolean

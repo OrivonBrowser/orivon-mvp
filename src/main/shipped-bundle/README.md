@@ -21,7 +21,9 @@ embedded bundle here. The files of a pre-installed site and of a folder the pers
 output: the integration's id as a provider is asked about it (`integration:<bundle hash>#<declaration id>`), the declaration id, the origin and the
 bundle hash. A release or a provider reads the id of what the browser ships there instead of working it out; it changes with the files.
 
-**What it depends on.** [`../../broker/policy/`](../../broker/policy/) (the bundle hash and the pin), [`../../loader/`](../../loader/) (`LoaderStorage`, the entry path), [`../../integrations/`](../../integrations/) (the row, `runsHost`) and, for `host-spec.ts`, the types of [`../integration-host/`](../integration-host/) `hostHasNet` of [`../integrations/`](../integrations/) and, for `principal-kinds.ts`, `principal-grants.ts` of the same.
+**What it depends on.** [`../../broker/policy/`](../../broker/policy/) (the bundle hash and the pin), [`../../loader/`](../../loader/) (`LoaderStorage`, the entry path), [`../../integrations/`](../../integrations/) (the row, `runsHost`) and, for `host-spec.ts`, the types of [`../integration-host/`](../integration-host/) and `hostHasNet` of [`../integrations/`](../integrations/).
+
+**What an embedded bundle may reach.** Nothing here writes a grant. What an integration of a bundle or of a pre-installed packet may reach is what the install of its declaration granted, and the declaration bounds it: the THORChain node's, for one, lists two `https.connect` hosts (`../../packages/thorchain/integration/declaration.ts`) and nothing else.
 
 **What it must never import.** The renderer; a way to write into the bundle's storage.
 

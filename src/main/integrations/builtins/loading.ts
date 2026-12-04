@@ -3,7 +3,7 @@
 // are the load order, and these are the built-ins a profile starts with, the table read off the registry, and the edits
 // that put the table in a given order.
 import { moveInList, setState } from '../../../integrations/registry-edit.js'
-import { claimedRows } from '../../../integrations/claimed-schemes.js'
+import { claimedRows, offeringSite } from '../../../integrations/claimed-schemes.js'
 import type { RevocationOf } from '../../../integrations/claimed-schemes.js'
 import { loadFactsOf } from '../../../integrations/load-rows.js'
 import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
@@ -88,7 +88,8 @@ export function installedRowsOf (entries: readonly IntegrationEntry[]): Installe
     if (source.builtIn || !(RECORD_TYPES as readonly string[]).includes(source.key)) continue
     const facts = loadFactsOf(source)
     const reader = declaration?.type === 'protocol' ? declaration.name : undefined
-    rows[row.id] = { type: source.key as RecordType, name: source.name, ...(facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : {}), ...(reader === undefined ? {} : { integration: reader }) }
+    const site = offeringSite(source)
+    rows[row.id] = { type: source.key as RecordType, name: source.name, ...(site === undefined ? {} : { site }), ...(facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : {}), ...(reader === undefined ? {} : { integration: reader }) }
   }
   return rows
 }
