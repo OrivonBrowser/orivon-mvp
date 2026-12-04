@@ -45,3 +45,20 @@ describe('what a report counts of the declared name calls the wallet read', () =
     expect(JSON.stringify([nameChangeReading(), nameJudgementReading()])).not.toMatch(/alice|0x|demo/i)
   })
 })
+
+describe('what the sign flow tells of a declared name call', () => {
+  it('tells the names a call carries only once the person confirmed it and the Account signed it, never for a call the person declined', async () => {
+    const { fixture } = await worldOf()
+    const told: (readonly string[])[] = []
+    ;(fixture.flow as { nameChanged?: (names: readonly string[]) => void }).nameChanged = (names) => { told.push(names) }
+    const sign = async (answer: 'confirm' | 'reject'): Promise<unknown> => {
+      fixture.auto.answer = answer
+      return await fixture.call('ETH_0_1', 'signTransaction', [{ to: REGISTRY, data: claimData('alice') }], { tab: fixture.newTab(1) }).catch((error: unknown) => error)
+    }
+    await sign('reject')
+    expect(told).toEqual([])
+    const answer = await sign('confirm')
+    expect(answer).not.toBeInstanceOf(Error)
+    expect(told).toEqual([[]])
+  })
+})

@@ -56,6 +56,11 @@ export interface SignFlowDeps {
   readonly strike: (entryId: string, reason: string) => void
   /** Writes a line to the main log, which a report carries; the console's warning when left out. */
   readonly say?: (line: string) => void
+  /**
+   * Told the names a declared name call carries once the person confirmed it and the Account signed it, so what the browser kept of each name (its cached walk and the mount of its site) is dropped and
+   * the next load reads the new record. Left out, nothing is dropped.
+   */
+  readonly nameChanged?: (names: readonly string[]) => void
   readonly now: () => number
 }
 
@@ -438,7 +443,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   mustBeWanted(context)
   const reading = await readRequest(deps, job)
   const { spec, place } = await frame(deps, job, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy, reading.saidBy)
-  return await confirmed(deps, {
+  const signed = await confirmed(deps, {
     session,
     context,
     spec,
@@ -457,6 +462,9 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
       return signal.aborted ? CUT_SHORT : answered(deps, session, judged)
     }
   })
+  // The call is a declared name call the person confirmed and the Account signed: the names it carries are not what the browser kept of them.
+  if (job.nameCall?.kind === 'candidate') deps.nameChanged?.(job.nameCall.candidate.names ?? [])
+  return signed
 }
 
 /** The result of a prepared private-message call, once the person confirmed it. The log line holds neither text. */

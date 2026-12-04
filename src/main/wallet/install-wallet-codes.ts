@@ -29,6 +29,7 @@ import { createNeedsSetupNotice } from './needs-setup-notice.js'
 import { createWalletNotice } from './wallet-notice.js'
 import { createConnectNotes } from './connect-notes.js'
 import { createNetReads, WALLET_PRINCIPAL } from './net-reads.js'
+import { nameChangeForgetter } from './name-change-forget.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
 import { addressChecker } from './crypto-address-check.js'
@@ -66,6 +67,8 @@ export interface WalletCodesDeps extends ShellPlaces {
   readonly payLink: LinkPayer
   /** Pays the invoice of a page's `window.webln.sendPayment` through the payment sheet. Read when a page asks, because the payments start after the wallet does. */
   readonly webln?: WeblnHandler
+  /** Drops what the browser kept of one name (its cached walk and the mount of its site): asked for each name a signed name call carries, so the next load reads the new record. */
+  readonly forgetName?: (name: string) => void
   readonly now?: () => number
 }
 
@@ -123,6 +126,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
       return rating === 'not rated' ? null : rating.level
     },
     log: wallet.signingLog,
+    ...(deps.forgetName === undefined ? {} : { nameChanged: nameChangeForgetter({ forget: deps.forgetName }) }),
     strike: (entryId, reason) => {
       const principal = integrations.entries().find((entry) => entry.id === entryId && entry.type === 'account' && !entry.builtIn)?.principal
       if (principal !== undefined) strikeIntegration(ctx, principal, reason)
