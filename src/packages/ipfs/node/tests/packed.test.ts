@@ -40,7 +40,7 @@ describe('the files a package carries', () => {
   })
 
   it('reads a file of the page through fetch and WebCrypto by default', async () => {
-    const answers = vi.fn(async (url: string) => url === '/node.core.wasm' ? new Response(body) : new Response('no', { status: 404 }))
+    const answers = vi.fn(async (url: string) => url === '/node.core.wasm' ? new Response(new Uint8Array(body)) : new Response('no', { status: 404 }))
     vi.stubGlobal('fetch', answers)
     try {
       expect([...await packedReader(pins)('node.core.wasm')]).toEqual([...body])

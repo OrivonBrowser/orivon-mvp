@@ -54,7 +54,7 @@ function rig (parts: { connect?: () => TcpSocket, listen?: () => TcpServer, bind
     udpBind: async () => { opened.binds += 1; return (parts.bind ?? datagramSocket)() },
     lookup: async (options) => {
       lookups.push(options.hostname)
-      return Array.from({ length: parts.answers ?? 1 }, (_, index): LookupAddress => ({ address: `8.8.8.${String(index)}`, family: 4 }))
+      return Array.from({ length: parts.answers ?? 1 }, (_, index): LookupAddress => ({ address: `8.8.8.${String(index)}`, family: 'IPv4' }))
     }
   }
   return { net: limitNet(inner), opened, lookups }

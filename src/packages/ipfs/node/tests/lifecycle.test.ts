@@ -19,10 +19,10 @@ function socket (): TcpSocket & { end: () => void, closes: () => number } {
 }
 
 /** A network whose listener on the API port hands out the connections pushed to it. */
-function rig (options: { refuse?: 'denied' | 'taken' } = {}): { net: SocketNet, arrive: (connection: TcpSocket) => void, listens: number[], connects: TcpSocket[], listener: () => TcpServer | undefined, serverCloses: () => number } {
+function rig (options: { refuse?: 'denied' | 'taken' } = {}): { net: SocketNet, arrive: (connection: TcpSocket) => void, listens: number[], connects: Array<ReturnType<typeof socket>>, listener: () => TcpServer | undefined, serverCloses: () => number } {
   let push: (connection: TcpSocket) => void = () => {}
   const listens: number[] = []
-  const connects: TcpSocket[] = []
+  const connects: Array<ReturnType<typeof socket>> = []
   let made: TcpServer | undefined
   let serverCloses = 0
   const net: SocketNet = {

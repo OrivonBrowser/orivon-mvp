@@ -5,8 +5,8 @@ transpiled by jco) and everything it is handed, for every kind of node. A node s
 loopback port; the protocol that uses it reads from that endpoint and verifies what it reads, so nothing
 here is trusted for content. [`entry.ts`](entry.ts) is the one process entry and [`kinds.ts`](kinds.ts)
 finds the kind a start message names; [`service.ts`](service.ts) is the work, [`component.ts`](component.ts)
-loads jco's output from a directory (it reads each file through [`pinned-file.ts`](pinned-file.ts), which the Nym tunnel host uses too), [`node-net.ts`](node-net.ts) and [`node-fs.ts`](node-fs.ts) are the only
-network and files the component reaches ([`node-dns.ts`](node-dns.ts) is how `node-net.ts` finds a name's addresses; [`node-route.ts`](node-route.ts) and [`route-source.ts`](route-source.ts) are the network of a node that runs through a tunnel), and [`protocol.ts`](protocol.ts) is what main and this process say to
+loads jco's output from a directory through [`component-source.ts`](component-source.ts) (it reads each file through [`pinned-file.ts`](pinned-file.ts), which the Nym tunnel host uses too), [`node-net.ts`](node-net.ts) and [`node-fs.ts`](node-fs.ts) are the only
+network and files the component reaches ([`node-net-policy.ts`](node-net-policy.ts) holds its limits, [`node-dns.ts`](node-dns.ts) finds a name's addresses; [`node-route.ts`](node-route.ts) and [`route-source.ts`](route-source.ts) are the network of a node that runs through a tunnel), and [`protocol.ts`](protocol.ts) is what main and this process say to
 each other. The main process's side (starting on demand, the pinned-file check, the idle stop, the backoff and
 the refusal memory) is [`../../main/verifier/local-node-controller.ts`](../../main/verifier/local-node-controller.ts)
 and its neighbours.
@@ -71,8 +71,7 @@ reason, and IPFS reads from its gateways without waiting for a node that will ne
 platform (`@orivon/shim`'s README), whatever the host process's own `path` is.
 
 **A node holds no grant, so the seam is the whole defence.** An app's sockets pass the broker's
-grants; a component's pass `node-net.ts` alone. A hostile peer, or a hostile DNS answer, can ask the
-node to connect anywhere it can name. The rules, each proved by a test in `tests/node-net.test.ts`:
+grants; a component's pass `node-net.ts` alone. The rules, each proved by a test in `tests/node-net.test.ts`:
 
 | Call | Allowed | Everything else |
 |---|---|---|
@@ -104,8 +103,8 @@ that name reaches never loads. `node-dns.ts` asks the DNS-over-HTTPS endpoints m
 (`dohEndpoints`, the list the verifier host uses) for the A and AAAA records, and uses the system resolver only
 when every endpoint failed to answer at all (unreachable, malformed, timed out), so a network that blocks DoH still
 works. Then DoH is not asked again for a minute, but only when the endpoints failed (unreachable, timed out, a non-2xx status, a malformed body); a name they answer with SERVFAIL, REFUSED or another failing status goes to the system resolver for that name alone, uncached, and DoH stays in use for the next one. A name DoH says has no address (NXDOMAIN, or both families answered empty) stays unresolved and is remembered for 30 s; a failure is never remembered, and when one family could not be asked and the other named nothing, that counts as a failure and the system resolver answers. `node-net.ts` checks
-the answers exactly as it checks the system resolver's, so a non-public answer from either refuses the whole name, and
-no rule was widened. The process's fetch reaches only the configured endpoints and follows no redirect
+the answers exactly as it checks the system resolver's, so a non-public answer from either refuses the whole name.
+The process's fetch reaches only the configured endpoints and follows no redirect
 ([`../gateways/allowlisted-fetch.ts`](../gateways/allowlisted-fetch.ts)). Answers are kept for their TTL, between 10 s
 and 5 min, for at most 256 names; an answer from one family alone is used once and not kept. The DoH provider learns the names the node resolves (lookup services, peers'
 hostnames, HTTP providers), never the sites a person visits.
@@ -146,7 +145,7 @@ already inside the profile.
 beyond WASI 0.2, by interface name, from what the host can ask of the browser (`BrowserAsks`: today the chain, as one function of a standard
 code at a time). The Swarm node's is `orivon:node/chain` ([`../swarm-node/`](../swarm-node/), [`../../../resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit));
 the IPFS node's kind has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
-[`component.ts`](component.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
+[`component-source.ts`](component-source.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
 JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `@orivon/shim`). The
 process posts `chain-call` on its parent port and main answers with a `chain-reply` carrying the same `id` ([`chain-source.ts`](chain-source.ts));
 main's side, which names the functions it will serve, caps the calls open at once, times each one and stops them all when the process goes, is
@@ -192,4 +191,4 @@ after main's check, or a core module the glue names that was never pinned, never
 the pinned bytes plus one fixed edit: jco's glue calls a debug log twice per import call (hundreds of sites),
 and the log reads `process.env` each time, which in Node is a native lookup. Unless `JCO_DEBUG` is set, the
 definition of that log, matched exactly and only when it occurs once, is replaced by a function that does
-nothing (`withoutDebugLog`, `component.ts`); a glue that does not match loads unchanged.
+nothing (`withoutDebugLog`, `component-source.ts`); a glue that does not match loads unchanged.
