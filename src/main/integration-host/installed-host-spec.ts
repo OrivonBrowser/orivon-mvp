@@ -19,6 +19,7 @@ import { declaresSocketKind } from '../integrations/declared-sockets.js'
 import { COMPONENT_DOCUMENT_PATH, modulePathOf } from './component-handler.js'
 import type { ComponentSource, LibrarySource } from './component-handler.js'
 import type { ComponentLaunch } from './component-launch.js'
+import { hostOfferOf } from './host-offer-hook.js'
 import type { HostSpec } from './host-pool.js'
 
 /** The names of the functions a code's module defines and the integration is to implement; empty when the browser has no such code. */
@@ -136,7 +137,8 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (declaration.entry === undefined) return null
   const path = entryCanonicalPath(parsed.origin, declaration.entry)
   if (path === null) return null
-  return { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash } }
+  const offer = hostOfferOf(principal)
+  return { ...common, provides: hostProvides(declaration, functionsOf), entryUrl: `${parsed.origin}${path}`, source: { storage: bundles, bundleHash: grant.bundleHash, ...(offer === undefined ? {} : { offer }) } }
 }
 
 const TEST_ID_SUFFIX = '.under-test'

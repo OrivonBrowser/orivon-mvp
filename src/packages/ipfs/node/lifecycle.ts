@@ -1,0 +1,213 @@
+// When the node runs. The page holds the node's API port as a listener of its own and starts the component at the first connection it accepts, so a browser that
+// never reads IPFS holds no node in memory; the node then listens on that port itself and is handed the connections the page took, the first one included. Past
+// `idleMs` with no connection open the component is stopped and every socket it opened closed, and the page goes on holding the port, so the next connection starts
+// it again. The port stays the page's while the node is away, which is what keeps another program from taking it between two starts.
+
+import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
+import type { Handle, TcpServer, TcpSocket } from '../../../contracts/index.js'
+import { limitNet } from '../../../protocols/local-node/node-net-policy.js'
+import type { NetLimits } from '../../../protocols/local-node/node-net-policy.js'
+
+/** Connections taken from the port and not yet handed to the node: past it the page stops accepting until the node has taken some. */
+const QUEUE_MAX = 16
+/** After the node ends on its own, the next start waits this long, so a node that cannot run does not restart at every connection. */
+const RESTART_BACKOFF_MS = 5_000
+
+export interface NodeRun {
+  readonly finished: Promise<number>
+  readonly stop: () => void
+}
+
+export interface LifecycleDeps {
+  /** The page's network before any limit: `socketNetOf(orivonIntegration.net)`. */
+  readonly net: SocketNet
+  readonly apiPort: number
+  /** Starts the component on `net`, the network it is to use. Resolves once it runs; rejects when it cannot start. */
+  readonly start: (net: SocketNet) => Promise<NodeRun>
+  readonly idleMs: number
+  readonly limits?: NetLimits
+  /** What the person reads of how the node stands: `words` to report under `id`, none to clear it. */
+  readonly condition: (id: string, words?: string) => void
+  readonly now?: () => number
+}
+
+export interface NodeLifecycle {
+  /** Takes the API port. False, with the reason reported, when the port cannot be listened on. */
+  readonly hold: () => Promise<boolean>
+  /** Whether the component runs now. */
+  readonly running: () => boolean
+  /** Ends the component and gives the port back. */
+  readonly close: () => Promise<void>
+}
+
+export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
+  const now = deps.now ?? Date.now
+  let server: TcpServer | undefined
+  let reader: ReadableStreamDefaultReader<TcpSocket> | undefined
+  const queue: TcpSocket[] = []
+  const waiters: Array<(connection: TcpSocket | undefined) => void> = []
+  let pumping = false
+  let ended = false
+  let run: NodeRun | undefined
+  let starting: Promise<void> | undefined
+  let active = 0
+  let idle: ReturnType<typeof setTimeout> | undefined
+  let blockedUntil = 0
+  /** Counts the stops: a listener the node was given before a stop hands out nothing after it. */
+  let generation = 0
+  const opened = new Set<Handle>()
+
+  const forget = (handle: Handle): void => { opened.delete(handle) }
+  function track<T extends Handle> (handle: T): T {
+    opened.add(handle)
+    handle.closed.then(() => { forget(handle) }, () => { forget(handle) })
+    return handle
+  }
+
+  function armIdle (): void {
+    clearTimeout(idle)
+    idle = undefined
+    if (run === undefined || active > 0) return
+    idle = setTimeout(() => { void stopNode() }, deps.idleMs)
+  }
+
+  /** A connection the node takes: the port's idle clock stops while it is open. */
+  function accepted (connection: TcpSocket): TcpSocket {
+    active += 1
+    clearTimeout(idle)
+    const done = (): void => { active -= 1; armIdle() }
+    connection.closed.then(done, done)
+    return track(connection)
+  }
+
+  /** The next connection of the port for the node, or undefined when the node is stopped or the port is gone. */
+  async function take (): Promise<TcpSocket | undefined> {
+    const waiting = queue.shift()
+    if (waiting !== undefined) {
+      void pump()
+      return waiting
+    }
+    if (ended) return undefined
+    return await new Promise((resolve) => { waiters.push(resolve) })
+  }
+
+  /** Reads connections from the port one at a time, and starts the node for the first that arrives. */
+  async function pump (): Promise<void> {
+    if (pumping || reader === undefined || ended || queue.length >= QUEUE_MAX) return
+    pumping = true
+    try {
+      for (;;) {
+        const next = await reader.read()
+        if (next.done) { ended = true; break }
+        const waiter = waiters.shift()
+        if (waiter !== undefined) waiter(next.value)
+        else queue.push(next.value)
+        void ensureStarted()
+        if (queue.length >= QUEUE_MAX) break
+      }
+    } catch {
+      ended = true
+    } finally {
+      pumping = false
+    }
+    if (ended) for (const waiter of waiters.splice(0)) waiter(undefined)
+  }
+
+  /** The port as the node's own listener: it hands out what the page took, and closing it leaves the port held. */
+  function heldListener (): TcpServer {
+    const held = server
+    if (held === undefined) throw new Error('the node is started before its port is held')
+    const mine = generation
+    return {
+      id: held.id,
+      closed: held.closed,
+      close: async () => {},
+      localAddress: held.localAddress,
+      localPort: held.localPort,
+      connections: new ReadableStream<TcpSocket>({
+        async pull (controller) {
+          const connection = mine === generation ? await take() : undefined
+          if (connection === undefined || mine !== generation) {
+            controller.close()
+            if (connection !== undefined) await connection.close().catch(() => {})
+          } else controller.enqueue(accepted(connection))
+        }
+      }, { highWaterMark: 0 })
+    }
+  }
+
+  /** What the node reaches: the page's network, held to its limits, with the API port its own listener and every other socket noted for the stop. */
+  function nodeNet (): SocketNet {
+    const tracked: SocketNet = {
+      ...(deps.net.bindSource === undefined ? {} : { bindSource: deps.net.bindSource }),
+      connect: async (options) => track(await deps.net.connect(options)),
+      udpBind: async (options) => track(await deps.net.udpBind(options)),
+      lookup: async (options) => await deps.net.lookup(options),
+      listen: async (options) => options.port === deps.apiPort ? heldListener() : track(await deps.net.listen(options))
+    }
+    return limitNet(tracked, deps.limits)
+  }
+
+  async function stopNode (): Promise<void> {
+    clearTimeout(idle)
+    idle = undefined
+    const stopping = run
+    run = undefined
+    if (stopping === undefined) return
+    generation += 1
+    stopping.stop()
+    for (const waiter of waiters.splice(0)) waiter(undefined)
+    await Promise.allSettled([...opened].map(async (handle) => { await handle.close() }))
+    opened.clear()
+    active = 0
+  }
+
+  function ensureStarted (): Promise<void> {
+    if (run !== undefined) return Promise.resolve()
+    starting ??= (async () => {
+      const wait = blockedUntil - now()
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+      if (ended) return
+      try {
+        const started = await deps.start(nodeNet())
+        run = started
+        deps.condition('node')
+        armIdle()
+        started.finished.then(() => {
+          if (run !== started) return
+          blockedUntil = now() + RESTART_BACKOFF_MS
+          void stopNode()
+        }, () => {})
+      } catch {
+        blockedUntil = now() + RESTART_BACKOFF_MS
+        for (const connection of queue.splice(0)) await connection.close().catch(() => {})
+      }
+    })().finally(() => { starting = undefined })
+    return starting
+  }
+
+  return {
+    hold: async () => {
+      try {
+        server = await deps.net.listen({ port: deps.apiPort, scope: 'local' })
+      } catch (error) {
+        const denied = (error as { code?: unknown } | null)?.code === 'denied'
+        deps.condition('port', denied ? 'the browser did not give it its API port' : `its API port ${String(deps.apiPort)} is taken by another program`)
+        return false
+      }
+      deps.condition('port')
+      reader = server.connections.getReader()
+      void pump()
+      return true
+    },
+    running: () => run !== undefined,
+    close: async () => {
+      ended = true
+      await stopNode()
+      for (const connection of queue.splice(0)) await connection.close().catch(() => {})
+      for (const waiter of waiters.splice(0)) waiter(undefined)
+      await reader?.cancel().catch(() => {})
+      await server?.close().catch(() => {})
+    }
+  }
+}

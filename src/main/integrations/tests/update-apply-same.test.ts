@@ -77,7 +77,7 @@ describe('an update of integrations that are all as they were accepted, over fil
     const { made, deps, hosts, relaunch } = await setUp()
     const first = await made.bundles.pinnedHash(ORIGIN)
     made.serve({ version: '1.0.1', integrations: [resolver], files: page('two') })
-    const failing = { ...deps, nodes: { start: async () => ({ ok: false, reason: 'at-capacity' }) as const } }
+    const failing = { ...deps, nodes: { start: async () => ({ ok: false, reason: 'closed' }) as const } }
     const update = await planOf(made, failing)
     const applied = await applyUpdate({ ...failing, hosts, relaunch }, update, new Map(), ORIGIN)
     expect(applied).toMatchObject({ ok: false, refusal: { code: 'node-not-started' } })

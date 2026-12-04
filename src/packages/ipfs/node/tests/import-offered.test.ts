@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import { OFFER_DONE, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
+import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
+import { IMPORTING_MARK, KEY_SECRET_NAME, importOffered } from '../import-offered.js'
+import type { ImportDeps } from '../import-offered.js'
+import { createPageFs } from '../storage/page-fs.js'
+import { memoryBackend } from './memory-backend.test-helpers.js'
+
+const text = (value: string): Uint8Array => new TextEncoder().encode(value)
+
+interface Lent {
+  readonly offered: Offered | 404 | 'garbage'
+  readonly files: Readonly<Record<string, Uint8Array>>
+  readonly words: Imported[]
+  /** The status the word is answered with. */
+  readonly answers?: number
+  /** A file whose bytes are served in two pieces, the second failing. */
+  readonly failing?: string
+}
+
+/** The browser's end of the offer, as the page's fetch sees it. */
+function fetchOf (lent: Lent): ImportDeps['fetch'] {
+  return async (input, init) => {
+    const respond = (status: number, body: BodyInit | null = null): Response => new Response(body, { status })
+    if (input === OFFER_INDEX) return lent.offered === 404 ? respond(404) : lent.offered === 'garbage' ? respond(200, '{"files": 3}') : respond(200, JSON.stringify(lent.offered))
+    if (input.startsWith(OFFER_FILE)) {
+      const path = decodeURIComponent(input.slice(input.indexOf('=') + 1))
+      const bytes = lent.files[path]
+      if (bytes === undefined) return respond(404)
+      if (path === lent.failing) {
+        const broken = new ReadableStream<Uint8Array>({ start (controller) { controller.enqueue(bytes.slice(0, 2)); controller.error(new Error('the connection ended')) } })
+        return respond(200, broken)
+      }
+      return respond(200, bytes as BodyInit)
+    }
+    if (input === OFFER_DONE && init?.method === 'POST') {
+      lent.words.push(JSON.parse(init.body ?? '{}') as Imported)
+      return respond(lent.answers ?? 204)
+    }
+    return respond(404)
+  }
+}
+
+function page (): { fs: ReturnType<typeof createPageFs>, backend: ReturnType<typeof memoryBackend>, kept: Map<string, string>, deps: (lent: Lent) => ImportDeps } {
+  const backend = memoryBackend()
+  const fs = createPageFs(backend)
+  const kept = new Map<string, string>()
+  return { fs, backend, kept, deps: (lent) => ({ fetch: fetchOf(lent), fs, keep: (name, value) => { kept.set(name, value) }, forget: (name) => { kept.delete(name) } }) }
+}
+
+const offered: Offered = { files: [{ path: 'blocks.db', size: 6 }, { path: 'sub/keys.db', size: 3 }], values: { [KEY_SECRET_NAME]: 'c2VhbGVk' } }
+const files = { 'blocks.db': text('abcdef'), 'sub/keys.db': text('xyz') }
+
+describe('importing what the browser offers', () => {
+  it('copies the files and keeps the sealed secret, then tells the browser what it holds', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered, files, words }))).toBe('imported')
+    expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('abcdef')
+    expect(new TextDecoder().decode(backend.files.get('sub/keys.db'))).toBe('xyz')
+    expect(kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
+    expect(backend.files.has(IMPORTING_MARK)).toBe(false)
+    expect(words).toEqual([{ ok: true, files: [{ path: 'blocks.db', size: 6 }, { path: 'sub/keys.db', size: 3 }] }])
+  })
+
+  it('does nothing when nothing is offered', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered: 404, files: {}, words }))).toBe('none')
+    expect(backend.files.size).toBe(0)
+    expect(words).toEqual([])
+  })
+
+  it('leaves nothing behind when a file does not arrive whole, and says it did not import', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered, files, words, failing: 'sub/keys.db' }))).toBe('failed')
+    expect([...backend.files.keys()]).toEqual([])
+    expect(kept.size).toBe(0)
+    expect(words).toEqual([{ ok: false }])
+  })
+
+  it('leaves nothing behind when the browser does not accept the word', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered, files, words, answers: 500 }))).toBe('failed')
+    expect([...backend.files.keys()]).toEqual([])
+    expect(kept.size).toBe(0)
+  })
+
+  it('never writes over the node\'s own files, and says it did not import', async () => {
+    const { backend, fs, kept, deps } = page()
+    const own = await fs.open('blocks.db', 'w')
+    await own.write({ position: 0, data: text('mine') })
+    await own.close()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered, files, words }))).toBe('failed')
+    expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('mine')
+    expect(kept.size).toBe(0)
+    expect(words).toEqual([{ ok: false }])
+  })
+
+  it('redoes a copy a quit cut short, from nothing', async () => {
+    const { backend, fs, deps } = page()
+    await (await fs.open(IMPORTING_MARK, 'w')).close()
+    const half = await fs.open('blocks.db', 'w')
+    await half.write({ position: 0, data: text('abc') })
+    await half.close()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered, files, words }))).toBe('imported')
+    expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('abcdef')
+    expect(backend.files.has(IMPORTING_MARK)).toBe(false)
+  })
+
+  it('refuses a list that is not one', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered: 'garbage', files: {}, words }))).toBe('failed')
+    expect(backend.files.size).toBe(0)
+    expect(words).toEqual([{ ok: false }])
+  })
+})

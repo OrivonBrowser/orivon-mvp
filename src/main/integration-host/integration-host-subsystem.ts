@@ -11,7 +11,6 @@ import { createControlLimiter } from '../../broker/transport/control-limiter.js'
 import type { ControlLimiter } from '../../broker/transport/control-limiter.js'
 import { realPortPair } from '../../broker/transport/ipc-subsystem.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
-import type { IntegrationHostsReading } from '../diagnostics/diagnostics-facts.js'
 import { setIntegrationHostsReader } from '../diagnostics/integration-hosts-hook.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_SECRETS_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
@@ -24,6 +23,7 @@ import { profileIsolationSecret } from '../route/isolation-secret.js'
 import type { Subsystem } from '../registry.js'
 import { partitionOfKind } from './host-partition.js'
 import { createHostPool } from './host-pool.js'
+import { readMemory } from './memory-pressure.js'
 import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
 import type { HostChannel, HostProcessAdapter } from './host-process.js'
@@ -146,6 +146,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         privateSession: ctx.privateSession,
         onEvent: (principal, event) => { manager?.onEvent(principal, event) },
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
+        memory: { read: () => readMemory() },
         fork: (spec) => {
           let hostContents: WebContents | undefined
           netAtFork.set(spec.principal, spec.egress)
@@ -230,15 +231,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
-      // A report states each live host by its kind, pool and cost, never by the integration it belongs to.
+      // A report states each host by its kind, source and state, never by the integration it belongs to.
       setIntegrationHostsReader(() => {
-        const { pools, lastRefused, lastSlept } = made.reading()
-        const stated = (name: 'background' | 'on-demand'): IntegrationHostsReading['pools']['background'] => ({
-          budgetMb: pools[name].budgetMb,
-          usedMb: pools[name].usedMb,
-          hosts: pools[name].hosts.map(({ kind, costMb, source, state }) => ({ kind, costMb, source, state }))
-        })
-        return { pools: { background: stated('background'), 'on-demand': stated('on-demand') }, ...(lastRefused === undefined ? {} : { lastRefused }), ...(lastSlept === undefined ? {} : { lastSlept }) }
+        const { hosts, lastSlept } = made.reading()
+        return { hosts: hosts.map(({ kind, background, source, state }) => ({ kind, background, source, state })), ...(lastSlept === undefined ? {} : { lastSlept }) }
       })
       // The spec of a node an install is testing is the one given, and it is forgotten once the host has ended.
       const testing = new Map<Principal, HostSpec>()
@@ -359,7 +355,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         refuseStarts: removal.refuse,
         allowStarts: removal.allow,
         lifetime: {
-          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf, report: kept.report,
+          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, report: kept.report,
           strike: kept.strike, noteLack: kept.noteLack, lacksOf: kept.lacksOf, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
         },
         limiter,

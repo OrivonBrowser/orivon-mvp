@@ -164,8 +164,8 @@ describe('a page node started for the tests of an install', () => {
   })
 
   it('is not started when the pool refuses it, and nothing is left running or expected', async () => {
-    const { hosting, events } = rig({ start: { ok: false, reason: 'at-capacity' } })
-    expect(await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toEqual({ ok: false, reason: 'at-capacity' })
+    const { hosting, events } = rig({ start: { ok: false, reason: 'closed' } })
+    expect(await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toEqual({ ok: false, reason: 'closed' })
     expect(events.slice(-2)).toEqual([`end ${principal}`, 'withdraw'])
   })
 

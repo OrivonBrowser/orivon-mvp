@@ -3,10 +3,9 @@
 import { AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
 import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { clearBuiltinAgentData } from '../builtin-agent/delete-data.js'
-import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import type { SubsystemContext } from '../registry.js'
 import { standardOffShown } from '../standards/standard-switch.js'
-import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
 import { restartLightClient } from '../verifier/verifier-subsystem.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
 import { integrationHid } from '../sessions/integration-hid.js'
@@ -39,15 +38,11 @@ function holdersFacts (ctx: SubsystemContext, standards: NonNullable<SubsystemCo
   })
 }
 
-/** What the background pool counts for the host of an integration, read when the list is asked for. */
-const backgroundCostOf = (ctx: SubsystemContext): NonNullable<IntegrationsDomainDeps['hostCostOf']> => (principal) => ctx.integrationHost?.reading().pools.background.hosts.find((host) => host.principal === principal)?.costMb
-
-export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps, 'detail' | 'packages' | 'standardHolders' | 'hostCostOf'> {
+export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps, 'detail' | 'packages' | 'standardHolders'> {
   const standards = ctx.standards
-  if (standards === undefined) return { packages: packageFacts(ctx), hostCostOf: backgroundCostOf(ctx) }
+  if (standards === undefined) return { packages: packageFacts(ctx) }
   return {
     packages: packageFacts(ctx),
-    hostCostOf: backgroundCostOf(ctx),
     standardHolders: holdersFacts(ctx, standards),
     detail: detailFactsOf({
       standards,
@@ -66,7 +61,6 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       // Published after the pages start, so it is read at each ask.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
       restarts: new Map([
-        [IPFS_NODE_ID, async () => { await ipfsNode.restart() }],
         [SWARM_NODE_ID, async () => { await swarmNode.restart() }],
         [HELIOS_ID, async () => { await restartLightClient() }],
         [GNOSIS_LIGHT_CLIENT_ID, async () => { await restartLightClient() }]

@@ -10,6 +10,13 @@ const DEFAULT_TEXT = 'owner:on ipfs-node:on swarm-node:on ethfs:on ipfs-gateways
 const BEFORE_ETHFS = 'owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask https:on http:off'
 const BEFORE_WEB3 = 'owner:on ipfs-node:on swarm-node:on ethfs:on ipfs-gateways:ask https:on http:off'
 
+describe('an order kept from a build that ran the IPFS node as its own process', () => {
+  it('reads back as it was written: the node and gateway rows are still the load order\'s, each with the mode and the place the person gave it', () => {
+    const arranged = 'owner:on ipfs-gateways:on swarm-node:on ethfs:on web3:on ipfs-node:off https:on http:off'
+    expect(encodeLoadOrder(parseLoadOrder(arranged) ?? [])).toBe(arranged)
+  })
+})
+
 describe('the load order text', () => {
   it('spells the default order, and parses it back', () => {
     expect(encodeLoadOrder(DEFAULT_LOAD_ORDER)).toBe(DEFAULT_TEXT)

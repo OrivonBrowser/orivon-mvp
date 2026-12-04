@@ -87,7 +87,6 @@ describe('the packages this build ships', () => {
 
   it('put the rows the brief names where it says', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
-    expect(of('builtin:ipfs-node')).toBe('orivon.ipfs')
     expect(of('builtin:load-ipfs-gateways')).toBe('orivon.ipfs')
     expect(of('builtin:load-swarm-node')).toBe('orivon.swarm')
     expect(of('builtin:helios')).toBe('orivon.ethereum')

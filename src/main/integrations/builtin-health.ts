@@ -15,7 +15,7 @@ import type { PublisherStop } from '../../integrations/publisher.js'
 import { turnedOffWords } from '../../integrations/revoked-rows.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { claimedSchemes } from '../../integrations/claimed-schemes.js'
-import { LOAD_ORDER_PLACE, ROW_SCHEME, loadEntryId } from '../../protocols/resolution/load-order.js'
+import { ROW_SCHEME, loadEntryId } from '../../protocols/resolution/load-order.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
 import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
@@ -23,8 +23,7 @@ import type { AccountHealth } from '../wallet/wallet-health.js'
 import { isNetworkNodeRow } from '../network-nodes/builtins.js'
 import { isModelRowId } from '../standards/model-providers/connection.js'
 import type { RowCondition } from '../standards/model-providers/model-service.js'
-import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
-import { loadOrderOf } from './builtins/loading.js'
+import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
 
 /** The row of the load order that reads `web3` records. */
@@ -36,7 +35,6 @@ export type HealthSettingKey = 'web3.lightClient' | 'web3.swarmNode' | 'network.
 export interface HealthSources {
   readonly settings: { readonly get: (key: HealthSettingKey) => unknown }
   readonly lightClient: { readonly view: () => Pick<LightClientView, 'state' | 'summary' | 'gnosis'>, readonly forcedOff: () => boolean }
-  readonly ipfs: { readonly state: () => LocalNodeState }
   readonly swarm: { readonly state: () => LocalNodeState }
   readonly nym: { readonly state: () => NymState }
   /** The built-in Account's condition; without it the Account works. */
@@ -82,8 +80,6 @@ export interface BuiltinHealth {
 }
 
 export const TURNED_OFF = 'Turned off in Settings'
-/** The IPFS node is switched where the load order is. */
-export const IPFS_TURNED_OFF = `Turned off in ${LOAD_ORDER_PLACE.words}`
 
 type Own =
   | { readonly status: 'working' | 'starting' }
@@ -169,10 +165,6 @@ function socks5Health (sources: HealthSources): Own {
   return typeof address === 'string' && address !== '' ? WORKING : needsSetup('No address in Settings')
 }
 
-function ipfsEnabled (sources: HealthSources): boolean {
-  return loadOrderOf(sources.entries()).find((row) => row.id === 'ipfs-node')?.mode !== 'off'
-}
-
 /**
  * A row of the load order that reads its records through the integration serving an address scheme: it can load nothing while no integration serves the scheme, or
  * while the one that does is not running.
@@ -191,7 +183,6 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
   const stuck = entry.type === 'payment' ? sources.paymentCondition?.(entry.id) : undefined
   if (stuck !== undefined) return { status: 'failing', reason: stuck.reason, since: stuck.since, strikes: 1 }
   switch (entry.id) {
-    case IPFS_NODE_ID: return nodeHealth(ipfsEnabled(sources), sources.ipfs.state(), IPFS_TURNED_OFF)
     case SWARM_NODE_ID: return nodeHealth(sources.settings.get('web3.swarmNode') === true, sources.swarm.state())
     case HELIOS_ID: return lightClientHealth(sources)
     case GNOSIS_LIGHT_CLIENT_ID: return gnosisHealth(sources)

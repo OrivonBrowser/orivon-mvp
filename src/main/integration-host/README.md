@@ -3,18 +3,20 @@
 **What lives here.** The session and the view of one sealed host: the hidden, offscreen page an integration's logic runs in.
 Each hosted declaration (an origin and a declaration id) has a host of its own, in a session of its own, and the origin's one
 pinned bundle is served read-only to each. A host loads the integration's own files and nothing else, and nothing a page
-running in it does can leave the session. The pool starts a host when something asks for it, counts each by its memory cost against its pool's budget, and ends one for good when its integration is removed. The lifetime manager decides when a host is asked for without a call (Background
+running in it does can leave the session. The pool starts a host when something asks for it, never refuses one for room, and ends one for good when its integration is removed. The lifetime manager decides when a host is asked for without a call (Background
 execution) and when it is let go (ten idle minutes).
 
 | File | What it is |
 |---|---|
 | `host-partition.ts` | `hostKey`, `hostPartition`, `isHostPartition`: the session name of a declaration (`persist:integration-<32 hex>`, the first 128 bits of the declaration's key, or `integration-<32 hex>` in memory for a loopback or plain-http origin) and the one exact test for it. A declaration a site runs on the fly has `integration-otf-<32 hex>`, in memory in every window |
-| `host-handler.ts` | `createHostHandler` (the origin's pinned bundle at the hash the person accepted, with no reach or grant, no service worker script, and the page's policy plus `HOST_SANDBOX` on every answer, and no opener policy: a host is never cross-origin isolated; a panel, served by the same handler, carries the same sandbox) and `sealVerdict` (which requests the session lets through). |
+| `host-handler.ts` | `createHostHandler` (the origin's pinned bundle at the accepted hash, no reach or grant, no service worker script, `HOST_SANDBOX` on every answer, never cross-origin isolated; a panel carries the same sandbox) and `sealVerdict` (which requests the session lets through). |
+| `host-offer.ts`, `host-offer-hook.ts` | What a package lends its host once, served under `/.orivon-offer/` to the host's own page (DESIGN.md). |
 | `host-session.ts` | `openHostSession`: the session made, marked as one that sets its own proxy, denied every permission (an installed host gets handlers closed over its principal for its USB and camera grants, and `select-hid-device` served only to a placed panel), sealed, confined to the discard port and answering the bundle; `clearHostStorage` and `clearHostPartition`, for when the integration goes (and, for a site's own, each time its host ends) |
 | `host-view.ts` | `openHostView`: the offscreen `WebContentsView`, never attached to a window, locked against navigation and popups, told at launch what the browser gave this host from its own record (its entry, what it may provide, the network, the servers of its `net` list that it holds), loaded once the session is confirmed confined; `isIntegrationHost`, the record of every host's web contents; `openedHostOf`, the view as the process adapter sees it |
 | `host-console.ts` | `relayedLevel` and `createHostConsoleLimit`: what of a hosted page's console reaches main's log, at the level it was written, and how much (the browser's own warnings are no line of the page; twenty lines a minute, each cut at 500 characters, one line saying the rest are left out; the SDK's drop summary always passes). |
 | `host-process.ts` | `createHostProcess`: the adapter that gives a host the few members of `HostProcess` the supervisor uses; `HostSupervisor`, the supervisor over it. |
-| `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, each kind's cost, each pool's budget, which on-demand host sleeps for room, `reading`, the private-window rule and the end of a host; the host of a site's own integration (`kind: 'on-the-fly'`) is started from the source `onTheFlyFrom` was given once its files and declaration were checked. |
+| `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, `checkMemory`, `reading`, the private-window rule and the end of a host; the host of a site's own integration (`kind: 'on-the-fly'`) is started from the source `onTheFlyFrom` was given once its files and declaration were checked. |
+| `memory-pressure.ts` | `readMemory`, `isLow`: the machine's free memory, by system, against a line of a tenth of it. No Electron |
 | `channel-failure-log.ts` | `createFailureLog`: one log line for each failed call of an installed integration and each `use` that comes back null, in a budget of its own (the lines: Reading why a call failed). |
 | `channel-types.ts` | The shapes of a host's channel (`ChannelDoors`, `ChannelAccountDoor`, `ChannelDeps`, `InboundCall`, `IntegrationChannel`), which `channel.ts` re-exports. Types only, no Electron |
 | `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. |
@@ -45,7 +47,7 @@ execution) and when it is let go (ten idle minutes).
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts and reads what the page wrote to its console, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `account-panel.ts`, `account-setup.ts`, `panel-channel.ts`, `panel-keys.ts`, `secrets-bridge.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `host-console.ts`, `removal-hold.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `tunnel-conditions.ts`, `channel.ts`, `channel-types.ts`, `channel-failure-log.ts`, `channel-streams.ts`, `channel-hub.ts`, `condition-reports.ts`, `integration-off.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `account-panel.ts`, `account-setup.ts`, `panel-channel.ts`, `panel-keys.ts`, `secrets-bridge.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `host-console.ts`, `removal-hold.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `memory-pressure.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `tunnel-conditions.ts`, `channel.ts`, `channel-types.ts`, `channel-failure-log.ts`, `channel-streams.ts`, `channel-hub.ts`, `condition-reports.ts`, `integration-off.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -96,9 +98,8 @@ connected, up to 64, because a document that never comes up must not grow memory
 comes: the view's renderer died or its contents were destroyed, `kill` closed the view, or the host could not be opened at all
 (which the supervisor then restarts on its backoff like any crash). The view is closed once however many of those meet.
 
-**`host-pool.ts` keys a host by declaration and counts a host that waits to restart.** Two declarations of one origin are two
-hosts in two sessions (a resolver and a node of one site share no storage, `BroadcastChannel` or renderer process), and
-A host counts for its cost (`HOST_COST_MB`: page 24, component 32) in the pool of its Background execution. The background pool (`BACKGROUND_BUDGET_MB`, 256) refuses a start past it as `at-capacity` and puts nothing to sleep; the on-demand pool (`ON_DEMAND_BUDGET_MB`, 160) puts the hosts used least recently to sleep, each exit awaited, until the start fits, and refuses it when none may. A host awaiting its restart still counts. Provisional until Windows and macOS are measured. One acquire runs after another, and the spec is read when its turn comes, so what starts is
+**`host-pool.ts` keys a host by declaration, and no limit applies to how many run.** Two declarations of one origin are two
+hosts in two sessions (a resolver and a node of one site share no storage, `BroadcastChannel` or renderer process). A start is never refused for room; while the machine is short of memory the pool puts one on-demand host to sleep per check ([`DESIGN.md`](DESIGN.md)). One acquire, sleep or check runs after another, and the spec is read when its turn comes, so what starts is
 what the registry says then.
 
 **Ending a host runs in one order: stop, await the exit, clear, forget.** `supervisor.stop()` first, because a bare kill makes
@@ -108,8 +109,7 @@ reinstall builds a new one. The integration's removal calls this before it touch
 start of the integration (`refuseStarts`, `removal-hold.ts`) from before the call until its row is gone or the removal is refused: a call
 or a stream that waited for the end would otherwise read the row, still listed, and fork a new host in the session just cleared. If the exit
 does not come in `EXIT_WAIT_MS` the end rejects, nothing is cleared, and a new host of the declaration is refused as `ending`
-rather than started beside an old one. `clearHostPartition` makes no session for a persistent partition no host ever made in this
-profile.
+rather than started beside an old one. `clearHostPartition` makes no session for a partition no host made in this profile.
 
 **A host is never attributed to a site, and the record of hosts is a `WeakSet`.** A session whose partition is a host's is never
 the session of any site, so `senderAttributed` finds no origin for it and the control channel refuses it; `isIntegrationHost`

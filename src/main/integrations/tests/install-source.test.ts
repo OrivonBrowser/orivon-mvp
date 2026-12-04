@@ -40,7 +40,7 @@ function fakeHost (answer: (fn: string) => Promise<unknown> = correct, over: { r
   const nodes: NodeHosting = {
     start: async (request): Promise<StartedNode> => {
       started.push(request)
-      if (over.refuseStart === true) return { ok: false, reason: 'at-capacity' }
+      if (over.refuseStart === true) return { ok: false, reason: 'closed' }
       return {
         ok: true,
         invokeFor: (code): ConformanceInvoke => async (fn) => { asked.push(`${request.declaration.id}:${code}.${fn}`); return await answer(fn) },

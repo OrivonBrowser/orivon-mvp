@@ -61,7 +61,7 @@ describe('the problem an integration that failed is noted as', () => {
   it('is nothing for a row that works, starts, waits for the person, waits for their OK or is off', () => {
     const quiet: IntegrationHealth[] = [
       WORKING, { status: 'starting' }, { status: 'needs-setup', reason: 'no Bitcoin node', code: 'BTC_NET_0_1_READONLY' as never },
-      { status: 'needs-setup', reason: 'Too many integrations run in the background' }, { status: 'needs-ok', reason: 'new publisher' }, { status: 'off' }
+      { status: 'needs-setup', reason: 'Waiting for a key' }, { status: 'needs-ok', reason: 'new publisher' }, { status: 'off' }
     ]
     for (const health of quiet) expect(integrationProblem(installed(health))).toBeUndefined()
   })

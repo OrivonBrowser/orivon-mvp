@@ -280,12 +280,7 @@ cross-origin isolated app. It skips unless `ORIVON_NAPI_RS_PACKAGE_DIR` names a 
 package was installed in, since the package is not one of this repository's. Real programs and
 addons built outside the repository run against the WASI and addon hosts in opt-in unit tests the
 same way: `ORIVON_WASIP2_STD_PROGRAM`, `ORIVON_WASIP2_TOKIO_PROGRAM` and `ORIVON_NAPI_RS_ADDON`,
-each test's header naming what to build. The IPFS node that seals its keys has one more:
-[`sealed-keys-node.live.test.ts`](../../src/protocols/ipfs-node/tests/sealed-keys-node.live.test.ts) forks the
-utility-process entry of a local node as a Node process (the component cannot be stopped inside the test's
-own process, and a kill is how the controller stops it) and drives the host's key arguments, headers and
-failure mapping against the real build; it skips, with the reason in its name, unless
-`ORIVON_IPFS_SEALED_NODE_DIR` names the directory of the transpiled component.
+each test's header naming what to build.
 
 [`e2e-the-lounge-real.test.ts`](../../test/ported-apps/e2e-the-lounge-real.test.ts) runs The Lounge's upstream server,
 unmodified, in a forked Worker of an app (the real consent prompt, the launcher creating the account with

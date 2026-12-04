@@ -1,13 +1,11 @@
 // The node's arguments, from the API port, the data directory, the person's routing choice, the relay and the port it publishes through and the secret that
 // seals its keys. It writes two SQLite databases (with their journals) in the data directory: the cache, and the keys of a node that publishes.
 
-import { mkdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
-import { GUEST_DATA_DIR } from '../local-node/kind.js'
-import type { LocalNodeConfig } from '../local-node/protocol.js'
-import { FEATURES_OPTION, PUBLISH_PORT_OPTION, PUBLISH_PUNCH_OPTION, PUNCH_PORT_OPTION, ROUTING_OPTION } from './protocol.js'
-import type { RoutingMode } from './protocol.js'
-import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from './relay.js'
+import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
+import type { LocalNodeConfig } from '../../../protocols/local-node/protocol.js'
+import { FEATURES_OPTION, PUBLISH_PORT_OPTION, PUBLISH_PUNCH_OPTION, PUNCH_PORT_OPTION, ROUTING_OPTION } from '../../../protocols/ipfs-node/protocol.js'
+import type { RoutingMode } from '../../../protocols/ipfs-node/protocol.js'
+import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from '../../../protocols/ipfs-node/relay.js'
 
 export const PROGRAM_NAME = 'ipfs-node'
 export const DATABASE_FILE = 'blocks.db'
@@ -132,6 +130,9 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
  * after the last has exited), so a lock found here is stale. The keys file takes its own lock the same way.
  */
 export async function prepareDataDir (dataDir: string): Promise<void> {
+  // Loaded when asked, so a page that takes the arguments from this file loads no Node module.
+  const { mkdir, rm } = await import('node:fs/promises')
+  const { join } = await import('node:path')
   await mkdir(dataDir, { recursive: true })
   for (const lock of [LOCK_DIRECTORY, KEYS_LOCK_DIRECTORY]) await rm(join(dataDir, lock), { recursive: true, force: true })
 }
