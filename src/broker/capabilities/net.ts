@@ -106,6 +106,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     // is not the app's, and nothing leaves the computer.
     const route = deps.routeFor?.(key)
     const viaRoute = route !== undefined && !isLoopbackTarget(opts.host)
+    if (isLoopbackTarget(opts.host) && deps.loopbackGate?.(opts.port) === false) throw fail('denied', 'the connection was not authorised')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       // `checkConnect` calls `deps.resolve` internally and does not catch

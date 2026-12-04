@@ -57,6 +57,7 @@ function world (seed: (rows: Row[]) => void = () => {}): World {
   const hub = createChannelHub({
     start,
     principalOfPort: pool.principalOfPort,
+    routeOfPort: pool.routeOfPort,
     broker: () => r.use,
     router: () => r.router.forBroker,
     declared: () => ({ provides: [NET], uses: [NET] }),
@@ -252,6 +253,7 @@ describe('the channel of a node an install is testing', () => {
     const hub = createChannelHub({
       start: async () => ({ ok: false, reason: 'unknown' }),
       principalOfPort: () => undefined,
+      routeOfPort: () => undefined,
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => undefined,
@@ -318,6 +320,7 @@ describe('the door of an AI agent\'s host', () => {
     const hub = createChannelHub({
       start: async () => ({ ok: false, reason: 'unknown' }),
       principalOfPort: () => undefined,
+      routeOfPort: () => undefined,
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => ({ provides: [NET], uses: [NET] }),
@@ -346,6 +349,7 @@ describe('the door of an AI agent\'s host', () => {
     const hub = createChannelHub({
       start: async () => ({ ok: false, reason: 'unknown' }),
       principalOfPort: () => undefined,
+      routeOfPort: () => undefined,
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => ({ provides: [NET], uses: [NET] }),
@@ -379,6 +383,7 @@ describe('the Account\'s door of a site\'s own integration, through the hub', ()
     const hub = createChannelHub({
       start: async () => ({ ok: false, reason: 'unknown' }),
       principalOfPort: () => undefined,
+      routeOfPort: () => undefined,
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => ({ provides: [NET], uses: [NET, ACCOUNT_CODE] }),

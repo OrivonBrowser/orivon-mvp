@@ -89,6 +89,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     // Only a peer other than this machine goes through it.
     const route = deps.routeFor?.(key)
     const viaRoute = route !== undefined && !isLoopbackTarget(hostArg)
+    if (isLoopbackTarget(hostArg) && deps.loopbackGate?.(port) === false) throw fail('denied', 'the secure connection was not authorised')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let dialed: DialedSecureSocket

@@ -27,7 +27,7 @@ import type { TunnelIntegration } from './tunnel-integration.js'
 
 /** The part of the settings store the proxy, the choice of tunnel, the browser-wide setting and the name relay's switch and provider are read from. */
 export interface ProxySettings {
-  get: ((key: 'network.route.proxy') => string) & ((key: 'network.route.kind') => TunnelKind) & ((key: 'network.tunnel.everywhere') => boolean) & ((key: 'network.nym.privacy') => NymPrivacy) & ((key: 'network.nym.enabled') => boolean) & ((key: 'privacy.resolveBehindProxy') => boolean) & ((key: 'privacy.secureDns') => SecureDnsValue)
+  get: ((key: 'network.route.proxy') => string) & ((key: 'network.route.kind') => TunnelKind) & ((key: 'network.tunnel.everywhere') => boolean) & ((key: 'network.tunnel.nodes') => boolean) & ((key: 'network.nym.privacy') => NymPrivacy) & ((key: 'network.nym.enabled') => boolean) & ((key: 'privacy.resolveBehindProxy') => boolean) & ((key: 'privacy.secureDns') => SecureDnsValue)
   onChange: (listener: (change: { readonly key: string }) => void) => () => void
 }
 
@@ -73,6 +73,7 @@ export interface RouteService {
 const KEY = 'network.route.proxy'
 const KIND_KEY = 'network.route.kind'
 const EVERYWHERE_KEY = 'network.tunnel.everywhere'
+const NODES_KEY = 'network.tunnel.nodes'
 const PRIVACY_KEY = 'network.nym.privacy'
 const NYM_KEY = 'network.nym.enabled'
 
@@ -99,6 +100,10 @@ export interface RouteServiceOptions {
   readonly followRelay?: (settings: ProxySettings) => void
   /** How the fronts of the shared identity and of the tunnel profiles carry a host on the integration path; none carries one when left out. */
   readonly integrationOpen?: TunnelIntegration
+  /** Whether the host of an integration is a network node, which `nodesFollow` decides the route of (`RouteHubOptions.nodeHost`). */
+  readonly nodeHost?: (principal: string) => boolean
+  /** Whether the person asked the network nodes to follow the tunnel the whole browser is on. */
+  readonly nodesFollow?: () => boolean
   readonly electron: Omit<RouteControllerDeps, 'hub'>
 }
 
@@ -106,6 +111,8 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   let current = options.savedProxy
   let kind = options.savedKind
   let everywhereNow = options.savedEverywhere ?? false
+  /** The person's setting for nodes, read once the settings are followed: off until then, so a node's host is never put on a tunnel before the person said so. */
+  let nodesNow = false
   const everywhere = options.everywhere ?? (() => everywhereNow)
   /** The tunnel integrations, once the registry is up; until then it is not known whether one is active. */
   let thirdParty: ThirdPartyTunnels | undefined
@@ -166,7 +173,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     })
     return () => { stopNym(); movedListeners.delete(listener) }
   }
-  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
+  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow: options.nodesFollow ?? (() => nodesNow), ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
   /**
    * A socket an integration holds keeps the route it was opened on, and nothing else closes it when that route moves: the
@@ -178,10 +185,16 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     const follows = (offering: string): boolean => options.store.unreadable() || options.store.stateOf(offering) === undefined
     const affected = (principal: string): boolean => {
       const integration = integrationOf(principal)
+      // A network node's route is the person's setting for nodes, which the shared identity's move carries with it, never its offering site's own entry.
+      if (integration !== undefined && options.nodeHost?.(principal) === true) return origin === SHARED_ORIGIN
       return integration !== undefined && (origin === SHARED_ORIGIN ? follows(integration.origin) : integration.origin === origin)
     }
     options.integrationBroker?.()?.revokeIntegrations(affected).catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
   })
+  /** Ends the sockets of every network node's host: each holds the route it was opened on. */
+  const endNodeSockets = (): void => {
+    options.integrationBroker?.()?.revokeIntegrations((principal) => options.nodeHost?.(principal) === true).catch((error: unknown) => { console.error('[route] could not end the sockets of the nodes on a moved route:', error) })
+  }
   const routeSwitch = createRouteSwitch({ targetOf, defaultKind, store: options.store, controller, hub }, options.switchWorld ?? { isPinned: () => false, isPersistable: () => false })
   const activeListeners = new Set<() => void>()
   const announceActive = (): void => { for (const listener of [...activeListeners]) listener() }
@@ -265,15 +278,23 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         everywhereNow = next
         hub.everywhereChanged(previous)
       }
+      const readNodes = (): void => {
+        const next = settings.get(NODES_KEY)
+        if (next === nodesNow) return
+        nodesNow = next
+        endNodeSockets()
+      }
       const readNym = (): void => { options.nym.setEnabled(settings.get(NYM_KEY)) }
       read()
       readEverywhere()
+      readNodes()
       readNym()
       options.nym.setPrivacy(settings.get(PRIVACY_KEY))
       options.followRelay?.(settings)
       settings.onChange((change) => {
         if (change.key === KEY || change.key === KIND_KEY) read()
         else if (change.key === EVERYWHERE_KEY) readEverywhere()
+        else if (change.key === NODES_KEY) readNodes()
         else if (change.key === NYM_KEY) readNym()
         else if (change.key === PRIVACY_KEY) options.nym.setPrivacy(settings.get(PRIVACY_KEY))
       })

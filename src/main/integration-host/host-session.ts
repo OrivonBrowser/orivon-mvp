@@ -8,6 +8,7 @@ import type { Session } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { markOwnProxy } from '../route/own-proxy.js'
+import type { TunnelKind } from '../route/route-state.js'
 import { CONFINED_BYPASS, UNREACHABLE_PROXY } from '../route/route-controller.js'
 import { integrationHid, markIntegrationSession } from '../sessions/integration-hid.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
@@ -39,6 +40,8 @@ export interface HostSessionSpec {
   readonly tunnelOf: TunnelOf
   /** An integration its site brought for itself runs in a partition of its own, in memory; absent, the host of an installed one. */
   readonly kind?: HostKind
+  /** A host instance on the route of a tunnel runs in a session of its own, apart from the declaration's own host's; absent, the declaration's own host. */
+  readonly route?: TunnelKind
   /** The session answers USB device questions for this integration, from the person's record of what it was granted. Every other session denies every device. */
   readonly devices?: boolean
   /** The session answers the camera for the panel of this integration, from the same record. Every other session denies every `media` question. */
@@ -175,7 +178,7 @@ export async function serveHostBundle (target: Session, source: HostSource, orig
  * permission, confined, and answering the pinned bundle. Throws when the declaration is not valid or the session cannot be confined.
  */
 export async function openHostSession (spec: HostSessionSpec): Promise<Session> {
-  const partition = partitionOfKind(spec.kind ?? 'installed', spec.origin, spec.declarationId)
+  const partition = partitionOfKind(spec.kind ?? 'installed', spec.origin, spec.declarationId, spec.route)
   if (partition === null) throw new Error('not a declaration an integration host can be made for')
   const installed = (spec.kind ?? 'installed') === 'installed'
   return await openSealedSession(partition, { ...spec, devices: installed, camera: installed })

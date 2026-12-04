@@ -184,6 +184,8 @@ export const routeSubsystem: Subsystem = {
         dropServiceWorkers: async (partition, origin) => { await (partition === undefined ? session.defaultSession : session.fromPartition(partition)).clearStorageData({ origin, storages: ['serviceworkers'] }) }
       },
       integrationBroker: () => ctx.broker,
+      // A network node is what the registry says an integration is (its declared type); the person's setting for nodes decides the route of its host.
+      nodeHost: (principal) => ctx.integrations?.entries().some((entry) => entry.principal === principal && entry.type === 'network-node') === true,
       electron: {
         // An allowed Web3 site that runs where websites run is a website here: its tunnel, its session and its identity are a website's.
         isApp: hasOwnPartition,

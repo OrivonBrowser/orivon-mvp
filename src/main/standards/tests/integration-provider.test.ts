@@ -269,11 +269,24 @@ describe('a code a site defines, with a function that writes', () => {
       principal: NODE, name: 'n', where: 'w', codes: [MINE],
       channelFor: async () => { asked.push('channel'); throw fail('unavailable', 'gone') },
       partiesOf: () => ({ caller: SITE }), registry: createStandardRegistry([mine]).asView(), strike: () => {},
-      checkServed: (parties) => { asked.push(parties.caller); throw fail('unavailable', 'not by this route') }
+      serves: (parties) => { asked.push(parties.caller); throw fail('unavailable', 'not by this route') }
     })
     await expect(refusing.call(MINE, 'broadcastTransaction', [new Uint8Array([1])], context)).rejects.toMatchObject({ code: 'unavailable' })
     await expect(refusing.call(MINE, 'getBlockHeight', [], context)).rejects.toMatchObject({ code: 'unavailable' })
     expect(asked).toEqual([SITE, SITE])
+  })
+
+  it('asks for the host the call is served by: the instance on the tunnel `serves` names, and the integration\'s own host when it names none', async () => {
+    const routes: Array<string | undefined> = []
+    const provider = (route: 'nym' | undefined) => createIntegrationProvider({
+      principal: NODE, name: 'n', where: 'w', codes: [MINE],
+      channelFor: async (_principal, on) => { routes.push(on); throw fail('unavailable', 'gone') },
+      partiesOf: () => ({ caller: SITE }), registry: createStandardRegistry([mine]).asView(), strike: () => {},
+      serves: () => route
+    })
+    await expect(provider('nym').call(MINE, 'getBlockHeight', [], context)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(provider(undefined).call(MINE, 'getBlockHeight', [], context)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(routes).toEqual(['nym', undefined])
   })
 
   it('reads a function the module does not define as a read, and a prototype name as no function at all', async () => {

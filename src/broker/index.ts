@@ -116,6 +116,15 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
   const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, socketAllowance: socketAllowanceSync })
+  /** `net` for a host that has its own route and loopback rule: the same grants, handles, allowance and listeners, so nothing but where its connections leave differs. */
+  const netOn = (on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate'>): Broker['net'] => createNetCapability({
+    deps: { ...deps, ...(on.routeFor === undefined ? {} : { routeFor: on.routeFor }), ...(on.loopbackGate === undefined ? {} : { loopbackGate: on.loopbackGate }) },
+    handleTable,
+    ledger,
+    canonical,
+    listeners,
+    socketAllowance: socketAllowanceSync
+  })
 
   // orivon.id's two entry points (publicKey, sign) -- built alongside
   // capabilities/net.ts from the start rather than inlined here first, for
@@ -378,6 +387,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   return {
     app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration') },
     net,
+    netOn,
     id,
     web,
     embed,
