@@ -97,7 +97,7 @@ comes: the view's renderer died or its contents were destroyed, `kill` closed th
 (which the supervisor then restarts on its backoff like any crash). The view is closed once however many of those meet.
 
 **`host-pool.ts` keys a host by declaration and counts a host that waits to restart.** Two declarations of one origin are two
-hosts in two sessions (a resolver and a node of one site share no storage, `BroadcastChannel` or renderer process). A host counts for its cost (`HOST_COST_MB`: page 24, component 32) or, once its process can be read (`host-memory.ts`), what that holds if more, in the pool of its Background execution. The background pool (`BACKGROUND_BUDGET_MB`, 512) refuses a start past it as `at-capacity` and puts nothing to sleep; the on-demand pool (`ON_DEMAND_BUDGET_MB`, 160) puts the hosts used least recently to sleep, each exit awaited, until the start fits, and refuses it when none may. A host awaiting its restart still counts. Provisional until Windows and macOS are measured. One acquire runs after another, and the spec is read when its turn comes, so what starts is
+hosts in two sessions (a resolver and a node of one site share no storage, `BroadcastChannel` or renderer process). A host counts for `HOST_COST_MB` (page 24, component 32), or what its process holds (`host-memory.ts`) if more, in the pool of its Background execution. The background pool (512 MB) refuses a start past it as `at-capacity` and puts nothing to sleep; the on-demand pool (`ON_DEMAND_BUDGET_MB`, 160) sleeps the least recently used hosts, awaiting each exit, until the start fits, and refuses it when none may. A host awaiting its restart still counts. Provisional until Windows and macOS are measured. One acquire runs after another, and the spec is read when its turn comes, so what starts is
 what the registry says then.
 
 **Ending a host runs in one order: stop, await the exit, clear, forget.** `supervisor.stop()` first, because a bare kill makes
@@ -107,8 +107,7 @@ reinstall builds a new one. The integration's removal calls this before it touch
 start of the integration (`refuseStarts`, `removal-hold.ts`) from before the call until its row is gone or the removal is refused: a call
 or a stream that waited for the end would otherwise read the row, still listed, and fork a new host in the session just cleared. If the exit
 does not come in `EXIT_WAIT_MS` the end rejects, nothing is cleared, and a new host of the declaration is refused as `ending`
-rather than started beside an old one. `clearHostPartition` makes no session for a persistent partition no host ever made in this
-profile.
+rather than started beside an old one. `clearHostPartition` makes no session for a partition no host made in this profile.
 
 **A host is never attributed to a site, and the record of hosts is a `WeakSet`.** A session whose partition is a host's is never
 the session of any site, so `senderAttributed` finds no origin for it and the control channel refuses it; `isIntegrationHost`
