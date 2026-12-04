@@ -1,0 +1,220 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { OFFER_DONE } from '../../../../../integrations/host-offer-wire.js'
+import { withOffer } from '../../../../../main/integration-host/host-offer.js'
+import type { OfferMaker } from '../../../../../main/integration-host/host-offer.js'
+import { KEY_SECRET_NAME, importOffered } from '../../../node/import-offered.js'
+import type { ImportDeps } from '../../../node/import-offered.js'
+import { keySecretOf } from '../../../node/secret.js'
+import { createPageFs } from '../../../node/storage/page-fs.js'
+import { memoryBackend } from '../../../node/tests/memory-backend.test-helpers.js'
+import { MOVE_STATE_FILE, NotReady, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, PREVIOUS_KEY_ID, previousNodeOffer } from '../previous-node.js'
+import type { PreviousNodeDeps } from '../previous-node.js'
+
+const ORIGIN = 'https://ipfs.example'
+const SECRET = 'ab'.repeat(24)
+const text = (value: string): Uint8Array => new TextEncoder().encode(value)
+const xor = (bytes: Uint8Array): Uint8Array => bytes.map((byte) => byte ^ 0x5a)
+
+let folder: string
+beforeEach(() => { folder = mkdtempSync(join(tmpdir(), 'orivon-previous-node-')) })
+afterEach(() => { rmSync(folder, { recursive: true, force: true }) })
+
+const repository = (): string => join(folder, PREVIOUS_FOLDER)
+const stateOf = (): unknown => JSON.parse(readFileSync(join(folder, MOVE_STATE_FILE), 'utf8'))
+
+/** A profile of an earlier version: the repository with a stale lock folder beside it, and the credential file. */
+function earlierProfile (): void {
+  mkdirSync(join(repository(), 'blocks.db.lock'), { recursive: true })
+  mkdirSync(join(repository(), 'more'), { recursive: true })
+  writeFileSync(join(repository(), 'blocks.db'), 'blocks')
+  writeFileSync(join(repository(), 'keys.db'), 'keys')
+  writeFileSync(join(repository(), 'more', 'extra.bin'), 'extra')
+  writeFileSync(join(folder, PREVIOUS_KEY_FILE), '{"version":1,"secrets":{}}')
+}
+
+interface Seen { says: string[], refusals: string[], noted: string[], sealed: Uint8Array[] }
+
+function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNodeDeps {
+  return {
+    folder,
+    vault: () => ({ has: (id) => id === PREVIOUS_KEY_ID, get: async () => SECRET }),
+    seal: async (plain) => { seen.sealed.push(plain.slice()); return xor(plain) },
+    open: async (sealed) => xor(sealed),
+    note: (secret) => { seen.noted.push(secret) },
+    say: (line) => { seen.says.push(line) },
+    refuse: (why) => { seen.refusals.push(why) },
+    ...over
+  }
+}
+
+const seenOf = (): Seen => ({ says: [], refusals: [], noted: [], sealed: [] })
+
+/** What the page does with the offer of one start: the real offer door over the maker, and the page's own import into memory. */
+async function pageStart (make: OfferMaker, onDone?: () => void): Promise<{ outcome: string, backend: ReturnType<typeof memoryBackend>, kept: Map<string, string> }> {
+  const offer = await make()
+  const backend = memoryBackend()
+  const kept = new Map<string, string>()
+  if (offer === undefined) return { outcome: 'no offer', backend, kept }
+  const handler = withOffer(async () => new Response(null, { status: 404 }), ORIGIN, offer)
+  const deps: ImportDeps = {
+    fetch: async (input, init) => {
+      if (input === OFFER_DONE) onDone?.()
+      return await handler(new Request(`${ORIGIN}${input}`, init))
+    },
+    fs: createPageFs(backend),
+    keep: (name, value) => { kept.set(name, value) },
+    forget: (name) => { kept.delete(name) }
+  }
+  return { outcome: await importOffered(deps), backend, kept }
+}
+
+describe('moving an earlier node into the node page', () => {
+  it('carries the repository and the key; the page opens the key; the earlier files go only after the page said it holds them', async () => {
+    earlierProfile()
+    const seen = seenOf()
+    let stillThereAtTheWord = false
+    const { outcome, backend, kept } = await pageStart(previousNodeOffer(depsOf(seen)), () => { stillThereAtTheWord = existsSync(join(repository(), 'blocks.db')) && existsSync(join(folder, PREVIOUS_KEY_FILE)) })
+    expect(outcome).toBe('imported')
+    expect(stillThereAtTheWord).toBe(true)
+    expect([...backend.files.keys()].sort()).toEqual(['blocks.db', 'keys.db', 'more/extra.bin'])
+    expect(new TextDecoder().decode(backend.files.get('more/extra.bin'))).toBe('extra')
+    // The page opens the carried secret exactly as it opens one it sealed itself, and gets the earlier secret.
+    const opened = await keySecretOf({ available: async () => true, encrypt: async (plain) => xor(plain), decrypt: async (sealed) => xor(sealed) }, { get: () => kept.get(KEY_SECRET_NAME) ?? null, set: () => undefined })
+    expect(opened).toEqual({ value: SECRET, kept: true })
+    expect(existsSync(repository())).toBe(false)
+    expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(false)
+    expect(stateOf()).toEqual({ state: 'done' })
+    expect(seen.refusals).toEqual([])
+  })
+
+  it('never lends the secret plain: not in the offer, the state, the log or the files the page reads', async () => {
+    earlierProfile()
+    const seen = seenOf()
+    const offer = await previousNodeOffer(depsOf(seen))()
+    const everything = JSON.stringify(offer?.offered) + seen.says.join('\n')
+    expect(everything).not.toContain(SECRET)
+    expect(everything).not.toContain(Buffer.from(SECRET, 'hex').toString('base64'))
+    expect(seen.noted).toEqual([SECRET])
+    expect(offer?.offered.values[KEY_SECRET_NAME]).toBe(Buffer.from(xor(Buffer.from(SECRET, 'hex'))).toString('base64'))
+    expect(offer?.offered.files.map((file) => file.path).sort()).toEqual(['blocks.db', 'keys.db', 'more/extra.bin'])
+    // The plain bytes handed to the sealer are cleared after, never kept.
+    expect(seen.sealed).toHaveLength(1)
+  })
+
+  it('moves a repository that holds no key, and a key with no repository', async () => {
+    mkdirSync(repository(), { recursive: true })
+    writeFileSync(join(repository(), 'blocks.db'), 'blocks')
+    const noKey = await pageStart(previousNodeOffer(depsOf(seenOf())))
+    expect(noKey.outcome).toBe('imported')
+    expect(noKey.kept.size).toBe(0)
+    expect(existsSync(repository())).toBe(false)
+    rmSync(join(folder, MOVE_STATE_FILE))
+    writeFileSync(join(folder, PREVIOUS_KEY_FILE), '{}')
+    const keyOnly = await pageStart(previousNodeOffer(depsOf(seenOf())))
+    expect(keyOnly.outcome).toBe('imported')
+    expect(keyOnly.kept.has(KEY_SECRET_NAME)).toBe(true)
+    expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(false)
+  })
+
+  it('keeps the earlier files and says so when the copy fails, starts the page empty, and tries once', async () => {
+    earlierProfile()
+    const seen = seenOf()
+    const make = previousNodeOffer(depsOf(seen))
+    const offer = await make()
+    // A file vanishes between the list and its reading: the page's copy fails.
+    rmSync(join(repository(), 'keys.db'))
+    const handler = withOffer(async () => new Response(null, { status: 404 }), ORIGIN, offer!)
+    const backend = memoryBackend()
+    const outcome = await importOffered({ fetch: async (input, init) => await handler(new Request(`${ORIGIN}${input}`, init)), fs: createPageFs(backend), keep: () => undefined, forget: () => undefined })
+    expect(outcome).toBe('failed')
+    expect([...backend.files.keys()]).toEqual([])
+    expect(existsSync(join(repository(), 'blocks.db'))).toBe(true)
+    expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(true)
+    expect(seen.refusals).toEqual(['page-did-not-import'])
+    expect(stateOf()).toEqual({ state: 'failed', why: 'page-did-not-import' })
+    expect(await make()).toBeUndefined()
+    expect(seen.refusals).toHaveLength(1)
+  })
+
+  it('moves nothing a second time', async () => {
+    earlierProfile()
+    expect((await pageStart(previousNodeOffer(depsOf(seenOf())))).outcome).toBe('imported')
+    earlierProfile()
+    expect((await pageStart(previousNodeOffer(depsOf(seenOf())))).outcome).toBe('no offer')
+    expect(existsSync(join(repository(), 'blocks.db'))).toBe(true)
+  })
+
+  it('moves nothing from a profile that never had a node', async () => {
+    expect((await pageStart(previousNodeOffer(depsOf(seenOf())))).outcome).toBe('no offer')
+    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+  })
+
+  it('refuses the whole move, leaving every file, when the key cannot be had or sealed', async () => {
+    const cases: [string, Partial<PreviousNodeDeps>][] = [
+      ['key-locked', { vault: () => ({ has: () => true, get: async () => undefined }) }],
+      ['key-file-unreadable', { vault: () => ({ has: () => false, get: async () => undefined }) }],
+      ['key-unusable', { vault: () => ({ has: () => true, get: async () => 'not hex' }) }],
+      ['seal-denied', { seal: async () => { throw Object.assign(new Error('denied'), { code: 'denied' }) } }],
+      ['seal-mismatch', { open: async () => new Uint8Array(24) }],
+      ['prepare-failed', { seal: async () => { throw new Error('no') } }]
+    ]
+    for (const [why, over] of cases) {
+      rmSync(join(folder, MOVE_STATE_FILE), { force: true })
+      earlierProfile()
+      const seen = seenOf()
+      expect(await previousNodeOffer(depsOf(seen, over))(), why).toBeUndefined()
+      expect(seen.refusals, why).toEqual([why])
+      expect(stateOf(), why).toEqual({ state: 'failed', why })
+      expect(existsSync(join(repository(), 'blocks.db')), why).toBe(true)
+      expect(existsSync(join(folder, PREVIOUS_KEY_FILE)), why).toBe(true)
+      expect(seen.says.join('\n'), why).not.toContain(SECRET)
+    }
+  })
+
+  it('waits for the next start, recording nothing, while the browser cannot seal yet', async () => {
+    earlierProfile()
+    const seen = seenOf()
+    expect(await previousNodeOffer(depsOf(seen, { seal: async () => { throw new NotReady() } }))()).toBeUndefined()
+    expect(seen.refusals).toEqual([])
+    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+    expect((await pageStart(previousNodeOffer(depsOf(seenOf())))).outcome).toBe('imported')
+  })
+
+  it('refuses the move when the page holds other files than were offered', async () => {
+    earlierProfile()
+    const seen = seenOf()
+    const offer = await previousNodeOffer(depsOf(seen))()
+    await expect(offer!.imported({ ok: true, files: [{ path: 'blocks.db', size: 1 }] })).rejects.toThrow()
+    expect(seen.refusals).toEqual(['page-files-differ'])
+    expect(existsSync(join(repository(), 'blocks.db'))).toBe(true)
+    expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(true)
+  })
+
+  it('finishes the removal at the next start when an import was confirmed but the removal did not finish', async () => {
+    earlierProfile()
+    writeFileSync(join(folder, MOVE_STATE_FILE), '{"state":"imported"}')
+    expect((await pageStart(previousNodeOffer(depsOf(seenOf())))).outcome).toBe('no offer')
+    expect(existsSync(repository())).toBe(false)
+    expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(false)
+    expect(stateOf()).toEqual({ state: 'done' })
+  })
+
+  it('moves nothing when the state cannot be read: when unsure nothing is moved and nothing is deleted', async () => {
+    earlierProfile()
+    writeFileSync(join(folder, MOVE_STATE_FILE), 'garbage')
+    expect((await pageStart(previousNodeOffer(depsOf(seenOf())))).outcome).toBe('no offer')
+    expect(existsSync(join(repository(), 'blocks.db'))).toBe(true)
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses a repository that holds a link', async () => {
+    earlierProfile()
+    symlinkSync(join(folder, PREVIOUS_KEY_FILE), join(repository(), 'link'))
+    const seen = seenOf()
+    expect(await previousNodeOffer(depsOf(seen))()).toBeUndefined()
+    expect(seen.refusals).toEqual(['unusual-file'])
+    expect(existsSync(join(repository(), 'blocks.db'))).toBe(true)
+  })
+})

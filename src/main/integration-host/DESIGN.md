@@ -44,3 +44,9 @@ A call the integration makes inside the one it answers (`call-code` with `servin
 A host's deepest file, in Cache Storage, has to stay under Windows' 260-character path limit, so the partition name keeps 32 hex digits of the declaration's key. The console relay's twenty-line budget keeps a page nobody watches from filling the log ring that a bug report reads.
 
 The host's `HOST_SANDBOX` is why `window.print()` is ignored in a host.
+
+## A host may be lent something once
+
+Main cannot write a partition's file system, and the host's page has no door to main but its contract, so a packet that must carry a one-time move into its own principal's storage has one channel that needs no contracts change: the host's own session answers three same-origin paths under `/.orivon-offer/` (`host-offer.ts`, the shapes in `src/integrations/host-offer-wire.ts`). The page lists what is offered, reads each file, and says what it imported; only then does the package that made the offer let go of its originals. The package fills `host-offer-hook.ts` under the principal it lends to, and `installed-host-spec.ts` hands the maker to the host of that principal alone; core names no package and knows neither what is offered nor where it lies.
+
+What bounds it: the offer exists only in the session of one declaration's host, which runs one pinned document; it answers only the page's own fetch (a request that says it is cross-site, a frame's or another origin's is refused when the engine says so) and only a file in the list; it ends with the page's word; and a text in it is whatever the package sealed for the principal (`secrets`), so a reader who is not that principal's page holds ciphertext it cannot open. A package must lend a secret only sealed, never plain.

@@ -6,6 +6,8 @@ import { createAppRequestHandler, resolveVerifiedBundle } from '../../loader/ser
 import type { AppRequestHandler } from '../../loader/serve/serve.js'
 import { createComponentHandler } from './component-handler.js'
 import type { ComponentSource } from './component-handler.js'
+import { withOffer } from './host-offer.js'
+import type { OfferMaker } from './host-offer.js'
 
 /** Where a host reads the integration's files, and the bundle it must find there. */
 export interface HostSource {
@@ -14,6 +16,8 @@ export interface HostSource {
   readonly bundleHash: string
   /** Set for a host that runs a component: it then serves that component's checked files and its own document, not the bundle's pages. */
   readonly component?: ComponentSource
+  /** Set for a host a package lends something once (`host-offer.ts`): asked at each start, and its answer is served beside the bundle for that start. */
+  readonly offer?: OfferMaker
 }
 
 const refusal = (reason: string): Response =>
@@ -48,7 +52,10 @@ function sandboxed (response: Response): Response {
  */
 export async function createHostHandler (source: HostSource, origin: string): Promise<AppRequestHandler> {
   const handler = await handlerOf(source, origin)
-  return async (request) => sandboxed(await handler(request))
+  // An offer that cannot be made leaves the host as it is: the package that lent it records why.
+  const offer = await source.offer?.().catch((): undefined => undefined)
+  const served = offer === undefined ? handler : withOffer(handler, origin, offer)
+  return async (request) => sandboxed(await served(request))
 }
 
 async function handlerOf (source: HostSource, origin: string): Promise<AppRequestHandler> {

@@ -2,6 +2,7 @@
 // internal domain the package's page asks, and lists the package's packet (the node's page) for the build to pre-install. Nothing else under src/packages/ipfs/
 // is imported from outside it. Tied to Electron through the service it starts.
 import { setServiceRelease } from '../../../main/announce/release-hook.js'
+import { originOf } from '../../../main/preinstalled/snapshot.js'
 import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
 import type { InternalDomain } from '../../../main/pages/internal-ipc.js'
 import type { InternalPageId } from '../../../main/pages/internal-pages.js'
@@ -13,6 +14,7 @@ import type { InstalledPinning, PinningInputs } from './pinning/install-pinning.
 import { pinningDomain } from './pinning/pinning-domain.js'
 import { stillHeldWords } from './pinning/pinning-service.js'
 import { installedPinningSlot, publishInstalledPinning } from './pinning-slot.js'
+import { lendPreviousNode } from './move/install-move.js'
 
 /** The package `orivon.ipfs`, whose packet holds the node's page: its site is `ipfs.orivon.eth`, and the name's controller is the publisher the build records for it. */
 export const IPFS_PACKET: PacketListing = {
@@ -31,6 +33,8 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: PinningInputs
   publishPinning(ctx, pinning)
   publishInstalledPinning(ctx, pinning)
   setServiceRelease(async (cids, others) => stillHeldWords(await pinning.service.releaseMany(cids, undefined, others)))
+  // An earlier version's node folder and key are lent to the node's page once, when its host starts.
+  lendPreviousNode({ folder: inputs.folder, isPrivate: inputs.isPrivate, origin: originOf(IPFS_PACKET), broker: () => ctx.broker })
   return pinning
 }
 

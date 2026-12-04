@@ -22,7 +22,6 @@ import type { IntegrationTunnels } from '../route/integration-tunnel-server.js'
 import { profileIsolationSecret } from '../route/isolation-secret.js'
 import type { Subsystem } from '../registry.js'
 import { partitionOfKind } from './host-partition.js'
-import { createHostMemory } from './host-memory.js'
 import { createHostPool } from './host-pool.js'
 import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
@@ -140,7 +139,6 @@ export function createIntegrationHostSubsystem (): Subsystem {
       }
       const made = createHostPool({
         privateSession: ctx.privateSession,
-        memoryMb: createHostMemory({ processes: () => app.getAppMetrics().map((metric) => ({ pid: metric.pid, kb: metric.memory.workingSetSize })) }),
         onEvent: (principal, event) => { manager?.onEvent(principal, event) },
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         fork: (spec) => {
