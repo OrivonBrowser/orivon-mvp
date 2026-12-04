@@ -322,13 +322,12 @@ Adding it requires an ADR. USB HID is the one device class an app may hold, as `
 can be offered, because the person approves each specific device for the origin before the app can
 open it. An ordinary website, with no manifest, gets WebHID through the same chooser: its
 `requestDevice()` opens Orivon's chooser, the pick is the approval, and the site is never asked at
-`getDevices()` time (`ADR-0068`). An installed Account that declares `hid` filters holds the same kind as a
-grant of its own, switched on its page: its approvals are filed under its principal and never under its origin,
+`getDevices()` time (`ADR-0068`). An installed Account that lists `devices.hid` filters in its `capabilities` holds the same kind as a
+grant of the ledger under its principal: its approvals are filed under its principal and never under its origin,
 so a tab of its site is never given a device it was; its hidden host lists the approved devices and cannot ask for
-one (only a device that reports a serial number is offered or listed, and an approval names a vendor, a model and a serial number, so units that report one serial number are approved together); its panel's `requestDevice()` is a guarded strip the shell draws in the confirmation sheet; and switching the
-grant off, or removing the Account, forgets the devices and ends the connection (`ADR-TBD`), in a private window that is already open as well: its copy follows the profile's within a few seconds. WebUSB and Web Serial stay denied for every page, and so does any
-device an app's filters do not match. The camera is no device class an app holds: an installed Account that declares `camera`
-holds a grant of its own that only its panel in the confirmation sheet can use, for video alone, with the sheet saying "camera on"
+one (only a device that reports a serial number is offered or listed, and an approval names a vendor, a model and a serial number, so units that report one serial number are approved together); its panel's `requestDevice()` is a guarded strip the shell draws in the confirmation sheet; and the grant going from the ledger (an update that stops listing the filters, or removing the Account) forgets the devices and ends the connection (`ADR-TBD`). A private window's copy of an Account holds no ledger grant, so it is offered no device. WebUSB and Web Serial stay denied for every page, and so does any
+device an app's filters do not match. The camera is no device class an app holds: an installed Account that declares `media.camera`
+holds a grant of the ledger that only its panel in the confirmation sheet can use, for video alone, with the sheet saying "camera on"
 until the panel ends (`ADR-TBD`); its hidden host and every other session is refused `media`, and the microphone and the screen
 are refused for every Account. `ADR-0040` keeps `subprocess` out: a
 ported app's native modules and child processes run as WebAssembly inside its own tab, where a
