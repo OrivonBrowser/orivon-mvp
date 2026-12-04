@@ -10,6 +10,7 @@ import { hostCodesOf, usesOf } from '../../integrations/dependency-graph.js'
 import type { LoaderStorage } from '../../loader/index.js'
 import { topLevel } from '../../standards/call-context.js'
 import type { NodeHosting, NodeRegistry } from '../integrations/node-hosting.js'
+import { PROVIDE_WAIT_MS } from './channel.js'
 import type { ChannelHub } from './channel-hub.js'
 import type { AcquireResult, HostSpec } from './host-pool.js'
 import { checkedHostSpec, functionsAnsweredBy, libraryLinks } from './installed-host-spec.js'
@@ -57,6 +58,14 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
         const channel = await hub.channelFor(principal)
         return {
           ok: true,
+          answeredGroups: async (code, groups) => {
+            const functions = Object.entries(registry.lookup(code)?.functions ?? {})
+            const left = await channel.leftOut(moduleCodeOf(code) ?? code, { deadlineAt: now() + PROVIDE_WAIT_MS, signal: leaving.signal })
+            return groups.filter((group) => {
+              const own = functions.filter(([, spec]) => spec.group === group)
+              return own.length === 0 || own.some(([fn]) => !left.has(fn))
+            })
+          },
           invokeFor: (code) => async (fn, args) => {
             const started = now()
             const deadlineMs = registry.lookup(code)?.functions[fn]?.deadlineMs ?? DEFAULT_DEADLINE_MS

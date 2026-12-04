@@ -107,7 +107,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
    * Waits for the document to provide the code, only while the host is young and the asker still wants the answer: a later call finds it provided or is refused. The wait ends at the call's
    * deadline, when the asker leaves, when the document provides, and when the host is gone; what ended it is read from the call by `notProvided`.
    */
-  async function awaitProvided (code: string, fn: string, request: InboundCall): Promise<string | undefined> {
+  async function awaitHeld (code: string, request: Pick<InboundCall, 'deadlineAt' | 'signal'>): Promise<void> {
     const { deadlineAt, signal } = request
     while (!closed && !signal.aborted && !holdsCode(code) && now() < Math.min(deadlineAt, youngUntil)) {
       const until = Math.min(deadlineAt, youngUntil)
@@ -119,7 +119,17 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         waiters.add(wake)
       })
     }
+  }
+
+  async function awaitProvided (code: string, fn: string, request: InboundCall): Promise<string | undefined> {
+    await awaitHeld(code, request)
     return providedFor(code, fn)
+  }
+
+  /** The functions of `code` the document left out with their groups, once the wait for it to provide the code is over: none of them when it provided the code whole, or not at all. */
+  async function leftOut (code: string, request: Pick<InboundCall, 'deadlineAt' | 'signal'>): Promise<ReadonlySet<string>> {
+    await awaitHeld(code, request)
+    return new Set(provides.filter((candidate) => deps.moduleOf(candidate) === code).flatMap((candidate) => [...verdicts.get(candidate) ?? []]))
   }
 
   function call (request: InboundCall): Promise<unknown> {
@@ -453,6 +463,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     call,
     receive,
     provided: () => provides,
+    leftOut,
     close () {
       if (closed) return
       closed = true

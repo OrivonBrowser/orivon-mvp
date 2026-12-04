@@ -72,6 +72,8 @@ export interface ConformanceDeps {
   readonly extraConformance?: ((declaration: Integration, code: string, invoke: ConformanceInvoke) => Promise<ConformanceReport | undefined>) | undefined
   /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked, and the signing sheet checks them each time. */
   readonly chain?: NameChain | undefined
+  /** Of the groups a declaration covers for `code`, the ones its integration gave, which are the ones its vectors are held to: a node that left a group out whole leaves its vectors to whoever answers it. Absent, every group the declaration covers. */
+  readonly answeredGroups?: ((integration: Integration, code: string, groups: readonly string[]) => Promise<readonly string[]>) | undefined
   /** The contracts the integrations already installed, and the ones installed before this in the same run, declare: a resolver may not declare one of them again. */
   readonly claims?: readonly ClaimedContract[] | undefined
 }
@@ -147,7 +149,8 @@ export async function checkProvides (declaration: Integration, name: string, dep
     if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'component'].includes(effectiveHosting(declaration) ?? '')) {
       return { refusal: { code: 'not-runnable', words: notRunnable(declaration.type).words } }
     }
-    const groups = deps.registry.groupsFor(code)
+    const covered = deps.registry.groupsFor(code)
+    const groups = await deps.answeredGroups?.(declaration, code, covered) ?? covered
     const own = await runConformance(module, invoke ?? unavailable, { groups })
     const more = await deps.extraConformance?.(declaration, code, invoke ?? unavailable)
     const report = more === undefined ? own : addReports(own, more)
@@ -177,7 +180,7 @@ export async function checkNode (declaration: PageIntegration, deps: Conformance
   if (!started.ok) return { refusal: nodeNotStarted(name) }
   let checked: Awaited<ReturnType<typeof checkProvides>>
   try {
-    checked = await checkProvides(declaration, name, { ...deps, invokeFor: (_integration, code) => started.invokeFor(code) })
+    checked = await checkProvides(declaration, name, { ...deps, invokeFor: (_integration, code) => started.invokeFor(code), answeredGroups: async (_integration, code, groups) => await started.answeredGroups?.(code, groups) ?? groups })
   } catch (error) {
     await started.end().catch(() => undefined)
     throw error

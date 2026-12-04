@@ -197,6 +197,17 @@ describe('checkProvides', () => {
       expect(result).toMatchObject({ report: { passed: 6, ran: 6 } })
     })
 
+    it('holds a node declared for the whole code to the groups it answered, and not to the ones it left to the next provider', async () => {
+      const reached: string[] = []
+      const invokeFor = (): ConformanceInvoke => async (fn, args) => { reached.push(fn); return await refusals(undefined)(fn, args) }
+      const asked: string[][] = []
+      const answeredGroups = async (_integration: Integration, _code: string, groups: readonly string[]): Promise<readonly string[]> => { asked.push([...groups]); return groups.filter((group) => group !== 'broadcast') }
+      const result = await checkProvides(node(['ETH_NET_0_1']), 'Node', depsOver({}, { registry: official, invokeFor, answeredGroups }))
+      expect(asked).toEqual([['read', 'broadcast']])
+      expect(reached).toEqual(['getBalance', 'getLogs'])
+      expect(result).toMatchObject({ report: { passed: 5, ran: 5 } })
+    })
+
     it('refuses in the words of the code and the tests of its groups that failed', async () => {
       const invokeFor = (): ConformanceInvoke => async () => ({ made: 'up' })
       const result = await checkProvides(node(['ETH_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))

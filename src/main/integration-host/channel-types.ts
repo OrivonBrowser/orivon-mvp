@@ -106,4 +106,6 @@ export interface IntegrationChannel {
   close (): void
   /** The declared codes the document has provided. */
   provided (): readonly string[]
+  /** The functions of the module `code` the document left out with whole groups, read once it has provided the code or the wait for it ends: none for a code it provided whole or never provided. */
+  leftOut (code: string, request: { readonly deadlineAt: number, readonly signal: AbortSignal }): Promise<ReadonlySet<string>>
 }
