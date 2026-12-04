@@ -1,0 +1,25 @@
+// What a built-in package gives the build to become a pre-installed site (a packet), and what the build's list says of it. Types only: the package's door
+// exports its `PacketListing` to `../preinstalled/packets.ts`, and the package's `packet.ts` exports its `PacketContent` for the build to read.
+import type { Publisher } from '../../integrations/publisher.js'
+
+/** One package of the list a build pre-installs (`../preinstalled/packets.ts`). */
+export interface PacketListing {
+  /** The package's folder under `src/packages/`. With `orivon.` in front it is the `id` of the packet's manifest, and it is the packet's folder in the build's output. */
+  readonly name: string
+  /** The site as 'Add from a site...' takes it (a name or an https address); the integrations are added from the origin it names. */
+  readonly address: string
+  /** The declaration ids to add; the packet's other integrations are left for the person to add. */
+  readonly ids: readonly string[]
+  /** Who publishes the site, as `publisher-reader.ts` reads it for `address`: the baseline each added integration records. */
+  readonly publisher: Publisher
+}
+
+/** What `src/packages/<name>/packet.ts` exports, as `packet`: the files of the package's site. The build puts them together, hashes them and writes them beside the main build. */
+export interface PacketContent {
+  /** The files that are served as they are (pages, the icon), by canonical path (a leading slash). */
+  readonly pages: Readonly<Record<string, string | Uint8Array>>
+  /** The page scripts: the canonical path a script is served at, and the source file (relative to the repository root) the build bundles into that one file. */
+  readonly scripts: Readonly<Record<string, string>>
+  /** The manifest text, given the paths (no leading slash) of every other file; it lists each one and declares the integrations. */
+  readonly manifest: (paths: readonly string[]) => string
+}

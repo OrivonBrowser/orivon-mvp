@@ -1,24 +1,25 @@
-// What the specs of the pre-installed sites share: a fixture site listed the way the build lists one, handed to a launch through the test build's
-// own variable, and what the profile holds afterwards (the record of the sites tried, and the rows and records an add wrote).
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+// What the specs of the pre-installed sites share: a fixture site listed the way the build lists one, its files written to a folder as the build writes
+// them to the packet store, handed to a launch through the test build's own variable, and what the profile holds afterwards (the record of the sites
+// tried, and the rows and records an add wrote).
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { bundleTree } from '../../src/broker/policy/bundle-hash.js'
 import type { Publisher } from '../../src/integrations/publisher.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { assembleSnapshot } from '../../src/main/preinstalled/snapshot.js'
+import { checkSnapshot } from '../../src/main/preinstalled/snapshot.js'
 import type { PreinstalledSite } from '../../src/main/preinstalled/sites.js'
 
 const DDOC = '.well-known/orivon-ddoc.json'
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
 
-/** The site as the build would list it from `files` (path without a leading slash -> text), with the snapshot it would carry. */
-export async function listFixtureSite (address: string, ids: readonly string[], files: Record<string, string>, publisher: Publisher): Promise<{ site: PreinstalledSite, snapshot: Awaited<ReturnType<typeof assembleSnapshot>> }> {
+/** The site as the build would list it from `files` (path without a leading slash -> text), with the files it would write to the packet store. */
+export async function listFixtureSite (address: string, ids: readonly string[], files: Record<string, string>, publisher: Publisher): Promise<{ site: PreinstalledSite, files: ReadonlyMap<string, Uint8Array> }> {
   const bytes = new Map(Object.entries(files).map(([path, text]) => [`/${path}`, encode(text)]))
   const tree = await bundleTree([...bytes].filter(([path]) => path !== `/${DDOC}`).map(([path, content]) => ({ path, content })))
   const site: PreinstalledSite = { address, folder: 'fixture', ids, bundleHash: tree.root, publisher }
-  return { site, snapshot: await assembleSnapshot(site, bytes) }
+  return { site, files: await checkSnapshot(site, bytes) }
 }
 
 export interface Listing {
@@ -30,7 +31,15 @@ export interface Listing {
 export function writeListing (sites: ReadonlyArray<Awaited<ReturnType<typeof listFixtureSite>>>): Listing {
   const folder = mkdtempSync(join(tmpdir(), 'orivon-preinstalled-'))
   const path = join(folder, 'sites.json')
-  writeFileSync(path, JSON.stringify({ sites }))
+  const listed = sites.map(({ site, files }, index) => {
+    const directory = join(folder, String(index))
+    for (const [file, bytes] of files) {
+      mkdirSync(dirname(join(directory, file)), { recursive: true })
+      writeFileSync(join(directory, file), bytes)
+    }
+    return { site, directory }
+  })
+  writeFileSync(path, JSON.stringify({ sites: listed }))
   return { env: { ORIVON_TEST_PREINSTALLED_SITES: path }, dispose: () => { rmSync(folder, { recursive: true, force: true }) } }
 }
 

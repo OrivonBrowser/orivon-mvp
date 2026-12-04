@@ -1,6 +1,6 @@
 # `src/main/preinstalled/`: the sites this build adds to a profile at its first start
 
-**What lives here.** The browser can carry the files of a site and the ids of the integrations it adds from them. At the first start of a
+**What lives here.** The browser can carry the files of a site and the ids of the integrations it adds from them. The build writes each site's files to a folder of its own in the packet store beside the main build (`out/main/packets/<store>/`) and carries only the folder's name and bundle hash in the main build; a run reads the folder back and checks it against that hash before anything is added. At the first start of a
 profile the install runner adds those integrations from the files as it adds them from the network, with the question answered as it is drawn,
 and writes the site down: a site that was added, or whose integrations the profile already holds, is not tried again, and one that was not added is tried at the next start, up to three tries. After
 that the row is an added copy like any other: it follows the site's name to new versions, is judged under the same identity, is removed by Remove, and is added back by "Add from a site...". The list a build carries is
@@ -8,14 +8,16 @@ that the row is an added copy like any other: it follows the site's name to new 
 
 | File | Job |
 |---|---|
-| `sites.ts` | `PreinstalledSite` (address, folder, ids, bundle hash, the publisher the build read) and `PREINSTALLED_SITES`, the list this build carries |
-| `snapshot.ts` | The build's checks (the files hash to the list's bundle hash, every listed id is declared) and the snapshot the browser carries, decoded for [`../shipped-bundle/`](../shipped-bundle/)'s `filesFetch` to serve to the loader as the site would serve it |
-| `embedded.ts` | The one place the build leaves the snapshots (`embedPayload` in `scripts/build/bundles/embed-bundle-plugin.ts`), read by the shipped-bundle reader (`embeddedPayload`): none when the build left none |
-| `listed.ts` | Which sites a run adds: the compiled list, or in a test build the list a spec hands through `ORIVON_TEST_PREINSTALLED_SITES` |
+| `sites.ts` | `PreinstalledSite` (address, folder, ids, bundle hash, the publisher the build read) and `PREINSTALLED_SITES`, the vendored sites this build carries |
+| `packets.ts` | `PREINSTALLED_PACKETS`: the packages this build turns into sites, one `PacketListing` each (the type is in [`../shipped-bundle/packet.ts`](../shipped-bundle/packet.ts)) |
+| `store.ts` | The packet store: where the build writes each site's files (`PACKETS_DIR`, `siteStore`), the name and hash the main build carries for each (`EmbeddedPacket`), and `readPacketFolder`, which reads a folder back by canonical path |
+| `snapshot.ts` | `checkSnapshot`: throws unless the files are the ones the site records (they hash to its bundle hash, every listed id is declared) and returns the files the browser serves, for [`../shipped-bundle/`](../shipped-bundle/)'s `filesFetch` to give the loader as the site would serve them. The build runs it and a run runs it again before an install |
+| `embedded.ts` | The one place the build leaves the packets' names and hashes (`embedPayload` in `scripts/build/bundles/embed-bundle-plugin.ts`), read by the shipped-bundle reader (`embeddedPayload`): none when the build left none |
+| `listed.ts` | Which sites a run adds, and how each one's files are read: the compiled lists with the hashes the build embedded, or in a test build what a spec hands through `ORIVON_TEST_PREINSTALLED_SITES` |
 | `as-drawn.ts` | The answer pressing Add gives the install question, and a refusal to anything else |
 | `record.ts` | The per-profile record of the sites tried, with how the last try of each ended and how many tries there were |
-| `run.ts` | Tries each site the record allows, in a normal profile only, and reports each try that did not add it through diagnostics |
-| `start.ts` | Builds the install runner from the install's own parts with the snapshot, the answer and the recorded publisher changed, and runs the pre-install |
+| `run.ts` | Tries each site the record allows, in a normal profile only: reads its files, checks them, adds it, and reports each try that did not add it through diagnostics (no folder, or files that are not the ones the build hashed, are refused as `no-files` and `other-files`) |
+| `start.ts` | Builds the install runner from the install's own parts with the checked files, the answer and the recorded publisher changed, and runs the pre-install |
 
 **Tied to Electron?** None of these files imports `electron`: they run under plain vitest. `start.ts` is called from
 `../install/integration-install-subsystem.ts`, which is tied to Electron.
@@ -24,7 +26,7 @@ that the row is an added copy like any other: it follows the site's name to new 
 list), [`../shipped-bundle/`](../shipped-bundle/) (the files served as the site, and the hash of the files its manifest lists), [`../diagnostics/`](../diagnostics/) (`noteProblem`), [`../../loader/`](../../loader/), [`../../broker/policy/`](../../broker/policy/).
 
 **What it must never import.** The renderer, the preload, IPC or the install test hook. Nothing outside this folder but the subsystem file named
-above may import it: the snapshot source and the answered-as-drawn path are handed to the runner here and are never a field of an install
+above may import it: the files' source and the answered-as-drawn path are handed to the runner here and are never a field of an install
 request, so no page, IPC message or test hook can take them. `tests/no-reach.test.ts` fails when a file of the request path names them.
 
 **Owner stream.** `integrations`.

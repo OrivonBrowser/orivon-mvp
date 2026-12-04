@@ -18,6 +18,8 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 
 A package folder holds `main/` (the code that runs in the main process, tied to Electron) and `renderer/` (its page, durable DOM code over the bridge), as its pieces need, and a `README.md`. A package whose code also runs outside both keeps that in folders of its own, none of which imports `main/` (`web3/` has `client/` and `integration/`; `nodes/` and `thorchain/` have `integration/`).
 
+**A packet.** A package the build pre-installs has a `packet.ts` at its root, outside `main/`: the files of its site (pages, the sources of its page scripts, its manifest) as `PacketContent`, which the build reads without Electron. Its door exports the `PacketListing` that names it, and one line of `../main/preinstalled/packets.ts` lists it (`../main/preinstalled/README.md` says what the build checks).
+
 **The door.** Core reaches a package through exactly two files: `<name>/main/index.ts`, called once from where the standards install and where the internal pages start, and `<name>/renderer/index.ts`,
 imported by `../renderer/pages/package-gui/builtin-modules.ts`, the one list of the pages. Everything else under a package is its own: core imports none of it, and a test of core may. What a
 package needs from core it takes from core's own directories, and what core asks of a package it states as types in core (`../main/announce/pin-port.ts` is the pinning service as the announcer asks for it),

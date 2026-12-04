@@ -118,15 +118,16 @@ describe('the way a build leaves a payload in the browser\'s code', () => {
     expect(embeddedBundleHash()).toBe(made.bundleHash)
   })
 
-  it('hands back the pre-installed snapshots as the build left them, and none when it left none or what is no list', async () => {
-    const { embeddedSnapshots } = await import('../../preinstalled/embedded.js')
-    expect(embeddedSnapshots()).toEqual([])
+  it('hands back the pre-installed packets as the build left them, and none when it left none or what is no list', async () => {
+    const { embeddedPackets } = await import('../../preinstalled/embedded.js')
+    expect(embeddedPackets()).toEqual([])
     vi.stubGlobal('__ORIVON_PREINSTALLED_SITES__', 'not json')
-    expect(embeddedSnapshots()).toEqual([])
-    vi.stubGlobal('__ORIVON_PREINSTALLED_SITES__', '{"origin":"https://a.example"}')
-    expect(embeddedSnapshots()).toEqual([])
-    vi.stubGlobal('__ORIVON_PREINSTALLED_SITES__', JSON.stringify([{ origin: 'https://a.example' }, { origin: 'https://b.example' }]))
-    expect(embeddedSnapshots()).toEqual([{ origin: 'https://a.example' }, { origin: 'https://b.example' }])
+    expect(embeddedPackets()).toEqual([])
+    vi.stubGlobal('__ORIVON_PREINSTALLED_SITES__', '{"store":"site-a"}')
+    expect(embeddedPackets()).toEqual([])
+    const list = [{ store: 'site-a', bundleHash: `sha256:${'a'.repeat(64)}` }, { store: 'b', bundleHash: `sha256:${'b'.repeat(64)}` }]
+    vi.stubGlobal('__ORIVON_PREINSTALLED_SITES__', JSON.stringify(list))
+    expect(embeddedPackets()).toEqual(list)
   })
 
   it('serves the files of each shipped integration from its embedded bundle, read once, and throws while the build carries none', async () => {

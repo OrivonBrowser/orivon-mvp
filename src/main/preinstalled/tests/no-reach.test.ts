@@ -12,7 +12,7 @@ const WIRING = 'src/main/install/integration-install-subsystem.ts'
 /** What carries a request from a page, a message, the developer route or a test into the install. */
 const REQUEST_PATH = ['src/main/integrations/install-runner.ts', 'src/main/integrations/install-plan.ts', 'src/main/integrations/install-entry-points.ts', 'src/main/install/integration-install-test-hook.ts', 'src/main/dev/dev-integration-install.ts']
 
-const NAMES_THE_PATH = /preinstall|answerAsDrawn|filesFetch|FILES_RESOLVER|embeddedSnapshots/i
+const NAMES_THE_PATH = /preinstall|answerAsDrawn|filesFetch|FILES_RESOLVER|embeddedPackets|readPacketFolder/i
 
 function sourcesUnder (folder: string): string[] {
   return readdirSync(join(ROOT, folder)).flatMap((name) => {

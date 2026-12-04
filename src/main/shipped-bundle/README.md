@@ -3,11 +3,12 @@
 **What lives here.** The pieces every integration that ships with the browser shares: how its files become one pinned bundle at build
 time, and how that bundle is handed to the loader as a read-only store. The integrations that use it ([`../builtin-agent/`](../builtin-agent/),
 [`../../packages/web3/main/`](../../packages/web3/main/), [`../../packages/nodes/main/`](../../packages/nodes/main/)) own what is specific to them: the page scripts and the declaration. Two more pieces serve any
-set of files held in memory as a site: a snapshot of a pre-installed site ([`../preinstalled/`](../preinstalled/)) and a folder the person loaded
+set of files held in memory as a site: the files of a pre-installed site ([`../preinstalled/`](../preinstalled/)) and a folder the person loaded
 ([`../unpacked/`](../unpacked/)) use them to reach the install through the loader's own path.
 
 | File | Job |
 |---|---|
+| `packet.ts` | `PacketListing` and `PacketContent`: what a built-in package states for the build to turn it into a pre-installed site (`../preinstalled/`), types only |
 | `assemble.ts` | `assembleShipped`: the pages and the manifest of one integration, the bundle hash of all of them and the pin that records the hash and every file's digest, with a fixed time so the same files always make the same pin. `EmbeddedBundle`, the shape the build leaves in the browser |
 | `embedded.ts` | `embeddedPayload`: what a build left in a carrying file as JSON text, read back through the function the carrying file hands over (it alone can spell the name the build replaces), checked by the caller and absent the way the caller says when the read fails; `embeddedBundleReader`, the same for a bundle: the bundle, which throws a message of the caller's when the build left none, and its hash |
 | `host-spec.ts` | `shippedHost`: the principal, the held files and the `HostSpec` of the host of one shipped integration, configured by its log name, origin, declaration id, row id, declaration type, bundle, whether the AI agent switch bears on it, what its page provides and whether it is an agent |

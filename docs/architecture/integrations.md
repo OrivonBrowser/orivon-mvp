@@ -480,11 +480,14 @@ need that node.
 ### Pre-installed sites
 
 A build can carry the files of a site, the ids of the integrations it adds from them, the bundle hash the files must have and the publisher
-the build read for the site (`src/main/preinstalled/sites.ts`; the files are in `resources/preinstalled-sites/`). Which sites a build carries is
+the build read for the site (`src/main/preinstalled/sites.ts`; the files are in `resources/preinstalled-sites/`). It can also turn a package of
+`src/packages/` into such a site (`src/main/preinstalled/packets.ts`; `src/main/preinstalled/README.md` says how a package becomes a packet). Either way the
+build writes the site's files to a folder of the packet store beside the main build, `out/main/packets/<store>/`, and embeds in the main build only that folder's
+name and bundle hash; a run reads the folder back and refuses the site when a file is missing or is not the one the build hashed. Which sites a build carries is
 a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account. Nothing about a row says it came from here.
 
 - **At the first start of a profile** the browser runs the install's own runner for each listed site, in the
-  person's normal profile only. The runner reads the manifest and fetches the files from the snapshot through the loader's own path, so the
+  person's normal profile only. The runner reads the manifest and fetches the files from the packet store's folder through the loader's own path, so the
   files are verified against the root the plan read, and every check of an install still runs: the integration's tests, the refusals, an id
   or a namespace already held, the size limits. The question is answered as drawn, as pressing Add to browser answers it, and the grant records
   the publisher the build read. It adds with no sheet and no tab.
@@ -504,7 +507,7 @@ a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds
 - **What a first start leaves out.** It makes no offer to replace a provider of a code the person already has, does not turn on the AI
   agents switch, adds none of the extensions a site carries, and runs no update. The first copy holds no content root in its pin, since it
   came from the build and not from a name; an update compares declarations and does not read it.
-- **No request can ask for it.** The snapshot and the answer as drawn are given to the runner when the pre-install builds it, and are never a
+- **No request can ask for it.** The files and the answer as drawn are given to the runner when the pre-install builds it, and are never a
   field of an install request: a page, an IPC message, the dev route and the install test hook cannot take that path.
 
 ## Install checks
