@@ -504,7 +504,7 @@ export interface OrivonIntegrationHost {
   condition(id: string, words?: string): void
   refusal(reason: string): Error
   unavailable(words: string): Error
-  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'> & {
+  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'> & {
     readonly servers?: readonly string[]
   }
   provideTunnel?(open: TunnelOpener): void
