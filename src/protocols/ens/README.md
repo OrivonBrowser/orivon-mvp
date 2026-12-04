@@ -16,7 +16,7 @@ may be paid on (Bitcoin, Ethereum and an EVM chain), the coin type of an EVM cha
 normalisation, ABI coding and CCIP-Read), `multiformats` (CIDs), and `@scure/btc-signer` (the addresses and scripts of Bitcoin).
 
 **What it must never import.** `electron`, any `node:*` module, and every other `src/` directory.
-It is given the person's Ethereum nodes ([`../resolution/eth-net-selection.ts`](../resolution/eth-net-selection.ts), with the light client as one of them in [`eth-net-selection.ts`](eth-net-selection.ts)) and owns none:
+It is given the person's Ethereum nodes (`../resolution/eth-net-selection.ts`) and owns none:
 the verifier host backs Helios's provider with the light client, so every answer from it is proven. A node
 follows an offchain (CCIP-Read) lookup itself, so the resolver fetches no gateway and holds no function that
 does: the verifier host decides where the light client's lookups may go ([`../verifier-host/lookup-following.ts`](../verifier-host/lookup-following.ts)).
@@ -26,7 +26,7 @@ does: the verifier host decides where the light client's lookups may go ([`../ve
 ## Design notes
 
 **The resolver asks the Ethereum nodes the person chose, in their order, and uses the first that answers.**
-[`EthNetSelection`](../resolution/eth-net-selection.ts) is a function the resolver calls at each resolution, so a change of
+`EthNetSelection` is a function the resolver calls at each resolution, so a change of
 order applies to the next name: a list of `{ id, name, proven, provider }`. A node that did not answer (unavailable,
 still syncing) passes the name to the next; an answer about the name itself (`not-found`,
 `invalid-name`) and a failed proof (`unverifiable`, a detected lie that the next node's unproven answer would hide)
@@ -82,7 +82,7 @@ returned as a `link` record, which the person can follow and which no row of the
 `content.https` and `content.http` name a server the name loads from, and only `https` or `http` URLs without
 credentials, query or fragment are read.
 
-**A text value is parsed strictly or dropped.** [`text-records.ts`](../resolution/text-records.ts) trims nothing and repairs nothing: a
+**A text value is parsed strictly or dropped.** `text-records.ts` trims nothing and repairs nothing: a
 CID with a path, a bare host where a URL belongs, or a value over 2048 characters is no record, and the others of the name
 still load. `content.ipfs` also takes `ipns://` and `/ipns/` forms, because the key names where the content is, not which
 network resolves it. This directory may not import `src/broker`, so the bundle hash pattern of `content.ddoc` is repeated
