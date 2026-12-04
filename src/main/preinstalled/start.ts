@@ -47,10 +47,9 @@ export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly 
     log: (message) => { console.warn(message) },
     settle: (site, origin) => {
       for (const [declarationId, start] of Object.entries(site.starts ?? {})) {
+        if (start.off !== true) continue
         const rows = base.integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.declaration?.id === declarationId)
-        if (start.off === true) for (const row of rows) base.integrations.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off', { enforced: true }))
-        const [first] = rows
-        if (start.privateWindows === true && first !== undefined) base.integrations.setPrivateWindows(first.id, true)
+        for (const row of rows) base.integrations.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off', { enforced: true }))
       }
     },
     runnerFor: (site, origin, files, notices) => {

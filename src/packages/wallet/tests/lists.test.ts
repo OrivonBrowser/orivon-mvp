@@ -78,10 +78,11 @@ describe('the Address lists of the wallet package', () => {
     expect(WALLET_PREINSTALLED).toMatchObject({ name: WALLET_PACKET.name, address: WALLET_PACKET.address, publisher: WALLET_PACKET.publisher })
   })
 
-  it('start off for the four networks that hold no value, and every one is allowed in a private window', () => {
-    expect(Object.keys(LIST_STARTS)).toEqual(LIST_IDS)
-    expect(Object.entries(LIST_STARTS).filter(([, start]) => start.off === true).map(([id]) => id)).toEqual(['btc-bip84-testnet', 'btc-bip86-testnet', 'btc-bip84-regtest', 'btc-bip86-regtest'])
-    expect(Object.values(LIST_STARTS).every((start) => start.privateWindows)).toBe(true)
+  it('start off for the four networks that hold no value, and as any added row starts otherwise: no list is allowed in a private window from the start', () => {
+    expect(LIST_STARTS).toEqual({
+      'btc-bip84-testnet': { off: true }, 'btc-bip86-testnet': { off: true }, 'btc-bip84-regtest': { off: true }, 'btc-bip86-regtest': { off: true }
+    })
+    expect(WALLET_LISTS.filter((list) => list.startsOff === true).map((list) => list.id)).toEqual(Object.keys(LIST_STARTS))
     expect(WALLET_PACKET.starts).toBe(LIST_STARTS)
   })
 })

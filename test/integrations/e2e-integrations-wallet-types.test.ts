@@ -172,11 +172,11 @@ it('says in a private window that the built-in Account is not available there an
     expect(await page.locator('.unavailable-how').textContent()).toContain('turn on Allow in private windows')
     expect(await page.getByRole('button', { name: 'Manage in Wallet' }).count()).toBe(0)
     expect(await page.locator('.switch').count()).toBe(0)
-    // The Cryptos are built in, so they run there; the lists were added by an earlier start and allowed in private windows, so they run there too.
+    // The Cryptos are built in, so they run there; the lists were added by an earlier start and start off in private windows, as any added integration does, so none of them is there until the person allows it.
     await goTo(page, 'Crypto')
     expect(await names(page)).toEqual(expect.arrayContaining(['Orivon Ethereum', 'Orivon Bitcoin', 'Orivon Nostr']))
     await goTo(page, 'Address lists')
-    expect(await names(page)).toEqual(expect.arrayContaining(['Ethereum (MetaMask path)']))
+    expect(await names(page)).toEqual([])
     expect(mainOutput(closed.app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(closed.app)

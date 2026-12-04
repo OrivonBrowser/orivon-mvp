@@ -20,11 +20,10 @@ export const seedRivals = (dir: string): void => {
   seedInstalled(dir, [installedRow(LEDGER, 'account'), installedRow(OTHER_BITCOIN, 'BTC_0_1')], [], [...accountSource(), ...cryptoSource()])
 }
 
-/** The wallet's Address lists as a normal start adds them: installed from the wallet's site, allowed in private windows, which no private start adds. */
+/** The wallet's Address lists as a normal start adds them: installed from the wallet's site, not allowed in private windows, as any added integration starts. */
 const listRows = WALLET_LISTS.map((list) => installedRow(listDeclaration(list), list.code, `https://${WALLET_ADDRESS}`))
-const listIds = WALLET_LISTS.map((list) => `https://${WALLET_ADDRESS}#${list.id}`)
 
-/** The profile of a person whose builtins.json lists the built-in Account, with its private-windows answer as given, and whose Address lists were added by an earlier start. */
+/** The profile of a person whose builtins.json lists the built-in Account, with its private-windows answer as given, and whose Address lists were added by an earlier start and left as they start. */
 export const seedAccountRow = (privateWindows: boolean) => (dir: string): void => {
-  seedInstalled(dir, listRows, [...(privateWindows ? ['builtin:orivon-mnemonic'] : []), ...listIds], accountSource())
+  seedInstalled(dir, listRows, privateWindows ? ['builtin:orivon-mnemonic'] : [], accountSource())
 }

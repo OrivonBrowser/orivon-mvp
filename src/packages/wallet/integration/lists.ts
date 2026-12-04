@@ -53,7 +53,7 @@ export const listDeclaration = (list: WalletList): AddressListIntegration => ({ 
 /** Every list as a declaration, in the order the manifest lists them. */
 export const LIST_DECLARATIONS: readonly AddressListIntegration[] = WALLET_LISTS.map(listDeclaration)
 
-/** How the rows of the lists start once the packet is added: the lists for networks that hold no value are off, and every list is allowed in private windows, as a list holds nothing a private window must not have. */
-export const LIST_STARTS: Readonly<Record<string, { readonly off?: true, readonly privateWindows: true }>> = Object.fromEntries(
-  WALLET_LISTS.map((list) => [list.id, { ...(list.startsOff === true ? { off: true as const } : {}), privateWindows: true as const }])
+/** How the rows of the lists start once the packet is added: the lists for networks that hold no value are off, and every other list starts as any added row does. */
+export const LIST_STARTS: Readonly<Record<string, { readonly off: true }>> = Object.fromEntries(
+  WALLET_LISTS.filter((list) => list.startsOff === true).map((list) => [list.id, { off: true as const }])
 )

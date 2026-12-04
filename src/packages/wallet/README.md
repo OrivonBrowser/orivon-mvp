@@ -4,7 +4,7 @@
 hidden page, and one `address-list` declaration for each way the wallet derives addresses (`integration/lists.ts`: Ethereum's MetaMask, Ledger Live and legacy paths, Bitcoin's Native SegWit and Taproot on each network, Nostr's NIP-06), each a
 hidden page that answers `ADDRESS_LIST_0_1` with its path and nothing else. It is a packet (`packet.ts`): the build turns this folder into a site's files. A build pre-installs the lists as any added integrations
 (`main/index.ts`); the Account is listed only through the test seam (`../../main/preinstalled/README.md`), beside the built-in Account, which is untouched. How a list's row starts (the lists of networks that hold no value
-off, every list allowed in private windows) is `LIST_STARTS`. Core keeps the Wallet System: the Account proxy, the signing sheet and its consent, key pins, the answer checks and the triage that matches lists to
+off, the rest as any added row starts, off in private windows) is `LIST_STARTS`. Core keeps the Wallet System: the Account proxy, the signing sheet and its consent, key pins, the answer checks and the triage that matches lists to
 accounts. What this package holds is what an installed Account or Address list holds.
 
 | Folder | What it is | Tied to Electron? |

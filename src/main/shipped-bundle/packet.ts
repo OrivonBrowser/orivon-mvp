@@ -6,8 +6,6 @@ import type { Publisher } from '../../integrations/publisher.js'
 export interface PacketRowStart {
   /** Added switched off: the person turns it on. */
   readonly off?: true
-  /** Allowed in private windows from the start: for a declaration that holds nothing a private window must not have, so a private window offers what a normal one does. */
-  readonly privateWindows?: true
 }
 
 /** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */
