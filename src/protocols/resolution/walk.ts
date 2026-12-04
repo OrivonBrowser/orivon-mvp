@@ -56,9 +56,12 @@ export type WalkStep =
 export const HELD_TRANSPORTS = ['https', 'http', 'node'] as const
 export type HeldTransport = typeof HELD_TRANSPORTS[number]
 
-/** The transport an unchecked `step` arrives over: the node or resolver that chose it when one did, else the web server's scheme, `https` for the integration the `web3` row asks; none for a row that is none of these. */
+/**
+ * The transport an unchecked `step` arrives over: the node or resolver that chose it when one did, else the web server's scheme for a web server's row, and `https` for any
+ * other row nothing can check, whose files an integration read from a server; none for a step that can be checked.
+ */
 export const heldTransportOf = (step: Extract<WalkStep, { kind: 'try' }>): HeldTransport | undefined =>
-  step.checked ? undefined : step.unprovenBy !== undefined ? 'node' : step.row === 'https' || step.row === 'http' ? step.row : step.row === 'web3' ? 'https' : undefined
+  step.checked ? undefined : step.unprovenBy !== undefined ? 'node' : step.row === 'https' || step.row === 'http' ? step.row : 'https'
 
 /** Whether a hold on the transports `held` stops the walk at `step`: nothing can check what its source serves, and it arrives over one of them. */
 export const isHeldStep = (step: Extract<WalkStep, { kind: 'try' }>, held: readonly HeldTransport[] = []): boolean => {

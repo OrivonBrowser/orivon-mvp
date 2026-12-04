@@ -101,17 +101,18 @@ const lastIndex = (list: readonly IntegrationEntry[], test: (entry: IntegrationE
 
 /**
  * Where a new row of record type `key` and part `place` lands in `list`, the whole order of data gathering as the person has it. It goes right after the last
- * row of its record type in its part (a stand-in for the type counts as one); else after the last row of its part; else an `early` row right after the
- * owner's own record, and a `late` row right before the first stand-in or web server row. It never passes a row of its own record type, and a `late` row never
- * passes an `early` one, so a row a declaration adds is never ahead of a source the person ordered for its type, or of one that is tried before it.
+ * row of its record type in its part (a stand-in for the type counts as one, wherever the person put it); else after the last row of its part, and never before
+ * an `early` row when it is `late`; else an `early` row right after the owner's own record, and a `late` row right before the first stand-in or web server row.
+ * It never passes a row of its own record type. So a row a declaration adds is never ahead of a source the person ordered for its type, and where the person
+ * placed the type's stand-in or an earlier source of it, that place is the one it takes.
  */
 export function landingIndex (list: readonly IntegrationEntry[], key: string, place: LoadPlace): number {
   const same = lastIndex(list, (row) => row.key === key && (row.placeholder === true || placeOf(row) === place))
   const ofType = lastIndex(list, (row) => row.key === key)
+  if (same >= 0) return ofType + 1
   const ofPart = lastIndex(list, (row) => placeOf(row) === place)
   let at: number
-  if (same >= 0) at = same + 1
-  else if (ofPart >= 0) at = ofPart + 1
+  if (ofPart >= 0) at = ofPart + 1
   else if (place === 'early') at = list.findIndex((row) => row.builtIn && row.key === 'contenthash') + 1
   else {
     const first = list.findIndex((row) => row.placeholder === true || SERVER_KEYS.includes(row.key))

@@ -27,8 +27,6 @@ import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '
 import { loadOrderOf } from './builtins/loading.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
 
-/** The row of the load order that reads `web3` records. */
-
 export type HealthSettingKey = 'web3.lightClient' | 'web3.swarmNode' | 'network.nym.enabled' | 'network.route.kind' | 'network.route.proxy'
 
 /** Where the built-ins read what is true now. Each is read when a row's health is asked, so nothing here goes stale. */
@@ -173,12 +171,13 @@ function ipfsEnabled (sources: HealthSources): boolean {
 }
 
 /** Whether `entry` is a row of the load order that a protocol integration brought: its records are read by asking that integration. */
-const isProtocolRow = (entry: IntegrationEntry): boolean => entry.type === 'data-gathering' && !entry.builtIn && entry.declaration?.type === 'protocol'
+const isProtocolRow = (entry: IntegrationEntry): boolean => entry.type === 'data-gathering' && entry.declaration?.type === 'protocol'
 
-/** A row a protocol brought can load nothing while the integration that declared it is gone or not running. */
+/** A row a protocol brought can load nothing while the integration that declared it is gone, is not the one on, is turned off by Orivon, or is not running. */
 function protocolRowHealth (entry: IntegrationEntry, sources: HealthSources): Own {
   const owner = sources.entries().find((each) => each.type === 'protocol' && each.id === declarationIdOf(entry))
   if (owner === undefined) return needsSetup('the integration that reads it is not installed')
+  if (owner.state !== 'on' || sources.revocationOf(owner) !== undefined) return needsSetup(`${owner.name}, which reads it, is not on`)
   return serves(owner, sources) ? WORKING : needsSetup(`${owner.name}, which reads it, is not running`)
 }
 

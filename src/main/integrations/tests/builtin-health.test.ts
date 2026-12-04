@@ -71,8 +71,8 @@ function world (): World {
     nym: { state: 'idle' },
     providers: new Set(),
     account: { status: 'working' },
-    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// row and the Boltz node).
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), boltzNode()),
+    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// integration with the row it declares, and the Boltz node).
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), boltzNode()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
@@ -332,21 +332,29 @@ describe('what a row uses', () => {
     expect(of(loadEntryId('swarm-node'))).not.toMatchObject({ code: 'ETH_NET_0_1_READONLY' })
   })
 
-  it('has the Web3 row of the load order need an integration that serves web3:// addresses, running, and the Ethereum node it reads through', () => {
+  it('has the row the web3:// integration declares need that integration, on and running, and the Ethereum node it reads through', () => {
     const w = world()
     const of = healthOver(w)
-    const web3 = loadEntryId('web3')
-    expect(of(web3)).toEqual({ status: 'working' })
+    const row = `${WEB3_ROW_ID}@web3`
+    const reader = w.entries.find((entry) => entry.id === WEB3_ROW_ID) as IntegrationEntry
+    expect(of(row)).toEqual({ status: 'working' })
     w.settings['web3.lightClient'] = false
-    expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    expect(of(row)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     w.settings['web3.lightClient'] = true
-    const row = w.entries.find((entry) => entry.id === WEB3_ROW_ID) as IntegrationEntry
-    w.hosted.set(row.principal as string, { status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })
-    expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'web3:// on Ethereum, which serves web3:// addresses, is not running' })
-    w.hosted.delete(row.principal as string)
-    w.entries = (setState(w.entries, { id: WEB3_ROW_ID, key: 'web3' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
-    expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'no integration serves web3:// addresses' })
-    expect(of(loadEntryId('ethfs'))).not.toMatchObject({ reason: 'no integration serves web3:// addresses' })
+    w.hosted.set(reader.principal as string, { status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })
+    expect(of(row)).toEqual({ status: 'needs-setup', reason: 'web3:// on Ethereum, which reads it, is not running' })
+    w.hosted.delete(reader.principal as string)
+    for (const state of ['off', 'idle'] as const) {
+      w.entries = (setState(w.entries, { id: WEB3_ROW_ID, key: 'web3' }, state) as { entries: readonly IntegrationEntry[] }).entries
+      expect(of(row)).toEqual({ status: 'needs-setup', reason: 'web3:// on Ethereum, which reads it, is not on' })
+    }
+    w.entries = (setState(w.entries, { id: WEB3_ROW_ID, key: 'web3' }, 'on') as { entries: readonly IntegrationEntry[] }).entries
+    w.revoked = new Map([[WEB3_ROW_ID, 'It sent addresses away.']])
+    expect(of(row)).toEqual({ status: 'needs-setup', reason: 'web3:// on Ethereum, which reads it, is not on' })
+    w.revoked = new Map()
+    w.entries = w.entries.filter((entry) => entry.id !== WEB3_ROW_ID)
+    expect(of(row)).toEqual({ status: 'needs-setup', reason: 'the integration that reads it is not installed' })
+    expect(of(loadEntryId('ethfs'))).not.toMatchObject({ reason: 'the integration that reads it is not installed' })
   })
 
   it('has each payment facilitator need the node and the service its executors ask, so a node that is off shows on the facilitators that cannot do without it and on no other', () => {

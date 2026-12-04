@@ -81,7 +81,7 @@ export interface ClaimedRow {
 export function claimedRows (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow[] {
   const rows: ClaimedRow[] = []
   for (const entry of entries) {
-    if (entry.builtIn || entry.type !== 'data-gathering' || entry.declaration?.type !== 'protocol') continue
+    if (entry.type !== 'data-gathering' || entry.declaration?.type !== 'protocol') continue
     const scheme = SCHEME_OF_RECORD[entry.key]
     if (scheme === undefined || isReservedScheme(scheme)) continue
     const owner = declarationIdOf(entry)

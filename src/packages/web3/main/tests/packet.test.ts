@@ -144,7 +144,8 @@ describe('the packet added at a profile\'s first start', () => {
     expect(result).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
     const principal = integrationPrincipal(ORIGIN, WEB3_DECLARATION_ID) ?? ''
     const rows = (target: Rig) => target.integrations.entries().filter((entry) => !entry.builtIn).map(({ installedAt: _at, ...rest }) => rest)
-    expect(rows(made).map((row) => row.id)).toEqual([`${ORIGIN}#web3`])
+    // The integration and the row of Load sites from its declaration brings, which the install adds with it.
+    expect(rows(made).map((row) => row.id)).toEqual([`${ORIGIN}#web3`, `${ORIGIN}#web3@web3`])
     expect(rows(made)).toEqual(rows(network))
     const strip = ({ grantedAt: _granted, conformance, publisher: _publisher, ...rest }: NonNullable<ReturnType<Rig['integrations']['grants']['get']>>) => ({ ...rest, conformance: conformance === undefined ? undefined : { ...conformance, at: undefined } })
     const pre = made.integrations.grants.get(principal)

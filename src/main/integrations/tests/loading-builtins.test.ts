@@ -33,7 +33,7 @@ describe('the rows of the load order a profile starts with', () => {
 
   it('keys each source by the record type it loads, in one list that counts over every type', () => {
     const entries = service().entries()
-    expect(entriesOfType(entries, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(entriesOfType(entries, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5, 6])
     expect(new Set(entries.map((entry) => entry.key)).size).toBeGreaterThan(1)
   })
 })
@@ -48,9 +48,10 @@ describe('putting the table in a given order', () => {
 
   it('leaves a source it does not name, an installed one, in its place', () => {
     const made = withMine()
-    expect(idsOf(made)).toEqual([...DEFAULT_LOAD_ORDER.map((row) => row.id), MINE_ID])
+    // A source of a record type nothing built in gathers is tried after the sources of its own kind and before the site's server.
+    expect(idsOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', MINE_ID, 'https', 'http'])
     expect(made.change(applyLoadOrder(moveRow(DEFAULT_LOAD_ORDER, 'http', 0))).ok).toBe(true)
-    expect(idsOf(made)).toEqual(['http', 'owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', MINE_ID])
+    expect(idsOf(made)).toEqual(['http', 'owner', 'ipfs-node', 'swarm-node', 'ethfs', MINE_ID, 'ipfs-gateways', 'https'])
   })
 
   it('skips a row this registry does not hold, and a mode its row does not allow stops the whole edit', () => {
@@ -76,8 +77,8 @@ describe('putting the table in a given order', () => {
 describe('what a surface summarises', () => {
   it('names each source in the order, installed ones with the name their declaration gives', () => {
     const facts = loadOrderFacts(withMine().entries())
-    expect(facts.map((fact) => fact.id)).toEqual([...DEFAULT_LOAD_ORDER.map((row) => row.id), MINE_ID])
-    expect(facts.at(-1)).toMatchObject({ name: 'Mine', mode: 'on' })
+    expect(facts.map((fact) => fact.id)).toEqual([...DEFAULT_LOAD_ORDER.slice(0, 5).map((row) => row.id), MINE_ID, ...DEFAULT_LOAD_ORDER.slice(5).map((row) => row.id)])
+    expect(facts.find((fact) => fact.id === MINE_ID)).toMatchObject({ name: 'Mine', mode: 'on' })
     expect(facts[0]).toMatchObject({ id: 'owner', mode: 'on' })
   })
 })
@@ -88,11 +89,11 @@ const MIRROR_ID = 'https://source.example#mirror'
 const BEE_ID = 'https://source.example#bee'
 
 describe('the sources that load by asking a server', () => {
-  it('puts the row of an IPFS endpoint right below the last IPFS row, and a Swarm one below the Swarm node', () => {
+  it('puts the row of an IPFS endpoint right below the last IPFS row, and a Swarm one after the Swarm node and the sources tried after the built-in ones', () => {
     const made = service()
     expect(made.install(installed(MIRROR, 'ipfs', 'https://source.example')).ok).toBe(true)
     expect(made.install(installed(BEE, 'bzz', 'https://source.example')).ok).toBe(true)
-    expect(idsOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', BEE_ID, 'ethfs', 'ipfs-gateways', MIRROR_ID, 'web3', 'https', 'http'])
+    expect(idsOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', MIRROR_ID, BEE_ID, 'https', 'http'])
   })
 
   it('lists each endpoint of an IPFS or Swarm declaration with the row it is, and nothing else', () => {
@@ -101,8 +102,8 @@ describe('the sources that load by asking a server', () => {
     made.install(installed(BEE, 'bzz', 'https://source.example'))
     made.install(installed(MINE, 'arw', 'https://source.example'))
     expect(endpointSourcesOf(made.entries())).toEqual([
-      { row: BEE_ID, record: 'bzz', endpoint: 'https://bee.example', name: 'Example Bee' },
-      { row: MIRROR_ID, record: 'ipfs', endpoint: 'https://gateway.example', name: 'Example mirror' }
+      { row: MIRROR_ID, record: 'ipfs', endpoint: 'https://gateway.example', name: 'Example mirror' },
+      { row: BEE_ID, record: 'bzz', endpoint: 'https://bee.example', name: 'Example Bee' }
     ])
   })
 

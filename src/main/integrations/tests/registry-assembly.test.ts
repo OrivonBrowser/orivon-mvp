@@ -6,7 +6,7 @@ import type { EntryState, IntegrationEntry } from '../../../integrations/registr
 import { loadingGapsSource, loadingSource } from '../builtins/loading.js'
 import { choiceOf } from '../entry-codec.js'
 import type { BuiltInChoice } from '../entry-codec.js'
-import { choiceKey, privateView, withBuiltIns } from '../registry-assembly.js'
+import { choiceKey, choicesToKeep, privateView, withBuiltIns } from '../registry-assembly.js'
 import { builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
 
 const BTC = { type: 'crypto', key: 'BTC_0_1' } as const
@@ -90,7 +90,7 @@ const keptBy = (rows: readonly IntegrationEntry[]): Map<string, BuiltInChoice> =
 
 describe('the places of the record types no built-in source gathers, in the load order', () => {
   it('stand before the rows a server is trusted for on a profile with no order yet, Arweave before Torrent', () => {
-    expect(idsOf(withBuiltIns([], described, new Map(), () => {}))).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'gap:arw', 'gap:magnet', 'https', 'http'])
+    expect(idsOf(withBuiltIns([], described, new Map(), () => {}))).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'gap:arw', 'gap:magnet', 'https', 'http'])
   })
 
   it('are added after the rows of a profile that kept an order without them, which nothing else moves', () => {
@@ -98,7 +98,7 @@ describe('the places of the record types no built-in source gathers, in the load
     const moved = moveInList(before, { id: 'builtin:load-https', key: 'https' }, 0)
     if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
     const kept = idsOf(moved.entries)
-    expect(kept).toEqual(['https', 'owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'http'])
+    expect(kept).toEqual(['https', 'owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'http'])
     expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual([...kept, 'gap:arw', 'gap:magnet'])
   })
 
@@ -106,35 +106,25 @@ describe('the places of the record types no built-in source gathers, in the load
     const first = withBuiltIns([], described, new Map(), () => {})
     const moved = moveInList(first, { id: 'builtin:no-source-arw', key: 'arw' }, 0)
     if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
-    expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual(['gap:arw', 'owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'gap:magnet', 'https', 'http'])
+    expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual(['gap:arw', 'owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'gap:magnet', 'https', 'http'])
   })
 })
 
-describe('the Web3 row on a profile stored before it existed', () => {
-  const withoutWeb3 = loadingSource().filter((row) => row.id !== 'builtin:load-web3')
+describe('a row a build once held itself and an integration now declares (the Web3 row)', () => {
+  const RETIRED = { id: 'builtin:load-web3', key: 'web3', order: 5, state: 'off' } as const
 
-  it('gains the row right after the public gateways, with the other rows where they were', () => {
-    const stored = withBuiltIns([], withoutWeb3, new Map(), () => {})
-    expect(idsOf(stored)).not.toContain('web3')
-    expect(idsOf(withBuiltIns([], described, keptBy(stored), () => {}))).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', 'http', 'gap:arw', 'gap:magnet'])
-  })
-
-  it('gains it on, and moves none of the rows the person ordered', () => {
-    const moved = moveInList(withBuiltIns([], withoutWeb3, new Map(), () => {}), { id: 'builtin:load-https', key: 'https' }, 0)
+  it('is no row of a profile that stored a choice for it: the order has no place for it and every other row keeps its own', () => {
+    const moved = moveInList(withBuiltIns([], described, new Map(), () => {}), { id: 'builtin:load-https', key: 'https' }, 0)
     if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
-    const gained = withBuiltIns([], described, keptBy(moved.entries), () => {})
-    expect(idsOf(gained).filter((id) => id !== 'web3')).toEqual([...idsOf(moved.entries), 'gap:arw', 'gap:magnet'])
-    expect(gained.find((row) => row.id === 'builtin:load-web3')?.state).toBe('on')
+    const stored = keptBy(moved.entries).set(choiceKey(RETIRED), RETIRED)
+    const reopened = withBuiltIns([], described, stored, () => {})
+    expect(idsOf(reopened)).toEqual(idsOf(moved.entries))
+    expect(reopened.map((row) => row.id)).not.toContain(RETIRED.id)
   })
 
-  it('puts it right after the public gateways wherever that stands', () => {
-    const base = withBuiltIns([], withoutWeb3, new Map(), () => {})
-    for (const [id, key, to] of [['builtin:load-https', 'https', 0], ['builtin:load-ipfs-gateways', 'ipfs', 6]] as const) {
-      const moved = moveInList(base, { id, key }, to)
-      if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
-      const ids = idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))
-      expect(ids[ids.indexOf('ipfs-gateways') + 1]).toBe('web3')
-    }
+  it('stays among the choices kept in the file, where a build that holds the row again finds it', () => {
+    const reopened = withBuiltIns([], described, new Map([[choiceKey(RETIRED), RETIRED]]), () => {})
+    expect(choicesToKeep(reopened, new Map([[choiceKey(RETIRED), RETIRED]])).filter((choice) => choice.id === RETIRED.id)).toEqual([RETIRED])
   })
 })
 
@@ -144,7 +134,7 @@ describe('the EthFS row on a profile stored before it existed', () => {
   it('gains the row between the Swarm node and the public gateways, with the other rows where they were', () => {
     const stored = withBuiltIns([], withoutEthfs, new Map(), () => {})
     expect(idsOf(stored)).not.toContain('ethfs')
-    expect(idsOf(withBuiltIns([], described, keptBy(stored), () => {}))).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', 'http', 'gap:arw', 'gap:magnet'])
+    expect(idsOf(withBuiltIns([], described, keptBy(stored), () => {}))).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https', 'http', 'gap:arw', 'gap:magnet'])
   })
 
   it('gains it on, and moves none of the rows the person ordered', () => {
