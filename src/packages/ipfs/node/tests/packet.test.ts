@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import { pageScript } from '../../../../../scripts/build/bundles/page-script.js'
 import { assemblePacket, packetContent } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { PREINSTALLED_PACKETS } from '../../../../main/preinstalled/packets.js'
 import type { PacketListing } from '../../../../main/shipped-bundle/packet.js'
@@ -42,6 +43,12 @@ describe('the IPFS package as a packet', () => {
     expect(Object.keys(content.scripts).sort()).toEqual([NODE_SCRIPT_PATH, STORAGE_WORKER_PATH].sort())
     expect(JSON.parse(content.manifest(['node.js'])).id).toBe(IPFS_APP_ID)
   })
+
+  it('bundles the page and the storage Worker each into one script the browser loads with nothing beside it', async () => {
+    const root = fileURLToPath(new URL('../../../../..', import.meta.url))
+    const content = await packetContent(root, 'src/packages', 'ipfs')
+    for (const source of Object.values(content.scripts)) expect(await pageScript(root, source, 'orivonPacket')).not.toMatch(/require\(['"]node:/)
+  }, 120_000)
 
   it('declares one network node that holds the API port on loopback, the peers it reaches and a secret, and needs no tab', () => {
     expect(IPFS_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['IPFS_0_1', 'IPFS_0_2'] })

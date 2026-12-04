@@ -10,6 +10,8 @@ export async function pageScript (root: string, source: string, name: string, pl
     root,
     logLevel: 'warn',
     plugins,
+    // The WASI host of the Node shim, which a node's page runs, reads `path/posix`, and a page has no `path`.
+    resolve: { alias: { 'path/posix': 'path-browserify' } },
     build: {
       write: false,
       minify: false,
