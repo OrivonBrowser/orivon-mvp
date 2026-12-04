@@ -11,15 +11,16 @@ import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel
 import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { ProvedAnswer, RoutedStream, UseCall } from '../../broker/use-contracts.js'
-import { isProvenBlock } from '../../integrations/host-protocol.js'
 import type { ProofAsk } from '../../integrations/host-protocol.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
+import { hear, type Mark } from './answer-mark.js'
 import { answersAlone, checkedAnswer, refusedArguments } from './call-rules.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { pageInvalidWords, pageLimitWords, pageUnavailableWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
+import { wordsFor } from './router-words.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
 import { admittedAfterAsking, startMetering, type MeteredCall } from './use-metering.js'
@@ -45,23 +46,11 @@ export function answersGroup (provider: CodeProvider, moduleCode: string, group:
 
 const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])
 
-/** One wording per code, so that what a page reads never names the provider that failed. */
-const WORDS: Readonly<Record<string, string>> = {
-  unavailable: 'no provider can answer this call now',
-  timeout: 'the call took too long',
-  denied: 'this call is not allowed',
-  limit: 'too many calls',
-  invalid: 'the answer does not have the declared shape',
-  closed: 'the call is no longer wanted'
-}
-
 /** Functions whose answer must set exactly one of these fields: the shape language cannot say it. */
 const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   ETH_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] },
   GNOSIS_NET_0_1: { call: ['data', 'revert'] }
 }
-
-const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavailable as string
 
 /**
  * The browser's own calls that serve a page the person asked to open (`CallLane`) are counted apart from its other calls to the same provider, up to
@@ -69,21 +58,6 @@ const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavail
  * place. Provisional: eight pages the person opens at once is more than one person does; a measured burst of tabs restored at start would settle it.
  */
 export const PAGE_LANE_IN_FLIGHT = 8
-
-/** What one provider has said of the answer it is giving: heard only while the router still waits for that provider. */
-interface Mark {
-  proven: boolean
-  block: number | undefined
-  open: boolean
-}
-
-/** Records a call of a provider's `prove`: a block that is no block number, or a call after the router stopped waiting, says nothing. */
-function hear (mark: Mark | undefined, block: unknown): void {
-  if (mark === undefined || !mark.open) return
-  if (block !== undefined && !isProvenBlock(block)) return
-  mark.proven = true
-  mark.block = block
-}
 
 interface Declared {
   readonly moduleCode: string
