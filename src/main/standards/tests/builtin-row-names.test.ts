@@ -2,28 +2,26 @@ import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { ENS_ID, ENS_NAME } from '../../integrations/builtins/name-resolution.js'
-import { GNOSIS_LIGHT_CLIENT_ID, GNOSIS_LIGHT_CLIENT_NAME, HELIOS_ID, HELIOS_NAME } from '../../integrations/builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, GNOSIS_LIGHT_CLIENT_NAME } from '../../integrations/builtins/network-nodes.js'
 import { createPasswordsProvider } from '../../passwords/passwords-provider.js'
 import { createWalletProviders } from '../../wallet/code-providers.js'
 import { BUILTIN_ROW_PROVIDERS } from '../builtin-providers/builtin-connection.js'
-import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
-import { createIpfsProvider } from '../builtin-providers/ipfs.js'
 import { createEnsNamesProvider } from '../builtin-providers/names.js'
 import { createSwarmProvider } from '../builtin-providers/swarm.js'
 import type { CodeProvider } from '../standard-router.js'
 
-/** Every provider the browser ships for a row of the registry. None is called: only the name each one gives itself is read. */
+/** Every provider the browser ships for a row of the registry (the IPFS provider answers for the package's page, not for a row). None is called: only the name each one gives itself is read. */
 function shippedProviders (): readonly CodeProvider[] {
   const unused = {} as never
+  // The wallet's providers read the sheet's decoder when they are made.
+  const walletDeps = { flow: { decode: () => undefined } } as never
   return [
-    createEthNetProvider(unused, unused),
     createGnosisNetProvider(unused, unused),
     createEnsNamesProvider(unused, unused),
-    createIpfsProvider(unused, unused),
     createSwarmProvider(unused, unused),
     createPasswordsProvider({ env: unused, accounts: async () => [] }),
-    ...createWalletProviders(unused)
+    ...createWalletProviders(walletDeps)
   ]
 }
 
@@ -47,9 +45,7 @@ describe('the name of a built-in row and of the provider that answers for it', (
     expect(shippedProviders().map((provider) => provider.id).sort()).toEqual(Object.values(BUILTIN_ROW_PROVIDERS).sort())
   })
 
-  it('calls the Ethereum light client Helios, Gnosis Chain\'s by its own constant, and the ENS resolver by the constant both of its sides read', () => {
-    expect(rows.find((row) => row.id === HELIOS_ID)?.name).toBe('Helios')
-    expect(createEthNetProvider({} as never, {} as never).name).toBe(HELIOS_NAME)
+  it('calls Gnosis Chain\'s light client by its own constant, and the ENS resolver by the constant both of its sides read', () => {
     expect(rows.find((row) => row.id === GNOSIS_LIGHT_CLIENT_ID)?.name).toBe(GNOSIS_LIGHT_CLIENT_NAME)
     expect(createGnosisNetProvider({} as never, {} as never).name).toBe(GNOSIS_LIGHT_CLIENT_NAME)
     expect(rows.find((row) => row.id === ENS_ID)?.name).toBe(ENS_NAME)

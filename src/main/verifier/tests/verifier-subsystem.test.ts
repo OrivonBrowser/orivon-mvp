@@ -7,7 +7,7 @@ import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, withIpfsSource } from '../../../p
 import { IDLE_STOP_MS, REFRESH_DELAY_MS, REFRESH_WHEN_OLDER_THAN_SECONDS } from '../host-lifecycle.js'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
-import { MAINNET_GENESIS_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
+import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
 /** Puts `.eth` on the integration path of the router the subsystem imported next reads: a reset registry holds a router of its own. */
@@ -127,15 +127,12 @@ describe('the verifier subsystem', () => {
     expect(forks()).toHaveLength(0)
   })
 
-  it('starts the host once, two minutes after launch, when the newest checkpoint is 8 days old, and lets it sleep ten minutes later', async () => {
+  // No checkpoint is renewed at launch: the host runs no light client of its own, and the Ethereum package's page chooses a fresh checkpoint, or says why it cannot, when it starts a client
+  // (`src/packages/helios/integration/tests/chain-source.test.ts`).
+  it('starts no host at launch even when the newest checkpoint is 8 days old, since no client of the host needs it', async () => {
     await launch(SHIPPED_AT_MS + 8 * DAY_MS)
-    await vi.advanceTimersByTimeAsync(REFRESH_DELAY_MS - 1000)
+    await vi.advanceTimersByTimeAsync(REFRESH_DELAY_MS + IDLE_STOP_MS + 2 * MIN)
     expect(forks()).toHaveLength(0)
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(forks()).toHaveLength(1)
-    forks()[0]?.listens()
-    await vi.advanceTimersByTimeAsync(IDLE_STOP_MS + 2 * MIN)
-    expect(forks()[0]?.killed).toBe(true)
   })
 
   it('does nothing at launch when the light client is switched off, whatever the checkpoint says', async () => {
@@ -360,19 +357,10 @@ describe('the verifier subsystem', () => {
     })
   })
 
-  it('serves a .eth name while the light client can start', async () => {
+  // A `.eth` name is read through the Ethereum nodes of the person's order, so the host serves one only while a node is in it; with no standards there is none
+  // (`ethereum-nodes.test.ts` lists the nodes; the package that runs Ethereum's light client is one, `src/packages/helios/tests/packet.test.ts`).
+  it('serves no .eth name of its own while no Ethereum node is in the order', async () => {
     const { access } = await launch()
-    expect(access.verifierServesName('vitalik.eth')).toBe(true)
-  })
-
-  it('stops serving a .eth name once the chosen checkpoint is older than a checkpoint may be and the servers could not renew it', async () => {
-    const { access, request } = await launch()
-    expect(access.verifierServesName('vitalik.eth')).toBe(true)
-    vi.setSystemTime(Date.now() + MAX_CHECKPOINT_AGE_SECONDS * 1000)
-    void request()
-    await vi.advanceTimersByTimeAsync(0)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(beacon.asked).toHaveLength(2)
     expect(access.verifierServesName('vitalik.eth')).toBe(false)
   })
 
@@ -468,13 +456,14 @@ describe('the verifier subsystem', () => {
     const subsystem = await import('../verifier-subsystem.js')
     await routeEth()
     await subsystem.verifierSubsystem.afterReady?.({} as never)
-    const started = (index: number): { config?: { lightClient?: unknown, lightClientOff?: string } } | undefined => (forks()[index]?.sent as Array<{ type: string, config?: { lightClient?: unknown, lightClientOff?: string } }>).find((message) => message.type === 'start')
+    const started = (index: number): { config?: { lightClient?: unknown, lightClientOff?: string, gnosis?: { off?: string } } } | undefined => (forks()[index]?.sent as Array<{ type: string, config?: { lightClient?: unknown, lightClientOff?: string, gnosis?: { off?: string } } }>).find((message) => message.type === 'start')
     let enabled = true
     subsystem.configureVerifier({ lightClientEnabled: () => enabled, windows: () => tabs.open, servedFromCache: () => false })
     void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
-    expect(started(0)?.config?.lightClient).toBeDefined()
+    expect(started(0)?.config?.lightClient, 'the host runs no Ethereum light client of its own').toBeUndefined()
+    expect(started(0)?.config?.gnosis?.off ?? '').not.toMatch(/switched off/)
     enabled = false
     subsystem.lightClientSettingChanged()
     expect(forks()[0]?.killed).toBe(true)
@@ -483,7 +472,7 @@ describe('the verifier subsystem', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(forks()).toHaveLength(2)
     expect(started(1)?.config?.lightClient).toBeUndefined()
-    expect(started(1)?.config?.lightClientOff).toMatch(/switched off/)
+    expect(started(1)?.config?.gnosis?.off).toMatch(/switched off/)
   })
 
   it('puts the host to sleep when the Swarm node is switched, so what it mounted from Swarm and its Swarm config do not outlive the switch', async () => {

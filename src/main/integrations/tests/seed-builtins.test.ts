@@ -8,7 +8,7 @@ import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../../protocols
 import { describeBuiltins } from '../builtins/index.js'
 import type { BuiltinEnv } from '../builtins/index.js'
 import { loadOrderOf } from '../builtins/loading.js'
-import { HELIOS_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
+import { SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -43,13 +43,13 @@ describe('seeding the built-ins', () => {
     const ids = service.entries().map((row) => row.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(service.entries().every((row) => row.builtIn)).toBe(true)
-    expect(ids).toEqual(expect.arrayContaining([SWARM_NODE_ID, HELIOS_ID, ENS_ID, NYM_ID, SOCKS5_ID, 'builtin:newtab', 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
+    expect(ids).toEqual(expect.arrayContaining([SWARM_NODE_ID, ENS_ID, NYM_ID, SOCKS5_ID, 'builtin:newtab', 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
     expect(ids.filter((id) => id.startsWith('builtin:std-'))).toHaveLength(OFFICIAL_MODULES.length)
     expect(stateOf(service, NYM_ID)).toBe('on')
     expect(stateOf(service, SOCKS5_ID)).toBe('idle')
     expect(entry(service, ENS_ID)).toMatchObject({ type: 'name-resolution', key: '.eth', provides: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }, { code: 'ETH_0_1', optional: true }, { code: 'ETH_NET_0_1', optional: true }] })
-    // The light client answers the whole code, its broadcast group included, as well as the read profile.
-    expect(entry(service, HELIOS_ID)).toMatchObject({ type: 'network-node', key: 'ETH_NET_0_1_READONLY', provides: ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1', 'SEPOLIA_NET_0_1_READONLY', 'SEPOLIA_NET_0_1', 'HOODI_NET_0_1_READONLY', 'HOODI_NET_0_1'] })
+    // The Ethereum light client is a package's row, added at a profile's first start: no built-in row answers the node codes, the test networks' included.
+    expect(service.entries().filter((row) => row.type === 'network-node' && row.provides?.some((code) => code.startsWith('ETH_NET_0_1') || code.startsWith('SEPOLIA_NET_0_1') || code.startsWith('HOODI_NET_0_1')))).toEqual([])
     expect(heard).toBe(1)
     seedBuiltins(service, env)
     expect(heard).toBe(1)

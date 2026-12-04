@@ -9,6 +9,7 @@ import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { EthProviderEntry, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
+import type { EthServersSource } from './eth-servers-source.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
 import { ipfsNodeEndpoint } from './ipfs-node.js'
@@ -105,6 +106,8 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(requestsCarried && { requestsCarried: true }),
     protocolSchemes,
     protocolPartitionSalt: stored.partitionSalt(),
+    // Ethereum is read through the nodes of the person's order (`ethProviders`): the host runs no light client of its own for it.
+    lightClient: undefined,
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),
     ...(gatherSources.length > 0 && { gather: { sources: gatherSources, partitionSalt: stored.partitionSalt() } }),

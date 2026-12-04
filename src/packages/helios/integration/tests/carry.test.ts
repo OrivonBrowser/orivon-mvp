@@ -32,7 +32,7 @@ function door (answers: readonly Answer[], done: { ok: boolean } = { ok: true })
   return Object.assign(fetch, { asked, said })
 }
 
-function memory (initial: Record<string, string> = {}): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { readonly values: Map<string, string>, writes: string[], failOn?: string } {
+function memory (initial: Record<string, string> = {}): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { readonly values: Map<string, string>, writes: string[], failOn: string | undefined } {
   const values = new Map(Object.entries(initial))
   const store = {
     values,

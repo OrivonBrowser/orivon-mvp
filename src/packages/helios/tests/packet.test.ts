@@ -88,7 +88,7 @@ function providedBy (script: string): Map<string, IntegrationImplementation> {
 }
 
 describe('the install\'s tests of the node, run in a host that has no network and no server', () => {
-  const network = vi.fn(async () => { throw new TypeError('this host has no network') })
+  const network = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => { throw new TypeError('this host has no network') })
   afterEach(() => { vi.unstubAllGlobals(); network.mockClear() })
 
   const registry = createStandardRegistry(OFFICIAL_MODULES).asView()
