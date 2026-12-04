@@ -27,7 +27,7 @@ import { integrationLoopbackAllowed, integrationTestServers } from '../../main/r
 import { liveRegistry } from '../../main/standards/live-registry.js'
 import { standardSwitchOf } from '../../main/standards/standard-switch.js'
 import { createWebContextHost } from '../../main/sessions/web-context-host.js'
-import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
+import { createElectronKeychain, createLentSeedReader } from '../../main/keyring/electron-keychain.js'
 import { noteReusedRequestId } from '../../main/diagnostics/request-id-notes.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
 import { devPasswordStorage } from '../../main/passwords/dev-password-storage.js'
@@ -155,6 +155,8 @@ export const brokerIpcSubsystem: Subsystem = {
       // full "never falls back to plaintext" reasoning.
       // A private session keeps no identity past its end, so its seed lives in memory only. A test build that asked for the stand-in keyring seals the seed with it, as it does the node key vaults, so a run with no system keyring keeps its identity across a relaunch.
       keychain: createElectronKeychain(ctx.app.getPath('userData'), ctx.privateSession ? SESSION_ONLY_STORAGE : devPasswordStorage()),
+      // A private session opens what its integrations sealed in the profile that opened it with that profile's identity, lent read-only, and seals nothing.
+      ...(ctx.privateSession ? { lentSeed: createLentSeedReader(ctx.privateIdentity, devPasswordStorage()) } : {}),
       // ADR-0019's Electron escape hatch. A LAZY GETTER, not `ctx.broker`
       // itself -- `deps` is built here to CONSTRUCT the broker a few lines
       // below, so `ctx.broker` is not published yet; `web-context-host.ts`'s

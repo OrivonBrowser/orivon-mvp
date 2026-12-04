@@ -37,7 +37,7 @@ async function openPanelSheet (app: ElectronApplication, ready = true): Promise<
   return { sheet, panel, n }
 }
 
-it('tells the panel the operation and nothing of who asks, and gives it four members and no way to confirm', async () => {
+it('tells the panel the operation and nothing of who asks, and gives it five members and no way to confirm', async () => {
   const run = await launchPanelSite()
   try {
     const { panel, n } = await openPanelSheet(run.app)
@@ -47,7 +47,7 @@ it('tells the panel the operation and nothing of who asks, and gives it four mem
     expect(Object.keys(facts.context ?? {}).sort()).toEqual(['code', 'facts', 'operationId'])
     const told = JSON.stringify(facts.context)
     for (const private_ of ['bisq.eth', 'Attila', 'scoreLevel', 'onBehalfOf']) expect(told).not.toContain(private_)
-    expect(facts.bridgeKeys).toEqual(['context', 'onClose', 'reject', 'setHeight'])
+    expect(facts.bridgeKeys).toEqual(['context', 'onClose', 'reject', 'secrets', 'setHeight'])
     expect(await confirmResults(run.app)).toEqual([])
     await finishConfirm(run.app, n)
   } finally {

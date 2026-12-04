@@ -52,3 +52,15 @@ window.probeStore = (value) => {
   if (typeof value === 'string') localStorage.setItem('probe', value)
   return localStorage.getItem('probe')
 }
+
+/** One call of `orivonIntegration.secrets`: `op` is available, encrypt or decrypt, and bytes go in and come out as plain arrays. */
+window.probeSecrets = async ({ op, bytes }) => {
+  const secrets = window.orivonIntegration?.secrets
+  if (secrets === undefined) return { ok: false, code: 'no secrets' }
+  try {
+    if (op === 'available') return { ok: true, value: await secrets.available() }
+    return { ok: true, value: Array.from(await secrets[op](Uint8Array.from(bytes))) }
+  } catch (error) {
+    return { ok: false, code: codeOf(error) }
+  }
+}

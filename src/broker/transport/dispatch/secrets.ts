@@ -13,7 +13,7 @@ export type SecretsControlMethod = Extract<ControlMethod, `secrets.${string}`>
 /** `secrets.*`'s dispatch cases, unchanged from ../ipc.ts's own switch. Every
  * one is a plain Uint8Array/boolean response, exactly `id.*`'s shape. */
 export async function dispatchSecrets (
-  broker: Broker,
+  broker: Pick<Broker, 'secrets'>,
   origin: string,
   method: SecretsControlMethod,
   payload: unknown

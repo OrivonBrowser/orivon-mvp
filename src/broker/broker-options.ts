@@ -9,7 +9,7 @@ import type { Resolver } from './policy/connect.js'
 import type { RouteBrokerOptions } from './route/provider.js'
 import type { BrokerFs, PickPath } from './fs-contracts.js'
 import type { WebContextHost } from './web-context-contracts.js'
-import type { Keychain } from './secrets-contracts.js'
+import type { Keychain, LentSeedReader } from './secrets-contracts.js'
 import type { DialSecure } from './secure-dial-contracts.js'
 import type { Bind, Dial, Listen, ListenSecure, ProxyProbe } from './broker-contracts.js'
 import type { LookupAddress } from '../contracts/index.js'
@@ -57,6 +57,12 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly now: () => number
   readonly fs: BrokerFs
   readonly keychain: Keychain
+  /**
+   * Present in a private session and in no other process, whether or not an identity was lent: the profile's identity seed, read-only. Its
+   * presence is what makes `orivon.secrets` seal nothing here (`encrypt` rejects `unavailable`, `available()` is false), and `decrypt` opens with
+   * it for an integration's principal and for no site. Never read by `orivon.id`, which keeps the session's own seed.
+   */
+  readonly lentSeed?: LentSeedReader
   /** `orivon.fs.userSelected`'s real OS picker (see `PickPath`'s own doc). */
   readonly pickPath: PickPath
   /**

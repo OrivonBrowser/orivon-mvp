@@ -117,7 +117,7 @@ context the same way.
 
 Outside this path an integration is one more holder of a grant. Every other capability (`fs`, `id`, `secrets`, `web`, `embed`, `trust`, `fetch`, `listen`, `udpBind`) takes the broker's `canonical`
 key, which answers an integration's principal as it answers a site's origin, and reads `ledger.currentGrant(key, kind)`: with no
-grant a principal gets the same `denied` and words a site gets, and no capability branches on the holder's kind.
+grant a principal gets the same `denied` and words a site gets, and no capability branches on the holder's kind but one: in a private session, `secrets` opens what an integration's principal sealed in the profile, with the seed the profile lent (`lentSeed`), and seals nothing for anyone; a site never gets the lent seed.
 
 `net.ts`, `net-connect-secure.ts` and `lookup` ask `egress-callers.ts` who the caller is before they look at a grant. A
 site's origin passes through unchanged. An `integration:<origin>#<id>` principal that the host says holds the egress

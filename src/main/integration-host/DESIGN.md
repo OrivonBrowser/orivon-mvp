@@ -37,3 +37,9 @@ and says which function is missing and which node answers in the provider's plac
 ## A call made inside another's carries the chain's step
 
 A call the integration makes inside the one it answers (`call-code` with `serving`) is nested from the call's `serves`, which carries the chain's sink (`CallContext.lines`). The provider that answers it says its lines to the same step under its own name, through its own channel's pace (`channel-progress.ts`), and the lines go to the step and never to the document of the outer call. See `../standards/DESIGN.md`.
+
+## Why a host's partition name is 32 digits
+
+A host's deepest file, in Cache Storage, has to stay under Windows' 260-character path limit, so the partition name keeps 32 hex digits of the declaration's key. The console relay's twenty-line budget keeps a page nobody watches from filling the log ring that a bug report reads.
+
+The host's `HOST_SANDBOX` is why `window.print()` is ignored in a host.

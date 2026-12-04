@@ -313,5 +313,10 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown) => void) | undefined
   Reflect.deleteProperty(target, tunnelKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), condition, refusal, unavailable, ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  // `secrets` is left the same way, by every page host.
+  const secretsKey = Symbol.for('orivon.integration-secrets')
+  const secrets = Reflect.getOwnPropertyDescriptor(target, secretsKey)?.value as object | undefined
+  Reflect.deleteProperty(target, secretsKey)
+
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), condition, refusal, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

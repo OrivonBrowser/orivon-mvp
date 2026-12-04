@@ -68,6 +68,11 @@ export interface SubsystemContext extends IntegrationsContext, CompatContext, Pa
    */
   readonly privateKeystore?: string | undefined
   /**
+   * The opening profile's identity seed file, when this private session was lent one: it opens what its integrations' principals sealed in
+   * that profile with it, and never writes it or seals with it. Undefined in a profile's own process and when none was lent. Fixed for the life of the process.
+   */
+  readonly privateIdentity?: string | undefined
+  /**
    * The running app's one `Broker`. Nothing else in the process may
    * construct a second one: two independently-constructed brokers mean two
    * disagreeing grant ledgers for one running app, so every subsystem that
@@ -253,12 +258,14 @@ class SubsystemContextImpl implements SubsystemContext {
   readonly privateSession: boolean
   readonly privateTunnel: PrivateTunnel | null
   readonly privateKeystore: string | undefined
+  readonly privateIdentity: string | undefined
 
-  constructor (app: App, privateSession: boolean, privateTunnel: PrivateTunnel | null, privateKeystore?: string) {
+  constructor (app: App, privateSession: boolean, privateTunnel: PrivateTunnel | null, privateKeystore?: string, privateIdentity?: string) {
     this.app = app
     this.privateSession = privateSession
     this.privateTunnel = privateSession ? privateTunnel : null
     this.privateKeystore = privateSession ? privateKeystore : undefined
+    this.privateIdentity = privateSession ? privateIdentity : undefined
   }
 
   get broker (): Broker | undefined {
@@ -375,8 +382,8 @@ class SubsystemContextImpl implements SubsystemContext {
  * The one way to build a `SubsystemContext`. `main/index.ts` calls this
  * once, at startup, and threads the result through `runAfterReady`.
  */
-export function createSubsystemContext (app: App, privateSession = false, privateTunnel: PrivateTunnel | null = null, privateKeystore?: string): SubsystemContext {
-  return new SubsystemContextImpl(app, privateSession, privateTunnel, privateKeystore)
+export function createSubsystemContext (app: App, privateSession = false, privateTunnel: PrivateTunnel | null = null, privateKeystore?: string, privateIdentity?: string): SubsystemContext {
+  return new SubsystemContextImpl(app, privateSession, privateTunnel, privateKeystore, privateIdentity)
 }
 
 /**

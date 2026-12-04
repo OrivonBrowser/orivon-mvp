@@ -8,7 +8,7 @@
 // One launched with INTEGRATION_HOST_TUNNEL_ARGUMENT, because it is a tunnel, is also given
 // `provideTunnel`, and receives the port of each stream the browser asks it to open on a channel of its own. A component's
 // document is never given `provideTunnel`. One launched with INTEGRATION_HOST_AGENT_ARGUMENT, because its row is an AI agent's, is given
-// `agent.plan` and `agent.mode`; a component's document never is.
+// `agent.plan` and `agent.mode`; a component's document never is. Every page host is given `secrets`, answered by the browser for the integration it runs for.
 import { contextBridge, ipcRenderer } from 'electron'
 import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_EGRESS_CHANNEL, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_NET_SERVERS_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../main/channels.js'
 import { LIMITS } from '../contracts/index.js'
@@ -16,6 +16,8 @@ import { parseComponentLaunch } from '../main/integration-host/component-launch.
 import { exposeHostRoutedNetwork } from './expose-fetch-route.js'
 import { inMainFrame } from './frame.js'
 import { createHostNetBridge } from './integration-host-net.js'
+import { createHostSecretsBridge } from './integration-host-secrets.js'
+import { installHostSecrets } from './integration-host-secrets-world.js'
 import { createHostTunnel } from './integration-host-tunnel.js'
 import { installHostNet } from './integration-host-net-world.js'
 import { installProvidedCallSeam, provideComponent } from './integration-host-component.js'
@@ -57,7 +59,8 @@ if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, 
           args: [createHostNetBridge(runtime.tunnel), { readWindowBytes: LIMITS.readWindowBytes, writeWindowBytes: LIMITS.writeWindowBytes, inboundDatagramWindow: LIMITS.inboundDatagramWindow, outboundDatagramWindow: LIMITS.outboundDatagramWindow }, declaredNetServers(process.argv, INTEGRATION_HOST_NET_SERVERS_ARGUMENT)]
         })
       }
-      // Immediately before installHostApi, in the same synchronous turn: it takes the builder off the window.
+      // Immediately before installHostApi, in the same synchronous turn: it takes the builder, and `secrets`, off the window.
+      contextBridge.executeInMainWorld({ func: installHostSecrets, args: [createHostSecretsBridge()] })
       contextBridge.executeInMainWorld({ func: installCodeStreamBuilder, args: [] })
       contextBridge.executeInMainWorld({ func: installHostApi, args: [runtime.bridge] })
       if (net) exposeHostRoutedNetwork()

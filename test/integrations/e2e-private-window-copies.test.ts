@@ -5,19 +5,25 @@
 // both are listed. A private window opened from a running profile is given the same copy before it starts.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-private-window-copies.test.ts
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { WEB3_DECLARATION_ID, WEB3_ORIGIN } from '../../src/packages/web3/integration/declaration.js'
-import type { Integration } from '../../src/contracts/index.js'
+import type { Integration, Manifest } from '../../src/contracts/index.js'
 import { searchSource } from '../../src/main/integrations/builtins/search.js'
 import { scoresSource } from '../../src/main/integrations/builtins/scores.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { grantApp } from '../app-behaviours/app-behaviour-support.js'
+import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { btcNodeSiteFiles } from '../apps/integrations/node-pages/btc-site.mjs'
+import { seam } from './channel-support.js'
 import { privatePeer } from '../window/private-peer.js'
 import type { PrivatePeer } from '../window/private-peer.js'
 
@@ -142,3 +148,69 @@ it.skipIf(process.platform !== 'linux')('starts a private window opened from a r
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS * 2)
+
+const SECRETS_SITE = 'btcnode.eth'
+const SECRETS_ORIGIN = `https://${SECRETS_SITE}`
+const NODE_PRINCIPAL = integrationPrincipal(SECRETS_ORIGIN, 'node') ?? ''
+const KEYRING = { ORIVON_TEST_PASSWORD_KEYRING: '1' }
+const SECRET = [7, 1, 4, 255, 0, 42]
+
+interface Answer { readonly ok: boolean, readonly code?: string, readonly value?: boolean | number[] }
+const probe = async (app: ElectronApplication, op: 'available' | 'encrypt' | 'decrypt', bytes: readonly number[] = []): Promise<Answer> => await seam<Answer>(app, 'call', NODE_PRINCIPAL, 'probeSecrets', { op, bytes })
+
+it('[app:private-window-copy-opens-and-never-seals] the copy of an integration the person allowed in private windows opens what its principal sealed in the profile when the profile lends its identity, seals nothing, and opens nothing when none is lent', async () => {
+  const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: 'http://127.0.0.1:9' })) }, {})
+  const secretsManifest: Manifest = { ...manifestOf('app.orivon.integrations.private-secrets', 'Secrets probe'), capabilities: { secrets: {} } }
+  const grantSecrets = async (app: ElectronApplication): Promise<void> => { await grantApp(app, NODE_PRINCIPAL, secretsManifest, [{ capability: 'secrets', patterns: [] }]) }
+  const names = { [SECRETS_SITE]: 'v1' }
+  try {
+    // ---- 1. a normal window: the node is installed and seals ----
+    const normal = await launchPhase(rig, { names, env: KEYRING })
+    let home = ''
+    let sealed: number[] = []
+    try {
+      home = profileDirOf(normal) ?? ''
+      await devGrant(normal, grantRequest(SECRETS_ORIGIN, manifestOf('app.orivon.integrations.private-secrets-site', 'Bitcoin node site')))
+      const installed = await seam<{ outcome: string }>(normal, 'install', `${SECRETS_ORIGIN}/`, ['node'])
+      expect(installed.outcome).toBe('installed')
+      await grantSecrets(normal)
+      expect((await seam<{ ok: boolean }>(normal, 'start', NODE_PRINCIPAL)).ok).toBe(true)
+      const answer = await probe(normal, 'encrypt', SECRET)
+      expect(answer.ok).toBe(true)
+      sealed = Array.isArray(answer.value) ? answer.value : []
+    } finally {
+      await closeElectron(normal, { keepProfile: true })
+    }
+    const file = join(home, 'integrations', 'installed.json')
+    const record = JSON.parse(readFileSync(file, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
+    for (const entry of record.entries) if (entry.id === `${SECRETS_ORIGIN}#node`) entry.privateWindows = true
+    writeFileSync(file, JSON.stringify(record))
+    const seed = join(home, 'identity', 'seed.json')
+    const before = readFileSync(seed, 'utf8')
+
+    // ---- 2. a private window lent the profile's identity: it opens, and seals nothing ----
+    const lent = await launchPhase(rig, { names, reuse: home, env: KEYRING, args: ['--orivon-private', `--orivon-private-identity=${seed}`] })
+    try {
+      await grantSecrets(lent)
+      expect((await seam<{ ok: boolean }>(lent, 'start', NODE_PRINCIPAL)).ok).toBe(true)
+      expect((await probe(lent, 'decrypt', sealed)).value).toEqual(SECRET)
+      expect((await probe(lent, 'available')).value, 'a private copy cannot seal, so it is not available').toBe(false)
+      expect((await probe(lent, 'encrypt', SECRET)).code).toBe('unavailable')
+    } finally {
+      await closeElectron(lent, { keepProfile: true })
+    }
+    expect(readFileSync(seed, 'utf8'), 'the lent identity is read and never written').toBe(before)
+
+    // ---- 3. a private window lent nothing: its own seed is new, so it opens nothing ----
+    const bare = await launchPhase(rig, { names, reuse: home, env: KEYRING, args: ['--orivon-private'] })
+    try {
+      await grantSecrets(bare)
+      expect((await seam<{ ok: boolean }>(bare, 'start', NODE_PRINCIPAL)).ok).toBe(true)
+      expect((await probe(bare, 'decrypt', sealed)).code).toBe('invalid')
+    } finally {
+      await closeElectron(bare)
+    }
+  } finally {
+    await rig.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
