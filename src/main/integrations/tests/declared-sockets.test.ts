@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { declaresSocketKind } from '../declared-sockets.js'
 
-const asking = (net: unknown): Pick<Integration, 'capabilities'> => ({ capabilities: { net } as Integration['capabilities'] })
+const asking = (net: unknown): Pick<Integration, 'capabilities'> => ({ capabilities: { net } as unknown as NonNullable<Integration['capabilities']> })
 
 describe('a declaration that names a socket kind', () => {
   it.each([

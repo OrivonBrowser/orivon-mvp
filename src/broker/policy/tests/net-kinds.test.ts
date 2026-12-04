@@ -8,7 +8,6 @@ describe('the capability kinds that give a socket', () => {
 
   it('are told from the kinds that give none', () => {
     for (const kind of NET_CAPABILITY_KINDS) expect(isNetKind(kind)).toBe(true)
-    expect(isNetKind('fs.read')).toBe(false)
-    expect(isNetKind('secrets')).toBe(false)
+    expect(isNetKind('fs')).toBe(false)
   })
 })

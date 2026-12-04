@@ -51,6 +51,9 @@ function bridgeWith (registered: TunnelRun[], refusal?: unknown): HostNetBridge 
   return {
     netConnect: async () => await Promise.resolve({} as never),
     netConnectSecure: async () => await Promise.resolve({} as never),
+    netListen: async () => await Promise.resolve({} as never),
+    netListenSecure: async () => await Promise.resolve({} as never)
+    netUdpBind: async () => await Promise.resolve({} as never),
     netLookup: async () => await Promise.resolve([]),
     tunnel: { provide: (run) => { if (refusal !== undefined) throw refusal; registered.push(run) } }
   }
@@ -67,7 +70,7 @@ const settle = async (): Promise<void> => { for (let turn = 0; turn < 20; turn++
 
 describe('provideTunnel standing in a tunnel host\'s main world', () => {
   it('is left only when the bridge has a tunnel, and not enumerable', () => {
-    const none = stand({ netConnect: async () => await Promise.resolve({} as never), netConnectSecure: async () => await Promise.resolve({} as never), netLookup: async () => await Promise.resolve([]) })
+    const none = stand({ netConnect: async () => await Promise.resolve({} as never), netConnectSecure: async () => await Promise.resolve({} as never), netListen: async () => await Promise.resolve({} as never), netListenSecure: async () => await Promise.resolve({} as never), netUdpBind: async () => await Promise.resolve({} as never), netLookup: async () => await Promise.resolve([]) })
     expect(none.provideTunnel).toBeUndefined()
     const some = stand(bridgeWith([]))
     expect(typeof some.provideTunnel).toBe('function')

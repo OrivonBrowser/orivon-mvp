@@ -77,7 +77,7 @@ describe('the host\'s end of orivonIntegration.net', () => {
     electron.invoke.mockResolvedValue({ id: 'x', ok: true, result: { id: 'handle-9', localAddress: '127.0.0.1', localPort: 8333 } })
     const bridge = createHostNetBridge()
 
-    const listening = bridge.netListen({ port: 8333, scope: undefined })
+    const listening = bridge.netListen({ port: 8333, scope: undefined } as { port: number })
     await vi.waitFor(() => { expect(electron.invoke).toHaveBeenCalled() })
     electron.listeners.get(INTEGRATION_HOST_NET_PORT_CHANNEL)?.({ ports: [fakeRawPort()] }, { handleId: 'handle-9' })
     const server = await listening
@@ -101,7 +101,7 @@ describe('the host\'s end of orivonIntegration.net', () => {
     electron.invoke.mockResolvedValue({ id: 'x', ok: false, code: 'denied', message: 'no tcp.listen.local or network grant is held by this origin' })
     const bridge = createHostNetBridge()
 
-    await expect(bridge.netListen({ port: 8333 })).rejects.toMatchObject({ code: 'denied' })
+    await expect(bridge.netListen({ port: 8333, scope: undefined } as { port: number })).rejects.toMatchObject({ code: 'denied' })
     await expect(bridge.netUdpBind({ port: 6881 })).rejects.toMatchObject({ code: 'denied' })
     await expect(bridge.netListenSecure({ port: 8443, cert: 'C', key: 'K' })).rejects.toMatchObject({ code: 'denied' })
   })
@@ -112,7 +112,7 @@ describe('the host\'s end of orivonIntegration.net', () => {
       electron.invoke.mockResolvedValue({ id: 'x', ok: true, result: { id: 'handle-9', localAddress: '127.0.0.1', localPort: 8333 } })
       const bridge = createHostNetBridge()
 
-      const pending = bridge.netListen({ port: 8333 })
+      const pending = bridge.netListen({ port: 8333, scope: undefined } as { port: number })
       pending.catch(() => {})
       await vi.advanceTimersByTimeAsync(40_000)
       await expect(pending).rejects.toBeDefined()
