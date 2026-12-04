@@ -93,7 +93,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Where a site that holds no row, the rows read whole, is written down before its files are pinned, so an install cut short after the pin leaves a release owed, found at the next start; the entry comes off the list before the rows are added. */
   readonly owed?: ReleasesOwed
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
-  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }> }
+  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal | RunRefusal }> }
 }
 
 export interface InstallRunRequest extends InstallPlanRequest {

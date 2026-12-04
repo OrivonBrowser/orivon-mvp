@@ -8,7 +8,7 @@ import { createLiveRegistry } from '../../standards/live-registry.js'
 import { capabilityGrantId, grantsOf, UPDATE_KEYS_GRANT_ID } from '../planned-grants.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem } from '../install-plan.js'
 import { planUpdate } from '../update-plan.js'
-import type { UpdatePlan } from '../update-plan.js'
+import type { OfferedFiles, UpdatePlan } from '../update-plan.js'
 
 const ORIGIN = 'https://site.example'
 const standards = { view: createLiveRegistry().view }
@@ -24,10 +24,13 @@ function itemOf (declaration: Integration): PlanItem {
 }
 
 /** The plan of moving what was accepted as `installed` to `next`. */
-function plan (installed: Integration, next: Integration): UpdatePlan {
+function plan (installed: Integration, next: Integration, files?: OfferedFiles): UpdatePlan {
   const held = { id: `${ORIGIN}#${installed.id}`, principal: integrationPrincipal(ORIGIN, installed.id) ?? '', declaration: installed, declarationHash: declarationHashOf(installed) }
-  return planUpdate(deps, [held], { origin: ORIGIN, items: [itemOf(next)], root: undefined } as unknown as InstallPlan)
+  return planUpdate(deps, [held], { origin: ORIGIN, items: [itemOf(next)], root: undefined } as unknown as InstallPlan, undefined, files)
 }
+
+/** The offered files as `keyFiles` reads them: the one integration of these tests ran other files before, or the same ones. */
+const filesMoved = (moved: boolean): OfferedFiles => ({ root: 'sha256:new', moved: new Set(moved ? [`${ORIGIN}#search`] : []) })
 
 describe('an update that lists capability kinds', () => {
   it('asks again for a kind the accepted declaration did not list, with the row of that kind alone', () => {
@@ -81,5 +84,39 @@ describe('an update of an integration that holds keys', () => {
   it('asks nothing when the declaration is the one accepted, and nothing of another type with the same capabilities', () => {
     expect(plan(account(), account()).asks).toBe(false)
     expect(plan(search({ secrets: {} }, 'Before'), search({ secrets: {} }, 'After')).asks).toBe(false)
+  })
+
+  it('asks in the same one row when only the files moved, for an Account and for a Crypto, whatever the declaration says', () => {
+    for (const make of [account, crypto]) {
+      const update = plan(make(), make(), filesMoved(true))
+      const [item] = update.items
+      expect(item?.kind).toBe('widened')
+      expect(update.asks).toBe(true)
+      expect(item?.grants.map((grant) => grant.id)).toEqual([UPDATE_KEYS_GRANT_ID])
+      expect(item?.grants[0]).toMatchObject({ optional: false, own: true })
+    }
+  })
+
+  it('applies as it does today when the files are the ones accepted, whether or not they were read', () => {
+    for (const make of [account, crypto]) {
+      for (const files of [filesMoved(false), undefined]) {
+        const update = plan(make(), make(), files)
+        expect(update.items[0]?.kind).toBe('same')
+        expect(update.asks).toBe(false)
+      }
+    }
+  })
+
+  it('asks nothing of a type that holds no keys when its files moved', () => {
+    const update = plan(search({ secrets: {} }), search({ secrets: {} }), filesMoved(true))
+    expect(update.items[0]?.kind).toBe('same')
+    expect(update.asks).toBe(false)
+  })
+
+  it('stands for another version when the files read are others, for a site not served from content, so a version kept is not taken for the next', () => {
+    const a = plan(account(), account(), filesMoved(true))
+    const b = plan(account(), account(), { root: 'sha256:other', moved: new Set([`${ORIGIN}#search`]) })
+    expect(a.offeredKey).not.toBe(b.offeredKey)
+    expect(a.offeredKey).not.toBe(plan(account(), account()).offeredKey)
   })
 })
