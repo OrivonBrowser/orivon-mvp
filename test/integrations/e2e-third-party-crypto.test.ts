@@ -222,6 +222,27 @@ it('asks before it replaces the built-in Crypto, changes nothing on Keep, and on
   expect([after.prepare, after.read, after.finish]).toEqual([1, 1, 1])
 }, QA_TEST_TIMEOUT_MS * 2)
 
+it('draws the chips the Crypto answered as its own quoted words in the box that names it, and never as the browser\'s own pills', async () => {
+  const theirs = [1, 2, 3, 4].map((number) => `Test Nostr warns ${String(number)}`)
+  await misbehave(app, NOSTR_PRINCIPAL, { chips: true })
+  try {
+    await enter(siteA)
+    const pending = start(siteA, NOSTR, [{ fn: 'signEvent', args: [{ ...event, content: 'a request the Crypto warns of' }] }], NOSTR_GROUPS)
+    const sheet = await waitConfirm(app)
+    const shown = await readConfirm(sheet)
+    expect(shown.readBy, 'the sheet names the Crypto that read the request').toContain('Read by Test Nostr')
+    expect(shown.saidBy, 'the Crypto\'s chips sit in the box that says whose words they are').toBe('Said by Test Nostr')
+    expect(shown.saidChips, 'every chip the Crypto answered, verbatim, as a quoted line of that box').toEqual(theirs)
+    expect(shown.chips, 'none of them is a pill: a pill is only ever the browser\'s own flag, and this request raises none').toEqual([])
+    expect(shown.headline, 'the Crypto\'s own title stays its quote').toContain('Test Nostr reads a note')
+    await pressReject(sheet)
+    expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+    await pending.catch(() => undefined)
+  } finally {
+    await misbehave(app, NOSTR_PRINCIPAL, { chips: false })
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
 it('ends a call whose request names another key or carries a field the standard does not have, and shows the person nothing', async () => {
   await misbehave(app, NOSTR_PRINCIPAL, { otherPath: true })
   await signRefused(siteA)

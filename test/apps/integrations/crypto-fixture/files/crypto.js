@@ -1,12 +1,12 @@
 // The hidden host of the fixture Crypto `Test Nostr`. It answers CRYPTO_RULES_0_2 for NOSTR_0_1 as the browser's own Crypto of the code
 // does: the npub of an x-only key, the signing request of a `signEvent` call (the event as the canonical JSON the Account signs), the
-// facts the person reads of that request (`read`: a line of its own words), and the signed event built from the signature. It holds no key. `window.cryptoBehaviour(change)` makes it dishonest, and `window.cryptoDefaults`
+// facts the person reads of that request (`read`: a line of its own words), and the signed event built from the signature. It holds no key. `window.cryptoBehaviour(change)` makes it dishonest (or, with `chips`, makes `read` answer four danger chips), and `window.cryptoDefaults`
 // (written by `site.mjs`) is how it starts, so a spec can have an install refuse it or watch the browser refuse what it answers.
 const COIN = 'NOSTR_0_1'
 const SCHEME = 'secp256k1-schnorr'
 const EVENT_TYPE = 'nostr-event'
 
-const state = { calls: { addressFromKey: 0, prepare: 0, read: 0, finish: 0 }, behaviour: { wrongAddress: false, otherPath: false, extraField: false, noFacts: false, ...(window.cryptoDefaults ?? {}) } }
+const state = { calls: { addressFromKey: 0, prepare: 0, read: 0, finish: 0 }, behaviour: { wrongAddress: false, otherPath: false, extraField: false, noFacts: false, chips: false, ...(window.cryptoDefaults ?? {}) } }
 window.cryptoState = () => state
 window.cryptoBehaviour = (change) => { Object.assign(state.behaviour, change); return state.behaviour }
 
@@ -73,6 +73,9 @@ function eventOf (value) {
   return { created_at: createdAt, kind, tags, content }
 }
 
+/** The four chips `read` answers when the `chips` behaviour is on: every one a danger, the most a sheet has slots for. */
+const DANGERS = [1, 2, 3, 4].map((number) => ({ kind: 'danger', text: `Test Nostr warns ${String(number)}` }))
+
 const sha256 = async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 
 window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
@@ -117,7 +120,7 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
       facts: {
         headline: `Test Nostr reads a note of kind ${String(event.kind)}`,
         rows: [{ label: 'Note', value: String(event.content).slice(0, 200) }],
-        chips: []
+        chips: state.behaviour.chips ? DANGERS : []
       }
     }
   },
