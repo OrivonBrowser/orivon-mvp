@@ -15,12 +15,8 @@ import type { NodeSecret } from '../local-node/protocol.js'
 
 const derive = promisify(pbkdf2)
 
-export const KEYS_DIR = 'keys'
-export const KEYSTORE_FILE = 'swarm.key'
-/** The folder, beside the node's state, that holds the identity of a run whose key cannot be kept. */
-export const SESSION_DIR = 'session'
-/** What the node writes its key to, in plain hex, when it finds no keystore: `identity.json` (the key, the overlay's nonce and the libp2p keypair) and `signing.key`. */
-export const PLAIN_KEY_FILES = ['identity.json', 'signing.key'] as const
+export { KEYS_DIR, KEYSTORE_FILE, PLAIN_KEY_FILES, SESSION_DIR } from './key-files.js'
+import { KEYS_DIR, KEYSTORE_FILE, PLAIN_KEY_FILES, SESSION_DIR } from './key-files.js'
 
 /** The standard's own default for `pbkdf2`: the node derives with it when it opens the keystore. The password is 192 random bits, so the cost protects nothing more than it must. */
 const PBKDF2_ROUNDS = 262_144
