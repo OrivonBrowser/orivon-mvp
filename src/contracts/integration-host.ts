@@ -57,6 +57,19 @@ export interface IntegrationCallContext {
    *   second, and a line replaced before it was shown is never shown.
    */
   readonly progress: (detail: string, fraction?: number) => void
+  /**
+   * Says that the answer this call is giving is proven: the integration checked it against a chain it follows, as a light client does, and did not take it on
+   * a server's word. It says it beside the answer, never inside it, so no standard's shape changes for it. `block`, when given, is the block the answer was
+   * proven at: a whole number from 0 to 9007199254740991. The rules bind every browser that hands out a context, and an integration may rely on each:
+   * - Always present, and never throws or returns anything. A call to it with a `block` that is no such number, a call after the call ended and a call of a
+   *   function that streams its result are dropped without a word, and the answer stays unproven: an answer is proven only by a call that was heard.
+   * - Says nothing for the next call: each call starts unproven, and a nested call made through `use` is proven by the integration that answers it, never by this one.
+   * - Calling it again replaces the block; no call takes the mark back.
+   * - A caller that did not ask for proof (`UseOptions.proof`) is answered as it would be without any: a site learns nothing of whether a provider proves.
+   *   One that asked reads `proven` and `block` with the value.
+   * - The browser believes the word of the integration and shows the integration's level beside what it served, so a person judges how far to trust it.
+   */
+  readonly prove: (block?: number) => void
 }
 
 /**
@@ -254,6 +267,17 @@ export interface OrivonIntegrationHost {
    * no other provider takes it over. Never throws: a `reason` that is not text is read as empty.
    */
   refusal(reason: string): Error
+
+  /**
+   * Makes the error for a function of a provided code to throw when it cannot answer and wants the asker told why in the browser's own words:
+   * `throw orivonIntegration.unavailable(words)`. The call ends `'unavailable'` as any failure of a function does, and the router's walk goes on to the next
+   * provider as it does for any other (a function that writes ends `'timeout'`, as above); what `words` adds is only what a page that asked is told.
+   * The browser passes `words` on exactly when they are one of a closed set of sentences it holds for the failures a page can act on, the set the router
+   * keeps for the core's own providers (`src/main/standards/page-words.ts`); any other text, and any text that is not a string, makes a bare `'unavailable'`,
+   * as if the function had thrown an error of its own. So the integration never chooses what a page reads: it names one of the browser's sentences, and a
+   * sentence outside the set reaches no one. Never throws.
+   */
+  unavailable(words: string): Error
 
   /**
    * Opens connections of its own. Present only on an integration whose type

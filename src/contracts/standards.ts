@@ -20,6 +20,20 @@ export interface UseOptions {
    * in the call; a name a code does not define is ignored for that code.
    */
   readonly groups?: readonly string[]
+  /**
+   * Whether the call wants to know that an answer is proven, for an integration that asks other providers for what it answers with, and never for a site.
+   * Omitted, a call resolves to the value, as it always has. With `'with'`, every function of the handles this call returns resolves to
+   * `{ value, proven, block? }`: `value` is what it would have resolved to, `proven` says whether the provider that answered gave the answer as proven (see
+   * `IntegrationCallContext.prove`), and `block` is the block it says it proved the answer at, when it names one. With `'only'` the shape is the same and
+   * `proven` is always true, because a provider whose answer is not proven is passed over for that call, as one that could not answer: it counts
+   * as no failure of that provider and the router asks the next one in the person's order, and when no provider answers proven the call ends `'unavailable'`.
+   * A function that streams its result is refused `'invalid'` for a call that asked for proof: a stream has no single answer to prove.
+   *
+   * Honoured for an integration's own `use` (`OrivonIntegrationHost.use`) and for the `use` of its call context (`IntegrationCallContext.use`). A site's
+   * `orivon.use` ignores it and resolves as if it were left out, so no page learns whether a provider proves its answers, or whether the person runs a
+   * light client. *Provisional*: the first site that needs to read proof settles whether this widens.
+   */
+  readonly proof?: 'with' | 'only'
 }
 
 /**
