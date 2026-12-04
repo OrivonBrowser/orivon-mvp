@@ -7,6 +7,7 @@ import type { OrivonErrorCode } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { isUsableName } from '../standards/type-spec.js'
 import { fractionOf } from '../protocols/resolution/progress.js'
+import { MAX_CONDITION_ID_CHARS, isConditionWords } from './condition-report.js'
 import { isProgressLine } from './progress-line.js'
 
 /** Most arguments one call carries, the bound `use.call` has. */
@@ -70,9 +71,11 @@ export type FromIntegration =
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly stream: true }
   /** `detail` is what the function threw, in words for a log (`failureDetailOf`): the one thing of a failure the browser keeps besides its code, and it keeps it only in the log, and there only for a folder loaded for testing. */
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly detail?: string }
+  /** The function threw the error `orivonIntegration.refusal` made: it declined the call on purpose. `code` is `invalid`; the asker reads `invalid` and the router's walk ends. */
+  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'invalid', readonly refused: true, readonly detail?: string }
   /** The answer to the browser's `pull` of the stream held under `id`: an item, or with `done` the final value. */
   | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }
-  | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
+  | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly refused?: true }
   | { readonly type: 'use', readonly id: number, readonly codes: readonly string[], readonly groups?: readonly string[] }
   /**
    * With `stream`, a function that streams its result: no `answer` comes back. The browser opens the stream and the integration reads it with `pull`
@@ -89,6 +92,12 @@ export type FromIntegration =
   | { readonly type: 'tunnel-opened', readonly id: number, readonly ok: boolean, readonly failure?: OrivonErrorCode, readonly detail?: string }
   /** What the call `id` is doing now, for the loading screen of the load it serves. The document sends it for every call in flight, whether or not anyone is looking, and the browser drops what nobody listens to. */
   | { readonly type: 'progress', readonly id: number, readonly detail: string, readonly fraction?: number }
+  /**
+   * `orivonIntegration.condition(id, words?)`: a report of how the integration stands, or with no `words` the clearing of `id`. `id` is at most 64 characters and is judged by the browser
+   * (a report under an id that breaks the rule is dropped and logged, never a strike); `words` is text as `conditionWordsOf` leaves it, or empty when the page gave words that are no text
+   * or are empty once cleaned, which the browser drops and logs the same way.
+   */
+  | { readonly type: 'condition', readonly id: string, readonly words?: string }
   /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
   | { readonly type: 'background-ended', readonly failure?: OrivonErrorCode }
 
@@ -165,23 +174,26 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, code: data.code, missing: [...data.missing] } }
     }
     case 'reply': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'detail', 'stream'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'detail', 'stream', 'refused'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a reply names the call it answers')
+      if (data.refused !== undefined && (data.refused !== true || data.ok !== false)) return refuse(id, 'only a failure is refused, and it says so with true')
       if (data.stream !== undefined) return data.stream === true && data.ok === true && !Object.hasOwn(data, 'value') && !Object.hasOwn(data, 'code') && !Object.hasOwn(data, 'detail') ? { ok: true, message: { type, id, ok: true, stream: true } } : refuse(id, 'a stream is an answer with no value and no code')
       if (data.ok === true) return Object.hasOwn(data, 'code') || Object.hasOwn(data, 'detail') ? refuse(id, 'an answer carries no code') : { ok: true, message: { type, id, ok: true, value: data.value } }
       if (data.ok !== false || Object.hasOwn(data, 'value')) return refuse(id, 'ok is true or false, and a failure carries a code only')
       // The words are for the log and a document that sends none, or sends what is no text, still has its call answered: they are left out, not refused.
       const detail = failureDetailOf(data.detail)
+      if (data.refused === true) return { ok: true, message: { type, id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }) } }
       return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code), ...(detail === undefined ? {} : { detail }) } }
     }
     case 'step': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'done', 'value', 'code'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'done', 'value', 'code', 'refused'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a step names the stream it answers')
-      if (data.ok === true) return typeof data.done === 'boolean' && !Object.hasOwn(data, 'code') ? { ok: true, message: { type, id, ok: true, done: data.done, value: data.value } } : refuse(id, 'a step says whether the stream is done, and carries no code')
+      if (data.ok === true) return typeof data.done === 'boolean' && !Object.hasOwn(data, 'code') && !Object.hasOwn(data, 'refused') ? { ok: true, message: { type, id, ok: true, done: data.done, value: data.value } } : refuse(id, 'a step says whether the stream is done, and carries no code')
       if (data.ok !== false || Object.hasOwn(data, 'value') || Object.hasOwn(data, 'done')) return refuse(id, 'ok is true or false, and a failure carries a code only')
-      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
+      if (data.refused !== undefined && data.refused !== true) return refuse(id, 'a refusal says so with true')
+      return { ok: true, message: { type, id, ok: false, code: data.refused === true ? 'invalid' : replyCodeOf(data.code), ...(data.refused === true ? { refused: true as const } : {}) } }
     }
     case 'pull':
     case 'cancel': {
@@ -228,6 +240,14 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (data.fraction === undefined) return { ok: true, message: { type, id, detail: data.detail } }
       if (fractionOf(data.fraction) === undefined) return refuse(id, 'fraction is a number from 0 to 1')
       return { ok: true, message: { type, id, detail: data.detail, fraction: data.fraction as number } }
+    }
+    case 'condition': {
+      const extra = keysOnly(data, ['type', 'id', 'words'])
+      if (extra !== undefined) return refuse(undefined, extra)
+      if (typeof data.id !== 'string' || data.id.length > MAX_CONDITION_ID_CHARS) return refuse(undefined, `a condition names its matter in text of at most ${String(MAX_CONDITION_ID_CHARS)} characters`)
+      if (data.words === undefined) return { ok: true, message: { type, id: data.id } }
+      if (typeof data.words !== 'string' || (data.words !== '' && !isConditionWords(data.words))) return refuse(undefined, 'the words of a condition are plain text of at most 80 characters, or empty')
+      return { ok: true, message: { type, id: data.id, words: data.words } }
     }
     case 'tunnel-opened': {
       const extra = keysOnly(data, ['type', 'id', 'ok', 'failure', 'detail'])

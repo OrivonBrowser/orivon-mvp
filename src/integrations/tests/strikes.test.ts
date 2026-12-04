@@ -243,3 +243,47 @@ describe('strikes', () => {
     })
   })
 })
+
+describe('what an integration reports of itself', () => {
+  it('is failing on the third report, with the latest words, counted apart from every other id', () => {
+    const { strikes, advance } = ledger()
+    expect(strikes.report('p#vaults', 'one')).toBeUndefined()
+    advance(1_000)
+    expect(strikes.report('p#vaults', 'two')).toBeUndefined()
+    expect(strikes.record('p', 'deadline')).toBeUndefined()
+    advance(1_000)
+    const failing = strikes.report('p#vaults', 'three')
+    expect(failing).toMatchObject({ strikes: 3, kind: 'reported', words: 'three' })
+    expect(strikes.failing('p')).toBeUndefined()
+    expect(failingWords(failing!)).toBe('says three, 3 times')
+  })
+
+  it('counts the strikes inside the window and forgets the older ones, which is what ends the failing', () => {
+    const { strikes, advance } = ledger()
+    for (let reports = 0; reports < 3; reports++) strikes.report('p#vaults', 'down')
+    expect(strikes.count('p#vaults')).toBe(3)
+    advance(STRIKE_WINDOW_MS + 1)
+    expect(strikes.count('p#vaults')).toBe(0)
+    expect(strikes.failing('p#vaults')).toBeUndefined()
+  })
+
+  it('clears every report at once, and tells the listeners only when that ended a failure', () => {
+    const { strikes } = ledger()
+    const heard: string[] = []
+    strikes.onChange((id) => { heard.push(id) })
+    strikes.report('p#vaults', 'a')
+    expect(strikes.clean('p#vaults')).toBe(false)
+    expect(strikes.count('p#vaults')).toBe(0)
+    for (let reports = 0; reports < 3; reports++) strikes.report('p#vaults', 'down')
+    expect(heard).toEqual(['p#vaults'])
+    expect(strikes.clean('p#vaults')).toBe(true)
+    expect(heard).toEqual(['p#vaults', 'p#vaults'])
+  })
+
+  it('keeps at most the newest hundred of a flood, so a page that reports in a loop costs no more memory', () => {
+    const { strikes } = ledger()
+    for (let reports = 0; reports < 1_000; reports++) strikes.report('p#vaults', `n${String(reports)}`)
+    expect(strikes.count('p#vaults')).toBe(100)
+    expect(strikes.failing('p#vaults')).toMatchObject({ strikes: 100, words: 'n999' })
+  })
+})

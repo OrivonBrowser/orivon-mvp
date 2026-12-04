@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { USE_LIMITS } from '../../../contracts/index.js'
+import { isDeclined } from '../../../integrations/condition-report.js'
 import { HOP_MARGIN_MS } from '../../../standards/call-context.js'
 import type { InboundCall } from '../channel.js'
 import { MAX_IN_FLIGHT, PROVIDE_WAIT_MS, REQUEST_BUCKET } from '../channel.js'
@@ -65,6 +66,20 @@ describe('a call to the integration', () => {
     await expect(next.settled).rejects.toMatchObject({ code: 'unavailable' })
   })
 
+  it('marks the failure of a function that declined the call on purpose, which a plain invalid is not, and logs nothing but the line for a failed call', async () => {
+    const r = rig()
+    const declinedCall = await ask(r)
+    r.channel.receive({ type: 'reply', id: declinedCall.id, ok: false, code: 'invalid', refused: true, detail: 'the explorer said no' })
+    const declined = await declinedCall.settled.catch((error: unknown) => error)
+    expect(declined).toMatchObject({ code: 'invalid' })
+    expect(isDeclined(declined)).toBe(true)
+    const plainCall = await ask(r)
+    r.channel.receive({ type: 'reply', id: plainCall.id, ok: false, code: 'invalid' })
+    expect(isDeclined(await plainCall.settled.catch((error: unknown) => error))).toBe(false)
+    expect(r.strikes).toEqual([])
+    expect(r.logged.join('\n')).not.toContain('explorer')
+  })
+
   it('times out at the deadline, tells the document to stop, and drops its late reply', async () => {
     const r = rig()
     const { id, settled } = await ask(r, { deadlineAt: Date.now() + 5_000 })
@@ -109,6 +124,32 @@ describe('a call to the integration', () => {
     r.channel.receive({ type: 'background-ended', failure: 'timeout' })
     r.channel.receive({ type: 'background-ended' })
     expect(r.backgroundEnds).toEqual(['timeout', undefined])
+    expect(r.strikes).toEqual([])
+  })
+
+  it('passes on what the document says of how the integration stands, with the words or without them, as no strike', () => {
+    const r = rig()
+    r.channel.receive({ type: 'condition', id: 'vaults', words: 'the operators disagree' })
+    r.channel.receive({ type: 'condition', id: 'vaults' })
+    r.channel.receive({ type: 'condition', id: 'Bad Id', words: '' })
+    expect(r.conditions).toEqual([{ id: 'vaults', words: 'the operators disagree' }, { id: 'vaults', words: undefined }, { id: 'Bad Id', words: '' }])
+    expect(r.strikes).toEqual([])
+  })
+
+  it('refuses a condition that is not the shape a host sends, as a strike, and passes nothing on', () => {
+    const r = rig()
+    r.channel.receive({ type: 'condition', id: 7 })
+    r.channel.receive({ type: 'condition', id: 'x', words: 'two\nlines' })
+    expect(r.conditions).toEqual([])
+    expect(r.strikes).toHaveLength(2)
+  })
+
+  it('drops a flood of conditions past the requests a document may make, and writes one line in the log for it', () => {
+    const r = rig()
+    for (let message = 0; message < REQUEST_BUCKET.capacity + 50; message++) r.channel.receive({ type: 'condition', id: 'vaults', words: 'down' })
+    expect(r.conditions.length).toBeLessThan(REQUEST_BUCKET.capacity + 50)
+    expect(r.conditions.length).toBeGreaterThanOrEqual(REQUEST_BUCKET.capacity)
+    expect(r.logged.filter((line) => line.includes('condition') && line.includes('dropped'))).not.toEqual([])
     expect(r.strikes).toEqual([])
   })
 

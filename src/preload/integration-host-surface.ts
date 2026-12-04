@@ -4,6 +4,7 @@
 import { AGENT_MODES, AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.js'
 import type { AgentMode, AgentPlanStep } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
+import { MAX_CONDITION_ID_CHARS, conditionWordsOf } from '../integrations/condition-report.js'
 import { failureDetailOf, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
 import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
@@ -109,6 +110,12 @@ export interface HostBridge {
    * a number from 0 to 1 is left out; at most `PROGRESS_LINES_PER_SECOND` lines go in a second, and a line held back for that is replaced by the next.
    */
   readonly progress: (id: number, detail: unknown, fraction?: unknown) => void
+  /**
+   * What the integration says of how it stands: a report under `id` with `words`, or with none the clearing of `id`. Whatever it is given: it never throws. The words are cleaned and cut to the
+   * eighty characters a person is shown (words that are no text, or empty once cleaned, go on as empty, which the browser drops and logs), an `id` is sent only as text of at most 64
+   * characters, and the browser judges the id itself.
+   */
+  readonly condition: (id: unknown, words: unknown) => void
 }
 
 export interface HostRuntime {
@@ -255,7 +262,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
     } else {
       try {
-        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown } | null
+        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, refused?: unknown } | null
         if (result?.ok === true && result.stream === true) {
           heldStreams.set(message.id, target)
           outcome = { type: 'reply', id: message.id, ok: true, stream: true }
@@ -263,7 +270,9 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
           outcome = { type: 'reply', id: message.id, ok: true, value: result.value }
         } else {
           const detail = failureDetailOf(result?.message)
-          outcome = { type: 'reply', id: message.id, ok: false, code: replyCodeOf(result?.code), ...(detail === undefined ? {} : { detail }) }
+          outcome = result?.refused === true
+            ? { type: 'reply', id: message.id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }) }
+            : { type: 'reply', id: message.id, ok: false, code: replyCodeOf(result?.code), ...(detail === undefined ? {} : { detail }) }
         }
       } catch {
         outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
@@ -287,12 +296,12 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'step', id, ok: false, code: 'closed' }
     } else {
       try {
-        const result = await target.pull(id) as { ok?: unknown, done?: unknown, value?: unknown, code?: unknown } | null
+        const result = await target.pull(id) as { ok?: unknown, done?: unknown, value?: unknown, code?: unknown, refused?: unknown } | null
         if (result?.ok === true) {
           outcome = { type: 'step', id, ok: true, done: result.done === true, value: result.value }
           if (result.done === true) heldStreams.delete(id)
         } else {
-          outcome = { type: 'step', id, ok: false, code: replyCodeOf(result?.code) }
+          outcome = result?.refused === true ? { type: 'step', id, ok: false, code: 'invalid', refused: true } : { type: 'step', id, ok: false, code: replyCodeOf(result?.code) }
           heldStreams.delete(id)
         }
       } catch {
@@ -429,6 +438,15 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
         sendLatest(id, lines)
       } catch {
         // Whatever the page handed over, a line never fails the call.
+      }
+    },
+    condition: (id, words) => {
+      try {
+        if (typeof id !== 'string' || id.length > MAX_CONDITION_ID_CHARS) return
+        if (words === undefined) post({ type: 'condition', id })
+        else post({ type: 'condition', id, words: conditionWordsOf(words) ?? '' })
+      } catch {
+        // The queue is full or the port is gone: a report is not worth a failure.
       }
     },
     // The members an AI agent's host has and no other: the browser checks the plan again, and refuses either request from any other host.

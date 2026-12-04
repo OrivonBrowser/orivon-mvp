@@ -38,6 +38,8 @@ export interface ChannelHubDeps {
   readonly backgroundEnded?: (principal: Principal, failure: OrivonErrorCode | undefined) => void
   /** The document of `principal` refused a declared code because its implementation lacks `missing`, functions of the standard. */
   readonly lacks?: (principal: Principal, code: string, missing: readonly string[]) => void
+  /** What the document of `principal` says of how the integration stands (`ChannelDeps.condition`). */
+  readonly condition?: (principal: Principal, id: string, words: string | undefined) => void
   /** The Account's door, read at every request: the wallet starts after the standards. */
   readonly accountDoor?: () => AccountDoorSeat | undefined
   /** The floors of `principal` when it is an AI agent, from the registry's record of what it is; undefined for any other host. */
@@ -114,6 +116,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       ...(awaited === undefined ? {} : { installCheck: true as const }),
       backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
       lacks: (code, missing) => { deps.lacks?.(principal, code, missing) },
+      condition: (id, words) => { deps.condition?.(principal, id, words) },
       connected: adapter.opened,
       ...(agent === undefined ? {} : { agent }),
       ...(deps.agent === undefined ? {} : { agentOf: deps.agent }),
