@@ -1,4 +1,4 @@
-// What the registry lists for the built-in wallet: the Bitcoin and Nostr Cryptos and the Address lists they derive from. The Account is no
+// What the registry lists for the built-in wallet: the Cryptos the browser keeps and the Address lists they derive from. The Account is no
 // built-in row: an Account is an integration the person has installed, and the build lists one as it lists any packet.
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { COIN_FILES } from '../../standards/coins/index.js'
