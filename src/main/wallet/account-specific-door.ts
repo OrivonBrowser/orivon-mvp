@@ -7,10 +7,10 @@
 //   answer and fails the call once it is closed); the answer is kept apart from every code grant (`account-specific-grant.ts`).
 //   What it may ask. A public key of any path of the account the person picked (the privacy cost the question names), and a signature only
 //   after the confirmation sheet, for a payload type and a path no coin of Orivon's builds or uses (`integration-crypto.ts`).
+import { MAX_SIGN_PAYLOAD_BYTES } from '../../wallet/account.js'
 import { fail } from '../../broker/errors.js'
 import type { AccountProvider, SignRequest } from '../../wallet/account.js'
 import { parsePath } from '../../wallet/key-list.js'
-import { MAX_SIGN_PAYLOAD_BYTES } from '../../protocols/account-signer/protocol.js'
 import type { CallContext } from '../../standards/call-context.js'
 import type { AccountSpecificAnswer } from '../consent/account-specific-prompt.js'
 import type { AccountOption } from '../consent/account-specific-words.js'

@@ -10,7 +10,6 @@ import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { allocateGroup } from '../../../wallet/address-groups.js'
-import { isToSigner } from '../../../protocols/account-signer/protocol.js'
 import { paymentsFreshBitcoin } from '../bitcoin-own-coins.js'
 import { BTC_ADDRESS_0, codeOf, INTEGRATION, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
@@ -259,8 +258,6 @@ describe('a payment spending the coins of an address the wallet took for the per
     expect([0, 1].map((at) => done?.getInput(at).finalScriptWitness !== undefined)).toEqual([true, true])
     const job = fixture.signerJobs.filter((made) => made.kind === 'sign').at(-1)
     expect(job).toMatchObject({ ownIndexes: [1] })
-    // What the Account sends the sealed signer over its channel is a copy of the job, and the signer drops a message its guard does not accept.
-    expect(isToSigner({ type: 'request', id: 1, accountId: fixture.accountId, job: structuredClone(job) })).toBe(true)
     const [sheet] = fixture.sheets
     expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toContain('0.00009 BTC comes back to you')
     expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-psbt', outcome: 'signed' })

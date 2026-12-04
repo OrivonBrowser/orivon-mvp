@@ -6,26 +6,27 @@ import { ROOT, sourcesUnder } from '../../tests/privilege-scan.js'
 
 /**
  * What names the wallet package, its packet, its address or its principal in a file of core. Core holds an installed Account as it holds any other: the package gets no row, no branch and no list of its own
- * in it. The one file that may name it is the list of packets, which imports the package's listing from its door. The package name `orivon.wallet` is left out: core's own table of packages groups the
- * built-in wallet rows under it until the built-in Account is deleted, and the browser lets a packet and that table hold one name as one card.
+ * in it. The one file that names it is the list of packets, which sits with the packages and imports the package's listing from its door. The package name `orivon.wallet` is not in the pattern.
  */
 const NAMES_THE_PACKAGE = /packages\/wallet\b|\bWALLET_PACKET\b|wallet\.orivon\.eth|integration:https:\/\/wallet\.orivon/i
 const CORE = ['src/main', 'src/broker', 'src/preload', 'src/renderer', 'src/integrations', 'src/loader', 'src/trust', 'src/standards', 'src/wallet', 'src/shared', 'src/protocols', 'src/payments']
-/** The list a build names its packets in: its one line for the package is the only place core may name it. */
+/** The list a build names its packets in: it lives with the packages, so the scan of core never reads it, and its one line for the package is the only place the package is named outside its folder. */
 const LIST_OF_PACKETS = 'src/packages/preinstalled.ts'
 
 describe('the wallet package holds no privilege in core', () => {
   const files = [...CORE.flatMap(sourcesUnder), LIST_OF_PACKETS]
 
-  it('is named by no file of core but the list of packets', () => {
+  it('is named by no file of core', () => {
     expect(files.length).toBeGreaterThan(1500)
-    expect(files).toContain(LIST_OF_PACKETS)
-    const offending = files.filter((path) => path !== LIST_OF_PACKETS).flatMap((path) => readFileSync(join(ROOT, path), 'utf8').split('\n').filter((line) => NAMES_THE_PACKAGE.test(line)).map((line) => `${path}: ${line.trim()}`))
+    expect(files).not.toContain(LIST_OF_PACKETS)
+    const offending = files.flatMap((path) => readFileSync(join(ROOT, path), 'utf8').split('\n').filter((line) => NAMES_THE_PACKAGE.test(line)).map((line) => `${path}: ${line.trim()}`))
     expect(offending).toEqual([])
   })
 
-  it('is not in the list of packets in this build: it is added by the test seam alone', () => {
-    expect(readFileSync(join(ROOT, LIST_OF_PACKETS), 'utf8')).not.toMatch(NAMES_THE_PACKAGE)
+  it('is in the list of packets in this build, by its door, in one import and one entry', () => {
+    const list = readFileSync(join(ROOT, LIST_OF_PACKETS), 'utf8')
+    expect(list).toContain("import { WALLET_PACKET } from './wallet/main/index.js'")
+    expect(list.match(/\bWALLET_PACKET\b/g)).toHaveLength(2)
   })
 
   it('finds a file that names the package by its folder, its listing, its address or its principal', () => {

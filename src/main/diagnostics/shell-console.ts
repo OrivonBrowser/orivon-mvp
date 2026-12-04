@@ -40,7 +40,12 @@ export function preloadLine (page: string, preloadPath: string, error: unknown):
   return `[renderer:${page}] its preload threw (${where}): ${(stack === '' ? message : stack).split('\n').slice(0, PRELOAD_STACK_LINES).join('\n')}`
 }
 
+/** What a report calls the page process of an integration's host. */
+export const INTEGRATION_HOST_PROCESS = 'integration-host'
+
 export interface ProcessFacts {
+  /** The page is an integration's host page. */
+  readonly integrationHost?: boolean
   /** The id of the internal page this is, when it is one. */
   readonly internalPage: string | undefined
   readonly isTab: boolean
@@ -48,8 +53,9 @@ export interface ProcessFacts {
   readonly devOrigin: string | undefined
 }
 
-/** What a report calls the page process that died: `page:<id>` for an `orivon://` page, `tab`, `extension`, `app-host` (an app's hidden child host) or `shell` (the window's own UI). */
+/** What a report calls the page process that died: `integration-host` for an integration's host page, `page:<id>` for an `orivon://` page, `tab`, `extension`, `app-host` (an app's hidden child host) or `shell` (the window's own UI). */
 export function processName (facts: ProcessFacts): string {
+  if (facts.integrationHost === true) return INTEGRATION_HOST_PROCESS
   if (facts.internalPage !== undefined) return `page:${facts.internalPage}`
   if (facts.isTab) return 'tab'
   if (facts.url.startsWith('chrome-extension:')) return 'extension'

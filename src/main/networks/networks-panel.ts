@@ -40,7 +40,7 @@ export function createNetworksPanel (
     align: 'right',
     background: PANEL_POPOVER_BACKGROUND,
     activeContents,
-    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, openReport, undefined, () => { popover.close(); openIntegrations() }, (id, action) => { if (action === 'import-phrase') popover.close(); integrationAction(id, action) })
+    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, openReport, undefined, () => { popover.close(); openIntegrations() }, (id, action) => { integrationAction(id, action) })
   })
 
   return {

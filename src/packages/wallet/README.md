@@ -1,15 +1,14 @@
 # `src/packages/wallet/`: the wallet package
 
 **What it is.** The Account and the Ethereum Crypto of the wallet as integrations: an `account` and a `crypto` declaration (`orivon.wallet`, served as `wallet.orivon.eth`) that keeps recovery phrases in its own storage and signs with them in its own
-hidden page. It is a packet (`packet.ts`): the build turns this folder into a site's files, and a build that lists it pre-installs it as any added Account. In this build the packet is listed only through the test
-seam (`../../main/preinstalled/README.md`), beside the built-in Account, which is untouched; the Ethereum Crypto has no built-in beside it, so a build that does not list the packet has none. Core keeps the Wallet System: the Account proxy, the signing sheet and its consent, key pins and the answer checks. What
+hidden page. It is a packet (`packet.ts`): the build turns this folder into a site's files, and a build that lists it pre-installs it as any added Account. This build lists it (`../preinstalled.ts`), and it is the only Account that keeps recovery phrases and the Ethereum Crypto of the build: the person removes it as any installed integration, and its phrases are deleted with it. Core keeps the Wallet System: the Account proxy, the signing sheet and its consent, key pins and the answer checks. What
 this package holds is what an installed Account holds.
 
 | Folder | What it is | Tied to Electron? |
 |---|---|---|
 | `packet.ts` | The files of the site: the two pages, the sources of their scripts, the manifest | No |
 | `integration/` | The declaration (`declaration.ts`: ids, descriptors, the manifest) and the two documents (`pages.ts`) | No: plain TypeScript, read by the build and by the page scripts |
-| `account/` | What runs in the Account's pages: the signer, the envelope that seals a phrase, the storage of the accounts, the `ACCOUNT_0_1` answers, the first run and the panel | No: plain TypeScript for a Chromium page |
+| `account/` | What runs in the Account's pages: the signer and the payload handlers it signs through (`handlers.ts`), the envelope that seals a phrase, the storage of the accounts, the `ACCOUNT_0_1` answers, the first run and the panel | No: plain TypeScript for a Chromium page |
 | `eth/` | The Crypto of `ETH_0_1` (`CRYPTO_RULES_0_2`): `crypto.ts` prepares a request and builds the answer, `facts.ts` reads a payload with the browser's readers into the sheet's facts, `net.ts` shares its reads of the chain, `provider.ts` is the four functions, `host.ts` the page script. It reads the chain through the handle on `ETH_NET_0_1_READONLY` and holds no network of its own | No: plain TypeScript for a Chromium page |
 | `main/index.ts` | The door: `WALLET_PACKET`, the listing core's list of packets takes | No |
 | `tests/` | The no-privilege test, the import-graph test over the page scripts, the packet's assembly | Plain vitest |

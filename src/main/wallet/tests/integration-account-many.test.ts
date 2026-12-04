@@ -7,7 +7,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { MAX_BATCH_REQUESTS } from '../../../wallet/account.js'
 import type { CallScope, SignRequest } from '../../../wallet/account.js'
 import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
-import { PAYLOAD_HANDLERS } from '../../../wallet/sign-payloads/handlers.js'
+import { PAYLOAD_HANDLERS } from '../../../packages/wallet/account/handlers.js'
 import { createIntegrationAccount } from '../integration-account.js'
 import type { AccountCall } from '../integration-account.js'
 

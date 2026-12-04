@@ -1,4 +1,5 @@
 // What the wallet does with an Account's answer before the sheet closes: its own check of the payload type, then the Crypto's finish.
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { mnemonicToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,8 +13,8 @@ import { ethDigest } from '../../../wallet/sign-payloads/eth.js'
 import { signEthPayload } from '../../../wallet/sign-payloads/eth-sign.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
-import { PHRASE_A } from './keystore-support.js'
+
+import { PHRASE_A } from './phrases.js'
 import { codeOf, SITE, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
 
@@ -31,7 +32,7 @@ afterEach(() => {
 
 /** Gives the person's Account the row of an installed one, which the wallet may count a lie against. */
 function installed (fixture: WalletFixture): void {
-  const row = fixture.flow.entryOf(MNEMONIC_ACCOUNT_ID) as IntegrationEntry
+  const row = fixture.flow.entryOf(FIXTURE_ACCOUNT_ID) as IntegrationEntry
   vi.spyOn(fixture.flow, 'entryOf').mockReturnValue({ ...row, builtIn: false, principal: PRINCIPAL } as IntegrationEntry)
 }
 
@@ -74,7 +75,7 @@ describe('an answer the build\'s own Crypto refuses', () => {
     installed(away.fixture)
     lies(away.fixture)
     await codeOf(away.fixture.call('ETH_0_1', 'signMessage', [message], { tab: away.tab }))
-    expect(away.fixture.struck).toEqual([{ entryId: MNEMONIC_ACCOUNT_ID, reason: 'answered a signature that does not match its key' }])
+    expect(away.fixture.struck).toEqual([{ entryId: FIXTURE_ACCOUNT_ID, reason: 'answered a signature that does not match its key' }])
   })
 
   it('is the same for a Bitcoin message and a Nostr event, each judged by the build\'s own Crypto', async () => {

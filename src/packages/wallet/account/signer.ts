@@ -6,7 +6,7 @@ import { compressedPublicKey, xOnlyPublicKey } from '../../../wallet/keys/secp25
 import { Nip44Error, cipher } from '../../../wallet/nostr/nip44.js'
 import { fingerprintOf } from '../../../wallet/sign-payloads/btc.js'
 import { DIGEST_ECDSA_SCHEME, DIGEST_SCHNORR_SCHEME } from '../../../wallet/sign-payloads/digest.js'
-import { PAYLOAD_HANDLERS } from '../../../wallet/sign-payloads/handlers.js'
+import { PAYLOAD_HANDLERS } from './handlers.js'
 import type { SigningKeys } from '../../../wallet/sign-payloads/signing-keys.js'
 import type { CipherRequest, SignRequest } from '../../../wallet/account.js'
 import { MAX_SIGN_PAYLOAD_BYTES, MAX_UNLOCKED_ACCOUNTS } from './limits.js'

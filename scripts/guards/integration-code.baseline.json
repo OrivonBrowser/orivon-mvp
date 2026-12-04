@@ -14,7 +14,6 @@
     "src/main/verifier",
     "src/payments/clients",
     "src/payments/facilitators",
-    "src/protocols/account-signer",
     "src/protocols/ens",
     "src/protocols/ethfs",
     "src/protocols/gateways",
@@ -342,7 +341,6 @@
     "src/main/wallet/crypto-replace.ts": 4,
     "src/main/wallet/install-wallet-codes.ts": 11,
     "src/main/wallet/integration-account.ts": 1,
-    "src/main/wallet/mnemonic-account.ts": 1,
     "src/main/wallet/name-change-book.ts": 1,
     "src/main/wallet/name-change-seat.ts": 1,
     "src/main/wallet/net-reads.ts": 6,
@@ -530,7 +528,6 @@
     "src/wallet/sign-payloads/eth-sign.ts": 1,
     "src/wallet/sign-payloads/eth-transaction.ts": 1,
     "src/wallet/sign-payloads/eth.ts": 2,
-    "src/wallet/sign-payloads/handlers.ts": 9,
     "src/wallet/sign-payloads/nostr.ts": 21
   }
 }

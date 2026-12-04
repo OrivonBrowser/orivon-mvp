@@ -1,4 +1,5 @@
 // A site's own coin receives what an Account answers, so the wallet judges the answer to a digest request before the door gives it over.
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
@@ -9,7 +10,7 @@ import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { createAccountSpecificGrants } from '../account-specific-grant.js'
 import { createAccountSpecificSeat } from '../account-specific-wiring.js'
 import type { RunningOnTheFly } from '../account-specific-door.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+
 import { walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
@@ -29,12 +30,12 @@ async function door (): Promise<{ fixture: WalletFixture, call: (scheme: string,
   fixture.auto.answer = 'confirm'
   fixture.newTab(7, SITE)
   const grants = createAccountSpecificGrants(null)
-  grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: MNEMONIC_ACCOUNT_ID, accountId: fixture.accountId, label: 'Main account' }, duration: 'remembered' })
+  grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: FIXTURE_ACCOUNT_ID, accountId: fixture.accountId, label: 'Main account' }, duration: 'remembered' })
   const seat = createAccountSpecificSeat({
     grants,
     running: (principal) => principal === PRINCIPAL ? RUNNING : undefined,
     service: {
-      sources: async () => ({ accounts: [{ entryId: MNEMONIC_ACCOUNT_ID, summary: { id: fixture.accountId, label: 'Main account', providerOrigin: 'builtin' } }] }) as never,
+      sources: async () => ({ accounts: [{ entryId: FIXTURE_ACCOUNT_ID, summary: { id: fixture.accountId, label: 'Main account', providerOrigin: 'builtin' } }] }) as never,
       accountOf: () => fixture.account
     },
     flow: fixture.flow,
@@ -49,7 +50,7 @@ async function door (): Promise<{ fixture: WalletFixture, call: (scheme: string,
 }
 
 const installedRow = (fixture: WalletFixture): void => {
-  const row = fixture.flow.entryOf(MNEMONIC_ACCOUNT_ID) as IntegrationEntry
+  const row = fixture.flow.entryOf(FIXTURE_ACCOUNT_ID) as IntegrationEntry
   vi.spyOn(fixture.flow, 'entryOf').mockReturnValue({ ...row, builtIn: false, principal: 'integration:https://acct.example#keys' } as IntegrationEntry)
 }
 

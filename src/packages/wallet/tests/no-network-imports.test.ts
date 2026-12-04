@@ -81,12 +81,15 @@ function scriptsIn (dir: string): string[] {
   return found
 }
 
+/** The files outside the package, the key layer and the contracts that the pages' graph reaches through the payload types: each is plain data, and the checks above show they import no module of a network. */
+const PURE_CORE_FILES: readonly string[] = ['src/standards/coins/index.ts', 'src/standards/coins/coin.ts', 'src/broker/policy/standard-code.ts']
+
 describe('the Account\'s pages have no way to a network', () => {
   const { files, externals } = sourceGraph()
   const names = files.map((file) => file.slice(ROOT.length + 1))
 
   it('walks a graph that holds the code that signs and the code that seals', () => {
-    for (const file of ['src/packages/wallet/account/signer.ts', 'src/packages/wallet/account/envelope.ts', 'src/packages/wallet/account/panel.ts', 'src/wallet/sign-payloads/handlers.ts', 'src/wallet/sign-payloads/eth.ts', 'src/wallet/nostr/nip44.ts', 'src/wallet/sign-payloads/btc.ts']) expect(names, file).toContain(file)
+    for (const file of ['src/packages/wallet/account/signer.ts', 'src/packages/wallet/account/envelope.ts', 'src/packages/wallet/account/panel.ts', 'src/packages/wallet/account/handlers.ts', 'src/wallet/sign-payloads/eth.ts', 'src/wallet/nostr/nip44.ts', 'src/wallet/sign-payloads/btc.ts']) expect(names, file).toContain(file)
     for (const specifier of ['@scure/btc-signer', '@scure/bip39', '@noble/ciphers/chacha', '@noble/curves/secp256k1']) expect(externals, specifier).toContain(specifier)
   })
 
@@ -99,8 +102,8 @@ describe('the Account\'s pages have no way to a network', () => {
   })
 
   it('loads a source file only from the folders that may be there, and never the browser\'s main process', () => {
-    // The coin files and the grammar of standard codes are plain data and string rules: the Ethereum Crypto reads its requirements from them.
-    const outside = names.filter((file) => !/^src\/(?:packages\/wallet|wallet|contracts|standards\/coins)\//.test(file) && file !== 'src/broker/policy/standard-code.ts')
+    // `sign-payloads/index.ts` lists the payload types by coin: the coin table and the type of a standard's code, which hold data and import nothing else.
+    const outside = names.filter((file) => !/^src\/(?:packages\/wallet|wallet|contracts)\//.test(file) && !PURE_CORE_FILES.includes(file))
     expect(outside).toEqual([])
     expect(names.filter((file) => file.includes('/main/') && file !== 'src/packages/wallet/main/index.ts')).toEqual([])
   })

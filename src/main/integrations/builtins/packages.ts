@@ -49,7 +49,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     title: 'Orivon Wallet',
     summary: 'Your keys, your addresses and the ways you pay.',
     mark: 'orivon',
-    rows: ['builtin:orivon-mnemonic', 'builtin:saved-passwords', 'builtin:orivon-bitcoin', 'builtin:orivon-nostr', 'builtin:passwords', ...ethereumLists, ...bitcoinLists, 'builtin:nostr-nip06', 'builtin:direct-transfer', 'builtin:payment-sheet'],
+    rows: ['builtin:saved-passwords', 'builtin:orivon-bitcoin', 'builtin:orivon-nostr', 'builtin:passwords', ...ethereumLists, ...bitcoinLists, 'builtin:nostr-nip06', 'builtin:direct-transfer', 'builtin:payment-sheet'],
     gui: true
   },
   single('builtin:nym', 'orivon.nym', 'Nym'),

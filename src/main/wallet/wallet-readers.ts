@@ -9,9 +9,23 @@ export interface WalletReaders {
 }
 
 let published: WalletReaders | undefined
+const listeners = new Set<() => void>()
 
 export function publishWalletReaders (readers: WalletReaders | undefined): void {
   published = readers
+  for (const listener of [...listeners]) {
+    try {
+      listener()
+    } catch (error) {
+      console.warn(`[wallet] a listener of the wallet readers failed: ${String(error)}`)
+    }
+  }
+}
+
+/** Calls the listener each time the readers are published again, so a popover opened before the wallet started can take them. */
+export function onWalletReaders (listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
 }
 
 export const walletReaders = (): WalletReaders | undefined => published

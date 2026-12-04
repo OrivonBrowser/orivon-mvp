@@ -22,8 +22,7 @@ import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
-import { BTC_CRYPTO_ID, MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
-import type { AccountHealth } from '../../wallet/wallet-health.js'
+import { BTC_CRYPTO_ID } from '../../wallet/builtins.js'
 
 /** The rows of the Bitcoin node and the prices node as the first start leaves them: rows added from the site of the packet that carries them, one for each code. */
 const BITCOIN_ROW_ID = `${NODES_ORIGIN}#${BITCOIN_DECLARATION.id}`
@@ -46,7 +45,6 @@ interface World {
   swarm: LocalNodeState
   nym: NymState
   providers: ReadonlySet<string>
-  account: AccountHealth
   entries: readonly IntegrationEntry[]
   revoked: ReadonlyMap<string, string>
   hosted: Map<string, HostedCondition>
@@ -73,7 +71,6 @@ function world (): World {
     swarm: READY,
     nym: { state: 'idle' },
     providers: new Set(),
-    account: { status: 'working' },
     // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// row, the THORNode node and the Boltz node).
     entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), thornodeNode(), boltzNode()),
     revoked: new Map(),
@@ -91,7 +88,6 @@ function builtinHealthOver (w: World, now = () => 1000) {
     ipfs: { state: () => w.ipfs },
     swarm: { state: () => w.swarm },
     nym: { state: () => w.nym },
-    wallet: { account: () => w.account },
     entries: () => w.entries,
     revocationOf: (entry) => w.revoked.get(entry.id),
     hasProvider: (code) => w.providers.has(code),
@@ -658,42 +654,6 @@ describe('the health of an installed Account whose saved keys cannot be trusted'
     const row = rowOf(w)
     w.keysHeldBack.set(row.principal as string, 'held back')
     expect(healthOver(w)(row.id)).toEqual({ status: 'working' })
-  })
-})
-
-describe('the health of the built-in Account', () => {
-  it('is what the wallet says of it: starting, then needing setup in its words, then working once an account is there', () => {
-    const w = world()
-    const of = healthOver(w)
-    w.account = { status: 'starting' }
-    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'starting' })
-    w.account = { status: 'needs-setup', reason: 'no OS keyring' }
-    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'needs-setup', reason: 'no OS keyring' })
-    w.account = { status: 'working' }
-    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'working' })
-  })
-
-  it('is off when the person switched the row off, whatever the wallet says', () => {
-    const w = world()
-    w.account = { status: 'needs-setup', reason: 'no OS keyring' }
-    w.entries = (setState(w.entries, { id: MNEMONIC_ACCOUNT_ID, key: 'account' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
-    expect(healthOver(w)(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'off' })
-  })
-
-  it('works when no wallet source was handed in', () => {
-    const w = world()
-    const health = createBuiltinHealth({
-      settings: { get: () => undefined },
-      lightClient: { view: () => w.light, forcedOff: () => false },
-      ipfs: { state: () => w.ipfs },
-      swarm: { state: () => w.swarm },
-      nym: { state: () => w.nym },
-      entries: () => w.entries,
-      revocationOf: () => undefined,
-      hasProvider: () => false,
-      onChange: () => () => {}
-    })
-    expect(health.healthOf(w.entries.find((entry) => entry.id === MNEMONIC_ACCOUNT_ID) as IntegrationEntry)).toEqual({ status: 'working' })
   })
 })
 

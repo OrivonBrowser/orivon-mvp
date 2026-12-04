@@ -35,6 +35,9 @@ export const installedIds = (userData: string): string[] => [...new Set(installe
 /** The rows the packets of this build added, each id once, sorted. */
 export const packetRowIds = (userData: string): string[] => [...new Set(readInstalledEntries(userData).filter(isPacketRow).map((entry) => entry.id))].sort()
 
+/** The id of the row `declarationId` of a packet adds at a profile's first start (`<origin>#<declaration id>`), read from the packet's listing, so a spec that names the row never spells the address. */
+export const packetRowId = (packet: Pick<(typeof PREINSTALLED_PACKETS)[number], 'address'>, declarationId: string): string => `${originOf(packet)}#${declarationId}`
+
 /** Whether the extension is one a packet carries: its registry entry names a site the build lists as its source. */
 export const isPacketExtension = (entry: InstalledExtension): boolean => entry.source.kind === 'site' && PACKET_ORIGINS.includes(entry.source.origin)
 

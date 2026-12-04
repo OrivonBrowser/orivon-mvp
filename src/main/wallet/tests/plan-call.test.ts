@@ -11,7 +11,7 @@ import type { CryptoProvider, FinishResult, PrepareResult } from '../../../walle
 import { createConnections } from '../connections.js'
 import type { SeriesProgress } from '../series-store.js'
 import { createWalletConnect } from '../wallet-connect.js'
-import { PHRASE_A } from './keystore-support.js'
+import { PHRASE_A } from './phrases.js'
 import { call, nodeAnswers, OTHER_CONTRACT, PAYEE, recordingDoor, rowOf } from './series-support.js'
 import { codeOf, INTEGRATION, MINED, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'

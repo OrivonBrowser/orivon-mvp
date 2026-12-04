@@ -1,6 +1,7 @@
 // What the sheet says of who read a request: the Crypto that prepared it is asked for the facts, named with its level, and an integration's words
 // (its rows and its chips) are drawn as quoted and never as the shell's, and its chips never take a slot of the browser's own flags. A Crypto that cannot read leaves the browser's refusal to read and names nobody. The Crypto's
 // finish is handed the keys the answer was asked for and its own refusal of an answer the wallet's check cleared strikes no Account.
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { encodeFunctionData, parseAbi, toFunctionSelector } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +10,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { ScoreFunction } from '../../../trust/operation-functions.js'
 import type { CryptoProvider, ReadResult } from '../../../wallet/crypto.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+
 import { ownSendPayer } from '../own-send-origin.js'
 import { createSendBook } from '../send-book.js'
 import type { SendEntry } from '../send-book.js'
@@ -189,7 +190,7 @@ describe('the finish of an installed Crypto', () => {
 
   it('refuses an answer that passed the check with bad-signature as the Crypto\'s own refusal: nothing is signed for the page and no Account is counted', async () => {
     const { fixture, tab } = await ready({ cryptos: theirs(says({ headline: 'Sign something', rows: [], chips: [] }), async () => ({ ok: false, reason: 'bad-signature' })) })
-    const row = fixture.flow.entryOf(MNEMONIC_ACCOUNT_ID) as IntegrationEntry
+    const row = fixture.flow.entryOf(FIXTURE_ACCOUNT_ID) as IntegrationEntry
     vi.spyOn(fixture.flow, 'entryOf').mockReturnValue({ ...row, builtIn: false, principal: 'integration:https://acct.example#keys' } as IntegrationEntry)
     expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toBe('unavailable')
     expect(fixture.struck).toEqual([])
