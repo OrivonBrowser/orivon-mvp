@@ -2,7 +2,7 @@
 
 **What lives here.** The wallet as the main process starts it. Core keeps no key and no recovery phrase: an Account is an integration, and the one that keeps phrases is the wallet package
 ([`../../packages/wallet/`](../../packages/wallet/)), installed from the build's list as any Account is, with its own page for making, importing and backing up an account. `builtins.ts` is the
-registry's rows for the wallet (the three Cryptos and the address lists), appended to [`../integrations/builtins/index.ts`](../integrations/builtins/index.ts). `wallet-subsystem.ts`
+registry's rows for the wallet (the Cryptos the browser keeps; the Address lists are declarations of the wallet package), appended to [`../integrations/builtins/index.ts`](../integrations/builtins/index.ts). `wallet-subsystem.ts`
 starts the wallet's own stores after the app is ready, below the broker. `install-wallet-codes.ts` makes the browser answer `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` from that Account: the three
 providers of `code-providers.ts` sit on the router while an Account is ready, ask the person on the tab that asked
 (`sign-flow.ts`), and sign only on Confirm. A site is connected to them by the code grant `orivon.use` makes, nothing else:
@@ -16,7 +16,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | File | Job |
 |---|---|
 | `aside-file.ts` | the finished copies (no `.partial`) of the file of saved Account keys that sit beside the file (`copiesBeside`), the report words that say whether a copy was kept (`unusableReport`), and `setAside`, the one move the person may ask for of either: the file onto its copy, under a name of its own when the copy is gone or the file is no longer the one copied, nothing moved when it reads now or is gone |
-| `builtins.ts` | the three Cryptos' and the address lists' registry rows |
+| `builtins.ts` | the browser's own Cryptos' registry rows |
 | `integration-account.ts` | `createIntegrationAccount`: the Account provider that stands for an installed Account over the integration channel; reads its descriptors from the pinned declaration, holds the first key it answers for a path (in `account-key-pins.ts`, so a new provider is held to it), counts a malformed reply against the integration, and reads no signature ([`DESIGN.md`](DESIGN.md)) |
 | `account-key-pins.ts` | `createAccountKeyPins`, `accountKeyPinsOf(ctx)`: the first public key each installed Account answered for an account, scheme and path, in `<userData>/wallet/account-keys.json` (written whole and atomically, with the entries it cannot read kept in place; a file it cannot trust copied beside itself and written over by nothing, set aside only by the person from the wallet page; never replaced and never evicted, with a flag when an Account answered another key (the Accounts page says so), dropped at once with an Account the person removes (`forget`) and, for an Account that is no longer listed, only when nothing about it is in doubt (`createPinSettler`), read as a copy and held in memory in a private session |
 | `installed-accounts.ts` | `installedAccountsOf(ctx)`: the Accounts the person installed that are on, each wrapped in a proxy and a short list cache that never waits long for a silent one; the wallet service and the password code both read it. `accountCallOf(router, principal)` is the call the wallet makes to one, in the chain and with the end of the call it serves |
@@ -238,8 +238,8 @@ ends the call `closed`) and the book is asked once more whether the entry is sti
 entry has no recheck and is checked for being held in the same place. A payment on behalf of a site never reaches the book.
 
 **Without an Account the codes answer null.** The three providers are added to the router while an Account is ready and removed
-when none is, so a page that was allowed `ETH_0_1` is answered `null` exactly as for a code nothing provides. The Cryptos and the
-address lists are registered in a private window; the built-in Account is registered there only while its Allow in private windows
+when none is, so a page that was allowed `ETH_0_1` is answered `null` exactly as for a code nothing provides. The Cryptos the
+browser keeps are registered in a private window; an installed Account or Address list is registered there only while its Allow in private windows
 switch is on, and a private window with the switch off has no Account to answer for the codes.
 
 **The popover decides privacy before it asks the wallet.** `wallet-summary.ts` answers a private window with one sentence before it

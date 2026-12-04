@@ -2,7 +2,6 @@
 // `runConformance` calls, so the module's behaviour vectors can be run against the code that will answer for real.
 import type { SignRequest } from '../account.js'
 import type { CryptoOperation, CryptoRefusal, PlainValue, SigningSource } from '../crypto.js'
-import { BTC_ADDRESS_LISTS, BTC_DEFAULT_LIST_ID } from './btc-address-lists.js'
 import type { BtcCrypto } from './btc-crypto.js'
 
 /** The shape `runConformance` calls an implementation by: a function name and its arguments, answered or rejected with an error carrying a `code`. */
@@ -16,6 +15,8 @@ export interface BtcConformanceParts {
   /** The address a site would have chosen, with the path and scheme of its key. */
   readonly from: SigningSource
   readonly sign: ConformanceSigner
+  /** The Address lists the wallet offers for the code, as `getAddressLists` answers them. */
+  readonly lists: readonly { readonly id: string, readonly label: string, readonly format: string, readonly isDefault: boolean }[]
 }
 
 const CODE_OF_REFUSAL: Readonly<Record<CryptoRefusal, string>> = {
@@ -46,7 +47,7 @@ export function btcConformanceInvoke (parts: BtcConformanceParts): BtcInvoke {
       case 'getAddresses':
         return [parts.from.address]
       case 'getAddressLists':
-        return BTC_ADDRESS_LISTS.map((list) => ({ id: list.id, label: list.label, format: list.format ?? '', isDefault: list.id === BTC_DEFAULT_LIST_ID }))
+        return parts.lists.map((list) => ({ ...list }))
       case 'buildTransaction': {
         const built = await parts.crypto.build(plain, parts.from)
         return built.ok ? built.result : failWith(built.reason)

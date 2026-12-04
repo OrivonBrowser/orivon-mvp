@@ -23,12 +23,10 @@ describe('what the page copies from main', () => {
 })
 
 describe('the words of a row', () => {
-  it('reads each built-in Account and Address list by the words main registered', () => {
+  it('reads each built-in Account by the words main registered', () => {
     const rows = describeBuiltins({ modules: OFFICIAL_MODULES })
     const words = (id: string): string | undefined => rowWords({ note: rows.find((each) => each.id === id)?.note })
     expect(words(VAULT_ENTRY_ID)).toBe(VAULT_ACCOUNT_WORDS)
-    expect(words('builtin:eth-metamask')).toBe("m/44'/60'/0'/0/i")
-    expect(words('builtin:eth-ledger-live')).toBe("m/44'/60'/i'/0/0")
   })
 
   it('has none for a row that states none', () => {

@@ -35,9 +35,6 @@ const single = (row: string, name: string, title: string, extra: Partial<Builtin
   return { name, title, ...(mark === undefined ? {} : { mark }), rows: [row], ...extra }
 }
 
-const ethereumLists = ['builtin:eth-metamask', 'builtin:eth-legacy', 'builtin:eth-ledger-live']
-const bitcoinLists = ['builtin:btc-bip84', 'builtin:btc-bip86', 'builtin:btc-bip84-testnet', 'builtin:btc-bip86-testnet', 'builtin:btc-bip84-regtest', 'builtin:btc-bip86-regtest']
-
 /** In the order the shelf shows them. */
 export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   { name: 'orivon.ipfs', title: 'IPFS', summary: 'Fetches, checks and serves content by its content id, and publishes your folders.', mark: 'ipfs', rows: ['builtin:ipfs-node', 'builtin:load-ipfs-node', 'builtin:load-ipfs-gateways'], protocols: ['ipfs'], gui: true },
@@ -49,7 +46,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     title: 'Orivon Wallet',
     summary: 'Your keys, your addresses and the ways you pay.',
     mark: 'orivon',
-    rows: ['builtin:saved-passwords', 'builtin:orivon-bitcoin', 'builtin:orivon-nostr', 'builtin:passwords', ...ethereumLists, ...bitcoinLists, 'builtin:nostr-nip06', 'builtin:direct-transfer', 'builtin:payment-sheet'],
+    rows: ['builtin:saved-passwords', 'builtin:orivon-bitcoin', 'builtin:orivon-nostr', 'builtin:passwords', 'builtin:direct-transfer', 'builtin:payment-sheet'],
     gui: true
   },
   single('builtin:nym', 'orivon.nym', 'Nym'),

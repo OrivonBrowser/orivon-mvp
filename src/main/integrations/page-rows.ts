@@ -13,7 +13,7 @@ import type { NodeKind } from '../../standards/module-format.js'
 import { linkSchemeFile } from '../../standards/link-schemes/index.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
-import { accountKeyWords } from './account-words.js'
+import { accountKeyWords, listPathWords } from './account-words.js'
 import { loadsFromSource } from './builtins/loading.js'
 import { defaultTunnelRow, shownTunnelState } from './builtins/tunnels.js'
 import { codeOfStandardId } from './builtins/standards.js'
@@ -393,7 +393,7 @@ export function pageList (
     const health = healthOf(entry.builtIn ? { ...entry, state } : entry)
     const turnedOff = turnedOffOf(entry)
     const switchedOff = usesSource.browser?.switchedOff?.(entry) === true
-    const note = entry.note ?? accountKeyWords(entry.declaration)
+    const note = entry.note ?? accountKeyWords(entry.declaration) ?? listPathWords(entry, () => usesSource.grantOf(entry))
     const code = standardCodeOf(entry)
     const search = searchFactsOf(entry, servesScheme)
     const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({

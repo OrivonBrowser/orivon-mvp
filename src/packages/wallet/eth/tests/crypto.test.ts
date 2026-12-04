@@ -6,13 +6,11 @@ import { runConformance } from '../../../../standards/conformance.js'
 import ethModule from '../../../../standards/official/eth-0-1.json'
 import type { StandardModule } from '../../../../standards/module-format.js'
 import type { CryptoOperation, CoreCrypto, PlainValue, SigningSource } from '../../../../wallet/crypto.js'
-import { listFits } from '../../../../wallet/compatibility.js'
 import { derivePrivateKey } from '../../../../wallet/keys/hd.js'
 import { seedFromPhrase } from '../../../../wallet/keys/mnemonic.js'
 import { ethDigest, ethPayload, ETH_SCHEME } from '../../../../wallet/sign-payloads/eth.js'
 import { signEthPayload } from '../../../../wallet/sign-payloads/eth-sign.js'
 import { conformanceKey, ethConformanceInvoke } from '../../../../wallet/eth/conformance.js'
-import { ETH_ADDRESS_LISTS } from '../../../../wallet/eth/eth-address-lists.js'
 import { createEthCrypto, MAX_NET_READS } from '../crypto.js'
 import { ethAnswerHolds } from '../../../../wallet/eth/eth-answer.js'
 import { ETH_REQUIRES, MAX_GAS } from '../../../../wallet/eth/eth-code.js'
@@ -455,24 +453,5 @@ describe('the module run against the Crypto', () => {
   it('runs on the requirements the Crypto states', () => {
     expect(createEthCrypto({ net: netOf(1) }).requires).toEqual(ETH_REQUIRES)
     expect(ETH_REQUIRES).toMatchObject({ scheme: 'secp256k1-ecdsa', capabilities: ['sign'] })
-  })
-})
-
-describe('the Address lists of Ethereum', () => {
-  it('sit inside what the Crypto requires, with the path of each wallet family', () => {
-    expect(ETH_ADDRESS_LISTS.map((list) => list.pathTemplate)).toEqual(['m/44\'/60\'/0\'/0/{i}', 'm/44\'/60\'/{i}\'/0/0', 'm/44\'/60\'/0\'/{i}'])
-    for (const list of ETH_ADDRESS_LISTS) expect(listFits(list, ETH_REQUIRES), list.id).toMatchObject({ ok: true })
-    expect(new Set(ETH_ADDRESS_LISTS.map((list) => list.id)).size).toBe(3)
-    expect(new Set(ETH_ADDRESS_LISTS.map((list) => list.code))).toEqual(new Set(['ETH_0_1']))
-  })
-
-  it.each(vectors.lists.filter((row) => row.list !== undefined).map((row) => [`${row.list ?? ''} ${row.path}`, row] as const))('give the address the row names at %s', async (_, row) => {
-    const list = ETH_ADDRESS_LISTS.find((candidate) => candidate.id === `builtin:${row.list ?? ''}`)
-    expect(list, row.list).toBeDefined()
-    const index = [0, 1, 2, 3].find((candidate) => list?.pathTemplate.replace('{i}', String(candidate)) === row.path)
-    expect(index, `an index of ${list?.pathTemplate ?? ''} gives ${row.path}`).toBeDefined()
-    const seed = (seedFromPhrase(row.phrase, '') as { seed: Uint8Array }).seed
-    const key = derivePrivateKey(seed, row.path) as Uint8Array
-    expect(await createEthCrypto({ net: netOf(1) }).addressFromKey(secp256k1.getPublicKey(key, true), { path: row.path })).toBe(row.address)
   })
 })

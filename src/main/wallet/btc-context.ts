@@ -3,7 +3,7 @@
 // change key of the index the caller was given, read from the Account that will sign.
 import { hex } from '@scure/base'
 import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
-import { parseFormat } from '../../wallet/btc/btc-address-lists.js'
+import { parseFormat } from '../../wallet/btc/btc-format.js'
 import { parseBtcPath } from '../../wallet/btc/btc-paths.js'
 import { ownScripts } from '../../wallet/btc/own-scripts.js'
 import type { Session } from './wallet-session.js'

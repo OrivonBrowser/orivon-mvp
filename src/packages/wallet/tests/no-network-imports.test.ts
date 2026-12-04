@@ -1,5 +1,5 @@
 // The Account's pages hold recovery phrases, so nothing they load may reach a network. The browser runs the host sealed (no network kind, a dead-port proxy), and this is the other half: the graph of
-// both page scripts, first inside src/ and then into the packages those files import, names no network module, no `electron` and no package that ships a transport. The build bundles packages into the
+// the page scripts, first inside src/ and then into the packages those files import, names no network module, no `electron` and no package that ships a transport. The build bundles packages into the
 // script, so a scan of src/ alone would never see what node_modules pulls in.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 // test:changed reads src/wallet/ src/contracts/
 
 const ROOT = resolve(import.meta.dirname, '../../../..')
-const ENTRIES = ['src/packages/wallet/account/host.ts', 'src/packages/wallet/account/panel.ts'].map((path) => join(ROOT, path))
+const ENTRIES = ['src/packages/wallet/account/host.ts', 'src/packages/wallet/account/panel.ts', 'src/packages/wallet/lists/host.ts'].map((path) => join(ROOT, path))
 /** The packages that sign, and `micro-packed`, the binary-format library `@scure/btc-signer` is written on. Anything else, `viem` first, fails. */
 const ALLOWED_PACKAGE = /^(?:@noble\/[a-z0-9-]+|@scure\/[a-z0-9-]+|micro-packed)$/
 const NETWORK = /^(?:node:)?(?:net|tls|http|https|http2|dgram|dns|dns\/promises|child_process|cluster|worker_threads|inspector(?:\/promises)?|_http_\w+|_tls_\w+|ws|undici|node-fetch)$|^electron(?:\/.*)?$/
@@ -81,10 +81,7 @@ function scriptsIn (dir: string): string[] {
   return found
 }
 
-/** The files outside the package, the key layer and the contracts that the pages' graph reaches through the payload types: each is plain data, and the checks above show they import no module of a network. */
-const PURE_CORE_FILES: readonly string[] = ['src/standards/coins/index.ts', 'src/standards/coins/coin.ts', 'src/broker/policy/standard-code.ts']
-
-describe('the Account\'s pages have no way to a network', () => {
+describe('the wallet\'s pages have no way to a network', () => {
   const { files, externals } = sourceGraph()
   const names = files.map((file) => file.slice(ROOT.length + 1))
 
@@ -102,8 +99,8 @@ describe('the Account\'s pages have no way to a network', () => {
   })
 
   it('loads a source file only from the folders that may be there, and never the browser\'s main process', () => {
-    // `sign-payloads/index.ts` lists the payload types by coin: the coin table and the type of a standard's code, which hold data and import nothing else.
-    const outside = names.filter((file) => !/^src\/(?:packages\/wallet|wallet|contracts)\//.test(file) && !PURE_CORE_FILES.includes(file))
+    // The coin files and the type of a standard's code are data the payload handlers read (`sign-payloads/index.ts` lists the payload types by coin): `src/standards/coins/` imports only the grammar of a standard code, and the checks above show no file imports a module of a network.
+    const outside = names.filter((file) => !/^src\/(?:packages\/wallet|wallet|contracts|standards\/coins)\//.test(file) && file !== 'src/broker/policy/standard-code.ts')
     expect(outside).toEqual([])
     expect(names.filter((file) => file.includes('/main/') && file !== 'src/packages/wallet/main/index.ts')).toEqual([])
   })

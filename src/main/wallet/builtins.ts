@@ -1,12 +1,8 @@
-// What the registry lists for the built-in wallet: the Cryptos the browser keeps and the Address lists they derive from. The Account is no
-// built-in row: an Account is an integration the person has installed, and the build lists one as it lists any packet.
+// What the registry lists for the built-in wallet: the Cryptos the browser keeps. The Account and the Address lists are no built-in rows: an Account is an integration the person has installed,
+// and the Address lists the Cryptos derive from are declarations of a package; the build lists that package as it lists any packet.
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { COIN_FILES } from '../../standards/coins/index.js'
-import { BTC_ADDRESS_LISTS } from '../../wallet/btc/btc-address-lists.js'
-import { ETH_ADDRESS_LISTS } from '../../wallet/eth/eth-address-lists.js'
-import { nip06List } from '../../wallet/nostr/nostr-crypto.js'
 import type { CryptoRequires } from '../../wallet/crypto.js'
-import type { DerivationListInfo } from '../../wallet/address-list.js'
 
 export const BTC_CRYPTO_ID = 'builtin:orivon-bitcoin'
 export const NOSTR_CRYPTO_ID = 'builtin:orivon-nostr'
@@ -23,14 +19,6 @@ export const ETH_SERIES_WALLET_PROVIDER_ID = 'builtin-eth-series-wallet'
 /** What a Crypto of each coin with a file needs, by code, as its coin file says: any Crypto of the code, installed or the browser's own, asks for the same keys. */
 export const CRYPTO_REQUIRES: Readonly<Record<string, CryptoRequires>> = Object.fromEntries(COIN_FILES.map((file) => [file.code, file.requires]))
 
-export const NIP06_LIST_ID = 'builtin:nostr-nip06'
-
-/** Every list the build ships, in the order a code's rows start in: the first of each code is its default (MetaMask path, BIP-84, NIP-06). */
-export const WALLET_LISTS: readonly DerivationListInfo[] = [...ETH_ADDRESS_LISTS, ...BTC_ADDRESS_LISTS, nip06List(NIP06_LIST_ID)]
-
-/** A list for a network that holds no value starts off: the person turns it on to try a wallet against it. */
-export const listStartsOff = (list: DerivationListInfo): boolean => list.format?.endsWith('-testnet') === true || list.format?.endsWith('-regtest') === true
-
 export const cryptoSource = (): readonly NewBuiltIn[] => [
   { builtIn: true, id: BTC_CRYPTO_ID, type: 'crypto', key: 'BTC_0_1', name: BTC_CRYPTO_NAME, provides: ['BTC_0_1'], uses: [{ code: 'BTC_NET_0_1_READONLY', optional: true }], installedAt: 0 },
   { builtIn: true, id: NOSTR_CRYPTO_ID, type: 'crypto', key: 'NOSTR_0_1', name: NOSTR_CRYPTO_NAME, provides: ['NOSTR_0_1'], installedAt: 0 }
@@ -42,9 +30,3 @@ export function builtinCryptoBy (code: string): { readonly id: string, readonly 
   if (row === undefined) throw new Error(`the build holds no Crypto of ${code}`)
   return { id: row.id, name: row.name }
 }
-
-/** A list's path as its row reads it: `m/44'/60'/0'/0/{i}` is `m/44'/60'/0'/0/i`. */
-export const pathWords = (list: DerivationListInfo): string => list.pathTemplate.replaceAll('{i}', 'i')
-
-export const addressListSource = (): readonly NewBuiltIn[] =>
-  WALLET_LISTS.map((list): NewBuiltIn => ({ builtIn: true, id: list.id, type: 'address-list', key: list.code, name: list.label, note: pathWords(list), state: listStartsOff(list) ? 'off' : 'on', installedAt: 0 }))

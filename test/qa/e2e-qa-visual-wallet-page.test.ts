@@ -149,7 +149,7 @@ const SITE_NAMES_ON_THE_CARDS: Rect[] = [{ x: 420, y: 236, width: 190, height: 2
 const SITE_COLUMN_OF_THE_LOG: Rect = { x: 508, y: 282, width: 130, height: 172 }
 
 const ETH = 'ETH_0_1'
-const LEDGER_LIVE = 'builtin:eth-ledger-live'
+const LEDGER_LIVE = 'https://wallet.orivon.eth#eth-ledger-live'
 const BASE_LINE = { scheme: 'secp256k1-ecdsa', path: 'm/44\'/60\'/0\'/0/0', kind: 'sign', operation: 'eth-personal-message' }
 
 /** A site that holds the Ethereum addresses group, as an Allow would leave it. */
@@ -287,7 +287,7 @@ for (const scheme of SCHEMES) {
         await openPlace(page, 'Address lists', true)
         await page.waitForSelector('.type-title:text-is("Address lists")')
         await state(check, app, `integrations-address-lists-${scheme}`, {
-          expected: 'orivon://settings/integrations is open on "Address lists": the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, no line nested under it, a small link "Integrations" with a chevron pointing left before it over the heading "Address lists" and the grey line "Which addresses sites see for each coin.". Under it a group for each coin, headed by small grey words such as "Ethereum · ETH_0_1". Under that heading three rows without a grip: "Ethereum (MetaMask path)" over the grey line "m/44\'/60\'/0\'/0/i · Built in" with a green "Default" pill, then "Ledger Live path" over "m/44\'/60\'/i\'/0/0 · Built in" and "Legacy path" over "m/44\'/60\'/0\'/i · Built in", each of those with a plain button "Make default". Every row ends with a switch and a round "more" button; the three Ethereum rows have it on. Under them the Bitcoin group ("Bitcoin \u00b7 BTC_0_1") starts: its first two rows have the switch on, and the testnet and regtest rows below them are dimmed, with the status "Off" and the switch off. Nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations is open on "Address lists": the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, no line nested under it, a small link "Integrations" with a chevron pointing left before it over the heading "Address lists" and the grey line "Which addresses sites see for each coin.". Under it a group for each coin, headed by small grey words such as "Ethereum · ETH_0_1". Under that heading three rows without a grip: "Ethereum (MetaMask path)" over the grey line "m/44\'/60\'/0\'/0/i · wallet.orivon.eth" with a green "Default" pill, then "Ledger Live path" over "m/44\'/60\'/i\'/0/0 · wallet.orivon.eth" and "Legacy path" over "m/44\'/60\'/0\'/i · wallet.orivon.eth", each of those with a plain button "Make default". Every row ends with a switch and a round "more" button; the three Ethereum rows have it on. Under them the Bitcoin group ("Bitcoin \u00b7 BTC_0_1") starts: its first two rows have the switch on, and the testnet and regtest rows below them are dimmed, with the status "Off" and the switch off. Nothing overlaps or is cut.',
           action: 'Opened the Address lists of the same profile.'
         })
       })

@@ -13,6 +13,7 @@ import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { BTC_ADDRESS_0, ETH_ADDRESS_0, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
+import { withTestLists } from './wallet-lists.js'
 
 const NOW = 1_700_000_000_000
 const PENDING: BalanceSnapshot = { ethereum: { state: 'pending' }, bitcoin: { state: 'pending' }, prices: {} }
@@ -30,7 +31,7 @@ interface Options {
 async function summaryOf (fixture: WalletFixture, options: Options = {}) {
   const service = options.accounts === undefined
     ? fixture.service
-    : createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => options.accounts ?? [], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
+    : createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => options.accounts ?? [], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
   const sources = vi.fn(async () => options.sources === undefined ? await service.sources() : options.sources(await service.sources()))
   const peeked: Array<Pick<BalanceQuery, 'accountKey' | 'network'>> = []
   const read = vi.fn(async (query: BalanceQuery) => { void query; return options.snapshot ?? PENDING })

@@ -2,6 +2,12 @@
 // exports its `PacketListing` to `../../packages/preinstalled.ts`, and the package's `packet.ts` exports its `PacketContent` for the build to read.
 import type { Publisher } from '../../integrations/publisher.js'
 
+/** How the row of a declaration starts once the build has added it, when it is not how any added row starts: the person's own switches decide afterwards, and a profile that already holds the row keeps them. */
+export interface PacketRowStart {
+  /** Added switched off: the person turns it on. */
+  readonly off?: true
+}
+
 /** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */
 export interface PacketListing {
   /** The package's folder under `src/packages/`. With `orivon.` in front it is the `id` of the packet's manifest, and it is the packet's folder in the build's output. */
@@ -10,6 +16,8 @@ export interface PacketListing {
   readonly address: string
   /** The declaration ids to add; the packet's other integrations are left for the person to add. */
   readonly ids: readonly string[]
+  /** How the rows of some of those declarations start, by declaration id; a declaration left out starts as any added row does. */
+  readonly starts?: Readonly<Record<string, PacketRowStart>>
   /** Who publishes the site, as `publisher-reader.ts` reads it for `address`: the baseline each added integration records. */
   readonly publisher: Publisher
 }

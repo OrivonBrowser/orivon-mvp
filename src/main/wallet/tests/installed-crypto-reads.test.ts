@@ -13,7 +13,7 @@ import type { SubsystemContext } from '../../registry.js'
 import { hostedChannelsOf } from '../../standards/hosted-providers.js'
 import { BUCKET_CAPACITY, createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../../standards/standard-router.js'
-import { addressListSource, cryptoSource } from '../builtins.js'
+import { cryptoSource } from '../builtins.js'
 import { installedCryptosOf } from '../installed-cryptos.js'
 
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
@@ -41,7 +41,7 @@ const CRYPTOS = [
 
 /** The wallet's installed Cryptos over a registry that holds the build's rows and `row`, with a host that records what each call into it serves. */
 function walletOver (row: ReturnType<typeof installed>, parties: ServedParties) {
-  const entries = seeded(...cryptoSource(), ...addressListSource(), row)
+  const entries = seeded(...cryptoSource(), row)
   const sent: Array<{ readonly code: string, readonly fn: string, readonly serves: { readonly caller: string, readonly onBehalfOf?: string } }> = []
   const channel = { call: async (call: { readonly code: string, readonly fn: string, readonly serves: { readonly caller: string, readonly onBehalfOf?: string } }) => { sent.push(call); return undefined } }
   vi.mocked(hostedChannelsOf).mockReturnValue({ channelFor: async () => channel } as never)

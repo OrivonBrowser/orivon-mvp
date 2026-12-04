@@ -1,7 +1,7 @@
 // The wallet's three types in orivon://settings/integrations: Accounts (the built-in ones with the kind of keys they hold and a button
 // to manage them in the wallet, an installed one with where it came from and none), Crypto (the one that answers a coin's
 // rules reads Default, a rival installed beside it reads Idle with Make default, and the way back to the built-in) and Address
-// lists (the path of each, the default, a switch). A choice of default is kept across a relaunch, Manage in Wallet opens the
+// lists (the path of each and the wallet's site they were added from, the default, a switch). A choice of default is kept across a relaunch, Manage in Wallet opens the
 // account in orivon://wallet, and a private window that was not told to run the built-in Account says so in its place.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-wallet-types.test.ts
@@ -126,11 +126,20 @@ it('lists the Address lists by their paths, and the list made the default is the
     const ethereum = group(page, 'ETH_0_1')
     expect(await ethereum.locator('h3.group-head').textContent()).toBe('Ethereum · ETH_0_1')
     expect(await ethereum.locator('.irow .row-name').allTextContents()).toEqual(['Ethereum (MetaMask path)', 'Ledger Live path', 'Legacy path'])
-    expect(await ethereum.locator('.irow .row-origin').allTextContents()).toEqual(["m/44'/60'/0'/0/i · Built in", "m/44'/60'/i'/0/0 · Built in", "m/44'/60'/0'/i · Built in"])
+    expect(await ethereum.locator('.irow .row-origin').allTextContents()).toEqual(["m/44'/60'/0'/0/i · wallet.orivon.eth", "m/44'/60'/i'/0/0 · wallet.orivon.eth", "m/44'/60'/0'/i · wallet.orivon.eth"])
     expect(await row(page, 'Ethereum (MetaMask path)').locator('.default-badge').textContent()).toBe('Default')
     expect(await makeDefault(page, 'Ledger Live path').count()).toBe(1)
     expect(await ethereum.locator('.irow .switch input').count()).toBe(3)
     expect(await ethereum.locator('.drag-grip').count()).toBe(0)
+
+    // The lists of the networks that hold no value are added switched off, and the rest on; Nostr has its one.
+    const bitcoin = group(page, 'BTC_0_1')
+    expect(await bitcoin.locator('.irow .row-name').allTextContents()).toEqual([
+      'Bitcoin Native SegWit (bc1q)', 'Bitcoin Taproot (bc1p)', 'Bitcoin Testnet Native SegWit (tb1q)', 'Bitcoin Testnet Taproot (tb1p)', 'Bitcoin Regtest Native SegWit (bcrt1q)', 'Bitcoin Regtest Taproot (bcrt1p)'
+    ])
+    expect(await bitcoin.locator('.irow .switch input').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).checked))).toEqual([true, true, false, false, false, false])
+    expect(await row(page, 'Bitcoin Native SegWit (bc1q)').locator('.default-badge').textContent()).toBe('Default')
+    expect(await group(page, 'NOSTR_0_1').locator('.irow .row-name').allTextContents()).toEqual(['Nostr (NIP-06)'])
 
     await makeDefault(page, 'Ledger Live path').click()
     expect(await waitFor(async () => (await row(page, 'Ledger Live path').locator('.default-badge').count()) === 1)).toBe(true)
@@ -163,11 +172,11 @@ it('says in a private window that the built-in Account is not available there an
     expect(await page.locator('.unavailable-how').textContent()).toContain('turn on Allow in private windows')
     expect(await page.getByRole('button', { name: 'Manage in Wallet' }).count()).toBe(0)
     expect(await page.locator('.switch').count()).toBe(0)
-    // The Cryptos and the lists are built in, so they run there.
+    // The Cryptos are built in, so they run there; the lists were added by an earlier start and start off in private windows, as any added integration does, so none of them is there until the person allows it.
     await goTo(page, 'Crypto')
     expect(await names(page)).toEqual(expect.arrayContaining(['Orivon Ethereum', 'Orivon Bitcoin', 'Orivon Nostr']))
     await goTo(page, 'Address lists')
-    expect(await names(page)).toEqual(expect.arrayContaining(['Ethereum (MetaMask path)']))
+    expect(await names(page)).toEqual([])
     expect(mainOutput(closed.app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(closed.app)

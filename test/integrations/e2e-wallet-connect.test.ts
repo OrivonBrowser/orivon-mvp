@@ -33,7 +33,7 @@ const LEVEL_4 = 'sha256:' + '4d'.repeat(32)
 const LEVEL_2 = 'sha256:' + '2b'.repeat(32)
 const ETH = 'ETH_0_1'
 const ETH_ADDRESS_0 = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
-const LEGACY = 'builtin:eth-legacy'
+const LEGACY = 'https://wallet.orivon.eth#eth-legacy'
 const WITH_ADDRESSES = ['addresses']
 /** How long a connection that must not draw a question is given to settle. */
 const SETTLE_MS = 15_000

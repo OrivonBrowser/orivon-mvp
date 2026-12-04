@@ -1,8 +1,9 @@
-// How the wallet package declares itself: an `account` integration and a `crypto` integration in the manifest of one bundle, served as the origin of the packet's address. Each is declared exactly
+// How the wallet package declares itself: an `account` integration, a `crypto` integration and the `address-list` integrations of `lists.ts` in the manifest of one bundle, served as the origin of the packet's address. Each is declared exactly
 // as a site that offers one declares itself, and the browser reads the declarations the way it reads any other; what the package adds is the files it carries. Imported by the packet (which writes
 // the manifest), by the hosts and by the panel (which read the ids and the entry paths). It imports nothing of the browser but the contracts.
 import type { AccountDescriptor, AccountIntegration, CryptoIntegration } from '../../../contracts/index.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../account/limits.js'
+import { LIST_DECLARATIONS } from './lists.js'
 
 /** The folder of the package under `src/packages/`, which with `orivon.` in front is the package's name and the manifest's `id`. */
 export const WALLET_NAME = 'wallet'
@@ -70,6 +71,6 @@ export function walletManifest (paths: readonly string[]): string {
     assets: paths.filter((path) => path !== HOST_ENTRY),
     capabilities: {},
     package: { summary: 'Keeps your recovery phrases on this computer, signs with them when you confirm, and builds Ethereum requests.' },
-    integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION]
+    integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, ...LIST_DECLARATIONS]
   }, null, 2)
 }

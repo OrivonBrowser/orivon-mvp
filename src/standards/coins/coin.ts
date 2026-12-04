@@ -21,10 +21,13 @@ export interface CoinFile {
   readonly format: typeof COIN_FORMAT
   readonly code: string
   readonly payloadTypes: readonly string[]
+  /** The spellings of the coin's key an Address list may name (`format` of `ADDRESS_LIST_0_1`) and a Crypto reads, when the coin has more than one; none for a coin with one. */
+  readonly formats: readonly string[]
   readonly requires: CoinRequires
 }
 
 const WORD = /^[a-z][a-z0-9-]{0,63}$/
+const FORMAT = /^[a-z][a-z0-9]{0,31}(?:-[a-z0-9]{1,16}){0,2}$/
 const TEMPLATE = /^m(?:\/[0-9]+'?)*\/\{\*\}$/
 const DIGEST = /^digest-/
 
@@ -44,13 +47,14 @@ export function validateCoin (input: unknown): { readonly ok: true, readonly fil
   const errors: string[] = []
   const file = typeof input === 'object' && input !== null && !Array.isArray(input) ? input as Record<string, unknown> : undefined
   if (file === undefined) return { ok: false, errors: ['the file is not an object'] }
-  for (const key of Object.keys(file)) if (!['format', 'code', 'payloadTypes', 'requires'].includes(key)) errors.push(`${key} is not a field of a coin file`)
+  for (const key of Object.keys(file)) if (!['format', 'code', 'payloadTypes', 'formats', 'requires'].includes(key)) errors.push(`${key} is not a field of a coin file`)
   if (file['format'] !== COIN_FORMAT) errors.push(`format is not ${COIN_FORMAT}`)
   const code = file['code']
   const parsed = typeof code === 'string' ? parseStandardCode(code) : null
   if (typeof code !== 'string' || parsed === null || parsed.definer !== undefined) errors.push('code is not a code of Orivon\'s own')
   const payloadTypes = listOf(file['payloadTypes'], WORD, 'payloadTypes', errors)
   if (payloadTypes.some((type) => DIGEST.test(type))) errors.push('payloadTypes names a digest type, which no coin may')
+  const formats = file['formats'] === undefined ? [] : listOf(file['formats'], FORMAT, 'formats', errors, 0)
   const requires = typeof file['requires'] === 'object' && file['requires'] !== null && !Array.isArray(file['requires']) ? file['requires'] as Record<string, unknown> : undefined
   if (requires === undefined) {
     errors.push('requires is not an object')
@@ -64,6 +68,6 @@ export function validateCoin (input: unknown): { readonly ok: true, readonly fil
   if (errors.length > 0) return { ok: false, errors }
   return {
     ok: true,
-    file: { format: COIN_FORMAT, code: code as string, payloadTypes, requires: { scheme: requires['scheme'] as string, capabilities, keyList, ...(reserved === undefined || reserved.length === 0 ? {} : { reserved }) } }
+    file: { format: COIN_FORMAT, code: code as string, payloadTypes, formats, requires: { scheme: requires['scheme'] as string, capabilities, keyList, ...(reserved === undefined || reserved.length === 0 ? {} : { reserved }) } }
   }
 }

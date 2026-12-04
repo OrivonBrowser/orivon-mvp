@@ -3,7 +3,6 @@
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1'
 import type { StandardCode } from '../../contracts/index.js'
 import { CIPHER_SCHEME, type CipherRequest, type CipherResult, type Refused } from '../account.js'
-import type { DerivationListInfo } from '../address-list.js'
 import type { AddressRequest, CryptoOperation, CoreCrypto, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
 import { coinRequires } from '../crypto.js'
 import { encodeNostrEvent, NOSTR_EVENT, nostrEventDigest, nostrEventId, parseNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
@@ -14,14 +13,6 @@ export const NOSTR_CODE: StandardCode = 'NOSTR_0_1'
 export const NOSTR_SCHEME = 'secp256k1-schnorr'
 
 export const NOSTR_REQUIRES: CryptoRequires = coinRequires('NOSTR_0_1')
-
-export const NIP06_LABEL = 'Nostr (NIP-06)'
-export const NIP06_TEMPLATE = 'm/44\'/1237\'/{i}\'/0/0'
-
-/** The list of NIP-06, the key of the first account being the one `m/44'/1237'/0'/0/0` that Nostr clients derive from a phrase. */
-export function nip06List (id: string): DerivationListInfo {
-  return { id, code: NOSTR_CODE, label: NIP06_LABEL, kind: 'derivation', pathTemplate: NIP06_TEMPLATE }
-}
 
 const refused = (reason: CryptoRefusal): { readonly ok: false, readonly reason: CryptoRefusal } => ({ ok: false, reason })
 

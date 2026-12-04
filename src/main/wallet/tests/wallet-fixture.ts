@@ -15,6 +15,7 @@ import { createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, ProviderTable } from '../../standards/standard-router.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
+import { TEST_LISTS, testListRows } from './wallet-lists.js'
 import { profile } from '../../integrations/tests/support.js'
 import type { AnchorCaller, AnchoredConfirmation } from '../../shell/confirm-sheet/confirm-anchor.js'
 import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js'
@@ -121,7 +122,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const cipher = vi.spyOn(account, 'accountCipher')
 
   const integrations = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
-  integrations.seedBuiltIns([...describeBuiltins({ modules: OFFICIAL_MODULES }), ethTestCryptoRow()])
+  integrations.seedBuiltIns([...describeBuiltins({ modules: OFFICIAL_MODULES }), ethTestCryptoRow(), ...testListRows()])
   installFixtureAccount(integrations)
   const triage = createTriageStore({ log: () => {} })
   const events = createWalletEvents()
@@ -131,7 +132,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     accounts: () => [{ entryId: FIXTURE_ACCOUNT_ID, provider: account }],
     triage,
     kindOf: (code) => registry.asView().lookup(code)?.kind,
-    installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: [] }),
+    installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: TEST_LISTS }),
     events
   })
 

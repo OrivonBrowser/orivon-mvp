@@ -4,7 +4,7 @@ import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { networkNodeRows } from '../../network-nodes/builtins.js'
 import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
-import { addressListSource, cryptoSource } from '../../wallet/builtins.js'
+import { cryptoSource } from '../../wallet/builtins.js'
 import { aiAgentSource } from './ai-agent.js'
 import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
@@ -47,7 +47,6 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   linkSchemesSource,
   sqliteLibrarySource,
   cryptoSource,
-  addressListSource,
   passwordsSource,
   paymentsSource,
   uniswapSource,
