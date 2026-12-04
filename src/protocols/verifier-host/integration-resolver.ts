@@ -24,8 +24,8 @@ import { checkUrl } from './url-fence.js'
 /** The id a record of an installed resolver is credited to; the resolver's own name is the row's. */
 export const INSTALLED_RESOLVER_ID = 'name-resolver'
 
-/** The pointer kinds an ENS contenthash can name, and a contract that serves a site through web3://: all a resolver's default may name. */
-const OWNER_POINTER_KINDS: ReadonlySet<ContentPointer['kind']> = new Set(['ipfs', 'swarm', 'ipns-key', 'dnslink', 'arweave', 'web3'])
+/** The pointer kinds an ENS contenthash can name (an EthFS file included), and a contract that serves a site through web3://: all a resolver's default may name. */
+const OWNER_POINTER_KINDS: ReadonlySet<ContentPointer['kind']> = new Set(['ipfs', 'swarm', 'ipns-key', 'dnslink', 'arweave', 'web3', 'ethfs'])
 
 /** What a resolver writes a default as (`NAMES_0_1`'s `ownerDefault.type`), and the text record parser and prefix that read it. */
 const OWNER_DEFAULTS: Readonly<Record<string, { readonly text: TextRecordType, readonly prefix: string }>> = {
@@ -33,7 +33,8 @@ const OWNER_DEFAULTS: Readonly<Record<string, { readonly text: TextRecordType, r
   ipns: { text: 'ipfs', prefix: 'ipns://' },
   bzz: { text: 'bzz', prefix: 'bzz://' },
   arw: { text: 'arw', prefix: 'ar://' },
-  web3: { text: 'web3', prefix: 'web3://' }
+  web3: { text: 'web3', prefix: 'web3://' },
+  eth: { text: 'ethfs', prefix: 'eth://' }
 }
 
 /** The type a resolver gives a record whose value is a contenthash (`NAMES_0_1`'s `contentHash`), and the form it writes it in: `0x` and whole bytes in hexadecimal, as the chain stores it. */

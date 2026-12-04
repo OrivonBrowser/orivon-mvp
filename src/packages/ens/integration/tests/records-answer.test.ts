@@ -12,10 +12,9 @@ describe('the records of a name as NAMES_0_1 writes them', () => {
     expect(textAnswerOf([record('contenthash', { kind: 'ipns-key', key: KEY })])).toEqual({ ownerDefault: { type: 'ipns', value: `ipns://${KEY}` }, records: [] })
   })
 
-  it('lists an EthFS contenthash as the record it is, since the standard names no default of that kind', () => {
+  it('writes an EthFS contenthash as the default, of the protocol `eth`, as any contenthash is', () => {
     const answer = textAnswerOf([record('contenthash', { kind: 'ethfs', pointer: '0x' + '11'.repeat(20) })])
-    expect(answer.ownerDefault).toBeNull()
-    expect(answer.records).toEqual([{ type: 'ethfs', value: `eth://0x${'11'.repeat(20)}` }])
+    expect(answer).toEqual({ ownerDefault: { type: 'eth', value: `eth://0x${'11'.repeat(20)}` }, records: [] })
   })
 
   it('leaves out a record this build cannot spell and one that is only a link', () => {

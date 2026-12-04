@@ -3,7 +3,7 @@ import { referenceOfCid } from '../../../protocols/swarm/reference.js'
 import type { ContentPointer, NameRecord } from '../../../protocols/resolution/records.js'
 
 // A name's records as `NAMES_0_1` writes them: the contenthash as the name's default with the protocol it is of, and the text records the standard lists, each as the address a person
-// reads. A record this build cannot spell, or that is only a link, is left out, and a contenthash whose kind the standard has no default type for is one of the listed records.
+// reads. A record this build cannot spell, or that is only a link, is left out.
 
 /** The most records an answer lists, the longest value of one and the longest protocol word, as the standard bounds them. */
 const MAX_RECORDS = 16
@@ -39,9 +39,6 @@ function written (pointer: ContentPointer): { readonly protocol: string, readonl
   }
 }
 
-/** The protocols a name's default may be: the ones the standard's readers take a default of. A contenthash of another kind is a listed record of its own type. */
-const DEFAULT_PROTOCOLS: ReadonlySet<string> = new Set(['ipfs', 'ipns', 'bzz', 'arw', 'web3'])
-
 const fits = (value: string): boolean => value.length <= MAX_VALUE
 
 export interface TextAnswer {
@@ -57,11 +54,8 @@ export function textAnswerOf (records: readonly NameRecord[]): TextAnswer {
   const add = (type: Listed, value: string | undefined): void => {
     if (value !== undefined && fits(value) && listed.length < MAX_RECORDS) listed.push({ type, value })
   }
-  // An EthFS contenthash is no default the standard names, so it is listed as the record it is.
-  if (asDefault?.protocol === 'eth') add('ethfs', asDefault.value)
   for (const record of records) {
     if (isListed(record.type)) add(record.type, written(record.pointer)?.value)
   }
-  const isDefault = asDefault !== undefined && DEFAULT_PROTOCOLS.has(asDefault.protocol) && fits(asDefault.value)
-  return { ownerDefault: isDefault ? { type: asDefault.protocol.slice(0, MAX_PROTOCOL), value: asDefault.value } : null, records: listed }
+  return { ownerDefault: asDefault === undefined || !fits(asDefault.value) ? null : { type: asDefault.protocol.slice(0, MAX_PROTOCOL), value: asDefault.value }, records: listed }
 }
