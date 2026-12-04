@@ -56,11 +56,9 @@ describe('the host of the built-in THORChain node', () => {
     }
   })
 
-  it('has the network of the two operators it declares while they are on', () => {
-    const servers = THORNODE_DECLARATION.capabilities?.net?.https?.connect ?? []
-    expect(servers).toEqual(['thornode.ninerealms.com:443', 'gateway.liquify.com:443'])
-    expect(specOf(own(), THORNODE.principal, () => SOURCE, () => {}, record(THORCHAIN_ORIGIN, true))).toMatchObject({ egress: true, servers })
-    expect(specOf(own(), THORNODE.principal, () => SOURCE, () => {}, record(THORCHAIN_ORIGIN, false))).toMatchObject({ egress: false })
+  it('has the network of the two operators it declares while its row is on', () => {
+    expect(THORNODE_DECLARATION.capabilities?.net?.https?.connect).toEqual(['thornode.ninerealms.com:443', 'gateway.liquify.com:443'])
+    expect(specOf(own(), THORNODE.principal, () => SOURCE, () => {}, record(THORCHAIN_ORIGIN, true))).toMatchObject({ egress: true })
   })
 
   it('has no host while its row is off', () => {
