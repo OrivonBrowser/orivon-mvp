@@ -9,7 +9,7 @@ import { hidFilterToPattern } from '../broker/policy/hid-pattern.js'
 import { parsePinRecord } from '../broker/policy/pin.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import { decideUpdate } from '../broker/policy/update.js'
-import { patternSetFromCapabilities, widensAskedLimits, withoutSwitchedOffCapabilities } from '../broker/policy/manifest-patterns.js'
+import { patternSetFromCapabilities, widenedKinds, widensAskedLimits, withoutSwitchedOffCapabilities } from '../broker/policy/manifest-patterns.js'
 import { installAndNotify } from './cache/install.js'
 import type { LoaderStorage } from './cache/storage.js'
 import type { StagedAsset } from './fetch/bundle.js'
@@ -227,6 +227,13 @@ function definitionChanged (installed: Integration, next: Integration): boolean 
   return installed.type === 'standard' && next.type === 'standard' && installed.hash !== next.hash
 }
 
+/** The hosts a name resolver now lists as gateways that the accepted declaration did not list for the same namespace: a host's names are what the person said yes to. */
+function newGateways (installed: Integration, next: Integration): readonly string[] {
+  if (next.type !== 'name-resolution') return []
+  const was = installed.type === 'name-resolution' ? installed.gateways ?? [] : []
+  return (next.gateways ?? []).filter((gateway) => !was.some((prior) => prior.host === gateway.host && prior.namespace === gateway.namespace)).map((gateway) => gateway.host)
+}
+
 /** Each address a declaration names beyond its own bundle, labelled by the member that holds it. */
 function reaches (declaration: Integration): readonly string[] {
   switch (declaration.type) {
@@ -259,7 +266,8 @@ function newKeys (old: Integration, declaration: Integration): boolean {
 
 /**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
- * run, another way of running, a code newly used or made mandatory, a device filter, the camera, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
+ * run, another way of running, a code newly used or made mandatory, a capability kind or a pattern, quota, socket count or curve of one that the accepted
+ * declaration did not cover, a web host a name resolver newly lists as a gateway, a device filter, the camera, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
  * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel,
  * a standard whose definition changed.
  * `null` when it asks for nothing more, a rename or a narrowing included. `'removed'` and `'type-changed'`
@@ -281,6 +289,8 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
   const provides = suppliedNow === EVERY ? (suppliedBefore === EVERY ? [] : ['every output']) : suppliedBefore === EVERY ? [] : suppliedNow.filter((item) => !was.has(item))
   const reachedBefore = new Set(reaches(installed))
   const servers = newServers(installed, next)
+  const kinds = widenedKinds(installed.capabilities, next.capabilities)
+  const hosts = newGateways(installed, next)
   const widening: IntegrationWidening = {
     id: next.id,
     ...(next.background === true && installed.background !== true && { background: true as const }),
@@ -288,6 +298,8 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
     ...(newCodes.length > 0 && { uses: newCodes }),
     ...(newDeviceFilter(installed, next) && { hid: true as const }),
     ...(newCamera(installed, next) && { camera: true as const }),
+    ...(kinds.length > 0 && { capabilities: kinds }),
+    ...(hosts.length > 0 && { gateways: hosts }),
     ...(servers.length > 0 && { net: servers }),
     ...(dropsServerList(installed, next) && { anyServer: true as const }),
     ...(provides.length > 0 && { provides }),

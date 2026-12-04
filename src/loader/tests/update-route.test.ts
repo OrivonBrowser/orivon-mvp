@@ -314,3 +314,23 @@ describe('load() hands an update the integration facts', () => {
     expect(updated.outcome === 'needs-reconsent' && updated.integrationsChanged?.hashChanged).toEqual(['home'])
   })
 })
+
+describe('integrationWideningFrom: capabilities and gateways', () => {
+  const with_ = (capabilities: Integration['capabilities']): Integration => ({ type: 'dashboard', id: 'home', name: 'Home', ...(capabilities === undefined ? {} : { capabilities }) })
+  const resolver = (gateways: readonly { host: string, namespace: string }[] | undefined): Integration => ({ type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['.test'], entry: 'r.html', ...(gateways === undefined ? {} : { gateways }) }) as Integration
+
+  it('lists the kinds that reach further than the accepted declaration, and nothing for a narrower or equal one', () => {
+    const accepted = with_({ net: { tcp: { connect: ['a.example:443'] } } })
+    expect(integrationWideningFrom(accepted, with_({ net: { tcp: { connect: ['a.example:443', 'b.example:443'] } }, secrets: {} }))).toEqual({ id: 'home', capabilities: ['tcp.connect', 'secrets'] })
+    expect(integrationWideningFrom(accepted, with_({ net: { tcp: { connect: ['a.example:443'] } } }))).toBeNull()
+    expect(integrationWideningFrom(with_({ net: { tcp: { connect: ['a.example:443', 'b.example:443'] } } }), accepted)).toBeNull()
+  })
+
+  it('lists a gateway host the accepted declaration did not list for that namespace, and nothing for the same hosts, fewer, or a rename', () => {
+    const accepted = resolver([{ host: 'one.example', namespace: '.test' }, { host: 'two.example', namespace: '.test' }])
+    expect(integrationWideningFrom(accepted, resolver([{ host: 'one.example', namespace: '.test' }, { host: 'three.example', namespace: '.test' }]))).toEqual({ id: 'names', gateways: ['three.example'] })
+    expect(integrationWideningFrom(accepted, resolver([{ host: 'one.example', namespace: '.other' }]))).toEqual({ id: 'names', gateways: ['one.example'] })
+    expect(integrationWideningFrom(accepted, resolver([{ host: 'one.example', namespace: '.test' }]))).toBeNull()
+    expect(integrationWideningFrom(resolver(undefined), resolver([{ host: 'one.example', namespace: '.test' }]))).toEqual({ id: 'names', gateways: ['one.example'] })
+  })
+})

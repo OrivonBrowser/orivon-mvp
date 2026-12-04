@@ -29,3 +29,14 @@ the key only when the registry would read the row back at the next start (`survi
 address and an `ipfs://` address with a path are held by the registry until the browser quits, so their key stays and the row is rebuilt
 from it at each start; dropping the key first would lose the person's provider at the next start. The migration takes a row served from
 the browser's reserved name (source `own`) as the official provider's address.
+
+## The install question: what starts off, and what an update lists
+
+Every optional row starts on, except for an item that sets `readsStartOn` (`readsStartOnOf`: every AI agent, in its install question and in its update question, and the built-in agent's first question): there only a group that only reads starts on, and one that writes, spends, changes a name or publishes, or that the browser has no verdict on, starts off. Those questions say which rows start off and where to turn one on later in one fixed line (`READS_START_ON_WORDS`, added by `startsOffNote` when every integration of the question is one of these and a row of it starts off; the built-in agent's first question uses the same constant). An update question lists only what is new, so a group the person allowed before is not asked again and stays as they left it
+
+## An integration's principal in the broker's ledger
+
+A principal is registered with a manifest built from the installed declaration alone (`principal-manifest.ts`): its `capabilities` and the version its record holds. The site's current manifest never builds it, so a site that changes its manifest cannot move what the principal may hold before an update is accepted. At each start every installed principal that declares capabilities is registered again, before the packets are added and before anything runs; its persisted grants come back through that registration, checked against the declaration. A declaration that lists no capabilities is never registered: it can hold no grant a manifest would bound.
+
+An install starts a principal from nothing (`broker.forgetOrigin`), registers it and grants each kind the person accepted through `grantChangedCapabilities`, which bounds each to the declared patterns; the undo list takes it back with `forgetOrigin`. An update registers the accepted declaration only after the answer. A kind asked about again is granted only when the answer held its row, a held kind that was not asked about is bounded to the new patterns, a kind the declaration drops is revoked, and a change of type forgets the old kinds first. `moveAtUpdate` returns what puts the entry back, which the update runs when a later step of it fails. The update of an Account or a Crypto asks first in one row, `update-keys`, which only the question holds: neither it nor a kind's row is written into the integration's record.
+

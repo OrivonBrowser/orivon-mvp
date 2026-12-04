@@ -4,8 +4,8 @@
 // followed as a link from a page (the web-request path), in four states of the same installed resolver: its grant off, on, its row off with the grant on, and
 // its row on again. Only the third and the first leave the address as written, and the host itself, which names no name, never opens as one.
 //
-// The install question draws the grant's row in a later step of the integration's own work, so this spec writes the grant item through the test seam
-// (`setGrantItem`, as the answer to that question would) and starts by turning it off: it proves the same thing before and after the question draws the row.
+// The install question draws the grant's row, required, so the resolver arrives with it on; this spec writes the grant item through the test seam
+// (`setGrantItem`, as a switch would) and starts by turning it off, to measure each state of the same installed resolver.
 // The browser opens a gateway address as a name only for a name it can load now; the fixture names are listed in the verifier's test fixtures so that
 // check holds without a light client, and the page itself is the one the resolver names. Nothing leaves the machine.
 //
