@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { HELIOS } from '../../resolution/records.js'
+import { HELIOS } from '../../../../protocols/resolution/records.js'
 import { ChainError } from '../chain.js'
 import type { Chain, LogFilter, Transaction } from '../chain.js'
 import type { NameEntry } from '../census.js'

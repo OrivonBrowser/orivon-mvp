@@ -1,6 +1,6 @@
 import { decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodeFunctionResult, getAddress, parseAbi, toFunctionSelector } from 'viem'
 import type { Address, Hex } from 'viem'
-import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
+import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
 import { CENSUS_FORMAT } from '../census.js'
 import type { Census, NameEntry } from '../census.js'
 import { ChainError, eip1193Chain } from '../chain.js'
@@ -53,6 +53,8 @@ export interface Faults {
   transactionAt?: (block: number) => ChainError | undefined
   /** What a node answers for a transaction by hash, in place of the world's: null for one it does not have, or an error. */
   transaction?: (hash: string) => Transaction | null | Promise<Transaction | null>
+  /** What a node answers for a receipt by hash, in place of the world's. */
+  receipt?: (hash: string) => unknown
 }
 
 export const ADDRESS_OF: Record<Place, string> = { registry: REGISTRY, proxy: PROXY, wrapper: WRAPPER }
@@ -89,6 +91,7 @@ export interface Asked {
   blocks: unknown[]
   storage: { address: string, block: number }[]
   transactions: string[]
+  receipts: string[]
 }
 
 const hex = (value: number): Hex => `0x${value.toString(16)}`
@@ -101,7 +104,7 @@ function rawTransaction (log: WorldLog, hash: string): Record<string, unknown> {
 
 export function fakeProvider (world: World, options: { maxSpan?: number, faults?: Faults } = {}): Eip1193Provider & { asked: Asked } {
   const { maxSpan = 1024, faults = {} } = options
-  const asked: Asked = { logs: [], calls: [], blocks: [], storage: [], transactions: [] }
+  const asked: Asked = { logs: [], calls: [], blocks: [], storage: [], transactions: [], receipts: [] }
   const stateOf = (key: string): NameState => {
     const found = Object.entries(world.names).find(([label]) => keyOf(label) === key.toLowerCase())
     return found?.[1] ?? FREE
@@ -191,6 +194,14 @@ export function fakeProvider (world: World, options: { maxSpan?: number, faults?
           if (!sameAddress(address, PROXY) || slot !== IMPLEMENTATION_SLOT) return `0x${'0'.repeat(64)}`
           const word = world.implementation.slice(2).toLowerCase().padStart(64, '0')
           return faults.trimSlot === true ? `0x${word.replace(/^0+/, '')}` : `0x${word}`
+        }
+        case 'eth_getTransactionReceipt': {
+          const hash = String(p[0]).toLowerCase()
+          asked.receipts.push(hash)
+          if (faults.receipt !== undefined) return faults.receipt(hash)
+          const held = world.logs.filter((one) => transactionHashOf(one) === hash)
+          if (held.length === 0) return null
+          return { blockNumber: hex(held[0]!.blockNumber), logs: held.map((log) => ({ address: getAddress(log.address), topics: log.topics, data: '0x', blockNumber: hex(log.blockNumber), logIndex: hex(log.logIndex) })) }
         }
         default: throw new Error(`unexpected ${method}`)
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HELIOS } from '../../resolution/records.js'
+import { HELIOS } from '../../../../protocols/resolution/records.js'
 import { recordsOf } from '../answer.js'
 import { censusEntryOf, CENSUS_FORMAT } from '../census.js'
 import type { Census, NameEntry } from '../census.js'

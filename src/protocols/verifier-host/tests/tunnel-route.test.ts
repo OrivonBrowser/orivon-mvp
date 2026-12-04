@@ -4,10 +4,6 @@
 import { request } from 'node:https'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
-import { ChainError } from '../../og/chain.js'
-import bundledCensus from '../../og/census.json'
-import { VECTORS } from '../../og/tests/vectors.js'
-import { fakeProvider, worldOf } from '../../og/tests/world.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { EgressRefused, guardedCcipRequest } from '../egress.js'
@@ -21,7 +17,7 @@ import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
 import { IPFS_NOT_TUNNELLED, SWARM_NOT_TUNNELLED, tunnelCcipDeps } from '../tunnel-protocols.js'
 import { TunnelUnavailable } from '../routed-fetch.js'
-import { ETH_OG_PATHS, ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
 const DIRECT_PACE = paceOn(DIRECT_ROUTE)
 const TUNNEL_PACE = paceOn(new RouteMeter(TUNNEL_PROFILE))
@@ -598,40 +594,4 @@ describe('CCIP-Read for a tunnel-profile website', () => {
       await expect(guardedCcipRequest(parameters(url), tunnelCcipDeps(fetch))).rejects.toThrow(/no offchain gateway answered/)
     }
   })
-})
-
-describe('the servers a `.og` name\'s old history is asked of', () => {
-  const CONFIG: LightClientConfig = { executionRpcs: ['https://rpc.example'], consensusRpc: 'https://beacon.example', checkpoint: `0x${'ab'.repeat(32)}` }
-  const NAME = VECTORS.find((one) => one.id === 'unwrapped-passes') as (typeof VECTORS)[number]
-  const HEAD = bundledCensus.block + 60_000
-  const RING = 8_191
-  /** Written after the bundled census and before the newest 8,191 blocks, so only the servers can still read it. */
-  const world = worldOf(NAME, { spread: 300, head: HEAD, first: bundledCensus.block + 2_000 })
-  const outsideRing = (block: number): ChainError | undefined => block < HEAD - RING ? new ChainError('invalid', `block ${String(block)} is outside EIP-2935 ring buffer range`) : undefined
-  const lightClient = (): ReturnType<typeof fakeProvider> => fakeProvider(world, { faults: { logs: (filter) => outsideRing(filter.fromBlock), transactionAt: outsideRing } })
-
-  /** Two light clients, as a host starts them: the shared one (no route) and a tunnel's (`nym`), each with servers of its own. */
-  function started (): { clients: (route?: ClientLane) => LightClient, shared: ReturnType<typeof fakeProvider>, tunnel: ReturnType<typeof fakeProvider> } {
-    const shared = fakeProvider(world, { maxSpan: 10_000 })
-    const tunnel = fakeProvider(world, { maxSpan: 10_000 })
-    return { shared, tunnel, clients: (route) => ({ status: () => ({ state: 'off' }), provider: lightClient(), serverReads: route === undefined ? shared : tunnel }) }
-  }
-
-  it('is the shared light client\'s own servers, for a website outside a tunnel', async () => {
-    const { clients, shared, tunnel } = started()
-    const host = await startHost(config({ lightClient: CONFIG, namePaths: ETH_OG_PATHS }), deps({ startLightClient: (_config, _fetch, _report, route) => clients(route) }))
-    running.push(host)
-    await get(host, `${NAME.label}.og`, false, '/', true)
-    expect(shared.asked.logs.length).toBeGreaterThan(0)
-    expect(tunnel.asked.logs).toEqual([])
-  }, 40_000)
-
-  it('is the light client of its own servers, for a website in a tunnel\'s profile, and never the shared client\'s', async () => {
-    const { clients, shared, tunnel } = started()
-    const host = await startHost(config({ lightClient: CONFIG, namePaths: ETH_OG_PATHS }), deps({ startLightClient: (_config, _fetch, _report, route) => clients(route) }))
-    running.push(host)
-    await get(host, `${NAME.label}.og`, true, '/', true)
-    expect(tunnel.asked.logs.length).toBeGreaterThan(0)
-    expect(shared.asked.logs).toEqual([])
-  }, 40_000)
 })

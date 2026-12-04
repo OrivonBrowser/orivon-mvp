@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
+import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
 import { eip1193Chain } from '../chain.js'
 import { inspectOg, resolveOg } from '../lookup.js'
 import { keyOf } from '../name.js'

@@ -1,8 +1,8 @@
 # `scripts/data/og-census/`: the `.og` census tool
 
-**What lives here.** The tool that cuts [`src/protocols/og/census.json`](../../../src/protocols/og/census.json): for every
+**What lives here.** The tool that cuts [`src/packages/og/integration/census.json`](../../../src/packages/og/integration/census.json): for every
 `.og` name that had a content record at one block, what the resolver's rule makes of its history there
-([`DESIGN.md`](../../../src/protocols/og/DESIGN.md) section The census). The file the build ships is this tool's output,
+([`DESIGN.md`](../../../src/packages/og/integration/DESIGN.md) section The census). The file the build ships is this tool's output,
 and anyone who runs it at the same block gets the same bytes.
 
 | File | What it does |
@@ -17,7 +17,7 @@ and anyone who runs it at the same block gets the same bytes.
 
 **Not tied to Electron.** Durable. A developer tool: nothing in the build runs it, and `npm install` never does.
 
-**What it depends on.** [`src/protocols/og/`](../../../src/protocols/og/) (the pins, the name rules, the freshness rule, the
+**What it depends on.** [`src/packages/og/integration/`](../../../src/packages/og/integration/) (the pins, the name rules, the freshness rule, the
 census type, the reads of a name's state), the `Eip1193Provider` type of
 [`src/protocols/ens/resolver.ts`](../../../src/protocols/ens/resolver.ts), `viem`, and `esbuild` (the build's own bundler).
 The rest of `scripts/` imports nothing from `src/`, because a guard must not depend on the code it guards; this folder
@@ -34,7 +34,7 @@ node scripts/data/og-census/run.mjs --validate
 
 | Argument | Does |
 |---|---|
-| none | Cuts at the newest block both nodes call finalized and writes `src/protocols/og/census.json` |
+| none | Cuts at the newest block both nodes call finalized and writes `src/packages/og/integration/census.json` |
 | `--block N` | Cuts at block `N`. The nodes need its state: both keep archive state today |
 | `--out PATH` | Writes there instead |
 | `--check` | Cuts again at the file's own block and says whether it is the same file (exit 0), or not (exit 1) |
@@ -42,9 +42,9 @@ node scripts/data/og-census/run.mjs --validate
 
 Progress goes to stderr. The exit code is 0 when the file was written and `--validate` found no difference.
 
-**The output replaces `src/protocols/og/census.json` at every release.** The resolver scans every block since the
+**The output replaces `src/packages/og/integration/census.json` at every release.** The resolver scans every block since the
 census's own, and servers that are not archive nodes refuse logs from about 40 hours back, so a census older than that
-makes names `unavailable` ([`DESIGN.md`](../../../src/protocols/og/DESIGN.md) section The tail). Cut it just before the tag
+makes names `unavailable` ([`DESIGN.md`](../../../src/packages/og/integration/DESIGN.md) section The tail). Cut it just before the tag
 and commit it with the release
 ([`release-checklist.md`](../../../docs/development/release-checklist.md) section Before tagging a release).
 

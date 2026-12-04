@@ -1,5 +1,5 @@
-import { fakeProvider } from '../../../src/protocols/og/tests/world.js'
-import type { World } from '../../../src/protocols/og/tests/world.js'
+import { fakeProvider } from '../../../src/packages/og/integration/tests/world.js'
+import type { World } from '../../../src/packages/og/integration/tests/world.js'
 import { agreeingChain } from '../og-census/agree.js'
 import { chunkedChain } from '../og-census/logs.js'
 import { nodeChain } from '../og-census/rpc.js'

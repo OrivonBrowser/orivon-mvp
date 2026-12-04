@@ -1,8 +1,9 @@
 // A `.og` name opens as a `.eth` name does: the address bar takes it, the verifier serves its content from IPFS over the
 // loopback TLS server the shell trusts by the run's certificate fingerprint, the bar shows it under the network its content
 // was found on, and History keeps it with its mark. Driven through the test seam, so no light client and no mainnet:
-// `fixture.og` maps straight to a root the fixture gateway built. A `.og` name nothing maps fails closed on the verifier's own
-// error page, which also proves the name never reached DNS (a name no resolver rule routed would fail as "not found"). A page
+// `fixture.og` maps straight to a root the fixture gateway built. A `.og` name nothing maps is asked of the `.og` package's row, whose reads of Ethereum
+// have no proving node here, so it fails closed on the verifier's own error page, which also proves the name never reached DNS (a name no resolver
+// rule routed would fail as "not found"). A page
 // that loaded is kept in History under the address the bar showed it by, `ipfs://<name>`, and an entry kept before a network was
 // learned for the name, `https://<name>.og`, carries the OG mark.
 import { mkdir } from 'node:fs/promises'

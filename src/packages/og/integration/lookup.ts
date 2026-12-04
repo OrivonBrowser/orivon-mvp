@@ -1,5 +1,5 @@
 import type { Hex } from 'viem'
-import type { NameRecord } from '../resolution/records.js'
+import type { NameRecord } from '../../../protocols/resolution/records.js'
 import { recordsOf } from './answer.js'
 import type { Chain } from './chain.js'
 import { entryOf, mergedLogs } from './census.js'
@@ -158,15 +158,28 @@ export async function inspectOg (chain: Chain, label: string, lookup: Lookup, ke
   }
 }
 
+/** What a name's records at one block came to: those that count, as pointers, and the block every read was made at. */
+export interface OgRead {
+  readonly records: NameRecord[]
+  /** The values of the keys that counted, by text key, and the registry's slot under `REGISTRY_CONTENT`: what `records` is made of. */
+  readonly counted: Readonly<Record<string, string | null | undefined>>
+  readonly block: number
+}
+
 /**
  * A name's records at one block: those that count, as pointers. Empty for a name that is not there, has none, or none that count.
  * Throws an `OgRefusal` when the answer cannot be given safely or in time, and what the node threw when it cannot be asked.
  * @param label a label that passed `ogLabelFromHost`
  */
-export async function resolveOg (chain: Chain, label: string, lookup: Lookup): Promise<NameRecord[]> {
+export async function readOg (chain: Chain, label: string, lookup: Lookup): Promise<OgRead> {
   const found = await inspectOg(chain, label, lookup)
   if (found.refusal !== null) throw found.refusal
-  if (found.verdict === null) return []
-  const counted = found.verdict.records.map((name) => [name, name === REGISTRY_CONTENT ? found.reads.registryContent : found.reads.values[name]] as const)
-  return recordsOf(Object.fromEntries(counted), found.block)
+  if (found.verdict === null) return { records: [], counted: {}, block: found.block }
+  const counted = Object.fromEntries(found.verdict.records.map((name) => [name, name === REGISTRY_CONTENT ? found.reads.registryContent : found.reads.values[name]] as const))
+  return { records: recordsOf(counted, found.block), counted, block: found.block }
+}
+
+/** `readOg`'s records alone. */
+export async function resolveOg (chain: Chain, label: string, lookup: Lookup): Promise<NameRecord[]> {
+  return (await readOg(chain, label, lookup)).records
 }

@@ -300,6 +300,14 @@ async function waitFor<T> (session: Session, read: Read<T>, until: number): Prom
   }
 }
 
+/** How many times a call asks again for a read it joined whose own call ended: the read that failed for that is gone from the session, so the next ask is a read of its own. */
+const JOINED_READ_TRIES = 3
+
+/** Whether `error` is the end of the call that began a read this call joined, and this call is still wanted: it asks again, a few times at most. */
+function outlived (error: unknown, tried: number, signal: AbortSignal | undefined): boolean {
+  return error instanceof ChainError && error.reason === 'abandoned' && signal?.aborted !== true && tried < JOINED_READ_TRIES
+}
+
 function refuseOrThrow (failure: unknown, what: string): never {
   if (failure instanceof ChainError && ['badAnswer', 'invalid', 'reverted'].includes(failure.reason)) throw new OgRefusal(`The node's answer about ${what} could not be read, so these records are not vouched for.`)
   if (failure instanceof ChainError && failure.reason === 'rateLimited') throw new OgRefusal(`The servers that answer for ${what} are limiting how fast they can be asked. What was checked is kept: try again shortly.`)
@@ -353,11 +361,12 @@ export async function scanLogs (chain: Chain, session: Session, scan: Scan, opti
    * began it, while this call has time left, is begun again, as a read that was never there.
    */
   async function logsOf (stretch: Stretch, mine: { proven: boolean, old: boolean }): Promise<Log[] | undefined> {
-    for (;;) {
+    for (let again = 0; ; again++) {
       try {
         const window = await windowFor(stretch, mine)
         return window === undefined ? undefined : await waitFor(session, window, scanDeadline)
       } catch (error) {
+        if (outlived(error, again, signal)) continue
         if (!(error instanceof TimeRanOut)) throw error
         if (session.now() >= scanDeadline) return undefined
       }
@@ -445,10 +454,11 @@ export async function readTransactions (chain: Chain, session: Session, wanted: 
 
   /** As `readOnce`, and begun again when a read this call joined was cut at the time of the call that began it while this call has time left. */
   async function read (one: { hash: string, blockNumber: number }): Promise<Transaction | null | undefined> {
-    for (;;) {
+    for (let again = 0; ; again++) {
       try {
         return await readOnce(one)
       } catch (error) {
+        if (outlived(error, again, signal)) continue
         if (!(error instanceof TimeRanOut)) throw error
         // A read of the servers that ran out of this call's own time is a transaction left, as one still waited for at the deadline.
         if (session.now() >= scanDeadline) return undefined

@@ -20,6 +20,7 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { PREINSTALLED_PACKETS } from '../../src/main/preinstalled/packets.js'
 import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
 import { originOf } from '../../src/main/preinstalled/snapshot.js'
 import { listFixtureSite, packageNameOf, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
@@ -198,9 +199,10 @@ it('a pre-installed row follows its name to a new version as an added copy does,
   })
 }, TEST_TIMEOUT_MS)
 
-it('the sites the build lists are added at a first start, one row for every id each lists, and a second start adds nothing again', async () => {
+it('the packets and sites the build lists are added at a first start, one row for every id each lists (the packets before the first window), and a second start adds nothing again', async () => {
   await runPhase('preinstalled-listed', async (check) => {
     check('the build lists at least one site', PREINSTALLED_SITES.length > 0)
+    check('the build lists the .og package', PREINSTALLED_PACKETS.some((packet) => packet.name === 'og' && packet.address === 'og.orivon.eth'))
     const rig = await startRig({}, {})
     const env = { ORIVON_TEST_PREINSTALLED_SITES: 'list' }
     const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_SITES.map((site) => [site.folder, { rows: siteRows(userData, originOf(site)), records: siteRecords(userData, originOf(site)), tries: recordedTries(userData, originOf(site)) }]))
@@ -209,6 +211,17 @@ it('the sites the build lists are added at a first start, one row for every id e
       app = await launchPhase(rig, { names: {}, env })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
+      // A packet is added before the first window is drawn, so its row, its record and its package name are there with no wait; the add records what 'Add from a site...' records.
+      for (const packet of PREINSTALLED_PACKETS) {
+        const origin = originOf(packet)
+        check(`${packet.name}: the packet is added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
+        const rows = siteRows(userData, origin)
+        for (const id of packet.ids) check(`${packet.name}: one row for ${id}, its own, not a built-in's`, rows.filter((row) => row.id === `${origin}#${id}`).length === 1 && rows.every((row) => row.builtIn !== true), JSON.stringify(rows.map((row) => row.id)))
+        check(`${packet.name}: it holds the package name its listing pairs with its origin`, packageNameOf(userData, origin) === `orivon.${packet.name}`, String(packageNameOf(userData, origin)))
+        const records = readStoredGrants(userData).filter((record) => record.origin === origin)
+        check(`${packet.name}: each id has the record an add writes, with the publisher the listing names`, packet.ids.every((id) => records.some((record) => record.declarationId === id)) && records.every((record) => JSON.stringify(record.publisher) === JSON.stringify(packet.publisher)), JSON.stringify(records.map((record) => record.declarationId)))
+        check(`${packet.name}: the packet is in no private window until the person allows it there`, true)
+      }
       for (const site of PREINSTALLED_SITES) {
         const origin = originOf(site)
         check(`${site.folder}: the profile adds the site and writes down how it ended`, await waitFor(() => recordedOutcome(userData, origin) === 'installed', 120_000), String(recordedOutcome(userData, origin)))

@@ -77,7 +77,7 @@ export function isBuiltinSourceName (name: string): boolean {
 }
 
 /** The names the built-in resolvers' steps go by on the loading screen. */
-export const RESOLVER_TITLES = { ens: 'ENS', og: 'Linagee', ipfs: 'IPFS', ipns: 'IPNS', swarm: 'Swarm' } as const
+export const RESOLVER_TITLES = { ens: 'ENS', ipfs: 'IPFS', ipns: 'IPNS', swarm: 'Swarm' } as const
 
 const BUILTIN_RESOLVER_TITLES = readingsOfAll(Object.values(RESOLVER_TITLES))
 

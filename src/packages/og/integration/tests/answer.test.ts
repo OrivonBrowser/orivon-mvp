@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { HELIOS } from '../../resolution/records.js'
+import { HELIOS } from '../../../../protocols/resolution/records.js'
 import { CID } from 'multiformats/cid'
-import { MAX_VALUE, pointerOf, recordsOf, slotPointer } from '../answer.js'
+import { MAX_VALUE, pointerOf, recordsOf, slotPointer, textAnswerOf } from '../answer.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from '../pins.js'
-import { referenceCid } from '../../swarm/reference.js'
+import { referenceCid } from '../../../../protocols/swarm/reference.js'
 
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const CID_V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
@@ -152,5 +152,32 @@ describe('recordsOf', () => {
     const records = recordsOf(every, 1)
     expect(records).toHaveLength(TEXT_KEYS.length + 2)
     expect(records.at(-1)?.pointer).toEqual(FROM_SLOT)
+  })
+})
+
+describe('textAnswerOf', () => {
+  const SLOT = `0x${Buffer.from(CID.parse(CID_V1).multihash.digest).toString('hex')}`
+
+  it('writes each counted record as a type and a text, in the order of the keys', () => {
+    expect(textAnswerOf({ 'content.ipfs': `/ipfs/${CID_V1}`, 'content.bzz': `bzz://${REFERENCE.toUpperCase()}` }).records).toEqual([{ type: 'ipfs', value: `ipfs://${CID_V1}` }, { type: 'bzz', value: `bzz://${REFERENCE}` }])
+  })
+
+  it('answers an IPNS key as an ipfs record spelled ipns://', () => {
+    expect(textAnswerOf({ 'content.ipfs': `ipns://${IPNS_KEY}` }).records).toEqual([{ type: 'ipfs', value: `ipns://${IPNS_KEY}` }])
+  })
+
+  it('answers a contract as the name\'s default and leaves it out of the records', () => {
+    const contract = `0x${'AB'.repeat(20)}`
+    expect(textAnswerOf({ [CONTRACT_KEY]: contract })).toEqual({ ownerDefault: { type: 'web3', value: `web3://0x${'ab'.repeat(20)}` }, records: [] })
+  })
+
+  it('leaves out a value that is not well-formed, and answers nothing for no counted key', () => {
+    expect(textAnswerOf({ 'content.ipfs': 'not an address' })).toEqual({ ownerDefault: null, records: [] })
+    expect(textAnswerOf({})).toEqual({ ownerDefault: null, records: [] })
+  })
+
+  it('answers the registry slot as one ipfs record, once when a text record names the same file', () => {
+    expect(textAnswerOf({ [REGISTRY_CONTENT]: SLOT }).records.map((record) => record.type)).toEqual(['ipfs'])
+    expect(textAnswerOf({ 'content.ipfs': `ipfs://${CID_V1}`, [REGISTRY_CONTENT]: SLOT }).records).toHaveLength(1)
   })
 })

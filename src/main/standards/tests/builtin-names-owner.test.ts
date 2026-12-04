@@ -1,6 +1,6 @@
 // Which account controls a name is decided by the first resolver of its namespace, the way where a name is paid is: the built-in ENS row answers it for `.eth` through
 // the verifier host, with who answered and whether it proved the answer, and a failure of it ends the call, so a second resolver of the namespace is asked only when
-// the person switches the ENS row off. The `.og` row answers no owner.
+// the person switches the ENS row off.
 
 import { describe, expect, it, vi } from 'vitest'
 import { setState } from '../../../integrations/registry-edit.js'
@@ -17,7 +17,7 @@ import { ENS_ID } from '../../integrations/builtins/name-resolution.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
 import { installed, profile } from '../../integrations/tests/support.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
-import { createEnsNamesProvider, createOgNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
+import { createEnsNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
 import { createRegistryProviders } from '../registry-providers.js'
 import type { CodeProvider, ProviderContext } from '../standard-router.js'
 import { createStandardsService } from '../standards-service.js'
@@ -97,10 +97,6 @@ describe('NAMES_OWNER_0_1 over the ENS resolver', () => {
     const provider = createEnsNamesProvider(hosted, env)
     const report = await runConformance(module, async (fn, args) => await provider.call(CODE, fn, args, ctx))
     expect(report).toMatchObject({ ran: 1, passed: 1, failed: [] })
-  })
-
-  it('is no code the .og row answers', () => {
-    expect(createOgNamesProvider().codes).not.toContain(CODE)
   })
 })
 

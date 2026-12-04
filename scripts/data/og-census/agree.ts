@@ -1,4 +1,4 @@
-import type { Log } from '../../../src/protocols/og/chain.js'
+import type { Log } from '../../../src/packages/og/integration/chain.js'
 import { inChainOrder } from './logs.js'
 import type { CutChain } from './rpc.js'
 

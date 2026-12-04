@@ -1,21 +1,20 @@
 import { hexToBytes } from 'viem'
 import type { Address, Hex } from 'viem'
-import { ResolutionError } from '../resolution/records.js'
-import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
+import type { Eip1193Provider } from '../../../protocols/resolution/eth-net-selection.js'
 
-// The reads the resolver makes of Ethereum, over an EIP-1193 provider this file never trusts or builds: the verifier host
-// injects one backed by the light client, so state is proven at the block it names, and so is a log returned from the newest 8,000 blocks
-// (that a block holds no log, at any age, is the server's word). A call that reverts is the contract's answer; a node that
+// The reads the resolver makes of Ethereum: what a `Chain` is, and how one is made over an EIP-1193 provider (the census tool's way). The resolver itself
+// reads through `use-chain.ts`, which holds the proof of each read to what the call asked. A call that reverts is the contract's answer; a node that
 // cannot be asked is a ChainError, and a provider's own ResolutionError (not synced, a failed proof) passes through untouched.
-// A second provider, `servers`, reads the history the light client cannot prove: the same calls, over a wider range, from servers that
+// A second chain, `servers`, reads the history that nothing proves: the same calls, over a wider range, from servers that
 // may hide or invent a log (README.md section What it answers says what that can and cannot change).
 
 /**
  * `unavailable`: the node cannot answer now. `limit`: the range is too wide or too many results. `rateLimited`: too many requests, to be
  * asked again after a wait. `invalid`: refused as malformed or unsupported. `reverted`: the call reverted. `badAnswer`: the answer had
- * the wrong shape.
+ * the wrong shape. `abandoned`: the call this read was made for has ended, which says nothing of the node: a call that joined the read asks again.
  */
-export type ChainFailure = 'unavailable' | 'limit' | 'rateLimited' | 'invalid' | 'reverted' | 'badAnswer'
+export type ChainFailure = 'unavailable' | 'limit' | 'rateLimited' | 'invalid' | 'reverted' | 'badAnswer' | 'abandoned'
 
 export class ChainError extends Error {
   override readonly name = 'ChainError'

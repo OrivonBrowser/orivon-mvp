@@ -1,18 +1,23 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { FLAVOUR_ID, MAX_ORIVON_LINK, openableOrivonLink, orivonLinkAddresses, parseOrivonLink } from '../orivon-link.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const KEY = 'k51qzi5uqu5dm0v7zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'
 
 describe('parseOrivonLink: the forms that open something', () => {
+  afterEach(() => { routeNothing() })
+
   it('reads a .eth name, with and without a path, query and fragment', () => {
     expect(parseOrivonLink('orivon:open?u=freetube.orivonstack.eth')).toEqual({ target: 'freetube.orivonstack.eth' })
     expect(parseOrivonLink('orivon:open?u=vitalik.eth/blog/post.html')).toEqual({ target: 'vitalik.eth/blog/post.html' })
     expect(parseOrivonLink('orivon:open?u=vitalik.eth/a?b=c%23d')).toEqual({ target: 'vitalik.eth/a?b=c#d' })
   })
 
-  it('reads a .og name as it reads a .eth one', () => {
+  it('reads a .og name as it reads a .eth one while a name resolver serves .og, and refuses it while none does', () => {
+    expect(parseOrivonLink('orivon:open?u=linagee.og')).toBeUndefined()
+    routeDomains('og')
     expect(parseOrivonLink('orivon:open?u=linagee.og')).toEqual({ target: 'linagee.og' })
     expect(parseOrivonLink('orivon:open?u=Linagee.OG/blog/post.html?a=b')).toEqual({ target: 'linagee.og/blog/post.html?a=b' })
     expect(parseOrivonLink('orivon:open?u=app.linagee.og&flavour=freetube')).toEqual({ target: 'app.linagee.og', flavour: 'freetube' })

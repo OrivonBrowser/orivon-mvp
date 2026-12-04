@@ -2,7 +2,7 @@
 
 Why [`resolver.ts`](resolver.ts) answers as it does. What it does and where each part lives is in
 [`README.md`](README.md); the decision is
-[`ADR-0116`](../../../docs/decisions/ADR-0116-a-og-name-opens-from-the-linagee-registry-with-only-records-its-holder-wrote.md).
+[`ADR-0116`](../../../../docs/decisions/ADR-0116-a-og-name-opens-from-the-linagee-registry-with-only-records-its-holder-wrote.md).
 
 ## The problem: nothing says who wrote a record
 
@@ -81,7 +81,7 @@ stretch is, and whose word it rests on:
    and fails any older log, transaction or receipt with "outside the ring buffer range". So the logs of the
    old stretch, and the transactions behind its registry logs, are asked of the execution servers the light client
    uses, through the same route and the same failover, by `OgResolverOptions.servers`
-   ([`server-reads.ts`](../verifier-host/light-client/server-reads.ts) in the verifier host). That provider
+   ([`server-reads.ts`](../../../protocols/verifier-host/light-client/server-reads.ts) in the verifier host). That provider
    carries `eth_getLogs` and `eth_getTransactionByHash` and nothing else: no state is ever read this way.
 3. **The newest 8,000 blocks**: the light client. A log it returns is checked against the receipts of its block, so it
    is proven. That a block holds no log is the server's word, in this stretch and in every other: no light client can

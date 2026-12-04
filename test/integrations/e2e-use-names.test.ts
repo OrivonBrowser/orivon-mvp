@@ -21,7 +21,8 @@ const HELD_BY = `0x${'a1'.repeat(20)}`
 const FIXTURES = {
   'bisq.eth': { contenthash: `ipfs://${CID}`, 'content.https': 'https://example.com/app', 'content.bzz': `bzz://${REFERENCE}`, url: 'https://example.com/about' },
   'plain.eth': { 'content.https': 'https://example.org/' },
-  'held.eth': { 'content.https': 'https://example.org/held', owner: HELD_BY }
+  'held.eth': { 'content.https': 'https://example.org/held', owner: HELD_BY },
+  'shop.og': { 'content.https': 'https://example.net/shop' }
 }
 /** How long a question that must not appear is given to appear. */
 const ABSENCE_SETTLE_MS = 600
@@ -99,6 +100,17 @@ it('answers a name the fixture resolver lacks, and a namespace nothing serves, a
   expect(await callCode(site, view, 'NAMES_0_1', 'resolve', ['not a name!'])).toEqual({ error: 'invalid' })
   expect(await callCode(site, view, 'NAMES_0_1', 'resolve', [42])).toEqual({ error: 'invalid' })
   expect(await callCode(site, view, 'NAMES_0_1', 'resolve', ['x'.repeat(254)])).toEqual({ error: 'invalid' })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('a site looks up a .og name through the same code as a .eth name, which the .og package\'s row answers when the build\'s fixtures lack it, and fails in the browser\'s words when no node proves', async () => {
+  const { site, view } = await allowedSite('names-og')
+  expect(await callCode(site, view, 'NAMES_0_1', 'resolve', ['shop.og'])).toEqual({
+    value: { ownerDefault: null, records: [{ type: 'https', value: 'https://example.net/shop' }], provenance: { by: 'fixture', proven: false } }
+  })
+  // Nothing in the fixtures holds this one, so the package's page is asked, and it reads Ethereum only through a node that proves its answer: none does in a test build.
+  expect(await callCode(site, view, 'NAMES_0_1', 'resolve', ['nobody.og'])).toEqual({ error: 'unavailable' })
+  expect(await callCode(site, view, 'NAMES_0_1', 'resolve', ['not a name!'])).toEqual({ error: 'invalid' })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 

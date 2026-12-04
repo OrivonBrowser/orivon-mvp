@@ -1,10 +1,10 @@
 import { CID } from 'multiformats/cid'
 import * as Digest from 'multiformats/hashes/digest'
 import { hexToBytes } from 'viem'
-import { parseContentPath } from '../ipfs/names.js'
-import { HELIOS } from '../resolution/records.js'
-import type { ContentPointer, NameRecord } from '../resolution/records.js'
-import { referenceCid } from '../swarm/reference.js'
+import { parseContentPath } from '../../../protocols/ipfs/names.js'
+import { HELIOS } from '../../../protocols/resolution/records.js'
+import type { ContentPointer, NameRecord } from '../../../protocols/resolution/records.js'
+import { referenceCid } from '../../../protocols/swarm/reference.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from './pins.js'
 
 // What a `.og` name's counted records become on this build: one `contenthash` record each, in the fixed order of the keys, then the
@@ -118,4 +118,62 @@ export function recordsOf (counted: Readonly<Record<string, string | null | unde
   const fromSlot = typeof slot === 'string' ? slotPointer(slot) : null
   if (fromSlot !== null && !records.some((one) => one.pointer.kind === 'ipfs' && one.pointer.cid === fromSlot.cid)) add(fromSlot)
   return records
+}
+
+/** The record types of a `NAMES_0_1` answer that a Linagee key gives. */
+export type TextRecordType = 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'ethfs' | 'https' | 'http' | 'ddoc'
+
+/** One record as the standard's answer writes it: its type and its value as text. */
+export interface TextRecord {
+  readonly type: TextRecordType
+  readonly value: string
+}
+
+/** What the counted records are in a `NAMES_0_1` answer: the records in the order of the keys, and a contract's `web3://` site as the name's default, the one type no record list takes. */
+export interface TextAnswer {
+  readonly ownerDefault: { readonly type: 'web3', readonly value: string } | null
+  readonly records: TextRecord[]
+}
+
+const CONTRACT_DIGITS = /[0-9a-fA-F]{40}/
+
+/** The value of a record the keys of `ANSWERED` gave, as the text the reader of its type takes: each address in its canonical scheme, a value of another type as it was written. */
+function textOf (type: string, raw: string): string {
+  switch (type) {
+    case 'ipfs': {
+      const pointer = ipfsPointer(raw)
+      if (pointer?.kind === 'ipfs') return `ipfs://${pointer.cid}`
+      if (pointer?.kind === 'ipns-key') return `ipns://${pointer.key}`
+      return pointer?.kind === 'dnslink' ? `ipns://${pointer.domain}` : raw
+    }
+    case 'bzz': return `bzz://${(rootOf(raw, 'bzz://') ?? '').toLowerCase()}`
+    default: return raw
+  }
+}
+
+/**
+ * What `recordsOf` lists, written as a `NAMES_0_1` answer takes it: each record a type and a text value, the values the same ones `pointerOf` accepts and no
+ * others. The reader of each type reads the value again: nothing here is trusted.
+ * @param counted the values of the keys that counted, by text key, and the registry's slot under `REGISTRY_CONTENT`
+ */
+export function textAnswerOf (counted: Readonly<Record<string, string | null | undefined>>): TextAnswer {
+  const records: TextRecord[] = []
+  const held = new Set<string>()
+  let ownerDefault: TextAnswer['ownerDefault'] = null
+  for (const [key, type] of ANSWERED) {
+    const raw = counted[key]
+    const pointer = typeof raw === 'string' ? pointerOf(type, raw) : null
+    if (typeof raw !== 'string' || pointer === null) continue
+    if (type === 'web3') {
+      const digits = CONTRACT_DIGITS.exec(raw)?.[0]
+      if (digits !== undefined) ownerDefault = { type: 'web3', value: `web3://0x${digits.toLowerCase()}` }
+      continue
+    }
+    if (pointer.kind === 'ipfs') held.add(pointer.cid)
+    records.push({ type: type as TextRecordType, value: textOf(type, raw) })
+  }
+  const slot = counted[REGISTRY_CONTENT]
+  const fromSlot = typeof slot === 'string' ? slotPointer(slot) : null
+  if (fromSlot !== null && !held.has(fromSlot.cid)) records.push({ type: 'ipfs', value: `ipfs://${fromSlot.cid}` })
+  return { ownerDefault, records }
 }

@@ -1,5 +1,4 @@
-// A name a built-in protocol resolves is answered on this computer, whichever top-level domain it is under: `.og` has a built-in row of its own, as `.eth` has,
-// so its group sends it to the verifier host and never to DNS while that row is on.
+// A name a built-in protocol resolves is answered on this computer, never by DNS: `.eth` has a built-in row of its own, so its group sends it to the verifier host while that row is on.
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
@@ -11,7 +10,7 @@ import { HOST_NAME_PROVIDERS } from '../../standards/builtin-providers/names.js'
 
 afterEach(() => { NAME_ROUTER.setGroups([]) })
 
-describe.each(['eth', 'og'])('a .%s name', (suffix) => {
+describe.each(['eth'])('a .%s name', (suffix) => {
   const row = (): ReturnType<typeof nameResolutionSource>[number] | undefined => nameResolutionSource().find((one) => one.key === `.${suffix}`)
 
   it('has a built-in row of its own, which the verifier host answers with resolvers of its own', () => {

@@ -603,7 +603,7 @@ describe('startHost', () => {
   })
 
   it('serves a `.og` fixture name as it serves a `.eth` one, and reports its provenance', async () => {
-    const host = await startHost(config({ namePaths: ETH_OG_PATHS, fixtures: { 'fixture.og': `ipfs://${dag.root.toString()}` } }), deps())
+    const host = await startHost(config({ namePaths: ETH_OG_PATHS, nameResolvers: [{ namespace: '.og', handle: 'og', name: 'Names', reaches: false }], fixtures: { 'fixture.og': `ipfs://${dag.root.toString()}` } }), deps())
     running.push(host)
     expect(await get(host.port, 'fixture.og')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     const provenance = await host.answer({ kind: 'provenance', host: 'fixture.og', partition: 'https://fixture.og' })
@@ -616,9 +616,10 @@ describe('startHost', () => {
     const reply = await get(host.port, 'fixture.eth')
     expect(reply.status).toBe(502)
     expect(reply.body).toContain('Helios, the Ethereum light client, is not running')
+    // No installed name resolver holds `.og` in this run, so the name is nobody's to answer, as for any top-level domain no row holds.
     const og = await get(host.port, 'fixture.og')
-    expect(og.status).toBe(502)
-    expect(og.body).toContain('no .eth or .og name can be verified')
+    expect(og.status).toBe(404)
+    expect(og.body).toContain('No name resolver is on for .og names')
   })
 
   it('fails every real name closed while the light client does not run, and says why on the page', async () => {

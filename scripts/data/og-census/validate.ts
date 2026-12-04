@@ -1,4 +1,4 @@
-import { DEPLOY_BLOCKS, PROXY, REGISTRY } from '../../../src/protocols/og/pins.js'
+import { DEPLOY_BLOCKS, PROXY, REGISTRY } from '../../../src/packages/og/integration/pins.js'
 import type { SharedLogs, Say } from './cut.js'
 import { CHUNK_BLOCKS, sameLogs } from './logs.js'
 import type { CutChain } from './rpc.js'

@@ -1,7 +1,7 @@
 import { stringToHex } from 'viem'
 import type { Hex } from 'viem'
 import { normalize } from 'viem/ens'
-import { ResolutionError } from '../resolution/records.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
 
 export const NAMESPACE = 'og'
 

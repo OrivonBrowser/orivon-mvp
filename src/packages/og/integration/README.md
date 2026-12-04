@@ -1,6 +1,6 @@
-# `src/protocols/og/`: the `.og` resolver
+# `src/packages/og/integration/`: the `.og` resolver
 
-**What lives here.** The `NameResolver` ([`../resolution/`](../resolution/)) for Linagee's `.og`
+**What lives here.** The `NameResolver` ([`../resolution/`](../../../protocols/resolution)) for Linagee's `.og`
 names, [`resolver.ts`](resolver.ts), and what it is made of:
 
 | File | What it does |
@@ -8,6 +8,8 @@ names, [`resolver.ts`](resolver.ts), and what it is made of:
 | [`name.ts`](name.ts) | A `.og` host to its label, and the label to the key the registry files it under; what is refused as `invalid-name` |
 | [`pins.ts`](pins.ts) | The three contracts, the one resolver implementation vouched for, its upgrade list, the event topics, the text keys read |
 | [`chain.ts`](chain.ts) | The reads over an EIP-1193 provider: the newest verified block, `eth_call`, `eth_getLogs`, `eth_getStorageAt`, a transaction by hash |
+| [`use-chain.ts`](use-chain.ts) | The same reads as one call's `use` makes them: state and the newest blocks' transactions asked `proof: 'only'`, the newest blocks' logs listed `'with'` and each held to a receipt asked `'only'`, older history `'with'` and a node's word |
+| [`declaration.ts`](declaration.ts), [`host.ts`](host.ts), [`pages.ts`](pages.ts) | The `name-resolution` declaration (`.og`, `NAMES_0_1`, `uses` the Ethereum read code), the host that provides the code, the hidden page and the icon |
 | [`state.ts`](state.ts) | A name's registry, wrapper and resolver state at one block, in one `aggregate3` of Multicall3 |
 | [`freshness.ts`](freshness.ts) | The rule that decides which records count: pure, no network, no clock |
 | [`registry-calls.ts`](registry-calls.ts) | What a transaction did to a name in the registry, read by selector |
@@ -23,9 +25,9 @@ README is about the resolver.
 
 **Not tied to Electron.** Durable. It runs in the verifier host, but nothing here knows that.
 
-**What it depends on.** [`../resolution/`](../resolution/), the `Eip1193Provider` type of
-[`../ens/resolver.ts`](../ens/resolver.ts), [`../ipfs/names.ts`](../ipfs/names.ts) (the one reading of an IPFS path
-an address, a DNSLink and a name's record share), [`../swarm/reference.ts`](../swarm/reference.ts), `viem` (ABI coding,
+**What it depends on.** [`../resolution/`](../../../protocols/resolution), the `Eip1193Provider` type of
+[`../ens/resolver.ts`](../../../protocols/ens/resolver.ts), [`../ipfs/names.ts`](../../../protocols/ipfs/names.ts) (the one reading of an IPFS path
+an address, a DNSLink and a name's record share), [`../swarm/reference.ts`](../../../protocols/swarm/reference.ts), `viem` (ABI coding,
 keccak-256, ENSIP-15 normalisation) and `multiformats` (CIDs).
 
 **What it must never import.** `electron`, any `node:*` module, and every other `src/` directory. It is
@@ -103,7 +105,7 @@ life, so a reload continues from the windows already read. The light client's ow
 **A record counts only when its holder could have written it, and the answer fails closed.** The resolver contract
 cannot say who wrote a text record, so [`freshness.ts`](freshness.ts) reads the logs. Why, what the census is, what the
 guard and the tail cost, and what is left out: [`DESIGN.md`](DESIGN.md). The decision:
-[`ADR-0116`](../../../docs/decisions/ADR-0116-a-og-name-opens-from-the-linagee-registry-with-only-records-its-holder-wrote.md).
+[`ADR-0116`](../../../../docs/decisions/ADR-0116-a-og-name-opens-from-the-linagee-registry-with-only-records-its-holder-wrote.md).
 
 **`census.json` is data, cut again at every release.** Its checkpoint block T is where the history the build trusts
 ends and the servers' begins; the later the release, the more is read from the servers and the longer the first
@@ -118,4 +120,4 @@ execution servers prove state only for recent blocks. Windows of logs are kept o
 The unit tests read recorded chain data. `test/web3/e2e-og-domains-live.test.ts` is the one check against the real chain: with
 `ORIVON_OG_LIVE=1` it opens names that hold IPFS records, a contract record, nothing, and names that are not one label under
 `.og`, in a headless shell on the light client and the default Ethereum servers, and prints what each tab showed and how long
-it took. It is not part of any suite CI runs; [`docs/development/setup.md`](../../../docs/development/setup.md) says how to run it.
+it took. It is not part of any suite CI runs; [`docs/development/setup.md`](../../../../docs/development/setup.md) says how to run it.

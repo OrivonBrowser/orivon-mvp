@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { readCensus } from '../../../src/protocols/og/census.js'
+import { readCensus } from '../../../src/packages/og/integration/census.js'
 import { agreeingChain } from './agree.js'
 import { censusText, cutCensus, sharedFinalized } from './cut.js'
 import { chunkedChain } from './logs.js'
@@ -8,7 +8,7 @@ import { nodeChain } from './rpc.js'
 import type { CutChain } from './rpc.js'
 import { validateShared } from './validate.js'
 
-// The census tool: cuts `src/protocols/og/census.json` from two public nodes that must agree on every read, so anybody can run it again
+// The census tool: cuts `src/packages/og/integration/census.json` from two public nodes that must agree on every read, so anybody can run it again
 // and get the same file. README.md says how and why.
 //
 //   run.mjs                  cut at the newest block both nodes call finalized, and write the file
@@ -18,7 +18,7 @@ import { validateShared } from './validate.js'
 //   run.mjs --validate       after the cut, read a sample of the shared log read name by name and compare
 
 export const DEFAULT_NODES: readonly [string, string] = ['https://rpc.mevblocker.io', 'https://gateway.tenderly.co/public/mainnet']
-export const CENSUS_FILE = fileURLToPath(new URL('../../../src/protocols/og/census.json', import.meta.url))
+export const CENSUS_FILE = fileURLToPath(new URL('../../../src/packages/og/integration/census.json', import.meta.url))
 
 const flagValue = (argv: readonly string[], flag: string): string | undefined => {
   const at = argv.indexOf(flag)
