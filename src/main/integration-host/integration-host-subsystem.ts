@@ -246,6 +246,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         live: (principal) => made.live().includes(principal),
         installed: installedPrincipals,
+        nameOf: (principal) => integrations.entries().find((entry) => entry.principal === principal)?.name,
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
         log: (message) => { console.warn(message) }
       })
@@ -346,7 +347,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         refuseStarts: removal.refuse,
         allowStarts: removal.allow,
         lifetime: {
-          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf,
+          stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf, report: kept.report,
           strike: kept.strike, noteLack: kept.noteLack, lacksOf: kept.lacksOf, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
         },
         tunnels,

@@ -76,7 +76,7 @@ it('a file of a store that the browser holds open counts as unread, except the s
   expect(unreadStore(join('Network', 'Cookies'))).toBe(false)
 })
 
-it('[app:integration-node-tested-at-install] a node a site offers as a page is tested through its own host before the person is asked, added among the providers of its code, and turned away when it fails', async () => {
+it('[app:integration-node-tested-at-install] [app:integration-refusal-ends-the-walk-as-invalid] a node a site offers as a page is tested through its own host before the person is asked, added among the providers of its code, and turned away when it fails', async () => {
   await runPhase('third-party-node', async (check) => {
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
@@ -120,6 +120,9 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
         const run = await runCode(reader.site, reader.view, 'ETH_NET_0_1', [{ fn: 'getBalance', args: [NODE_ADDRESSES.known] }], { groups: ['read'] })
         const answered = run.steps[0]
         check(`a site's call for a balance is answered by the node (${JSON.stringify(run)})`, answered?.ok === true && answered.value === '0x2a')
+        // A node that declines a call on purpose ends the walk as `invalid`; one that throws invalid in its own words is only one that could not answer, and the walk goes on.
+        const declined = await runCode(reader.site, reader.view, 'ETH_NET_0_1', [{ fn: 'getBalance', args: [NODE_ADDRESSES.refuse] }, { fn: 'getBalance', args: [NODE_ADDRESSES.decline] }], { groups: ['read'] })
+        check(`a call the node declined reads invalid, and one it could not answer reads unavailable (${JSON.stringify(declined)})`, declined.steps[0]?.ok === false && declined.steps[0].code === 'unavailable' && declined.steps[1]?.ok === false && declined.steps[1].code === 'invalid')
       } finally {
         await reader.site.close()
       }

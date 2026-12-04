@@ -10,6 +10,7 @@ import { IDLE_MS, dueToSleep, lifetimeStep, wakesAtLaunch } from '../../integrat
 import type { HostedCondition, LifetimeEvent, LifetimeState } from '../../integrations/lifetime.js'
 import { RETRY_AFTER_MS, createStrikes, failingWords } from '../../integrations/strikes.js'
 import type { Failing, ProviderOutcomes, StrikeKind, Strikes } from '../../integrations/strikes.js'
+import { createConditionReports } from './condition-reports.js'
 import type { AcquireRefusal, AcquireResult, HostEvent, HostPool, HostPoolName, HostSpec } from './host-pool.js'
 
 /** A code the host's document refused to take because its implementation lacks `missing`, functions of the standard that were added after it was built. */
@@ -25,8 +26,10 @@ export interface IntegrationLifetime {
   failing: (principal: Principal) => Failing | undefined
   /** Whether the router leaves the integration out of its order now. */
   skipped: (principal: Principal) => boolean
-  /** The health a host adds to its row's own: failing, starting, or waiting for the person. Undefined for a host that works. */
+  /** The health a host adds to its row's own: failing (by its host's strikes, or by what the integration reports of itself), starting, or waiting for the person. Undefined for a host that works. */
   conditionOf: (principal: Principal) => HostedCondition | undefined
+  /** What the integration says of how it stands (`orivonIntegration.condition`): a report under `id` with `words`, or without them the clearing of `id`. Never throws; a report that breaks a rule is dropped and logged. It changes how the row reads and never its place in the router's order. */
+  report: (principal: Principal, id: string, words: string | undefined) => void
   /** Why a host was not started when the browser asked, if the pool refused it. */
   refusalOf: (principal: Principal) => AcquireRefusal | undefined
   /** Counts a strike against an integration for something the channel or the adapter saw. */
@@ -71,6 +74,8 @@ export interface LifetimeDeps {
   /** Whether the host carries something that putting it to sleep would cut (the connections of a tunnel): it counts as used. */
   readonly busy?: (principal: Principal) => boolean
   readonly strikes?: Strikes
+  /** The name the person knows an integration by, which a failing one's words begin with when it reports itself. */
+  readonly nameOf?: (principal: Principal) => string | undefined
   /** How long a host that was not given Background execution may go unused. */
   readonly idleMs?: number
   readonly now?: () => number
@@ -121,6 +126,8 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   let launched = false
   const listeners = new Set<(principal: Principal) => void>()
   const strikes = deps.strikes ?? createStrikes({ now })
+  /** What each integration says of itself, counted apart from the strikes against its host. */
+  const reports = createConditionReports({ now, nameOf: deps.nameOf ?? (() => undefined), setTimer, log })
   const logFailure = (error: unknown): void => { log(`[integration-host] starting a background host failed: ${String(error)}`) }
 
   const announce = (principal: Principal): void => {
@@ -193,6 +200,8 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       watchIdle(principal)
     }, Math.max(0, life.lastUsed + idleMs - now()))
   }
+
+  reports.onChange(announce)
 
   strikes.onChange((principal) => {
     const failing = strikes.failing(principal)
@@ -336,12 +345,17 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     conditionOf (principal) {
       const failing = strikes.failing(principal)
       if (failing !== undefined) return { status: 'failing', reason: failingWords(failing), since: failing.since, strikes: failing.strikes }
+      const reported = reports.failingOf(principal)
+      if (reported !== undefined) return { status: 'failing', ...reported }
       if (lives.get(principal)?.state === 'starting') return { status: 'starting' }
       const refusal = refusals.get(principal)
       if (refusal?.reason === 'at-capacity') return { status: 'needs-setup', reason: refusal.pool === 'on-demand' ? TOO_MANY_AT_ONCE : TOO_MANY }
       return unstarted.has(principal) ? { status: 'needs-setup', reason: NOT_STARTED, startFailed: true } : undefined
     },
     refusalOf: (principal) => refusals.get(principal)?.reason,
+    report (principal, id, words) {
+      if (isIntegration(principal)) reports.report(principal, id, words)
+    },
     noteLack (principal, code, missing) {
       if (!isIntegration(principal)) return
       const kept = new Map(lacks.get(principal))
@@ -392,6 +406,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       }
       const life = lives.get(principal)
       if (life !== undefined) stopAll(life)
+      reports.forget(principal)
       lives.delete(principal)
       refusals.delete(principal)
       lacks.delete(principal)
@@ -400,6 +415,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     },
     shutdown () {
       for (const life of lives.values()) stopAll(life)
+      reports.shutdown()
     }
   }
 }

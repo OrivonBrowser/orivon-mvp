@@ -473,6 +473,16 @@ describe('the health of an installed integration with a host', () => {
     expect(of(entryOf(w).id)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })
   })
 
+  it('shows the words the integration reported, as the host gives them, and no longer once the host clears them', () => {
+    const w = withNode()
+    const of = healthOver(w)
+    const row = entryOf(w)
+    w.hosted.set(row.principal as string, { status: 'failing', reason: `${row.name} says the operators disagree, 3 times`, since: 4_000, strikes: 3 })
+    expect(of(row.id)).toEqual({ status: 'failing', reason: `${row.name} says the operators disagree, 3 times`, since: 4_000, strikes: 3 })
+    w.hosted.delete(row.principal as string)
+    expect(of(row.id)).toEqual({ status: 'working' })
+  })
+
   it('needs setup for the reason the host gives', () => {
     const w = withNode()
     const of = healthOver(w)

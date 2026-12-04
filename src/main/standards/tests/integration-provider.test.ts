@@ -132,6 +132,25 @@ describe('the provider of a page-hosted integration', () => {
     expect(seen).toMatchObject([{ code: 'unavailable', message: expect.not.stringContaining('secret') }])
     expect(page.channel.provided()).toEqual([NET])
   })
+
+  it('ends the walk as invalid, in the browser\'s own words, when the function declined the call on purpose, and counts it against nobody', async () => {
+    const s = setup()
+    const asked = call(s).catch((error: unknown) => error)
+    await answerNext(s, { ok: false, code: 'invalid', refused: true, detail: 'the explorer rejected the transaction' })
+    const seen = await asked
+    expect(seen).toMatchObject({ code: 'invalid' })
+    expect((seen as Error).message).not.toContain('explorer')
+    expect(s.fallback.calls).toBe(0)
+    expect(s.strikes).toEqual([])
+  })
+
+  it('walks on, as before, from a function that threw an invalid of its own, since only the error `refusal` makes ends the walk', async () => {
+    const s = setup()
+    const asked = call(s)
+    await answerNext(s, { ok: false, code: 'invalid' })
+    await expect(asked).resolves.toBe(99)
+    expect(s.fallback.calls).toBe(1)
+  })
 })
 
 describe('an Ethereum node that is a page', () => {
@@ -191,6 +210,16 @@ describe('an Ethereum node that is a page', () => {
     await answerNext(s, { ok: false, code: 'unavailable' })
     await expect(seen).resolves.toMatchObject({ code: 'timeout' })
     expect(s.fallback.calls).toBe(0)
+  })
+
+  it('reads a send the service declined as invalid and not as a timeout, and no provider after the node is handed the transaction', async () => {
+    const s = ethSetup()
+    const asked = s.router.forBroker.call({ caller: SITE, depth: 1, deadlineAt: Date.now() + 10_000, code: ETH, fn: 'sendRawTransaction', args: [new Uint8Array([2, 1])] }, never)
+    const seen = asked.catch((error: unknown) => error)
+    await answerNext(s, { ok: false, code: 'invalid', refused: true })
+    await expect(seen).resolves.toMatchObject({ code: 'invalid' })
+    expect(s.fallback.calls).toBe(0)
+    expect(s.strikes).toEqual([])
   })
 })
 

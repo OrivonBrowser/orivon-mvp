@@ -56,7 +56,7 @@ describe('the provider of an integration, for a function that streams', () => {
 })
 
 /** The stream the host's channel hands the router, with its reads answered by `steps`, one for each `pull`, and what the channel sent the host. */
-function hostStream (steps: ReadonlyArray<{ readonly done: boolean, readonly value: unknown } | { readonly code: OrivonErrorCode }>) {
+function hostStream (steps: ReadonlyArray<{ readonly done: boolean, readonly value: unknown } | { readonly code: OrivonErrorCode, readonly refused?: true }>) {
   const sent: ToIntegration[] = []
   let pulls = 0
   const inbound: InboundStream = createInboundStream({
@@ -65,7 +65,7 @@ function hostStream (steps: ReadonlyArray<{ readonly done: boolean, readonly val
       sent.push(message)
       if (message.type !== 'pull') return true
       const step = steps[pulls++]
-      if (step !== undefined) queueMicrotask(() => { inbound.step('code' in step ? { type: 'step', id: 1, ok: false, code: step.code } : { type: 'step', id: 1, ok: true, ...step }) })
+      if (step !== undefined) queueMicrotask(() => { inbound.step('code' in step ? { type: 'step', id: 1, ok: false, code: step.code, ...(step.refused === true ? { refused: true as const } : {}) } : { type: 'step', id: 1, ok: true, ...step }) })
       return true
     },
     release: () => {},
@@ -121,6 +121,27 @@ describe('an integration\'s stream that fails, as the router reads it', () => {
     expect(await stream.next()).toEqual({ done: false, value: 1 })
     expect(asked.spare).toBe(1)
     expect(strikes, 'an honest failure is no strike').toEqual([])
+  })
+
+  it('ends the walk as invalid, for a read as for a write, when the function declined the call before its first item, and asks no later provider', async () => {
+    for (const module of [streamModuleJson(), writing()]) {
+      const { router, asked, strikes } = walk(hostStream([{ code: 'invalid', refused: true }]).stream, module)
+      expect(await codeOf(router.forBroker.stream(watch, never))).toBe('invalid')
+      expect(asked.spare).toBe(0)
+      expect(strikes, 'a refusal is no strike').toEqual([])
+    }
+  })
+
+  it('treats a refusal after an item as any other failure: the asker is told unavailable, or timeout for a write, and no later provider takes over', async () => {
+    const read = walk(hostStream([{ done: false, value: 6 }, { code: 'invalid', refused: true }]).stream)
+    const readStream = await read.router.forBroker.stream(watch, never)
+    expect(await readStream.next()).toEqual({ done: false, value: 6 })
+    expect(await codeOf(readStream.next())).toBe('unavailable')
+    expect(read.asked.spare).toBe(0)
+    const write = walk(hostStream([{ done: false, value: 6 }, { code: 'invalid', refused: true }]).stream, writing())
+    const writeStream = await write.router.forBroker.stream(watch, never)
+    expect(await writeStream.next()).toEqual({ done: false, value: 6 })
+    expect(await codeOf(writeStream.next())).toBe('timeout')
   })
 
   it('walks on when the integration\'s stream throws something that is no OrivonError, or cannot be started', async () => {

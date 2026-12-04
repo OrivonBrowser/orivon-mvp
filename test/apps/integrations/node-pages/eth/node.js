@@ -2,7 +2,8 @@
 // it do what a spec needs to watch (hold a call open, ask the browser for another code, say what it was handed, refuse). It
 // refuses what the standard's tests ask it to refuse: an address that is none and a range of logs it will not scan. A site that
 // carries a table of calls (table.js) also answers `call` from it, and follows an offchain lookup the way the standard has a node do;
-// one that carries a map of code (`codes`) answers `getCode` from it, as a node holds the contracts of a chain.
+// one that carries a map of code (`codes`) answers `getCode` from it, as a node holds the contracts of a chain. One address makes it
+// decline the call on purpose (`orivonIntegration.refusal`), and `reportCondition` says how it stands (`orivonIntegration.condition`).
 const CHAIN_ID = 1
 const HEAD = 19_000_000
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/
@@ -19,6 +20,7 @@ const CONTEXT = '0x00000000000000000000000000000000000000f3'
 const REFUSE = '0x00000000000000000000000000000000000000f4'
 const NESTED_SLOW = '0x00000000000000000000000000000000000000f5'
 const OWN = '0x00000000000000000000000000000000000000f6'
+const DECLINE = '0x00000000000000000000000000000000000000f7'
 
 /** What happened here, for a spec to read with the host seam's `call`. */
 const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [] }
@@ -160,6 +162,12 @@ window.tryProvide = ({ code, names }) => {
   }
 }
 
+/** Reports how the node stands under `id`, with `words`, or clears it when it has none, as a service that knows its own state would; what the page sent is what the host's seam reads back. */
+window.reportCondition = ({ id, words }) => {
+  window.orivonIntegration.condition(id, words)
+  return true
+}
+
 /** Names the functions this page leaves out of what it provides from its next start on, as a node built before the standard gained them does. */
 window.leaveOut = (names) => { localStorage.setItem('left-out', JSON.stringify(names)) }
 
@@ -180,6 +188,7 @@ const readonly = {
         state.handed.push(Object.keys(context).sort())
         return told(`depth=${String(context.depth)}`)
       case REFUSE: throw refuse('invalid', 'this address is refused')
+      case DECLINE: throw window.orivonIntegration.refusal('this address is declined')
       case OWN: return await ownScore()
       default: return BALANCES[key] ?? '0x0'
     }

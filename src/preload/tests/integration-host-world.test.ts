@@ -15,16 +15,19 @@ interface Provided { code: string, names: readonly string[], dispatch: HostDispa
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] }
 
-function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unknown[][], called: unknown[][], lines: unknown[][] } {
+function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unknown[][], called: unknown[][], lines: unknown[][], conditions: unknown[][] } {
   const provided: Provided[] = []
   const used: unknown[][] = []
   const called: unknown[][] = []
   const lines: unknown[][] = []
+  const conditions: unknown[][] = []
   return {
     provided,
     used,
     called,
     lines,
+    conditions,
+    condition: (id, words) => { conditions.push([id, words]) },
     progress: (id, detail, fraction) => { lines.push([id, detail, fraction]) },
     provide: (code, names, dispatch, abort, pull) => { provided.push({ code, names, dispatch, abort, pull }) },
     use: async (codes, groups) => { used.push([codes, groups]); return await Promise.resolve(codes.map((code) => code === CODE ? { code, functions: ['chainId', 'getBalance'] } : null)) },
@@ -50,7 +53,7 @@ describe('agent in the main world', () => {
 
   it('stands only when the bridge has the plan member, frozen, beside provide, use and version', () => {
     const { api } = stand(withPlan(async () => {}))
-    expect(Object.keys(api).sort()).toEqual(['agent', 'provide', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['agent', 'condition', 'provide', 'refusal', 'use', 'version'])
     const agent = (api as unknown as { agent: Record<string, unknown> }).agent
     expect(Object.keys(agent)).toEqual(['plan'])
     expect(Object.isFrozen(agent)).toBe(true)
@@ -107,7 +110,7 @@ describe('agent.mode in the main world', () => {
 describe('the surface standing in the main world', () => {
   it('is version 0 with provide and use and nothing else, frozen, and cannot be replaced', () => {
     const { target, api } = stand()
-    expect(Object.keys(api).sort()).toEqual(['provide', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['condition', 'provide', 'refusal', 'use', 'version'])
     expect(api.version).toBe(0)
     expect(Object.isFrozen(api)).toBe(true)
     expect(Object.getOwnPropertyDescriptor(target, 'orivonIntegration')).toMatchObject({ writable: false, configurable: false, enumerable: true })
@@ -237,6 +240,93 @@ describe('a call dispatched to a provided function', () => {
     })
     await expect(run('chainId')).resolves.toEqual({ ok: true, value: 42 })
     expect(bridge.called).toEqual([[CODE, 'chainId', [], 7]])
+  })
+})
+
+describe('condition in the main world', () => {
+  interface Says { readonly condition: (id?: unknown, words?: unknown) => unknown }
+  const stood = (bridge = fakeBridge()): { bridge: ReturnType<typeof fakeBridge>, says: Says } => ({ bridge, says: stand(bridge).api as unknown as Says })
+
+  it('hands the bridge the id and the words, or the id alone to clear it, and returns nothing', () => {
+    const { bridge, says } = stood()
+    expect(says.condition('vaults', 'the operators disagree')).toBeUndefined()
+    expect(says.condition('vaults')).toBeUndefined()
+    expect(bridge.conditions).toEqual([['vaults', 'the operators disagree'], ['vaults', undefined]])
+  })
+
+  it('sends an id that is no text, and words that are given and are no text, as the empty text, which the browser drops and logs', () => {
+    const { bridge, says } = stood()
+    says.condition(7, 'words')
+    says.condition(undefined)
+    says.condition({ toString: () => 'vaults' }, 'words')
+    says.condition('vaults', null)
+    says.condition('vaults', { toString: () => 'words' })
+    expect(bridge.conditions).toEqual([['', 'words'], ['', undefined], ['', 'words'], ['vaults', ''], ['vaults', '']])
+  })
+
+  it('cuts an id to 64 characters and words to 1,024 before they cross, so a huge string never does', () => {
+    const { bridge, says } = stood()
+    says.condition('a'.repeat(100_000), 'y'.repeat(100_000))
+    expect(bridge.conditions).toEqual([['a'.repeat(64), 'y'.repeat(1024)]])
+  })
+
+  it('never throws, whatever the bridge does', () => {
+    const bridge = fakeBridge()
+    bridge.condition = () => { throw new Error('the channel broke') }
+    const { says } = stood(bridge)
+    expect(() => says.condition('vaults', 'words')).not.toThrow()
+  })
+})
+
+describe('refusal in the main world', () => {
+  interface Refuses { readonly refusal: (reason?: unknown) => Error }
+  function provideOne (implementation: (refusal: Refuses['refusal']) => Record<string, unknown>): { run: (fn: string) => Promise<unknown>, pull: (id: number) => Promise<unknown> } {
+    const bridge = fakeBridge()
+    const api = stand(bridge).api as unknown as Api & Refuses
+    api.provide(CODE, implementation(api.refusal))
+    const entry = bridge.provided[0] as Provided
+    return { run: async (fn) => await entry.dispatch(7, fn, 1, 5000, []), pull: entry.pull }
+  }
+
+  it('makes a real error that carries invalid and the reason, for a function to throw', () => {
+    const { refusal } = stand().api as unknown as Refuses
+    const error = refusal('the explorer rejected the transaction')
+    expect(error instanceof Error).toBe(true)
+    expect(error).toMatchObject({ name: 'OrivonError', code: 'invalid', message: 'the explorer rejected the transaction' })
+  })
+
+  it('reads a reason that is not text as empty, cuts a long one, and never throws', () => {
+    const { refusal } = stand().api as unknown as Refuses
+    for (const reason of [undefined, null, 7, {}, ['no']]) expect(refusal(reason).message, JSON.stringify(reason)).toBe('')
+    expect(refusal('r'.repeat(10_000)).message).toHaveLength(2048)
+  })
+
+  it('answers a function that threw it as declined, with the reason as the words for the log', async () => {
+    const { run } = provideOne((refusal) => ({ chainId: () => { throw refusal('no such chain') }, getBalance: async () => await Promise.reject(refusal('not that address')) }))
+    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'invalid', refused: true, message: 'no such chain' })
+    await expect(run('getBalance')).resolves.toEqual({ ok: false, code: 'invalid', refused: true, message: 'not that address' })
+  })
+
+  it('does not take an error that only carries the code for a refusal, nor one that only looks like one made here', async () => {
+    const { run } = provideOne((refusal) => ({
+      chainId: () => { throw Object.assign(new Error('bad address'), { code: 'invalid' }) },
+      getBalance: () => { throw { ...refusal('copied'), refused: true } },
+      getCode: () => { throw Object.assign(Object.create(refusal('prototype')), { message: 'inherited' }) }
+    }))
+    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'invalid', message: 'bad address' })
+    expect(await run('getBalance')).not.toHaveProperty('refused')
+    expect(await run('getCode')).not.toHaveProperty('refused')
+  })
+
+  it('answers the read of a stream that threw it as declined, and any other error as the code it carries', async () => {
+    const { run, pull } = provideOne((refusal) => ({
+      getBalance: async function * () { throw refusal('no') },
+      getCode: async function * () { throw Object.assign(new Error('x'), { code: 'invalid' }) }
+    }))
+    await expect(run('getBalance')).resolves.toEqual({ ok: true, stream: true })
+    await expect(pull(7)).resolves.toEqual({ ok: false, code: 'invalid', refused: true })
+    await expect(run('getCode')).resolves.toEqual({ ok: true, stream: true })
+    await expect(pull(7)).resolves.toEqual({ ok: false, code: 'invalid' })
   })
 })
 

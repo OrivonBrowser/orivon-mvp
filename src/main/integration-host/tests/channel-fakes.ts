@@ -39,6 +39,8 @@ export interface Rig {
   readonly backgroundEnds: Array<string | undefined>
   /** The code and the functions each `lacks` message the document sent named. */
   readonly lacks: Array<{ readonly code: string, readonly missing: readonly string[] }>
+  /** What the document said of how the integration stands, as the channel passed it on. */
+  readonly conditions: Array<{ readonly id: string, readonly words: string | undefined }>
   readonly seen: Seen[]
   readonly use: ReturnType<typeof createUseCapability>
   readonly ledger: CodeGrantLedger
@@ -101,6 +103,7 @@ export function rig (options: RigOptions = {}): Rig {
   const levels: string[] = []
   const backgroundEnds: Array<string | undefined> = []
   const lacks: Rig['lacks'] = []
+  const conditions: Rig['conditions'] = []
   const channel = createChannel({
     principal,
     send: options.send ?? ((message) => { sent.push(message) }),
@@ -121,13 +124,14 @@ export function rig (options: RigOptions = {}): Rig {
     ...(options.installCheck === true ? { installCheck: true as const } : {}),
     backgroundEnded: (failure) => { backgroundEnds.push(failure) },
     lacks: (code, missing) => { lacks.push({ code, missing }) },
+    condition: (id, words) => { conditions.push({ id, words }) },
     ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs }),
     ...(options.connected === undefined ? {} : { connected: options.connected }),
     ...(options.account === undefined ? {} : { account: options.account }),
     ...(options.agent === undefined ? {} : { agent: options.agent })
   })
   if (options.provide !== false) channel.receive({ type: 'ready', provides: [NET] })
-  return { channel, router, sent, strikes, logged, levels, backgroundEnds, lacks, seen, use, ledger, answerWith: (next) => { answer = next } }
+  return { channel, router, sent, strikes, logged, levels, backgroundEnds, lacks, conditions, seen, use, ledger, answerWith: (next) => { answer = next } }
 }
 
 /** The calls the document was sent, in order. */

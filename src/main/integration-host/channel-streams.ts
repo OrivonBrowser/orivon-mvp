@@ -6,6 +6,7 @@ import { measureClonedBytes } from '../../broker/transport/use-validation.js'
 import type { RoutedStream, UseAuthorization, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import { BUDGET_REASON, USE_LIMITS } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
+import { declined } from '../../integrations/condition-report.js'
 import { budgetReasonOf } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
 
@@ -22,6 +23,10 @@ export const failureOf = (error: unknown): { readonly ok: false, readonly code: 
   const code = codeOf(error)
   return { ok: false, code, ...budgetReasonOf(code, isOrivonErrorLike(error) ? error.platformCode : undefined) }
 }
+
+/** The error a call ends with when the integration's document reported a failure: its code, and for a function that declined on purpose (`orivonIntegration.refusal`) the error the provider ends the router's walk with. */
+export const failedWith = (message: { readonly code: OrivonErrorCode, readonly refused?: true }): Error =>
+  message.refused === true ? declined(fail('invalid', 'the integration declined the call')) : fail(message.code, 'the integration reported a failure')
 
 export interface InboundStreamOptions {
   /** The id of the call the integration answered. */
@@ -60,7 +65,7 @@ export function createInboundStream ({ id, send, release, strike }: InboundStrea
     }
     if (!message.ok) {
       end()
-      reader.reject(fail(message.code, 'the integration reported a failure'))
+      reader.reject(failedWith(message))
       return
     }
     if (measureClonedBytes(message.value, USE_LIMITS.streamTotalBytes) === null) {
