@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InstallRunner } from '../../integrations/install-runner.js'
-import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, settledWithin, sleep } from '../launch.js'
+import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin, sleep } from '../launch.js'
 import { MAX_CUT_SHORT, createPreinstallRecord } from '../record.js'
 import { createPreinstaller } from '../run.js'
 import { createRig, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
@@ -68,6 +68,51 @@ describe('what the launch waits for of the pre-install', () => {
     const ok: InstallRunner = { install: async () => ({ outcome: 'installed', ids: [`${ORIGIN}#trade`], bundleHash: undefined }) }
     expect(await createPreinstaller({ sites: [listed], record: next, privateSession: false, runnerFor: () => ok, log: () => {} }).run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
     expect(createPreinstallRecord({ userData, log: () => {} }).triesOf(ORIGIN)).toBe(1)
+  })
+
+  it('never gives a packet up for the browser quitting with its try under way, however many quits there are', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'orivon-launch-'))
+    dirs.push(userData)
+    const made = createRig({ site: { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } } })
+    rigs.push(made)
+    const listed = await listedFrom(made, ['trade'])
+    const hung: InstallRunner = { install: async () => await new Promise<never>(() => {}) }
+    const recordOf = () => createPreinstallRecord({ userData, log: () => {} })
+    // One start the process did not end itself: a crash, which counts.
+    void createPreinstaller({ sites: [listed], record: recordOf(), privateSession: false, runnerFor: () => hung, log: () => {} }).run()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(recordOf().cutShortOf(ORIGIN)).toBe(1)
+    for (let quits = 0; quits < MAX_CUT_SHORT * 2; quits++) {
+      expect(recordOf().mayTry(ORIGIN)).toBe(true)
+      const quit = createQuitNotice()
+      void createPreinstaller({ sites: [listed], record: recordOf(), privateSession: false, runnerFor: () => hung, log: () => {}, quit }).run()
+      await vi.advanceTimersByTimeAsync(10)
+      quit.quit()
+      expect(recordOf().cutShortOf(ORIGIN)).toBe(1)
+    }
+    const ok: InstallRunner = { install: async () => ({ outcome: 'installed', ids: [`${ORIGIN}#trade`], bundleHash: undefined }) }
+    expect(await createPreinstaller({ sites: [listed], record: recordOf(), privateSession: false, runnerFor: () => ok, log: () => {} }).run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+  })
+
+  it('counts nothing of a try that ends once the quit began, unless it added the site, and begins no site after the quit', async () => {
+    const made = createRig({ site: { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } } })
+    rigs.push(made)
+    const listed = await listedFrom(made, ['trade'])
+    const record = createPreinstallRecord({ userData: undefined, log: () => {} })
+    const quit = createQuitNotice()
+    let fail: (error: Error) => void = () => {}
+    let reached: () => void = () => {}
+    const asked = new Promise<void>((resolve) => { reached = resolve })
+    const failing: InstallRunner = { install: async () => await new Promise<never>((_resolve, reject) => { fail = reject; reached() }) }
+    const pass = createPreinstaller({ sites: [listed, listed], record, privateSession: false, runnerFor: () => failing, log: () => {}, quit }).run()
+    await asked
+    quit.quit()
+    fail(new Error('the host went away with the browser'))
+    expect(await pass).toEqual([{ origin: ORIGIN, outcome: 'refused-error' }])
+    expect(record.triesOf(ORIGIN)).toBe(0)
+    expect(record.cutShortOf(ORIGIN)).toBe(0)
+    expect(record.mayTry(ORIGIN)).toBe(true)
+    expect(await createPreinstaller({ sites: [listed], record, privateSession: false, runnerFor: () => failing, log: () => {}, quit }).run()).toEqual([])
   })
 
   it('keeps the rounds that try again few and spaced, and a start that is cut short again and again bounded', () => {

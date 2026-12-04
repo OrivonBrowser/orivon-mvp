@@ -25,7 +25,7 @@ import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
-import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, settledWithin } from '../preinstalled/launch.js'
+import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
 import { retryPreinstalls, startPreinstalls } from '../preinstalled/start.js'
 import type { StartPreinstallsDeps } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
@@ -62,6 +62,9 @@ import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 const FIRST_LOOK_MS = 60_000
 
 const CONNECTION_WAIT_MS = 3_000
+
+/** Told at the quit, so a pre-install try the quit ends is put back as it stood and is not one of the starts the browser cut short (`../preinstalled/launch.ts`). */
+const preinstallQuit = createQuitNotice()
 
 export const integrationInstallSubsystem: Subsystem = {
   name: 'integration-install',
@@ -170,7 +173,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry,
     // but not past PACKETS_LAUNCH_WAIT_MS, so a host that never answers does not hold the launch; the pass then goes on in the background.
     // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites })
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit })
     markStartup('packetsStart')
     const packets = startPreinstalls(preinstallOf(listed.packets)).catch((error: unknown) => {
       console.error('[preinstalled] the packages this browser carries were not added:', error)
@@ -205,5 +208,7 @@ export const integrationInstallSubsystem: Subsystem = {
       })
       await retryPreinstalls(preinstallOf([...listed.packets, ...listed.sites]), [...first, ...sites], RETRY_WAITS_MS)
     }).catch((error: unknown) => { console.error('[preinstalled] the sites this browser carries were not tried again:', error) })
-  }
+  },
+  // Synchronous, so it lands inside the quit's short wait: the try under way is not counted as one the browser cut short.
+  beforeQuit: async () => { preinstallQuit.quit() }
 }
