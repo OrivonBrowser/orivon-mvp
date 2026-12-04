@@ -29,7 +29,8 @@ describe('the Address lists the wallet offers a list being installed', () => {
   })
 
   it('leave out a list that only shows addresses, one with no pin, and a row with no principal', () => {
-    const rows = [row('a'), row('b'), row('c', { principal: undefined })]
+    const { principal: _none, ...noPrincipal } = row('c')
+    const rows = [row('a'), row('b'), noPrincipal as IntegrationEntry]
     expect(offeredListsOf(integrations(rows, { 'integration:a': pinOfList({ kind: 'fixed', id: 'x', code: 'ETH_0_1', label: 'x' }), 'integration:c': pin(LEDGER) }), new Set())('ETH_0_1')).toEqual([])
   })
 
