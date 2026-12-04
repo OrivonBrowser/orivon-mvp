@@ -1,3 +1,4 @@
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { recoverMessageAddress, recoverTypedDataAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { bytesToHex } from '@noble/hashes/utils.js'
@@ -55,11 +56,12 @@ describe('a personal message', () => {
       code: 'ETH_0_1',
       risk: 'medium',
       operationScore: 'not rated',
-      body: { kind: 'shell' }
+      // The Ethereum Crypto is the wallet package's: its words are an integration's, drawn quoted.
+      body: { kind: 'integration' }
     })
     expect(sheet?.spec.facts.rows.map((row) => row.label)).toContain('Message')
     const [line] = fixture.log.recent()
-    expect(line).toMatchObject({ principal: SITE, accountEntryId: 'builtin:orivon-mnemonic', accountId: fixture.accountId, kind: 'sign', operation: 'eth-personal-message', outcome: 'signed', path: 'm/44\'/60\'/0\'/0/0' })
+    expect(line).toMatchObject({ principal: SITE, accountEntryId: FIXTURE_ACCOUNT_ID, accountId: fixture.accountId, kind: 'sign', operation: 'eth-personal-message', outcome: 'signed', path: 'm/44\'/60\'/0\'/0/0' })
     expect(JSON.stringify(line)).not.toContain('hello from the shop')
   })
 

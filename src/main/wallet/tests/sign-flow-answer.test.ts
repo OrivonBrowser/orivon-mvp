@@ -64,8 +64,10 @@ describe('an answer the build\'s own Crypto refuses', () => {
     expect(fixture.said.some((line) => line.includes('does not match'))).toBe(true)
   })
 
-  it('counts the lie against an installed Account, once, and never against the built-in one', async () => {
+  it('counts the lie against an installed Account, once, and never against a row that is built in', async () => {
     const own = await ready()
+    const row = own.fixture.flow.entryOf(FIXTURE_ACCOUNT_ID) as IntegrationEntry
+    vi.spyOn(own.fixture.flow, 'entryOf').mockReturnValue({ ...row, builtIn: true } as IntegrationEntry)
     lies(own.fixture)
     await codeOf(own.fixture.call('ETH_0_1', 'signMessage', [message], { tab: own.tab }))
     expect(own.fixture.struck).toEqual([])

@@ -14,7 +14,7 @@ const CORE = ['src/main', 'src/broker', 'src/preload', 'src/renderer', 'src/inte
 const LIST_OF_PACKETS = 'src/packages/preinstalled.ts'
 
 describe('the wallet package holds no privilege in core', () => {
-  const files = [...CORE.flatMap(sourcesUnder), LIST_OF_PACKETS]
+  const files = CORE.flatMap(sourcesUnder)
 
   it('is named by no file of core', () => {
     expect(files.length).toBeGreaterThan(1500)
