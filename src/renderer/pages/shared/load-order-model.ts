@@ -63,7 +63,6 @@ const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
   owner: "The record the name's owner set as its content, loaded through the rows of its type below",
   'ipfs-node': ipfsNodeNote(true),
   'swarm-node': 'Verified. Runs on this computer',
-  ethfs: 'Verified. Read through the Ethereum node you use, which sees which file you open',
   'ipfs-gateways': 'Verified. The gateways see which sites you open',
   https: 'Checked file by file when the name has a DDOC record; otherwise the server is trusted and the page is marked Web2',
   http: 'Anyone on the network can change what it sends'
