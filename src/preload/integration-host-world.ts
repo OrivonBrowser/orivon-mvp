@@ -2,6 +2,7 @@
 // re-evaluated fresh in the main world, so every helper it needs is declared INSIDE its own body: no free variables, no imports.
 // It stands `window.orivonIntegration` there. The functions the page provides are called, and the error code they throw is read,
 // in this world, because the bridge copies an Error without its own properties and an AbortSignal without its prototype.
+import type { ProofAsk } from '../integrations/host-protocol.js'
 import type { HostBridge } from './integration-host-surface.js'
 import type { MakeCodeStream } from './surface/main-world-code-stream.js'
 
@@ -36,6 +37,33 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       bridge.progress(id, detail.length > 1024 ? detail.slice(0, 1024) : detail, typeof fraction === 'number' ? fraction : undefined)
     } catch { /* a line never fails the call */ }
   }
+  /**
+   * The words of each error `unavailable` made, kept here and nowhere the page can read: a thrown value is the browser's `unavailable` only if this table made it,
+   * so no object a function builds itself can carry words to the asker. The browser still passes on only the sentences of its closed set.
+   */
+  const unavailableWords = new WeakMap<object, string>()
+  const unavailable = (words: unknown): Error => {
+    const made = revive({ code: 'unavailable', message: typeof words === 'string' ? words.slice(0, 2048) : 'the integration could not answer' })
+    if (typeof words === 'string') unavailableWords.set(made, words)
+    return made
+  }
+  /**
+   * What one call has said of its answer: whether it is proven and at which block. `prove` is the same function whether anyone asked for proof or not, returns nothing
+   * and never throws; a block that is no whole number from 0 to 9007199254740991 is dropped and says nothing, a call after the call ended says nothing, and so does one of a
+   * function that streams its result. Each call has a mark of its own, so none starts proven.
+   */
+  const markOf = () => {
+    const mark = { proven: false, block: undefined as number | undefined, over: false }
+    const prove = (block?: unknown): void => {
+      try {
+        if (mark.over) return
+        if (block !== undefined && !(typeof block === 'number' && Number.isSafeInteger(block) && block >= 0)) return
+        mark.proven = true
+        mark.block = block as number | undefined
+      } catch { /* a mark never fails the call */ }
+    }
+    return { mark, prove }
+  }
   // The name rule of src/standards/type-spec.ts, which this body cannot import: a name that reaches a prototype or breaks a promise is never a function of a handle.
   const NAME = /^[a-z][A-Za-z0-9]{0,63}$/
   const RESERVED = ['then', 'catch', 'finally', 'constructor', 'prototype', 'toString', 'valueOf', 'toJSON', 'code', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString', '__proto__']
@@ -66,7 +94,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return makeCodeStream({ next: async () => await source.next(), cancel: () => { source.cancel() } }, (error) => revive(error))
   }
 
-  const buildHandle = (spec: { code?: unknown, functions?: unknown, streams?: unknown } | null, serving: number | undefined): unknown => {
+  const buildHandle = (spec: { code?: unknown, functions?: unknown, streams?: unknown } | null, serving: number | undefined, proof: ProofAsk | undefined): unknown => {
     if (spec === null || typeof spec.code !== 'string' || !Array.isArray(spec.functions)) return null
     const code = spec.code
     const streaming = Array.isArray(spec.streams) ? spec.streams as unknown[] : []
@@ -75,12 +103,19 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     for (const name of spec.functions as unknown[]) {
       if (typeof name !== 'string' || !NAME.test(name) || RESERVED.includes(name)) continue
       if (streaming.includes(name)) {
-        handle[name] = (...args: unknown[]): unknown => startStream(code, name, args, serving)
+        // A stream has no single answer to prove: a call that asked for proof ends `invalid` before anything is sent.
+        handle[name] = proof === undefined
+          ? (...args: unknown[]): unknown => startStream(code, name, args, serving)
+          : (): unknown => {
+              if (makeCodeStream === undefined) throw revive({ code: 'denied', message: 'the stream builder is unavailable in this document' })
+              const refused = invalid('a function that streams its result is not asked for proof')
+              return makeCodeStream({ next: async () => await Promise.reject(refused), cancel: () => {} }, (error) => revive(error))
+            }
         continue
       }
       handle[name] = async (...args: unknown[]): Promise<unknown> => {
         try {
-          return await bridge.callCode(code, name, args, serving)
+          return await bridge.callCode(code, name, args, serving, proof)
         } catch (error) {
           throw revive(error)
         }
@@ -94,10 +129,16 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     const single = typeof codes === 'string'
     const list = asList(single ? [codes] : codes, 'codes')
     let groups: string[] | undefined
+    let proof: ProofAsk | undefined
     if (options !== undefined) {
       if (typeof options !== 'object' || options === null) throw invalid('options must be an object')
       const wanted = (options as { groups?: unknown }).groups
       if (wanted !== undefined) groups = asList(wanted, 'groups')
+      const asked = (options as { proof?: unknown }).proof
+      if (asked !== undefined) {
+        if (asked !== 'with' && asked !== 'only') throw invalid('proof must be with or only')
+        proof = asked
+      }
     }
     let specs: unknown
     try {
@@ -107,7 +148,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     }
     if (!Array.isArray(specs) || specs.length !== list.length) throw revive({ code: 'unavailable', message: 'the browser answered something else than was asked' })
     const handles: unknown[] = []
-    for (let index = 0; index < specs.length; index++) handles.push(buildHandle(specs[index] as { code?: unknown, functions?: unknown, streams?: unknown } | null, serving))
+    for (let index = 0; index < specs.length; index++) handles.push(buildHandle(specs[index] as { code?: unknown, functions?: unknown, streams?: unknown } | null, serving, proof))
     return single ? handles[0] : Object.freeze(handles)
   }
 
@@ -150,8 +191,9 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       const controller = new AbortController()
       running.set(id, controller)
       let streaming = false
+      const { mark, prove } = markOf()
       try {
-        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id) })
+        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove })
         const value = await functions[fn]!(context, ...args)
         if (isAsyncIterable(value)) {
           const iterator = value[Symbol.asyncIterator]()
@@ -163,11 +205,13 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
           streaming = true
           return { ok: true, stream: true }
         }
-        return { ok: true, value }
+        return mark.proven ? { ok: true, value, proven: true, ...(mark.block === undefined ? {} : { block: mark.block }) } : { ok: true, value }
       } catch (error) {
         const message = messageOf(error)
-        return message === undefined ? { ok: false, code: codeOf(error) } : { ok: false, code: codeOf(error), message }
+        const words = typeof error === 'object' && error !== null ? unavailableWords.get(error) : undefined
+        return { ok: false, code: codeOf(error), ...(message === undefined ? {} : { message }), ...(words === undefined || codeOf(error) !== 'unavailable' ? {} : { words }) }
       } finally {
+        mark.over = true
         if (!streaming) running.delete(id)
       }
     }
@@ -244,5 +288,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown) => void) | undefined
   Reflect.deleteProperty(target, tunnelKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), unavailable, ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

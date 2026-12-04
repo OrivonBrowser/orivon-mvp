@@ -50,7 +50,7 @@ describe('agent in the main world', () => {
 
   it('stands only when the bridge has the plan member, frozen, beside provide, use and version', () => {
     const { api } = stand(withPlan(async () => {}))
-    expect(Object.keys(api).sort()).toEqual(['agent', 'provide', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['agent', 'provide', 'unavailable', 'use', 'version'])
     const agent = (api as unknown as { agent: Record<string, unknown> }).agent
     expect(Object.keys(agent)).toEqual(['plan'])
     expect(Object.isFrozen(agent)).toBe(true)
@@ -105,9 +105,9 @@ describe('agent.mode in the main world', () => {
 })
 
 describe('the surface standing in the main world', () => {
-  it('is version 0 with provide and use and nothing else, frozen, and cannot be replaced', () => {
+  it('is version 0 with provide, use and unavailable and nothing else, frozen, and cannot be replaced', () => {
     const { target, api } = stand()
-    expect(Object.keys(api).sort()).toEqual(['provide', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['provide', 'unavailable', 'use', 'version'])
     expect(api.version).toBe(0)
     expect(Object.isFrozen(api)).toBe(true)
     expect(Object.getOwnPropertyDescriptor(target, 'orivonIntegration')).toMatchObject({ writable: false, configurable: false, enumerable: true })
@@ -150,11 +150,11 @@ describe('a call dispatched to a provided function', () => {
     return { bridge, run: async (fn, ...args) => await entry.dispatch(7, fn, 2, 5000, args), abort: entry.abort }
   }
 
-  it('runs it with a context of the depth, the deadline, a signal, a use bound to the call and a progress, then the arguments, and answers its value', async () => {
+  it('runs it with a context of the depth, the deadline, a signal, a use bound to the call, a progress and a prove, then the arguments, and answers its value', async () => {
     const seen: unknown[] = []
     const { run } = provideOne({ getBalance: (context: Record<string, unknown>, address: string) => { seen.push(Object.keys(context).sort(), context.depth, context.deadlineAt, context.signal instanceof AbortSignal, Object.isFrozen(context), address); return '0x1' } })
     await expect(run('getBalance', '0xabc')).resolves.toEqual({ ok: true, value: '0x1' })
-    expect(seen).toEqual([['deadlineAt', 'depth', 'progress', 'signal', 'use'], 2, 5000, true, true, '0xabc'])
+    expect(seen).toEqual([['deadlineAt', 'depth', 'progress', 'prove', 'signal', 'use'], 2, 5000, true, true, '0xabc'])
   })
 
   it('hands a progress that returns nothing and never throws, whatever it is given', async () => {
