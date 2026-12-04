@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { createHostPool, MAX_LIVE_HOSTS } from '../host-pool.js'
-import type { HostEvent, HostPool, HostSpec } from '../host-pool.js'
+import { BACKGROUND_BUDGET_MB, createHostPool, HOST_COST_MB, ON_DEMAND_BUDGET_MB } from '../host-pool.js'
+import type { HostBudget, HostEvent, HostPool, HostSpec } from '../host-pool.js'
 import { createHostProcess } from '../host-process.js'
 import { fakeHost, fakePort, forkRig } from './host-fakes.js'
 
 const ORIGIN = 'https://offer.example'
 const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id)!
+/** The room of four page hosts in a pool: the tests that count hosts say how many fit by the budget they give, as the pool does. */
+const FOUR_PAGES = 4 * HOST_COST_MB.page
+/** A component integration's host, which the pool takes from its `component` alone. */
+const COMPONENT = { component: {} as never }
 
 function specOf (id: string, extra: Partial<HostSpec> = {}): HostSpec {
   return {
@@ -36,7 +40,7 @@ interface Setup {
   readonly logs: string[]
 }
 
-function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEvent?: (principal: string, event: HostEvent) => void, busy?: (principal: string) => boolean } = {}): Setup {
+function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEvent?: (principal: string, event: HostEvent) => void, busy?: (principal: string) => boolean, budget?: HostBudget } = {}): Setup {
   const forks = forkRig()
   const cleared: string[] = []
   const clearedKinds: Array<string | undefined> = []
@@ -46,6 +50,7 @@ function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEven
   const pool = createHostPool({
     privateSession: options.privateSession ?? false,
     fork: forks.fork,
+    budget: options.budget ?? { onDemandMb: FOUR_PAGES, backgroundMb: FOUR_PAGES },
     ...(options.busy === undefined ? {} : { busy: options.busy }),
     clearStorage: async (origin, id, kind) => { cleared.push(`${origin}#${id}`); clearedKinds.push(kind) },
     now: () => { clock.at += 1; return clock.at },
@@ -86,7 +91,7 @@ describe('the host pool: how many hosts, and which one sleeps', () => {
     expect(forks.fork).not.toHaveBeenCalled()
   })
 
-  it(`keeps at most ${String(MAX_LIVE_HOSTS)} hosts live and puts the least recently used one to sleep for the next`, async () => {
+  it('keeps the hosts that fit the budget live and puts the least recently used one to sleep for the next', async () => {
     const { pool, forks } = setup()
     for (const id of ['a', 'b', 'c', 'd']) await acquire(pool, id)
     expect(pool.live()).toHaveLength(4)
@@ -101,20 +106,26 @@ describe('the host pool: how many hosts, and which one sleeps', () => {
   it('counts a host for each declaration, so one origin\'s many integrations cannot pass the cap', async () => {
     const { pool } = setup()
     for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) await acquire(pool, id)
-    expect(pool.live()).toHaveLength(MAX_LIVE_HOSTS)
+    expect(pool.live()).toHaveLength(4)
   })
 
-  it('never puts a background host to sleep, and refuses a new one when every live host is one', async () => {
+  it('never puts a background host to sleep for an on-demand one: the two have a budget each', async () => {
     const { pool, forks } = setup()
     for (const id of ['a', 'b', 'c']) await acquire(pool, id, { background: true })
-    await acquire(pool, 'd')
-    expect((await acquire(pool, 'e')).ok).toBe(true)
-    expect([...pool.live()].sort()).toEqual(['a', 'b', 'c', 'e'].map(principalOf).sort())
-    const four = setup()
-    for (const id of ['a', 'b', 'c', 'd']) await acquire(four.pool, id, { background: true })
-    expect(await acquire(four.pool, 'e')).toEqual({ ok: false, reason: 'at-capacity' })
-    expect(four.forks.fork).toHaveBeenCalledTimes(4)
-    expect(forks.fork).toHaveBeenCalledTimes(5)
+    for (const id of ['d', 'e', 'f', 'g']) await acquire(pool, id)
+    expect((await acquire(pool, 'h')).ok).toBe(true)
+    expect([...pool.live()].sort()).toEqual(['a', 'b', 'c', 'e', 'f', 'g', 'h'].map(principalOf).sort())
+    expect(forks.fork).toHaveBeenCalledTimes(8)
+  })
+
+  it('refuses a background host the background budget has no room for, and puts no on-demand host to sleep for it', async () => {
+    const { pool, forks } = setup()
+    for (const id of ['a', 'b', 'c', 'd']) await acquire(pool, id)
+    for (const id of ['w', 'x', 'y', 'z']) await acquire(pool, id, { background: true })
+    expect(await acquire(pool, 'v', { background: true })).toEqual({ ok: false, reason: 'at-capacity', pool: 'background' })
+    expect(forks.fork).toHaveBeenCalledTimes(8)
+    expect(pool.live()).toHaveLength(8)
+    expect(pool.reading().lastSlept).toBeUndefined()
   })
 
   it('never chooses a host that reports itself busy, though it is the least recently used', async () => {
@@ -132,7 +143,7 @@ describe('the host pool: how many hosts, and which one sleeps', () => {
     const again = await acquire(pool, 'a')
     expect(again.ok).toBe(true)
     expect(forks.hosts).toHaveLength(6)
-    expect(pool.live()).toHaveLength(MAX_LIVE_HOSTS)
+    expect(pool.live()).toHaveLength(4)
   })
 
   it('counts a crashed host that waits to be started again as live, so the restart cannot pass the cap', async () => {
@@ -145,7 +156,7 @@ describe('the host pool: how many hosts, and which one sleeps', () => {
     timers.forEach((timer) => { timer() })
     await new Promise<void>((resolve) => { setImmediate(resolve) })
     const forked = forks.hosts.length
-    expect(pool.live().length).toBeLessThanOrEqual(MAX_LIVE_HOSTS)
+    expect(pool.live().length).toBeLessThanOrEqual(4)
     expect(forked).toBeLessThanOrEqual(7)
   })
 
@@ -206,7 +217,7 @@ describe('the host pool: how many hosts, and which one sleeps', () => {
     const { pool, forks } = setup({ exitWaitMs: 20 })
     for (const id of ['a', 'b', 'c', 'd']) await acquire(pool, id)
     forks.hosts[0]!.destroyOnClose = false
-    expect(await acquire(pool, 'e')).toEqual({ ok: false, reason: 'at-capacity' })
+    expect(await acquire(pool, 'e')).toEqual({ ok: false, reason: 'at-capacity', pool: 'on-demand' })
     expect(forks.fork).toHaveBeenCalledTimes(4)
   })
 
@@ -230,6 +241,115 @@ describe('the host pool: how many hosts, and which one sleeps', () => {
     expect(pool.principalOfPort(forks.ports[0]!)).toBe(principalOf('a'))
     expect(pool.principalOfPort(forks.ports[1]!)).toBe(principalOf('b'))
     expect(pool.principalOfPort(fakePort())).toBeUndefined()
+  })
+})
+
+describe('the host pool: what a host costs', () => {
+  const live = (pool: HostPool): string[] => [...pool.live()].sort()
+  const named = (...ids: string[]): string[] => ids.map(principalOf).sort()
+
+  it('keeps six page hosts or five component hosts at once on the budget it ships with, and the next puts the least recently used to sleep', async () => {
+    expect(6 * HOST_COST_MB.page).toBeLessThanOrEqual(ON_DEMAND_BUDGET_MB)
+    expect(7 * HOST_COST_MB.page).toBeGreaterThan(ON_DEMAND_BUDGET_MB)
+    expect(5 * HOST_COST_MB.component).toBeLessThanOrEqual(ON_DEMAND_BUDGET_MB)
+    expect(6 * HOST_COST_MB.component).toBeGreaterThan(ON_DEMAND_BUDGET_MB)
+    const pages = setup({ budget: {} })
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) await acquire(pages.pool, id)
+    expect(pages.pool.live()).toHaveLength(6)
+    await acquire(pages.pool, 'g')
+    expect(live(pages.pool)).toEqual(named('b', 'c', 'd', 'e', 'f', 'g'))
+    const components = setup({ budget: {} })
+    for (const id of ['a', 'b', 'c', 'd', 'e']) await acquire(components.pool, id, COMPONENT)
+    expect(components.pool.live()).toHaveLength(5)
+    await acquire(components.pool, 'f', COMPONENT)
+    expect(live(components.pool)).toEqual(named('b', 'c', 'd', 'e', 'f'))
+  })
+
+  it('counts a component host for more than a page host, and a mix by what each costs', async () => {
+    const { pool } = setup({ budget: { onDemandMb: 2 * HOST_COST_MB.page + 2 * HOST_COST_MB.component } })
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    for (const id of ['c', 'd']) await acquire(pool, id, COMPONENT)
+    expect(pool.live()).toHaveLength(4)
+    expect(pool.reading().pools['on-demand'].usedMb).toBe(2 * HOST_COST_MB.page + 2 * HOST_COST_MB.component)
+    await acquire(pool, 'e')
+    expect(live(pool)).toEqual(named('b', 'c', 'd', 'e'))
+  })
+
+  it('puts to sleep as many hosts, least recently used first, as the one that wants room costs', async () => {
+    const { pool, forks } = setup({ budget: { onDemandMb: 100 } })
+    for (const id of ['a', 'b', 'c', 'd']) await acquire(pool, id)
+    pool.touch(principalOf('a'))
+    expect((await acquire(pool, 'e', COMPONENT)).ok).toBe(true)
+    expect(live(pool)).toEqual(named('a', 'd', 'e'))
+    expect(forks.hosts.map((host) => host.closes.count)).toEqual([0, 1, 1, 0, 0])
+  })
+
+  it('refuses a host dearer than its whole pool without putting anything to sleep for it', async () => {
+    const { pool, forks } = setup({ budget: { onDemandMb: 30 } })
+    expect((await acquire(pool, 'a')).ok).toBe(true)
+    expect(await acquire(pool, 'big', COMPONENT)).toEqual({ ok: false, reason: 'at-capacity', pool: 'on-demand' })
+    expect(live(pool)).toEqual(named('a'))
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts a background host in the background pool only, whatever the on-demand pool holds', async () => {
+    const { pool } = setup({ budget: { onDemandMb: HOST_COST_MB.page, backgroundMb: 2 * HOST_COST_MB.component } })
+    await acquire(pool, 'o')
+    for (const id of ['a', 'b']) await acquire(pool, id, { ...COMPONENT, background: true })
+    expect(live(pool)).toEqual(named('o', 'a', 'b'))
+    expect(await acquire(pool, 'c', { background: true })).toEqual({ ok: false, reason: 'at-capacity', pool: 'background' })
+    expect((await acquire(pool, 'p')).ok).toBe(true)
+    expect(live(pool)).toEqual(named('p', 'a', 'b'))
+  })
+
+  it('counts a host by the pool its spec names when it starts, so Background execution switched on moves it', async () => {
+    const { pool } = setup({ budget: { onDemandMb: HOST_COST_MB.page, backgroundMb: HOST_COST_MB.page } })
+    await acquire(pool, 'a')
+    await pool.sleep(principalOf('a'))
+    expect((await acquire(pool, 'a', { background: true })).ok).toBe(true)
+    expect(pool.reading().pools.background.hosts.map((host) => host.principal)).toEqual([principalOf('a')])
+    expect(pool.reading().pools['on-demand'].hosts).toEqual([])
+    expect((await acquire(pool, 'b')).ok).toBe(true)
+    expect(live(pool)).toEqual(named('a', 'b'))
+  })
+
+  it('reads the pool\'s room again when what it waited for made the host another kind', async () => {
+    const { pool } = setup({ exitWaitMs: 1000, budget: { onDemandMb: 2 * HOST_COST_MB.page, backgroundMb: HOST_COST_MB.page } })
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    let asked = 0
+    const wanted = pool.acquire(principalOf('c'), () => { asked += 1; return specOf('c', { background: asked > 1 }) })
+    expect(await wanted).toEqual({ ok: true, adapter: expect.anything() })
+    expect(pool.reading().pools.background.hosts.map((host) => host.principal)).toEqual([principalOf('c')])
+  })
+
+  it('counts a host that waits to be started again, so its restart cannot pass the budget', async () => {
+    const { pool, forks } = setup()
+    for (const id of ['a', 'b', 'c', 'd']) await acquire(pool, id)
+    forks.hosts[0]?.gone(139)
+    expect(pool.reading().pools['on-demand'].hosts.map((host) => host.state)).toEqual(['restarting', 'live', 'live', 'live'])
+    expect(pool.reading().pools['on-demand'].usedMb).toBe(FOUR_PAGES)
+  })
+
+  it('says what each host costs, which pool it is in, and the last refusal and the last host put to sleep for room', async () => {
+    const { pool } = setup({ budget: { onDemandMb: 2 * HOST_COST_MB.page, backgroundMb: HOST_COST_MB.component } })
+    expect(pool.reading()).toEqual({ pools: { background: { budgetMb: HOST_COST_MB.component, usedMb: 0, hosts: [] }, 'on-demand': { budgetMb: 2 * HOST_COST_MB.page, usedMb: 0, hosts: [] } } })
+    await acquire(pool, 'w', { ...COMPONENT, background: true })
+    await acquire(pool, 'a')
+    await acquire(pool, 'b', { kind: 'on-the-fly' })
+    await acquire(pool, 'c')
+    await acquire(pool, 'x', { background: true })
+    const reading = pool.reading()
+    expect(reading.pools.background.hosts).toEqual([{ principal: principalOf('w'), kind: 'component', pool: 'background', costMb: HOST_COST_MB.component, source: 'installed', state: 'live' }])
+    expect(reading.pools['on-demand'].hosts).toEqual([
+      { principal: principalOf('b'), kind: 'page', pool: 'on-demand', costMb: HOST_COST_MB.page, source: 'on-the-fly', state: 'live' },
+      { principal: principalOf('c'), kind: 'page', pool: 'on-demand', costMb: HOST_COST_MB.page, source: 'installed', state: 'live' }
+    ])
+    expect(reading.lastSlept).toEqual({ pool: 'on-demand', kind: 'page', costMb: HOST_COST_MB.page, usedMb: 2 * HOST_COST_MB.page, budgetMb: 2 * HOST_COST_MB.page, forKind: 'page', forCostMb: HOST_COST_MB.page })
+    expect(reading.lastRefused).toEqual({ pool: 'background', kind: 'page', costMb: HOST_COST_MB.page, usedMb: HOST_COST_MB.component, budgetMb: HOST_COST_MB.component })
+  })
+
+  it('has a budget for each pool that holds the hosts measured at launch', () => {
+    expect(BACKGROUND_BUDGET_MB).toBeGreaterThan(ON_DEMAND_BUDGET_MB)
   })
 })
 

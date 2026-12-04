@@ -1,14 +1,17 @@
 // What each kind of integration host costs in memory, measured on Linux from /proc: the proportional set size (PSS) of every process
 // of the running browser, grouped by Electron process type, with the integration hosts named. It is a measurement and not a check: no
 // figure is compared with anything, and each scene only asserts that it reached the number of hosts it meant to. The scenes:
-//   - page hosts: no host, then one to `MAX_LIVE_HOSTS` + 1 page-hosted network nodes, each installed, started and called once (the
-//     last one past the cap, which puts the least recently used host to sleep);
+//   - page hosts: no host, then one to as many page-hosted network nodes as the on-demand budget holds, plus one, each installed,
+//     started and called once (the last one past the budget, which puts the least recently used host to sleep);
 //   - component hosts: the same for network nodes that are WebAssembly components (a document and a Worker in it each);
-//   - background hosts: `MAX_LIVE_HOSTS` + 1 page nodes that ask for Background execution, started with the browser (the one past
-//     the cap is refused, and no host is put to sleep for it);
+//   - one origin: two declarations of one site (the shape of a package that offers two nodes), each started and called once: two
+//     hosts, so two renderers, in the one origin;
+//   - background hosts: as many page nodes that ask for Background execution as the background budget holds, plus one, started with
+//     the browser (the one past the budget is refused, and no host is put to sleep for it);
 //   - the processes core runs beside the hosts (the verifier host, the decoder host, Electron's own utility processes) and the
 //     IPFS node started offline, as the shell starts it.
-// Each scene is read twice: a few seconds after its calls settle, and a minute later with nothing asked.
+// Each scene is read twice: a few seconds after its calls settle, and a minute later with nothing asked, and carries what the pool
+// itself counted for its hosts (`pool`: the cost of each kind and the sum of each pool) beside the memory read from /proc.
 //
 // Opt-in, reported as skipped with the reason in its name otherwise. It reads /proc, so it runs on Linux only. The figures go to
 // qa-artifacts/host-memory.json.
@@ -27,7 +30,8 @@ import type { ElectronApplication } from 'playwright'
 import { pssKbFromRollup } from '../../scripts/qa/perf-probe.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
-import { MAX_LIVE_HOSTS } from '../../src/main/integration-host/host-pool.js'
+import { BACKGROUND_BUDGET_MB, HOST_COST_MB, ON_DEMAND_BUDGET_MB } from '../../src/main/integration-host/host-pool.js'
+import type { HostPoolReading } from '../../src/main/integration-host/host-pool.js'
 import { routingOptions } from '../../src/protocols/ipfs-node/protocol.js'
 import { assertNoElectronSurvivors, closeElectron, collectProcessTree } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
@@ -54,10 +58,17 @@ afterAll(async () => {
 const SETTLE_MS = 5_000
 /** Nothing asked for this long, so the cost of a host that stays up is read apart from the cost of starting it. `ORIVON_HOST_MEMORY_IDLE_MS` shortens it for a trial run of the spec itself. */
 const IDLE_MS = Number(process.env['ORIVON_HOST_MEMORY_IDLE_MS'] ?? '60000')
-/** One more host than the pool allows live at once. */
-const COUNT = MAX_LIVE_HOSTS + 1
-const INDEXES = Array.from({ length: COUNT }, (_, at) => at + 1)
-const SCENE_TEST_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + (COUNT + 2) * (SETTLE_MS + IDLE_MS + 60_000) + 300_000
+/** How many hosts of a cost a pool's budget holds at once. */
+const fits = (budgetMb: number, costMb: number): number => Math.floor(budgetMb / costMb)
+/** One more host than the budget holds, so that the last one has to make room (the on-demand pool) or is refused (the background pool). */
+const pastIt = (holds: number): number[] => Array.from({ length: holds + 1 }, (_, at) => at + 1)
+const PAGE_FIT = fits(ON_DEMAND_BUDGET_MB, HOST_COST_MB.page)
+const COMPONENT_FIT = fits(ON_DEMAND_BUDGET_MB, HOST_COST_MB.component)
+const BACKGROUND_FIT = fits(BACKGROUND_BUDGET_MB, HOST_COST_MB.page)
+const PAGE_INDEXES = pastIt(PAGE_FIT)
+const COMPONENT_INDEXES = pastIt(COMPONENT_FIT)
+const BACKGROUND_INDEXES = pastIt(BACKGROUND_FIT)
+const SCENE_TEST_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + (Math.max(PAGE_FIT, COMPONENT_FIT) + 3) * (SETTLE_MS + IDLE_MS + 60_000) + BACKGROUND_INDEXES.length * 20_000 + 300_000
 const OUT = resolve('qa-artifacts', 'host-memory.json')
 
 interface Counted { count: number, pssMb: number }
@@ -83,6 +94,8 @@ interface Snapshot {
   live: string[]
   /** For a component host, the Workers it has started. */
   workers: Record<string, number>
+  /** What the pool counted for its hosts: each pool's sum of the costs it holds, the budget it is held to and the hosts in it by kind. */
+  pool: Record<string, { usedMb: number, budgetMb: number, hosts: string[] }>
 }
 interface Scene {
   group: string
@@ -175,6 +188,8 @@ async function snapshot (app: ElectronApplication, names: Names): Promise<Snapsh
       if (count > 0) workers[label] = count
     }
   }
+  const counted = await seam<HostPoolReading>(app, 'poolReading').catch(() => undefined)
+  const pool = Object.fromEntries(Object.entries(counted?.pools ?? {}).map(([name, held]) => [name, { usedMb: held.usedMb, budgetMb: held.budgetMb, hosts: held.hosts.map((host) => `${names.principals.get(host.principal) ?? host.principal}: ${host.kind} ${String(host.costMb)} MB`) }]))
   return {
     totalPssMb: Math.round(processes.reduce((sum, reading) => sum + reading.pssMb, 0) * 10) / 10,
     processCount: processes.length,
@@ -182,7 +197,8 @@ async function snapshot (app: ElectronApplication, names: Names): Promise<Snapsh
     utilities,
     processes,
     live: live.sort(),
-    workers
+    workers,
+    pool
   }
 }
 
@@ -214,7 +230,8 @@ async function recordMachine (app: ElectronApplication): Promise<void> {
     ...versions,
     settleMs: SETTLE_MS,
     idleMs: IDLE_MS,
-    maxLiveHosts: MAX_LIVE_HOSTS
+    budgetsMb: { onDemand: ON_DEMAND_BUDGET_MB, background: BACKGROUND_BUDGET_MB },
+    costsMb: HOST_COST_MB
   }
   flush()
 }
@@ -239,14 +256,14 @@ async function withRig (sites: Record<string, Record<string, string | Uint8Array
 const pageSite = async (index: number, background: boolean): Promise<Record<string, string>> => await withDeclaredTree(nodeSiteFiles(background, `1.0.${String(index)}`, `host.memory.node${String(index)}.example`))
 const originOf = (rig: Rig, key: string): string => `https://${rig.gateway.roots[key]!}.ipfs.orivon`
 
-test(title('page-hosted network nodes: none, then one to the cap and one past it, each installed, started and called once'), async () => {
+test(title('page-hosted network nodes: none, then one to the on-demand budget and one past it, each installed, started and called once'), async () => {
   await runPhase('host-memory-page', async (record) => {
-    const sites = Object.fromEntries(await Promise.all(INDEXES.map(async (index) => [`n${String(index)}`, await pageSite(index, false)])))
+    const sites = Object.fromEntries(await Promise.all(PAGE_INDEXES.map(async (index) => [`n${String(index)}`, await pageSite(index, false)])))
     await withRig(sites, async (rig) => await launchPhase(rig, { names: {} }), async (app, rig) => {
       await recordMachine(app)
       const names = new Names()
       await scene(app, 'page-hosts', 'no integration host', 0, names)
-      for (const index of INDEXES) {
+      for (const index of PAGE_INDEXES) {
         const origin = originOf(rig, `n${String(index)}`)
         const before = await seam<string[]>(app, 'live')
         const principal = names.add(origin, 'node', `page node ${String(index)}`)
@@ -255,7 +272,7 @@ test(title('page-hosted network nodes: none, then one to the cap and one past it
         const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
         const answered = await seam<Answer>(app, 'routed', { code: ETH, fn: 'chainId', args: [], provider: principal, timeoutMs: 15_000 })
         const live = await seam<string[]>(app, 'live')
-        const expected = Math.min(index, MAX_LIVE_HOSTS)
+        const expected = Math.min(index, PAGE_FIT)
         record(`page node ${String(index)} is installed, started and answers (${JSON.stringify({ installed, started, answered })})`, installed.outcome === 'installed' && started.ok && answered.ok)
         const found = await scene(app, 'page-hosts', `${String(index)} page host${index === 1 ? '' : 's'} installed and called once`, expected, names, {
           put_to_sleep: before.filter((held) => !live.includes(held)).map((held) => names.principals.get(held) ?? held),
@@ -267,25 +284,25 @@ test(title('page-hosted network nodes: none, then one to the cap and one past it
   })
 }, SCENE_TEST_MS)
 
-test(title('component network nodes: none, then one to the cap and one past it, each started and called once'), async () => {
+test(title('component network nodes: none, then one to the on-demand budget and one past it, each started and called once'), async () => {
   await runPhase('host-memory-component', async (record) => {
     const origin = `https://${COMPONENT_NODE_SITE}`
     const [standard, node] = componentNodeIntegrations()
-    const nodes = INDEXES.map((index) => ({ ...node, id: `calc-net-${String(index)}`, name: `Calculator node ${String(index)}` }))
+    const nodes = COMPONENT_INDEXES.map((index) => ({ ...node, id: `calc-net-${String(index)}`, name: `Calculator node ${String(index)}` }))
     const files = componentNodeSiteFiles({ integrations: [standard!, ...nodes] })
     await withRig({ site: await withDeclaredTree(files) }, async (rig) => await launchPhase(rig, { names: { [COMPONENT_NODE_SITE]: 'site' } }), async (app) => {
       await recordMachine(app)
       const names = new Names(true)
       await scene(app, 'component-hosts', 'no integration host', 0, names)
       const installed = await seam<Installed>(app, 'install', `${origin}/`)
-      record(`the site with ${String(COUNT)} component nodes is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed')
-      for (const index of INDEXES) {
+      record(`the site with ${String(COMPONENT_INDEXES.length)} component nodes is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed')
+      for (const index of COMPONENT_INDEXES) {
         const before = await seam<string[]>(app, 'live')
         const principal = names.add(origin, `calc-net-${String(index)}`, `component node ${String(index)}`)
         const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
         const answered = await seam<Answer>(app, 'callProvided', principal, COMPONENT_NODE_CODE, 'add', [2, 40], 15_000)
         const live = await seam<string[]>(app, 'live')
-        const expected = Math.min(index, MAX_LIVE_HOSTS)
+        const expected = Math.min(index, COMPONENT_FIT)
         record(`component node ${String(index)} is started and answers (${JSON.stringify({ started, answered })})`, started.ok && answered.ok && answered.value === 42)
         const found = await scene(app, 'component-hosts', `${String(index)} component host${index === 1 ? '' : 's'} started and called once`, expected, names, {
           put_to_sleep: before.filter((held) => !live.includes(held)).map((held) => names.principals.get(held) ?? held),
@@ -297,9 +314,43 @@ test(title('component network nodes: none, then one to the cap and one past it, 
   })
 }, SCENE_TEST_MS)
 
-test(title('background page nodes: one past the cap is refused at the browser\'s start and nothing is put to sleep for it'), async () => {
+/** The files of a site whose one network node is declared twice, as a package that offers two nodes declares them: two hosts of one origin. */
+async function twoDeclarations (): Promise<Record<string, string>> {
+  const files = await pageSite(1000, false)
+  const manifest = JSON.parse(files['.well-known/orivon.json'] as string) as { integrations: Array<Record<string, unknown>> }
+  const node = manifest.integrations.find((declaration) => declaration['id'] === 'node') as Record<string, unknown>
+  manifest.integrations.push({ ...node, id: 'node-second', name: 'Second chain node' })
+  return await withDeclaredTree({ ...files, '.well-known/orivon.json': JSON.stringify(manifest) })
+}
+
+test(title('two declarations of one origin: two page hosts started and called once, the shape of a package that offers two nodes'), async () => {
+  await runPhase('host-memory-one-origin', async (record) => {
+    await withRig({ site: await twoDeclarations() }, async (rig) => await launchPhase(rig, { names: {} }), async (app, rig) => {
+      await recordMachine(app)
+      const names = new Names()
+      await scene(app, 'one-origin', 'no integration host', 0, names)
+      const origin = originOf(rig, 'site')
+      await devGrant(app, grantRequest(origin, manifestOf('app.orivon.hostmemory.oneorigin', 'Two nodes site')))
+      const installed = await seam<Installed>(app, 'install', `${origin}/`, ['node', 'node-second'])
+      record(`the site with two declarations is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed')
+      for (const [index, id] of ['node', 'node-second'].entries()) {
+        const principal = names.add(origin, id, `declaration ${String(index + 1)}`)
+        const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
+        const answered = await seam<Answer>(app, 'routed', { code: ETH, fn: 'chainId', args: [], provider: principal, timeoutMs: 15_000 })
+        record(`declaration ${String(index + 1)} of the origin is started and answers (${JSON.stringify({ started, answered })})`, started.ok && answered.ok)
+        const found = await scene(app, 'one-origin', `${String(index + 1)} declaration${index === 0 ? '' : 's'} of one origin started and called once`, index + 1, names)
+        record(`${String(index + 1)} declarations asked for: ${String(index + 1)} hosts live a minute later (${JSON.stringify(found.idle60.live)})`, found.idle60.live.length === index + 1)
+        const carried = found.idle60.processes.filter((reading) => reading.views.some((view) => view.startsWith('host ')))
+        found.notes['host_processes'] = carried.map((reading) => ({ pssMb: reading.pssMb, views: reading.views }))
+        record(`each of the ${String(index + 1)} hosts of the origin has a renderer process of its own (${String(carried.length)} carry them)`, carried.length === index + 1)
+      }
+    })
+  })
+}, SCENE_TEST_MS)
+
+test(title('background page nodes: the one past the background budget is refused at the browser\'s start and nothing is put to sleep for it'), async () => {
   await runPhase('host-memory-background', async (record) => {
-    const sites = Object.fromEntries(await Promise.all(INDEXES.map(async (index) => [`b${String(index)}`, await pageSite(index + COUNT, true)])))
+    const sites = Object.fromEntries(await Promise.all(BACKGROUND_INDEXES.map(async (index) => [`b${String(index)}`, await pageSite(index + 2000, true)])))
     const rig = await startRig(sites, {})
     let app: ElectronApplication | undefined
     try {
@@ -307,7 +358,7 @@ test(title('background page nodes: one past the cap is refused at the browser\'s
       const kept = profileOf(app)
       const names = new Names()
       const principals: string[] = []
-      for (const index of INDEXES) {
+      for (const index of BACKGROUND_INDEXES) {
         const origin = originOf(rig, `b${String(index)}`)
         principals.push(names.add(origin, 'node', `background node ${String(index)}`))
         await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.hostmemory.background${String(index)}`, `Background node site ${String(index)}`)))
@@ -318,16 +369,16 @@ test(title('background page nodes: one past the cap is refused at the browser\'s
       app = await launchPhase(rig, { names: {}, reuse: kept })
       const running = app
       await recordMachine(running)
-      const reachedCap = await waitFor(async () => (await seam<string[]>(running, 'live')).length >= MAX_LIVE_HOSTS, 60_000)
-      record(`the browser starts ${String(MAX_LIVE_HOSTS)} background hosts by itself`, reachedCap)
-      const found = await scene(running, 'background-hosts', `${String(COUNT)} background page nodes, started with the browser`, MAX_LIVE_HOSTS, names, {
+      const reachedBudget = await waitFor(async () => (await seam<string[]>(running, 'live')).length >= BACKGROUND_FIT, 120_000)
+      record(`the browser starts ${String(BACKGROUND_FIT)} background hosts by itself`, reachedBudget)
+      const found = await scene(running, 'background-hosts', `${String(BACKGROUND_INDEXES.length)} background page nodes, started with the browser`, BACKGROUND_FIT, names, {
         lifetimes: (await lifetimes(running)).map((facts) => ({ node: names.principals.get(facts.principal) ?? facts.principal, state: facts.state, failing: facts.failing, skipped: facts.skipped }))
       })
-      record(`${String(MAX_LIVE_HOSTS)} hosts are live a minute later, the one past the cap still refused (${JSON.stringify(found.idle60.live)})`, found.idle60.live.length === MAX_LIVE_HOSTS)
-      const asked = await seam<{ ok: boolean, reason?: string, detail?: string }>(running, 'start', principals[COUNT - 1] ?? '')
-      found.notes['start_of_the_one_past_the_cap'] = asked
+      record(`${String(BACKGROUND_FIT)} hosts are live a minute later, the one past the budget still refused (${JSON.stringify(found.idle60.live)})`, found.idle60.live.length === BACKGROUND_FIT)
+      const asked = await seam<{ ok: boolean, reason?: string, detail?: string, pool?: string }>(running, 'start', principals[BACKGROUND_INDEXES.length - 1] ?? '')
+      found.notes['start_of_the_one_past_the_budget'] = asked
       flush()
-      record(`asking for the host of the one past the cap is refused (${JSON.stringify(asked)})`, !asked.ok)
+      record(`asking for the host of the one past the budget is refused for room in the background pool (${JSON.stringify(asked)})`, !asked.ok && asked.reason === 'at-capacity' && asked.pool === 'background')
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig.close()

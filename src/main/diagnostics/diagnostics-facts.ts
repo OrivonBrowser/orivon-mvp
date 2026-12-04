@@ -118,6 +118,32 @@ export interface IntegrationScoreReading {
   readonly at?: string
 }
 
+/** The hosts integrations run in and what they cost against each pool's memory budget, as a report states them: kinds, pools and megabytes, never a name, a site or an address. */
+export interface IntegrationHostsReading {
+  /** The hosts that run in the background and the on-demand ones, each with its budget and what its live hosts add up to, in MB. */
+  readonly pools: Readonly<Record<'background' | 'on-demand', {
+    readonly budgetMb: number
+    readonly usedMb: number
+    /** `kind`: `page` or `component`. `source`: `installed`, `on-the-fly` or `install-check`. `state`: `live` or `restarting` (its process is gone and starts again; it still counts). */
+    readonly hosts: ReadonlyArray<{ readonly kind: string, readonly costMb: number, readonly source: string, readonly state: string }>
+  }>>
+  /** The last start refused for want of room, with the pool's figures then; absent when none was. */
+  readonly lastRefused?: HostRoomReading
+  /** The last host put to sleep to make room, and what it made room for; absent when none was. */
+  readonly lastSlept?: HostRoomReading
+}
+
+/** One room decision of the host pool: the host's kind and cost, and the figures of its pool at that moment (a slept host also says what it made room for). */
+export interface HostRoomReading {
+  readonly pool: string
+  readonly kind: string
+  readonly costMb: number
+  readonly usedMb: number
+  readonly budgetMb: number
+  readonly forKind?: string
+  readonly forCostMb?: number
+}
+
 /** What the scans before publishing did in this run, as a report states it: counts and fixed words only, never a path, a content id or a match. */
 export interface PublishScanReading {
   readonly scans: number
@@ -321,6 +347,7 @@ export interface DiagnosticsFacts {
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
+  readonly integrationHosts: IntegrationHostsReading
   readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
   readonly hostedRoads: HostedRoadsReading
@@ -357,6 +384,8 @@ export interface Diagnostics {
   readonly networks: readonly NetworkReading[]
   /** What the Web3 Score providers said of each integration when the report was made, and why there is no verdict where there is none; no name, site or identifier. */
   readonly integrationScores: readonly IntegrationScoreReading[]
+  /** The hosts integrations run in when the report was made: each one's kind, pool and cost in MB against its pool's budget, and the last start refused and host put to sleep for room. */
+  readonly integrationHosts: IntegrationHostsReading
   /** Where each model connection stood when the report was made, and how its calls ended. */
   readonly models: readonly ModelReading[]
   /** The pages read for integrations: which websites, by whom, how each read ended and how many bytes. */
@@ -417,6 +446,14 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
 /** The counts above zero: a reason or an outcome that never happened is absent, as a function the node never called is in `chainCalls`. */
 const seen = (counts: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(counts).filter(([, count]) => count > 0))
 
+const hostRoomStated = ({ pool, kind, costMb, usedMb, budgetMb, forKind, forCostMb }: HostRoomReading): HostRoomReading => ({ pool, kind, costMb, usedMb, budgetMb, ...(forKind === undefined ? {} : { forKind }), ...(forCostMb === undefined ? {} : { forCostMb }) })
+
+/** The pools by the fields a report promises: a host that wears a name, a site or an address in a wider reading is stated without it. */
+function integrationHostsStated (reading: IntegrationHostsReading): IntegrationHostsReading {
+  const pool = (held: IntegrationHostsReading['pools']['background']): IntegrationHostsReading['pools']['background'] => ({ budgetMb: held.budgetMb, usedMb: held.usedMb, hosts: held.hosts.map(({ kind, costMb, source, state }) => ({ kind, costMb, source, state })) })
+  return { pools: { background: pool(reading.pools.background), 'on-demand': pool(reading.pools['on-demand']) }, ...(reading.lastRefused === undefined ? {} : { lastRefused: hostRoomStated(reading.lastRefused) }), ...(reading.lastSlept === undefined ? {} : { lastSlept: hostRoomStated(reading.lastSlept) }) }
+}
+
 export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterReading): Diagnostics {
   const features = gpuFeaturesOf(facts.gpuStatus)
   const devices = gpuDevicesOf(facts.gpuInfo)
@@ -438,6 +475,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), walletSends: sendsStated(facts.browser.walletSends) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
+    integrationHosts: integrationHostsStated(facts.integrationHosts),
     models: facts.models.map(modelReadingStated),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })), roads: seen(facts.webFetch.roads) },
     hostedRoads: { models: seen(facts.hostedRoads.models), 'sign-in': seen(facts.hostedRoads['sign-in']), pinning: seen(facts.hostedRoads.pinning) },

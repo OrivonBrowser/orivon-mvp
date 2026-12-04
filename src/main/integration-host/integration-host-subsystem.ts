@@ -10,6 +10,8 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { createControlLimiter } from '../../broker/transport/control-limiter.js'
 import { realPortPair } from '../../broker/transport/ipc-subsystem.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
+import type { IntegrationHostsReading } from '../diagnostics/diagnostics-facts.js'
+import { setIntegrationHostsReader } from '../diagnostics/integration-hosts-hook.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
 import { egressReachKey, holdsEgress, reachEndsHost } from '../integrations/egress-grant.js'
@@ -215,6 +217,16 @@ export function createIntegrationHostSubsystem (): Subsystem {
         log: (message) => { console.warn(message) }
       })
       pool = made
+      // A report states each live host by its kind, pool and cost, never by the integration it belongs to.
+      setIntegrationHostsReader(() => {
+        const { pools, lastRefused, lastSlept } = made.reading()
+        const stated = (name: 'background' | 'on-demand'): IntegrationHostsReading['pools']['background'] => ({
+          budgetMb: pools[name].budgetMb,
+          usedMb: pools[name].usedMb,
+          hosts: pools[name].hosts.map(({ kind, costMb, source, state }) => ({ kind, costMb, source, state }))
+        })
+        return { pools: { background: stated('background'), 'on-demand': stated('on-demand') }, ...(lastRefused === undefined ? {} : { lastRefused }), ...(lastSlept === undefined ? {} : { lastSlept }) }
+      })
       // The spec of a node an install is testing is the one given, and it is forgotten once the host has ended.
       const testing = new Map<Principal, HostSpec>()
       // An integration being removed has no spec until its row is gone: every start, restart and tunnel server reads its spec through here.

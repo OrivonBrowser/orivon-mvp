@@ -3,8 +3,7 @@
 **What lives here.** The session and the view of one sealed host: the hidden, offscreen page an integration's logic runs in.
 Each hosted declaration (an origin and a declaration id) has a host of its own, in a session of its own, and the origin's one
 pinned bundle is served read-only to each. A host loads the integration's own files and nothing else, and nothing a page
-running in it does can leave the session. The pool starts a host when something asks for it, keeps at most `MAX_LIVE_HOSTS` of
-them, and ends one for good when its integration is removed. The lifetime manager decides when a host is asked for without a call (Background
+running in it does can leave the session. The pool starts a host when something asks for it, counts each by its memory cost against its pool's budget, and ends one for good when its integration is removed. The lifetime manager decides when a host is asked for without a call (Background
 execution) and when it is let go (ten idle minutes).
 
 | File | What it is |
@@ -15,7 +14,7 @@ execution) and when it is let go (ten idle minutes).
 | `host-view.ts` | `openHostView`: the offscreen `WebContentsView`, never attached to a window, locked against navigation and popups, told at launch what the browser gave this host from its own record (its entry, what it may provide, the network, the servers of its `net` list that it holds), loaded once the session is confirmed confined; `isIntegrationHost`, the record of every host's web contents; `openedHostOf`, the view as the process adapter sees it |
 | `host-console.ts` | `relayedLevel` and `createHostConsoleLimit`: what of a hosted page's console reaches main's log, at the level it was written, and how much (the browser's own warnings are no line of the page; twenty lines a minute, each cut at 500 characters, one line saying the rest are left out; the SDK's drop summary always passes), so a page nobody watches cannot fill the log ring that a bug report reads. |
 | `host-process.ts` | `createHostProcess`: the adapter that gives a host the few members of `HostProcess` the supervisor uses; `HostSupervisor`, the supervisor over it. No Electron |
-| `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, the cap, which one sleeps for room, the private-window rule and the end of a host; the host of a site's own integration (`kind: 'on-the-fly'`) is started from the source `onTheFlyFrom` was given, after the files and the declaration were checked. No Electron |
+| `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, each kind's cost, each pool's budget, which on-demand host sleeps for room, `reading`, the private-window rule and the end of a host; the host of a site's own integration (`kind: 'on-the-fly'`) is started from the source `onTheFlyFrom` was given once its files and declaration were checked. No Electron |
 | `channel-failure-log.ts` | `createFailureLog`: one log line for each failed call of an installed integration and each `use` that comes back null, in a budget of its own (the lines: `docs/architecture/integration-hosting.md`, Reading why a call failed). No Electron |
 | `channel-types.ts` | The shapes of a host's channel (`ChannelDoors`, `ChannelAccountDoor`, `ChannelDeps`, `InboundCall`, `IntegrationChannel`), which `channel.ts` re-exports. Types only, no Electron |
 | `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. No Electron |
@@ -72,14 +71,13 @@ for the slots, the status line and the AI agent whose call it is (`channel-agent
 
 Why the host session is made in the order `openHostSession` makes it: [DESIGN.md](DESIGN.md).
 
-**One handler for `https` and `http`.** An integration offered from a plain-http origin (a loopback or plain-http origin is
-session-only) is answered by the same handler, never cancelled, so its own document loads; every other address is refused by
-the handler as well as by the seal, so either would be enough.
+**One handler for `https` and `http`.** An integration offered from a plain-http origin is answered by the same handler, never cancelled, so its own document loads; every other address is refused by
+the handler as well as the seal.
 
 **A session outlives an uninstall, a reinstall and an update, and a partition is keyed by declaration alone.** A later install at the
-same origin and declaration would inherit whatever the old host left, so `clearHostStorage` clears every kind of storage and data,
-service workers and Cache Storage included, and removing the integration calls it (see the end of a host below). The handler refuses a service worker's
-script, because a worker answers a document from its cache and the document it serves never reaches the handler.
+same origin and declaration would inherit whatever the old host left, so `clearHostStorage` clears every kind of storage and data
+(service workers and Cache Storage too), and removing the integration calls it (see the end of a host below). The handler refuses a service worker's
+script, because a worker answers from its cache and the document it serves never reaches the handler.
 
 **The bundle is checked twice.** `resolveVerifiedBundle` hashes the pinned tree when the handler is built, and the pin's hash must
 equal the one the person accepted (the grant record's `bundleHash`, or the root an on-the-fly host was asked for). A pin that
@@ -87,8 +85,7 @@ moved, a tampered file and a missing pin all deny every request. The same resolv
 tree that was hashed is the tree that is served.
 
 **The page's policy is the loader's baseline for a bundle that holds nothing.** The handler is given no grant, so `connect-src`,
-`img-src` and the rest name `'self'`, `data:` and `blob:` only. That is a belt: the seal and the discard proxy are what the
-measurement in `test/integrations/e2e-host-seal.test.ts` proves with the policy header taken off.
+`img-src` and the rest name `'self'`, `data:` and `blob:` only: a belt, as `test/integrations/e2e-host-seal.test.ts` proves the seal and discard proxy hold with the header off.
 
 **`host-process.ts` drops the supervisor's `start` message, and a host counts as exited when its view is gone.** `ProcessSupervisor`
 posts `{ type: 'start' }` to every process it starts, for a child that waits to be told. A host document starts itself, so
@@ -99,10 +96,7 @@ comes: the view's renderer died or its contents were destroyed, `kill` closed th
 
 **`host-pool.ts` keys a host by declaration and counts a host that waits to restart.** Two declarations of one origin are two
 hosts in two sessions (a resolver and a node of one site share no storage, `BroadcastChannel` or renderer process), and
-`MAX_LIVE_HOSTS` counts hosts, so one origin's many integrations cannot pass it. A crashed host that waits on the supervisor's
-backoff still counts, or the restart would pass the cap. When the cap is reached the host used least recently that is not a
-background one is put to sleep and its exit awaited before the new one starts; when every live host is a background one, the
-new one is refused as `at-capacity`. One acquire runs after another, and the spec is read when its turn comes, so what starts is
+A host counts for its cost (`HOST_COST_MB`: page 24, component 32) in the pool of its Background execution. The background pool (`BACKGROUND_BUDGET_MB`, 256) refuses a start past it as `at-capacity` and puts nothing to sleep; the on-demand pool (`ON_DEMAND_BUDGET_MB`, 160) puts the hosts used least recently to sleep, each exit awaited, until the start fits, and refuses it when none may. A host awaiting its restart still counts. Provisional until Windows and macOS are measured. One acquire runs after another, and the spec is read when its turn comes, so what starts is
 what the registry says then.
 
 **Ending a host runs in one order: stop, await the exit, clear, forget.** `supervisor.stop()` first, because a bare kill makes
