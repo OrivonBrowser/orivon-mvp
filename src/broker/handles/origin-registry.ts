@@ -86,6 +86,11 @@ export class OriginRegistry {
     if (this.#tables.get(key) === table) this.#tables.delete(key)
   }
 
+  /** The keys that have a table now. */
+  keys (): readonly string[] {
+    return [...this.#tables.keys()]
+  }
+
   /** Origins with a live table. Exists so HandleTable's no-allocation rule is testable. */
   size (): number {
     return this.#tables.size
