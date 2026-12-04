@@ -28,6 +28,7 @@ function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unk
     lines,
     conditions,
     condition: (id, words) => { conditions.push([id, words]) },
+    onForget: () => {},
     progress: (id, detail, fraction) => { lines.push([id, detail, fraction]) },
     provide: (code, names, dispatch, abort, pull) => { provided.push({ code, names, dispatch, abort, pull }) },
     use: async (codes, groups) => { used.push([codes, groups]); return await Promise.resolve(codes.map((code) => code === CODE ? { code, functions: ['chainId', 'getBalance'] } : null)) },

@@ -12,6 +12,7 @@ function standing (): { dispatch: HostDispatch, contexts: Array<Record<string, u
   const contexts: Array<Record<string, unknown>> = []
   let dispatch: HostDispatch | undefined
   const bridge: HostBridge = {
+    onForget: () => {},
     provide: (_code, _names, handed) => { dispatch = handed },
     use: async () => await Promise.resolve([]),
     callCode: async () => await Promise.resolve(null),

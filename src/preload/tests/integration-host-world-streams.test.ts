@@ -21,6 +21,7 @@ function stand (extra: Partial<HostBridge> = {}): { api: Api, provided: Provided
   const provided: Provided[] = []
   const streamed: unknown[][] = []
   const bridge: HostBridge = {
+    onForget: () => {},
     provide: (_code, names, dispatch, abort, pull) => { provided.push({ names, dispatch, abort, pull }) },
     use: async (codes) => await Promise.resolve(codes.map((code) => ({ code, functions: ['getBlockHeight', 'watchBlocks'], streams: ['watchBlocks'] }))),
     callCode: async () => await Promise.resolve(42),
@@ -209,7 +210,7 @@ describe('a handle\'s function that streams its result, in the document', () => 
   it('refuses a stream function when the document has no builder for it', async () => {
     const target: { orivonIntegration?: unknown } = {}
     installHostApi({
-      provide: () => {}, use: async () => await Promise.resolve([{ code: CODE, functions: ['watchBlocks'], streams: ['watchBlocks'] }]), callCode: async () => await Promise.resolve(1),
+      provide: () => {}, onForget: () => {}, use: async () => await Promise.resolve([{ code: CODE, functions: ['watchBlocks'], streams: ['watchBlocks'] }]), callCode: async () => await Promise.resolve(1),
       callStream: () => ({ next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} }),
       progress: () => {}, condition: () => {}
     }, target)

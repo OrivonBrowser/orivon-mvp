@@ -16,7 +16,9 @@ const wake = async (): Promise<void> => {
   try {
     const handle = await surface.use(SWARM_NODE_CODE)
     if (handle === null) throw new Error('the Swarm node is not installed')
-    await handle.get(SWARM_WAKE_REFERENCE)
+    const get = handle.get
+    if (get === undefined) throw new Error('the Swarm node cannot read now')
+    await get(SWARM_WAKE_REFERENCE)
   } catch (error) {
     throw new ResolutionError('unavailable', error instanceof Error && error.message !== '' ? error.message : 'the Swarm node could not be started')
   }
