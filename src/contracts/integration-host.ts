@@ -269,13 +269,12 @@ export interface OrivonIntegrationHost {
   refusal(reason: string): Error
 
   /**
-   * Makes the error for a function of a provided code to throw when it cannot answer and wants the asker told why in the browser's own words:
+   * Makes the error for a function of a provided code to throw when it cannot answer and wants the asker told why in its own words:
    * `throw orivonIntegration.unavailable(words)`. The call ends `'unavailable'` as any failure of a function does, and the router's walk goes on to the next
-   * provider as it does for any other (a function that writes ends `'timeout'`, as above); what `words` adds is only what a page that asked is told.
-   * The browser passes `words` on exactly when they are one of a closed set of sentences it holds for the failures a page can act on, the set the router
-   * keeps for the core's own providers (`src/main/standards/page-words.ts`); any other text, and any text that is not a string, makes a bare `'unavailable'`,
-   * as if the function had thrown an error of its own. So the integration never chooses what a page reads: it names one of the browser's sentences, and a
-   * sentence outside the set reaches no one. Never throws.
+   * provider as it does for any other (a function that writes ends `'timeout'`, as above); what `words` adds is only what the asker is told when no
+   * other provider answers. The browser cleans `words` as it does the words of `condition` (one line of plain text, at most 80 characters, cut with an
+   * ellipsis) and tells the asker `<the integration's name>: <words>`, so they are read as the integration's and never as the browser's; text that is
+   * empty once cleaned, and any value that is not a string, makes a bare `'unavailable'`. Never throws.
    */
   unavailable(words: string): Error
 

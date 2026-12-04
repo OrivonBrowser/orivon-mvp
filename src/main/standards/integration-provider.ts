@@ -7,14 +7,14 @@
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
-import { isDeclined } from '../../integrations/condition-report.js'
+import { conditionWordsOf, isDeclined } from '../../integrations/condition-report.js'
 import { streamChecker, type StreamChecker } from '../../standards/call-shape.js'
 import type { FunctionSpec } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
-import { pageUnavailableText } from './page-words.js'
+import { failedSaying } from './failure-words.js'
 import { reportedWords } from '../integration-host/channel-words.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
 import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
@@ -154,9 +154,9 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         return value
       } catch (error) {
         if (isDeclined(error)) throw declinedCall()
-        // Only the words of the closed set `page-words.ts` holds reach the asker, and only for a read: a function that writes answers `timeout`, which carries none.
-        const words = pageUnavailableText(reportedWords(error))
-        if (words !== undefined && !writes(options.registry, code, fn)) throw unavailable(words)
+        // The words the integration gave reach the asker under its name, bounded as a report's words are, and only for a read: a function that writes answers `timeout`, which carries none.
+        const words = conditionWordsOf(reportedWords(error))
+        if (words !== undefined && !writes(options.registry, code, fn)) throw failedSaying(`${options.name}: ${words}`)
         throw collapsed(options.registry, code, fn)
       }
     }

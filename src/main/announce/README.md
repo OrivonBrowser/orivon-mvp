@@ -127,7 +127,7 @@ not put it to sleep, and releasing it gives it the ten minutes again. Holding st
 ## What a page can learn
 
 The page is told `unavailable` when there is no way to be reached, announcing is switched off, or the node cannot do what was asked, in the closed set of words of
-[`keep-words.ts`](../../protocols/verifier-host/keep-words.ts) and never the node's own detail (`../standards/page-words.ts` passes them on); `published().relay` and
+[`keep-words.ts`](../../protocols/verifier-host/keep-words.ts) and never the node's own detail (`../standards/failure-words.ts` passes them on); `published().relay` and
 `.reach` say the rest. `published()` is never `unavailable` for a node that runs: until the first yes it is not started to publish, so each folder the caller keeps reads
 `held: 'this-computer'`, `announced: 'no'`, and the report counts the list `idle`. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
 

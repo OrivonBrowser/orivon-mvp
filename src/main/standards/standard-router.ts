@@ -17,7 +17,8 @@ import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
 import { answersAlone, checkedAnswer, refusedArguments } from './call-rules.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
-import { pageInvalidWords, pageLimitWords, pageUnavailableWords } from './page-words.js'
+import { wordsSaid } from './failure-words.js'
+import { pageInvalidWords, pageLimitWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
 import { wordsFor } from './router-words.js'
@@ -200,7 +201,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
 
   /**
    * What a provider that failed or ran out of time before it answered means for the walk: the miss is recorded when it came at the deadline,
-   * and the walk goes on only for `unavailable`. Returns to go on, with the few words of `page-words.ts` the provider gave for it if the walk ends
+   * and the walk goes on only for `unavailable`. Returns to go on, with the words the provider said for it (`failure-words.ts`) if the walk ends
    * unavailable; throws to end the call.
    */
   function afterMiss (error: unknown, provider: CodeProvider, asked: number, deadlineAt: number, abandoned: AbortSignal, streaming: boolean): string | undefined {
@@ -217,7 +218,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       const refusal = fail(kind, (kind === 'limit' ? pageLimitWords(error) : kind === 'invalid' ? pageInvalidWords(error) : undefined) ?? wordsFor(kind))
       throw kind === 'limit' && isAddressHeld(error) ? addressHeld(refusal) : refusal
     }
-    return pageUnavailableWords(error)
+    return wordsSaid(error)
   }
 
   /** The context a provider is handed, which the router can trace back to the call it serves. */

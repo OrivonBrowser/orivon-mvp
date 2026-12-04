@@ -63,7 +63,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   }
   /**
    * The words of each error `unavailable` made, kept here and nowhere the page can read: a thrown value is the browser's `unavailable` only if this table made it,
-   * so no object a function builds itself can carry words to the asker. The browser still passes on only the sentences of its closed set.
+   * so no object a function builds itself can carry words to the asker. The browser bounds them as it does a report's words and tells the asker under the integration's name.
    */
   const unavailableWords = new WeakMap<object, string>()
   const unavailable = (words: unknown): Error => {

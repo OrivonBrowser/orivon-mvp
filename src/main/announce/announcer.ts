@@ -23,11 +23,11 @@ import type { PinningSide } from './pin-after-announce.js'
 import { sendBack } from './reach-source.js'
 import type { ReachSource } from './reach-source.js'
 import { createReachWatch } from './reach-watch.js'
-import { failedWith, outcomeOf, refused, stop, stopped } from './stops.js'
+import { failedWith, outcomeOf, refused, stopSaying, stopped } from './stops.js'
 import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PUBLISH, yesSheet } from './yes-sheet.js'
 import { YesBook } from './yes-book.js'
 
-/** What the announcer says of a call it stopped because visitors have no way to reach this computer, and of one it stopped because the person switched announcing off: the words a page reads under `unavailable` (`../standards/page-words.ts`). */
+/** What the announcer says of a call it stopped because visitors have no way to reach this computer, and of one it stopped because the person switched announcing off: the words a page reads under `unavailable` (`../standards/failure-words.ts`). */
 export { NO_WAY_WORDS, PAUSED_WORDS }
 /** How long the preview a sheet's link opens may take to open. */
 const PREVIEW_MS = 15_000
@@ -168,8 +168,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
 
   /** Throws `unavailable`, in words that name the missing way or the switch, once the request is known to be well formed and before anything else is asked of anyone. */
   function needWay (): void {
-    if (!hasWay()) stop('no-way', 'unavailable', NO_WAY_WORDS)
-    if (!announcing()) stop('paused', 'unavailable', PAUSED_WORDS)
+    if (!hasWay()) stopSaying('no-way', NO_WAY_WORDS)
+    if (!announcing()) stopSaying('paused', PAUSED_WORDS)
   }
 
   async function ofNode (call: AnnounceCall, publish: IpfsPageOp): Promise<IpfsPublished> {

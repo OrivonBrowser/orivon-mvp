@@ -1,5 +1,5 @@
 // The words an integration gave for a failure of its own call, kept beside the error that ends the call, never in it: the adapter that asks the channel reads them and decides
-// whether the asker may. Nothing here judges the text; `page-words.ts` holds the sentences a page may be told. Plain TypeScript.
+// whether the asker may. Nothing here judges the text; the provider that asks the channel bounds it and puts it under the integration's name (`../standards/integration-provider.ts`). Plain TypeScript.
 import type { OrivonErrorCode } from '../../contracts/index.js'
 import { failedWith } from './channel-streams.js'
 
