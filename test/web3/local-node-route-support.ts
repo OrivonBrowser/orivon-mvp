@@ -33,9 +33,13 @@ export function nodeSignIn (app: ElectronApplication): string {
 export function seedTunnel (userDataDir: string, port: number, options: { readonly nodes: boolean, readonly direct?: readonly string[] }): void {
   mkdirSync(userDataDir, { recursive: true })
   writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.tunnel.everywhere': true, 'network.tunnel.nodes': options.nodes, 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(port)}` } }))
-  if (options.direct !== undefined) {
-    writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [], via: {}, off: options.direct, apart: [], apartProxy: [], apartDirect: [] }))
-  }
+  if (options.direct !== undefined) seedOutsideTunnel(userDataDir, options.direct)
+}
+
+/** Sets the origins to no tunnel while the whole browser is on one (`routes.json`), leaving the settings a profile already has. */
+export function seedOutsideTunnel (userDataDir: string, origins: readonly string[]): void {
+  mkdirSync(userDataDir, { recursive: true })
+  writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [], via: {}, off: origins, apart: [], apartProxy: [], apartDirect: [] }))
 }
 
 const LOOPBACK = /^(127\.|\[?::1\]?$|\[?::ffff:127\.)/
@@ -66,4 +70,20 @@ export function leaving (sockets: readonly Socket[]): Socket[] {
 /** Whether a socket of `sockets` listens on loopback at `port`: the page holds its API port from its own start. */
 export function listensOn (sockets: readonly Socket[], port: number): boolean {
   return sockets.some((entry) => entry.proto === 'tcp' && entry.state === 'LISTEN' && LOOPBACK.test(hostOf(entry.local)) && entry.local.endsWith(`:${String(port)}`))
+}
+
+/** The datagram sockets of `sockets`. The node asks for none (its declaration lists no `udp` grant), so a browser that runs it holds none for it. */
+export function datagrams (sockets: readonly Socket[]): Socket[] {
+  return sockets.filter((entry) => entry.proto === 'udp')
+}
+
+/** The two resolvers the node's own DNS client asks over TCP, whatever the Secure DNS setting says. */
+export const NODE_RESOLVERS: readonly string[] = ['1.1.1.1', '1.0.0.1']
+
+/**
+ * The connections of `sockets` to port 53 of an address not in `allowed`. The node's own resolver asks 1.1.1.1 and 1.0.0.1 over TCP for the names of its peers
+ * (`NODE_RESOLVERS`); its other lookups are the broker's, answered by the browser's resolver, which holds no port-53 socket in the process that opens the node's sockets.
+ */
+export function dnsOutside (sockets: readonly Socket[], allowed: readonly string[] = NODE_RESOLVERS): Socket[] {
+  return sockets.filter((entry) => entry.peer.endsWith(':53') && !allowed.includes(hostOf(entry.peer)))
 }

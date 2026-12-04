@@ -4,8 +4,10 @@
 //     to the tunnel (a tab's request to a name only the fixture maps proves the tunnel carries them).
 //   - "Use tunnel to run network nodes" left off (its default) no longer takes the node outside the tunnel, as it took the node the browser used to run in a process of its
 //     own: with the whole browser on the tunnel and the node's site left as it is, the node's connections arrive at the fixture as the node's integration.
-// What a node outside the tunnel does on the network (its lookups, its datagram sockets) is the broker's to bound under the grants the declaration lists; this spec reads only
-// where the node leaves. The first test reads the operating system's socket table, so it runs on Linux; the whole file is skipped when the node's files were not fetched into resources/.
+// What a node outside the tunnel does on the network is bounded as the node it replaced was: it holds no datagram socket, and the one plain-DNS path it has is its own resolver's
+// TCP connections to 1.1.1.1 and 1.0.0.1 for the names of its peers; every other lookup is the broker's, answered by the browser's resolver (e2e-local-node-lookups.test.ts says
+// where). The browser's process opens the node's sockets, so the first test holds that process to both while the node dials. It reads the operating system's socket table, so it
+// runs on Linux; the whole file is skipped when the node's files were not fetched into resources/.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-direct.test.ts
 import { existsSync } from 'node:fs'
@@ -21,7 +23,8 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { CID, IPFS_NODE_ORIGIN, NODE_API_PORT, leaving, listensOn, nodeSignIn, seedTunnel, socketsOf } from './local-node-route-support.js'
+import { CID, IPFS_NODE_ORIGIN, NODE_API_PORT, datagrams, dnsOutside, leaving, listensOn, nodeSignIn, seedTunnel, socketsOf } from './local-node-route-support.js'
+import type { Socket } from './local-node-route-support.js'
 
 const fetched = existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.js')) && existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.json'))
 /** A name only the tunnel's fixture maps, asked at the port the fixture is told to expect: a tab that loads it went through the tunnel. */
@@ -66,13 +69,18 @@ describe.skipIf(!fetched)('the IPFS node beside the tunnel', () => {
     expect(await waitFor(() => listensOn(socketsOf(pid), NODE_API_PORT), 120_000), 'the node\'s page holds its API port').toBe(true)
     // Long enough for a node that was going to dial through the tunnel to have done so.
     const leftDirectly: string[] = []
+    const held: Socket[] = []
     for (let second = 0; second < 20; second += 1) {
-      for (const entry of leaving(socketsOf(pid))) leftDirectly.push(`${entry.proto} ${entry.local} -> ${entry.peer}`)
+      const sockets = socketsOf(pid)
+      held.push(...sockets)
+      for (const entry of leaving(sockets)) leftDirectly.push(`${entry.proto} ${entry.local} -> ${entry.peer}`)
       await delay(1000)
     }
     console.log(`what the browser's process held that leaves this computer, sampled each second for 20 s:\n${[...new Set(leftDirectly)].join('\n') || 'nothing'}`)
     const own = nodeSignIn(run.app)
     expect(run.socks.requests.filter((request) => request.userId === own), 'the node did not use the tunnel').toEqual([])
+    expect(datagrams(held), 'the node holds no datagram socket').toEqual([])
+    expect(dnsOutside(held), 'its port-53 connections go only to 1.1.1.1 and 1.0.0.1').toEqual([])
   }, 300_000)
 
   it('[local-node-follows-its-site] with the whole browser on the tunnel and "Use tunnel to run network nodes" off, the node\'s connections still arrive at the tunnel as its integration', async () => {
