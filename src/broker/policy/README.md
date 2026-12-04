@@ -56,6 +56,8 @@ because patterns must be matched against resolved addresses (T12); a bind names 
 there is no name to resolve, no rebinding window and no reason to be async. The grammars are
 opposites too (`bind.ts`'s header).
 
+**[`net-kinds.ts`](net-kinds.ts) lists the capability kinds that reach the network** (connect, listen, datagram bind and send, `https.connect`), for the places that ask whether a principal holds any of them.
+
 **[`bind-scope.ts`](bind-scope.ts) decides which grants may authorise a bind, and which interface
 it opens** (`ADR-0034`). `'local'` may ride `.local` or `.network`, the narrower first; `'network'`
 rides `.network` alone. The first grant whose ports cover the port wins and the bind is made

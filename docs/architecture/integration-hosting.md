@@ -291,9 +291,16 @@ HTTP the way any page does while every byte leaves on a broker socket. The socke
 request arrives on a channel of the host's web contents of its own and is answered
 ([`src/main/integration-host/net-bridge.ts`](../../src/main/integration-host/net-bridge.ts)) for the principal the pool bound
 to the host, only from its main frame; each socket's bytes travel on a port that only that frame receives. A host is given
-`net` only when it is started, from the declaration's type and what is then held; the broker reads it at every call, and
+`net` only when it is started, from the declaration's type, the socket kinds the declaration names and what is then held; the broker reads it at every call, and
 a change that takes it away ends the sockets already open. A change that moves what a protocol reaches (a server switched on or off) also ends its host, since
-its `net` was fixed at the start. The host of a tunnel that holds the grant is also given `provideTunnel`, from the same two facts, and a change that takes the grant away stops that tunnel's server. A datagram socket and a listening server are refused.
+its `net` was fixed at the start. The host of a tunnel that holds the grant is also given `provideTunnel`, from the same two facts, and a change that takes the grant away stops that tunnel's server.
+
+A listening server (`net.listen`, `net.listenSecure`) and a datagram socket (`net.udpBind`, and the sends on it) are the broker's to grant, as for a site:
+the host's request is answered under its principal by the grants the integration holds (`tcp.listen.local` or `tcp.listen.network`,
+`udp.bind.local` or `udp.bind.network`, `udp.send`), by their ports and scope, and without one it is refused in the words a site is refused with.
+The two bind scopes, the fail-closed rule under a system proxy and the count of sockets for each principal are the broker's own, and the host
+has no budget, table or limit beside them. A listener's accepted connections and a datagram socket's packets travel on the port the host's main
+frame was handed for it, and the delivery stops and releases the socket if that frame is no longer the host's.
 
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
 `open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and
@@ -438,8 +445,8 @@ rules of `progress` above (the id of a call that has ended, or never was, is dro
 recursive types. Every node except `root` is listed exactly once, by a container at a lower index. Any other table is refused
 `'invalid'` before it is expanded. The imports are `orivon:integration/uses`, the component's `use`, on the integration's own
 grants, `orivon:integration/progress`, its `progress`, which returns at once and never fails, and `orivon:integration/answer`, its `prove` and `unavailable`, which return at once and never fail and take the `id` of the call as `serving`. The world imports no `wasi:sockets`: a component of a logic type has no way out but codes. A component of
-an egress type that holds its grant is given sockets that run through the browser's socket path, as `net` does for a
-page, and never ones of its own.
+an egress type that holds its grant, or whose declaration names a socket kind and whose integration holds a socket grant, is given sockets
+that run through the browser's socket path, as `net` does for a page, and never ones of its own.
 
 **Where the files sit.** A component's `module` is a `.wasm` file of the offering site's bundle, and the jco output that runs it sits
 beside it: for `logic/calc.wasm`, the glue is `logic/calc.p2/calc.js` and the core modules it compiles are in `logic/calc.p2/`. The
@@ -448,7 +455,7 @@ asynchronous imports and exports of the world named); a component that exports `
 `hash` is the SHA-256 of the module alone, so the output is held to the bundle's own tree: an install refuses a component whose
 module is not the file its declaration names, whose glue is not jco's output, lowers an import the host answers asynchronously as
 a synchronous one, names a core module the site does not publish, or names `wasi:sockets` or `wasi:http` (a socket only for a type
-that holds its egress grant), and a refusal leaves no row, no record and no file.
+that reaches the network or a declaration that names a socket kind), and a refusal leaves no row, no record and no file.
 
 **How it starts.** The host of a component is a document of the browser's own, `/.orivon-integration/component.html`, that runs no
 script of the site. When it starts, the browser reads the module and every file of the output folder once, checks each against its
@@ -483,18 +490,21 @@ milliseconds JavaScript holds exactly remains, has no timer, and ends `'unavaila
 call past its deadline; one still queued when its asker leaves is dropped unsent. `serving` on `uses.call` names the call being served: it is
 answered through the `use` bound to that call, and any other value is `'invalid'`.
 
-**Sockets.** A component of a type that reaches the network (a network node, data gathering) is given `wasi:sockets` only while
-its integration holds that type's grant, and the answer is read from the browser's record at each Worker start, never from the
+**Sockets.** A component of a type that reaches the network (a network node, data gathering), or whose declaration names a socket kind, is
+given `wasi:sockets` only while its integration holds that type's grant or a grant of a socket kind, and the answer is read from the browser's record at each Worker start, never from the
 bundle, the declaration or the host document: a Worker started after the grant was taken back has no sockets, and glue that names
 them is refused. The sockets are the integration's own broker sockets, filed under `integration:<origin>#<declarationId>` with its
 own route identity and the reach rule of an egress integration (no loopback, local network or link-local address), reached through
 the host document by one request and answer for each connect, lookup, read and write, and for each of a socket's other calls. A
 read asks for at most 64 KiB and a write sends at most 64 KiB, so a long transfer is many round trips; the cost is measured in
-the practice tests. The component has no listener and no datagram socket at any scope: a bind is refused, so a component never
-makes this computer reachable from anything. A taken-back grant ends every socket `'revoked'`, which stops the component where
+the practice tests. A component listens and binds a datagram socket only as far as a grant its integration holds says: `listen` and `udp-bind`
+are asked of the browser under the integration's name and answered as for a site, by the ports and scope of the grant, so a `network` bind
+no grant covers is refused `denied`, and the retry on loopback that a program's `network` bind gets (ADR-0034) asks again at `local`, which a grant covers or
+does not. A listener hands over a connection for each accept the Worker waits on, a connection that arrives with no room is closed, and
+each connection and datagram socket counts against the session's sockets. A component is not offered `listenSecure`. A taken-back grant ends every socket `'revoked'`, which stops the component where
 it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
-the same way, so a node can sync there. What a declaration lists under `capabilities` (`net`, for one) is read and kept with it and
-grants nothing here: the sockets above are those of the type's grant, narrowed by `net`.
+the same way, so a node can sync there. What a declaration lists under `capabilities` (`net`, for one) is read at install, so the glue check lets a socket import through,
+and grants nothing: a connection's reach is the type's grant, narrowed by `net`, and a listener or datagram socket is held by its own grant.
 An install tests a component node in a host of its own before the person is asked, started like the host of an installed component
 but with no network and no grant to read: its Worker is started `offline`, so glue that names `wasi:sockets` runs (a node that
 reaches the network always does) and the host document refuses every socket the component opens as `denied`, which a component
