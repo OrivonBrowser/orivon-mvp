@@ -16,6 +16,7 @@ import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../
 import { ETHFS_NODE_ID } from '../../network-nodes/builtins.js'
 import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ROW_ID } from '../../../packages/thorchain/integration/declaration.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
+import { ETH_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
@@ -55,6 +56,9 @@ interface World {
 
 const READY: LocalNodeState = { state: 'ready', peers: 3 }
 
+/** The Ethereum Crypto as the browser adds it from its package's site: the wallet the facilitators and the direct transfer sign Ethereum payments through. */
+const ethereumWallet = (): NewInstalled => installed(ETH_CRYPTO_DECLARATION, 'ETH_0_1', `https://${WALLET_ADDRESS}`)
+
 /** The THORNode node as the browser adds it from its package's site: an installed row under the site's origin, like any network node a person adds. */
 const thornodeNode = (): NewInstalled => installed(THORNODE_DECLARATION, THORNODE_CODE, THORCHAIN_ORIGIN)
 
@@ -71,8 +75,8 @@ function world (): World {
     swarm: READY,
     nym: { state: 'idle' },
     providers: new Set(),
-    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// row, the THORNode node and the Boltz node).
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), thornodeNode(), boltzNode()),
+    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// row, the Ethereum Crypto, the THORNode node and the Boltz node).
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), ethereumWallet(), thornodeNode(), boltzNode()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
