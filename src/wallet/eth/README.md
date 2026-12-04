@@ -1,8 +1,9 @@
 # `src/wallet/eth/`: the Ethereum Crypto, its decoder, its address lists and its vectors
 
-**What lives here.** Everything Ethereum that is not a key. `eth-crypto.ts` is the Crypto of `ETH_0_1` (`createEthCrypto`):
-it turns `signMessage`, `signTypedData` and `signTransaction` into the payload an Account signs and the signature back into
-what the site asked for, and fills a transaction's nonce, gas and fees through an injected read of the network.
+**What lives here.** Everything Ethereum that is not a key. `eth-code.ts` holds what core keeps of the Crypto of `ETH_0_1`: its requirements, the spelling of an address from a key (the browser's second opinion of
+every address a Crypto gives) and the constants; `eth-answer.ts` is the check an Account's answer passes before any Crypto sees it. The Crypto itself, which turns
+`signMessage`, `signTypedData` and `signTransaction` into the payload an Account signs, fills a transaction's nonce, gas and fees and builds what the site asked for from the
+signature, is in [`../../packages/wallet/eth/`](../../packages/wallet/eth/).
 `eth-decoder.ts` is the built-in decoder `eth-0-1` (`decodeEth`): the facts a person confirms, read from the payload bytes
 with the readers of [`../sign-payloads/`](../sign-payloads/index.ts) (`eth.ts`, `eth-transaction.ts`, `eth-typed-data.ts`,
 `eth-address.ts`), through `eth-calldata.ts` (the token functions), `eth-typed-facts.ts` (permits), `eth-siwe.ts` (EIP-4361),
@@ -22,7 +23,7 @@ ERC-1967 slots, no `DELEGATECALL` or `CALLCODE` that can run in a plain contract
 
 **What it depends on.** [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts), [`../address-list.ts`](../address-list.ts),
 the payload readers named above, `src/standards/conformance.ts` (for the adapter), `@noble/curves` and `@noble/hashes`, and
-`viem` in `eth-crypto.ts`, to serialise a transaction, in `eth-signed.ts`, to parse one, and in `eth-token-calls.ts`, `thorchain-calls.ts` and `uniswap-calls.ts`, for the ABI of a call, and in `series-verify.ts`, to parse, serialise and recover the sender of a signed transaction. `name-call-check.ts` and `code-walk.ts` read the declaration's types from `src/contracts/` and import nothing else outside this folder but noble.
+`viem` in the package's Crypto, to serialise a transaction, in `eth-signed.ts`, to parse one, and in `eth-token-calls.ts`, `thorchain-calls.ts` and `uniswap-calls.ts`, for the ABI of a call, and in `series-verify.ts`, to parse, serialise and recover the sender of a signed transaction. `name-call-check.ts` and `code-walk.ts` read the declaration's types from `src/contracts/` and import nothing else outside this folder but noble.
 
 **What it must never import.** `electron`, `node:*`, anything in `src/main/`, `src/broker/` or `src/preload/`, the key layer
 (`keys/`) from non-test code, or another coin's folder. `viem` is imported by no file outside this folder, and by no payload
