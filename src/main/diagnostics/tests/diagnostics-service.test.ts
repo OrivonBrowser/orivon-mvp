@@ -192,6 +192,46 @@ describe('an integration host page\'s crash', () => {
   })
 })
 
+describe('the end of an integration host that no crash record names', () => {
+  const present = (name: string): boolean => existsSync(join(root, 'Crashpad', 'pending', name))
+
+  it('leaves the dump a forced end wrote on disk and on another crash\'s row, until the end is noted', () => {
+    const service = new DiagnosticsService(env())
+    service.begin()
+    clock += 60_000
+    dump('forced.dmp', clock)
+    const tab = service.record({ kind: 'renderer', process: 'tab', reason: 'crashed', exitCode: 1, message: '', stack: '' })
+    expect(service.dumpOf(tab)?.path.endsWith('forced.dmp')).toBe(true)
+    expect(present('forced.dmp')).toBe(true)
+  })
+
+  it('deletes the dump written about that moment, and one a little late, and never offers either', () => {
+    const service = new DiagnosticsService(env())
+    service.begin()
+    clock += 60_000
+    dump('forced.dmp', clock)
+    service.noteHostEnd()
+    expect(present('forced.dmp')).toBe(false)
+    dump('late.dmp', clock + 3_000)
+    const tab = service.record({ kind: 'renderer', process: 'tab', reason: 'crashed', exitCode: 1, message: '', stack: '' })
+    expect(present('late.dmp')).toBe(false)
+    expect(service.dumpOf(tab)).toBeUndefined()
+    expect(service.crashes()).toMatchObject([{ process: 'tab' }])
+  })
+
+  it('writes no record of its own, and leaves a dump written long before or after alone', () => {
+    const service = new DiagnosticsService(env())
+    service.begin()
+    clock += 600_000
+    dump('before.dmp', clock - 300_000)
+    service.noteHostEnd()
+    dump('after.dmp', clock + 300_000)
+    service.dumpOf(service.record({ kind: 'renderer', process: 'tab', reason: 'crashed', exitCode: 1, message: '', stack: '' }))
+    expect([present('before.dmp'), present('after.dmp')]).toEqual([true, true])
+    expect(service.crashes().map((each) => each.process)).toEqual(['tab'])
+  })
+})
+
 describe('a run the window system ended', () => {
   const STALLS = { over1s: 2, over5s: 1, longestMs: 5400 }
 

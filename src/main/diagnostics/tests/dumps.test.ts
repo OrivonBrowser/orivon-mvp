@@ -132,4 +132,12 @@ describe('the dumps of an integration host\'s crashes', () => {
     expect(hostDumps([tab], [mine, theirs, far])).toEqual([])
     expect(hostDumps([], [mine])).toEqual([])
   })
+
+  it('names the dumps within the window of a host\'s end that no record names, as of a record', () => {
+    const mine = dump('mine', 2_000)
+    const far = dump('far', DUMP_MATCH_MS + 1_000)
+    expect(hostDumps([], [mine, far], [NOW]).map((each) => each.path)).toEqual(['mine'])
+    expect(hostDumps([record('tab', NOW)], [mine, far], [NOW]).map((each) => each.path)).toEqual(['mine'])
+    expect(hostDumps([], [mine, far], [])).toEqual([])
+  })
 })

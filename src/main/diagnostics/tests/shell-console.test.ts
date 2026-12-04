@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { childGoneLine, childProcessName, isOrdinaryEnd, preloadLine, processName, rendererGoneLine, rendererLine, shellPageName } from '../shell-console.js'
+import { childGoneLine, childProcessName, isOrdinaryEnd, preloadLine, processName, rendererEnd, rendererGoneLine, rendererLine, shellPageName } from '../shell-console.js'
 
 describe('shellPageName', () => {
   it('names an orivon:// page, an entry of the built shell and the dev server\'s entries', () => {
@@ -116,5 +116,23 @@ describe('preloadLine', () => {
 
   it('takes the message of a thrown value that is not an error', () => {
     expect(preloadLine('x', '/p/q.js', 'plain text')).toBe('[renderer:x] its preload threw (p/q.js): plain text')
+  })
+})
+
+describe('rendererEnd', () => {
+  const crashed = { reason: 'crashed', quitting: false, destroyed: false, endedOnPurpose: false, integrationHost: false }
+
+  it('records a page that crashed, and says nothing of an ordinary end', () => {
+    expect(rendererEnd(crashed)).toBe('record')
+    expect(rendererEnd({ ...crashed, integrationHost: true })).toBe('record')
+    expect(rendererEnd({ ...crashed, reason: 'clean-exit', integrationHost: true })).toBe('ignore')
+    expect(rendererEnd({ ...crashed, reason: 'killed', quitting: true, integrationHost: true })).toBe('ignore')
+  })
+
+  it('records nothing of a page already destroyed or ended on purpose, but notes the end of an integration host, whose dump a forced crash writes', () => {
+    for (const ended of [{ destroyed: true }, { endedOnPurpose: true }]) {
+      expect(rendererEnd({ ...crashed, ...ended })).toBe('ignore')
+      expect(rendererEnd({ ...crashed, ...ended, integrationHost: true })).toBe('host-end')
+    }
   })
 })
