@@ -13,6 +13,15 @@ export function declaresSocketKind (declaration: Pick<Integration, 'capabilities
   return (net.tcp?.connect?.length ?? 0) > 0 || listens(net.tcp?.listen) || listens(net.udp?.bind) || (net.udp?.send?.length ?? 0) > 0 || (net.https?.connect?.length ?? 0) > 0
 }
 
+/**
+ * Whether a declaration lists a port its page listens on (`tcp.listen`, either scope): a page that holds a port of its own, which two copies of it cannot hold. Such a page, a node,
+ * runs once, on its own route; a page that only connects may have a copy on another route. A datagram bind is not read: its range is ephemeral, and each copy takes its own port.
+ */
+export function declaresListener (declaration: Pick<Integration, 'capabilities'>): boolean {
+  const listen = declaration.capabilities?.net?.tcp?.listen
+  return (listen?.local?.length ?? 0) + (listen?.network?.length ?? 0) > 0
+}
+
 /** What `principal`'s row says of its sockets now: `net` while a row of it that is not off declares a socket kind, else `none`. One word, equal while the answer is, so a change of it can be told. */
 export function netWord (integrations: Pick<IntegrationsService, 'entries'>, principal: Principal): 'net' | 'none' {
   const row = integrations.entries().find((entry) => entry.principal === principal && entry.state !== 'off')

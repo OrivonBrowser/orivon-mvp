@@ -14,7 +14,7 @@ import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { setIntegrationHostsReader } from '../diagnostics/integration-hosts-hook.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_SECRETS_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
-import { hostHasNet } from '../integrations/declared-sockets.js'
+import { declaresListener, hostHasNet } from '../integrations/declared-sockets.js'
 import { holdsHid } from '../integrations/hid-grant.js'
 import { publishIntegrationHost } from '../registry.js'
 import { createIntegrationTunnels } from '../route/integration-tunnel-server.js'
@@ -288,6 +288,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const onRoutes = createRouteInstances({
         pool: made,
         specOf,
+        // A page that declares a port to listen on is a node: it has one route, so no instance of it is made on another.
+        oneRoute: (principal) => integrations.entries().some((entry) => entry.principal === principal && entry.declaration !== undefined && declaresListener(entry.declaration)),
         busy: (principal, route) => carriesConnections(principal, route),
         log: (message) => { console.warn(message) }
       })
