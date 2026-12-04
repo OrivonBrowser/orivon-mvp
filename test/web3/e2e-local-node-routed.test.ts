@@ -1,3 +1,6 @@
+// NOT RUN until rewritten: the IPFS node is an installed integration's page now (its connections leave through `orivonIntegration.net`, which takes the route
+// the browser holds for an integration), no longer a process the app forks, so the process-socket probe below finds no node. The rewrite reads the page's sockets at the
+// tunnel's fixture, once the install-time grants (P1c) let the listed node connect.
 // With the whole browser on the person's own SOCKS5 tunnel, the real IPFS node starts anyway, through that tunnel: the
 // shell opens an ipfs:// address, the node asks main for its route, and every connection it makes, to a peer or to the
 // DNS-over-HTTPS endpoint that names one, arrives at the tunnel's fixture, signed in with the node's own name. The
@@ -21,7 +24,7 @@ const fetched = existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.js')) &&
 const CID = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
 const LOOPBACK = /^(127\.|\[?::1\]?$|\[?::ffff:127\.)/
 
-describe.skipIf(!fetched)('the IPFS node while the whole browser and the nodes are on the tunnel', () => {
+describe.skip('the IPFS node while the whole browser and the nodes are on the tunnel', () => {
   let socks: Socks5Fixture
   let app: ElectronApplication
   let chrome: Page

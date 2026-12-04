@@ -1,3 +1,6 @@
+// NOT RUN until rewritten: the IPFS node is an installed integration's page now (its connections leave through `orivonIntegration.net`, which takes the route
+// the browser holds for an integration), no longer a process the app forks, so the process-socket probe below finds no node. The rewrite reads the page's sockets at the
+// tunnel's fixture, once the install-time grants (P1c) let the listed node connect.
 // With the whole browser on the person's own SOCKS5 tunnel and "Use tunnel to run network nodes" left off (its default), the
 // real IPFS node starts anyway and connects directly: the shell opens an ipfs:// address, the node runs, and not one of its
 // connections reaches the tunnel's fixture, which refuses everything. The website's own requests still go to the tunnel.
@@ -19,7 +22,7 @@ import { delay, waitFor } from '../support/smoke-helpers.mjs'
 const fetched = existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.js')) && existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.json'))
 const CID = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
 
-describe.skipIf(!fetched)('the IPFS node while the whole browser is on the tunnel and the nodes are not', () => {
+describe.skip('the IPFS node while the whole browser is on the tunnel and the nodes are not', () => {
   let socks: Socks5Fixture
   let app: ElectronApplication
   let chrome: Page

@@ -1,6 +1,7 @@
+// needs P1c: the fixture node is a listed packet, and the install-time grants make its declared port the node's.
 // A page can never reach a port a local node holds. The node keeps what it fetched, so a page that could time
-// its answers would learn which sites this computer has opened. An ordinary build chooses the ports when
-// Settings asks where IPFS is read from; a stand-in server takes the IPFS node's port, and a page in a tab asks
+// its answers would learn which sites this computer has opened. The node is an installed integration's page, so the port
+// is the one its declaration names; a fixture node that only declares a port is listed, a stand-in server takes it, and a page in a tab asks
 // it, and asks a control server beside it. Only the control answers; the stand-in never sees the page.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -9,6 +10,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import type { Page } from 'playwright'
+import { FIXTURE_NODE_PORT, listFixtureIpfsNode } from '../integrations/ipfs-port-listing.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 6 + APP_CLOSE_RACE_MS + 60_000
 
@@ -34,10 +36,11 @@ it('cancels a page\'s request to the port the IPFS node holds, and no other loop
     const standInSeen: string[] = []
     const standIn = answering(standInSeen)
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+    const listing = await listFixtureIpfsNode()
     try {
       const pagePort = await listen(pageServer)
       const controlPort = await listen(control)
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
       const running = app
       await waitFor(() => running.windows().length === 2)
       const chrome = findChrome(app)
@@ -51,7 +54,7 @@ it('cancels a page\'s request to the port the IPFS node holds, and no other loop
       let listed = ''
       await waitFor(async () => { listed = (await servers.textContent().catch(() => '')) ?? ''; return /IPFS node, on this computer: http:\/\/127\.0\.0\.1:\d+/.test(listed) }, 15_000)
       const nodePort = Number(/IPFS node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
-      check(`Settings names the port the IPFS node holds (${String(nodePort)})`, Number.isInteger(nodePort))
+      check(`Settings names the port the IPFS node holds (${String(nodePort)}), the one its declaration names`, nodePort === FIXTURE_NODE_PORT)
       await listen(standIn, nodePort)
 
       await clickAddressBarRetrying(chrome, `http://127.0.0.1:${String(pagePort)}/`)
@@ -77,6 +80,7 @@ it('cancels a page\'s request to the port the IPFS node holds, and no other loop
       expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && standInSeen.length === 0).toBe(true)
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
+      listing.dispose()
       for (const server of [pageServer, control, standIn]) server.close()
     }
   })

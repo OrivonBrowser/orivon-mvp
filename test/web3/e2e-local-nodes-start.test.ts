@@ -1,4 +1,4 @@
-// The real Swarm and IPFS nodes start, offline: each runs in the utility process the built app forks, from
+// The real Swarm node starts, offline: it runs in the utility process the built app forks, from
 // the files this checkout pins, and reports `listening` once its API answers. That needs no peer and no
 // network, so it holds on every operating system the app runs on (the guest paths and the host process's
 // platform `path` once disagreed on Windows, and the node sat idle without ever answering). Skipped when
@@ -12,7 +12,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { SWARM_NODE_IDENTITY } from '../../src/protocols/swarm-node/protocol.js'
-import { IPFS_NODE_IDENTITY, routingOptions } from '../../src/protocols/ipfs-node/protocol.js'
 import { verifyArtifact } from '../../src/main/verifier/local-node-artifact.js'
 import type { LocalNodeManifest } from '../../src/main/verifier/local-node-artifact.js'
 import type { ElectronApplication } from 'playwright'
@@ -20,8 +19,7 @@ import type { ElectronApplication } from 'playwright'
 const LISTENING_BY_MS = 60_000
 
 const KINDS = [
-  { kind: 'swarm-node', identity: SWARM_NODE_IDENTITY, options: undefined },
-  { kind: 'ipfs-node', identity: IPFS_NODE_IDENTITY, options: routingOptions(false) }
+  { kind: 'swarm-node', identity: SWARM_NODE_IDENTITY, options: undefined }
 ] as const
 
 const fetched = (kind: string): boolean => existsSync(resolve('resources', kind, `${kind}.json`)) && existsSync(resolve('resources', kind, `${kind}.js`))
@@ -34,7 +32,7 @@ async function freePort (): Promise<number> {
   return port
 }
 
-describe('the local nodes, offline', () => {
+describe('the local node, offline', () => {
   let app: ElectronApplication | undefined
   let data: string | undefined
 
