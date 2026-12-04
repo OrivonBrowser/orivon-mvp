@@ -1,16 +1,14 @@
-// A name resolver row of `.eth` shaped as the ENS package's own is, for the tests of machinery that is about rows and not about the package: it is a row any resolver could be, added from a site, and
-// it carries the id a packet's row has (`<origin>#<declaration id>`, `packetRowId`). The registry's test rows are seeded, so it is shaped as a seeded row; core ships no such row.
+// A name resolver row of `.eth` shaped as the ENS package's own is, for the tests of machinery that is about rows and not about the package: it is a row any resolver could be, and core ships none.
+// The registry's test rows are seeded, and a seeded row takes a `builtin:` id (`NewBuiltIn`), so this stand-in is seeded as one; the id a packet's row has (`<origin>#<declaration id>`) is `packetRowId`.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
-import { ENS_PACKET } from '../../../packages/ens/main/index.js'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
 import { originOf } from '../../preinstalled/snapshot.js'
 
 /** The id of the row a packet's declaration `declarationId` adds at a profile's first start: the origin of the site its listing names, a number sign, the id. */
 export const packetRowId = (packet: Pick<PacketListing, 'address'>, declarationId: string): string => `${originOf(packet)}#${declarationId}`
 
-const [ENS_DECLARATION_ID = ''] = ENS_PACKET.ids
-export const ENS_ID = packetRowId(ENS_PACKET, ENS_DECLARATION_ID)
+export const ENS_ID = 'builtin:ens'
 /** What the person reads for the row. */
 export const ENS_NAME = "Orivon's ENS resolver"
 

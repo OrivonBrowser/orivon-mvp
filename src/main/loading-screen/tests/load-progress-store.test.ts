@@ -4,10 +4,11 @@ import type { ShippedRows } from '../load-progress-store.js'
 import { FILES_COUNTED_FOR_MS } from '../../../protocols/resolution/progress.js'
 import { LOAD_PROGRESS_INTERVAL_MS } from '../../../protocols/verifier-host/load-notices-protocol.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../../protocols/resolution/progress.js'
-import { ENS_ID, ethOnTheIntegrationPath, noNamesOnThePath } from '../../integrations/tests/ens-row.test-helpers.js'
+import { ethOnTheIntegrationPath, noNamesOnThePath, packetRowId } from '../../integrations/tests/ens-row.test-helpers.js'
 
 /** The ids of the rows the packets of the build add: the `.eth` resolver's is one. */
-const LISTED = new Set([ENS_ID])
+const LISTED_ID = packetRowId({ address: 'names.example' }, 'resolver')
+const LISTED = new Set([LISTED_ID])
 
 // A host reads as a name of `.eth` once a resolver of it is on the integration path, as the registry puts it there in a running browser.
 beforeEach(ethOnTheIntegrationPath)
@@ -15,7 +16,7 @@ afterEach(noNamesOnThePath)
 
 /** The registry as a browser holds it: a name resolver a packet of the build adds for `.eth`, and one the person added for `.sol`. */
 const REGISTRY: ReturnType<ShippedRows> = [
-  { id: ENS_ID, type: 'name-resolution', key: '.eth', name: "Orivon's ENS resolver", builtIn: false },
+  { id: LISTED_ID, type: 'name-resolution', key: '.eth', name: "Orivon's ENS resolver", builtIn: false },
   { id: 'https://solana.example#names', type: 'name-resolution', key: '.sol', name: 'Solana names', builtIn: false }
 ]
 const storeOf = (now?: () => number, rows: ShippedRows = () => REGISTRY): LoadProgressStore => new LoadProgressStore(now, rows, LISTED)
