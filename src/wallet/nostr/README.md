@@ -1,4 +1,4 @@
-# `src/wallet/nostr/`: the library of NOSTR_0_1: its checks, NIP-44 and the decoder
+# `src/wallet/nostr/`: the library of NOSTR_0_1: its checks, NIP-44, the decoder and `window.nostr` (NIP-07)
 
 **What lives here.** The wallet's library of Nostr: what core's checks and the installed Crypto both read, and nothing that holds a key. The
 Crypto of `NOSTR_0_1` itself (`crypto.ts`, the facts of a signature in `facts.ts`, the four functions of `CRYPTO_RULES_0_2` in `provider.ts`) is the
@@ -10,7 +10,7 @@ and `nip44Decrypt` into a request for an Account's cipher operation and its answ
 needs. `nostr-decoder.ts` is the decoder `nostr-0-1` and the tone of a signature (`nostrTone`). `npub.ts` is the npub of NIP-19 and hexadecimal.
 `conformance.ts` runs the behaviour vectors of the module against a Crypto through an Account that holds a published test key. `nip01.ts` holds the
 event rules (the NIP-01 id), `bech32.ts` and `hex.ts` their encodings, `errors.ts` the error constructor they share, and `kind-screening.ts` the tone
-of a signature's question. The NIP-07 mapping behind `window.nostr` is [`../compat/nip07.ts`](../compat/nip07.ts), backed by the Account's Nostr keys
+of a signature's question. `nip07.ts` is the NIP-07 mapping behind `window.nostr`, backed by the Account's Nostr keys
 (an npub must be the same on every client site, which a per-origin app key cannot give:
 [`capability-api.md`](../../../docs/architecture/capability-api.md) section Two kinds of identity): it is pure, turns a request of the
 page into a plan, and checks that what the Account signed is the event that was asked about, under the key the origin was given. The page-side
