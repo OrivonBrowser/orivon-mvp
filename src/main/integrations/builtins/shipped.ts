@@ -3,3 +3,4 @@
 import type { ShippedIntegration } from '../../shipped-bundle/shipped.js'
 import { PACKAGED_NODES_SHIPPED } from './packaged-nodes.js'
 
+export const SHIPPED_INTEGRATIONS: readonly ShippedIntegration[] = [...PACKAGED_NODES_SHIPPED]
