@@ -10,7 +10,7 @@ import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/ens/pay-to-words.js'
 import { KEEP_PAGE_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import { HASH_TYPE_REFUSAL_WORDS } from '../../../wallet/btc/psbt-inspect.js'
 import { SEND_REFUSAL_REASONS } from '../../../protocols/verifier-host/light-client/send-refusal.js'
-import { SEND_REFUSAL_WORDS, pageInvalidWords, pageUnavailableWords } from '../page-words.js'
+import { SEND_REFUSAL_WORDS, pageInvalidWords, pageUnavailableText, pageUnavailableWords } from '../page-words.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { CodeProvider } from '../standard-router.js'
 
@@ -92,5 +92,26 @@ describe('the words a page reads for a send a server refused', () => {
   it('are not passed on under another code', async () => {
     expect(await told(failing('p', fail('unavailable', SEND_REFUSAL_WORDS.underpriced)))).toEqual(ROUTER_WORDS)
     expect(await told(failing('p', fail('limit', SEND_REFUSAL_WORDS.underpriced)))).toEqual({ code: 'limit', message: 'too many calls' })
+  })
+})
+
+describe('the closed set of sentences a failure\'s words may be', () => {
+  const SENTENCES = [CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, HASH_TYPE_REFUSAL_WORDS, ...KEEP_PAGE_WORDS]
+
+  it('passes one sentence of the set as it is, read from text or from the error that carries it', () => {
+    for (const sentence of SENTENCES) {
+      expect(pageUnavailableText(sentence), sentence).toBe(sentence)
+      expect(pageUnavailableWords(new Error(sentence)), sentence).toBe(sentence)
+    }
+  })
+
+  it('drops any other text, a sentence with anything added to it or cut from it, and any value that is no text', () => {
+    for (const given of [`${OFFCHAIN_NOT_FOLLOWED} `, ` ${OFFCHAIN_NOT_FOLLOWED}`, OFFCHAIN_NOT_FOLLOWED.slice(1), OFFCHAIN_NOT_FOLLOWED.toUpperCase(), 'the explorer is down', '', 7, null, undefined, { toString: () => OFFCHAIN_NOT_FOLLOWED }, [OFFCHAIN_NOT_FOLLOWED]]) {
+      expect(pageUnavailableText(given), String(given)).toBeUndefined()
+    }
+  })
+
+  it('is the set an integration\'s words are judged by, so a sentence of a log query or a refused send is no word of an unavailable call', () => {
+    expect(pageUnavailableText(SEND_REFUSAL_WORDS.underpriced)).toBeUndefined()
   })
 })

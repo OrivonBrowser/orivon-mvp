@@ -25,6 +25,13 @@ export interface ProviderContext {
    * on the channel: the integration is sent neither this nor anything that tells it which call is the person's.
    */
   readonly lane?: CallLane
+  /**
+   * Says that the answer this call is giving is proven, as `IntegrationCallContext.prove` says it for an integration: the provider checked it against a chain it follows
+   * and did not take it on a server's word. `block`, when given, is the block it was proven at. Always set by the router; it returns nothing and never throws, and what it is
+   * given is dropped, with the answer left unproven, for a block that is no whole number from 0 to 9007199254740991, after the router stopped waiting for this provider, and for
+   * a function that streams its result. The router reads the mark only for a caller that asked for proof; any other is answered as it would be without any.
+   */
+  readonly prove?: (block?: number) => void
 }
 
 /**

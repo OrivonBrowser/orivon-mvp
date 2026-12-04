@@ -99,7 +99,7 @@ describe('ordered providers', () => {
     await router.call(call, never)
     const ctx = only.calls[0]?.ctx as ProviderContext
     expect(only.calls[0]?.code).toBe(NET)
-    expect(Object.keys(ctx).sort()).toEqual(['deadlineAt', 'depth', 'signal'])
+    expect(Object.keys(ctx).sort()).toEqual(['deadlineAt', 'depth', 'prove', 'signal'])
     expect(ctx).toMatchObject({ depth: 1, deadlineAt: call.deadlineAt })
     expect(ctx.signal).toBeInstanceOf(AbortSignal)
     for (const leaked of ['caller', 'onBehalfOf', 'code', 'fn', 'args']) expect(leaked in ctx).toBe(false)
@@ -388,7 +388,7 @@ describe('internal calls', () => {
     const settled = router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'the load of bisq.eth' })
     await vi.advanceTimersByTimeAsync(0)
     expect(tracker.list()).toMatchObject([{ caller: 'internal:verifier', onBehalfOf: 'the load of bisq.eth' }])
-    expect(Object.keys(only.calls[0]?.ctx ?? {}).sort()).toEqual(['deadlineAt', 'depth', 'signal'])
+    expect(Object.keys(only.calls[0]?.ctx ?? {}).sort()).toEqual(['deadlineAt', 'depth', 'prove', 'signal'])
     finish(7)
     await settled
   })

@@ -14,6 +14,8 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
+import { pageUnavailableText } from './page-words.js'
+import { reportedWords } from '../integration-host/channel-words.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
 import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
 
@@ -128,7 +130,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal)
-        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }) })
+        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)
         if (checker !== null) {
@@ -150,7 +152,11 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         }
         return value
       } catch (error) {
-        throw isDeclined(error) ? declinedCall() : collapsed(options.registry, code, fn)
+        if (isDeclined(error)) throw declinedCall()
+        // Only the words of the closed set `page-words.ts` holds reach the asker, and only for a read: a function that writes answers `timeout`, which carries none.
+        const words = pageUnavailableText(reportedWords(error))
+        if (words !== undefined && !writes(options.registry, code, fn)) throw unavailable(words)
+        throw collapsed(options.registry, code, fn)
       }
     }
   }

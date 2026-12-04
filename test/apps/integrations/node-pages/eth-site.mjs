@@ -15,25 +15,34 @@ export const NODE_ADDRESSES = Object.freeze({
   refuse: '0x00000000000000000000000000000000000000f4',
   nestedSlow: '0x00000000000000000000000000000000000000f5',
   own: '0x00000000000000000000000000000000000000f6',
-  decline: '0x00000000000000000000000000000000000000f7'
+  decline: '0x00000000000000000000000000000000000000f7',
+  /** The node asks the browser for the balance of `known`, with proof asked as `with`, as `only`, or not asked. */
+  askWith: '0x00000000000000000000000000000000000000f8',
+  askOnly: '0x00000000000000000000000000000000000000f9',
+  askPlain: '0x00000000000000000000000000000000000000fa',
+  /** The node fails the reading with `unavailable` in the text of the site's `sentence` option, or in a text that is no sentence of the browser's. */
+  saySentence: '0x00000000000000000000000000000000000000fb',
+  sayOther: '0x00000000000000000000000000000000000000fc'
 })
 
 /**
- * @param {{ table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> } }} [options] `table`: the calls the node answers, replacing the empty one
+ * @param {{ table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string }} [options] `table`: the calls the node answers, replacing the empty one; `proves`: the node says its balances are proven; `sentence`: the text its `saySentence` reading fails with
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function ethNodePageFiles ({ table } = {}) {
+export function ethNodePageFiles ({ table, proves = false, sentence } = {}) {
   const files = siteFiles(ROOT)
-  return table === undefined ? files : { ...files, 'table.js': `window.callTable = ${JSON.stringify(table)}\n` }
+  const tabled = table === undefined ? files : { ...files, 'table.js': `window.callTable = ${JSON.stringify(table)}\n` }
+  const worded = sentence === undefined ? tabled : { ...tabled, 'table.js': `${tabled['table.js'] ?? ''}window.sentence = ${JSON.stringify(sentence)}\n` }
+  return proves ? { ...worded, 'table.js': `${worded['table.js'] ?? ''}window.proves = true\n` } : worded
 }
 
 /**
  * The files of a site that offers the page as a network node that also reads the Web3 Score, so a call it answers can ask for another.
- * @param {{ appId?: string, version?: string, uses?: Array<{ code: string, why: string }>, table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> } }} [options] `appId`: the package name the manifest declares, which two nodes added to one browser do not share; `table`: the calls the node answers, replacing the empty one
+ * @param {{ appId?: string, version?: string, uses?: Array<{ code: string, why: string }>, table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string }} [options] `appId`: the package name the manifest declares, which two nodes added to one browser do not share; `table`: the calls the node answers, replacing the empty one; `proves` and `sentence` as for `ethNodePageFiles`
  * @returns {Record<string, string>} path -> content
  */
-export function ethNodePageSiteFiles ({ appId = 'eth.node.example', version = '1.0.0', uses = [{ code: 'WEB3_SCORE_0_1', why: 'To rate the sites a name it reads points at.' }], table } = {}) {
-  const files = ethNodePageFiles({ table })
+export function ethNodePageSiteFiles ({ appId = 'eth.node.example', version = '1.0.0', uses = [{ code: 'WEB3_SCORE_0_1', why: 'To rate the sites a name it reads points at.' }], table, proves, sentence } = {}) {
+  const files = ethNodePageFiles({ table, proves, sentence })
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({

@@ -118,6 +118,19 @@ export interface UseCall extends CallContext {
   readonly code: string
   readonly fn: string
   readonly args: readonly unknown[]
+  /**
+   * Set only by the host of an integration, for a call the integration made with `UseOptions.proof`; a page's call never carries it, so a page is never told whether
+   * a provider proves. The call then resolves to a `ProvedAnswer` where it would resolve to the bare value.
+   */
+  readonly proof?: 'with' | 'only'
+}
+
+/** What `UseRouter.call` resolves to for a call made with `proof`: the value the call would have resolved to, and what the provider that answered said of it. */
+export interface ProvedAnswer {
+  readonly value: unknown
+  readonly proven: boolean
+  /** The block the provider said it proved the answer at, when it named one; only with `proven`. */
+  readonly block?: number
 }
 
 /**

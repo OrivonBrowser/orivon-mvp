@@ -21,6 +21,12 @@ fixture gateway is the list of addresses in the table, so no lookup leaves the p
 
 `eth-site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node using `WEB3_SCORE_0_1`.
 
+Answers and proof: a site built with `proves: true` makes the page call `context.prove` at the head of its chain for every balance it
+reads, and `setProves(false)` turns that off on a running page; `nodeState().read` lists the addresses the page answered. Three more
+addresses make it ask the browser for the balance of `known` inside the call (`askWith`, `askOnly`, `askPlain`: with proof asked as
+`with`, as `only`, or not asked) and record the mark, value or failure in `nodeState().asked`; two make it fail the reading with
+`unavailable` in words (`saySentence`: the text the site's `sentence` option names, `sayOther`: a text no browser sentence holds).
+
 ## `btc/`: a Bitcoin node that is a page, and a resolver beside it
 
 `btc/` is the bundle of a site that offers two integrations: a network node, whose page (`node.js`) provides

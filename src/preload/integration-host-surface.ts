@@ -5,8 +5,8 @@ import { AGENT_MODES, AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.j
 import type { AgentMode, AgentPlanStep } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import { MAX_CONDITION_ID_CHARS, conditionWordsOf } from '../integrations/condition-report.js'
-import { failureDetailOf, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
-import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
+import { MAX_FAILURE_DETAIL, failureDetailOf, isProofAsk, isProvenBlock, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
+import type { FromIntegration, ProofAsk, ToIntegration } from '../integrations/host-protocol.js'
 import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
 import { MAX_STEP_DETAIL, fractionOf, lineOf } from '../protocols/resolution/progress.js'
 import { toOrivonError } from './orivon-error.js'
@@ -97,7 +97,8 @@ export interface HostCodeSpec {
 export interface HostBridge {
   readonly provide: (code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void, pull: HostPull) => void
   readonly use: (codes: readonly string[], groups: readonly string[] | undefined) => Promise<ReadonlyArray<HostCodeSpec | null>>
-  readonly callCode: (code: string, fn: string, args: readonly unknown[], serving: number | undefined) => Promise<unknown>
+  /** With `proof`, resolves to `{ value, proven, block? }` as the browser answered it, for a call that asked for the proof beside the answer. */
+  readonly callCode: (code: string, fn: string, args: readonly unknown[], serving: number | undefined, proof?: ProofAsk) => Promise<unknown>
   /** A call of a function that streams its result, as the closures a `CodeStream` is made from in the main world; the browser opens the stream and sends an item only when a read asks. */
   readonly callStream: (code: string, fn: string, args: readonly unknown[], serving: number | undefined) => StreamSource
   /** An AI agent's plan, as the browser asks the person about it. Present only in the host of an AI agent. */
@@ -148,6 +149,8 @@ interface Waiting {
   readonly resolve: (value: unknown) => void
   readonly reject: (error: unknown) => void
   readonly timer: ReturnType<typeof setTimeout>
+  /** The request asked for proof beside the answer, which then resolves to the value with what the browser said of it. */
+  readonly proof?: true
 }
 
 /**
@@ -198,13 +201,13 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
 
   const tunnel = makeTunnel?.(post)
 
-  const request = async (build: (id: number) => FromIntegration): Promise<unknown> => await new Promise<unknown>((resolve, reject) => {
+  const request = async (build: (id: number) => FromIntegration, proof?: true): Promise<unknown> => await new Promise<unknown>((resolve, reject) => {
     const id = nextId++
     const timer = setTimeout(() => {
       waiting.delete(id)
       reject(refusal('timeout', 'the browser did not answer'))
     }, REQUEST_TIMEOUT_MS)
-    waiting.set(id, { resolve, reject, timer })
+    waiting.set(id, { resolve, reject, timer, ...(proof === undefined ? {} : { proof }) })
     try {
       post(build(id))
     } catch (error) {
@@ -225,8 +228,9 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     if (pending === undefined) return
     waiting.delete(message.id)
     clearTimeout(pending.timer)
-    if (message.ok) pending.resolve(message.value)
-    else pending.reject(refusal(message.code, 'the browser refused the request', message.platformCode))
+    if (!message.ok) pending.reject(refusal(message.code, 'the browser refused the request', message.platformCode))
+    else if (pending.proof === true) pending.resolve({ value: message.value, proven: message.proven === true, ...(message.proven === true && message.block !== undefined ? { block: message.block } : {}) })
+    else pending.resolve(message.value)
   }
 
   const sendLatest = (id: number, lines: Lines): void => {
@@ -262,17 +266,20 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
     } else {
       try {
-        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, refused?: unknown } | null
+        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown, proven?: unknown, block?: unknown, words?: unknown, refused?: unknown } | null
         if (result?.ok === true && result.stream === true) {
           heldStreams.set(message.id, target)
           outcome = { type: 'reply', id: message.id, ok: true, stream: true }
         } else if (result?.ok === true) {
-          outcome = { type: 'reply', id: message.id, ok: true, value: result.value }
+          // What the function said of its answer travels beside the value; the main world is the page's, so the mark is read again here.
+          outcome = { type: 'reply', id: message.id, ok: true, value: result.value, ...(result.proven === true ? { proven: true as const, ...(isProvenBlock(result.block) ? { block: result.block } : {}) } : {}) }
         } else {
           const detail = failureDetailOf(result?.message)
+          const code = replyCodeOf(result?.code)
+          const words = code === 'unavailable' && typeof result?.words === 'string' && result.words.length <= MAX_FAILURE_DETAIL ? result.words : undefined
           outcome = result?.refused === true
             ? { type: 'reply', id: message.id, ok: false, code: 'invalid', refused: true, ...(detail === undefined ? {} : { detail }) }
-            : { type: 'reply', id: message.id, ok: false, code: replyCodeOf(result?.code), ...(detail === undefined ? {} : { detail }) }
+            : { type: 'reply', id: message.id, ok: false, code, ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) }
         }
       } catch {
         outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
@@ -379,7 +386,10 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       post({ type: 'ready', provides: [...provided.keys()] })
     },
     use: async (codes, groups) => await request((id) => groups === undefined ? { type: 'use', id, codes: [...codes] } : { type: 'use', id, codes: [...codes], groups: [...groups] }) as ReadonlyArray<HostCodeSpec | null>,
-    callCode: async (code, fn, args, serving) => await request((id) => serving === undefined ? { type: 'call-code', id, code, fn, args: [...args] } : { type: 'call-code', id, code, fn, args: [...args], serving }),
+    callCode: async (code, fn, args, serving, proof) => {
+      if (proof !== undefined && !isProofAsk(proof)) throw refusal('invalid', 'proof is with or only')
+      return await request((id) => ({ type: 'call-code', id, code, fn, args: [...args], ...(serving === undefined ? {} : { serving }), ...(proof === undefined ? {} : { proof }) }), proof === undefined ? undefined : true)
+    },
     callStream: (code, fn, args, serving) => {
       const id = nextId++
       let over = false

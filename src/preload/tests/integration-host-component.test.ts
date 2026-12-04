@@ -42,6 +42,46 @@ function recordingRuntime (): { runtime: ReturnType<typeof createHostRuntime>, b
 
 const context = (): ProvidedCallContext => ({ depth: 1, deadlineAt: Date.now() + 5000, signal: new AbortController().signal, use: (async () => null) as unknown as OrivonUse, progress: () => {} })
 
+/** A Worker whose component says something of the answer before it returns: `says` is called with the call's id, and the call then ends with `outcome`. */
+class SayingWorker extends FakeWorker {
+  constructor (private readonly says: (emit: (message: FromComponent) => void, id: number) => void, private readonly outcome: Extract<FromComponent, { type: 'component-result' }>['outcome']) { super() }
+  override postMessage (message: ToComponent): void {
+    if (message.type !== 'component-call') { super.postMessage(message); return }
+    this.posted.push(message)
+    queueMicrotask(() => {
+      this.says((event) => { this.emit(event) }, message.context.id)
+      this.emit({ type: 'component-result', id: message.id, outcome: this.outcome })
+    })
+  }
+}
+
+const TEXT = { ok: true as const, value: { nodes: [{ tag: 'text' as const, val: 'fine' }], root: 0 } }
+
+describe('what a component says of its answer through the answer import', () => {
+  it('reaches the channel as the proof of the call, beside the value, as a function of a page-hosted integration says it', async () => {
+    const { runtime, bridge, dispatchers } = recordingRuntime()
+    provideComponent({ bridge, backgroundEnded: runtime.backgroundEnded }, LAUNCH, () => new SayingWorker((emit, id) => { emit({ type: 'component-prove', serving: id, block: 19_000_000 }) }, TEXT))
+    expect(await dispatchers.get('CALC_0_1@calc.example')?.(1, 'add', 1, Date.now() + 5000, [1, 2])).toEqual({ ok: true, value: 'fine', proven: true, block: 19_000_000 })
+  })
+
+  it('leaves the answer unproven for a mark that names another call', async () => {
+    const { runtime, bridge, dispatchers } = recordingRuntime()
+    provideComponent({ bridge, backgroundEnded: runtime.backgroundEnded }, LAUNCH, () => new SayingWorker((emit, id) => { emit({ type: 'component-prove', serving: id + 999 }) }, TEXT))
+    expect(await dispatchers.get('CALC_0_1@calc.example')?.(1, 'add', 1, Date.now() + 5000, [1, 2])).toEqual({ ok: true, value: 'fine' })
+  })
+
+  it('carries the words a component gave for a call that ends unavailable, as the words of the failure, and no words for another failure', async () => {
+    const { runtime, bridge, dispatchers } = recordingRuntime()
+    provideComponent({ bridge, backgroundEnded: runtime.backgroundEnded }, LAUNCH, () => new SayingWorker((emit, id) => { emit({ type: 'component-unavailable', serving: id, words: 'a sentence' }) }, { ok: false, failure: 'unavailable' }))
+    expect(await dispatchers.get('CALC_0_1@calc.example')?.(1, 'add', 1, Date.now() + 5000, [1, 2])).toMatchObject({ ok: false, code: 'unavailable', words: 'a sentence' })
+    const other = recordingRuntime()
+    provideComponent({ bridge: other.bridge, backgroundEnded: other.runtime.backgroundEnded }, LAUNCH, () => new SayingWorker((emit, id) => { emit({ type: 'component-unavailable', serving: id, words: 'a sentence' }) }, { ok: false, failure: 'limit' }))
+    const outcome = await other.dispatchers.get('CALC_0_1@calc.example')?.(1, 'add', 1, Date.now() + 5000, [1, 2]) as Record<string, unknown>
+    expect(outcome).toMatchObject({ ok: false, code: 'limit' })
+    expect(outcome).not.toHaveProperty('words')
+  })
+})
+
 describe('a component\'s host document', () => {
   it('provides each code of its launch with the functions the module names, and no other', () => {
     const runtime = createHostRuntime(LAUNCH.codes)

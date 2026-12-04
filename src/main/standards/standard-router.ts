@@ -10,14 +10,17 @@ import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, type CallContext } from '../../standards/call-context.js'
 import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
-import type { RoutedStream, UseCall } from '../../broker/use-contracts.js'
+import type { ProvedAnswer, RoutedStream, UseCall } from '../../broker/use-contracts.js'
+import type { ProofAsk } from '../../integrations/host-protocol.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
+import { hear, type Mark } from './answer-mark.js'
 import { answersAlone, checkedAnswer, refusedArguments } from './call-rules.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { pageInvalidWords, pageLimitWords, pageUnavailableWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
+import { wordsFor } from './router-words.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
 import { admittedAfterAsking, startMetering, type MeteredCall } from './use-metering.js'
@@ -43,23 +46,11 @@ export function answersGroup (provider: CodeProvider, moduleCode: string, group:
 
 const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])
 
-/** One wording per code, so that what a page reads never names the provider that failed. */
-const WORDS: Readonly<Record<string, string>> = {
-  unavailable: 'no provider can answer this call now',
-  timeout: 'the call took too long',
-  denied: 'this call is not allowed',
-  limit: 'too many calls',
-  invalid: 'the answer does not have the declared shape',
-  closed: 'the call is no longer wanted'
-}
-
 /** Functions whose answer must set exactly one of these fields: the shape language cannot say it. */
 const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   ETH_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] },
   GNOSIS_NET_0_1: { call: ['data', 'revert'] }
 }
-
-const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavailable as string
 
 /**
  * The browser's own calls that serve a page the person asked to open (`CallLane`) are counted apart from its other calls to the same provider, up to
@@ -168,7 +159,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   }
 
   /** Everything a call checks and takes before any provider is asked: depth, time, the function and its arguments, the door, the bucket, the providers, the key its in-flight count is held under. */
-  function admit (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, streaming: boolean, only: string | undefined): Admitted {
+  function admit (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, streaming: boolean, only: string | undefined, proof?: ProofAsk): Admitted {
     if (context.depth > MAX_CALL_DEPTH) throw fail('limit', wordsFor('limit'))
     if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
     if (abandoned.aborted) throw streaming ? abandonedAs(abandoned) : fail('closed', wordsFor('closed'))
@@ -177,6 +168,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const found = declared(code, fn)
     if (found === null) throw fail('invalid', `${fn} is not a function of this code`)
     if (found.streams !== streaming) throw fail('invalid', `${fn} ${streaming ? 'does not stream its result' : 'streams its result: ask for it as a stream'}`)
+    // A stream has no single answer to prove.
+    if (proof !== undefined && found.streams) throw fail('invalid', `${fn} streams its result: it has no single answer to prove`)
     const shape = registry.checkCall(code, fn, args)
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
     const refused = refusedArguments(found.moduleCode, fn, args)
@@ -226,25 +219,25 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   }
 
   /** The context a provider is handed, which the router can trace back to the call it serves. */
-  function handOut (context: CallContext, deadlineAt: number, internal: boolean): { handed: ProviderContext, controller: AbortController } {
+  function handOut (context: CallContext, deadlineAt: number, internal: boolean, mark?: Mark): { handed: ProviderContext, controller: AbortController } {
     const controller = new AbortController()
-    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }) }
+    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) } }
     parents.set(handed, context)
     if (internal) internals.add(handed)
     return { handed, controller }
   }
 
-  async function route (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, asker: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
+  async function route (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, asker: AbortSignal, internal: boolean, only?: string, proof?: ProofAsk): Promise<unknown> {
     const tracked = track(principal, asker)
     try {
-      return await routeWalk(principal, code, fn, args, context, tracked.signal, internal, only)
+      return await routeWalk(principal, code, fn, args, context, tracked.signal, internal, only, proof)
     } finally {
       tracked.release()
     }
   }
 
-  async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
-    const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, false, only)
+  async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string, proof?: ProofAsk): Promise<unknown> {
+    const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, false, only, proof)
     let admitted: Admitted
     try { admitted = admitNow() } catch (error) { admitted = await admittedAfterAsking(error, admitNow, asking, context, abandoned) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
@@ -265,7 +258,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) { if (alone) break; continue }
         const asked = now()
         metered?.begin(provider.meterOverhead)
-        const { handed, controller } = handOut(context, context.deadlineAt, internal)
+        // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
+        const mark: Mark | undefined = proof === undefined ? undefined : { proven: false, block: undefined, open: true }
+        const { handed, controller } = handOut(context, context.deadlineAt, internal, mark)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
         })
@@ -274,7 +269,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         let value: unknown
         try {
           value = await settle(work, context, controller, abandoned)
+          if (mark !== undefined) mark.open = false
         } catch (error) {
+          if (mark !== undefined) mark.open = false
           if (!isOrivonErrorLike(error)) crashed = true
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
@@ -286,6 +283,19 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (checked === undefined) {
           noteWrongForm(found.moduleCode, fn)
           throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
+        }
+        if (mark !== undefined) {
+          // With `only`, an answer that is not proven is the answer of a provider that could not answer this call: no strike, and the walk goes on.
+          if (proof === 'only' && !mark.proven) {
+            metered?.unspent()
+            payment.missed(provider)
+            if (alone) break
+            continue
+          }
+          outcomes?.()?.answered(provider.id)
+          metered?.value(checked.value)
+          const proved: ProvedAnswer = { value: checked.value, proven: mark.proven, ...(mark.proven && mark.block !== undefined ? { block: mark.block } : {}) }
+          return proved
         }
         outcomes?.()?.answered(provider.id)
         metered?.value(checked.value)
@@ -307,11 +317,11 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
    * end with a final value) keeps the stream. The stream is bounded by `USE_LIMITS.maxStreamMs` from now; a call a page made is not given
    * the function's own deadline, which is the wait for an item, and one made inside another call ends with it.
    */
-  async function routeStream (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, asker: AbortSignal, internal: boolean, only?: string): Promise<RoutedStream> {
+  async function routeStream (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, asker: AbortSignal, internal: boolean, only?: string, proof?: ProofAsk): Promise<RoutedStream> {
     const tracked = track(principal, asker)
     let handedOver = false
     try {
-      const stream = await routeStreamWalk(principal, code, fn, args, context, tracked, internal, only)
+      const stream = await routeStreamWalk(principal, code, fn, args, context, tracked, internal, only, proof)
       handedOver = true
       return stream
     } finally {
@@ -320,9 +330,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     }
   }
 
-  async function routeStreamWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, tracked: TrackedCall, internal: boolean, only?: string): Promise<RoutedStream> {
+  async function routeStreamWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, tracked: TrackedCall, internal: boolean, only?: string, proof?: ProofAsk): Promise<RoutedStream> {
     const abandoned = tracked.signal
-    const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, true, only)
+    const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, true, only, proof)
     let admitted: Admitted
     try { admitted = admitNow() } catch (error) { admitted = await admittedAfterAsking(error, admitNow, asking, context, abandoned) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
@@ -413,8 +423,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     // Whatever the principal says, this door counts what a page may use: internal power is only `callInternal`.
     hasProvider: (code, caller) => hasProviderFor(code, false, caller),
     // A principal that merely looks internal gets no more here than a page: internal power is only `callInternal`.
-    call: (call: UseCall, abandoned: AbortSignal) => route(call.caller, call.code, call.fn, call.args, call, abandoned, false),
-    stream: (call: UseCall, abandoned: AbortSignal) => routeStream(call.caller, call.code, call.fn, call.args, call, abandoned, false)
+    call: (call: UseCall, abandoned: AbortSignal) => route(call.caller, call.code, call.fn, call.args, call, abandoned, false, undefined, call.proof),
+    stream: (call: UseCall, abandoned: AbortSignal) => routeStream(call.caller, call.code, call.fn, call.args, call, abandoned, false, undefined, call.proof)
   }
 
   /**

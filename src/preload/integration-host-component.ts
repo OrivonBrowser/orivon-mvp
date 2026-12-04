@@ -49,12 +49,20 @@ export interface ProvidedComponent {
 export function provideComponent (runtime: Pick<HostRuntime, 'bridge' | 'backgroundEnded'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker, network?: ComponentNetwork): ProvidedComponent {
   const held: { orivonIntegration?: unknown } = {}
   installHostApi(runtime.bridge, held)
-  const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown }
+  const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown, unavailable: (words: unknown) => Error }
   const use = surface.use as OrivonUse
   const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base, ...(launch.libraries === undefined ? {} : { libraries: launch.libraries }) }, use, ...(launch.offline === true ? { offline: true } : {}), ...(network === undefined ? {} : { egress: network.holds, net: () => createNetSession(network.bridge) }) })
   const implementations = new Map<string, Record<string, ProvidedFunction>>()
   for (const [code, names] of Object.entries(launch.codes)) {
-    const implementation: Record<string, ProvidedFunction> = Object.fromEntries(names.map((name) => [name, async (context: ProvidedCallContext, ...args: unknown[]) => await host.call(code, name, args, context)]))
+    const implementation: Record<string, ProvidedFunction> = Object.fromEntries(names.map((name) => [name, async (context: ProvidedCallContext, ...args: unknown[]) => {
+      try {
+        return await host.call(code, name, args, context)
+      } catch (error) {
+        // The words a component gave for a call that ended `unavailable` leave as the surface's own `unavailable` does: the error is the one this surface made, so the browser reads them as the integration's.
+        const words = typeof error === 'object' && error !== null ? (error as { words?: unknown }).words : undefined
+        throw typeof words === 'string' ? surface.unavailable(words) : error
+      }
+    }]))
     implementations.set(code, implementation)
     surface.provide(code, implementation)
   }

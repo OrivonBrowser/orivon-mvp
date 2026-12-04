@@ -84,7 +84,7 @@ describe('the verifier\'s calls to one resolver, while a page waits on the answe
     const pending = [loadOf(router, 'site.fixturens', 'page'), loadOf(router, 'other.fixturens')]
     provider.release()
     await Promise.all(pending)
-    expect(provider.contexts.map((context) => Object.keys(context).sort())).toEqual([['deadlineAt', 'depth', 'lane', 'signal'], ['deadlineAt', 'depth', 'signal']])
+    expect(provider.contexts.map((context) => Object.keys(context).sort())).toEqual([['deadlineAt', 'depth', 'lane', 'prove', 'signal'], ['deadlineAt', 'depth', 'prove', 'signal']])
     expect(provider.contexts[0]?.lane).toBe('page')
   })
 

@@ -6,6 +6,7 @@ import { moduleCodeOf, satisfiesCode } from '../../broker/policy/standard-code.j
 import { untilEnded } from '../../broker/transport/dispatch/use.js'
 import { answerRuleBroken, measureClonedBytes } from '../../broker/transport/use-validation.js'
 import type { CodeHandleSpec, UseAuthorization } from '../../broker/use-contracts.js'
+import type { ProvedAnswer } from '../../broker/use-contracts.js'
 import { USE_LIMITS } from '../../contracts/index.js'
 import { ACCOUNT_CODE } from '../../integrations/dependency-graph.js'
 import { parseFromIntegration } from '../../integrations/host-protocol.js'
@@ -19,7 +20,8 @@ import { DEADLINE_WORDS, createFailureLog } from './channel-failure-log.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
-import { createInboundStream, createOutboundStreams, failedWith, failureOf } from './channel-streams.js'
+import { createInboundStream, createOutboundStreams, failureOf } from './channel-streams.js'
+import { reportedFailure } from './channel-words.js'
 import type { InboundStream, PreparedStream } from './channel-streams.js'
 import type { ChannelAccountDoor, ChannelDeps, InboundCall, IntegrationChannel } from './channel-types.js'
 export type { ChannelAccountDoor, ChannelDeps, ChannelDoors, HostLogSink, InboundCall, IntegrationChannel } from './channel-types.js'
@@ -39,6 +41,8 @@ interface Pending {
   readonly lines: CallLines
   /** Aborts when the call ends in any way, which withdraws the calls made inside it. */
   readonly ended: AbortController
+  /** Tells the asker's router the answer is proven, when the reply says so. */
+  readonly proven: InboundCall['proven']
   readonly finish: (outcome: { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly error: unknown }) => void
   /** The integration answered with a stream: the call is over for its asker, whose router now reads the stream, and over for the browser when the stream ends. */
   readonly begin: () => InboundStream
@@ -150,6 +154,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           what: `${target}.${request.fn}`,
           lines: linesOf(request.progress),
           ended,
+          proven: request.proven,
           finish,
           inbound: undefined,
           // The router bounds a stream by the time it waits for an item and the time it runs, so the call's own deadline timer goes.
@@ -174,8 +179,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     })()
   }
 
-  function answer (id: number, outcome: { readonly ok: true, readonly value: unknown } | ReturnType<typeof failureOf>): void {
-    send(outcome.ok ? { type: 'answer', id, ok: true, value: outcome.value } : { type: 'answer', id, ok: false, code: outcome.code, ...(outcome.platformCode === undefined ? {} : { platformCode: outcome.platformCode }) })
+  function answer (id: number, outcome: { readonly ok: true, readonly value: unknown, readonly proven?: boolean, readonly block?: number } | ReturnType<typeof failureOf>): void {
+    send(outcome.ok ? { type: 'answer', id, ok: true, value: outcome.value, ...(outcome.proven === undefined ? {} : { proven: outcome.proven }), ...(outcome.block === undefined ? {} : { block: outcome.block }) } : { type: 'answer', id, ok: false, code: outcome.code, ...(outcome.platformCode === undefined ? {} : { platformCode: outcome.platformCode }) })
   }
 
   /** Whether the entry declares `code` in `uses`, or declares a code that serves it. */
@@ -203,7 +208,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     }
     if (!message.ok) {
       failures.replied(held.what, message.code, message.detail)
-      held.finish({ ok: false, error: failedWith(message) })
+      held.finish({ ok: false, error: reportedFailure(message) })
       return
     }
     if ('stream' in message) {
@@ -214,6 +219,10 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       deps.strike('a reply that is not plain data within the size a result may have')
       held.finish({ ok: false, error: fail('unavailable', 'the reply was not data the browser accepts') })
       return
+    }
+    // The mark is told before the value, so the router hears it while it still waits for this provider.
+    if (message.proven === true) {
+      try { held.proven?.(message.block) } catch { /* the router's own failure is not the integration's */ }
     }
     held.finish({ ok: true, value: message.value })
   }
@@ -288,7 +297,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     // A call on the integration's own behalf may last the longest a call may, and one to a function with no deadline as long as the Account takes.
     const context = inside ?? topLevel(principal, started, hasDeadline(authorization.deadlineAt) ? USE_LIMITS.maxCallMs : undefined)
     const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
-    return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, chainRoot, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] } }
+    return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, chainRoot, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args], ...(message.proof === undefined ? {} : { proof: message.proof }) } }
   }
 
   /** `agent.plan` and `agent.mode`, which only an AI agent's host has. */
@@ -313,17 +322,20 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       const prepared = await agentSteps.after(message, prepareCall(message))
       authorization = prepared.authorization
       const granted = authorization
-      let value: unknown
+      let routed: unknown
       try {
-        value = await untilEnded(prepared.deadlineAt - now(), [closing.signal, granted.signal, prepared.parentEnded], async (stop) => await router.call(prepared.routed, stop))
+        routed = await untilEnded(prepared.deadlineAt - now(), [closing.signal, granted.signal, prepared.parentEnded], async (stop) => await router.call(prepared.routed, stop))
       } catch (error) {
         if (!granted.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
         throw error
       }
       if (!granted.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
+      // A call that asked for proof is answered with the value and what the provider said of it; the value is checked as any is.
+      const proved = message.proof === undefined ? undefined : routed as ProvedAnswer
+      const value = proved === undefined ? routed : proved.value
       if (!doors.checkResult(message.code, message.fn, value)) throw fail('unavailable', `${message.fn}: the answer did not have the shape the standard defines`)
       if (answerRuleBroken(message.code, message.fn, value)) throw fail('invalid', `${message.fn}: the answer must set exactly one of its fields`)
-      answer(message.id, { ok: true, value: agentSteps.heard(message, value) })
+      answer(message.id, { ok: true, value: agentSteps.heard(message, value), ...(proved === undefined ? {} : { proven: proved.proven, ...(proved.block === undefined ? {} : { block: proved.block }) }) })
     } catch (error) {
       answer(message.id, failures.refused(`call of ${message.code}.${message.fn}`, error))
     } finally {
