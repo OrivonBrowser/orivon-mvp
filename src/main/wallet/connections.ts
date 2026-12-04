@@ -39,6 +39,8 @@ import type { TriageStore } from './triage-store.js'
 export { CONNECTIONS_BLOCKED_WORDS, ConnectionsNotRead, ConnectionsOwed, connectionsKeptWords }
 export type { ConnectionHow, ConnectionRecord, SetAsideResult, UnreadItem, UnreadReading }
 export const CONNECTIONS_FILE = 'connections.json'
+/** The folder the wallet keeps its files in: the connections, the address groups and the keystore. */
+export const walletDirOf = (userData: string): string => join(userData, 'wallet')
 const FILE_VERSION = 1
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'records'])
 

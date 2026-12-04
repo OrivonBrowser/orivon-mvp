@@ -159,22 +159,39 @@ describe('the integration install subsystem', () => {
   it('gives the removal the wallet\'s records of an integration\'s principal to forget, and none of the site\'s or of another declaration\'s; before the wallet starts it forgets nothing', async () => {
     const { ctx } = started(false)
     await integrationInstallSubsystem.afterReady?.(ctx)
-    const forgetWallet = built.deps?.['forgetWallet'] as (principal: string) => string
+    const forgetWallet = built.deps?.['forgetWallet'] as (principal: string, oweIfDown: boolean) => string
     const site = 'https://site.example'
     const [sol, moon] = [integrationPrincipal(site, 'sol') ?? '', integrationPrincipal(site, 'moon') ?? '']
-    expect(forgetWallet(sol)).toBe('not-running')
+    expect(forgetWallet(sol, false)).toBe('not-running')
     const connections = createConnections({ triage: createTriageStore({ log: () => {} }), log: () => {} })
     const accountSpecific = createAccountSpecificGrants(null)
     for (const principal of [sol, moon, site]) connections.connected(principal, ['ETH_0_1'], 'asked')
     for (const principal of [sol, moon]) accountSpecific.grant({ principal, origin: site, declarationHash: 'a'.repeat(64), account: { entryId: 'builtin:account', accountId: 'a1', label: 'Main' }, duration: 'remembered' })
     built.wallet = { connections, accountSpecific }
     try {
-      expect(forgetWallet(sol)).toBe('forgotten')
+      expect(forgetWallet(sol, true)).toBe('forgotten')
     } finally {
       built.wallet = undefined
     }
     expect(connections.list().map((record) => record.principal).sort()).toEqual([moon, site].sort())
     expect(accountSpecific.all().map((grant) => grant.principal)).toEqual([moon])
+  })
+
+  it('has the forget written down for the wallet\'s next start when the wallet is not running and the caller asks for it (a library does not), and writes nothing in a private window', async () => {
+    const { ctx, userData } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const sol = integrationPrincipal('https://site.example', 'sol') ?? ''
+    const forgetWallet = built.deps?.['forgetWallet'] as (principal: string, oweIfDown: boolean) => string
+    expect(forgetWallet(sol, false)).toBe('not-running')
+    expect(existsSync(join(userData, 'wallet', 'connections-owed.json'))).toBe(false)
+    expect(forgetWallet(sol, true)).toBe('owed')
+    expect(existsSync(join(userData, 'wallet', 'connections-owed.json'))).toBe(true)
+    expect(existsSync(join(userData, 'integrations', 'account-specific-owed.json'))).toBe(true)
+    const private_ = started(true)
+    await integrationInstallSubsystem.afterReady?.(private_.ctx)
+    const privateForget = built.deps?.['forgetWallet'] as (principal: string, oweIfDown: boolean) => string
+    expect(privateForget(sol, true)).toBe('not-running')
+    expect(existsSync(join(private_.userData, 'wallet', 'connections-owed.json'))).toBe(false)
   })
 
   it('gives the install a read of the contracts of a name resolver through the router, on behalf of the site and with the answer\'s proof', async () => {

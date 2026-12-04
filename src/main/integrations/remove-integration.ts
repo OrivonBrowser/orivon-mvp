@@ -1,6 +1,6 @@
 // Removes an installed integration with everything its install put in the browser: its host first, then what its principal holds in the
 // broker (the ledger's grants, its handles, its registration and its code grants) and in the wallet (its connections and its Account
-// grants), its rows and record, the standard it defined, what its code kept in the IPFS node, its own files folder and, with the last
+// grants, written down for the wallet's next start when it is not running), its rows and record, the standard it defined, what its code kept in the IPFS node, its own files folder and, with the last
 // integration of its site, the site's files it ran from. A built-in is never removed: it can be turned off.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
@@ -22,16 +22,16 @@ export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-r
 export type RemoveResult =
   /**
    * `keptFilesRemain`: what the integration's code kept in the node could not be let go of. `folderRemains`: its files folder could not be deleted. Either way it is removed,
-   * and a retry finds nothing to try again. `walletOwed`: the wallet could not read its connections file, so the forget of the integration's connections is written down and
-   * made at the first start that can.
+   * and a retry finds nothing to try again. `walletOwed`: the wallet was not running, or could not read its connections file, so the forget of the integration's connections and
+   * Account grants is written down and made at the first start that can; a removal is never refused for a wallet that is not up.
    */
   | { readonly ok: true, readonly bundleReleased: boolean, readonly keptFilesRemain?: true, readonly folderRemains?: true, readonly walletOwed?: true }
   /** `words` is set for `list-unreadable`: what Orivon cannot use and the ways out (`blockedWords`). */
   | { readonly ok: false, readonly reason: RemoveRefusal, readonly words?: string }
 
 /**
- * What the wallet did with the records of a principal: forgot them, could not read its connections file and wrote the forget down for the first start that can
- * (`owed`), or was not running, so it was asked of nothing.
+ * What the wallet did with the records of a principal: forgot them, or could not (it was not running, or could not read its connections file) and wrote the forget down
+ * for the first start that can (`owed`); `not-running` when it was not running and the forget was not to be written down (a library's, which calls nothing).
  */
 export type WalletForget = 'forgotten' | 'owed' | 'not-running'
 
@@ -44,9 +44,10 @@ export interface RemoveDeps {
   readonly broker: Pick<Broker, 'forgetOrigin'>
   /**
    * Forgets what the principal holds in the wallet: its connection records, switch-offs and address choices, and what it may use of an Account. Never the site's, nor another declaration's.
+   * A wallet that is not running has the forget written down for its next start when `oweIfDown`, and answers `not-running` and writes nothing when not.
    * Throws when the connections could be neither forgotten nor written down for a later start.
    */
-  readonly forgetWallet: (principal: Principal) => WalletForget
+  readonly forgetWallet: (principal: Principal, oweIfDown: boolean) => WalletForget
   /** Stops the integration's host and resolves once it is gone and its storage is cleared. Resolves at once for an integration that has no host. */
   readonly endHost: (principal: Principal) => Promise<void>
   /** From now nothing starts the integration's host or the server of its tunnel, though its row is still listed: a call that waited for the host's end would start a new one in the cleared session. Counted with `allowStarts`. */
@@ -118,13 +119,13 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     return refused('host-running')
   }
   // Grants first: the ledger's, then the code grants, then what the wallet holds. If any cannot be forgotten, nothing else has moved, and a removed integration never leaves
-  // a grant or a connection for a reinstall to inherit. A wallet that cannot read its file has the forget written down, which a start that can read it makes.
+  // a grant or a connection for a reinstall to inherit. A wallet that is not running, or cannot read its file, has the forget written down, which a start that can makes.
   let wallet: WalletForget
   try {
     await deps.broker.forgetOrigin(principal)
     deps.use.forgetPrincipal(principal)
-    wallet = deps.forgetWallet(principal)
-    if (wallet === 'not-running') throw new Error('the wallet is not running')
+    wallet = deps.forgetWallet(principal, true)
+    if (wallet === 'not-running') throw new Error('the wallet is not running and the forget was not written down')
   } catch (error) {
     console.warn(`[integrations] what ${principal} holds in the broker or the wallet could not be removed, so it is not removed: ${String(error)}`)
     return refused('not-saved')
@@ -228,8 +229,8 @@ async function removeLibrary (deps: Pick<RemoveDeps, 'integrations' | 'use' | 'b
     if (entry.principal !== undefined) {
       await deps.broker.forgetOrigin(entry.principal)
       deps.use.forgetPrincipal(entry.principal)
-      // A library calls nothing, so the wallet holds nothing of it unless something wrote a record in its name: a wallet not running yet (the release owed at a start runs before it) is no reason to keep the row.
-      deps.forgetWallet(entry.principal)
+      // A library calls nothing, so the wallet holds nothing of it unless something wrote a record in its name: a wallet not running yet (the release owed at a start runs before it) is no reason to keep the row, and nothing is written down for it.
+      deps.forgetWallet(entry.principal, false)
       await deps.forgetFiles(entry.principal)
     }
   } catch (error) {

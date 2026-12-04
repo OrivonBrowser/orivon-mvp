@@ -1,7 +1,7 @@
 // A removal forgets what the integration's principal holds: its grants in the broker's ledger and its wallet records (with the code grants, in the step that
 // runs before anything is unlisted), its files folder (after the row is unlisted), and nothing of the site that offers it or of another declaration of the site.
 // Adding it again finds none of it and asks again.
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appDataRoot } from '../../../broker/grants/origin-hash.js'
@@ -20,7 +20,7 @@ import { ADD_TO_BROWSER, CANCEL } from '../install-prompt.js'
 import { createInstallRunner } from '../install-runner.js'
 import { forgetPrincipalFiles } from '../principal-files.js'
 import { principalManifest } from '../principal-manifest.js'
-import { forgetWalletOf } from '../principal-wallet.js'
+import { forgetWalletOf, walletOwing } from '../principal-wallet.js'
 import { FOLDER_REMAINS_NOTE, releaseIfLast, removeIntegration } from '../remove-integration.js'
 import type { RemoveDeps } from '../remove-integration.js'
 import { createReleasesOwed } from '../releases-owed.js'
@@ -307,7 +307,37 @@ describe('what a removal forgets in the wallet', () => {
     expect(rowsOf(made)).toEqual([`${ORIGIN}#moon`])
   })
 
-  it('refuses a removal while the wallet is not running, since what it holds cannot be reached', async () => {
+  it('removes it and says the forget is owed when the wallet is not running: the forget is written down for the wallet\'s next start, and the row, the folder and the grants go', async () => {
+    const { made } = await installedTwo()
+    writeFolder(made, SOL)
+    const owing = walletOwing(made.userData)
+    expect(await removeIntegration(depsOf(made, { forgetWallet: (principal, oweIfDown) => forgetWalletOf(principal, () => undefined, oweIfDown ? owing : undefined) }), `${ORIGIN}#sol`)).toEqual({ ok: true, bundleReleased: false, walletOwed: true })
+    expect(existsSync(join(made.userData, 'wallet', 'connections-owed.json'))).toBe(true)
+    expect(existsSync(join(made.userData, 'integrations', 'account-specific-owed.json'))).toBe(true)
+    expect(rowsOf(made)).toEqual([`${ORIGIN}#moon`])
+    expect(existsSync(folderOf(made, SOL))).toBe(false)
+    expect(await heldKinds(made, SOL)).toEqual([])
+  })
+
+  it('leaves the integration in place when the wallet is not running and the forget cannot be written down, and a retry finishes', async () => {
+    const { made } = await installedTwo()
+    // The list's temporary file is a folder, so nothing can be written beside the connections until it is taken away.
+    const stuck = join(made.userData, 'wallet', `connections-owed.json.${String(process.pid)}.tmp`)
+    mkdirSync(stuck, { recursive: true })
+    const forgetFiles = vi.fn(async () => {})
+    const owing = walletOwing(made.userData)
+    const forgetWallet = (principal: string, oweIfDown: boolean) => forgetWalletOf(principal, () => undefined, oweIfDown ? owing : undefined)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await removeIntegration(depsOf(made, { forgetFiles, forgetWallet }), `${ORIGIN}#sol`)).toEqual({ ok: false, reason: 'not-saved' })
+    expect(rowsOf(made)).toEqual([`${ORIGIN}#sol`, `${ORIGIN}#moon`])
+    expect(forgetFiles).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('the forget of its connections could not be written down'))
+    rmSync(stuck, { recursive: true })
+    expect(await removeIntegration(depsOf(made, { forgetFiles, forgetWallet }), `${ORIGIN}#sol`)).toEqual({ ok: true, bundleReleased: false, walletOwed: true })
+    expect(forgetFiles).toHaveBeenCalledExactlyOnceWith(SOL)
+  })
+
+  it('keeps the integration when nothing says the forget was made or written down', async () => {
     const { made } = await installedTwo()
     expect(forgetWalletOf(SOL, () => undefined)).toBe('not-running')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -342,7 +372,10 @@ describe('what a removal forgets in the wallet', () => {
     const made = createRig()
     rigs.push(made)
     expect(made.integrations.change((rows) => add(rows, installedRow(library, keysOf(library)[0] ?? '', ORIGIN))).ok).toBe(true)
-    expect(await releaseIfLast(depsOf(made, { forgetWallet: (principal) => forgetWalletOf(principal, () => undefined) }), ORIGIN)).toBe('released')
+    const owing = vi.fn()
+    expect(await releaseIfLast(depsOf(made, { forgetWallet: (principal, oweIfDown) => forgetWalletOf(principal, () => undefined, oweIfDown ? owing : undefined) }), ORIGIN)).toBe('released')
     expect(rowsOf(made)).toEqual([])
+    // A library calls nothing, so nothing is written down for it.
+    expect(owing).not.toHaveBeenCalled()
   })
 })

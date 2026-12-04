@@ -2,7 +2,6 @@
 // and tells the registry's health how the Account is doing. Nothing here waits for the keyring, so a start is never held
 // by an unlock prompt.
 import { safeStorage } from 'electron'
-import { join } from 'node:path'
 import type { Principal } from '../../broker/policy/principal.js'
 import { sleepOrAbort } from '../../protocols/resolution/timing.js'
 import type { AccountProvider } from '../../wallet/account.js'
@@ -12,10 +11,10 @@ import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import type { SafeStorageLike } from '../keyring/seed-store.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { createFirstLaunch } from './first-launch-account.js'
-import { createAccountSpecificGrants } from './account-specific-grant.js'
+import { accountSpecificFileOf, createAccountSpecificGrants } from './account-specific-grant.js'
 import { publishAccountSpecific } from './account-specific-hook.js'
 import type { AccountSpecificGrants } from './account-specific-grant.js'
-import { createConnections } from './connections.js'
+import { createConnections, walletDirOf } from './connections.js'
 import type { Connections } from './connections.js'
 import { accountKeyPinsOf } from './account-key-pins.js'
 import { Keystore } from './keystore.js'
@@ -67,7 +66,7 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
     // A series that is going on sends nothing more once the browser is quitting: the person confirmed it for this run, and a restart forgets it.
     beforeQuit: async () => { started?.series.stopAll() },
     afterReady: (ctx: SubsystemContext) => {
-      const dir = join(ctx.app.getPath('userData'), 'wallet')
+      const dir = walletDirOf(ctx.app.getPath('userData'))
       // The keys installed Accounts answered first are dropped with the Account itself, whether or not the wallet asks one this run.
       accountKeyPinsOf(ctx)
       const borrowedFrom = ctx.privateSession ? ctx.privateKeystore : undefined
@@ -89,7 +88,7 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
       // A forget written down while the grants file could not be used spares what a record this build cannot read holds, as the registry says when the forget is made.
       const keeps = (principal: string): boolean => ctx.integrations !== undefined && keptByNamedRecord(ctx.integrations, principal as Principal)
       const series = createSeriesStore({ now: Date.now, sleep: sleepOrAbort, log: (line) => { console.warn(line) } })
-      started = { keystore, account, signer, series, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage, noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json'), { noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) }, keeps }) }
+      started = { keystore, account, signer, series, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage, noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : accountSpecificFileOf(ctx.app.getPath('userData')), { noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) }, keeps }) }
       publishAccountSpecific(started.accountSpecific)
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
       walletHealth.publish(() => {

@@ -40,3 +40,15 @@ A principal is registered with a manifest built from the installed declaration a
 
 An install starts a principal from nothing (`broker.forgetOrigin`), registers it and grants each kind the person accepted through `grantChangedCapabilities`, which bounds each to the declared patterns; the undo list takes it back with `forgetOrigin`. An update registers the accepted declaration only after the answer. A kind asked about again is granted only when the answer held its row, a held kind that was not asked about is bounded to the new patterns, a kind the declaration drops is revoked, and a change of type forgets the old kinds first. `moveAtUpdate` returns what puts the entry back, which the update runs when a later step of it fails. The update of an Account or a Crypto asks first in one row, `update-keys`, which only the question holds: neither it nor a kind's row is written into the integration's record.
 
+## Removal
+
+**Removal is fail-closed in its order.** The host ends and is waited for, the principal's code grants go, and only then the rows and the record, so a
+failure part-way leaves an integration that is still listed and still ended, never one that is gone with its grants kept. What the principal's code kept in the
+IPFS node is let go of after the row is unlisted and the grants are gone and before anything awaits again: until then a host can start on demand and pin, and
+with the row gone none can. A node that cannot be asked is logged and does not stop the removal: the partitions are named anew either way, so the same
+integration added again finds none of what it pinned. A standard that the integration
+defined takes the grants on its code with it, on any principal and on every profile and lower minor of the code, before its row goes, so a disk that
+refuses leaves the integration listed to be removed again; then it leaves the live registry, and the bundle goes with the site's last non-built-in
+integration. Installs and removals share one queue, so a removal cannot run between the checks and the writes of an install.
+
+The wallet's records of the principal go with its grants, before the row is unlisted, and a wallet that is not running never refuses the removal: the forget is written down in the lists the wallet's stores keep for a forget they cannot make (`principal-wallet.ts`), each taking only what was made at or before the removal, so a record the integration makes when it is added again is never taken. The address choices carry no time and go at once, while they can only be the removed integration's. Only a forget that cannot be written down at all leaves the integration listed (`not-saved`). A library calls nothing and has nothing written down for it.
