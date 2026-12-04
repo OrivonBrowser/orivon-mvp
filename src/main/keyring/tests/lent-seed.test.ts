@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { inspect } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LentSeed, SeedStore } from '../seed-store.js'
 import type { SafeStorageLike } from '../seed-store.js'
@@ -83,6 +84,16 @@ describe('LentSeed', () => {
       expect(storage.encrypted()).toBe(0)
       expect(readFileSync(path, 'utf8')).toBe(text)
     }
+  })
+
+  it('logs what failed when the file cannot be read, never the file\'s path', async () => {
+    mkdirSync(path, { recursive: true }) // something is at the path that readFileSync cannot read as a file
+    expect(await new LentSeed(path, keyring()).read()).toBeUndefined()
+    const logged = vi.mocked(console.error).mock.calls.map((args) => args.map((arg) => inspect(arg)).join(' ')).join('\n')
+    expect(logged).toContain('could not be read')
+    expect(logged).toContain('EISDIR')
+    expect(logged).not.toContain(dir)
+    expect(logged).not.toContain('seed.json')
   })
 
   it('keeps a success and asks the keyring once, however many ask at once', async () => {
