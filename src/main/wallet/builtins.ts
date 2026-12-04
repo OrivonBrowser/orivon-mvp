@@ -51,6 +51,13 @@ export const cryptoSource = (): readonly NewBuiltIn[] => [
   { builtIn: true, id: NOSTR_CRYPTO_ID, type: 'crypto', key: 'NOSTR_0_1', name: NOSTR_CRYPTO_NAME, provides: ['NOSTR_0_1'], installedAt: 0 }
 ]
 
+/** The row of the build's own Crypto of a coin, by the id and name the sheet gives as the reader of a request the browser's own code read. */
+export function builtinCryptoBy (code: string): { readonly id: string, readonly name: string } {
+  const row = cryptoSource().find((entry) => entry.key === code)
+  if (row === undefined) throw new Error(`the build holds no Crypto of ${code}`)
+  return { id: row.id, name: row.name }
+}
+
 /** A list's path as its row reads it: `m/44'/60'/0'/0/{i}` is `m/44'/60'/0'/0/i`. */
 export const pathWords = (list: DerivationListInfo): string => list.pathTemplate.replaceAll('{i}', 'i')
 

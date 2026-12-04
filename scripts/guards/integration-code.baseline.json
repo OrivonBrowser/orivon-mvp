@@ -58,7 +58,6 @@
     "src/contracts/pay.ts": 5,
     "src/contracts/trust.ts": 4,
     "src/integrations/catalogue-feed.ts": 14,
-    "src/integrations/dependency-graph.ts": 2,
     "src/integrations/needed-uses.ts": 1,
     "src/integrations/package-name.ts": 2,
     "src/integrations/publisher.ts": 8,
@@ -333,8 +332,8 @@
     "src/main/wallet/bitcoin-own-coins.ts": 18,
     "src/main/wallet/bitcoin-site-addresses.ts": 8,
     "src/main/wallet/btc-context.ts": 1,
-    "src/main/wallet/builtin-cryptos.ts": 6,
-    "src/main/wallet/builtins.ts": 19,
+    "src/main/wallet/builtin-cryptos.ts": 5,
+    "src/main/wallet/builtins.ts": 18,
     "src/main/wallet/code-providers.ts": 37,
     "src/main/wallet/compat-bitcoin.ts": 23,
     "src/main/wallet/compat-ethereum.ts": 15,
@@ -528,14 +527,12 @@
     "src/wallet/policy/connect-policy.ts": 1,
     "src/wallet/policy/sign-screening.ts": 9,
     "src/wallet/sign-payloads/btc.ts": 2,
-    "src/wallet/sign-payloads/by-code.ts": 4,
     "src/wallet/sign-payloads/digest.ts": 4,
     "src/wallet/sign-payloads/eth-address.ts": 2,
     "src/wallet/sign-payloads/eth-sign.ts": 1,
     "src/wallet/sign-payloads/eth-transaction.ts": 1,
     "src/wallet/sign-payloads/eth.ts": 2,
     "src/wallet/sign-payloads/handlers.ts": 9,
-    "src/wallet/sign-payloads/index.ts": 1,
     "src/wallet/sign-payloads/nostr.ts": 21
   }
 }

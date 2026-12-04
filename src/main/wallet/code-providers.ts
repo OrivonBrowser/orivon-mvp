@@ -19,7 +19,7 @@ import { failedSaying } from '../standards/failure-words.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { finishing } from './answer-finish.js'
 import { adaptCoreCrypto } from './builtin-adapter.js'
-import { BTC_CRYPTO_ID, BTC_CRYPTO_NAME, BTC_WALLET_PROVIDER_ID, ETH_CRYPTO_ID, ETH_CRYPTO_NAME, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_CRYPTO_ID, NOSTR_CRYPTO_NAME, NOSTR_WALLET_PROVIDER_ID } from './builtins.js'
+import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID, builtinCryptoBy } from './builtins.js'
 import { isOwnSend, payerOf, rootOf } from './asking-place.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { btcContextOf } from './btc-context.js'
@@ -157,7 +157,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       if (fn === 'chainId') return await reads('chainId', [])
       // A series is prepared member by member over the same reads, so its members share the chain, the fees and the count the nonces start from.
       const net = fn === 'signTransactions' ? memoized(reads) : reads
-      const built = adaptCoreCrypto(createEthCrypto({ net }), { decode: deps.flow.decode, by: { id: ETH_CRYPTO_ID, name: ETH_CRYPTO_NAME }, style: 'parts' })
+      const built = adaptCoreCrypto(createEthCrypto({ net }), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'parts' })
       const crypto = deps.cryptos?.cryptoFor(code, built, context) ?? built
       const verb = change === undefined ? Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined : NAME_CHANGE_VERB
       // The EthFS node asks for the address only to sign a series from it, so an Account that needs setup is told on the tab at that call, as it would be at the signing.
@@ -222,7 +222,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       }
       // The browser's own payments spend the coins at the addresses the wallet took for the person's own receiving, which no page's call does.
       const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service, session.address) : []
-      const crypto = adaptCoreCrypto(createBtcCrypto({ publicKey: session.readKey, getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) }), { decode: deps.flow.decode, by: { id: BTC_CRYPTO_ID, name: BTC_CRYPTO_NAME }, style: 'sentences' })
+      const crypto = adaptCoreCrypto(createBtcCrypto({ publicKey: session.readKey, getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) }), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'sentences' })
       if (fn === 'buildTransaction') {
         const built = await crypto.build(args as readonly PlainValue[], session.source)
         return built.ok ? built.result : refused(built.reason)
@@ -242,7 +242,7 @@ const NOSTR_KEY_USES: ReadonlySet<string> = new Set(['signEvent', 'nip44Encrypt'
 
 function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'NOSTR_0_1'
-  const builtin = adaptCoreCrypto(createNostrCrypto(), { decode: deps.flow.decode, by: { id: NOSTR_CRYPTO_ID, name: NOSTR_CRYPTO_NAME }, style: 'sentences' })
+  const builtin = adaptCoreCrypto(createNostrCrypto(), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'sentences' })
   return {
     ...PROVIDER_FIELDS(NOSTR_WALLET_PROVIDER_ID, 'Orivon Nostr', code),
     async call (_code, fn, args, context) {

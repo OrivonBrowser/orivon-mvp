@@ -10,7 +10,7 @@ import { profile } from '../../integrations/tests/support.js'
 import { HELIOS_ID } from '../../integrations/builtins/network-nodes.js'
 import { BUILTIN_ROW_PROVIDERS } from '../../standards/builtin-providers/builtin-connection.js'
 import { COIN_FILES } from '../../../standards/coins/index.js'
-import { BTC_CRYPTO_ID, BTC_CRYPTO_NAME, CRYPTO_REQUIRES, ETH_CRYPTO_ID, ETH_CRYPTO_NAME, MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, NIP06_LIST_ID, NOSTR_CRYPTO_ID, NOSTR_CRYPTO_NAME, WALLET_LISTS, accountSource, addressListSource } from '../builtins.js'
+import { BTC_CRYPTO_ID, BTC_CRYPTO_NAME, CRYPTO_REQUIRES, builtinCryptoBy, ETH_CRYPTO_ID, ETH_CRYPTO_NAME, MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, NIP06_LIST_ID, NOSTR_CRYPTO_ID, NOSTR_CRYPTO_NAME, WALLET_LISTS, accountSource, addressListSource } from '../builtins.js'
 
 const open = (userData: string, privateSession = false): IntegrationsService => createIntegrationsService({ userData, privateSession, log: () => {} })
 const env = { modules: OFFICIAL_MODULES }
@@ -142,7 +142,10 @@ describe('what the wallet asks of a Crypto, read from the coin files', () => {
     for (const file of COIN_FILES) expect(CRYPTO_REQUIRES[file.code], file.code).toEqual(file.requires)
   })
 
-  it('names the browser\'s Cryptos in the words a sheet quotes as the reader of a request', () => {
+  it('names the browser\'s Cryptos, by their rows, as the reader of a request the browser\'s own code read', () => {
     expect([ETH_CRYPTO_NAME, BTC_CRYPTO_NAME, NOSTR_CRYPTO_NAME]).toEqual(['Orivon Ethereum', 'Orivon Bitcoin', 'Orivon Nostr'])
+    expect(builtinCryptoBy('ETH_0_1')).toEqual({ id: ETH_CRYPTO_ID, name: ETH_CRYPTO_NAME })
+    expect(builtinCryptoBy('BTC_0_1')).toEqual({ id: BTC_CRYPTO_ID, name: BTC_CRYPTO_NAME })
+    expect(() => builtinCryptoBy('XMR_0_1')).toThrow()
   })
 })
