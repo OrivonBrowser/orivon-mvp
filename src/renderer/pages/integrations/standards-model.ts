@@ -25,6 +25,7 @@ export const GROUP_OF_CODE: Readonly<Record<string, KnownGroup>> = {
   NAMES_0_2: 'Names',
   NAMES_0_3: 'Names',
   NAMES_PAY_0_1: 'Names',
+  NAMES_OWNER_0_1: 'Names',
   PROTOCOL_0_1: 'Names',
   BTC_PRICE_0_1: 'Money',
   ETH_PRICE_0_1: 'Money',

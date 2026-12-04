@@ -458,6 +458,7 @@ export interface IntegrationCallContext {
   readonly signal: AbortSignal
   readonly use: OrivonUse
   readonly progress: (detail: string, fraction?: number) => void
+  readonly prove: (block?: number) => void
 }
 export type IntegrationFunction = (
   context: IntegrationCallContext,
@@ -492,6 +493,7 @@ export interface OrivonIntegrationHost {
   readonly use: OrivonUse
   condition(id: string, words?: string): void
   refusal(reason: string): Error
+  unavailable(words: string): Error
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'> & {
     readonly servers?: readonly string[]
   }
@@ -1117,6 +1119,7 @@ export interface SecureTcpServer extends TcpServer {
 export type StandardCode = string
 export interface UseOptions {
   readonly groups?: readonly string[]
+  readonly proof?: 'with' | 'only'
 }
 export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterable<Item> {
   readonly result: Promise<Final>

@@ -12,7 +12,8 @@ const offline = (): IntegrationCallContext => ({
   deadlineAt: Date.now() + 30_000,
   signal: new AbortController().signal,
   use: (() => { throw new Error('an offline vector asked Ethereum') }) as unknown as IntegrationCallContext['use'],
-  progress: () => {}
+  progress: () => {},
+  prove: () => {}
 })
 
 const invokeOver = (row: ReturnType<typeof createWeb3Row>) => async (fn: string, args: readonly unknown[]): Promise<unknown> => {
