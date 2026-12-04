@@ -44,6 +44,19 @@ describe('the secret that seals the node\'s keys', () => {
     expect(kept.value).toBeNull()
   })
 
+  it('lives for this run only when the keyring refuses every call, as the door does a host an install is testing, which holds no grant', async () => {
+    const refusing: SecretsApi = {
+      available: async () => { throw Object.assign(new Error('denied'), { code: 'denied' }) },
+      encrypt: async () => { throw Object.assign(new Error('denied'), { code: 'denied' }) },
+      decrypt: async () => { throw Object.assign(new Error('denied'), { code: 'denied' }) }
+    }
+    const kept = store()
+    const secret = await keySecretOf(refusing, kept, counting(5))
+    expect(secret.kept).toBe(false)
+    expect(secret.value).toMatch(KEY_SECRET)
+    expect(kept.value).toBeNull()
+  })
+
   it('lives for this run only when the keyring cannot open what it sealed, and leaves the ciphertext as it is', async () => {
     const kept = store('bm90IGEga2V5')
     const broken: SecretsApi = { ...keyring(), decrypt: async () => { throw new Error('no keyring') } }
