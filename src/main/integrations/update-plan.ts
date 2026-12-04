@@ -9,7 +9,8 @@ import { integrationWideningFrom } from '../../loader/update-route.js'
 import type { IntegrationWidening } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { netGrantId } from '../../standards/net-need.js'
-import { BACKGROUND_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
+import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
+import { browserCallsGrew } from './browser-calls.js'
 import type { UnreadHold } from './entry-codec.js'
 import { runFilesOf, runnableRefusal } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
@@ -125,7 +126,7 @@ function itemOf (held: InstalledRow, offered: InstallPlan): UpdateItem {
     ...base,
     kind: 'widened',
     widening,
-    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.camera === true && grant.id === CAMERA_GRANT_ID) || (widening.net ?? []).some((server) => grant.id === netGrantId(server))),
+    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.camera === true && grant.id === CAMERA_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || (widening.net ?? []).some((server) => grant.id === netGrantId(server))),
     uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
     facts: factsOf(held.declaration, next.declaration, widening, 'widened')
   }
