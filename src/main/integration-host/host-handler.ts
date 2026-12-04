@@ -52,9 +52,10 @@ function sandboxed (response: Response): Response {
  */
 export async function createHostHandler (source: HostSource, origin: string): Promise<AppRequestHandler> {
   const handler = await handlerOf(source, origin)
-  // An offer that cannot be made leaves the host as it is: the package that lent it records why.
-  const offer = await source.offer?.().catch((): undefined => undefined)
-  const served = offer === undefined ? handler : withOffer(handler, origin, offer)
+  // An offer that cannot be made leaves the host as it is: the package that lent it records why. One that is not ready yet is asked again by the page's asks.
+  const make = source.offer
+  const offer = await make?.().catch((): undefined => undefined)
+  const served = make === undefined || offer === undefined ? handler : withOffer(handler, origin, offer, make)
   return async (request) => sandboxed(await served(request))
 }
 

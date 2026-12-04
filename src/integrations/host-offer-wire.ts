@@ -1,5 +1,6 @@
 // What passes between the browser and a host's page when the browser lends the host an offer (`../main/integration-host/host-offer.ts`): the three paths the host's
-// session answers under `OFFER_PATH`, and the shapes the page reads and says back. Pure data and checks, so the page and the browser read one definition.
+// session answers under `OFFER_PATH`, the three answers to the list (the offer, "not ready yet", and none), and the shapes the page reads and says back. Pure data and
+// checks, so the page and the browser read one definition.
 
 /** The paths of the offer, which the bundle's own files never shadow: a request under it goes to the offer while there is one. */
 export const OFFER_PATH = '/.orivon-offer/'
@@ -9,6 +10,18 @@ export const OFFER_INDEX = `${OFFER_PATH}index`
 export const OFFER_FILE = `${OFFER_PATH}file`
 /** POST of an `Imported`: the page's word, once. */
 export const OFFER_DONE = `${OFFER_PATH}done`
+
+/**
+ * The closed word of a door that has an offer it cannot fill yet: the list is answered `OFFER_NOT_READY_STATUS` with `{ state: OFFER_NOT_READY }`, and the page asks again.
+ * A host with no offer answers 404, which is the only "none": a page that is told "not ready" never starts on empty storage.
+ */
+export const OFFER_NOT_READY = 'not-ready'
+export const OFFER_NOT_READY_STATUS = 503
+
+/** Whether the body of a `OFFER_NOT_READY_STATUS` answer is the door's word for "not ready yet", and not some other 503. */
+export function notReadyOf (body: unknown): boolean {
+  return ((body ?? {}) as { state?: unknown }).state === OFFER_NOT_READY
+}
 
 /** The most files an offer may list or the page may report. */
 export const MAX_OFFERED_FILES = 4096
