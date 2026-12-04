@@ -6,7 +6,7 @@ installs. A site names the integrations it carries in its manifest, so the brows
 and a person can add them with one click.
 
 The types are defined in [`src/contracts/integrations.ts`](../../src/contracts/integrations.ts), with the Account
-document in [`account-descriptors.ts`](../../src/contracts/account-descriptors.ts), the protocol type in
+type and its document in [`account-descriptors.ts`](../../src/contracts/account-descriptors.ts), the protocol type in
 [`integration-protocols.ts`](../../src/contracts/integration-protocols.ts) and the search type in
 [`integration-search.ts`](../../src/contracts/integration-search.ts); the
 manifest fields that carry them are in [`src/contracts/manifest.ts`](../../src/contracts/manifest.ts).
@@ -67,6 +67,7 @@ widget `name` has the same 60-character bound as an integration's.
 | `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs; a protocol serves its scheme for the pages the site opens |
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
 | `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install and again when an update adds it, with its `why` quoted as the integration's own words under the first row of the code (led by the integration's name, so it never reads as the browser's), and on the integration's page |
+| `capabilities` | What the integration asks for as a site does: the manifest's own `capabilities` member (the [capability API](capability-api.md)), read by the same reader with the same refusals and limits, and kept in the declaration. Declaring it grants nothing. An Account and a Crypto, the two types that hold keys, may declare no network member (`net`, `fetch`, `web`) and the reader refuses one with its reason; an Account asks for devices and the camera through `hid` and `camera`, so it declares no `devices` or `media` here; a library has no grants of its own and declares none; every other type may declare any member a site can |
 | `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
 | `icon` | An image drawn beside the name, as a path in the site's bundle (section The icon) |
 
@@ -1219,10 +1220,10 @@ on the Electron shell.
 
 | Part | Where |
 |---|---|
-| The types and their bounds | `src/contracts/integrations.ts`; the Account document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts`; the search type and its keyword grammar in `integration-search.ts` |
+| The types and their bounds | `src/contracts/integrations.ts`; the Account type and its document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts`; the search type and its keyword grammar in `integration-search.ts` |
 | The manifest fields | `src/contracts/manifest.ts` (`integrations`, `package`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
-| The loader | `src/loader/manifest/integrations.ts`, `package-info.ts`, `standards.ts` and `widgets.ts` validate those fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
+| The loader | `src/loader/manifest/integrations.ts`, `package-info.ts`, `standards.ts` and `widgets.ts` validate those fields (`integration-capabilities.ts` reads a declaration's `capabilities` through the site's own reader and holds it to the rule of the declaration's type); `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
 | The registry | `src/integrations/`: the entries and their changes, health, the grant record, the dependency graph and the package names (`package-name.ts`); the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |
 | The install plan | `src/main/integrations/install-plan.ts` builds it and exports `checkDeclaration`, the checks of one declaration that on-the-fly use runs too; `install-refusals.ts` holds the words, `reach-tables.ts` the reach classes and the verdict on each official function |
 | The kill switch | `src/integrations/revocations.ts` (the format, parsing, the newer list wins, what a list names), `revoked-rows.ts` (turning rows off) and `reserved.ts`; `src/main/integrations/revocation-feed.ts` (the daily fetch), `revocation-store.ts` (the profile's copy), `bundled-revocations.ts`, `revocation-subsystem.ts` and `revoked-standards.ts`; the list the build carries is `resources/integrations/revocations.json` |

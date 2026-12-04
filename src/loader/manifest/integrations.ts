@@ -11,13 +11,14 @@ import type { Integration, IntegrationHosting, IntegrationType } from '../../con
 import { canonicalJson } from '../../standards/canonical-json.js'
 import { MAX_NET_NEEDS, MAX_NET_SERVER, MAX_NET_WHY, parseNetServer } from '../../standards/net-need.js'
 import { readDevices } from './devices.js'
+import { readIntegrationCapabilities } from './integration-capabilities.js'
 import { checkId, checkStandardCode, compact, bundlePath, present, rejectionReason, requiredText, sha256, skip, skipReason, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { TYPE_READERS } from './integration-types.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
 
 /** The parity guard (scripts/guards/manifest-parity.mjs) reads these lists against `contracts/integrations.ts`, `account-descriptors.ts` and `integration-protocols.ts`. */
-const INTEGRATION_BASE_KEYS = ['id', 'name', 'hosting', 'entry', 'module', 'hash', 'export', 'onTheFly', 'background', 'uses', 'panel', 'icon']
+const INTEGRATION_BASE_KEYS = ['id', 'name', 'hosting', 'entry', 'module', 'hash', 'export', 'onTheFly', 'background', 'uses', 'capabilities', 'panel', 'icon']
 const INTEGRATION_USE_KEYS = ['code', 'optional', 'why']
 const INTEGRATION_NET_KEYS = ['server', 'optional', 'why']
 const ACCOUNT_ALGORITHM_KEYS = ['mode', 'scheme', 'capabilities']
@@ -166,7 +167,7 @@ function readEntry (entry: unknown, path: string): Integration | string {
     if (extra !== null) skip(`${path} has an unrecognised field: ${describeValue(extra)}`)
 
     const own = known === 'account' ? readAccount(entry, path) : NET_TYPES.has(known) ? { ...TYPE_READERS[known](entry, path), net: readNet(entry, path) } : TYPE_READERS[known](entry, path)
-    const common = readCommon(entry, path)
+    const common = readCommon(entry, known, path)
     checkConsistency(known, common, own, path)
     return compact({ type, ...common, ...own }) as unknown as Integration
   } catch (error) {
@@ -174,7 +175,7 @@ function readEntry (entry: unknown, path: string): Integration | string {
   }
 }
 
-function readCommon (entry: Fields, path: string): Fields {
+function readCommon (entry: Fields, type: IntegrationType, path: string): Fields {
   const id = requiredText(entry, path, 'id')
   checkId(id, `${path}.id`)
   const name = requiredText(entry, path, 'name', INTEGRATION_LIMITS.nameLength)
@@ -197,6 +198,7 @@ function readCommon (entry: Fields, path: string): Fields {
     onTheFly,
     background,
     uses: readUses(entry, path),
+    capabilities: readIntegrationCapabilities(entry, type, path),
     panel: bundlePath(entry, path, 'panel'),
     icon: bundlePath(entry, path, 'icon')
   })
@@ -260,7 +262,7 @@ function checkConsistency (type: IntegrationType, common: Fields, own: Fields, p
   if (common.hosting === 'component' && module === undefined) reject(`${path}.module is required when hosting is "component"`)
   if (common.export !== undefined && module === undefined) reject(`${path}.export needs the module that exports it`)
   if (own.net !== undefined && effectiveHosting({ type, ...common, ...own } as unknown as Integration) === 'data') reject(`${path}.net names servers an entry that runs no code cannot reach: give it a page or a component, or leave net out`)
-  if (type === 'library' && (common.uses !== undefined || common.background !== undefined)) reject(`${path} is a library, which has no grants of its own: it declares neither uses nor background`)
+  if (type === 'library' && (common.uses !== undefined || common.capabilities !== undefined || common.background !== undefined)) reject(`${path} is a library, which has no grants of its own: it declares none of uses, capabilities and background`)
 }
 
 // --- account ---------------------------------------------------------------------------------------

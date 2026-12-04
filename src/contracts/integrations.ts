@@ -7,14 +7,14 @@
 // point here. Declaring an integration grants nothing and installs nothing:
 // the person installs it from the site, and the integration's own grants are
 // asked at that moment. An Orivon that predates this file ignores the fields,
-// and one that does not know a `type` skips that entry. The Account document
-// is in ./account-descriptors.ts, the protocol type in
+// and one that does not know a `type` skips that entry. The Account type and
+// its document are in ./account-descriptors.ts, the protocol type in
 // ./integration-protocols.ts and the search type in ./integration-search.ts, which hold the types that grew past this file.
 
-import type { AccountDescriptor } from './account-descriptors.js'
-import type { HidDeviceFilter } from './devices.js'
+import type { AccountIntegration } from './account-descriptors.js'
 import type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
 import type { SearchIntegration } from './integration-search.js'
+import type { Capabilities } from './manifest.js'
 import type { StandardCode } from './standards.js'
 
 /**
@@ -45,6 +45,15 @@ export const INTEGRATION_TYPES = [
 ] as const
 
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
+
+/**
+ * The members of `Capabilities` that reach a network: `net` (tcp, udp, https and the sockets they hold), `fetch` and `web`. An
+ * integration of a type in `NETWORK_FREE_TYPES` may declare none of them.
+ */
+export const NETWORK_CAPABILITIES = ['net', 'fetch', 'web'] as const satisfies readonly (keyof Capabilities)[]
+
+/** The types that hold the person's keys and addresses: they may declare no member of `NETWORK_CAPABILITIES`. Every other type may declare any member a site can. */
+export const NETWORK_FREE_TYPES = ['account', 'crypto'] as const satisfies readonly IntegrationType[]
 
 /**
  * Bounds on what a manifest may declare. An entry past a per-entry bound (an
@@ -161,6 +170,13 @@ export interface IntegrationBase {
   /** The standard codes this integration calls; each is a grant the person sees at install. */
   readonly uses?: readonly IntegrationUse[]
   /**
+   * What it asks for as a site does: the site manifest's own `Capabilities`, read by the same reader and held to the same limits.
+   * Declaring it grants nothing. An integration of a type in `NETWORK_FREE_TYPES` (an Account, a Crypto) may declare no member of
+   * `NETWORK_CAPABILITIES`, and an Account asks for devices and the camera through `hid` and `camera`, so it declares no `devices`
+   * or `media` here. Any other type may declare any member a site can.
+   */
+  readonly capabilities?: Capabilities
+  /**
    * A page of an Account, as a path in the site's bundle, that the browser
    * draws inside the confirmation of an operation that Account signs.
    * Other integrations are not given a body, except an AI agent, whose
@@ -182,26 +198,6 @@ export interface IntegrationBase {
    * Changing it on an update is not a widening and asks nothing again.
    */
   readonly icon?: string
-}
-
-/** Keys held and signing done, for what the descriptors list. */
-export interface AccountIntegration extends IntegrationBase {
-  readonly type: 'account'
-  readonly descriptors: readonly AccountDescriptor[]
-  /**
-   * Devices it may be offered as its own grant, each a filter written as for
-   * `Capabilities.devices.hid`; each device is still asked.
-   */
-  readonly hid?: readonly HidDeviceFilter[]
-  /**
-   * The camera, offered as a grant of its own to the page of the Account: its
-   * panel, in a signing sheet or in the Account's setup, may read a code shown
-   * to it. `true` is the only value the loader accepts; omit it to not ask.
-   * An Account that declares it keeps every key on this computer or on a
-   * device and reaches no network, and may declare `hid` as well. Declaring it
-   * widens an installed Account and asks the person again.
-   */
-  readonly camera?: true
 }
 
 /** The one implementation of each crypto code it lists (`BTC_0_1`). */
