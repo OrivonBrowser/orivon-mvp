@@ -7,6 +7,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 
 | File | What it is |
 |---|---|
+| `published-addresses.ts` | `publishedAddresses`: the addresses published for a site (the announcer's list and the manifests of its Swarm feeds), and `spelledAsContenthash`, the same spelled as a contenthash is, for comparing with a name's new value |
 | `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
 | `yes-sheet.ts` | The sheet that asks for the person's yes: pure over the content id, the asker's origin and the ways to be reached (the router's port, a relay) |
 | `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason; waits on the node and the clock, never on the call. When the node says punching cannot work, it has the node started again to listen and tells the person only once the node listens and is still not reached |

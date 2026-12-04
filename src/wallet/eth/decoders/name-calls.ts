@@ -11,7 +11,7 @@ import { readDnsName } from '../dns-name.js'
 import { quoted, shortAddress, visible } from '../eth-facts.js'
 import type { EthReading, FactRow } from '../eth-facts.js'
 import { chainName } from '../eth-known.js'
-import { wordsOf as contenthashWords } from './ens-resolver.js'
+import { wordsOf as contenthashWords } from './contenthash-words.js'
 import { readCallData } from './name-call-read-data.js'
 
 /** What a read the browser made through the person's node found: the bytes it answered with, and whether the node proved them. */
@@ -33,6 +33,11 @@ export interface NameCallContext {
   /** The answers of the declared function's `now` and `nameOf` reads, as the node's return data; a read the shape needs and the context lacks is `unread`. */
   readonly now?: NameCallAnswer
   readonly nameOf?: NameCallAnswer
+  /**
+   * The addresses this browser published for the site that asked, each spelled as a contenthash is, read for a new value that is a contenthash and for no other: one that is
+   * among them is the site's own, and any other is a value the person has to be sure they control. Left out, none was published or none could be listed, which reads the same.
+   */
+  readonly published?: readonly string[]
 }
 
 /** Said, with today's unknown-call sheet, when the contract's code is no longer the code the declaration was checked against. A chip is cut at 64 characters. */
@@ -40,6 +45,9 @@ export const NAME_CALL_CODE_CHANGED = 'This contract changed since it was checke
 const NOW_UNREAD = 'The browser could not read what it holds now'
 const NAME_NOT_VERIFIED = 'The name this token stands for is not verified'
 const REMOVES_RECORD = 'This removes the record'
+const REMOVES_POINTER = 'This removes where the name points'
+const NOT_PUBLISHED = 'Not published here for this site: make sure you control it'
+const PUBLISHED = 'Yes, for this site'
 const NEW_VALUE_UNREADABLE = 'The browser cannot read the new value'
 const GIVEN_AWAY = 'It will belong to that address: only it can give it back'
 const MOVED_IN = 'Until it is made a token, the name is held by that contract'
@@ -136,27 +144,29 @@ interface Seen {
   readonly address: string | null
   /** A contenthash that is none of the addresses the browser spells. */
   readonly unspelled: boolean
+  /** The address a contenthash spells. */
+  readonly content: string | null
 }
 
-const emptySeen: Seen = { text: NONE, empty: true, address: null, unspelled: false }
+const emptySeen: Seen = { text: NONE, empty: true, address: null, unspelled: false, content: null }
 
 function valueSeen (value: AbiValue, as: ValueAs, signer: string): Seen | null {
   switch (as) {
     case 'address':
       if (value.kind !== 'address') return null
-      return value.value === ZERO_ADDRESS ? { ...emptySeen, address: value.value } : { text: sameAddress(value.value, signer) ? `${value.value} (you)` : value.value, empty: false, address: value.value, unspelled: false }
+      return value.value === ZERO_ADDRESS ? { ...emptySeen, address: value.value } : { text: sameAddress(value.value, signer) ? `${value.value} (you)` : value.value, empty: false, address: value.value, unspelled: false, content: null }
     case 'text':
       if (value.kind !== 'string') return null
-      return value.value === '' ? emptySeen : { text: quoted(value.value, MAX_TEXT_SHOWN), empty: false, address: null, unspelled: false }
+      return value.value === '' ? emptySeen : { text: quoted(value.value, MAX_TEXT_SHOWN), empty: false, address: null, unspelled: false, content: null }
     case 'contenthash': {
       if (value.kind !== 'bytes') return null
       if (value.value.length === 0) return emptySeen
       const words = contenthashWords(value.value)
-      return { text: words.text, empty: false, address: null, unspelled: words.address === null }
+      return { text: words.text, empty: false, address: null, unspelled: words.address === null, content: words.address }
     }
     case 'bytes32':
       if (value.kind !== 'fixed-bytes' || value.value.length !== 66) return null
-      return /^0x0+$/.test(value.value) ? emptySeen : { text: value.value, empty: false, address: null, unspelled: false }
+      return /^0x0+$/.test(value.value) ? emptySeen : { text: value.value, empty: false, address: null, unspelled: false, content: null }
   }
 }
 
@@ -164,7 +174,7 @@ function nameSeen (value: AbiValue, as: NameAs, namespace: string): Seen | null 
   const empty = (value.kind === 'fixed-bytes' && /^0x0+$/.test(value.value)) || (value.kind === 'bytes' && value.value.length === 0) || (value.kind === 'string' && value.value === '')
   if (empty) return emptySeen
   const read = nameFrom(value, as, namespace)
-  return 'name' in read ? { text: read.name, empty: false, address: null, unspelled: false } : null
+  return 'name' in read ? { text: read.name, empty: false, address: null, unspelled: false, content: null } : null
 }
 
 /** What a read's answer holds, or null when the read was not made, its bytes are not the strict encoding of its type, or a name in it is not one of the namespace. */
@@ -318,6 +328,8 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
   }
   const now = answer(fn.now, match.context.now)
   const rows: FactRow[] = []
+  /** The rows drawn after the fee: what the browser knows of the call and the bytes do not say. */
+  const afterFee: FactRow[] = []
   const warnings: string[] = []
   const name = parts.name ?? NONE
   const isYou = (address: string | null): boolean => address !== null && sameAddress(address, match.context.signer)
@@ -356,8 +368,13 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
       recordRow(key.row)
       nowRow()
       rows.push({ label: 'New', value: next.text })
-      if (next.empty) warnings.push(REMOVES_RECORD)
+      if (next.empty) warnings.push(parts.value?.as === 'contenthash' && key.row === null ? REMOVES_POINTER : REMOVES_RECORD)
       else if (next.unspelled) warnings.push(NEW_VALUE_UNREADABLE)
+      else if (next.content !== null) {
+        // The one fact only this browser holds: whether the address is one it published for the site that asks, so that the person tells the site's own from a stranger's.
+        if ((match.context.published ?? []).some((one) => one.toLowerCase() === next.content?.toLowerCase())) afterFee.push({ label: 'Published here', value: PUBLISHED })
+        else warnings.push(NOT_PUBLISHED)
+      }
       break
     }
     case 'clear-record':
@@ -408,6 +425,6 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
       break
     }
   }
-  rows.push(fee, { label: 'Contract', value: contract }, { label: 'Network', value: chainName(chainId) })
+  rows.push(fee, ...afterFee, { label: 'Contract', value: contract }, { label: 'Network', value: chainName(chainId) })
   return { kind: 'contract-call', contract, headline, rows, warnings, unclaimed: { data, value } }
 }

@@ -25,6 +25,7 @@ import type { WalletProvidersDeps } from './code-providers.js'
 import { createNameCalls } from './name-call-context.js'
 import { createNameChangeBook } from './name-change-book.js'
 import { seatNameChanges } from './name-change-seat.js'
+import { seatedPublishedAddresses } from './published-seat.js'
 import { createSendBook } from './send-book.js'
 import { seatSendBook } from './send-book-seat.js'
 import { installCompat, whyUnavailable } from './compat-slot.js'
@@ -141,7 +142,9 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     entries: () => integrations.entries(),
     revoked: (entry) => integrations.revocationOf(entry) !== undefined,
     answerer: (namespace, caller) => standards.providers.providersFor(NAMES_CODE, caller).find((provider) => provider.codes.includes(NAMES_CODE) && (provider.keys === undefined || provider.keys.some((key) => key.toLowerCase() === namespace.toLowerCase())))?.id,
-    chain: { provenRead: provenReadOver(deps.verifier) }
+    chain: { provenRead: provenReadOver(deps.verifier) },
+    // Read at each call, as the services that publish start apart from the wallet.
+    published: async (call) => await seatedPublishedAddresses()?.(call) ?? []
   })
   // The grant of the series group a series was confirmed under is watched from the broker's own grants: one the person removes stops the series at the next step, and one that
   // ended with the site's last page does not (`series-grant.ts`). The shell's count of open pages tells the two apart: it is already zero when the broker is told the visit ended.

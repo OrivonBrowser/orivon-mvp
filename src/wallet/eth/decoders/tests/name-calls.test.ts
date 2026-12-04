@@ -108,6 +108,7 @@ const chipsOf = (facts: string): string[] => factsFromLine(facts, 'parts').chips
 const you = getAddress(SIGNER)
 const other = getAddress(OTHER)
 const TAIL = ['Fee: up to 0.0016 ETH', `Contract: ${getAddress(CONTRACT)}`, 'Network: Ethereum (1)']
+const NOT_PUBLISHED = 'Not published here for this site: make sure you control it'
 
 /** The call, what the node answered, and what the sheet must say: the headline, the rows before the fee, the chips. */
 interface Sample {
@@ -123,7 +124,7 @@ const SAMPLES: Sample[] = [
   { shape: 'claim-name', data: call('reserve', [label32('alice')]), over: { now: addrAnswer(ZERO) }, headline: 'Register alice.fixturens', rows: ['Name: alice.fixturens', 'Holder now: none'], chips: [] },
   { shape: 'give-name', data: call('transfer', [label32('alice'), OTHER]), over: { now: addrAnswer(SIGNER) }, headline: `Give alice.fixturens to ${other.slice(0, 6)}...${other.slice(-4)}`, rows: ['Name: alice.fixturens', `Holder now: ${you} (you)`, `To: ${other}`], chips: ['It will belong to that address: only it can give it back'] },
   { shape: 'set-record', data: call('setTextRecord', [label32('alice'), 'content', 'hello']), over: { now: textAnswer('before') }, headline: 'Change the content record of alice.fixturens', rows: ['Name: alice.fixturens', 'Record: content', 'Now: "before"', 'New: "hello"'], chips: [] },
-  { shape: 'set-record', data: call('setContent', [dnsOf('alice.fixturens'), hashOf(IPNS)]), over: { now: bytesAnswer(hashOf(IPFS)) }, headline: 'Change where alice.fixturens points', rows: ['Name: alice.fixturens', `Now: ${IPFS}`, `New: ${IPNS}`], chips: [] },
+  { shape: 'set-record', data: call('setContent', [dnsOf('alice.fixturens'), hashOf(IPNS)]), over: { now: bytesAnswer(hashOf(IPFS)) }, headline: 'Change where alice.fixturens points', rows: ['Name: alice.fixturens', `Now: ${IPFS}`, `New: ${IPNS}`], chips: [NOT_PUBLISHED] },
   { shape: 'set-record', data: call('setAddr', ['alice.fixturens', OTHER]), over: { now: addrAnswer(ZERO) }, headline: 'Change the address of alice.fixturens', rows: ['Name: alice.fixturens', 'Now: none', `New: ${other}`], chips: [] },
   { shape: 'clear-record', data: call('clearTextRecord', [label32('alice'), 'content']), over: { now: textAnswer('before') }, headline: 'Remove the content record of alice.fixturens', rows: ['Name: alice.fixturens', 'Record: content', 'Now: "before"'], chips: [] },
   { shape: 'set-manager', data: call('setController', [label32('alice'), OTHER]), over: { now: addrAnswer(SIGNER) }, headline: `Let ${other.slice(0, 6)}...${other.slice(-4)} change the records of alice.fixturens`, rows: ['Name: alice.fixturens', `Manager now: ${you} (you)`, `New manager: ${other}`], chips: ['That address will be able to change every record of the name'] },
@@ -229,12 +230,15 @@ describe('the words a call\'s data supplies', () => {
     expect(chipsOf(odd)).toEqual(['The browser cannot read the new value'])
   })
 
-  it('says a new value that is empty removes the record', () => {
-    for (const data of [call('setTextRecord', [label32('alice'), 'content', '']), call('setContent', [dnsOf('alice.fixturens'), '0x']), call('setAddr', ['alice.fixturens', ZERO])]) {
+  it('says a new value that is empty removes the record, and a contenthash that is empty removes where the name points', () => {
+    for (const data of [call('setTextRecord', [label32('alice'), 'content', '']), call('setAddr', ['alice.fixturens', ZERO])]) {
       const facts = line(data, context({ now: textAnswer('x') }))
       expect(rowsOf(facts).find((row) => row.startsWith('New: '))).toBe('New: none')
       expect(chipsOf(facts)).toContain('This removes the record')
     }
+    const pointer = line(call('setContent', [dnsOf('alice.fixturens'), '0x']), context({ now: bytesAnswer(hashOf(IPFS)) }))
+    expect(rowsOf(pointer).find((row) => row.startsWith('New: '))).toBe('New: none')
+    expect(chipsOf(pointer)).toEqual(['This removes where the name points'])
   })
 
   it('cuts a long name in the headline and shows it whole in its row, and the line holds its fee, contract and network', () => {
@@ -243,6 +247,44 @@ describe('the words a call\'s data supplies', () => {
     const facts = line(call('setAddr', [name, OTHER]), context({ now: addrAnswer(SIGNER, false) }))
     expect(parts(facts)[0]).toMatch(/^Change the address of a{32}\.b{4}\.\.\.$/)
     expect(rowsOf(facts)).toEqual([`Name: ${name}`, `Now: ${you} (you) (not verified)`, `New: ${other}`, ...TAIL])
+  })
+})
+
+describe('whether the browser published the address a name will point at', () => {
+  const change = call('setContent', [dnsOf('alice.fixturens'), hashOf(IPNS)])
+  const now = bytesAnswer(hashOf(IPFS))
+
+  it('marks an address the browser published for the site, after the fee, and says nothing against it', () => {
+    const facts = line(change, context({ now, published: [IPNS] }))
+    expect(rowsOf(facts)).toEqual(['Name: alice.fixturens', `Now: ${IPFS}`, `New: ${IPNS}`, TAIL[0], 'Published here: Yes, for this site', TAIL[1], TAIL[2]])
+    expect(chipsOf(facts)).toEqual([])
+  })
+
+  it('compares the address as a contenthash spells it, whatever the letters are cased in', () => {
+    expect(rowsOf(line(change, context({ now, published: [IPNS.toUpperCase().replace('IPNS://', 'ipns://')] })))).toContain('Published here: Yes, for this site')
+  })
+
+  it('warns, and marks nothing, for an address it did not publish: another one, none listed, or no listing at all', () => {
+    for (const published of [[IPFS], [], undefined]) {
+      const facts = line(change, context({ now, ...(published === undefined ? {} : { published }) }))
+      expect(rowsOf(facts).some((row) => row.startsWith('Published here')), String(published)).toBe(false)
+      expect(chipsOf(facts), String(published)).toEqual([NOT_PUBLISHED])
+    }
+  })
+
+  it('says it of a contenthash alone: a text that happens to spell a published address is no mark', () => {
+    const text = line(call('setTextRecord', [label32('alice'), 'content', IPNS]), context({ now: textAnswer('before'), published: [IPNS] }))
+    expect(rowsOf(text).some((row) => row.startsWith('Published here'))).toBe(false)
+    expect(chipsOf(text)).toEqual([])
+  })
+
+  it('says nothing of publishing for a new value it cannot read or one that removes the pointer, which have their own words', () => {
+    expect(chipsOf(line(call('setContent', [dnsOf('alice.fixturens'), '0xdeadbeef']), context({ now, published: [IPNS] })))).toEqual(['The browser cannot read the new value'])
+    expect(chipsOf(line(call('setContent', [dnsOf('alice.fixturens'), '0x']), context({ now, published: [IPNS] })))).toEqual(['This removes where the name points'])
+  })
+
+  it('keeps the chip a confirmation chip can hold whole', () => {
+    expect(NOT_PUBLISHED.length).toBeLessThanOrEqual(MAX_CHIP)
   })
 })
 

@@ -15,6 +15,7 @@ import { ethBody } from '../../wallet/sign-payloads/eth.js'
 import { parseUnsignedTransaction } from '../../wallet/sign-payloads/eth-transaction.js'
 import { callContract, openReading, readContract } from '../integrations/name-call-reads.js'
 import type { NameChain } from '../integrations/name-call-reads.js'
+import type { PublishedAddresses } from './published-seat.js'
 
 /** All the reads a sheet makes for one declared call together: a slow node delays the sheet by no more, and past it the declaration is not read. */
 export const NAME_CALL_SHEET_MS = 5_000
@@ -27,13 +28,16 @@ export type NameCallNotRead =
 
 /** What the node showed of the contract and of what the call changes. */
 export type NameCallChain =
-  | { readonly kind: 'read', readonly code: 'proven' | 'unproven', readonly now?: NameCallAnswer, readonly nameOf?: NameCallAnswer }
+  | { readonly kind: 'read', readonly code: 'proven' | 'unproven', readonly now?: NameCallAnswer, readonly nameOf?: NameCallAnswer, readonly published?: readonly string[] }
   | { readonly kind: 'changed', readonly why: 'code-changed' | 'implementation-changed' }
   | { readonly kind: 'unread' }
 
 export interface NameCallInput {
   /** The origin the reads are made for, whose route they follow. */
   readonly origin: string | undefined
+  /** The principal of the site the call serves, and the page that started it: whose published addresses the sheet lists. */
+  readonly root: string
+  readonly sender: number | undefined
   readonly signal: AbortSignal
   /** What the call has left: the reads end by it, and by `NAME_CALL_SHEET_MS` if that is sooner. */
   readonly deadlineMs: number
@@ -70,6 +74,8 @@ export interface NameCallDeps {
   /** The id of the provider the router picks to answer for a namespace, for the caller that asks. */
   readonly answerer: (namespace: string, caller: string) => string | undefined
   readonly chain: NameChain
+  /** The addresses this browser published for a site, asked for a call that sets a contenthash; left out, none is listed. */
+  readonly published?: PublishedAddresses
 }
 
 export interface NameCalls {
@@ -104,8 +110,11 @@ const NO_FEE = { label: 'Fee', value: '' }
 /** The mismatches that name the proxy's implementation rather than the contract's own code. */
 const IMPLEMENTATION_MISMATCH: ReadonlySet<string> = new Set(['mismatch: implementation-slot', 'mismatch: implementation-code-hash', 'mismatch: beacon-slot'])
 
-/** The chain's reads of one candidate: the code against the declaration, then the views the declaration names. */
-async function readChain (entry: NameCallContract, fn: NameCallFunction, views: Extract<NameCallPlan, { readonly ok: true }>, chain: NameChain, input: NameCallInput): Promise<NameCallChain> {
+/** Whether the call sets a contenthash: the one value this browser can say it published. */
+const setsContenthash = (fn: NameCallFunction): boolean => fn.shape === 'set-record' && fn.args.some((arg) => arg.role === 'value' && arg.as === 'contenthash')
+
+/** The chain's reads of one candidate: the code against the declaration, then the views the declaration names, and the addresses published for the site when the call sets one. */
+async function readChain (entry: NameCallContract, fn: NameCallFunction, views: Extract<NameCallPlan, { readonly ok: true }>, chain: NameChain, published: PublishedAddresses | undefined, input: NameCallInput): Promise<NameCallChain> {
   const deadlineMs = Math.min(chain.deadlineMs ?? NAME_CALL_SHEET_MS, Math.max(1, input.deadlineMs))
   const { reading, close } = openReading({ ...chain, deadlineMs }, input.origin, { caller: WALLET_PRINCIPAL, signal: input.signal })
   try {
@@ -114,11 +123,17 @@ async function readChain (entry: NameCallContract, fn: NameCallFunction, views: 
       const got = data === undefined ? undefined : await callContract(entry, data, reading)
       return got === undefined ? 'unread' : { value: got.data, proven: got.proven }
     }
-    const [code, now, nameOf] = await Promise.all([readContract(entry, reading, true), answer(fn.now, views.now), answer(fn.nameOf, views.nameOf)])
+    // A listing that fails or is late is an empty one: a new value is then not the site's own, which is the careful reading.
+    const listed = async (): Promise<readonly string[] | undefined> => {
+      if (published === undefined || !setsContenthash(fn)) return undefined
+      const none: readonly string[] = []
+      return await Promise.race([published({ caller: input.root, origin: input.origin, sender: input.sender, ms: deadlineMs, signal: reading.signal }).catch(() => none), reading.expired.then(() => none)])
+    }
+    const [code, now, nameOf, known] = await Promise.all([readContract(entry, reading, true), answer(fn.now, views.now), answer(fn.nameOf, views.nameOf), listed()])
     const verdict = checkCode(entry, code.reads)
     if (verdict === 'unread') return { kind: 'unread' }
     if (verdict !== 'match') return { kind: 'changed', why: IMPLEMENTATION_MISMATCH.has(verdict) ? 'implementation-changed' : 'code-changed' }
-    return { kind: 'read', code: code.proven ? 'proven' : 'unproven', ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }) }
+    return { kind: 'read', code: code.proven ? 'proven' : 'unproven', ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }), ...(known === undefined ? {} : { published: known }) }
   } catch {
     return { kind: 'unread' }
   } finally {
@@ -154,7 +169,7 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
           hash: nameCallHashOf(contract),
           siblings,
           signer,
-          read: async (input) => await readChain(contract, fn, plan, deps.chain, input),
+          read: async (input) => await readChain(contract, fn, plan, deps.chain, deps.published, input),
           reads: (context) => readNameCall(to, tx.chainId, tx.data, tx.value, NO_FEE, context) !== null
         }
       }

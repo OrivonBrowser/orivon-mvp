@@ -28,6 +28,7 @@ export const setTextData = (label: string, key: string, value: string): Uint8Arr
   hexToBytes(encodeFunctionData({ abi: parseAbi(['function setText(bytes32 name, string key, string value)']), args: [labelOf(label), key, value] } as never).slice(2))
 export const addressWord = (address: string): Uint8Array => hexToBytes(`${'00'.repeat(12)}${address.slice(2)}`)
 export const stringAnswer = (text: string): Uint8Array => hexToBytes(encodeAbiParameters([{ type: 'string' }], [text]).slice(2))
+export const bytesAnswer = (bytes: Uint8Array): Uint8Array => hexToBytes(encodeAbiParameters([{ type: 'bytes' }], [`0x${Buffer.from(bytes).toString('hex')}`]).slice(2))
 
 /** What the person's node does: the world's code and slots, and the answer of each view the declaration reads. */
 export interface Node {
@@ -40,6 +41,8 @@ export interface NodeOptions {
   readonly proven?: boolean
   readonly holder?: string
   readonly text?: string
+  /** What a view that returns a contenthash answers: the bytes the record holds. */
+  readonly content?: Uint8Array
   readonly deadlineMs?: number
   /** Answers nothing, ever: the node is out of reach. */
   readonly silent?: boolean
@@ -57,7 +60,7 @@ export function nodeWith (options: NodeOptions = {}): Node {
     if (options.refusing === true) throw new Error('no provider can answer this call now')
     if (transaction === undefined) return await base.read(fn, args, over)
     const selector = Buffer.from(transaction.data.subarray(0, 4)).toString('hex')
-    const value = selector === HOLDER_SELECTOR ? addressWord(options.holder ?? `0x${'00'.repeat(20)}`) : stringAnswer(options.text ?? '')
+    const value = selector === HOLDER_SELECTOR ? addressWord(options.holder ?? `0x${'00'.repeat(20)}`) : options.content !== undefined ? bytesAnswer(options.content) : stringAnswer(options.text ?? '')
     return { value: { data: value, revert: null, offchainLookup: null }, proven: options.proven ?? true, block: 100 }
   }
   return { asked, chain: { provenRead, ...(options.deadlineMs === undefined ? {} : { deadlineMs: options.deadlineMs }) } }
@@ -80,6 +83,8 @@ export interface WorldOptions extends NodeOptions {
   readonly providers?: (hash: string) => readonly MixProvider[]
   readonly answerer?: string | undefined
   readonly revoked?: boolean
+  /** The addresses the browser published for the site; left out, the sheet lists none. */
+  readonly published?: NameCallDeps['published']
   readonly options?: FixtureOptions
 }
 
@@ -89,7 +94,7 @@ export async function worldOf (over: WorldOptions = {}): Promise<World> {
   const entries = over.entries ?? seeded(installed(resolverOf([contract]), NAMESPACE))
   const node = nodeWith(over)
   const hash = nameCallHashOf(contract)
-  const nameCalls = createNameCalls({ entries: () => entries, revoked: () => over.revoked === true, answerer: () => 'answerer' in over ? over.answerer : PRINCIPAL, chain: node.chain })
+  const nameCalls = createNameCalls({ entries: () => entries, revoked: () => over.revoked === true, answerer: () => 'answerer' in over ? over.answerer : PRINCIPAL, chain: node.chain, ...(over.published === undefined ? {} : { published: over.published }) })
   const fixture = await walletFixture({ nameCalls, ...over.options })
   fixture.scores.set(id(REGISTRY), 3)
   fixture.voices.set(id(REGISTRY), (over.providers ?? ((each) => [confirming(FIRST, each)]))(hash))

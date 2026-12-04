@@ -3,11 +3,13 @@
 import { setNameChangeReader, setNameJudgementReader } from '../diagnostics/name-change-hook.js'
 import { exposeNameChangesForTests } from '../dev/dev-name-changes.js'
 import type { Announcer } from '../announce/announcer.js'
+import { publishedAddresses, spelledAsContenthash } from '../announce/published-addresses.js'
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import type { FeedKeys } from '../swarm-publish/feed-keys.js'
 import { seatedNameChanges } from '../wallet/name-change-seat.js'
+import { seatPublishedAddresses } from '../wallet/published-seat.js'
 import { readMs } from './chain-reader.js'
 import { NameChangeStats } from './name-change-stats.js'
 import { createNameRecords } from './name-records.js'
@@ -42,17 +44,15 @@ export function installNameRecords ({ callInternal, verifier, announcer, swarmFe
   setNameChangeReader(() => stats.reading())
   setNameJudgementReader(() => stats.judgements())
   exposeNameChangesForTests()
+  const published = publishedAddresses({ announcer, swarmFeeds })
+  // The signing sheet of a name system's call reads the same list for the site that asks.
+  seatPublishedAddresses(async (call) => spelledAsContenthash(await published(call)))
   return createNameRecords({
     callInternal,
     provenRead: createEthProvenRead(verifier),
     forget: async (host, deadlineMs) => await verifier.verifierNameForget(host, deadlineMs),
     book: seatedNameChanges,
-    published: async (call) => {
-      const here = await announcer.addresses({ caller: call.caller, origin: call.origin, sender: call.sender, ms: readMs(call.deadlineAt, now()), signal: call.signal })
-      // A feed manifest is an address too: the name keeps pointing at it as the site publishes again.
-      const feeds = await swarmFeeds?.manifests(call.caller).catch(() => []) ?? []
-      return [...here, ...feeds.map((reference) => `bzz://${reference}`)]
-    },
+    published: async (call) => await published({ caller: call.caller, origin: call.origin, sender: call.sender, ms: readMs(call.deadlineAt, now()), signal: call.signal }),
     stats,
     now,
     wait
