@@ -11,7 +11,7 @@ import { createTurns } from '../../../main/integrations/turns.js'
 import { conformanceStandIn } from '../../../main/dev/dev-integration-calls.js'
 import { createInstallRunner } from '../../../main/integrations/install-runner.js'
 import { ORIGIN, createRig, refusingNodes } from '../../../main/integrations/tests/install-rig.js'
-import type { Rig } from '../../../main/integrations/tests/install-rig.js'
+import type { Rig, Site } from '../../../main/integrations/tests/install-rig.js'
 import { listedFrom } from '../../../main/preinstalled/tests/site-fixture.js'
 import { startPreinstalls } from '../../../main/preinstalled/start.js'
 import { BITCOIN_DECLARATION_ID, BTC_PRICE_CODE, ETH_PRICE_CODE, NODES_APP_ID, NODES_DECLARATIONS, NODES_NAME, NODES_SUMMARY, PRICES_DECLARATION_ID } from '../integration/declaration.js'
@@ -28,7 +28,7 @@ beforeAll(async () => {
 
 const rigs: Rig[] = []
 afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
-const rig = (site?: Parameters<typeof createRig>[0]['site']): Rig => {
+const rig = (site?: Partial<Site>): Rig => {
   const made = createRig({ ...(site === undefined ? {} : { site }), paired: PAIRED })
   rigs.push(made)
   return made
