@@ -103,7 +103,6 @@
     "src/main/diagnostics/light-client-facts.ts": 8,
     "src/main/diagnostics/log-read-hook.ts": 2,
     "src/main/diagnostics/model-reading.ts": 1,
-    "src/main/diagnostics/name-change-hook.ts": 3,
     "src/main/diagnostics/pinning-hook.ts": 2,
     "src/main/diagnostics/problem-notes.ts": 1,
     "src/main/diagnostics/publishing-stated.ts": 10,
