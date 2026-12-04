@@ -24,4 +24,5 @@ the test tells Chromium to trust the certificate's key (`test/support/self-signe
 A test build of the shell reaches it through the verifier's test seam: fixture `.eth` names mapped
 to the roots it built, and the gateways a test lists, in order (`src/main/verifier/test-seam.ts`). It
 listens on a port the OS picks, on loopback, so it can never collide with the fixed ports other
-fixtures and `orivon-ports` hold.
+fixtures and `orivon-ports` hold, unless a test gives `port` to stand where an installed node's
+declaration says the node listens.
