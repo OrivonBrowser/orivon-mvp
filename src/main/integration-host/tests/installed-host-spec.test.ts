@@ -53,7 +53,7 @@ describe('installedHostSpec', () => {
     expect(open({ ...peers, capabilities: { net: { tcp: { listen: { local: ['30000-30010'] } } } } }, 'peers')).toMatchObject({ egress: true })
     expect(open({ ...peers, capabilities: { net: { udp: { send: ['a.example:6881'] } } } }, 'peers')).toMatchObject({ egress: true })
     expect(open({ ...peers, capabilities: { fs: {} } }, 'peers')).toMatchObject({ egress: false })
-    expect(open(node, 'node')).toMatchObject({ egress: false })
+    expect(open({ type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'], entry: 'node.html' }, 'node')).toMatchObject({ egress: false })
   })
 
 
