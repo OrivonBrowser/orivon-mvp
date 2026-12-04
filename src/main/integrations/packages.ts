@@ -5,7 +5,6 @@
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { isVerifiedName } from '../../integrations/package-name.js'
-import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { ProtocolDescriptor } from '../../protocols/protocol.js'
@@ -99,13 +98,10 @@ const byType = (members: readonly PackageMember[]): PackageMember[] =>
 
 const listed = (words: readonly string[]): string => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`
 
-/** What an always-on protocol opens: its address schemes. The names under a top-level domain are the claim of a name resolver's row (`namesWords`), never of a descriptor. */
-function protocolWords (descriptor: Pick<ProtocolDescriptor, 'schemes'>): string {
-  return listed(descriptor.schemes.map((scheme) => `${scheme}://`))
+/** What an always-on protocol opens: its address schemes and the names under its top-level domains. */
+function protocolWords (descriptor: Pick<ProtocolDescriptor, 'schemes' | 'topLevelDomains'>): string {
+  return listed([...descriptor.schemes.map((scheme) => `${scheme}://`), ...descriptor.topLevelDomains.map((domain) => `.${domain} names`)])
 }
-
-/** What a name resolver's row opens, read from the namespace it holds: the names under it. */
-const namesWords = (row: IntegrationEntry): string => `${row.key} names`
 
 /** The integrations of `rows`, one member for each registry id, in the order the rows stand in. */
 function membersOf (rows: readonly IntegrationEntry[], mark: (row: IntegrationEntry) => string | undefined, input: PackagesInput): PackageMember[] {
@@ -127,11 +123,10 @@ const markOfRows = (rows: readonly IntegrationEntry[], input: PackagesInput): In
 function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], input: PackagesInput): PackageDetail | undefined {
   const own = new Map<string, number>(each.rows.map((id, at) => [id, at]))
   const ordered = [...rows].sort((a, b) => (own.get(a.id) ?? 0) - (own.get(b.id) ?? 0))
-  const protocols = input.protocols.filter((descriptor) => each.protocols?.includes(descriptor.id) === true && descriptor.schemes.length > 0)
+  const protocols = input.protocols.filter((descriptor) => each.protocols?.includes(descriptor.id) === true)
   const members = [
     ...membersOf(ordered, (row) => row.icon, input),
-    ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true })),
-    ...ordered.filter((row) => row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY).map((row): PackageMember => ({ type: 'protocol', name: namesWords(row), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true }))
+    ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true }))
   ]
   if (members.length === 0 && each.carries === undefined) return undefined
   const levelMark = markOfRows(ordered, input)
