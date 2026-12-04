@@ -8,7 +8,7 @@ import { planWrite } from '../../../protocols/ethfs/write.js'
 import type { PlannedTransaction } from '../../../protocols/ethfs/write.js'
 import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import { ethPayload } from '../../sign-payloads/eth.js'
-import { parseChunkCreation, parseCreateFile, readEthfsCall, ETHFS_FACTORY, ETHFS_FILE_STORE } from '../decoders/ethfs.js'
+import { chunkPointerOf, parseChunkCreation, parseCreateFile, readEthfsCall, ETHFS_FACTORY, ETHFS_FILE_STORE } from '../decoders/ethfs.js'
 import { readEthPayload } from '../eth-decoder.js'
 import { readEthPlan } from '../plan-reading.js'
 
@@ -170,5 +170,38 @@ describe('the facts of a series', () => {
     const paying = readEthPlan([payload(chunk!, 0, { value: 5n * 10n ** 17n })], FROM)
     expect(paying?.rows.find((row) => row.label === 'Amount')?.value).toContain('0.5')
     expect(paying?.headline).toBe('Sign 1 transaction in one series')
+  })
+})
+
+describe('the data contract a chunk creates', () => {
+  it('is the address the library plans for the chunk, and none for a call that is not a chunk', async () => {
+    const plan = await planWrite(new FakeChain().reader(), { chainId: 1, filename: 'x', content: Uint8Array.from({ length: 30_000 }, (_unused, at) => (at * 7 + 3) % 251) })
+    const chunks = plan.transactions.filter((tx) => tx.step === 'chunk')
+    expect(chunks).toHaveLength(2)
+    for (const chunk of chunks) expect(chunkPointerOf(chunk.data)).toBe(chunk.pointer.toLowerCase())
+    expect(chunkPointerOf(plan.transactions.at(-1)!.data)).toBeNull()
+    expect(chunkPointerOf(Uint8Array.from([...chunks[0]!.data, 0]))).toBeNull()
+    expect(chunkPointerOf(new Uint8Array(0))).toBeNull()
+  })
+})
+
+describe('the series that is storage alone', () => {
+  const OTHER = { to: '0x1111111111111111111111111111111111111111', data: new Uint8Array([1, 2, 3, 4]), gas: 50_000 }
+
+  it('is one whose every transaction creates a data contract or registers a file, with the address of each data contract in order', async () => {
+    const planned = await planOf('site/a.txt', 'hello')
+    const reading = readEthPlan(planned.map((tx, at) => payload(tx, at)), FROM)
+    expect(reading?.storage).toBe(true)
+    expect(reading?.pointers).toEqual([planned[0]!.pointer.toLowerCase(), null])
+  })
+
+  it.each([
+    ['one other call among them', async () => { const [chunk, file] = await planOf('a', 'hello'); return [payload(chunk!, 0), payload(OTHER, 1), payload(file!, 2)] }],
+    ['a value sent along', async () => { const [chunk, file] = await planOf('a', 'hello'); return [payload(chunk!, 0), payload(file!, 1, { value: 1n })] }],
+    ['data contracts and no file', async () => { const [chunk] = await planOf('a', 'hello'); return [payload(chunk!, 0)] }],
+    ['a chain the contracts are not on', async () => { const [chunk, file] = await planOf('a', 'hello'); return [payload(chunk!, 0, { chainId: 5 }), payload(file!, 1, { chainId: 5 })] }]
+  ])('is not one with %s', async (_what, build) => {
+    const reading = readEthPlan(await build(), FROM)
+    expect(reading?.storage).toBe(false)
   })
 })

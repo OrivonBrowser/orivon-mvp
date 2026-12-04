@@ -77,7 +77,7 @@ function rig (options: RigOptions = {}) {
     }
     throw new Error('the series did not end')
   }
-  return { store, clock, lines, told, sent, grant, start, over }
+  return { store, clock, lines, told, sent, grant, start, over, wire }
 }
 
 describe('what a record tells a site', () => {
@@ -539,5 +539,49 @@ describe('telling the wallet popover that a series moved', () => {
     await tick()
     expect(seen).toEqual([])
     expect(later.length).toBeGreaterThan(0)
+  })
+})
+
+describe('a plan, which the person confirmed whole and which is sent with no guards of its own', () => {
+  const plan = (rigged: ReturnType<typeof rig>, count: number, more: Partial<SeriesStart> = {}): SeriesProgress => rigged.store.start(SITE, {
+    chainId: 1,
+    site: SITE_ROOT,
+    signer: SIGNER,
+    nonces: Array.from({ length: count }, (_, at) => 7 + at),
+    bytes: Array.from({ length: count }, (_, at) => Uint8Array.of(at + 1)),
+    wire: rigged.wire,
+    ...more
+  })
+
+  it('sends every step in order and ends done, reading no grant and no condition', async () => {
+    const rigged = rig({ granted: async () => { throw new Error('a plan has no grant to read') }, read: async () => { throw new Error('a plan has no condition to read') } })
+    const ended = await rigged.over(SITE, plan(rigged, 3).id)
+    expect(ended.state).toBe('done')
+    expect(rigged.sent).toEqual([1, 2, 3])
+  })
+
+  it('takes a step that reverted as mined when afterReceipt accepts it, and goes on to the next', async () => {
+    const answers = [0, 1]
+    const asked: number[] = []
+    const rigged = rig({ wire: { receipt: async () => ({ ...mined(), status: answers.shift() as 0 | 1 }) } })
+    const ended = await rigged.over(SITE, plan(rigged, 2, { afterReceipt: async (at) => { asked.push(at); return true } }).id)
+    expect(ended.steps.map((step) => step.state)).toEqual(['mined', 'mined'])
+    expect(ended.state).toBe('done')
+    expect(asked).toEqual([0])
+  })
+
+  it('ends failed at a step that reverted when afterReceipt does not accept it, and sends nothing after it', async () => {
+    const rigged = rig({ wire: { receipt: async () => ({ ...mined(), status: 0 }) } })
+    const ended = await rigged.over(SITE, plan(rigged, 3, { afterReceipt: async () => false }).id)
+    expect(ended.steps.map((step) => step.state)).toEqual(['failed', 'skipped', 'skipped'])
+    expect(rigged.sent).toEqual([1])
+  })
+
+  it('is started with all of the guards or none: some of them lets every signed transaction go and starts nothing', () => {
+    const rigged = rig()
+    expect(() => plan(rigged, 2, { checks: [[], []] })).toThrow()
+    expect(rigged.sent).toEqual([])
+    expect(rigged.store.kept(SITE)).toBe(0)
+    expect(rigged.told.filter(([, outcome]) => outcome === 'not-sent')).toHaveLength(2)
   })
 })

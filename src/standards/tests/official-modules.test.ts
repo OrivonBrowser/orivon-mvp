@@ -709,11 +709,11 @@ describe('PASSWORD_0_1', () => {
 
 describe('ETH_0_1 series', () => {
   it('signs a planned series in a group of its own that only the browser can ask, so a page never reaches it', () => {
-    expect([...registry.groupsFor('ETH_0_1')].sort()).toEqual(['addresses', 'plan', 'series', 'sign'])
-    expect(registry.isBrowserOnly('ETH_0_1', 'plan')).toBe(true)
+    expect([...registry.groupsFor('ETH_0_1')].sort()).toEqual(['addresses', 'batch', 'plan', 'series', 'sign'])
+    expect(registry.isBrowserOnly('ETH_0_1', 'batch')).toBe(true)
     expect(registry.isBrowserOnly('ETH_0_1', 'sign')).toBe(false)
-    expect([...registry.functionsFor('ETH_0_1', ['plan'])]).toEqual(['signTransactions'])
-    expect(registry.riskOf('ETH_0_1', 'plan')).toBe(registry.riskOf('ETH_0_1', 'sign'))
+    expect([...registry.functionsFor('ETH_0_1', ['batch'])]).toEqual(['signTransactions'])
+    expect(registry.riskOf('ETH_0_1', 'batch')).toBe(registry.riskOf('ETH_0_1', 'sign'))
   })
 
   it('takes up to 256 transactions of a destination, a gas limit and a chain, and answers one signed transaction for each', () => {

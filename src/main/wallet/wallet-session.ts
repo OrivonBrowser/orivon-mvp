@@ -139,11 +139,19 @@ function tellNeedsSetup (deps: SessionDeps, accountEntryId: string): void {
 /** What a call opens a session for: only an address, or a key to sign, encrypt or decrypt with. A site that asks for the second of an Account that needs setup is told on its tab. */
 export type SessionUse = 'address' | 'key'
 
-export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext, use: SessionUse = 'address'): Promise<Session> {
+export interface SessionOptions {
+  /**
+   * Sign from the address of the site the chain serves, when it serves one, rather than the caller's own. A plan of storage an integration asks for a site pays from that site's address,
+   * as the site's own storage does, and the integration only ever sees the hashes of the transactions.
+   */
+  readonly forSite?: true
+}
+
+export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext, use: SessionUse = 'address', options: SessionOptions = {}): Promise<Session> {
   const parties = partiesOfCall(deps, context, code)
   const principal = parties.caller
   // EthFS stores for a site, so it signs from the address that site was given, never from the main one a separate address keeps apart.
-  const addressOf = parties.caller === ETHFS_PRINCIPAL && parties.onBehalfOf !== undefined ? rootOf(parties) : principal
+  const addressOf = (parties.caller === ETHFS_PRINCIPAL || options.forSite === true) && parties.onBehalfOf !== undefined ? rootOf(parties) : principal
   const found = await deps.service.siteAddress(addressOf, code)
   mustBeWanted(context)
   if (!found.ok) throw fail('unavailable', 'no provider can answer this call now')

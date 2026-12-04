@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { BUCKET_CAPACITY, createRateBuckets, REFILL_PER_SECOND } from '../rate-buckets.js'
 
-const spend = (buckets: ReturnType<typeof createRateBuckets>, key: string, code: string, internal: boolean, times: number): number => {
+const spend = (buckets: ReturnType<typeof createRateBuckets>, key: string, code: string, serving: boolean, times: number): number => {
   let taken = 0
-  for (let n = 0; n < times; n++) if (buckets.take(key, code, internal, 'internal:wallet')) taken += 1
+  for (let n = 0; n < times; n++) if (buckets.take(key, code, serving)) taken += 1
   return taken
 }
 
@@ -26,11 +26,17 @@ describe('the rate buckets', () => {
     expect(spend(buckets, 'site', 'GNOSIS_NET_0_1', false, 1000)).toBe(BUCKET_CAPACITY)
   })
 
-  it('keep the browser\'s other codes at the default for its own reads, apart from the ones that have an allowance', () => {
+  it('give a call that serves a request the allowance of its code, whoever makes it, and keep the default for the codes that have none', () => {
     const buckets = createRateBuckets(() => 0)
-    expect(spend(buckets, 'internal:browser:eth', 'ETH_NET_0_1', true, 1000)).toBe(BUCKET_CAPACITY)
+    expect(spend(buckets, 'internal:browser:eth', 'ETH_NET_0_1', true, 1000)).toBe(512)
+    expect(spend(buckets, 'internal:browser:names', 'NAMES_0_1', true, 1000)).toBe(BUCKET_CAPACITY)
     expect(spend(buckets, 'internal:browser:data', 'DATA_GATHERING_0_1', true, 2000)).toBe(1024)
     expect(spend(buckets, 'internal:verifier', 'PROTOCOL_0_1', true, 2000)).toBe(1024)
+  })
+
+  it('keep the default for a page that asks Ethereum\'s node code, which no allowance of a served request reaches', () => {
+    const buckets = createRateBuckets(() => 0)
+    expect(spend(buckets, 'site', 'ETH_NET_0_1', false, 1000)).toBe(BUCKET_CAPACITY)
   })
 
   it('keep the default for a page that asks the code of an address scheme, which only the browser may ask', () => {

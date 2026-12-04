@@ -9,7 +9,7 @@ import { fail } from '../../broker/errors.js'
 import type { SeriesNet } from './net-reads.js'
 import type { SeriesCheck, SeriesRead } from './series-checks.js'
 import { createSeriesRun, MINE_TIMEOUT_MS } from './series-sender.js'
-import type { SendStep, SeriesEnd, SeriesGuards, SeriesReceipt, SeriesRun, SeriesSenderOptions, SeriesStepReason, SeriesStepState, SeriesWire } from './series-sender.js'
+import type { SendStep, SeriesEnd, SeriesGuards, SeriesHooks, SeriesReceipt, SeriesRun, SeriesSenderOptions, SeriesStepReason, SeriesStepState, SeriesWire } from './series-sender.js'
 
 /** `stopping`: the series was stopped and a transaction of it can still be mined; it ends `cancelled` once that is over. */
 export type SeriesState = 'sending' | 'done' | 'failed' | 'cancelled' | 'stopping'
@@ -64,12 +64,14 @@ export interface SeriesStart {
   readonly nonces: readonly number[]
   /** The signed transactions, in order: the record holds them until the series ends. */
   readonly bytes: readonly Uint8Array[]
-  /** The conditions of each step, in order. */
-  readonly checks: readonly (readonly SeriesCheck[])[]
+  /** The conditions of each step, in order. Given with `read` and `granted`, or with neither: a plan of storage is sent with no guards of its own, the person having confirmed all of it. */
+  readonly checks?: readonly (readonly SeriesCheck[])[]
   readonly wire: SeriesWire
-  readonly read: SeriesRead
+  readonly read?: SeriesRead
   /** Whether the site still holds the grant the series was confirmed under. */
-  readonly granted: (signal: AbortSignal) => Promise<boolean>
+  readonly granted?: (signal: AbortSignal) => Promise<boolean>
+  /** Asked when a step was mined and reverted (status 0): `true` takes the step as mined all the same, which the series then goes on from. */
+  readonly afterReceipt?: SeriesHooks['afterReceipt']
   /** Told once, when the series is over or was never started, so that what was held for it (a listener on the grant) goes. */
   readonly release?: () => void
 }
@@ -286,12 +288,23 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
       const count = start.bytes.length
       const steps: Step[] = Array.from({ length: count }, newStep)
       const abort = new AbortController()
-      const guards: SeriesGuards = { chainId: start.chainId, signer: start.signer, nonces: start.nonces, checks: start.checks, read: start.read, granted: start.granted }
-      const run = createSeriesRun(ports, options, { steps, address: start.signer.toLowerCase(), signal: abort.signal, wire: start.wire, guards })
+      const { checks, read, granted } = start
+      const guarded = checks !== undefined || read !== undefined || granted !== undefined
+      const guards: SeriesGuards | undefined = checks === undefined || read === undefined || granted === undefined ? undefined : { chainId: start.chainId, signer: start.signer, nonces: start.nonces, checks, read, granted }
+      const run = createSeriesRun(ports, options, {
+        steps,
+        address: start.signer.toLowerCase(),
+        signal: abort.signal,
+        wire: start.wire,
+        ...(guards === undefined ? {} : { guards }),
+        ...(start.afterReceipt === undefined ? {} : { hooks: { afterReceipt: start.afterReceipt } })
+      })
       // The bytes are the run's from here, so that whatever ends the start lets every one go, and the places they hold go with them.
       run.take(start.bytes)
       try {
-        if (count === 0 || start.nonces.length !== count || start.checks.length !== count) throw new Error('the series was signed with other numbers than it was asked for')
+        // A series has every guard or none: one given alone would run with the rest missing.
+        if (guarded && (checks === undefined || read === undefined || granted === undefined)) throw new Error('a series has all of its guards or none')
+        if (count === 0 || start.nonces.length !== count || (checks !== undefined && checks.length !== count)) throw new Error('the series was signed with other numbers than it was asked for')
         if (ownedBy(owner).length >= MAX_KEPT_PER_OWNER) throw fail('limit', `${String(MAX_KEPT_PER_OWNER)} series are kept for this site already; they are forgotten an hour after they end`)
       } catch (error) {
         run.release()

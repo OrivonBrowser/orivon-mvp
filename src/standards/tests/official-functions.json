@@ -98,13 +98,21 @@
     "functions": {
       "chainId": "addresses",
       "getAddresses": "addresses",
+      "planCancel": "plan",
+      "planStatus": "plan",
+      "sendPlan": "plan",
       "sendSeries": "series",
       "seriesCancel": "series",
       "seriesStatus": "series",
       "signMessage": "sign",
       "signTransaction": "sign",
-      "signTransactions": "plan",
+      "signTransactions": "batch",
       "signTypedData": "sign"
+    },
+    "profiles": {
+      "PLAN": [
+        "plan"
+      ]
     }
   },
   "ETH_NET_0_1": {

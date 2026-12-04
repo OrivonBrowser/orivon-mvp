@@ -4,13 +4,16 @@
 // and a series that changes asks again, because a new call prepares and shows its own. The members' nonces are taken through the door a site's own
 // transaction takes its nonce through (`site-transaction.ts`): the first after the payments of the address, the others in a row behind it, and every one stays
 // held until the EthFS node tells how its send ended, so no payment is signed at a nonce of the series and the series is never signed at a payment's.
-// Taking the places and preparing (`prepareSeries`) and signing all or none (`signAll`) are the part a site's series (`sign-series.ts`) shares; its sheet and its checks are its own.
+// Taking the places and preparing (`prepareSeries`), the sheet and the signing of all or none (`signShown`, `signAll`) are the part a site's series (`sign-series.ts`) and a storage plan
+// (`sign-storage.ts`) share; their checks are their own.
 import { fail } from '../../broker/errors.js'
 import { ETHFS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { AccountRefusal, SignRequest } from '../../wallet/account.js'
 import type { CoreCrypto, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
+import type { FactRow } from '../../wallet/eth/eth-facts.js'
 import { readEthPlan } from '../../wallet/eth/plan-reading.js'
+import type { PlanReading } from '../../wallet/eth/plan-reading.js'
 import { screenPayload } from '../../wallet/policy/sign-screening.js'
 import type { ScreeningRisk } from '../../wallet/policy/sign-screening.js'
 import type { ProviderContext } from '../standards/standard-router.js'
@@ -202,10 +205,28 @@ async function signPlaced (deps: SignFlowDeps, job: PlanJob, placed: PlacedTrans
   if (!prepared.ok) return refused()
   const { members } = prepared
   mustBeWanted(context)
-
-  const payloads = members.map(({ ready }) => ready.request.payload)
-  const reading = readEthPlan(payloads, session.text)
+  const reading = readEthPlan(members.map(({ ready }) => ready.request.payload), session.text)
   if (reading === null) return refused()
+  return await signShown(deps, job, members, placed, { reading, confirmLabel: 'Sign all' })
+}
+
+/** What the sheet of a series says beyond the reading of its members, and how the signatures are checked. */
+export interface Shown {
+  readonly reading: PlanReading
+  readonly confirmLabel: string
+  /** Rows the sheet adds after the reading's. */
+  readonly rows?: readonly FactRow[]
+  /** Judges the bytes signed for the member `at` before they are kept; false ends the signing with nothing sent. */
+  readonly check?: SignJob['check']
+}
+
+/**
+ * The sheet of `members`, drawn from the unsigned bytes of each under the totals of `shown.reading`, and what the Account does once the person confirmed: every member signed,
+ * or none. The signed bytes are those of the members the sheet showed.
+ */
+export async function signShown (deps: SignFlowDeps, job: Pick<PlanJob, 'session' | 'context' | 'crypto'>, members: readonly Member[], placed: readonly PlacedTransaction[], shown: Shown): Promise<Uint8Array[]> {
+  const { session, context, crypto } = job
+  const { reading } = shown
   const origin = originOf(session.root)
   const screens = members.map(({ ready }) => screenPayload({ payloadType: ready.request.payloadType, payload: ready.request.payload, origin }))
   const risk = screens.reduce<ScreeningRisk>((worst, each) => RANK.indexOf(each.risk) > RANK.indexOf(worst) ? each.risk : worst, 'low')
@@ -213,8 +234,8 @@ async function signPlaced (deps: SignFlowDeps, job: PlanJob, placed: PlacedTrans
   const operationScore = last === undefined ? 'not rated' : await rateOperation(last, deps.scoreOf, origin)
   mustBeWanted(context)
   const screened = [...new Set(screens.flatMap((each) => each.warnings))]
-  const facts = withWarnings({ headline: reading.headline, rows: reading.rows, chips: reading.warnings.map((text) => ({ kind: 'caution' as const, text })) }, screened)
-  const { spec, place } = await frame(deps, { session, context, code: CODE, verb: reading.verb, confirmLabel: 'Sign all' }, facts, risk, operationScore)
+  const facts = withWarnings({ headline: reading.headline, rows: [...reading.rows, ...shown.rows ?? []], chips: reading.warnings.map((text) => ({ kind: 'caution' as const, text })) }, screened)
+  const { spec, place } = await frame(deps, { session, context, code: CODE, verb: reading.verb, confirmLabel: shown.confirmLabel }, facts, risk, operationScore)
 
   return await confirmed(deps, {
     session,
@@ -223,6 +244,6 @@ async function signPlaced (deps: SignFlowDeps, job: PlanJob, placed: PlacedTrans
     place,
     entry: members.map(({ ready }) => ({ kind: 'sign' as const, operation: ready.request.payloadType, scheme: ready.request.scheme, path: ready.request.path, headline: reading.headline })),
     onConfirm: () => { for (const each of placed) each.confirmed() },
-    act: signAll({ deps, session, context, crypto, members, placed })
+    act: signAll({ deps, session, context, crypto, members, placed, ...(shown.check === undefined ? {} : { check: shown.check }) })
   })
 }

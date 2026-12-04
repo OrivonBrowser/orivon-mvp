@@ -5,7 +5,7 @@ import { toChecksumAddress } from '../sign-payloads/eth-address.js'
 import { ETH_PAYLOAD_TAGS } from '../sign-payloads/eth.js'
 import { parseUnsignedTransaction } from '../sign-payloads/eth-transaction.js'
 import type { EthTransaction } from '../sign-payloads/eth-transaction.js'
-import { parseChunkCreation, parseCreateFile, ETHFS_FACTORY, ETHFS_FILE_STORE } from './decoders/ethfs.js'
+import { chunkPointerOf, parseChunkCreation, parseCreateFile, ETHFS_CHAINS, ETHFS_FACTORY, ETHFS_FILE_STORE } from './decoders/ethfs.js'
 import { clip, shortAddress } from './eth-facts.js'
 import type { FactRow } from './eth-facts.js'
 import { chainName, chargesDataFee, nativeAmount, nativeFee } from './eth-known.js'
@@ -25,6 +25,13 @@ export interface PlanReading {
   readonly transactions: number
   /** Files whose creation is in the series. */
   readonly files: number
+  /**
+   * Whether the series is storage and nothing else: on a chain that has the contracts, every transaction creates a data contract through the content-addressed factory or registers a
+   * file with the file store, none sends a value, and at least one registers a file. The only series a caller that is not the browser's own is let sign.
+   */
+  readonly storage: boolean
+  /** The address each transaction creates a data contract at, in order, or null for a transaction that creates none: what tells a data contract another transaction created meanwhile from a failure. */
+  readonly pointers: readonly (string | null)[]
 }
 
 const grouped = (value: bigint): string => value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')
@@ -126,12 +133,15 @@ export function readEthPlan (payloads: readonly Uint8Array[], from: string): Pla
   if (allEthfs) rows.push({ label: 'Kept', value: 'Public and for ever: anyone can read it and it cannot be removed' })
 
   const files = names.length
+  const storage = allEthfs && value === 0n && ETHFS_CHAINS.has(first.chainId)
   return {
     headline: allEthfs ? `Store ${files.toString()} file${files === 1 ? '' : 's'} on EthFS with ${count.toString()} transaction${count === 1 ? '' : 's'}` : `Sign ${count.toString()} transaction${count === 1 ? '' : 's'} in one series`,
     verb: allEthfs ? `store ${files.toString()} file${files === 1 ? '' : 's'} on Ethereum (EthFS)` : `sign ${count.toString()} transactions`,
     rows,
     warnings: [...warnings],
     transactions: count,
-    files
+    files,
+    storage,
+    pointers: steps.map((step) => step.kind === 'chunk' ? chunkPointerOf(step.tx.data) : null)
   }
 }
