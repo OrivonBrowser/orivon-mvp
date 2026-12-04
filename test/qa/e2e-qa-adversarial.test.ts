@@ -23,7 +23,7 @@ import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { allowOnThisSite, request, refused } from '../integrations/ethereum-support.js'
 import { nostr, OWN_KEY, refused as nostrRefused, DECLINED, EVENT } from '../integrations/nostr-support.js'
 import { allowOnThisSite as allowBitcoin, request as bitcoinRequest, refused as bitcoinRefused } from '../integrations/bitcoin-support.js'
-import { startEsploraFixture } from '../support/esplora-fixture.js'
+import { startEsploraNames } from '../support/esplora-fixture.js'
 import { connectDapp, heard, heardAccounts, listen } from '../integrations/ethereum-events-support.js'
 import type { AppServer } from '../integrations/use-support.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
@@ -450,8 +450,9 @@ describe('OrivonProviders.BitcoinProvider: a page speaks for its own origin and 
   const PAYMENT = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
 
   it('answers a second origin as itself when another is connected, and a cross-origin frame cannot reach its parent\'s provider', async () => {
-    const esplora = await startEsploraFixture()
-    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}` } })
+    const names = await startEsploraNames()
+    const esplora = names.first
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...names.env } })
     const framed = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>other</title><body>other</body>' }, '/frame.html': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>frame</title><body>frame</body>' } })
     const connected = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: `<!doctype html><title>connected</title><body><iframe id="child" src="${framed.origin}/frame.html"></iframe></body>` } })
     try {
@@ -485,7 +486,7 @@ describe('OrivonProviders.BitcoinProvider: a page speaks for its own origin and 
       await closeElectron(app).catch(() => {})
       await connected.close()
       await framed.close()
-      await esplora.close()
+      await names.close()
     }
   }, QA_TEST_TIMEOUT_MS * 2)
 })

@@ -7,8 +7,8 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { BROADCAST_TXID, CONFIRMED_COIN, FEE_ESTIMATES, KNOWN_ADDRESS, KNOWN_TX_HEX, POOL_COIN, SPENDING_TX, TIP_HEIGHT, startEsploraFixture } from '../support/esplora-fixture.js'
-import type { EsploraFixture } from '../support/esplora-fixture.js'
+import { BROADCAST_TXID, CONFIRMED_COIN, FEE_ESTIMATES, KNOWN_ADDRESS, KNOWN_TX_HEX, POOL_COIN, SPENDING_TX, TIP_HEIGHT, startEsploraNames } from '../support/esplora-fixture.js'
+import type { EsploraFixture, EsploraNames } from '../support/esplora-fixture.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { askUseTracked, bytesOf, hexOf, openSite, readRows, runCode } from './code-support.js'
@@ -23,14 +23,17 @@ const UNKNOWN_TX = 'e'.repeat(64)
 
 let app: ElectronApplication
 let chrome: Page
+let names: EsploraNames
 let first: EsploraFixture
 let second: EsploraFixture
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  first = await startEsploraFixture()
-  second = await startEsploraFixture()
-  const launched = await launchShell({ env: { ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(first.port)},http://127.0.0.1:${String(second.port)}` } })
+  // One fixture for each server the Bitcoin node declares, reached under its real name over https (`ORIVON_TEST_INTEGRATION_SERVERS`).
+  names = await startEsploraNames({ separate: true })
+  first = names.first
+  second = names.second
+  const launched = await launchShell({ env: names.env })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -39,8 +42,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close().catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
-  await first.close()
-  await second.close()
+  await names.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -55,7 +57,7 @@ it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the r
   await panel.waitForSelector('.q:not(.arming)')
   const rows = await readRows(panel)
   expect(rows.map((row) => row.tag)).toEqual([READONLY])
-  expect(rows[0]?.detail).toContain('Answered by mempool.space (Bitcoin) (mempool.space, then blockstream.info) · Integration L1 · Orivon')
+  expect(rows[0]?.detail).toContain('Answered by mempool.space (Bitcoin) (a hidden page of nodes.orivon.invalid) · Integration not rated')
   await answerQuestion(app, 'Allow on this site')
   const outcome = await asked.outcome
   expect(outcome).toMatchObject({ handles: [{ code: READONLY }] })
@@ -121,7 +123,7 @@ it('[app:btc-net-0-1-broadcast-sends-once] a granted broadcast posts the signed 
   const sent = await runCode(site, view, FULL, [{ fn: 'broadcastTransaction', args: [bytesOf(SIGNED)] }, { fn: 'getBlockHeight' }])
   expect(sent.functions).toContain('broadcastTransaction')
   expect(sent.steps).toEqual([{ ok: true, value: BROADCAST_TXID }, { ok: true, value: TIP_HEIGHT }])
-  expect(first.requests.filter((request) => request.method === 'POST')).toEqual([{ method: 'POST', url: '/tx', host: expect.stringContaining('127.0.0.1'), body: Buffer.from(SIGNED).toString('hex') }])
+  expect(first.requests.filter((request) => request.method === 'POST')).toEqual([{ method: 'POST', url: '/tx', host: 'mempool.space', body: Buffer.from(SIGNED).toString('hex') }])
 
   // An explorer that refuses the transaction says so once, and it is not offered to another.
   first.broadcast = 'refuse'

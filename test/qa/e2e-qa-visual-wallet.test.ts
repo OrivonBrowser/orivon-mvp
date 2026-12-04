@@ -10,8 +10,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { runPhase } from '../support/e2e-helpers.js'
-import { startEsploraFixture } from '../support/esplora-fixture.js'
-import type { EsploraFixture } from '../support/esplora-fixture.js'
+import { startEsploraNames } from '../support/esplora-fixture.js'
+import type { EsploraNames } from '../support/esplora-fixture.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -41,11 +41,11 @@ async function openWallet (app: ElectronApplication, chrome: Page): Promise<Page
   return app.windows().find((w) => w.url().includes('/renderer/wallet-popover/index.html') && !w.isClosed()) as Page
 }
 
-interface Fixtures { readonly rpc: RunningEthRpcFixture, readonly esplora: EsploraFixture }
+interface Fixtures { readonly rpc: RunningEthRpcFixture, readonly esplora: EsploraNames }
 
 async function withFixtures<T> (run: (fixtures: Fixtures) => Promise<T>): Promise<T> {
   const rpc = await startEthRpcFixture()
-  const esplora = await startEsploraFixture()
+  const esplora = await startEsploraNames()
   try {
     return await run({ rpc, esplora })
   } finally {
@@ -59,7 +59,7 @@ for (const scheme of SCHEMES) {
     await withFixtures(async ({ rpc, esplora }) => {
       const { app, chrome } = await launchShell({
         scheme,
-        env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}` }
+        env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ...esplora.env }
       })
       try {
         await runPhase('visual state of the wallet popover with a ready account', async (check) => {
