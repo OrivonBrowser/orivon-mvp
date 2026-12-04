@@ -16,6 +16,7 @@ import type { AcquireResult } from '../../integration-host/host-pool.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createHostedProviders, hostedChannelsOf } from '../hosted-providers.js'
+import type { TunnelKind } from '../../route/route-state.js'
 import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import { createStandardsService } from '../standards-service.js'
 import { createAgentModeStore } from '../../agent-floor/mode-store.js'
@@ -63,7 +64,7 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes,
   service.install(installed(options.listens === true ? withListen(withNet(nodeDeclaration('mine', [READ]))) : withNet(nodeDeclaration('mine', [READ])), READ))
   const standards = createStandardsService({ now: Date.now })
   const doc = document()
-  const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
+  const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown> = []
   const started: Principal[] = []
   const startedRoutes: Array<'nym' | 'socks5' | 'integration' | undefined> = []
   let routeStarted: 'nym' | 'socks5' | 'integration' | undefined
@@ -86,7 +87,7 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes,
       }
     }),
     integrationHost: {
-      onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => { observers.push(observer) },
+      onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown) => { observers.push(observer) },
       functionsFrom: () => {},
       lifetime: {
         noteLack: (principal: Principal, code: string, missing: readonly string[]) => { lacks.push({ principal, code, missing }) },
