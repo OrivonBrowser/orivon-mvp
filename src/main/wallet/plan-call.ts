@@ -1,8 +1,9 @@
 // The three calls of the `plan` group of ETH_0_1, answered over the records of series (`series-store.ts`): `sendPlan` signs a plan of storage transactions after one confirmation
 // and starts sending it, `planStatus` and `planCancel` answer by id, to the caller and the site it works for and to no one else. Any caller that was given the group may ask:
 // what fences it is what the plan signs (`sign-storage.ts`), not who asks. An integration that asks for a site pays from that site's address, and is answered only the id and the
-// state of each step: the signed bytes stay in the record until the plan ends. A plan is sent with no guards of its own: the person confirmed every transaction of it, and a
-// page or an integration that goes away does not stop it; the wallet's own list of what is being sent has the person's Stop.
+// state of each step: the signed bytes stay in the record until the plan ends. The person confirmed every transaction of a plan, so a page or an integration that goes away does not
+// stop it; the grant of the `plan` group is held as a series' grant is (`series-grant.ts`), so a grant the person removes, or an integration they remove, stops the steps not yet sent,
+// and the wallet's own list of what is being sent has the person's Stop.
 import { fail } from '../../broker/errors.js'
 import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
@@ -19,6 +20,7 @@ import { addressInTheWay, placeTransaction, placingOf } from './site-transaction
 import { openSession } from './wallet-session.js'
 
 const CODE = 'ETH_0_1'
+const GROUP = 'plan'
 
 /** The functions of the `plan` group of ETH_0_1. */
 export const PLAN_FUNCTIONS: ReadonlySet<string> = new Set(['sendPlan', 'planStatus', 'planCancel'])
@@ -42,6 +44,8 @@ async function startPlan (deps: WalletProvidersDeps, context: ProviderContext, p
   const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
   const signed = await signStoragePlan(deps.flow, { session, context, crypto, ask: asked, place })
   const wire = deps.reads.series(parties)
+  // The grant is read here and not before, once every signature is made: one that cannot be read is not held, so the plan stops at its first step rather than send for a caller that may have lost it.
+  const watch = deps.seriesGrants?.(parties.caller, rootOf(parties), GROUP) ?? null
   try {
     return store.start(owner, {
       chainId: signed.chainId,
@@ -50,6 +54,8 @@ async function startPlan (deps: WalletProvidersDeps, context: ProviderContext, p
       nonces: signed.nonces,
       bytes: signed.bytes,
       wire: seriesWireOver(wire),
+      granted: async () => watch?.stands() === true,
+      release: () => { watch?.release() },
       // A data contract another transaction created meanwhile reverts the step that creates it, and the content is there all the same: the step counts as mined.
       afterReceipt: async (at, _receipt, signal) => {
         const pointer = signed.pointers[at]
@@ -59,6 +65,7 @@ async function startPlan (deps: WalletProvidersDeps, context: ProviderContext, p
       }
     })
   } catch (error) {
+    watch?.release()
     for (const each of signed.placed) each.unsigned()
     throw error
   }

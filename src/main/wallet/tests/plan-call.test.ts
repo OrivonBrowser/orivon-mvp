@@ -76,6 +76,8 @@ function watched (fixture: WalletFixture, options: { readonly open?: boolean, re
   return { sent, asked, gate }
 }
 
+const settle = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 40)) }
+
 const nonceOf = (raw: Uint8Array): number => parseTransaction(`0x${bytesToHex(raw)}`).nonce as number
 
 describe('a plan of storage asked for by an integration', () => {
@@ -366,6 +368,70 @@ describe('how a plan is sent', () => {
     expect(fixture.sheets).toHaveLength(1)
     gate.open = true
     await untilEnds(fixture, first.id)
+  })
+})
+
+describe('the grant a plan is sent under', () => {
+  it('stops at the next step when the person removes the grant of the caller (or removes the integration, which takes it), and says so', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.newTab(4)
+    const { sent, gate } = watched(fixture, { open: false })
+    const progress = await askFor(fixture, planOf(await storage(1)))
+    await settle()
+    fixture.grant.remove()
+    gate.open = true
+    const ended = await untilEnds(fixture, progress.id)
+    expect(ended.state).toBe('cancelled')
+    expect(ended.steps.map((step) => step.state)).toEqual(['mined', 'skipped'])
+    expect(ended.steps[1]).toMatchObject({ state: 'skipped', reason: 'revoked' })
+    expect(sent).toHaveLength(1)
+  })
+
+  it('goes on to its end when the site\'s last page closes and takes a this-time grant with it: the person confirmed the whole plan', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.grant.give('this-time')
+    const tab = fixture.newTab(4)
+    const { sent, gate } = watched(fixture, { open: false })
+    const progress = await askFor(fixture, planOf(await storage(1)))
+    await settle()
+    tab.alive = false
+    fixture.grant.closeLastPage()
+    gate.open = true
+    const ended = await untilEnds(fixture, progress.id)
+    expect(ended.state).toBe('done')
+    expect(sent).toHaveLength(2)
+  })
+
+  it('sends nothing when the grant cannot be read at all', async () => {
+    const fixture = await walletFixture({ grantUnread: true })
+    fixture.auto.answer = 'confirm'
+    fixture.newTab(4)
+    const { sent } = watched(fixture)
+    const ended = await untilEnds(fixture, (await askFor(fixture, planOf(await storage(1)))).id)
+    expect(ended.state).toBe('cancelled')
+    expect(ended.steps.map((step) => step.state)).toEqual(['skipped', 'skipped'])
+    expect(sent).toEqual([])
+  })
+
+  it('listens to the grant while the plan goes on and no longer once it is over, and listens to none for a plan that could not start', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.newTab(4)
+    const { gate } = watched(fixture, { open: false })
+    const progress = await askFor(fixture, planOf(await storage(1)))
+    expect(fixture.grant.listening()).toBe(1)
+    gate.open = true
+    await untilEnds(fixture, progress.id)
+    for (let turn = 0; turn < 50 && fixture.grant.listening() > 0; turn += 1) await settle()
+    expect(fixture.grant.listening()).toBe(0)
+    const real = (await walletFixture()).series as NonNullable<WalletFixture['series']>
+    const refused = await walletFixture({ series: { ...real, start: () => { throw Object.assign(new Error('limit'), { code: 'limit' }) } } })
+    refused.auto.answer = 'confirm'
+    refused.newTab(4)
+    expect(await codeOf(askFor(refused, planOf(await storage(1))))).toBe('limit')
+    expect(refused.grant.listening()).toBe(0)
   })
 })
 

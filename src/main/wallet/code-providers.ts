@@ -60,8 +60,8 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly nameCalls?: NameCalls
   /** The records of the series sites send. Left out, a series is unavailable. */
   readonly series?: SeriesStore
-  /** The watch of the grant of the `series` group of ETH_0_1 that `principal` holds for the site `root`, taken when a series was confirmed and asked before each step is sent. Left out, none is held, and a series stops at its first step. */
-  readonly seriesGrants?: (principal: string, root: string) => SeriesGrantWatch | null
+  /** The watch of the grant of `group` of ETH_0_1 (`series` when left out, `plan` for a storage plan) that `principal` holds for the site `root`, taken when a series or plan was confirmed and asked before each step is sent. Left out, none is held, and a series or plan stops at its first step. */
+  readonly seriesGrants?: (principal: string, root: string, group?: string) => SeriesGrantWatch | null
 }
 
 const WHERE = 'this computer'

@@ -1,8 +1,9 @@
-// The one sender of a signed series of Ethereum transactions, shared by every record that sends one (the EthFS uploads, a site's series). The transactions go in the
+// The one sender of a signed series of Ethereum transactions, shared by every record that sends one (a storage plan, a site's series). The transactions go in the
 // order they were signed, each only after the receipt of the one before shows status 1, and none is ever handed to the node twice. The sender tells the nonce door how every
 // send ended (and that a transaction it never sent was not sent), so a payment from the account signs after the sent ones and never at a nonce a transaction of the series
 // may still be mined at, and it drops the signed bytes when the run ends. It words nothing: a record turns the end it answers into its own states and sentences.
-// A run with guards (a site's series) also reads the person's node before each step and while one is out; a run without them (the EthFS uploads) reads nothing of its own.
+// A run with guards (a site's series) also reads the person's node before each step and while one is out; a run without them (a storage plan) reads nothing of its own, and holds
+// at most the grant it was confirmed under.
 // Durable: it imports no Electron.
 
 import { checksHold, CHECK_READ_MS, readUntil } from './series-checks.js'
@@ -88,8 +89,10 @@ export interface SeriesRunConfig<S extends SendStep> {
   readonly signal: AbortSignal
   readonly wire: SeriesWire
   readonly hooks?: SeriesHooks
-  /** Set for a series a site asked for; the EthFS uploads have none. */
+  /** Set for a series a site asked for; a storage plan has none. */
   readonly guards?: SeriesGuards
+  /** Set for a run with no `guards` that still holds a grant (a storage plan): asked before each step, so a grant the person removed stops the steps not yet sent, and nothing else is read. Ignored with `guards`, which carry their own. */
+  readonly granted?: SeriesGuards['granted']
 }
 
 /**
@@ -144,7 +147,7 @@ function costOf (receipt: SeriesReceipt): string | undefined {
 const codeOf = (error: unknown): unknown => typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
 
 export function createSeriesRun<S extends SendStep> (ports: SeriesSenderPorts, options: SeriesSenderOptions, config: SeriesRunConfig<S>): SeriesRun<S> {
-  const { steps, address, signal, wire, hooks, guards } = config
+  const { steps, address, signal, wire, hooks, guards, granted } = config
   const door = options.nonces ?? siteNonces
   const pollMs = options.pollMs ?? POLL_MS
   const mineTimeoutMs = options.mineTimeoutMs ?? MINE_TIMEOUT_MS
@@ -285,6 +288,9 @@ export function createSeriesRun<S extends SendStep> (ports: SeriesSenderPorts, o
         if (guards !== undefined) {
           const stop = await guardsBefore(guards, at, step)
           if (stop !== undefined) return stop
+        } else if (granted !== undefined && !await granted(signal)) {
+          step.reason = 'revoked'
+          return { kind: 'failed', at, why: 'revoked' }
         }
         if (hooks?.beforeSend !== undefined) {
           const reason = await hooks.beforeSend(at, signal)
