@@ -30,7 +30,7 @@ none, and a unit test (`../tests/packet.test.ts`) fails when either names anothe
 every other failure is thrown, which the router reads as `unavailable` for a read, so the next provider of the code is asked, and as `timeout` for a broadcast, so the router never sends a transaction twice. A broadcast
 is one POST to the first server, whatever it answers, and bytes that are no transaction in form are refused by the page before any server is asked: a test of the install gives the page an argument no module forbids, and an explorer is no part of that test.
 
-**The prices node has no network of its own.** It declares `net: []` and the one code it uses, so the level it shows is what the Web3 Score settles for it, never above the level of the provider that answers `ETH_NET_0_1_READONLY` first, and
+**The prices node has no network of its own.** It declares no network kind and the one code it uses, so the level it shows is what the Web3 Score settles for it, never above the level of the provider that answers `ETH_NET_0_1_READONLY` first, and
 "Integration not rated" until the watch has judged it; the Ethereum node sees the call as part of the one it serves, so its route, its limits and its health are those of the party the price is read for. It answers `USD` and nothing else.
 
 **The Bitcoin node is judged by the Web3 Score.** Nothing in this folder carries a level. The row reads "Integration not rated" until the watch judges `integration:<bundle hash>#bitcoin`, as it does for an installed
