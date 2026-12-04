@@ -263,6 +263,9 @@ it('says on the row of an installed node that its host runs in the background, a
       return list.rows.find((row) => row.id === wanted)?.note
     }, id)
     expect(await noteOf()).toBe(`Runs in the background, about ${String(HOST_COST_MB.page)} MB`)
+    // And the Nodes list draws it after the row's name.
+    const nodes = await openIntegrations(app, findChrome(app), '/type/network-node')
+    expect(await waitFor(async () => (await nodes.locator('.row-note', { hasText: 'Runs in the background' }).count()) > 0)).toBe(true)
     // Asleep, it costs nothing and the row says nothing of it.
     await seam(app, 'sleep', run.node)
     expect(await waitFor(async () => await noteOf() === undefined)).toBe(true)
