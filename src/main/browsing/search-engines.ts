@@ -14,9 +14,9 @@ export interface OpenEngine {
   readonly suggestUrl?: string
   /** What its declaration asks to be typed before a query. The store decides whether it takes effect: a keyword another engine holds is not this engine's. */
   readonly keyword?: string
-  /** The id of the mark the row is drawn with. */
-  readonly icon?: string
-  /** The site that offered it; absent for an engine the browser ships. */
+  /** The icon the engine's own files carry, vetted by main and handed over as a `data:` URL; absent when it has none or the file fails. */
+  readonly iconUrl?: string
+  /** The site that offered it. */
   readonly origin?: string
 }
 

@@ -4,7 +4,7 @@
 import { armEnded } from '../shared/armed.js'
 import { h } from '../shared/dom.js'
 import { closeIcon, pencilIcon, plusIcon } from '../shared/icons.js'
-import { serviceMark } from '../shared/service-icon.js'
+import { vettedIcon } from '../shared/service-icon.js'
 import type { EngineView } from '../../../main/browsing/search-resolve.js'
 import { draftOf, emptyDraft, markColor, markLetter, problemFor } from './engines-form.js'
 import type { Draft, Field } from './engines-form.js'
@@ -145,9 +145,9 @@ function createView (): EnginesView {
 }
 
 /** Remove asks twice: the first press turns the button into the confirming one for a few seconds. */
-/** The mark an engine is listed with: the one its row names, else its first letter on a colour. */
+/** The icon an engine is listed with: the one its own files carry, as main vetted it, else its first letter on a colour. */
 function engineMark (engine: EngineView): HTMLElement {
-  const src = engine.icon === undefined ? undefined : serviceMark(engine.icon)
+  const src = vettedIcon(engine.iconUrl)
   if (src !== undefined) {
     const img = h('img', { className: 'engine-mark service-mark', src, alt: '', draggable: false })
     img.setAttribute('aria-hidden', 'true')

@@ -9,6 +9,7 @@ import type { CatalogueService } from './integrations/catalogue-service.js'
 import type { IntegrationInstall } from './integrations/integration-install.js'
 import type { IntegrationsService } from './integrations/integrations-service.js'
 import type { OnTheFly } from './integrations/on-the-fly.js'
+import type { PreinstalledAdd } from './integrations/preinstalled-adds.js'
 import type { LibraryStore } from './libraries/library-store.js'
 import { createPublishedSlot } from './published-slot.js'
 
@@ -51,6 +52,8 @@ export interface IntegrationsContext {
    * the hosts that run while the site has a page, and what Delete and Clear data forget. Published by `onTheFlySubsystem`; a reader treats `undefined` as none.
    */
   readonly onTheFly: OnTheFly | undefined
+  /** Where the sites the build adds at a profile's first start are added from, and which declarations: what a choice a profile held under an older name is read against. Published by `integrationInstallSubsystem` before it adds them; a reader treats `undefined` as none. */
+  readonly preinstalledAdds: readonly PreinstalledAdd[] | undefined
   /** The shared copies of libraries (`./libraries/`). Published by `librariesSubsystem`, which is listed above the loader; a private session has none, and a reader treats `undefined` as no store. */
   readonly libraries: LibraryStore | undefined
 }
@@ -63,6 +66,7 @@ export const integrationHealthSlot = createPublishedSlot<BuiltinHealth>('integra
 export const dashboardSlot = createPublishedSlot<DashboardService>('dashboard', 'a second one would choose another page for a new tab, so the tab and the page that explains why it fell back would disagree')
 export const newTabWidgetsSlot = createPublishedSlot<NewTabWidgets>('newTabWidgets', 'a second one would place the widgets with a second host, so a widget could show twice in one new tab')
 export const onTheFlySlot = createPublishedSlot<OnTheFly>('onTheFly', 'a second one would remember a second set of choices and run a second set of hosts, so a site\'s integration could answer from one while Delete forgot the other')
+export const preinstalledAddsSlot = createPublishedSlot<readonly PreinstalledAdd[]>('preinstalledAdds', 'a second list would read a held choice against sites the build does not add')
 export const librariesSlot = createPublishedSlot<LibraryStore>('libraries', 'a second one would keep a second index of the shared copies, and a copy removed from one would still be served by the other')
 export const standardsSlot = createPublishedSlot<StandardsService>('standards', 'a second one would hold a second registry and a second set of providers, and a call could be answered by a provider the person never ordered')
 
@@ -109,6 +113,11 @@ export function publishDashboard (ctx: SubsystemContext, dashboard: DashboardSer
 /** The one sanctioned way to set `ctx.newTabWidgets` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishNewTabWidgets (ctx: SubsystemContext, widgets: NewTabWidgets): void {
   newTabWidgetsSlot.publish(ctx, widgets)
+}
+
+/** The one sanctioned way to set `ctx.preinstalledAdds` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishPreinstalledAdds (ctx: SubsystemContext, adds: readonly PreinstalledAdd[]): void {
+  preinstalledAddsSlot.publish(ctx, adds)
 }
 
 /** The one sanctioned way to set `ctx.libraries` -- see `publishBroker`'s own doc; same guarantee, same reason. */

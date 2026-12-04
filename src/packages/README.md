@@ -10,7 +10,7 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 | `ipfs/` | The IPFS package: the pinning service and its page |
 | `nodes/` | The network nodes package: the Bitcoin node (`BTC_NET_0_1`) and the prices node (`ETH_PRICE_0_1`, `BTC_PRICE_0_1`), two declarations of one origin, each with a hidden page |
 | `thorchain/` | The THORChain package: the THORNode node (`THORNODE_NET_0_1`), one declaration with a hidden page |
-| `search/` | The search package: the nine engines that come with the browser, as declarations of `orivon.search` |
+| `search/` | The search package: the nine engines that come with the browser, as the declarations of a packet (`orivon.search`) added at a profile's first start |
 | `swarm/` | The Swarm package: the storage and the own node's page |
 | `web3/` | The web3:// package: the client, the integration's page and what carries and starts it |
 | `components/` | The components package: the Web3 Score provider the browser ships, declared as data |

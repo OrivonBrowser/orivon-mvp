@@ -8,7 +8,6 @@ export const FEATURED: readonly FeaturedEntry[] = shipped as FeaturedEntry[]
 /** The icons that are also built-in integrations' marks, by their file name in `../assets/integrations/`, so one file serves both.
  * Each URL is written out, since the bundler finds only a file a URL names. */
 export const SHARED_ICONS: ReadonlyMap<string, string> = new Map([
-  ['explore.svg', new URL('../assets/integrations/explore.svg', import.meta.url).href],
   ['ledger.png', new URL('../assets/integrations/ledger.png', import.meta.url).href]
 ])
 

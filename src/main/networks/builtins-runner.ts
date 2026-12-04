@@ -8,6 +8,7 @@ import { paymentsFeed } from '../wallet/payments-feed.js'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
 import type { HealthSettingKey } from '../integrations/builtin-health.js'
 import { engineSourceOver, enginesSignature, servedOver } from '../integrations/builtins/search.js'
+import type { EngineIcons } from '../integrations/builtins/search.js'
 import { mirrorBuiltins } from '../integrations/seed-builtins.js'
 import { publishIntegrationHealth } from '../registry.js'
 import { claudeCodeSlot } from '../registry-claude-code.js'
@@ -30,16 +31,25 @@ const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.li
 export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, searchEnginesChanged: () => void): void {
   const { integrations } = ctx
   if (integrations === undefined) return
-  useEngineSource(engineSourceOver(() => integrations.entries(), integrations.revocationOf))
-  const signature = (): string => enginesSignature(integrations.entries(), servedOver(integrations.entries(), integrations.revocationOf))
+  // The icon each engine's own files carry, vetted as every installed integration's is: read again at each change of the rows, and the list is announced once one arrives or changes.
+  let icons: EngineIcons = new Map()
+  useEngineSource(engineSourceOver(() => integrations.entries(), integrations.revocationOf, () => icons))
+  const signature = (): string => enginesSignature(integrations.entries(), servedOver(integrations.entries(), integrations.revocationOf), icons)
   let engines = signature()
-  integrations.onChange(() => {
+  const announceIfChanged = (): void => {
     const next = signature()
     if (next === engines) return
     engines = next
     searchEnginesChanged()
-  })
-  mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), set: (key, value) => { settings.set(key, value) }, onChange: (listener) => settings.onChange(listener) } })
+  }
+  const readIcons = (): void => {
+    const install = ctx.integrationInstall
+    if (install === undefined) return
+    install.icons.urlsFor(integrations.entries().filter((row) => row.type === 'search')).then((urls) => { icons = urls; announceIfChanged() }).catch((error: unknown) => { console.warn(`[integrations] the icons of the search engines were not read: ${String(error)}`) })
+  }
+  integrations.onChange(() => { announceIfChanged(); readIcons() })
+  readIcons()
+  mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), set: (key, value) => { settings.set(key, value) }, onChange: (listener) => settings.onChange(listener) }, ...(ctx.preinstalledAdds === undefined ? {} : { preinstalled: ctx.preinstalledAdds }) })
 
   const nym = nymSourceFor(ctx)
   publishIntegrationHealth(ctx, createBuiltinHealth({

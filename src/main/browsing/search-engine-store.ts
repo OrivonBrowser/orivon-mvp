@@ -52,7 +52,7 @@ function openEngines (kept: readonly StoredEngine[]): EngineView[] {
     return {
       id: engine.id, name: engine.label, keyword, template: engine.template, kind: 'integration',
       ...(engine.origin === undefined ? {} : { origin: engine.origin }),
-      ...(engine.icon === undefined ? {} : { icon: engine.icon })
+      ...(engine.iconUrl === undefined ? {} : { iconUrl: engine.iconUrl })
     }
   })
 }

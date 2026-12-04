@@ -84,14 +84,14 @@ modes, so the mapping above is needed wherever the two pages meet.
 - **Status:** accepted; *provisional* where marked
 - **Decided by:** owner (core holds no engine's name, id or address; Rule 25); AI recommendation for the keyword rule and the scheme rule, both *provisional*
 
-The built-in engines are declarations of `orivon.search` in `src/packages/search/`, shown to the registry as hosted built-in rows, and the address bar reads every search integration the same way.
+The engines that come with the browser are declarations of `orivon.search` in `src/packages/search/`, in the files of a site the browser carries and adds at a profile's first start, so each is a row of that site like any added engine's, and the address bar reads every search integration the same way.
 This replaces what the Decision above says of built-ins and of an installed engine's keyword, and what the Consequences say of a mode with every engine off.
 
 - **One kind.** The engines the browser ships and those a site added are one kind, `integration`; the person's own engines (`site`, `custom`) stay as they were. The constants of engines,
   the id prefixes that told a mode, the store's list of built-ins and the fallback engine are gone from core. The four site shortcuts a new profile starts with are
   `resources/default-profile/site-engines.json`, read once by the engine store.
-- **Settings holds the id of a row.** `search.engine` and `search.web3Engine` hold the id of an engine's row, a shipped one's (`builtin:search-<name>`) as an installed one's, or `''` for the first engine on
-  (the new default). A profile that holds an earlier short id has it rewritten to its row's id at the start, in the mode the row is declared for; a short id no shipped engine declares becomes `''`.
+- **Settings holds the id of a row.** `search.engine` and `search.web3Engine` hold the id of an engine's row (`<origin>#<id>`), or `''` for the first engine on
+  (the new default). A profile that holds an earlier short id has it rewritten at the start to the id its row has once the site is added (`https://search-engines.orivon.eth#<id>`), read from the list of sites the build adds and not from the rows, so the choice holds on a start where the row is not there yet; a short id no listed site declares becomes `''`.
   An engine whose row is off keeps being the choice, and is the default again when it is on.
 - **A keyword takes effect only while no other engine holds it.** A declared keyword never replaces a keyword the person gave an engine of their own, and never replaces an earlier engine's: of two
   declarations of one word, the first in the person's order holds it, and the other searches by being chosen. A word the person types for a new engine of their own is refused while an open engine holds it, as it was

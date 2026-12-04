@@ -27,6 +27,7 @@ vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader
 vi.mock('../../shipped-bundle/grants.js', () => ({ seedShippedGrants: vi.fn(() => { built.calls.push('shipped grants seeded'); return [] }) }))
 vi.mock('../../preinstalled/listed.js', () => ({
   listedSites: () => built.listed,
+  addsOf: (packets: typeof built.listed.packets) => packets.map((each) => ({ origin: `https://${each.site.folder}.orivon.eth`, ids: [`${each.site.folder}-id`] })),
   pairedNamesOf: (packets: typeof built.listed.packets) => (name: string, origin: string) => packets.some((each) => name === `orivon.${each.site.folder}` && origin === `https://${each.site.folder}.orivon.eth`)
 }))
 vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []) }))
@@ -114,6 +115,7 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(ctx)
     expect(error).toHaveBeenCalledWith('[preinstalled] the packages this browser carries were not added:', expect.any(Error))
     expect(ctx.integrationInstall).toBeDefined()
+    expect(ctx.preinstalledAdds).toEqual([{ origin: 'https://one.orivon.eth', ids: ['one-id'] }])
     error.mockRestore()
     const names = (built.deps?.['packageNames'] ?? {}) as { paired: (name: string, origin: string) => boolean }
     expect(names.paired('orivon.one', 'https://one.orivon.eth')).toBe(true)

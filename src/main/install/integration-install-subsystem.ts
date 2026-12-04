@@ -19,7 +19,7 @@ import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { createPackageNames } from '../integrations/package-names.js'
 import { createTurns } from '../integrations/turns.js'
-import { listedSites, pairedNamesOf } from '../preinstalled/listed.js'
+import { addsOf, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
 import { startPreinstalls } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
@@ -32,7 +32,7 @@ import { publishUnpacked } from '../unpacked/registry-unpacked.js'
 import { createUnpackedInstall } from '../unpacked/unpacked-install.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { createWidgetAdder } from '../newtab/widget-entries.js'
-import { publishIntegrationInstall } from '../registry.js'
+import { publishIntegrationInstall, publishPreinstalledAdds } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import { forgetCodeFiles } from '../verifier/verifier-subsystem.js'
@@ -79,6 +79,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const protocolReplace = createProtocolReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry), systemApp })
     // The packages and sites this build carries, to add at the profile's first start; the packages' names are the ones only their own origins hold.
     const listed = listedSites()
+    publishPreinstalledAdds(ctx, addsOf(listed.packets))
     const installDeps = {
       loader,
       integrations,

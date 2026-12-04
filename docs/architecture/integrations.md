@@ -106,8 +106,8 @@ address grammar (lower-case letters and digits) that the browser, Chromium and I
 an `ipfs://` template passes, `http://` and `orivon://` do not. A `url` that breaks the rule refuses the manifest. `keyword?` is
 what the person types before a query to search with the engine, 1 to 20 letters, digits, dots, underscores or hyphens (the grammar
 of the keyword of the person's own engines); `mode?` is `web2` or `web3`, and `web2` when left out. A keyword or a mode outside
-those skips the entry and is listed, as an unknown member of another type does. The loader reads and keeps both members. The engines that come with the browser are declarations of this type
-(`src/packages/search/`), read the way an installed one is, and the address bar tells none of them apart. An engine is listed only while its address's scheme is served: `https`, a protocol the
+those skips the entry and is listed, as an unknown member of another type does. The loader reads and keeps both members. The engines that come with the browser are declarations of this type in the files of a site the browser carries
+(`src/packages/search/`) and adds at a profile's first start, so each is a row of that site, read the way an installed one is, and the address bar tells none of them apart. An engine is listed only while its address's scheme is served: `https`, a protocol the
 browser carries, or a scheme an installed protocol integration claims. A declared keyword takes effect only while no other engine holds it: the person's own keywords are never replaced, and of
 two engines that declare one word the first in the person's order keeps it. The install question names the keyword. With no engine of the mode on, nothing is searched and the address bar says so.
 
@@ -1169,7 +1169,7 @@ that package's origin alone, so the index draws every card at once and asks for 
 of [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which holds the rows of IPFS, Swarm, Ethereum and the rest and
 the always-on protocols (`ipfs://`, `.eth` names) as members that are no row and have no switch; an installed one is the rows of
 one origin. The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
-(the Bitcoin node of mempool.space, Chainlink prices and the Gnosis Chain light client), EthFS, THORChain, Boltz, Uniswap, Default search (every search engine),
+(the Bitcoin node of mempool.space, Chainlink prices and the Gnosis Chain light client), EthFS, THORChain, Boltz, Uniswap,
 Default Extensions (the browser extensions a new profile starts with: uBlock Origin, declared as a site declares a carried extension and filed under the package by the file it was added from; the page of the package adds one back after the install question, and its GUI is the Extensions list), SQLite and Orivon Components (how a site is loaded, the new tab and Featured, the SOCKS5
 proxy, the Orivon agent, Attila and every standard Orivon defines). The standards are one row each, made from the standard modules the build holds, so
 Orivon Components names them by the prefix of their ids and no list. Orivon Components has no page of its own: the agent's page is the

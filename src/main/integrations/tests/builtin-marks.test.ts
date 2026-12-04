@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { MARK_ID } from '../../../integrations/registry-identity.js'
 import { describeBuiltins } from '../builtins/index.js'
 import { MARKED_ROW_IDS, MARK_IDS, markOf, withMarks } from '../builtins/marks.js'
-import { SEARCH_ROWS } from '../../../packages/search/main/index.js'
 import { builtinEnv } from '../seed-builtins.js'
 
 const rows = describeBuiltins({ ...builtinEnv(), linkSchemes: () => ['mailto', 'sms'] })
@@ -33,14 +32,8 @@ describe('the marks of the built-in rows', () => {
     expect(mark('builtin:system-mailto')).toBe('orivon')
   })
 
-  it('show every search engine and the Gnosis light client with their own service\'s mark', () => {
-    const expected: Record<string, string> = {
-      'builtin:search-google': 'google',
-      'builtin:search-bing': 'bing',
-      'builtin:search-ecosia': 'ecosia',
-      'builtin:gnosis-light-client': 'gnosis'
-    }
-    for (const [id, mark] of Object.entries(expected)) expect(rows.find((row) => row.id === id)?.icon, id).toBe(mark)
+  it('show the Gnosis light client with its own service\'s mark', () => {
+    expect(rows.find((row) => row.id === 'builtin:gnosis-light-client')?.icon).toBe('gnosis')
   })
 
   it('leave no row without a mark but the engine rows, which draw a tile of their own letter, a stand-in of the load order wearing the one of its record type', () => {
@@ -57,9 +50,9 @@ describe('the marks of the built-in rows', () => {
     expect(MARK_IDS).not.toContain('bittorrent')
   })
 
-  it('name each search engine\'s mark beside its declaration in its package, which is how Settings draws the list of engines', () => {
-    for (const engine of SEARCH_ROWS) expect(rows.find((row) => row.id === engine.rowId)?.icon, engine.rowId).toBe(engine.icon)
-    expect(MARK_IDS).toEqual(expect.arrayContaining(SEARCH_ROWS.map((engine) => engine.icon)))
+  it('describe no search engine, which the package\'s site adds with the icon each carries in its own files', () => {
+    expect(rows.filter((row) => row.type === 'search')).toEqual([])
+    for (const id of ['google', 'bing', 'ecosia', 'duckduckgo', 'brave', 'qwant', 'startpage', 'mojeek', 'explore']) expect(MARK_IDS, id).not.toContain(id)
   })
 
   it('never put a third party service on a standard, which is Orivon\'s own', () => {

@@ -36,8 +36,6 @@ import type { Integration } from '../../src/contracts/index.js'
 import { ALL_BUILT_INS, MINE, CODE, FEEDS, FEEDS_PATH, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, rowNamed, seedInstalled, scrollSidebarTo, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
-import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
-import { searchSource } from '../../src/main/integrations/builtins/search.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { feedCid, feedText } from '../integrations/catalogue-support.js'
 import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, leaveBitcoinUnprovided, NAMED_HOST_RULES, openSiteInfo, readUses, registerBareSite, startAppServer, underName } from '../integrations/use-support.js'
@@ -726,16 +724,13 @@ for (const scheme of SCHEMES) {
 const ENGINE_ORIGIN = 'https://search.example'
 const ENGINE_DECLARATION = { type: 'search', id: 'search', name: 'Site search', url: `${ENGINE_ORIGIN}/?q=%s`, suggest: `${ENGINE_ORIGIN}/suggest?q=%s` } as Integration
 
-/** A profile that added a search engine from a site and made it the Web2 engine: the engines Orivon ships keep their places, the added one follows them. */
+/** A profile that added a search engine from a site and made it the Web2 engine: the engines the browser comes with are added at its first start, beside it. */
 async function seedAddedEngine (dir: string): Promise<void> {
   await mkdir(join(dir, 'integrations'), { recursive: true })
-  const shipped = searchSource()
-  const choices = shipped.map((row, order) => ({ id: row.id, key: row.key, order, state: 'on' as const, ...(order === 0 ? { isDefault: true as const } : {}) }))
-  await writeFile(join(dir, 'integrations', 'builtins.json'), serializeBuiltInChoices(choices))
   await writeFile(join(dir, 'integrations', 'installed.json'), JSON.stringify({
     version: 1,
     entries: [{
-      id: `${ENGINE_ORIGIN}#search`, principal: integrationPrincipal(ENGINE_ORIGIN, 'search'), type: 'search', key: 'search', origin: ENGINE_ORIGIN, state: 'on', order: shipped.length,
+      id: `${ENGINE_ORIGIN}#search`, principal: integrationPrincipal(ENGINE_ORIGIN, 'search'), type: 'search', key: 'search', origin: ENGINE_ORIGIN, state: 'on', order: 0,
       declarationHash: declarationHashOf(ENGINE_DECLARATION), declaration: ENGINE_DECLARATION, installedAt: 2
     }]
   }))
