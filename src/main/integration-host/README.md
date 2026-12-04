@@ -190,7 +190,7 @@ when the cap refused it.
 
 **An integration that is off has its host put to sleep, not ended, and the doors refuse it meanwhile.** Ending a host clears the
 session, which removing an integration means; switching one off, or Orivon's list turning it off, keeps what the host stored, so
-`createOffSwitch` uses the pool's `sleepAtOnce` (`sleep`, unqueued). The idle state is not a crash and every start resolves the
+`createOffSwitch` uses the pool's `sleepAtOnce` (`sleep` for the own host and every instance on a route, unqueued). The idle state is not a crash and every start resolves the
 spec again, null for a row that is off. The exit takes a moment, so the doors read the rows at each request:
 `createChannelHub` (`mayRun`), `net-bridge.ts` and `secrets-bridge.ts` (`integrationRuns`) refuse an integration that is off, or whose
 rows are gone, host gone or not; its grants stay in the ledger and serve it again when the row

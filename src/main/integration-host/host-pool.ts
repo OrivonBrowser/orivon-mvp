@@ -137,7 +137,10 @@ export interface HostPool {
    * does not leave in time. Does nothing for a principal with no host, or one being ended.
    */
   sleep: (principal: Principal, route?: TunnelKind) => Promise<void>
-  /** Puts to sleep every instance of `principal` that runs on a route of its own, leaving the declaration's own host: a tunnel moved, or the integration was switched off. Resolves once each has left. */
+  /**
+   * Puts to sleep every instance of `principal` (of every principal, when none is given) that runs on a route of its own, leaving the declaration's own host: a tunnel moved. Like `sleepAtOnce` it does not queue behind the pool's turn,
+   * so each instance's process is told to leave in the same tick and none goes on running on the route it had while a start waits. Resolves once each has left.
+   */
   sleepRoutes: (principal?: Principal) => Promise<void>
   /**
    * `sleep` for every host of `principal`, the declaration's own and each instance on a route, that must stop now: it does not queue behind the pool's turn (a start that is waiting for a document, a memory check),
@@ -421,7 +424,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
       if (entry !== undefined) entry.lastUsed = now()
     },
     sleep: async (principal, route) => { await inTurn(async () => { await sleepNow(principal, route) }) },
-    sleepRoutes: async (principal) => { await inTurn(async () => { await sleepRoutesNow(principal) }) },
+    sleepRoutes: async (principal) => { await sleepRoutesNow(principal) },
     sleepAtOnce: async (principal) => { await Promise.all([sleepNow(principal), sleepRoutesNow(principal)]) },
     end,
     principalOfPort: (port) => [...entries.values()].find((entry) => entry.adapter?.port === port)?.spec.principal,
