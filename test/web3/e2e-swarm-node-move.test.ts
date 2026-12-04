@@ -123,7 +123,7 @@ describe('an earlier profile\'s Swarm node that cannot be moved', () => {
     expect(await assertNoElectronSurvivors()).toEqual([])
   })
 
-  it('stays where it is, with the state saying so, when its keystore does not open with the password the profile held', async () => {
+  it('stays where it is, with the state saying so, and the node does not start, when its keystore does not open with the password the profile held', async () => {
     let profile = ''
     app = await launchElectron({
       chrome: false,
@@ -141,5 +141,19 @@ describe('an earlier profile\'s Swarm node that cannot be moved', () => {
     expect(JSON.parse(await readFile(state, 'utf8'))).toEqual({ state: 'failed', why: 'key-not-opened' })
     expect(existsSync(join(profile, PREVIOUS_FOLDER, 'keys', 'swarm.key'))).toBe(true)
     expect(existsSync(join(profile, PREVIOUS_KEY_FILE))).toBe(true)
+
+    // The browser's refusal is the door's "failed", never "none": the node page stays down, so it makes no wallet of its own beside the earlier one. The page's storage stays empty
+    // and nothing answers on the node's API port, for as long as the page has to start the node in.
+    const NOT_STARTED_FOR_MS = 15_000
+    const until = Date.now() + NOT_STARTED_FOR_MS
+    while (Date.now() < until) {
+      const held = await nodePage(app, READ_STORAGE)
+      expect(held?.keys ?? [], 'the node page wrote nothing').toEqual([])
+      expect(held?.sealed ?? null, 'the node page kept no password').toBeNull()
+      const answered = await fetch(`http://127.0.0.1:${String(SWARM_API_PORT)}/addresses`, { signal: AbortSignal.timeout(2_000) }).then(() => true, () => false)
+      expect(answered, 'the node did not start').toBe(false)
+      await new Promise((resolve) => { setTimeout(resolve, 1_000) })
+    }
+    expect(JSON.parse(await readFile(state, 'utf8'))).toEqual({ state: 'failed', why: 'key-not-opened' })
   })
 })

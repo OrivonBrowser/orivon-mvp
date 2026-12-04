@@ -3,10 +3,11 @@
 // beside it; the node now runs in a page that keeps its files in its own storage and its password sealed for its own principal. What is offered: the carried files
 // (`previous-files.ts`), and the password re-sealed for the page's principal, so the password is never plain on this door and only the page can open it (`previous-key.ts`).
 // The earlier files are removed only after the page says it holds every file at its size, and it said so after opening the keystore with the sealed password; a move that
-// cannot finish leaves them where they are. The trigger is the files: an offer is made at each start of the page's host while they are there and no attempt has been recorded,
+// cannot finish leaves them where they are, and the node stays down: the door answers "failed" with the reason's code, never "none", so the page never makes a wallet of its own
+// beside them, and the next start looks again. The trigger is the files: an offer is made at each start of the page's host while they are there and the move is not done,
 // and the page takes it only into an empty store or one an interrupted copy left. While the browser cannot seal yet the move is neither tried nor recorded: the door answers "not
 // ready" and is asked again, so the page waits for the earlier wallet and never starts on an empty store beside it. A page that could not finish its copy (it says so, and it took
-// nothing) is no recorded failure either: the page's node stays down, the report says why, and the next start offers the same files again; only the browser's own refusals are recorded.
+// nothing) is no recorded failure: the page's node stays down, the report says why, and the next start offers the same files again; the browser's own refusals are recorded, and answered "failed" until a start no longer meets them.
 // The state is a small file beside them, never a secret and never a path. No Electron: the secret store, the sealing and the report are given.
 
 import { createReadStream, readFileSync } from 'node:fs'
@@ -16,7 +17,8 @@ import { Readable } from 'node:stream'
 import { writeFileAtomic } from '../../../../broker/adapters/atomic-write.js'
 import { OFFER_NOT_READY, importedAll } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, OfferedFile } from '../../../../integrations/host-offer-wire.js'
-import type { HostOffer, OfferMaker } from '../../../../main/integration-host/host-offer.js'
+import { offerFailed } from '../../../../main/integration-host/host-offer.js'
+import type { HostOffer, OfferFailed, OfferMaker } from '../../../../main/integration-host/host-offer.js'
 import type { CredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
 import { KEYSTORE_PATH } from '../../node/keystore.js'
 import { KEY_SECRET_NAME } from '../../node/import-offered.js'
@@ -33,7 +35,7 @@ export const PREVIOUS_KEY_FILE = 'swarm-node-key.json'
 export const MOVE_STATE_FILE = 'swarm-node-move.json'
 
 /** The words a report gives when the move did not happen; the reason is in the note's code. */
-export const NOT_MOVED_WORDS = "The earlier Swarm node's wallet and storage were left where they are, and the node started with a wallet of its own"
+export const NOT_MOVED_WORDS = "The earlier Swarm node's wallet and storage were left where they are, and the node stays down rather than make a wallet of its own"
 /** The words a report gives when the page could not finish its copy: the node stays down and the next start offers the earlier node again. */
 export const HELD_WORDS = "The earlier Swarm node could not be carried into the node's page, so the node stays down; the next start offers it again"
 /** The words a report gives while the move waits for the browser to be able to seal: the node page does not start until the earlier wallet is carried. */
@@ -116,14 +118,25 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
     return OFFER_NOT_READY
   }
 
-  const fail = (why: string): void => {
+  /**
+   * The browser could not carry the earlier node: the reason is recorded and reported, the earlier files stay, and the door answers "failed" (never "none"), so the node page
+   * stays down instead of making a wallet of its own beside them. The next start looks again.
+   */
+  const fail = (why: string): OfferFailed => {
     try {
       record({ state: 'failed', why })
     } catch {
       deps.say(`[orivon][swarm-node] the move's state could not be written (${why})`)
     }
-    deps.say(`[orivon][swarm-node] the earlier node's wallet and storage were not moved: ${why}; they stay where they are`)
+    deps.say(`[orivon][swarm-node] the earlier node's wallet and storage were not moved: ${why}; they stay where they are, and the node stays down`)
     deps.refuse(why)
+    return offerFailed(why)
+  }
+
+  /** A state file nobody can read: nothing is recorded over it, and the node stays down. */
+  const unreadable = (why: string): OfferFailed => {
+    deps.refuse(why)
+    return offerFailed(why)
   }
 
   /** The page could not carry the earlier node in: nothing is recorded, so the next start offers it again, and the report says why and that the node stays down. */
@@ -174,15 +187,17 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
       await finish('confirmed earlier', state.plainKeys)
       return undefined
     }
-    if (state !== undefined) return undefined
+    if (state?.state === 'done') return undefined
     if (!(await exists(repository)) && !(await exists(keyFile))) return undefined
+    // A move that failed before is looked at again: the earlier files are still owed, and whatever kept them (a locked secret store, a key that did not open) may be gone. A state file
+    // that cannot be read is no state to retry from: when unsure nothing is moved, and the node stays down.
+    if (state?.state === 'failed' && state.why === 'state-unreadable') return unreadable(state.why)
     let prepared: Awaited<ReturnType<typeof prepare>>
     try {
       prepared = await prepare()
     } catch (error) {
       if (error instanceof NotReady) return notReadyYet()
-      fail(reasonOf(error))
-      return undefined
+      return fail(reasonOf(error))
     }
     const { files, values, made, plainKeys } = prepared
     if (files.length === 0 && Object.keys(values).length === 0) {

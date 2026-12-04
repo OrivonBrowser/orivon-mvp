@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS } from '../../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
 import { CARRY_FAILED_WORDS, FIRST_ASK_MS, LONGEST_ASK_MS } from '../../../../integrations/offer-wait.js'
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
@@ -19,7 +19,7 @@ const SEALED = Buffer.from(xor(Uint8Array.from(Buffer.from(PASSWORD, 'hex')))).t
 
 interface Lent {
   /** The door's answer to the list: an offer, a bare status (`OFFER_NOT_READY_STATUS` carries the door's word), or `'busy'`, a 503 that is not the door's word. */
-  offered: Offered | number | 'garbage' | 'busy'
+  offered: Offered | number | 'garbage' | 'busy' | `failed:${string}` | 'failed-garbled'
   files: Record<string, Uint8Array>
   readonly words: Imported[]
   /** The status the word is answered with. */
@@ -33,6 +33,8 @@ function fetchOf (lent: Lent): ImportDeps['fetch'] {
     if (input === OFFER_INDEX) {
       if (lent.offered === OFFER_NOT_READY_STATUS) return respond(OFFER_NOT_READY_STATUS, JSON.stringify({ state: OFFER_NOT_READY }))
       if (lent.offered === 'busy') return respond(OFFER_NOT_READY_STATUS, '{"state":"overloaded"}')
+      if (typeof lent.offered === 'string' && lent.offered.startsWith('failed:')) return respond(OFFER_FAILED_STATUS, JSON.stringify({ state: OFFER_FAILED, why: lent.offered.slice('failed:'.length) }))
+      if (lent.offered === 'failed-garbled') return respond(OFFER_FAILED_STATUS, 'not json')
       return typeof lent.offered === 'number' ? respond(lent.offered) : lent.offered === 'garbage' ? respond(200, '{"files": 3}') : respond(200, JSON.stringify(lent.offered))
     }
     if (input.startsWith(OFFER_FILE)) {
@@ -92,6 +94,35 @@ describe('importing what the browser offers', () => {
     expect(await store.keys()).toEqual([])
     expect(kept.size).toBe(0)
     expect(lent.words).toEqual([])
+  })
+
+  it('leaves the node down, writes nothing and says nothing back, when the door says the browser refused the earlier node, with the door\'s code as the reason', async () => {
+    const { store, kept, deps } = page()
+    const lent: Lent = { offered: 'failed:key-not-opened', files: {}, words: [] }
+    const why: CarryFailure[] = []
+    expect(await importOffered(deps(lent, { onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
+    expect(why).toEqual(['refused-key-not-opened'])
+    expect(await store.keys()).toEqual([])
+    expect(kept.size).toBe(0)
+    expect(lent.words).toEqual([])
+  })
+
+  it('makes a door\'s reason that is no code "refused", and reads a "failed" status without the door\'s word as no answer it can use: both leave the node down', async () => {
+    const { store, deps } = page()
+    const why: CarryFailure[] = []
+    expect(await importOffered(deps({ offered: 'failed:/home/person/.config', files: {}, words: [] }, { onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
+    const lent: Lent = { offered: 'failed-garbled', files: {}, words: [] }
+    expect(await importOffered(deps(lent, { onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
+    expect(why).toEqual(['refused-refused', 'offer-unreadable'])
+    expect(await store.keys()).toEqual([])
+  })
+
+  it('keeps the node from starting after a refusal by the door, with the reason in the words the person reads', async () => {
+    const { deps } = page()
+    const conditions: string[] = []
+    const carry = carryEarlierNode({ ...deps({ offered: 'failed:no-key-found', files: {}, words: [] }), sleep: async () => {}, waiting: () => {}, failed: (words) => { conditions.push(words) } })
+    await expect(beforeNodeStarts(carry, (words) => new Error(words))).rejects.toThrow(`${CARRY_FAILED_WORDS}: refused-no-key-found`)
+    expect(conditions).toEqual([`${CARRY_FAILED_WORDS}: refused-no-key-found`])
   })
 
   it('does not take a 503 that is not the door\'s word for "not ready": it keeps nothing and says it did not import', async () => {

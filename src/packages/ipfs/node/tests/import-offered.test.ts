@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
 import { IMPORTING_MARK, KEY_SECRET_NAME, importOffered } from '../import-offered.js'
@@ -10,7 +10,7 @@ import { memoryBackend } from './memory-backend.test-helpers.js'
 const text = (value: string): Uint8Array => new TextEncoder().encode(value)
 
 interface Lent {
-  readonly offered: Offered | 404 | 'garbage' | 'not-ready' | 'busy'
+  readonly offered: Offered | 404 | 'garbage' | 'not-ready' | 'busy' | `failed:${string}` | 'failed-garbled'
   readonly files: Readonly<Record<string, Uint8Array>>
   readonly words: Imported[]
   /** The status the word is answered with. */
@@ -28,6 +28,8 @@ function fetchOf (lent: Lent): ImportDeps['fetch'] {
       if (lent.offered === 'garbage') return respond(200, '{"files": 3}')
       if (lent.offered === 'not-ready') return respond(503, '{"state":"not-ready"}')
       if (lent.offered === 'busy') return respond(503, 'try later')
+      if (typeof lent.offered === 'string' && lent.offered.startsWith('failed:')) return respond(OFFER_FAILED_STATUS, JSON.stringify({ state: OFFER_FAILED, why: lent.offered.slice('failed:'.length) }))
+      if (lent.offered === 'failed-garbled') return respond(OFFER_FAILED_STATUS, 'not json')
       return respond(200, JSON.stringify(lent.offered))
     }
     if (input.startsWith(OFFER_FILE)) {
@@ -85,6 +87,27 @@ describe('importing what the browser offers', () => {
     expect(backend.files.size).toBe(0)
     expect(kept.size).toBe(0)
     expect(words).toEqual([])
+  })
+
+  it('leaves the node down, writes nothing and says nothing back, when the door says the browser refused the earlier node, with the door\'s code as the reason', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered: 'failed:key-locked', files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
+    expect(why).toEqual(['refused-key-locked'])
+    expect(backend.files.size).toBe(0)
+    expect(kept.size).toBe(0)
+    expect(words).toEqual([])
+  })
+
+  it('makes a door\'s reason that is no code "refused", and reads a "failed" status without the door\'s word as no answer it can use: both leave the node down', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered: 'failed:/home/person/.config', files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
+    expect(await importOffered({ ...deps({ offered: 'failed-garbled', files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
+    expect(why).toEqual(['refused-refused', 'offer-unreadable'])
+    expect(backend.files.size).toBe(0)
   })
 
   it('reads a 503 that is not the door\'s word as a failure, never as a wait', async () => {

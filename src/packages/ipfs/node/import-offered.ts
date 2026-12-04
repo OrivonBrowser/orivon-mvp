@@ -6,8 +6,9 @@
 // `failed` leaves the node down in the same way, so that the next start asks again over empty storage and the identity and the pins are never orphaned by a fresh node.
 
 import type { WasiFs } from '@orivon/shim/wasi/context.js'
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, failedOf, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
+import { refusedBy } from '../../../integrations/offer-wait.js'
 import type { CarryFailure } from '../../../integrations/offer-wait.js'
 
 /** The name of the sealed key secret among the offered texts, which is also the name `secret.ts` reads it under. */
@@ -25,7 +26,7 @@ export interface ImportDeps {
 }
 
 /**
- * `none`: nothing was offered. `imported`: the files and the secret are here and the browser has them. `failed`: nothing was kept, and the browser was told.
+ * `none`: nothing was offered. `imported`: the files and the secret are here and the browser has them. `failed`: nothing was kept, and the browser was told, or the browser refused the carry itself.
  * `waiting`: the browser holds an earlier node it cannot lend yet; nothing was written and nothing was said, and the page asks again.
  */
 export type ImportOutcome = 'none' | 'imported' | 'failed' | 'waiting'
@@ -109,6 +110,11 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   if (response === undefined) return failed('offer-unreadable')
   if (response.status === 404) return 'none'
   if (response.status === OFFER_NOT_READY_STATUS && notReadyOf(await response.json().catch((): undefined => undefined))) return 'waiting'
+  // The browser kept the earlier node and said why: nothing is written, nothing is said back, and the node stays down.
+  if (response.status === OFFER_FAILED_STATUS) {
+    const why = failedOf(await response.json().catch((): undefined => undefined))
+    if (why !== undefined) return failed(refusedBy(why))
+  }
   let offered: Offered | undefined
   try {
     offered = response.ok ? offeredOf(await response.json()) : undefined
