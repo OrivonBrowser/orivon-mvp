@@ -3,7 +3,6 @@ import { bytesToHex, decodeFunctionData, encodeFunctionResult, hexToBytes, parse
 import { MAX_ADDRESSES, emptyTriageState } from '../../../wallet/address-groups.js'
 import { MULTICALL3 } from '../../../wallet/eth/eth-token-calls.js'
 import { pinnedTokensOf } from '../../../wallet/eth/tokens.js'
-import type { CallTicket, TrackedCallInfo } from '../../standards/call-tracker.js'
 import { BUCKET_CAPACITY } from '../../standards/standard-router.js'
 import { createWalletBalances } from '../balances.js'
 import type { BalanceDeps, BalanceQuery, CryptoCode, NodeRef } from '../balances.js'
@@ -36,13 +35,12 @@ function harness (options: Options = {}) {
   const clock = { now: 1_000_000 }
   const routed: Array<{ principal: string, code: string, fn: string, provider?: string, onBehalfOf?: string }> = []
   const proven: Array<{ fn: string, args: readonly unknown[], network?: string, caller: string, onBehalfOf?: string }> = []
-  const tickets: Array<{ info: TrackedCallInfo, ended: boolean }> = []
   const derived: Array<[CryptoCode, number]> = []
   const buckets = new Map<string, number>()
   const nodes = options.nodes ?? [{ id: THIRD, name: 'Their node' }]
   const deps: BalanceDeps = {
-    nodesFor: (code) => code === 'ETH_NET_0_1' ? nodes : [],
-    lightClientId: LIGHT_CLIENT,
+    // The light client alone answers a test network's code, as the one row that provides it does.
+    nodesFor: (code) => code === 'ETH_NET_0_1' ? nodes : code === 'BTC_NET_0_1' ? [] : nodes.filter((node) => node.id === LIGHT_CLIENT),
     callInternal: (async (principal: string, code: string, fn: string, args: readonly unknown[], callOptions: { provider?: string, onBehalfOf?: string }) => {
       // The router's meter: an internal call that serves a site draws on a bucket of its own per principal, site and module code.
       if (callOptions.onBehalfOf !== undefined) {
@@ -62,20 +60,18 @@ function harness (options: Options = {}) {
       }
       throw new Error(`unexpected ${fn}`)
     }) as BalanceDeps['callInternal'],
+    // Every Ethereum read is a proven read of the node it names: the light client says it proved the answer, any other node says nothing of it.
     provenRead: async (fn, args, readOptions) => {
+      if (readOptions.provider !== LIGHT_CLIENT) {
+        const value = await (deps.callInternal as unknown as (...call: unknown[]) => Promise<unknown>)(readOptions.caller, 'ETH_NET_0_1_READONLY', fn, args, { provider: readOptions.provider, ...(readOptions.onBehalfOf === undefined ? {} : { onBehalfOf: readOptions.onBehalfOf }) })
+        return { value, proven: false }
+      }
       proven.push({ fn, args, caller: readOptions.caller, ...(readOptions.onBehalfOf === undefined ? {} : { onBehalfOf: readOptions.onBehalfOf }), ...(readOptions.network === undefined ? {} : { network: readOptions.network }) })
       if (fn === 'getBalance') return { value: hex(indexOfAddress(args[0] as string) + 1), proven: true }
       const transaction = args[0] as { data: Uint8Array }
       return { value: answerFor(transaction.data, 10), proven: options.proven ?? true }
     },
     levelOf: () => null,
-    track: (info) => {
-      const entry = { info, ended: false }
-      tickets.push(entry)
-      const ticket: CallTicket = { id: tickets.length, end: () => { entry.ended = true } }
-      return ticket
-    },
-    waitWords: () => 'Asking the node',
     now: () => clock.now
   }
   const balances = createWalletBalances(deps)
@@ -89,7 +85,7 @@ function harness (options: Options = {}) {
     derive: async (code, index) => { derived.push([code, index]); return addressOf(code, index) },
     ...overrides
   })
-  return { balances, routed, proven, tickets, derived, clock, query }
+  return { balances, routed, proven, derived, clock, query }
 }
 
 const SUM = (count: number, scale: number): bigint => BigInt((count * (count + 1) / 2) * scale)
@@ -142,11 +138,10 @@ describe('reading the pinned tokens with the balances', () => {
     expect(h.routed.filter((entry) => entry.fn === 'getBalance')).toHaveLength(MAX_ADDRESSES)
   })
 
-  it('shows a payment read on the tracker under the payments principal, naming the paying site', async () => {
+  it('reads as the payments principal, naming the paying site, and calls a proven answer verified', async () => {
     const h = harness({ nodes: [{ id: LIGHT_CLIENT, name: 'Orivon light client' }] })
     await h.balances.read(h.query())
-    expect(h.tickets.length).toBeGreaterThan(0)
-    expect(h.tickets.every((ticket) => ticket.info.caller === 'internal:payments' && ticket.info.onBehalfOf === PAYING_SITE && ticket.ended)).toBe(true)
+    expect(h.proven.length).toBeGreaterThan(0)
     expect(h.proven.every((call) => call.caller === 'internal:payments' && call.onBehalfOf === PAYING_SITE)).toBe(true)
     const tokens = h.balances.peekTokens({ accountKey: h.query().accountKey, network: 'mainnet' })
     expect(tokens['USDC']).toMatchObject({ state: 'ready', badge: { kind: 'verified' } })

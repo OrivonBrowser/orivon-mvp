@@ -1,7 +1,7 @@
 // THORChain's ports over the process's standards, beside the ones every payment has (`router-ports.ts`): THORNode's answers read back from
 // the node standard (amounts travel as text and come back as bigints), the wallet's builder asked for a deposit that carries a memo, and a
 // Bitcoin transaction read by id, whose id is computed from the bytes the node returned and never taken from the answer, and the code at an
-// Ethereum address, taken only from an answer the light client checked.
+// Ethereum address, taken only from an answer the node proved.
 
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import type { DepositStatus, OutTx, PlannedOutTx, SwapQuote } from '../../../payments/clients/thornode.js'
@@ -146,8 +146,8 @@ export function createThorchainPorts (deps: RouterPortsDeps): (origin: string) =
         return { psbt: built.psbt, changeAddress }
       },
       async code (address, signal, network) {
-        const answer = await deps.provenRead('getCode', [address, 'latest'], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, ...(network === undefined || network === 'mainnet' ? {} : { network }) }).catch(() => { throw unavailable() })
-        // Whether a payout can reach an address rests on this answer, so one the light client did not check is no answer.
+        const answer = await deps.provenRead('getCode', [address, 'latest'], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, proof: 'only', ...(network === undefined || network === 'mainnet' ? {} : { network }) }).catch(() => { throw unavailable() })
+        // Whether a payout can reach an address rests on this answer, so one no node proved is no answer.
         if (!answer.proven || !(answer.value instanceof Uint8Array)) throw unavailable()
         return answer.value
       },

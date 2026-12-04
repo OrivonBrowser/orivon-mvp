@@ -5,15 +5,19 @@
 import { fail } from '../../../broker/errors.js'
 import { notYetInABlock } from '../../../protocols/verifier-host/light-client/helios-errors.js'
 import { sendRefusalOf } from '../../../protocols/verifier-host/light-client/send-refusal.js'
-import type { EthNetwork, EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
+import type { EthNetwork, EthRpcReply, EthTestNetwork } from '../../../protocols/verifier-host/protocol.js'
 import { HELIOS_NAME } from '../../integrations/builtins/network-nodes.js'
 import { NOT_YET_WORDS, SEND_REFUSAL_WORDS, logRefusalWords } from '../page-words.js'
 import type { CodeProvider } from '../standard-router.js'
 import { failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
 import { countedLogRead } from './log-reads.js'
+import type { ProvenRead, ProvenReadOptions } from '../routed-proven-read.js'
 
 export const ETH_NET_PROVIDER_ID = 'builtin-ethereum'
+
+/** The test networks' codes, which this provider answers beside `ETH_NET_0_1` (`browserOnly`: only the wallet and the payments ask them), and the network of the host each is read on. */
+const TEST_NETWORK_OF: Readonly<Record<string, EthTestNetwork>> = { SEPOLIA_NET_0_1: 'sepolia', HOODI_NET_0_1: 'hoodi' }
 
 /** The functions the light client cannot prove for history older than it follows, which the execution servers answer to a caller that asked for proof, marked unproven. */
 const UNPROVEN_HISTORY: ReadonlySet<string> = new Set(['getLogs', 'getTransaction'])
@@ -193,10 +197,10 @@ export function createEthNetProvider (verifier: Pick<BuiltinVerifier, 'verifierE
     id: ETH_NET_PROVIDER_ID,
     name: HELIOS_NAME,
     where: 'this computer',
-    codes: ['ETH_NET_0_1'],
+    codes: ['ETH_NET_0_1', ...Object.keys(TEST_NETWORK_OF)],
     servesTunnel: true,
     ...(env.lightClientOff === undefined ? {} : { switchedOff: env.lightClientOff }),
-    async call (_code, fn, args, context) {
+    async call (code, fn, args, context) {
       const read = Object.hasOwn(NET_FUNCTIONS, fn) ? NET_FUNCTIONS[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
       // A nested read (a price) is made as the browser for a party: the route is that party's, never the browser's direct one.
@@ -206,7 +210,8 @@ export function createEthNetProvider (verifier: Pick<BuiltinVerifier, 'verifierE
       const { method, params, ccipRead } = read.request(args)
       // Older history is answered by the servers only for a caller that asked `'with'`: one that did not, or that asked `'only'`, is answered as ever, by what the client proves.
       const history = context.proof === 'with' && UNPROVEN_HISTORY.has(fn)
-      const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, undefined, sender, tunnel, history)
+      const network = Object.hasOwn(TEST_NETWORK_OF, code) ? TEST_NETWORK_OF[code] : undefined
+      const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, network, sender, tunnel, history)
       if (fn === 'sendRawTransaction') return await sent(ask)
       const reply = fn === 'getLogs' ? await countedLogRead(env.noteLogRead, 'ethereum', ask) : await ask()
       // What the client checked of this very answer, said as an installed node says it: the router hands it to a caller that asked for proof and to no other.
@@ -217,24 +222,7 @@ export function createEthNetProvider (verifier: Pick<BuiltinVerifier, 'verifierE
   }
 }
 
-/** What a read of the light client answered, and whether the client checked this very answer. */
-export interface ProvenRead {
-  readonly value: unknown
-  /** `EthAnsweredBy.proven` of the reply: checked against the consensus the light client follows. Not every method can be, and a fixture never is. */
-  readonly proven: boolean
-  readonly block?: number
-}
-
-export interface ProvenReadOptions {
-  /** The internal principal the read is made as. */
-  readonly caller: string
-  /** The party the read serves, when a site caused it: its route is the one used, as the provider picks it. */
-  readonly onBehalfOf?: string
-  readonly signal: AbortSignal
-  readonly deadlineMs: number
-  /** A test network, answered only while the person has test networks on; mainnet when absent. */
-  readonly network?: EthNetwork
-}
+export type { ProvenRead, ProvenReadOptions } from '../routed-proven-read.js'
 
 /**
  * A read for an internal caller that keeps what the router's answer drops: whether the light client proved it.

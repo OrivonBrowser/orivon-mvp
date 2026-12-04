@@ -51,6 +51,26 @@ describe('the answerer of the verifier host\'s calls to an Ethereum node', () =>
     expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: { number: 5 } }])
   })
 
+  it('asks a node with proof, and sends back what the node said of its answer beside the value', async () => {
+    const { answerer, router, replies } = setup(async () => ({ value: { number: 5 }, proven: true, block: 41 }))
+    answerer.answer(call())
+    await settled()
+    expect(router.callInternal.mock.calls[0]?.[4]).toMatchObject({ proof: 'with' })
+    expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: { number: 5 }, proven: true, block: 41 }])
+  })
+
+  it('sends no proof for a node that proved nothing, and asks a resolver none', async () => {
+    const unproven = setup(async () => ({ value: 7, proven: false }))
+    unproven.answerer.answer(call())
+    await settled()
+    expect(unproven.replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: 7 }])
+    const resolver = setup(async () => ({ value: 'x', proven: true }))
+    resolver.answerer.answer(call({ code: 'NAMES_0_1', fn: 'resolve', args: ['a.fixturens'], provider: 'r1', onBehalfOf: 'load of a.fixturens' }))
+    await settled()
+    expect(resolver.router.callInternal.mock.calls[0]?.[4]).not.toHaveProperty('proof')
+    expect(resolver.replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: { value: 'x', proven: true } }])
+  })
+
   it('never lets the router walk on to another node: the call names exactly one provider', async () => {
     const { answerer, router } = setup()
     answerer.answer(call())

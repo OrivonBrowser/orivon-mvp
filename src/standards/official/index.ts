@@ -20,6 +20,7 @@ import ethfs from './ethfs-0-1.json'
 import ethPrice from './eth-price-0-1.json'
 import facilitator from './facilitator-0-1.json'
 import gnosisNet from './gnosis-net-0-1.json'
+import hoodiNet from './hoodi-net-0-1.json'
 import integrationList from './integration-list-0-1.json'
 import ipfs from './ipfs-0-1.json'
 import ipfs2 from './ipfs-0-2.json'
@@ -33,6 +34,7 @@ import nostr from './nostr-0-1.json'
 import password from './password-0-1.json'
 import pay from './pay-0-1.json'
 import protocol from './protocol-0-1.json'
+import sepoliaNet from './sepolia-net-0-1.json'
 import swarm from './swarm-0-1.json'
 import swarm2 from './swarm-0-2.json'
 import thornodeNet from './thornode-net-0-1.json'
@@ -43,7 +45,7 @@ import widgets from './widgets-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, ipfs2, swarm, swarm2, ethNet, btcNet, btcPrice, ethPrice, names, names2, names3, namesPay, namesOwner, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator, gnosisNet, llm, webFetch, ethfs, protocol
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
@@ -63,6 +65,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   ETHFS_0_1: '1da28d8f340b2907babd193e37efb96ff729ee478748fa8e6e9dee6adbcff059',
   FACILITATOR_0_1: '76241ec10abb08e438e0cd58b977175b87ede446eb20a65a7da45f2ae3870809',
   GNOSIS_NET_0_1: '3beeca6945aa35732dc6604139b0cb21d7b0593ed8ae665f2b004a3c1bc03d73',
+  HOODI_NET_0_1: 'b88636819423c30482a4b7ad0a33912c0dd724ff33148fa396f071862d18c7bc',
   INTEGRATION_LIST_0_1: 'e32ac8fdd86aa2006595e50e65c84e9f162245c51c429d58b77c69898fb2d036',
   IPFS_0_1: '5d3b447ce23339129229ef522ad71d2366f749ca1bbd115a8c0116b9e6b39855',
   IPFS_0_2: '2516e4aee78a12354b6708803b1010668151e52bbd2c2158f758f4eb3e9306e0',
@@ -76,6 +79,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   PASSWORD_0_1: '2de0df5c482f296db77192b800c81a30808bcf34b9389f8d95ec2f4675488272',
   PAY_0_1: '52b59003f7961d490c9454843db0e54b38f897408c65efd263622e89ec820f5f',
   PROTOCOL_0_1: '10951f9edc3afb38cd750ac500198ec2cfe7af16ceece3a0f9ac331d597dcdf6',
+  SEPOLIA_NET_0_1: 'e8a2723088d08a3ec921a835e254c1802ca5d87c594b7414e20d7a9ed636f8e6',
   SWARM_0_1: '4810f8b8db176c0928cc59eae398c7df98aa1234404f1986a1227eb9380cb99b',
   SWARM_0_2: '76112c648ba30e8064c8800ad591f8839e65594b6d2e9be666a9d8a5b1c93b69',
   THORNODE_NET_0_1: '8c4957542acb0fbf980c94ca192298e0e12126635e548cfeecfcaff526cf08fa',

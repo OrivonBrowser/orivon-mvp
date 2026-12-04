@@ -396,7 +396,7 @@ rated" otherwise).
   `orivon://report` counts the refusals by code and function (not the value, the provider or the caller), naming
   only an official standard. An installed integration's answer is checked before the router sees it: one that
   breaks the shape costs that integration a strike and is counted the same way, and the walk goes on to the next
-  provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
+  provider. `ETH_NET_0_1.call` (and the test networks' `call`) must also set exactly one of `data`, `revert` and
   `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
   A function may also have an argument the router refuses before any provider is asked, and an answer it rewrites: `NAMES_PAY_0_1.payTo` refuses a coin type
   that is no coin a name can be paid on, and writes the account in its canonical text or refuses it `'invalid'` (`src/main/standards/call-rules.ts`).
@@ -476,6 +476,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | `browserOnly`: only the browser's own payments call it; amounts are whole satoshis |
 | `THORNODE_NET_0_1` | network-node | `quote` (read, risk 2): `quote`; `status` (read, risk 2): `inboundAddresses`, `depositStatus` | `browserOnly`: only the browser's own payments call it; amounts are strings in THORChain's eight decimals |
+| `SEPOLIA_NET_0_1`, `HOODI_NET_0_1` | network-node | the groups and functions of `ETH_NET_0_1` | `browserOnly`: only the browser's own wallet and payments read a test network through them; chain ids 11155111 and 560048; `call` answers as `ETH_NET_0_1`'s does |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `NAMES_0_2` | name-resolution | `resolve` (name-resolution, risk 2): `resolve`, as in `NAMES_0_1`; `manage` (account, risk 8): `setRecord` | `keyedBy` the `name` argument, kind `namespace`. `setRecord(name, recordType, value)` sets the `contenthash` record to an `ipfs://`, `ipns://` or `bzz://` address and nothing else; its answer is a status (`sent`, `seen`, `declined`, `not-manager`, `no-resolver`, `failed`) with the transaction, the value, the value before and the verified block. Its behaviour vectors are refusals only, so a conformance run never sends a transaction |

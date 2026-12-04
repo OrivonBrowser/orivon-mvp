@@ -51,7 +51,7 @@ const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 
 
 /** Functions whose answer must set exactly one of these fields: the shape language cannot say it. */
 const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
-  ETH_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] },
+  ETH_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] }, SEPOLIA_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] }, HOODI_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] },
   GNOSIS_NET_0_1: { call: ['data', 'revert'] }
 }
 
@@ -490,7 +490,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     cancelCallsOf: (principal) => cancel(principal),
     async callInternal (principal, code, fn, args, options) {
       const context = internalContext(principal, declaredInternal(principal, code, fn), options)
-      return await route(principal, code, fn, args, context, options.signal ?? new AbortController().signal, true, options.provider)
+      return await route(principal, code, fn, args, context, options.signal ?? new AbortController().signal, true, options.provider, options.proof)
     },
     async streamInternal (principal, code, fn, args, options) {
       const context = internalContext(principal, declaredInternal(principal, code, fn), options)

@@ -3,13 +3,11 @@
 import type { NameCallContract } from '../../contracts/index.js'
 import { ERC1967_BEACON_SLOT, ERC1967_IMPLEMENTATION_SLOT } from '../../wallet/eth/code-walk.js'
 import type { ChainReads } from '../../wallet/eth/code-walk.js'
-import { CHAIN_PARAMS } from '../../protocols/verifier-host/chain-params.js'
-import { ETH_NETWORKS } from '../../protocols/verifier-host/protocol.js'
-import type { EthNetwork } from '../../protocols/verifier-host/protocol.js'
-import type { ProvenRead, ProvenReadOptions } from '../standards/builtin-providers/eth-net.js'
+import { ETH_READ_NETWORKS, ethReadNetworkOf } from '../standards/routed-proven-read.js'
+import type { ProvenRead, ProvenReadOptions } from '../standards/routed-proven-read.js'
 
 /** The chains the browser runs an Ethereum node for. */
-export const SUPPORTED_CHAINS: readonly number[] = ETH_NETWORKS.map((network) => CHAIN_PARAMS[network].chainId)
+export const SUPPORTED_CHAINS: readonly number[] = Object.values(ETH_READ_NETWORKS).map((network) => network.chainId)
 
 /** All the reads of one declaration together; past it an install goes on with the contracts unchecked. */
 export const NAME_CALL_READ_MS = 12_000
@@ -23,8 +21,6 @@ export interface NameChain {
   /** Overrides `NAME_CALL_READ_MS`; a test supplies its own. */
   readonly deadlineMs?: number
 }
-
-const networkOf = (chainId: number): EthNetwork | undefined => ETH_NETWORKS.find((network) => CHAIN_PARAMS[network].chainId === chainId)
 
 /** The 32-byte word as `0x` and 64 digits: a node may leave a word's leading zeros out. A longer answer is no word. */
 function wordOf (value: Uint8Array): string | undefined {
@@ -48,8 +44,8 @@ export interface ContractReads {
   readonly proven: boolean
 }
 
-function askerOf (entry: NameCallContract, reading: Reading): ((fn: string, args: readonly unknown[]) => Promise<ProvenRead | undefined>) | undefined {
-  const network = networkOf(entry.chainId)
+function askerOf (entry: NameCallContract, reading: Reading, unproven: boolean): ((fn: string, args: readonly unknown[]) => Promise<ProvenRead | undefined>) | undefined {
+  const network = ethReadNetworkOf(entry.chainId)
   if (network === undefined) return undefined
   return async (fn, args) => {
     const options: ProvenReadOptions = {
@@ -57,6 +53,8 @@ function askerOf (entry: NameCallContract, reading: Reading): ((fn: string, args
       ...(reading.origin === undefined ? {} : { onBehalfOf: reading.origin }),
       signal: reading.signal,
       deadlineMs: Math.max(1, reading.deadlineMs - (Date.now() - reading.began)),
+      // A read that keeps no unproven answer passes over a node that cannot prove, so the next one in the person's order is asked.
+      proof: unproven ? 'with' : 'only',
       ...(network === 'mainnet' ? {} : { network })
     }
     return await reading.chain.provenRead(fn, args, options).catch(() => undefined)
@@ -66,7 +64,7 @@ function askerOf (entry: NameCallContract, reading: Reading): ((fn: string, args
 /** What the node answers about one contract: its code, the two ERC-1967 words at the block the code was read at and the declared implementation's code. `unproven` keeps an answer the light client did not prove, and says so. */
 export async function readContract (entry: NameCallContract, reading: Reading, unproven = false): Promise<ContractReads> {
   const found: { -readonly [K in keyof ChainReads]: ChainReads[K] } = {}
-  const asked = askerOf(entry, reading)
+  const asked = askerOf(entry, reading, unproven)
   if (asked === undefined) return { reads: found, proven: false }
   let proven = true
   const ask = async (fn: string, args: readonly unknown[]): Promise<ProvenRead | undefined> => {
@@ -101,7 +99,7 @@ export async function readContract (entry: NameCallContract, reading: Reading, u
 
 /** What the contract answers to a view call at the newest block, with the offchain lookup left unfollowed; undefined for a revert, a lookup, a read that was not made in time. */
 export async function callContract (entry: NameCallContract, data: Uint8Array, reading: Reading): Promise<{ readonly data: Uint8Array, readonly proven: boolean } | undefined> {
-  const asked = askerOf(entry, reading)
+  const asked = askerOf(entry, reading, true)
   if (asked === undefined) return undefined
   const run = (async () => {
     const answer = await asked('call', [{ to: entry.address, data }, 'latest', { ccipRead: false }])

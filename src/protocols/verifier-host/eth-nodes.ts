@@ -60,7 +60,9 @@ export function createEthNodes (initial: readonly EthProviderEntry[] | undefined
     heliosFirst: () => providers[0]?.kind === 'helios',
     selection: (helios, ccipRequest) => ({ host }) => providers.flatMap((entry): EthNetEntry[] => {
       if (entry.kind === 'helios') return helios === undefined ? [] : [ccipRequest === undefined ? heliosEntry(helios) : lightClientEntry(helios, ccipRequest)]
-      return [{ id: entry.handle, name: entry.name, proven: false, followsOffchain: 'each-record', provider: ethNodeProvider({ handle: entry.handle, name: entry.name, onBehalfOf: `load of ${host}`, ...(entry.state !== undefined && { state: entry.state }) }, asker) }]
+      const provider = ethNodeProvider({ handle: entry.handle, name: entry.name, onBehalfOf: `load of ${host}`, ...(entry.state !== undefined && { state: entry.state }) }, asker)
+      // Whether it proves is what it said of the answers it gave this resolution, not a fact of the node: read after them, as a record is judged.
+      return [{ id: entry.handle, name: entry.name, get proven () { return provider.proven }, followsOffchain: 'each-record', provider }]
     })
   }
 }

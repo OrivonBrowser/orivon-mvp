@@ -88,17 +88,14 @@ describe('what the person holds, for the planner', () => {
     const derived: string[] = []
     const balances = createWalletBalances({
       nodesFor: (code) => code === 'ETH_NET_0_1' ? [{ id: 'node', name: 'A node' }] : [{ id: 'esplora', name: 'Esplora' }],
-      lightClientId: 'light-client',
       callInternal: (async (_principal: string, code: string, fn: string) => {
         routed.push(`${code}:${fn}`)
         if (fn === 'getBalance') return '0x1'
         if (fn === 'getUTXOs') return [{ txid: 'a', index: 0, sats: 1, height: 1 }]
         throw new Error('not answered')
       }) as BalanceDeps['callInternal'],
-      provenRead: async () => { throw new Error('the light client is not among the nodes') },
+      provenRead: async (fn) => { routed.push(`ETH_NET_0_1_READONLY:${fn}`); return { value: '0x1', proven: false } },
       levelOf: () => null,
-      track: () => ({ id: 1, end: () => {} }),
-      waitWords: () => 'Asking the node',
       now: () => 1_000_000
     })
     const spendable: string[] = []

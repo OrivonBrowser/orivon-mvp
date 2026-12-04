@@ -47,7 +47,8 @@ export interface EthProvidersMessage { readonly type: 'eth-providers', readonly 
 
 /** The answer to `code-call` `id`, or why there is none. */
 export type CodeReplyMessage =
-  | { readonly type: 'code-reply', readonly id: number, readonly ok: true, readonly value: unknown }
+  /** `proven`, `block`: what the node that answered said of the answer (`StandardRouter` `proof: 'with'`): it checked this very answer, and at which block. Absent: it said nothing, or the call asked no proof. */
+  | { readonly type: 'code-reply', readonly id: number, readonly ok: true, readonly value: unknown, readonly proven?: true, readonly block?: number }
   | { readonly type: 'code-reply', readonly id: number, readonly ok: false, readonly code: CodeCallFailure }
 
 /** The lane of a `code-call` whose answer the person waits on: the load of a page they asked to open, never a frame's or a file's. Absent: any other call. */

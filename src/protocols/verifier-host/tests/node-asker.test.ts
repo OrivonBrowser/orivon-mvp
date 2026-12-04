@@ -27,6 +27,21 @@ describe('the host\'s asker of an Ethereum node main reaches', () => {
     await expect(pending).resolves.toEqual({ number: 7 })
   })
 
+  it('tells the call what the node said of its answer, before the call resolves, and tells it nothing for a reply that says nothing', async () => {
+    const { asker } = setup()
+    const said: Array<{ proven: boolean, block?: number }> = []
+    const first = asker.ask({ ...ask, proof: (proof) => { said.push(proof) } })
+    const second = asker.ask({ ...ask, proof: (proof) => { said.push(proof) } })
+    const third = asker.ask({ ...ask, proof: () => { throw new Error('a reader that breaks') } })
+    asker.reply({ type: 'code-reply', id: 1, ok: true, value: 1, proven: true, block: 12 })
+    asker.reply({ type: 'code-reply', id: 2, ok: true, value: 2 })
+    asker.reply({ type: 'code-reply', id: 3, ok: true, value: 3, proven: true })
+    await expect(first).resolves.toBe(1)
+    await expect(second).resolves.toBe(2)
+    await expect(third).resolves.toBe(3)
+    expect(said).toEqual([{ proven: true, block: 12 }, { proven: false }])
+  })
+
   it('numbers every call, and pairs each reply with its call alone', async () => {
     const { asker, calls } = setup()
     const first = asker.ask(ask)

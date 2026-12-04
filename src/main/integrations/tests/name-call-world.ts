@@ -5,7 +5,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import type { NameCallContract, NameCallFunction, NameCallRead, NameResolutionIntegration } from '../../../contracts/index.js'
 import { selectorOf } from '../../../wallet/eth/abi-read.js'
 import { ERC1967_BEACON_SLOT, ERC1967_IMPLEMENTATION_SLOT } from '../../../wallet/eth/code-walk.js'
-import type { ProvenRead, ProvenReadOptions } from '../../standards/builtin-providers/eth-net.js'
+import type { ProvenRead, ProvenReadOptions } from '../../standards/routed-proven-read.js'
 
 export const REGISTRY = `0x${'11'.repeat(20)}`
 export const OTHER = `0x${'22'.repeat(20)}`

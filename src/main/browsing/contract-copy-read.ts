@@ -1,14 +1,12 @@
 // The `evmcode:` identifier of the contract an operation calls, for the providers that file a per-person copy under its code
 // (docs/architecture/web3-score-provider.md section Identifiers). Only a proven answer names a copy: the light client checks the
 // code and then the ERC-1967 implementation slot at the block the code was read at; an answer from any other node reads as none.
-import { CHAIN_PARAMS } from '../../protocols/verifier-host/chain-params.js'
-import { ETH_NETWORKS } from '../../protocols/verifier-host/protocol.js'
-import type { EthNetwork } from '../../protocols/verifier-host/protocol.js'
 import type { CopyRead, NoCodeId } from '../../trust/operation-mix.js'
 import { evmChainNumber, evmcodeFor } from '../../trust/operation-subject.js'
 import type { OperationTarget } from '../../trust/operation-subject.js'
 import { codeShapeHash } from '../../wallet/eth/code-shape.js'
-import type { ProvenRead, ProvenReadOptions } from '../standards/builtin-providers/eth-net.js'
+import { ethReadNetworkOf } from '../standards/routed-proven-read.js'
+import type { ProvenRead, ProvenReadOptions } from '../standards/routed-proven-read.js'
 
 /** The slot an ERC-1967 proxy keeps its implementation in: keccak-256("eip1967.proxy.implementation") minus one. */
 export const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
@@ -31,11 +29,6 @@ export interface CopyReaderDeps {
 /** `origin` is the app the operation is for, so the read leaves by that app's route, as the balances do. Never throws. */
 export type CopyReader = (target: OperationTarget, origin?: string) => Promise<CopyRead>
 
-/** The light client's network of a chain: mainnet when it is, a test network by its chain id, none for a chain it does not follow. */
-function networkOf (chain: number): EthNetwork | undefined {
-  return ETH_NETWORKS.find((network) => CHAIN_PARAMS[network].chainId === chain)
-}
-
 /** The slot word as the 32 bytes `evmcodeFor` takes: a node may leave a word's leading zeros out. Too long a word stays as it is, to be refused. */
 function wordOf (value: Uint8Array): Uint8Array {
   if (value.length >= WORD_BYTES) return value
@@ -52,7 +45,7 @@ export function createCopyReader (deps: CopyReaderDeps): CopyReader {
   const deadlineMs = deps.deadlineMs ?? COPY_READ_MS
   return async (target, origin) => {
     const chain = evmChainNumber(target.chainId)
-    const network = chain === undefined ? undefined : networkOf(chain)
+    const network = chain === undefined ? undefined : ethReadNetworkOf(chain)
     if (network === undefined) return none('not-proven')
     const address = target.address.toLowerCase()
     const controller = new AbortController()
@@ -67,6 +60,8 @@ export function createCopyReader (deps: CopyReaderDeps): CopyReader {
         ...(origin === undefined ? {} : { onBehalfOf: origin }),
         signal: controller.signal,
         deadlineMs: Math.max(1, deadlineMs - (Date.now() - began)),
+        // Only a proven answer names a copy: a node that cannot prove is passed over for the next.
+        proof: 'only',
         ...(network === 'mainnet' ? {} : { network })
       }
       const answered = (async () => await deps.provenRead(fn, args, options))().catch(() => 'failed' as const)

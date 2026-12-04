@@ -28,7 +28,7 @@ export interface Eip1193Provider {
   request: (args: Eip1193Request) => Promise<unknown>
 }
 
-/** One node that may answer. `proven`: it checks every answer against the consensus it follows, which decides whether a record read from it counts as proven. */
+/** One node that may answer. `proven`: it checks every answer against the consensus it follows, which decides whether a record read from it counts as proven; for a node main reaches it is what the node said of the answers it gave, so it is read after them. */
 export interface EthNetEntry {
   readonly id: string
   /** The name the person sees; it is what a record's evidence says answered. */
