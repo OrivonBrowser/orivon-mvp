@@ -1,9 +1,11 @@
 // What a link scheme that opens payments answers when the browser asks it what a link asks to be paid (`LINK_PAYMENT_0_1`'s `read`), checked before anything is shown or used.
 // The row's answer is its word and nothing more: the module's shape has already been held, so this file holds what the shape cannot say. Exactly one of the request and the words is set; the words are
 // plain and bounded, as the row spoke them; and every destination the request names (an address, an invoice) is written in the link itself, so a row can read a link its own way but can never
-// send the person's money somewhere the link did not name. The amount is the one thing left to the row's reading (an amount the link states, or one an invoice states, the payment gate reads again);
-// the sheet shows it with the page that held the link before anything is sent. Pure.
+// send the person's money somewhere the link did not name. The amount is held to the link as well: it is a number the link writes, or the amount of an invoice the link carries, so a row can never ask for
+// more than the link does (the sheet shows it beside the page that held the link, as that page's ask). Pure.
 import type { PaymentAccept, PaymentRequest } from '../../contracts/index.js'
+import { Bolt11Error, decodeBolt11 } from '../../payments/bolt11.js'
+import { parseUnits } from '../../payments/units.js'
 import { hasHidden } from '../../standards/decoders/hidden-characters.js'
 
 /** The most words a row may say instead of a payment: the bound `LINK_PAYMENT_0_1` gives `says`. */
@@ -31,6 +33,36 @@ function readable (link: string): readonly string[] {
 
 /** Whether `text` is written in the link. Case is not compared: an address may be spelled in capitals in a link and read in lower case. */
 const names = (texts: readonly string[], text: string): boolean => text.length > 0 && texts.some((link) => link.includes(text.toLowerCase()))
+
+const NUMBER_PART = /[0-9a-z.]/
+const NUMBER_END = /[0-9a-z]/
+
+/** Whether `value` is written in the link as a number of its own: not the digits inside an address, an invoice or a longer number. */
+function writes (texts: readonly string[], value: string): boolean {
+  const number = value.toLowerCase()
+  if (number === '') return false
+  return texts.some((link) => {
+    for (let at = link.indexOf(number); at !== -1; at = link.indexOf(number, at + 1)) {
+      if (!NUMBER_PART.test(link[at - 1] ?? '') && !NUMBER_END.test(link[at + number.length] ?? '')) return true
+    }
+    return false
+  })
+}
+
+/** Whether an invoice of `ways` (each already found in the link) asks exactly `value` of `unit`, which an invoice states in bitcoin. */
+function invoiceAsks (ways: readonly PaymentAccept[], amount: { readonly value: string, readonly unit: string }): boolean {
+  const price = amount.unit === 'BTC' ? parseUnits(amount.value, 8) : undefined
+  if (price?.ok !== true) return false
+  return ways.some((way) => {
+    if (way.lightning === undefined) return false
+    try {
+      return decodeBolt11(way.lightning).amountMsat === price.units * 1000n
+    } catch (error) {
+      if (error instanceof Bolt11Error) return false
+      throw error
+    }
+  })
+}
 
 function acceptOf (raw: unknown, texts: readonly string[]): PaymentAccept | string {
   const accept = record(raw)
@@ -70,6 +102,7 @@ export function readLinkAnswer (answer: unknown, link: string): LinkReading {
     if (typeof way === 'string') return wrong(way)
     ways.push(way)
   }
+  if (!writes(texts, amount.value) && !invoiceAsks(ways, { value: amount.value, unit: amount.unit })) return wrong('an amount the link neither states nor carries in an invoice')
   const reference = asking.reference
   if (reference !== undefined && typeof reference !== 'string') return wrong('a reference that is not text')
   return { kind: 'pay', request: { amount: { value: amount.value, unit: amount.unit }, accepts: ways, ...(reference === undefined ? {} : { reference }) } }

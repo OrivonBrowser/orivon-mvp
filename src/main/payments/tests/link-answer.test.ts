@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { validInvoice } from '../../../payments/tests/invoice-builder.js'
 import { MAX_SAYS, readLinkAnswer } from '../link-answer.js'
 
 const MERCHANT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
@@ -41,6 +42,39 @@ describe('what a payment link row answers', () => {
     const invoice = 'lnbc2500u1pjexample'
     expect(readLinkAnswer({ request: { ...REQUEST, accepts: [{ coin: 'BTC_0_1', to: MERCHANT, lightning: invoice }] }, says: null }, `${LINK}&lightning=${invoice}`).kind).toBe('pay')
     expect(readLinkAnswer({ request: { ...REQUEST, accepts: [{ coin: 'BTC_0_1', to: MERCHANT, lightning: invoice }] }, says: null }, LINK)).toMatchObject({ kind: 'wrong', why: expect.stringContaining('the link does not contain') })
+  })
+
+  it('refuses an amount the link does not state, whether it is larger than the link\'s, absent from it, or only the digits inside an address', () => {
+    const asked = (value: string, link: string) => readLinkAnswer({ request: { ...REQUEST, amount: { value, unit: 'BTC' } }, says: null }, link)
+    expect(asked('2', LINK)).toMatchObject({ kind: 'wrong', why: expect.stringContaining('amount the link neither states') })
+    expect(asked('0.01', LINK).kind).toBe('wrong')
+    expect(asked('0.0010', LINK).kind).toBe('wrong')
+    expect(asked('0.001', `bitcoin:${MERCHANT}`).kind).toBe('wrong')
+    // The one a link writes among others, in capitals or escaped, is the link's own.
+    expect(asked('0.001', LINK).kind).toBe('pay')
+    expect(asked('0.001', `BITCOIN:${MERCHANT}?AMOUNT=0.001`).kind).toBe('pay')
+    expect(asked('0.001', `bitcoin:${MERCHANT}?amount=0%2E001`).kind).toBe('pay')
+    // A number that is only a part of the address (the 8 of kv8f3t4) is not an amount the link states.
+    expect(asked('8', `bitcoin:${MERCHANT}`).kind).toBe('wrong')
+    expect(asked('1', `bitcoin:${MERCHANT}?label=Order`).kind).toBe('wrong')
+  })
+
+  it('takes an amount the link does not write when an invoice it carries asks exactly that, and no other', () => {
+    const invoice = validInvoice({ hash: new Uint8Array(32).fill(5), amountSats: 25_000 })
+    const noAmount = validInvoice({ hash: new Uint8Array(32).fill(5) })
+    const link = `bitcoin:${MERCHANT}?lightning=${invoice}`
+    const ways = [{ coin: 'BTC_0_1', to: MERCHANT, lightning: invoice }]
+    const asked = (value: string, unit = 'BTC', text = link) => readLinkAnswer({ request: { amount: { value, unit }, accepts: ways }, says: null }, text)
+    expect(asked('0.00025').kind).toBe('pay')
+    expect(asked('0.00026')).toMatchObject({ kind: 'wrong', why: expect.stringContaining('amount the link neither states') })
+    expect(asked('2').kind).toBe('wrong')
+    expect(asked('0.00025', 'USD').kind).toBe('wrong')
+    expect(asked('0.00025', 'BTC', `bitcoin:${MERCHANT}`)).toMatchObject({ kind: 'wrong', why: expect.stringContaining('the link does not contain') })
+    // An invoice that names no amount, or is not one, states nothing.
+    const bare = [{ coin: 'BTC_0_1', to: MERCHANT, lightning: noAmount }]
+    expect(readLinkAnswer({ request: { amount: { value: '0.00025', unit: 'BTC' }, accepts: bare }, says: null }, `bitcoin:${MERCHANT}?lightning=${noAmount}`).kind).toBe('wrong')
+    const junk = [{ coin: 'BTC_0_1', to: MERCHANT, lightning: 'lnbc250u1pjexample' }]
+    expect(readLinkAnswer({ request: { amount: { value: '0.00025', unit: 'BTC' }, accepts: junk }, says: null }, `bitcoin:${MERCHANT}?lightning=lnbc250u1pjexample`).kind).toBe('wrong')
   })
 
   it('refuses a request that is not an amount and ways to be paid', () => {
