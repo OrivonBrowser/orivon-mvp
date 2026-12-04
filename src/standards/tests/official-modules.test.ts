@@ -709,11 +709,44 @@ describe('PASSWORD_0_1', () => {
 
 describe('ETH_0_1 series', () => {
   it('signs a planned series in a group of its own that only the browser can ask, so a page never reaches it', () => {
-    expect([...registry.groupsFor('ETH_0_1')].sort()).toEqual(['addresses', 'plan', 'series', 'sign'])
-    expect(registry.isBrowserOnly('ETH_0_1', 'plan')).toBe(true)
+    expect([...registry.groupsFor('ETH_0_1')].sort()).toEqual(['addresses', 'batch', 'plan', 'series', 'sign'])
+    expect(registry.isBrowserOnly('ETH_0_1', 'batch')).toBe(true)
     expect(registry.isBrowserOnly('ETH_0_1', 'sign')).toBe(false)
-    expect([...registry.functionsFor('ETH_0_1', ['plan'])]).toEqual(['signTransactions'])
+    expect([...registry.functionsFor('ETH_0_1', ['batch'])]).toEqual(['signTransactions'])
+    expect(registry.riskOf('ETH_0_1', 'batch')).toBe(registry.riskOf('ETH_0_1', 'sign'))
+  })
+
+  it('has a plan group that any caller may be granted and the browser alone answers, kept by the PLAN profile', () => {
+    expect(registry.isBrowserOnly('ETH_0_1', 'plan')).toBe(false)
+    expect(registry.isCoreAnswered('ETH_0_1', 'plan')).toBe(true)
+    expect([...registry.functionsFor('ETH_0_1', ['plan'])].sort()).toEqual(['planCancel', 'planStatus', 'sendPlan'])
+    expect([...registry.groupsFor('ETH_0_1_PLAN')]).toEqual(['plan'])
     expect(registry.riskOf('ETH_0_1', 'plan')).toBe(registry.riskOf('ETH_0_1', 'sign'))
+    expect([...registry.functionsFor('ETH_0_1_PLAN')].sort()).toEqual(['planCancel', 'planStatus', 'sendPlan'])
+  })
+
+  it('takes at most 256 transactions of a destination, optional data and a gas limit, and no value, nonce, fee or sender', () => {
+    const step = { to: '0x914d7fec6aac8cd542e72bca78b30650d45643d7', data: new Uint8Array(10), gas: 90_000 }
+    const check = (steps: unknown, chainId: unknown = 1): boolean => registry.checkCall('ETH_0_1', 'sendPlan', [{ chainId, steps }]).ok
+    expect(check([step])).toBe(true)
+    expect(check([{ to: step.to, gas: 21_000 }])).toBe(true)
+    expect(check(Array.from({ length: 256 }, () => step))).toBe(true)
+    expect(check(Array.from({ length: 257 }, () => step))).toBe(false)
+    expect(check([{ ...step, gas: 20_999 }])).toBe(false)
+    expect(check([{ ...step, value: '0x1' }])).toBe(false)
+    expect(check([{ ...step, nonce: 5 }])).toBe(false)
+    expect(check([{ ...step, data: new Uint8Array(65_537) }])).toBe(false)
+    expect(check([step], 0)).toBe(false)
+  })
+
+  it('answers a plan as it answers a series, an id and the state of each step, with no field a signed transaction could be put in', () => {
+    const progress = { id: 'p1', state: 'sending', chainId: 1, steps: [{ state: 'waiting', hash: null, block: null, cost: null, reason: null, check: null, error: null }] }
+    expect(registry.checkResult('ETH_0_1', 'sendPlan', progress).ok).toBe(true)
+    expect(registry.checkResult('ETH_0_1', 'sendPlan', { ...progress, steps: Array.from({ length: 256 }, () => progress.steps[0]) }).ok).toBe(true)
+    expect(registry.checkResult('ETH_0_1', 'sendPlan', { ...progress, steps: Array.from({ length: 257 }, () => progress.steps[0]) }).ok).toBe(false)
+    expect(registry.checkResult('ETH_0_1', 'sendPlan', { ...progress, signed: new Uint8Array(4) }).ok).toBe(false)
+    expect(registry.checkResult('ETH_0_1', 'planStatus', null).ok).toBe(true)
+    expect(registry.checkResult('ETH_0_1', 'planCancel', true).ok).toBe(true)
   })
 
   it('takes up to 256 transactions of a destination, a gas limit and a chain, and answers one signed transaction for each', () => {

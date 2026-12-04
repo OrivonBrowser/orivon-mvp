@@ -67,6 +67,14 @@ describe('the series group of ETH_0_1', () => {
   })
 })
 
+describe('the plan group of ETH_0_1', () => {
+  it('puts data on a network, so each of its functions writes and says so to an integration\'s install prompt alone', () => {
+    for (const key of ['ETH_0_1.sendPlan', 'ETH_0_1.planStatus', 'ETH_0_1.planCancel']) expect(OFFICIAL_FUNCTION_REACH[key], key).toBe('writes')
+    expect(CHANNEL_WORDS['ETH_0_1.plan']).toBe('Can send data out through Ethereum (store data in transactions you confirm)')
+    expect(SITE_CHANNEL_GROUPS.has('ETH_0_1.plan')).toBe(false)
+  })
+})
+
 describe('the reach class of a type', () => {
   it('puts the four types that have the network in egress', () => {
     const egress = Object.entries(REACH_CLASS_BY_TYPE).filter(([, kind]) => kind === 'egress').map(([type]) => type).sort()

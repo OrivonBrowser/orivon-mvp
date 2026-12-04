@@ -95,12 +95,16 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ETH_0_1.signMessage': 'free',
   'ETH_0_1.signTypedData': 'free',
   'ETH_0_1.signTransaction': 'free',
-  // Browser-only: the browser's own EthFS node asks for a series of its transactions to be signed after one confirmation, and no integration can use it.
+  // Browser-only: the browser's own EthFS node asks for a batch of its transactions to be signed after one confirmation, and no integration can use it.
   'ETH_0_1.signTransactions': 'free',
   // The series group is the browser's alone to answer: it puts a series of transactions the person confirmed on a network, and its status and cancel belong to the series they follow.
   'ETH_0_1.sendSeries': 'writes',
   'ETH_0_1.seriesStatus': 'writes',
   'ETH_0_1.seriesCancel': 'writes',
+  // The plan group is the browser's to answer too: it puts a plan of storage transactions the person confirmed on a network, and its status and cancel belong to the plan they follow.
+  'ETH_0_1.sendPlan': 'writes',
+  'ETH_0_1.planStatus': 'writes',
+  'ETH_0_1.planCancel': 'writes',
   'ETH_NET_0_1.chainId': 'free',
   'ETH_NET_0_1.blockNumber': 'free',
   'ETH_NET_0_1.getBalance': 'free',
@@ -212,6 +216,7 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'BOLTZ_NET_0_1.swap': 'Can send data out through Boltz (make a swap)',
   'BTC_NET_0_1.broadcast': 'Can send data out through Bitcoin (broadcast)',
   'ETH_NET_0_1.broadcast': 'Can send data out through Ethereum (broadcast)',
+  'ETH_0_1.plan': 'Can send data out through Ethereum (store data in transactions you confirm)',
   'ETH_0_1.series': 'Can send data out through Ethereum (a series of transactions you confirm)',
   'ETHFS_0_1.write': 'Can send data out through Ethereum (store files with EthFS)',
   'FACILITATOR_0_1.prepare': 'Can send data out through a payment facilitator (prepare a payment)',
