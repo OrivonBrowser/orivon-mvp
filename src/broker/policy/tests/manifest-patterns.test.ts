@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Capabilities } from '../../../contracts/index.js'
-import { patternSetFromCapabilities, widensAskedLimits, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../manifest-patterns.js'
+import { patternSetFromCapabilities, widenedKinds, widensAskedLimits, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../manifest-patterns.js'
 
 // update.ts's PatternSet convention (its own header): a capability KIND
 // present with an EMPTY array means "requested, carries no patterns" (fs,
@@ -190,5 +190,30 @@ describe('widensAskedLimits', () => {
     expect(widensAskedLimits(before, after, {})).toBe(false)
     expect(widensAskedLimits(before, { fs: { quotaBytes: 4096 }, net: { concurrentSockets: 4 } }, { 'tcp.connect': ['a.example:443'] })).toBe(false)
     expect(widensAskedLimits({ id: { curves: ['secp256k1'] } }, { id: { curves: ['secp256k1', 'P-256'] } }, { fs: [] })).toBe(false)
+  })
+})
+
+describe('widenedKinds', () => {
+  const connect = (...hosts: string[]): Capabilities => ({ net: { tcp: { connect: hosts } } })
+
+  it('names a kind the earlier declaration did not list, or listed over fewer patterns, and nothing for the same, a narrower one or a dropped kind', () => {
+    expect(widenedKinds(connect('a.example:443'), { ...connect('a.example:443'), secrets: {} })).toEqual(['secrets'])
+    expect(widenedKinds(connect('a.example:443'), connect('a.example:443', 'b.example:443'))).toEqual(['tcp.connect'])
+    expect(widenedKinds(connect('a.example:443', 'b.example:443'), connect('a.example:443'))).toEqual([])
+    expect(widenedKinds(connect('a.example:443'), connect('a.example:443'))).toEqual([])
+    expect(widenedKinds({ ...connect('a.example:443'), secrets: {} }, connect('a.example:443'))).toEqual([])
+  })
+
+  it('reads a declaration with no capabilities as one that lists nothing, on either side', () => {
+    expect(widenedKinds(undefined, { secrets: {} })).toEqual(['secrets'])
+    expect(widenedKinds({ secrets: {} }, undefined)).toEqual([])
+    expect(widenedKinds(undefined, undefined)).toEqual([])
+  })
+
+  it('names the kind a grown limit bounds: the quota of fs, the curves of id, the socket count of a network kind', () => {
+    expect(widenedKinds({ fs: { quotaBytes: 10 } }, { fs: { quotaBytes: 20 } })).toEqual(['fs'])
+    expect(widenedKinds({ id: { curves: ['secp256k1'] } }, { id: { curves: ['secp256k1', 'P-256'] } })).toEqual(['id'])
+    expect(widenedKinds({ net: { tcp: { connect: ['a.example:443'] }, concurrentSockets: 4 } }, { net: { tcp: { connect: ['a.example:443'] }, concurrentSockets: 8 } })).toEqual(['tcp.connect'])
+    expect(widenedKinds({ fs: { quotaBytes: 20 } }, { fs: { quotaBytes: 10 } })).toEqual([])
   })
 })

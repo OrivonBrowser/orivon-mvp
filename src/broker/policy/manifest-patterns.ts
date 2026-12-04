@@ -8,6 +8,7 @@
 import { LIMITS } from '../../contracts/index.js'
 import type { Capabilities, CapabilityKind, FsCapability, IdCapability, NetCapability, Pattern } from '../../contracts/index.js'
 import { hidFilterToPattern } from './hid-pattern.js'
+import { widensAuthority } from './update.js'
 import type { PatternSet } from './update.js'
 
 /** The kinds whose declaration is the key alone: `"fetch": {}` declares `fetch`, where `trust: {}` declares nothing. */
@@ -186,4 +187,18 @@ export function withoutSwitchedOffCapabilities (declared: PatternSet, granted: P
     if (!Object.hasOwn(granted, capability)) delete result[capability]
   }
   return result
+}
+
+/**
+ * The kinds `next` declares that reach further than `previous` did, by T19's subset rule: a kind `previous` did not declare, a pattern no pattern
+ * of the same kind in `previous` covers, or a limit the kind is bounded by (a quota, a socket count, a curve) that grew. A narrower declaration, or one
+ * that drops a kind, widens nothing. Either side may declare no capabilities at all.
+ */
+export function widenedKinds (previous: Capabilities | undefined, next: Capabilities | undefined): readonly CapabilityKind[] {
+  const was = patternSetFromCapabilities(previous ?? {})
+  const now = patternSetFromCapabilities(next ?? {})
+  return (Object.keys(now) as CapabilityKind[]).filter((kind) => {
+    const asked: PatternSet = { [kind]: now[kind] }
+    return widensAuthority(was, asked) || widensAskedLimits(previous, next ?? {}, asked)
+  })
 }

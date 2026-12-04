@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ADD_TO_BROWSER, CANCEL, describeInstall, readInstallAnswer } from '../../integrations/install-prompt.js'
 import type { PromptItem } from '../../integrations/install-prompt.js'
 import type { QuestionSpec } from '../../shell/question/question-spec.js'
+import { acceptedKinds } from '../../integrations/principal-grants.js'
+import { capabilityGrantId } from '../../integrations/planned-grants.js'
 import { answerAsDrawn } from '../as-drawn.js'
 
 const ORIGIN = 'https://score.example'
@@ -53,5 +55,21 @@ describe('the install question answered as it is drawn', () => {
     expect(answerAsDrawn(other)).toEqual({ response: 0, checkboxChecked: false })
     expect(answerAsDrawn({ ...content.question, kind: 'confirm' }).clicked).toBeUndefined()
     expect(CANCEL).toBe(0)
+  })
+
+  it('accepts every capability kind the question drew as required, so a packet is granted what Add of the same declaration grants', () => {
+    const declared = { type: 'web3-score', id: 'score', name: 'Attila Score', address: 'https://score.example', capabilities: { secrets: {}, net: { tcp: { connect: ['api.example:443'] } } } } as never
+    const kinded: PromptItem = {
+      ...item,
+      grants: [
+        ...item.grants,
+        { id: capabilityGrantId('tcp.connect'), risk: 3, words: 'Connects to api.example', optional: false, own: true, capability: 'tcp.connect' },
+        { id: capabilityGrantId('secrets'), risk: 8, words: 'Keeps encrypted secrets', optional: false, own: true, capability: 'secrets' }
+      ]
+    }
+    const drawn = describeInstall({ origin: ORIGIN, score: { level: 3, badge: { level: 3, by: 'Attila' } }, items: [kinded] })
+    const answered = readInstallAnswer(drawn, answerAsDrawn(drawn.question))
+    expect(answered.accepted).toBe(true)
+    expect(acceptedKinds(declared, answered.accepted ? answered.items[0]?.grants ?? [] : [])).toEqual(['tcp.connect', 'secrets'])
   })
 })

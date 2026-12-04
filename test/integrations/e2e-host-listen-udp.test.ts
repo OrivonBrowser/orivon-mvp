@@ -61,8 +61,34 @@ it('[app:integration-host-listen-and-udp-need-a-grant] a page host that holds no
   })
 }, TEST_TIMEOUT_MS)
 
-// Needs the install to write a principal's socket grants (extraction step P1c), which nothing writes yet: a host holding `tcp.listen.local`
-// for a port range listens inside it and is refused outside it, an accepted connection and a datagram reach its main frame alone, and a
-// component's `wasi:sockets` bind and listen are served by the same grant.
-it.todo('[host-listen-and-udp-served-with-a-grant] a page host and a component listen and bind inside the ports of the grants their integration holds, and are refused outside them')
+// The install writes a principal's socket grants: a page host whose declaration lists `tcp.listen.local` and `udp.bind.local` for a port range
+// listens and binds inside it, and is refused outside it, as a site is.
+it('[host-listen-and-udp-served-with-a-grant] a page host listens and binds inside the ports of the grants its integration holds, and is refused outside them', async () => {
+  await runPhase('host-listen-udp-served', async (check) => {
+    const capabilities = { net: { tcp: { listen: { local: ['18080-18090'] } }, udp: { bind: { local: ['18080-18090'] } } } }
+    const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: 'http://127.0.0.1:9', capabilities })) }, {})
+    try {
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      try {
+        await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.listen', 'Bitcoin node site')))
+        const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node'])
+        if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)
+        const started = await seam<{ ok: boolean }>(app, 'start', NODE)
+        if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
+        const inside = [await hostCall<Attempt>(app, NODE, 'probeBind', { kind: 'listen', port: 18085, scope: 'local' }), await hostCall<Attempt>(app, NODE, 'probeBind', { kind: 'udpBind', port: 18086, scope: 'local' })]
+        check(`inside the ports it holds, a listener and a datagram socket open (${JSON.stringify(inside)})`, inside.every((attempt) => attempt.ok))
+        const outside = [await hostCall<Attempt>(app, NODE, 'probeBind', { kind: 'listen', port: 19000, scope: 'local' }), await hostCall<Attempt>(app, NODE, 'probeBind', { kind: 'udpBind', port: 19001, scope: 'local' }), await hostCall<Attempt>(app, NODE, 'probeBind', { kind: 'listen', port: 18085, scope: 'network' })]
+        check(`outside them, or at a scope it holds nothing of, each is denied (${JSON.stringify(outside)})`, outside.every((attempt) => !attempt.ok && attempt.code === 'denied'))
+      } finally {
+        await closeElectronApp(app, APP_CLOSE_RACE_MS)
+      }
+    } finally {
+      await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+// A listener a page host holds is reached by the host's main frame alone, and a component's `wasi:sockets` bind and listen are served by the
+// same grant: not written yet.
+it.todo('[host-component-listen-served-with-a-grant] a component listens and binds inside the ports of the grants its integration holds, and is refused outside them; an accepted connection and a datagram reach its main frame alone')
 it.todo('[host-listen-port-closed-to-pages] a page, a site\'s or an app\'s, cannot reach the port a page host listens on under the grant its integration holds, by any spelling of 127.0.0.1, while a listener of a site\'s own stays reachable')
