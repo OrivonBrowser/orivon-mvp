@@ -25,12 +25,12 @@ const DECLINE = '0x00000000000000000000000000000000000000f7'
 const ASK_WITH = '0x00000000000000000000000000000000000000f8'
 const ASK_ONLY = '0x00000000000000000000000000000000000000f9'
 const ASK_PLAIN = '0x00000000000000000000000000000000000000fa'
-/** Addresses whose reading the node fails with `unavailable` in words: the text of the site's `sentence` option, and a text that is no sentence of the browser's. */
+/** Addresses whose reading the node fails with `unavailable` in words: the text of the site's `sentence` option, and a text of the page's own. */
 const SAY_SENTENCE = '0x00000000000000000000000000000000000000fb'
 const SAY_OTHER = '0x00000000000000000000000000000000000000fc'
 /** The address the nodes ask for, and answer with the balance of `BALANCES`. */
 const ASKED = '0x00000000000000000000000000000000000000a1'
-/** The text of `unavailable` that is no sentence of the browser's. */
+/** The text of `unavailable` of the page's own, when the site names no sentence. */
 const OTHER_WORDS = 'the key of this node is under the mat'
 
 /** What happened here, for a spec to read with the host seam's `call`. */

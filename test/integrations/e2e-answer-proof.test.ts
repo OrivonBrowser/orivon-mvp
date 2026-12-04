@@ -1,5 +1,5 @@
 // A hosted integration says its answer is proven (`context.prove`), another asks for proof of what it is told (`use` with `proof`), and a failure of
-// `orivonIntegration.unavailable(words)` reaches the asker in words only when they are a sentence the browser holds. Two page nodes of
+// `orivonIntegration.unavailable(words)` reaches the asker in its words under the integration's name. Two page nodes of
 // test/apps/integrations/node-pages/eth/ stand in the person's order: one calls `prove`, the other does not. A call the plain node answers asks the
 // browser for a balance of its own inside the call, and the page records what came back. The words are read from the router's answer to the browser's own
 // call, which fails as it fails a site's call.
@@ -8,7 +8,7 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { launchProofNodes, NODE_ADDRESSES, PROVEN_BLOCK, SENTENCE } from './answer-proof-support.js'
+import { launchProofNodes, NODE_ADDRESSES, NODE_NAME, OTHER_WORDS, PROVEN_BLOCK, SENTENCE } from './answer-proof-support.js'
 import type { Asked } from './answer-proof-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
@@ -18,7 +18,7 @@ const KNOWN = NODE_ADDRESSES.known
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-it('[app:integration-says-its-answer-is-proven] [app:integration-asks-for-proof-of-an-answer] [app:integration-fails-in-the-browsers-words] a node says its answer is proven, another asks for proof and reads it, and a failure carries the browser\'s words only', async () => {
+it('[app:integration-says-its-answer-is-proven] [app:integration-asks-for-proof-of-an-answer] [app:integration-fails-in-its-own-words] a node says its answer is proven, another asks for proof and reads it, and a failure reaches the asker in the node\'s own words under its name', async () => {
   await runPhase('answer-proof', async (record) => {
     const check = (name: string, pass: boolean, detail?: string): void => {
       console.log(`[answer-proof] ${pass ? 'ok' : 'FAILED'}: ${name}${detail === undefined ? '' : ` -- ${detail}`}`)
@@ -60,9 +60,9 @@ it('[app:integration-says-its-answer-is-proven] [app:integration-asks-for-proof-
 
       // ---- the words ----
       const said = await run.askedBy('plain', NODE_ADDRESSES.saySentence)
-      check('a failure in a sentence the browser holds reaches the asker in those words', !said.routed.ok && said.routed.code === 'unavailable' && said.routed.message === SENTENCE, JSON.stringify(said.routed))
+      check('a failure in words the node was given reaches the asker in those words under the node\'s name', !said.routed.ok && said.routed.code === 'unavailable' && said.routed.message === `${NODE_NAME}: ${SENTENCE}`, JSON.stringify(said.routed))
       const other = await run.askedBy('plain', NODE_ADDRESSES.sayOther)
-      check('a failure in any other text reaches the asker as a bare unavailable', !other.routed.ok && other.routed.code === 'unavailable' && other.routed.message.length > 0 && !other.routed.message.includes('under the mat'), JSON.stringify(other.routed))
+      check('a failure in any other text reaches the asker the same way, under the node\'s name', !other.routed.ok && other.routed.code === 'unavailable' && other.routed.message === `${NODE_NAME}: ${OTHER_WORDS}`, JSON.stringify(other.routed))
     } finally {
       await run.close()
     }
