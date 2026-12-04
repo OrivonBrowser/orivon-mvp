@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { IPFS_NODE } from '../../ipfs-node/kind.js'
 import type { ChainAnswer } from '../../local-node/protocol.js'
 import { NODE_CHAIN_IMPORT } from '@orivon/shim/wasi-p2/jco-output.js'
 import { SWARM_NODE } from '../kind.js'
@@ -15,7 +14,4 @@ describe('the Swarm node\'s kind', () => {
     expect(asked).toEqual([{ fn: 'blockNumber', args: [] }])
   })
 
-  it('is the only kind that has one: the IPFS node is given WASI alone', () => {
-    expect(IPFS_NODE.imports).toBeUndefined()
-  })
 })

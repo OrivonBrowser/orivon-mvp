@@ -58,7 +58,7 @@ import { endStart, startTail } from './startup/window-first.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
-import { configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierIpfsStat, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierIpfsStat, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf } from './verifier/scheme-claims.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
 import { chainServers } from './verifier/chain-servers.js'
@@ -299,6 +299,7 @@ export function boot (runtime: Runtime): void {
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
     ctx.integrations?.onChange(nameResolversChanged)
+    ctx.integrations?.onChange(installedNodesChanged)
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
     installSchemeRouting(ctx, shell, { paymentSheet })
     // A refusal the person should read, drawn in the window they are using.
@@ -351,6 +352,7 @@ export function boot (runtime: Runtime): void {
       gatherSourceOf: (row) => ctx.integrations === undefined ? undefined : gatherSourceFacts(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf), row),
       protocolProviderOf: (handle, scheme, scope) => ctx.integrations === undefined ? undefined : protocolProviderOf([ctx.integrations], handle, scheme, scope),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
+      integrationEntries: () => ctx.integrations === undefined ? [] : unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf),
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),
       ipfsKeepAnnounced: () => shell.settings.get('web3.ipfsKeepAnnounced'),

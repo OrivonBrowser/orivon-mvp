@@ -4,9 +4,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { nodeArguments, publishListenPort, publishPlanOf, punchSourcePort } from '../config.js'
-import { IPFS_NODE } from '../kind.js'
-import { PUBLISH_PUNCH_OPTION, featureOptions, publishPortOptions, punchModeOptions, punchPortOptions, routingOptions } from '../protocol.js'
-import { keepAnnouncedOptions, relayOptions } from '../relay.js'
+import { PUBLISH_PUNCH_OPTION, featureOptions, publishPortOptions, punchModeOptions, punchPortOptions, routingOptions } from '../../../../protocols/ipfs-node/protocol.js'
+import { keepAnnouncedOptions, relayOptions } from '../../../../protocols/ipfs-node/relay.js'
 
 const LISTEN = 51_234
 const PUNCH = 52_000
@@ -104,10 +103,10 @@ describe('the way a publishing node is reached, as its arguments say', () => {
   })
 
   it('names the port the node dials from only in its arguments of a node that punches: the node listens on nothing then', () => {
-    expect(IPFS_NODE.listenPort?.({ options: optionsOf(PUNCHES, unmapped) } as never)).toBeUndefined()
-    expect(IPFS_NODE.sourcePort?.({ options: optionsOf(PUNCHES, unmapped) } as never)).toBe(PUNCH)
-    expect(IPFS_NODE.listenPort?.({ options: optionsOf(PUNCHES, ports) } as never)).toBe(LISTEN)
-    expect(IPFS_NODE.sourcePort?.({ options: optionsOf(PUNCHES, ports) } as never)).toBeUndefined()
+    expect(publishListenPort({ options: optionsOf(PUNCHES, unmapped) })).toBeUndefined()
+    expect(punchSourcePort({ options: optionsOf(PUNCHES, unmapped) })).toBe(PUNCH)
+    expect(publishListenPort({ options: optionsOf(PUNCHES, ports) })).toBe(LISTEN)
+    expect(punchSourcePort({ options: optionsOf(PUNCHES, ports) })).toBeUndefined()
   })
 
   it('states the word as one option, and none when the router mapped a port', () => {

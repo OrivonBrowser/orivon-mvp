@@ -8,7 +8,7 @@ import { createBuiltinHealth, nounFor } from '../builtin-health.js'
 import { usesFactsOf } from '../uses-facts.js'
 import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
-import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
@@ -42,7 +42,6 @@ interface World {
   settings: Partial<Record<HealthSettingKey, unknown>>
   light: { state: 'off' | 'waiting' | 'starting' | 'syncing' | 'synced' | 'failed' | 'down', summary: string, gnosis?: { state: 'off' | 'starting' | 'syncing' | 'synced' | 'failed', summary: string } }
   forcedOff: boolean
-  ipfs: LocalNodeState
   swarm: LocalNodeState
   nym: NymState
   providers: ReadonlySet<string>
@@ -69,7 +68,6 @@ function world (): World {
     settings: { 'web3.lightClient': true, 'web3.swarmNode': true, 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
     light: { state: 'synced', summary: '' },
     forcedOff: false,
-    ipfs: READY,
     swarm: READY,
     nym: { state: 'idle' },
     providers: new Set(),
@@ -88,7 +86,6 @@ function builtinHealthOver (w: World, now = () => 1000) {
   const sources: HealthSources = {
     settings: { get: (key) => w.settings[key] },
     lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
-    ipfs: { state: () => w.ipfs },
     swarm: { state: () => w.swarm },
     nym: { state: () => w.nym },
     wallet: { account: () => w.account },
@@ -114,20 +111,19 @@ describe('the health of a row Orivon turned off', () => {
   it('is off, with the words of the list, whatever the row would report and whatever state it is in', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[IPFS_NODE_ID, 'It sent addresses away.']])
-    expect(of(IPFS_NODE_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
-    w.ipfs = { state: 'failed', reason: 'it stopped' }
-    expect(of(IPFS_NODE_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
-    expect(of(SWARM_NODE_ID)).toEqual({ status: 'working' })
+    w.revoked = new Map([[SWARM_NODE_ID, 'It sent addresses away.']])
+    expect(of(SWARM_NODE_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
+    w.swarm = { state: 'failed', reason: 'it stopped' }
+    expect(of(SWARM_NODE_ID)).toEqual({ status: 'off', reason: 'Turned off by Orivon: It sent addresses away.' })
   })
 
   it('reports the row as it is once the list no longer names it', () => {
     const w = world()
     const of = healthOver(w)
-    w.revoked = new Map([[IPFS_NODE_ID, 'No.']])
-    expect(of(IPFS_NODE_ID).status).toBe('off')
+    w.revoked = new Map([[SWARM_NODE_ID, 'No.']])
+    expect(of(SWARM_NODE_ID).status).toBe('off')
     w.revoked = new Map()
-    expect(of(IPFS_NODE_ID)).toEqual({ status: 'working' })
+    expect(of(SWARM_NODE_ID)).toEqual({ status: 'working' })
   })
 })
 
@@ -137,7 +133,7 @@ describe('the health of an integration that waits for the person to accept its p
   const sourcesOf = (w: World, stops: Map<string, { reason: 'new-publisher' | 'not-recorded', at: number }>) => {
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed(declaration, 'ETH_NET_0_1'))
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, ipfs: { state: () => w.ipfs }, swarm: { state: () => w.swarm },
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, swarm: { state: () => w.swarm },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), stopOf: (who) => stops.get(who),
       hasProvider: () => true, hosted: (who) => w.hosted.get(who), onChange: () => () => {}, now: () => 1000
     })
@@ -169,22 +165,17 @@ describe('the health of a node', () => {
   it('works once it is ready and while it sleeps until a page needs it, and is starting while it starts', () => {
     const w = world()
     const of = healthOver(w)
-    expect(of(IPFS_NODE_ID)).toEqual({ status: 'working' })
-    w.ipfs = { state: 'off' }
-    expect(of(IPFS_NODE_ID)).toEqual({ status: 'working' })
-    w.ipfs = { state: 'starting' }
-    expect(of(IPFS_NODE_ID)).toEqual({ status: 'starting' })
+    w.settings['web3.swarmNode'] = true
+    expect(of(SWARM_NODE_ID)).toEqual({ status: 'working' })
+    w.swarm = { state: 'off' }
+    expect(of(SWARM_NODE_ID)).toEqual({ status: 'working' })
+    w.swarm = { state: 'starting' }
+    expect(of(SWARM_NODE_ID)).toEqual({ status: 'starting' })
   })
 
-  it('needs setup, in the words of the load order, when the person turned its row off, and works again when the node answers', () => {
+  it('needs setup, in the words of Settings, when the person turned the node off', () => {
     const w = world()
     const of = healthOver(w)
-    w.entries = (setState(w.entries, { id: 'builtin:load-ipfs-node', key: 'ipfs' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
-    w.ipfs = { state: 'off', reason: 'Switched off' }
-    expect(of(IPFS_NODE_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Integrations, under Loading' })
-    w.entries = (setState(w.entries, { id: 'builtin:load-ipfs-node', key: 'ipfs' }, 'on') as { entries: readonly IntegrationEntry[] }).entries
-    w.ipfs = READY
-    expect(of(IPFS_NODE_ID)).toEqual({ status: 'working' })
     w.settings['web3.swarmNode'] = false
     expect(of(SWARM_NODE_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
   })
@@ -208,8 +199,8 @@ describe('the health of a node', () => {
   it('is off when the row is off, and is not the one in use when the row is idle', () => {
     const w = world()
     const of = healthOver(w)
-    w.entries = (setState(w.entries, { id: IPFS_NODE_ID, key: 'IPFS_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
-    expect(of(IPFS_NODE_ID)).toEqual({ status: 'off' })
+    w.entries = (setState(w.entries, { id: SWARM_NODE_ID, key: 'SWARM_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
+    expect(of(SWARM_NODE_ID)).toEqual({ status: 'off' })
     expect(of(SOCKS5_ID)).toEqual({ status: 'off', reason: 'Not the one in use' })
   })
 })
@@ -685,8 +676,7 @@ describe('the health of the built-in Account', () => {
     const health = createBuiltinHealth({
       settings: { get: () => undefined },
       lightClient: { view: () => w.light, forcedOff: () => false },
-      ipfs: { state: () => w.ipfs },
-      swarm: { state: () => w.swarm },
+        swarm: { state: () => w.swarm },
       nym: { state: () => w.nym },
       entries: () => w.entries,
       revocationOf: () => undefined,
@@ -729,7 +719,7 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
     const w = world()
     const stuck = new Map<string, { reason: string, since: number }>()
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, ipfs: { state: () => w.ipfs }, swarm: { state: () => w.swarm },
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, swarm: { state: () => w.swarm },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: (id) => stuck.get(id), onChange: () => () => {}, now: () => 1000
     })
     const row = w.entries.find((entry) => entry.type === 'payment') as IntegrationEntry
@@ -744,7 +734,7 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
     const w = world()
     const stuck = new Map<string, { reason: string, since: number }>()
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, ipfs: { state: () => w.ipfs }, swarm: { state: () => w.swarm },
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, swarm: { state: () => w.swarm },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: (entry) => w.revoked.get(entry.id), hasProvider: () => true, paymentCondition: (id) => stuck.get(id), onChange: () => () => {}, now: () => 1000
     })
     const row = w.entries.find((entry) => entry.type === 'payment') as IntegrationEntry
@@ -761,9 +751,9 @@ describe('the health of a facilitator whose leg a payment is stuck at', () => {
   it('leaves a row of another type alone', () => {
     const w = world()
     const health = createBuiltinHealth({
-      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, ipfs: { state: () => w.ipfs }, swarm: { state: () => w.swarm },
+      settings: { get: (key) => w.settings[key] }, lightClient: { view: () => w.light, forcedOff: () => w.forcedOff }, swarm: { state: () => w.swarm },
       nym: { state: () => w.nym }, entries: () => w.entries, revocationOf: () => undefined, hasProvider: () => true, paymentCondition: () => ({ reason: 'x', since: 1 }), onChange: () => () => {}, now: () => 1000
     })
-    expect(health.healthOf(w.entries.find((entry) => entry.id === IPFS_NODE_ID) as IntegrationEntry).status).not.toBe('failing')
+    expect(health.healthOf(w.entries.find((entry) => entry.id === SWARM_NODE_ID) as IntegrationEntry).status).not.toBe('failing')
   })
 })

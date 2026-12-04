@@ -236,7 +236,7 @@ describe('the verifier subsystem', () => {
 
     it('stops the IPFS node whether it is held or not when a setting that decides its arguments changes, and when the tunnel setting does', async () => {
       const launched = await launchWith(() => 'node')
-      const { ipfsNode } = await import('../ipfs-node-subsystem.js')
+      const { ipfsNode } = await import('../ipfs-node.js')
       const recycled = vi.spyOn(ipfsNode, 'recycle')
       const slept = vi.spyOn(ipfsNode, 'verifierIdle')
       launched.ipfsSettingsChanged('relay')
@@ -322,7 +322,7 @@ describe('the verifier subsystem', () => {
     it('never forks the IPFS node for a host that asks for it while IPFS is read from public gateways, and says where to switch it on', async () => {
       let source: 'node' | 'gateways' = 'gateways'
       const { request } = await launchWith(() => source)
-      const { ipfsNodeState } = await import('../ipfs-node-subsystem.js')
+      const { ipfsNodeState } = await import('../ipfs-node.js')
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
@@ -337,7 +337,7 @@ describe('the verifier subsystem', () => {
     it('lets the node run again, with the refusal forgotten, once the person reads IPFS from it', async () => {
       let source: 'node' | 'gateways' = 'gateways'
       const { request, ipfsSettingsChanged } = await launchWith(() => source)
-      const { ipfsNodeState } = await import('../ipfs-node-subsystem.js')
+      const { ipfsNodeState, IPFS_NODE_MISSING } = await import('../ipfs-node.js')
       void request()
       await vi.advanceTimersByTimeAsync(0)
       forks()[0]?.listens()
@@ -345,7 +345,8 @@ describe('the verifier subsystem', () => {
       await vi.advanceTimersByTimeAsync(0)
       source = 'node'
       ipfsSettingsChanged('source')
-      expect(ipfsNodeState()).toEqual({ state: 'off' })
+      // The gateways' refusal is gone: what is left is that no node is installed in this test.
+      expect(ipfsNodeState()).toEqual({ state: 'off', reason: IPFS_NODE_MISSING })
     })
 
     it('says in the view what the node is doing while IPFS is read from it, and nothing when it is not', async () => {

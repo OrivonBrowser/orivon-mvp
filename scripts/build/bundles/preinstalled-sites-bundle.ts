@@ -84,7 +84,7 @@ export async function assemblePacket (listing: PacketListing, content: PacketCon
 }
 
 /** What `<packagesDir>/<name>/packet.ts` exports as `packet`, bundled and run by the build: the package's own code, read without its Electron-tied parts. */
-async function packetContent (root: string, packagesDir: string, name: string): Promise<PacketContent> {
+export async function packetContent (root: string, packagesDir: string, name: string): Promise<PacketContent> {
   const entry = resolve(root, packagesDir, name, 'packet.ts')
   const result = await build({
     configFile: false,
