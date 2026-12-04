@@ -101,7 +101,7 @@ it('[app:integration-node-answers-the-browsers-own-calls] an installed node that
       check('and follows a swap it knows', JSON.stringify(valueOf(await ask(app, 'swapStatus', KNOWN_SWAP))) === JSON.stringify({ status: 'swap.created' }))
       const sent = hosted.requests.length
       const refused = await ask(app, 'createSubmarine', { invoice: 'not an invoice', refundPublicKey: REFUND_KEY, pairHash: PAIR_HASH })
-      check(`a request that is not well formed is refused and never reaches the service (${JSON.stringify(refused)})`, !refused.ok && refused.code === 'invalid' && hosted.requests.length === sent)
+      check(`a request the node refuses is a failed write to the router, \`timeout\`: the swap may have been made, so no other provider is handed it, and the service never sees it (${JSON.stringify(refused)})`, !refused.ok && refused.code === 'timeout' && hosted.requests.length === sent)
 
       // A site cannot reach the node, placed first or not: its ask for the code is the ask for a code nothing defines.
       const before = { hosted: hosted.requests.length, shipped: shipped.requests.length }
