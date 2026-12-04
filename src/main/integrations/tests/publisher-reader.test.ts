@@ -28,7 +28,8 @@ const reader = (owner: Owner | Error = owned(), records: Records | Error = recor
     records: vi.fn(async (): Promise<Records> => { if (records instanceof Error) throw records; return records })
   }
   const dnslinkValues = vi.fn(async () => { if (dns instanceof Error) throw dns; return dns })
-  return { read: createPublisherReader({ names, dnslinkValues }), names, dnslinkValues }
+  const noted: string[] = []
+  return { read: createPublisherReader({ names, dnslinkValues, note: (line) => noted.push(line) }), names, dnslinkValues, noted }
 }
 
 describe('who publishes a site, as far as this build can tell', () => {
@@ -90,6 +91,49 @@ describe('who publishes a site, as far as this build can tell', () => {
       const result = await reader(owned({ owner })).read('https://bisq.eth')
       expect(result, owner.length.toString()).toMatchObject({ ok: false, reason: expect.stringContaining('cannot be recorded') })
     }
+  })
+
+  it('notes which resolver answered the owner and which the records, and whether each proved its answer, in words that name no site, account or key', async () => {
+    const owner = owned({ provenance: { by: 'Resolver One', proven: true, block: BLOCK } })
+    const own = reader(owner, recorded(ipnsRecord(KEY), { by: 'Resolver Two', proven: true, block: BLOCK }))
+    await own.read('https://bisq.eth')
+    expect(own.noted).toEqual(['[integrations] publisher read of a name: owner answered by Resolver One (proven), records answered by Resolver Two (proven)'])
+    expect(own.noted.join(' ')).not.toMatch(/bisq|0x|k51/)
+  })
+
+  it('notes a read that came to no publisher with the resolvers that answered and why it ended, and asks no records of an owner it did not take', async () => {
+    const refused = reader(owned({ provenance: unproven }), recorded(null))
+    await refused.read('https://bisq.eth')
+    expect(refused.noted).toEqual(['[integrations] publisher read of a name: owner answered by a public node (not proven); no publisher taken, the owner was not proven'])
+    const empty = reader(owned({ owner: null }), recorded(null))
+    await empty.read('https://bisq.eth')
+    expect(empty.noted).toEqual(['[integrations] publisher read of a name: owner answered by A resolver (proven); no publisher taken, the name has no owner'])
+    const records = reader(owned(), recorded(null, { by: 'a second node', proven: false }))
+    await records.read('https://bisq.eth')
+    expect(records.noted).toEqual(['[integrations] publisher read of a name: owner answered by A resolver (proven), records answered by a second node (not proven); no publisher taken, the records were not proven'])
+    const unrecordable = reader(owned({ owner: '' }), recorded(null))
+    await unrecordable.read('https://bisq.eth')
+    expect(unrecordable.noted).toEqual(['[integrations] publisher read of a name: owner answered by A resolver (proven), records answered by A resolver (proven); no publisher taken, the owner cannot be recorded'])
+    expect([refused, empty, records, unrecordable].flatMap((one) => one.noted).join(' ')).not.toMatch(/bisq|0x|k51/)
+  })
+
+  it('notes a read that failed before any resolver answered, and keeps a resolver\'s own word on one line', async () => {
+    const failed = reader(new Error('the first resolver cannot answer'))
+    await failed.read('https://bisq.eth')
+    expect(failed.noted).toEqual(['[integrations] publisher read of a name: no resolver answered; no publisher taken, a read failed'])
+    const odd = reader(owned({ provenance: { by: 'one\nline\u202e', proven: true } }), recorded(null))
+    await odd.read('https://bisq.eth')
+    expect(odd.noted).toHaveLength(1)
+    expect(odd.noted[0]).not.toMatch(/[\n\u202e]/)
+  })
+
+  it('notes nothing for an address that is not a name a resolver answers the owner of', async () => {
+    const fixed = reader()
+    await fixed.read(`https://${CID}.ipfs.orivon`)
+    await fixed.read('https://example.com')
+    const dns = reader(owned(), recorded(null), { ok: true, values: [`/ipns/${KEY}`] })
+    await dns.read('https://example-com.ipns.orivon')
+    expect([...fixed.noted, ...dns.noted]).toEqual([])
   })
 
   it('is no answer when a resolver failed', async () => {

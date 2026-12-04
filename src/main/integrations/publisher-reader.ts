@@ -36,6 +36,8 @@ export interface PublisherReaderDeps {
   /** The DNSLink values of a domain, on the route `origin` travels. Absent, a DNS name is not observable. */
   readonly dnslinkValues?: (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['dnslink-values']>
   readonly deadlineMs?: number
+  /** Where a line about a read of a name goes: the log, which a report carries. It names the resolvers that answered and whether each proved its answer, never the site, an account or a key. */
+  readonly note?: (line: string) => void
 }
 
 export type PublisherReader = (origin: string, signal?: AbortSignal) => Promise<PublisherRead>
@@ -89,7 +91,11 @@ function defaultKeyOf (ownerDefault: { readonly type: string, readonly value: st
   return target?.kind === 'ipns-key' && target.key.length <= MAX_IPNS_KEY ? target.key : undefined
 }
 
+/** What one resolver said of an answer, in words a report can carry. `by` is the resolver's own word for itself: it keeps no control character and no more than the standard allows. */
+const saidBy = (what: string, provenance: NameProvenance): string => `${what} answered by ${provenance.by.replace(/\p{C}/gu, ' ').slice(0, 80)} (${provenance.proven ? 'proven' : 'not proven'})`
+
 export function createPublisherReader (deps: PublisherReaderDeps): PublisherReader {
+  const note = deps.note ?? ((line: string) => { console.info(line) })
   /** The key a DNS name's DNSLink names, as DNS says it. A name that publishes no DNSLink, or whose lookup fails, is no answer. */
   async function dnslinkPublisher (origin: string, domain: string, signal: AbortSignal | undefined): Promise<PublisherRead> {
     if (deps.dnslinkValues === undefined) return read({ kind: 'unobservable' })
@@ -103,24 +109,31 @@ export function createPublisherReader (deps: PublisherReaderDeps): PublisherRead
     }
   }
 
-  /** The account that controls `name` and the key its default record names, each as its resolver proved it. A read that was not proven, or that failed, is no answer. */
+  /** The account that controls `name` and the key its default record names, each as its resolver proved it. A read that was not proven, or that failed, is no answer. One line says which resolvers answered and how it ended. */
   async function ownedBy (origin: string, name: string, signal: AbortSignal | undefined): Promise<PublisherRead> {
     const until = Date.now() + (deps.deadlineMs ?? PUBLISHER_READ_MS)
     const left = (): number => Math.max(1, until - Date.now())
+    const heard: string[] = []
+    const ended = (result: PublisherRead, why?: string): PublisherRead => {
+      note(`[integrations] publisher read of a name: ${heard.length === 0 ? 'no resolver answered' : heard.join(', ')}${why === undefined ? '' : `; no publisher taken, ${why}`}`)
+      return result
+    }
     try {
       const owner = await deps.names.owner(origin, name, left(), signal)
-      if (!owner.provenance.proven) return { ok: false, reason: `the owner of ${name} was not proven by ${owner.provenance.by}` }
-      if (owner.owner === null) return { ok: false, reason: `${name} has no owner` }
+      heard.push(saidBy('owner', owner.provenance))
+      if (!owner.provenance.proven) return ended({ ok: false, reason: `the owner of ${name} was not proven by ${owner.provenance.by}` }, 'the owner was not proven')
+      if (owner.owner === null) return ended({ ok: false, reason: `${name} has no owner` }, 'the name has no owner')
       const records = await deps.names.records(origin, name, left(), signal)
-      if (!records.provenance.proven) return { ok: false, reason: `the records of ${name} were not proven by ${records.provenance.by}` }
+      heard.push(saidBy('records', records.provenance))
+      if (!records.provenance.proven) return ended({ ok: false, reason: `the records of ${name} were not proven by ${records.provenance.by}` }, 'the records were not proven')
       const key = defaultKeyOf(records.ownerDefault)
       // The router has already held the answer to the standard's shape (an owner of at most 90 characters); what is left is that the record this read makes is one the store takes back.
       const publisher: unknown = { kind: 'owner', owner: canonicalOwner(owner.owner), ...(key === undefined ? {} : { key }) }
-      if (!isPublisher(publisher)) return { ok: false, reason: `the owner of ${name} cannot be recorded: an account is 1 to ${String(MAX_OWNER)} characters` }
+      if (!isPublisher(publisher)) return ended({ ok: false, reason: `the owner of ${name} cannot be recorded: an account is 1 to ${String(MAX_OWNER)} characters` }, 'the owner cannot be recorded')
       const blocks = [owner.provenance.block, records.provenance.block].filter((block): block is number => block !== undefined)
-      return read(publisher, blocks.length === 0 ? undefined : Math.min(...blocks))
+      return ended(read(publisher, blocks.length === 0 ? undefined : Math.min(...blocks)))
     } catch (error) {
-      return { ok: false, reason: error instanceof Error ? error.message : String(error) }
+      return ended({ ok: false, reason: error instanceof Error ? error.message : String(error) }, 'a read failed')
     }
   }
 
