@@ -21,7 +21,7 @@ import { join, resolve } from 'node:path'
 import { attachCollectors, holdEvidence } from './qa-evidence.mjs'
 import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitForChromeView } from './smoke-helpers.mjs'
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
-import { largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal } from './launch-env.mjs'
+import { largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal, withWalletTestValue } from './launch-env.mjs'
 import { fixtureNodesOf } from './fixture-nodes-env.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
 import { stopWatchingWorkersOf, watchWorkersOf } from './resume-workers.mjs'
@@ -289,6 +289,9 @@ export async function launchElectron ({
   // page of Health and in the networks popup. This phrase (the Hardhat default) gives every launch an account in memory
   // instead. A spec of the first start sets the variable to an empty string.
   if (env['ORIVON_TEST_WALLET_MNEMONIC'] === undefined) env['ORIVON_TEST_WALLET_MNEMONIC'] = 'test test test test test test test test test test test junk'
+  // The same phrase reaches an installed wallet through the generic seam of every integration host (`orivonIntegration.testValue`, read by package name), so no
+  // core file names the package. Values a spec hands over keep their own entry; an empty mnemonic hands none.
+  env['ORIVON_TEST_INTEGRATION_VALUES'] = withWalletTestValue(env['ORIVON_TEST_INTEGRATION_VALUES'], env['ORIVON_TEST_WALLET_MNEMONIC'])
 
   // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
   // defaults to this machine's actual `orivon` profile directory

@@ -116,6 +116,8 @@ export interface PageRow {
   readonly blockList?: PageBlockList
   /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
   readonly verified?: true
+  /** An installed Account whose declaration keeps keys on this computer: removing it deletes them with its own storage, so Remove says so first. Set by the domain (`./row-decorators.ts`), not by `pageList`. */
+  readonly keepsKeys?: true
   /** What a search engine's row is to the address bar: the mode it searches in, the id Settings keeps for it and the address it opens. Set on a row of the search type only. */
   readonly search?: SearchFacts
   /** What the Web3 Score providers say of the integration, drawn as a Web3, Web2.5, Web2 or Web? mark; absent for a row that is no integration's code to judge. Set by the domain (`./integration-marks.ts`), not by `pageList`. */

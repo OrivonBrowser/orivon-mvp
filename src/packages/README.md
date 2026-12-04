@@ -14,6 +14,7 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 | `search/` | The search package: the nine engines that come with the browser, as the declarations of a packet (`orivon.search`) added at a profile's first start |
 | `swarm/` | The Swarm package: the storage and the own node's page |
 | `web3/` | The web3:// package: the client, the integration's page and its packet, the `orivon.web3` package the browser adds at the first start |
+| `wallet/` | The wallet package: an Account that keeps recovery phrases in its own storage and signs in its own page, a packet this build lists only through the test seam |
 | `components/` | The components package: how the shelf lists the parts of Orivon's own that core still describes as rows |
 | `attila/` | The Attila package: the Web3 Score provider that comes with the browser, built into a site and added at a profile's first start |
 | `preinstalled.ts` | `PREINSTALLED_PACKETS`: the packets the build pre-installs, one line for each, importing that package's door. It is no package: core imports this list, so no file of core names a packet's package, and it is the one file here that imports other packages |
