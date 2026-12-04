@@ -25,7 +25,7 @@ the subsystem that starts them:
 | `integration-provider.ts` | `createIntegrationProvider`: the provider an installed integration that runs in a host of its own answers through. It asks the host's channel, checks the answer against the module's shape and the exactly-one rule, and collapses every failure to `unavailable` before the router sees it (a stream's failed reads and broken items included, which also strike it), except a function of a write section (by its module, or the official table), whose failure is `timeout`: that ends the router's walk, so no later provider is handed bytes the first may have sent, and a call the function declined (`orivonIntegration.refusal`), `invalid` for a read as for a write, which ends the walk and strikes nothing |
 | `followed-code.ts` | `followedCodeOf`: the one network code a node reads when its `net` is `[]`; `firstAnswering`: who answers it for the browser now, the cap of the node's level. No Electron |
 | `hosted-providers.ts` | `createHostedProviders`: builds the channel hub over the integration host's pool and the factory that makes the provider of an installed row that runs as a page or a component (or of a site's own integration, whose declaration it reads from `ctx.onTheFly`); `hostedChannelsOf` finds the hub for a test build |
-| `serve-check.ts` | `checkServed`: whom a hosted integration may answer, looking at the site or app a call serves as well as the integration that asks: a call that serves a routed app is `unavailable`, and so is one that serves a website on a tunnel unless the integration's own requests leave by that tunnel |
+| `serve-check.ts` | `checkServed`: whom a hosted integration may answer |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
 | `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), Helios, the Ethereum light client (the reads, and one send of a signed transaction), the ENS resolver for `NAMES_0_1`, `NAMES_0_2` and `NAMES_PAY_0_1` (the records of a `.eth` name and the account it is paid to on a coin, each asked of the verifier host), the IPFS node and the Swarm node, each over the verifier host's requests, the core providers of `CRYPTO_ACCESS_0_1` and of the `fetch` group of `DATA_GATHERING_0_1` (a page's fetch of a record by its address, over the host's walk of the person's rows), the count of how log reads over a range of blocks end, by chain, for the report (`log-reads.ts`), and the curated connection level of what is shipped |
 | `answer-form-notes.ts` | counts, for `orivon://report`, each answer a provider gave in a form its standard does not allow, by the code and the function (an installed standard's are not named), never by the value; the router calls it for a built-in provider's answer and `integration-provider.ts` for an installed one's; it counts the same way a call the router refused for an argument, one that ended at the first provider of its key or at a row of the person's list that cannot answer, and an ask a standard's switch refused (`standard-off`) |
@@ -125,10 +125,10 @@ pauses an app's update checks, and `install-standards.ts` says which origins are
 call: a read an integration makes inside an app's call is refused as the app's own is. A website in a tunnel's
 profile is not refused: its reads travel its tunnel.
 
-**An installed node or resolver is asked only for a call its own route can carry.** `hosted-providers.ts` gives the provider of an installed
-row the check `serve-check.ts` of this folder, before the host's channel is asked: a call that serves a
+**A hosted node or resolver is asked only for a call its own route can carry.** `hosted-providers.ts` gives the provider of a hosted
+row `serve-check.ts` before the host is asked: a call that serves a
 routed app is `unavailable`, and so is one that serves a website on a tunnel (its own, a tab's choice, or a walked name's, `ServedParties.tunnel`)
-unless the site that offered the integration leaves by that same tunnel (`RouteHub.kindOf`); the router walks on. A row that
+unless the integration's own requests leave by that same tunnel (`RouteHub.kindOf`); the router walks on. A row that
 opens no connection of its own (`opensConnection`) is not looked at, and a chain in a tunnel's profile is asked only of providers with `servesTunnel`: [DESIGN.md](DESIGN.md).
 
 **A read follows the route of the party the chain serves.** The providers that ask the host tell it the origin `routeOriginOf` names: the
