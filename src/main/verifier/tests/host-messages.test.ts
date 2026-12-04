@@ -646,13 +646,15 @@ describe('isFromHost status, for a failure that is the person\'s servers\'', () 
 describe('isNameRecord, for a record an installed resolver said', () => {
   const said = (provenance: unknown): unknown => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance })
 
-  it('accepts the unproven provenance of a resolver under its own name', () => {
-    expect(isNameRecord(said({ via: 'integration', provider: 'Fixture names', proven: false }))).toBe(true)
+  it('accepts the provenance of a resolver under its own name, proven or not as it said, and at a block that is a whole number', () => {
+    for (const proof of [{ proven: false }, { proven: true }, { proven: true, block: 18_000_000 }]) expect(isNameRecord(said({ via: 'integration', provider: 'Fixture names', ...proof }))).toBe(true)
   })
 
-  it.each([
-    ['claiming to be proven', { via: 'integration', provider: 'Fixture names', proven: true }],
+  it.each<[string, unknown]>([
     ['with no word on proof', { via: 'integration', provider: 'Fixture names' }],
+    ['with a word on proof that is not a boolean', { via: 'integration', provider: 'Fixture names', proven: 'true' }],
+    ...[1.5, -1, '5', 2 ** 53].map((block): [string, unknown] => [`at a block that is no safe whole number (${String(block)})`, { via: 'integration', provider: 'Fixture names', proven: true, block }]),
+    ['proven under the name of the light client', { via: 'integration', provider: 'Helios', proven: true }],
     ['under the name of the light client', { via: 'integration', provider: 'Helios', proven: false }],
     ['under a spaced name of the light client', { via: 'integration', provider: 'H e l i o s', proven: false }],
     ['with no name', { via: 'integration', proven: false }],

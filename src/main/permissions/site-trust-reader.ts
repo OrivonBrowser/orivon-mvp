@@ -110,7 +110,7 @@ function servedOverPlainHttp (name: NameEvidence | undefined): NameEvidence {
   }
 }
 
-/** Whether the mount the site holds says its files were checked: a CID, a hash tree or a reported identity that no node's unproven word chose, loaded by a source that vouched for the bytes. A page an integration served for its scheme is never one: its bytes are the integration's word, whatever the document says. */
+/** Whether the mount the site holds says its files were checked: a CID, a hash tree or a reported identity that no node's or name resolver's unproven word chose, loaded by a source that vouched for the bytes. A page an integration served for its scheme is never one: its bytes are the integration's word, whatever the document says. */
 function mountChecked ({ content, loadedFrom }: NameEvidence): boolean {
   return content !== undefined && !('server' in content) && !('address' in content) && content.unprovenBy === undefined && (loadedFrom === undefined || loadedFrom.tone === 'ok')
 }

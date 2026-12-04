@@ -2,7 +2,7 @@
 // the shell applies when it records a grant against the load.
 
 import type { ServedFrom } from './providers.js'
-import { unprovenSourceOf } from './records.js'
+import { provenResolverOf, unprovenSourceOf } from './records.js'
 import type { PointerStep } from './records.js'
 
 /** `checked`: the bytes were checked against hashes the name gave. A load that was not says over which transport: only a plain HTTP server is `unchecked-http`. */
@@ -18,6 +18,12 @@ export interface LoadFacts {
 export function unprovenFirstHop (pointers: readonly PointerStep[]): string | undefined {
   const first = pointers[0]
   return first?.step === 'contenthash' ? unprovenSourceOf(first.provenance) : undefined
+}
+
+/** The installed name resolver that said it proved where the name points, when the first hop came from one that did. */
+export function provenFirstResolver (pointers: readonly PointerStep[]): string | undefined {
+  const first = pointers[0]
+  return first?.step === 'contenthash' ? provenResolverOf(first.provenance) : undefined
 }
 
 /**

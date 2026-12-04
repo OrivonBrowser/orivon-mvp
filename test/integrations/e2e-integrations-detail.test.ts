@@ -347,12 +347,12 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('reads the built-in Bitcoin node\'s page with the level Orivon gives it', async () => {
+it('reads the built-in Bitcoin node\'s page as an installed node\'s: its rating is the Web3 Score\'s, not rated until it judges it', async () => {
   const { app, chrome } = await launch()
   try {
     const page = await openEntry(app, chrome, 'builtin:esplora')
     expect(await page.locator('h2.type-title').textContent()).toBe('mempool.space (Bitcoin)')
-    expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration L1 · Orivon')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration not rated')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

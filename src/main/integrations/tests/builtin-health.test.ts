@@ -11,7 +11,8 @@ import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
-import { BOLTZ_NODE_ID, ESPLORA_NODE_ID, PRICE_NODE_ID, THORNODE_NODE_ID } from '../../network-nodes/builtins.js'
+import { BITCOIN_ROW_ID, PRICES_ROW_ID } from '../../../packages/nodes/main/index.js'
+import { BOLTZ_NODE_ID, THORNODE_NODE_ID } from '../../network-nodes/builtins.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
@@ -338,11 +339,11 @@ describe('what a row uses', () => {
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'working' })
     w.settings['web3.lightClient'] = true
-    off(ESPLORA_NODE_ID, 'BTC_NET_0_1')
+    off(BITCOIN_ROW_ID, 'BTC_NET_0_1')
     expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'needs-setup', reason: 'no Bitcoin node', code: 'BTC_NET_0_1_READONLY' })
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no Bitcoin node', code: 'BTC_NET_0_1_READONLY' })
     expect(of(UNISWAP_ID)).toEqual({ status: 'working' })
-    on(ESPLORA_NODE_ID, 'BTC_NET_0_1')
+    on(BITCOIN_ROW_ID, 'BTC_NET_0_1')
     off(BOLTZ_NODE_ID, 'BOLTZ_NET_0_1')
     expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'needs-setup', reason: 'no Boltz node', code: 'BOLTZ_NET_0_1' })
     expect(of(THORCHAIN_ID)).toEqual({ status: 'working' })
@@ -357,13 +358,13 @@ describe('what a row uses', () => {
     const on = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'on') as { entries: readonly IntegrationEntry[] }).entries }
     expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
     // A person who pays in Ether switches the Bitcoin node off: Bitcoin is not paid, Ether still is, and nothing is wrong.
-    off(ESPLORA_NODE_ID, 'BTC_NET_0_1')
+    off(BITCOIN_ROW_ID, 'BTC_NET_0_1')
     expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
     // The Ethereum node is off too: no coin can be paid, and the first use nothing answers is named.
     w.settings['web3.lightClient'] = false
     expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     // A person who pays in Bitcoin has the Ethereum node off alone.
-    on(ESPLORA_NODE_ID, 'BTC_NET_0_1')
+    on(BITCOIN_ROW_ID, 'BTC_NET_0_1')
     expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
     // A family answered in part is not whole: the Bitcoin wallet is off and the Ethereum node is off.
     off(BTC_CRYPTO_ID, 'BTC_0_1')
@@ -431,8 +432,8 @@ describe('whether a row can answer a use', () => {
       { words: 'the light client is switched off in Settings', apply: (w) => { w.settings['web3.lightClient'] = false } },
       { words: 'the light client is off for this run', apply: (w) => { w.forcedOff = true } },
       { words: 'the light client still syncs', apply: (w) => { w.light = { state: 'syncing', summary: '' } } },
-      { words: 'the Bitcoin node is off', apply: (w) => { w.entries = (setState(w.entries, { id: ESPLORA_NODE_ID, key: 'BTC_NET_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries } },
-      { words: 'neither coin has a node', apply: (w) => { w.settings['web3.lightClient'] = false; w.entries = (setState(w.entries, { id: ESPLORA_NODE_ID, key: 'BTC_NET_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries } }
+      { words: 'the Bitcoin node is off', apply: (w) => { w.entries = (setState(w.entries, { id: BITCOIN_ROW_ID, key: 'BTC_NET_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries } },
+      { words: 'neither coin has a node', apply: (w) => { w.settings['web3.lightClient'] = false; w.entries = (setState(w.entries, { id: BITCOIN_ROW_ID, key: 'BTC_NET_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries } }
     ]
     for (const state of states) {
       const w = world()
@@ -672,15 +673,16 @@ describe('the health of the built-in Account', () => {
   })
 })
 
-describe('the health of the built-in nodes that ask a public service or the Ethereum node', () => {
-  it.each([ESPLORA_NODE_ID, PRICE_NODE_ID])('works until the strikes of the %s node make it failing, and then reads the failure, since it began; once it answers it works again', (id) => {
+describe('the health of the built-in Bitcoin and prices nodes', () => {
+  it.each([BITCOIN_ROW_ID, PRICES_ROW_ID])('works until the host of the %s node reports it failing, and then reads the failure, since it began; once it answers it works again', (id) => {
     const w = world()
     w.entries = seeded(...describeBuiltins({ modules: [] }))
     const of = healthOver(w)
+    const principal = w.entries.find((entry) => entry.id === id)?.principal as string
     expect(of(id)).toEqual({ status: 'working' })
-    w.nodes.set(id, { reason: 'did not answer 3 times', since: 700, strikes: 3 })
+    w.hosted.set(principal, { status: 'failing', reason: 'did not answer 3 times', since: 700, strikes: 3 })
     expect(of(id)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 700, strikes: 3 })
-    w.nodes.clear()
+    w.hosted.delete(principal)
     expect(of(id)).toEqual({ status: 'working' })
   })
 })
@@ -692,7 +694,7 @@ describe('the health of the built-in THORChain node', () => {
     expect(of(THORNODE_NODE_ID)).toEqual({ status: 'working' })
     w.nodes.set(THORNODE_NODE_ID, { reason: 'did not answer 3 times', since: 900, strikes: 3 })
     expect(of(THORNODE_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 900, strikes: 3 })
-    expect(of(ESPLORA_NODE_ID)).toEqual({ status: 'working' })
+    expect(of(BITCOIN_ROW_ID)).toEqual({ status: 'working' })
     w.nodes.clear()
     expect(of(THORNODE_NODE_ID)).toEqual({ status: 'working' })
   })

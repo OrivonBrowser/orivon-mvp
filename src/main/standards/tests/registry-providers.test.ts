@@ -97,7 +97,7 @@ describe('the providers of the registry', () => {
     expect(standards.providers.providersFor('NAMES_0_1').map((entry) => entry.keys)).toEqual([['.eth']])
   })
 
-  it.each(['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3'])('write who answered a name over what an installed resolver claims, whichever names code was asked, and leave a built-in resolver\'s word alone: %s', async (code) => {
+  it.each(['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3'])('write who answered a name over what an installed resolver claims, keep its word on its proof, whichever names code was asked, and leave a built-in resolver\'s word alone: %s', async (code) => {
     const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
     const standards = createStandardsService({ now: Date.now })
     const table = createRegistryProviders({ integrations: service, held: (held) => standards.providers.held(held), coreFor: (core) => standards.providers.coreFor(core) })
@@ -111,10 +111,10 @@ describe('the providers of the registry', () => {
     table.bind(`${ORIGIN}#mine`, 'mine-adapter')
     const context = {} as never
     const answers = await Promise.all(standards.providers.providersFor(code).map(async (entry) => await entry.call(code, 'resolve', ['site.fixturens'], context)))
-    expect(answers).toEqual([claim, { ...claim, provenance: { by: 'MINE', proven: false } }])
+    expect(answers).toEqual([claim, { ...claim, provenance: { by: 'MINE', proven: true, block: 1 } }])
   })
 
-  it('write who answered the account a name is paid to over what an installed resolver claims, and leave a built-in resolver\'s word and the account alone', async () => {
+  it('write who answered the account a name is paid to over what an installed resolver claims, keep its word on its proof, and leave a built-in resolver\'s word and the account alone', async () => {
     const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
     const standards = createStandardsService({ now: Date.now })
     const table = createRegistryProviders({ integrations: service, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
@@ -130,7 +130,29 @@ describe('the providers of the registry', () => {
     table.bind(`${ORIGIN}#mine`, 'mine-adapter')
     const context = {} as never
     const answers = await Promise.all(standards.providers.providersFor('NAMES_PAY_0_1').map(async (entry) => await entry.call('NAMES_PAY_0_1', 'payTo', ['site.fixturens', 60], context)))
-    expect(answers).toEqual([claim, { ...claim, provenance: { by: 'MINE', proven: false } }])
+    expect(answers).toEqual([claim, { ...claim, provenance: { by: 'MINE', proven: true, block: 1 } }])
+  })
+
+  it('write what an installed resolver says of its proof as unproven unless it says it proved the answer with a block that is a whole number or none', async () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({ integrations: service, held: (held) => standards.providers.held(held), coreFor: (core) => standards.providers.coreFor(core) })
+    standards.providers.govern(table)
+    expect(service.install(installed(namesResolver('NAMES_0_1'), '.fixturens')).ok).toBe(true)
+    let said: unknown
+    standards.providers.add({ ...provider('mine-adapter', {}, { codes: ['NAMES_0_1'] }), call: async () => await Promise.resolve({ ownerDefault: null, records: [], provenance: said }) })
+    table.bind(`${ORIGIN}#mine`, 'mine-adapter')
+    const asked = async (provenance: unknown): Promise<unknown> => {
+      said = provenance
+      const [entry] = standards.providers.providersFor('NAMES_0_1')
+      return ((await entry?.call('NAMES_0_1', 'resolve', ['site.fixturens'], {} as never)) as { provenance: unknown }).provenance
+    }
+    expect(await asked({ by: 'x', proven: true })).toEqual({ by: 'MINE', proven: true })
+    expect(await asked({ by: 'x', proven: true, block: 0 })).toEqual({ by: 'MINE', proven: true, block: 0 })
+    expect(await asked({ by: 'x', proven: false, block: 9 })).toEqual({ by: 'MINE', proven: false, block: 9 })
+    for (const given of [undefined, null, 'proven', {}, { by: 'x' }, { by: 'x', proven: 'true' }, { by: 'x', proven: true, block: -1 }, { by: 'x', proven: true, block: 1.5 }, { by: 'x', proven: true, block: '5' }]) {
+      expect(await asked(given), JSON.stringify(given)).toEqual({ by: 'MINE', proven: false })
+    }
   })
 
   it('leave the answer of a function whose result carries no provenance as the resolver wrote it', async () => {

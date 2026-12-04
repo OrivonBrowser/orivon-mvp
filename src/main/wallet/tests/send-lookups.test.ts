@@ -367,6 +367,33 @@ describe('an address typed', () => {
   })
 })
 
+describe('an answer that says it is proven', () => {
+  it('is held unproven when a resolver the person installed gave it, since a send\'s sheet shows no level beside it to judge that word by', async () => {
+    const { lookups, state, counts } = rig({ fixturens: 'installed' })
+    state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'Fixture names', proven: true, block: 9 }))
+    const held = heldOf(await lookups.lookup(PAGE, NAME, ETH))
+    expect(held).toMatchObject({ account: ACCOUNT, by: 'Fixture names', proven: false, kind: 'installed' })
+    expect(held).not.toHaveProperty('block')
+    expect(counts.read()).toMatchObject({ lookupAnswered: 1 })
+  })
+
+  it('is held proven when a resolver Orivon ships gave it', async () => {
+    const { lookups, state } = rig({ eth: 'orivon' })
+    state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: "Orivon's ENS", proven: true, block: 9 }))
+    expect(heldOf(await lookups.lookup(PAGE, 'shop.eth', ETH))).toMatchObject({ proven: true, block: 9, kind: 'orivon' })
+  })
+
+  it('is rechecked as the same when the installed resolver says it again, and changed when it stops saying it was not proven', async () => {
+    const { lookups, state } = rig({ fixturens: 'installed' })
+    state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'Fixture names', proven: true, block: 9 }))
+    const { id } = heldOf(await lookups.lookup(PAGE, NAME, ETH))
+    state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'Fixture names', proven: true, block: 12 }))
+    expect(await lookups.recheck(id, new AbortController().signal)).toBe('same')
+    state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'Fixture names', proven: false }))
+    expect(await lookups.recheck(id, new AbortController().signal)).toBe('same')
+  })
+})
+
 describe('the recheck', () => {
   it('is the same when the account, who answered and whether it is proven are the same, whatever the block', async () => {
     const { lookups, state } = rig()

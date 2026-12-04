@@ -308,11 +308,19 @@ describe('what no check can vouch for: a record an Ethereum node said without pr
     for (const proved of [CHAIN, { via: 'address' } as Provenance, { via: 'dns', domain: 'example.com' } as Provenance, { via: 'fixture' } as Provenance]) expect(unprovenSourceOf(proved)).toBeUndefined()
   })
 
-  it('names the installed resolver a record came from, for its word proves nothing', () => {
+  it('names the installed resolver a record came from when it did not say it proved the name', () => {
     const SAID: Provenance = { via: 'integration', provider: 'Fixture names', proven: false }
     expect(unprovenSourceOf(SAID)).toBe('Fixture names')
     expect(step([contenthash(ipfs(), SAID)])).toMatchObject({ row: 'ipfs-node', checked: false, unprovenBy: 'Fixture names' })
     expect(heldTransportOf(step([contenthash(ipfs(), SAID)]))).toBe('node')
+  })
+
+  it('names no installed resolver for a record it said it proved, and checks the step as it does a node\'s proven one', () => {
+    const PROVED: Provenance = { via: 'integration', provider: 'Fixture names', proven: true, block: 18_000_000 }
+    expect(unprovenSourceOf(PROVED)).toBeUndefined()
+    expect(step([contenthash(ipfs(), PROVED)])).toMatchObject({ row: 'ipfs-node', checked: true })
+    expect(step([contenthash(ipfs(), PROVED)])).not.toHaveProperty('unprovenBy')
+    expect(heldTransportOf(step([contenthash(ipfs(), PROVED)]))).toBeUndefined()
   })
 
   it('makes the step unchecked, whatever the row and whatever else the name has, and keeps the node on it', () => {

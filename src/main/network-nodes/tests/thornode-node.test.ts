@@ -12,7 +12,7 @@ import { createStandardsService } from '../../standards/standards-service.js'
 import type { ProviderContext } from '../../standards/standard-router.js'
 import { THORNODE_OPERATORS } from '../../../payments/clients/thornode-operators.js'
 import { createNodeConditions } from '../node-conditions.js'
-import { NETWORK_NODES, NETWORK_NODE_PROVIDERS, THORNODE_NODE_ID, createNetworkNodes, isNetworkNodeRow, networkNodeRows } from '../builtins.js'
+import { BOLTZ_NODE_ID, NETWORK_NODES, NETWORK_NODE_PROVIDERS, THORNODE_NODE_ID, createNetworkNodes, isNetworkNodeRow, networkNodeRows } from '../builtins.js'
 import type { NodeEnvironment } from '../builtins.js'
 import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from '../thornode-node.js'
 
@@ -272,19 +272,18 @@ describe('the THORChain node as a built-in', () => {
     routedApp: () => false,
     siteTunnel: () => undefined,
     mayServeTunnelSite: () => true,
-    esplora: ['https://esplora.test/api'],
     thornode: OPERATORS,
     callInternal: async () => { throw new Error('the THORChain node makes no nested call') },
     fetchFor: (name) => async (url) => { requested.push(`${name} ${url}`); return new Response(JSON.stringify([VAULT])) },
     ...overrides
   })
 
-  it('is a row of the Nodes list beside the Bitcoin one, keyed THORNODE_NET_0_1', () => {
-    expect(NETWORK_NODES.map((node) => node.row.id)).toEqual(expect.arrayContaining(['builtin:esplora', THORNODE_NODE_ID]))
+  it('is a row of the Nodes list beside the Boltz one, keyed THORNODE_NET_0_1', () => {
+    expect(NETWORK_NODES.map((node) => node.row.id)).toEqual(expect.arrayContaining([BOLTZ_NODE_ID, THORNODE_NODE_ID]))
     expect(NETWORK_NODE_PROVIDERS).toMatchObject({ [THORNODE_NODE_ID]: THORNODE_PROVIDER_ID })
     expect(networkNodeRows()).toContainEqual({ builtIn: true, id: 'builtin:thornode', type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (Nine Realms, Liquify)', provides: ['THORNODE_NET_0_1'], installedAt: 0 })
     expect(isNetworkNodeRow(THORNODE_NODE_ID)).toBe(true)
-    expect(isNetworkNodeRow('builtin:esplora')).toBe(true)
+    expect(isNetworkNodeRow(BOLTZ_NODE_ID)).toBe(true)
     expect(isNetworkNodeRow('builtin:helios')).toBe(false)
   })
 
@@ -310,7 +309,7 @@ describe('the THORChain node as a built-in', () => {
     publishStandards(subsystem, standards)
     publishRoutes(subsystem, { hub: { isApp: () => false, isRouted: () => false, profileFor: () => 'direct' } } as unknown as RouteService)
     const asked = vi.fn(async () => new Response(JSON.stringify([VAULT])))
-    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: { integrationFor: async () => await Promise.resolve(mixedVerdict([], true)), integrationKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => asked, mayServeTunnelSite: () => true, esplora: ['https://esplora.test/api'], thornode: OPERATORS } })
+    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: { integrationFor: async () => await Promise.resolve(mixedVerdict([], true)), integrationKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => asked, mayServeTunnelSite: () => true, thornode: OPERATORS } })
     expect(standards.providers.providersFor('THORNODE_NET_0_1').map((provider) => provider.id)).toEqual([THORNODE_PROVIDER_ID])
     expect(standards.connectionLevels.levelOf(THORNODE_PROVIDER_ID)).toEqual({ level: 1, by: 'Orivon' })
     const vaults = await standards.router.callInternal('internal:browser', 'THORNODE_NET_0_1', 'inboundAddresses', [], { onBehalfOf: SITE })

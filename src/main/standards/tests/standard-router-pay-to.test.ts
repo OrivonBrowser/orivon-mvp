@@ -197,7 +197,7 @@ describe('the answer', () => {
 describe('an answer from an installed resolver', () => {
   beforeEach(() => { vi.useRealTimers() })
 
-  it('is credited to the row as the person knows it, and is never proven, whatever the resolver wrote and in whatever case it wrote the account', async () => {
+  it('is credited to the row as the person knows it, and is proven as the resolver said, whatever name it wrote and in whatever case it wrote the account', async () => {
     const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
     const standards = createStandardsService({ now: Date.now })
     const table = createRegistryProviders({ integrations: service, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
@@ -206,6 +206,6 @@ describe('an answer from an installed resolver', () => {
     standards.providers.add(resolver('mine-adapter', { recipient: LOWER, provenance: { by: "Orivon's ENS resolver", proven: true, block: 5 } }))
     table.bind(`${ORIGIN}#mine`, 'mine-adapter')
     const answer = await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), code: PAY, fn: 'payTo', args: [NAME, 60] }, never)
-    expect(answer).toEqual({ recipient: CHECKSUMMED, provenance: { by: 'MINE', proven: false } })
+    expect(answer).toEqual({ recipient: CHECKSUMMED, provenance: { by: 'MINE', proven: true, block: 5 } })
   })
 })

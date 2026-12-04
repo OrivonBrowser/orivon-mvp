@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EsploraError, MAX_RESPONSE_BYTES, createEsploraClient } from '../client.js'
 import type { EsploraFetch } from '../client.js'
-import { ESPLORA_ENDPOINTS, esploraEndpoints } from '../endpoints.js'
+import { ESPLORA_ENDPOINTS, ESPLORA_SERVERS } from '../endpoints.js'
 
 const FIRST = 'https://first.test/api'
 const SECOND = 'https://second.test/api'
@@ -41,11 +41,9 @@ const coin = { txid: TXID, vout: 1, value: 5000, status: { confirmed: true, bloc
 const failure = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'answered', (error: unknown) => error instanceof EsploraError ? error.failure : String(error))
 
 describe('the endpoints', () => {
-  it('asks mempool.space and then blockstream.info, and a test build asks only what it names', () => {
+  it('asks mempool.space and then blockstream.info, and names each as the server the declaration holds the node to', () => {
     expect(ESPLORA_ENDPOINTS).toEqual(['https://mempool.space/api', 'https://blockstream.info/api'])
-    expect(esploraEndpoints()).toBe(ESPLORA_ENDPOINTS)
-    expect(esploraEndpoints([])).toBe(ESPLORA_ENDPOINTS)
-    expect(esploraEndpoints(['http://127.0.0.1:1'])).toEqual(['http://127.0.0.1:1'])
+    expect(ESPLORA_SERVERS).toEqual(['mempool.space:443', 'blockstream.info:443'])
   })
 })
 

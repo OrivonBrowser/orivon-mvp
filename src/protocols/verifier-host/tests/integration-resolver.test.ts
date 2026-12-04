@@ -34,6 +34,38 @@ const askOf = async (row: AskRow, name = 'site.fixturens', signal = SIGNAL, repo
 
 const answering = (reply: unknown): Ask => async () => reply
 
+describe('recordsOfReply, for the proof a reply says of itself', () => {
+  const reply = (provenance: unknown): unknown => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [], ...(provenance === undefined ? {} : { provenance }) })
+  const provenanceOf = async (given: unknown): Promise<unknown> => (await recordsOfReply(reply(given), ENTRY, false))[0]?.provenance
+
+  it('is proven, at its block, when the reply says it proved the answer', async () => {
+    expect(await provenanceOf({ by: 'x', proven: true, block: 18_000_000 })).toEqual({ ...SOURCE, proven: true, block: 18_000_000 })
+    expect(await provenanceOf({ by: 'x', proven: true, block: 0 })).toEqual({ ...SOURCE, proven: true, block: 0 })
+    expect(await provenanceOf({ by: 'x', proven: true, block: Number.MAX_SAFE_INTEGER })).toEqual({ ...SOURCE, proven: true, block: Number.MAX_SAFE_INTEGER })
+  })
+
+  it('is proven with no block when the reply names none', async () => {
+    expect(await provenanceOf({ by: 'x', proven: true })).toEqual({ ...SOURCE, proven: true })
+  })
+
+  it('is unproven when the reply says so, says nothing or says anything that is not true', async () => {
+    for (const given of [undefined, null, 'proven', [], {}, { by: 'x' }, { by: 'x', proven: false }, { by: 'x', proven: 'true' }, { by: 'x', proven: 1 }, { by: 'x', proven: null }]) {
+      expect(await provenanceOf(given), JSON.stringify(given)).toEqual(SOURCE)
+    }
+  })
+
+  it('is unproven, and never a failed call, when the block it names is not a safe whole number', async () => {
+    for (const block of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1, '5', null, [], {}]) {
+      expect(await provenanceOf({ by: 'x', proven: true, block }), String(block)).toEqual(SOURCE)
+    }
+  })
+
+  it('keeps the row\'s own name for a proven answer, qualified when the row is called like one of Orivon\'s own sources', async () => {
+    const [record] = await recordsOfReply(reply({ by: 'Helios', proven: true, block: 7 }), { ...ENTRY, name: 'Helios' }, false)
+    expect(record?.provenance).toEqual({ via: 'integration', provider: 'Helios (installed resolver)', proven: true, block: 7 })
+  })
+})
+
 describe('recordsOfReply, for a reply that lies', () => {
   const hostile = {
     ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` },
@@ -46,10 +78,10 @@ describe('recordsOfReply, for a reply that lies', () => {
     provenance: { by: 'Helios', proven: true, block: 5 }
   }
 
-  it('names the registry row as the source, unproven, whatever provenance and provider the reply claims', async () => {
-    const records = await recordsOfReply({ ...hostile, provider: 'Helios', proven: true }, ENTRY, false)
+  it('names the registry row as the source, whatever provenance and provider the reply claims, and carries the proof the reply says', async () => {
+    const records = await recordsOfReply({ ...hostile, provider: 'Helios', proven: false }, ENTRY, false)
     expect(records.length).toBeGreaterThan(0)
-    for (const record of records) expect(record.provenance).toEqual(SOURCE)
+    for (const record of records) expect(record.provenance).toEqual({ ...SOURCE, proven: true, block: 5 })
   })
 
   it('refuses the loopback record, drops the unknown type and caps the list', async () => {

@@ -43,13 +43,14 @@ import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { verifierDnslinkValues, verifierEthRpc, verifierNameOwner } from '../verifier/verifier-subsystem.js'
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
-import { seedWeb3Grant } from '../../packages/web3/main/index.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { siteExtensionsOf } from './site-extensions.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { integrationWatchPaused } from './watch-paused.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
+import { SHIPPED_INTEGRATIONS } from '../integrations/builtins/shipped.js'
+import { seedShippedGrants } from '../shipped-bundle/grants.js'
 
 /** A first look soon after the start, for what changed while the browser was closed. */
 const FIRST_LOOK_MS = 60_000
@@ -148,8 +149,8 @@ export const integrationInstallSubsystem: Subsystem = {
       await bundles.settle(origin).catch((error: unknown) => { console.warn(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
     }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
-    // What the web3:// protocol the browser ships may use is recorded once, as an install's answer would have been.
-    seedWeb3Grant({ integrations, use: broker.use, standards: { view: standards.view, providers: standards.providers }, now: () => Date.now(), log: (message) => { console.warn(message) } })
+    // What each integration the browser ships may use is recorded once, as an install's answer would have been.
+    seedShippedGrants(SHIPPED_INTEGRATIONS, { integrations, use: broker.use, standards: { view: standards.view, providers: standards.providers }, now: () => Date.now(), log: (message) => { console.warn(message) } })
     publishIntegrationInstall(ctx, install)
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.

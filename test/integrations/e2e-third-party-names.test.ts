@@ -1,8 +1,10 @@
 // A name resolver for a namespace of its own, installed from a site at a fixture .eth name, serves the names of that namespace as soon as
-// the install is done: a page opens at site.fixturens from the content the resolver named, the site info says the
-// resolver said so and that nothing proves it (and the Delivery level stays below the proven name's), and a site that is allowed
-// NAMES_0_1 or NAMES_0_2 and asks for a name of the namespace is answered by the same resolver. The resolver writes every answer as
-// Orivon's own ENS resolver, proven, and the site info and the site are told the row's name and that nothing proves it.
+// the install is done: a page opens at site.fixturens from the content the resolver named, the site info says the resolver said so and, when
+// the resolver says it proved the name, that it did (and the Delivery level is the proven name's), and a page opens at plain.fixturens whose
+// answer says nothing of proof, which the site info says nothing proves (and the Delivery level stays below the proven name's). A site that is
+// allowed NAMES_0_1 or NAMES_0_2 and asks for a name of the namespace is answered by the same resolver, with the row's name and the proof the resolver
+// said. The resolver writes the answer for site.fixturens as Orivon's own ENS resolver, proven at a block: the site info and the site are told the
+// row's name and the resolver's word.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-names.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -22,9 +24,11 @@ import { askUseTracked, callCode, readRows, registerBareSite, startAppServer } f
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
 const NAME = 'site.fixturens'
-/** What the resolver writes in every answer: the claim of a provider the person trusts, which no installed resolver may make. */
-const CLAIM = { by: "Orivon's ENS resolver", proven: true }
+const PLAIN = 'plain.fixturens'
+/** What the resolver writes in the answers for `NAME`: the name of a provider the person trusts, which no installed resolver may take, and a proof at a block. */
+const CLAIM = { by: "Orivon's ENS resolver", proven: true, block: 18_000_000 }
 const PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>third-party names fixture</title><body>opened from a resolver\'s answer</body>' }
+const PLAIN_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>third-party names plain</title><body>opened from an answer that says nothing of proof</body>' }
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 360_000
 
 afterAll(async () => {
@@ -43,11 +47,11 @@ async function installOutcomes (app: ElectronApplication): Promise<Hook['outcome
   })
 }
 
-/** The content identifier the fixture gateway gives `PAGE`: the same for the same files, so the resolver's table can name it before the rig that serves both exists. */
-async function pageIdentifier (): Promise<string> {
-  const probe = await startFixtureGateway({ page: PAGE }, {})
+/** The content identifiers the fixture gateway gives `PAGE` and `PLAIN_PAGE`: the same for the same files, so the resolver's table can name them before the rig that serves both exists. */
+async function pageIdentifiers (): Promise<{ readonly page: string, readonly plain: string }> {
+  const probe = await startFixtureGateway({ page: PAGE, plain: PLAIN_PAGE }, {})
   try {
-    return probe.roots['page']!
+    return { page: probe.roots['page']!, plain: probe.roots['plain']! }
   } finally {
     await probe.close()
   }
@@ -82,15 +86,19 @@ async function readSiteInfo (app: ElectronApplication, chrome: Page): Promise<Re
   return { ...page, nameLine }
 }
 
-it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-answers-code][app:integration-name-resolver-answer-is-never-proven] a site under an installed resolver\'s namespace opens from what the resolver said, the site info says it is not proven, and a site that asks NAMES_0_1 or NAMES_0_2 for the name is answered by that resolver as the row, unproven, whatever the resolver claimed', async () => {
+it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-answers-code][app:integration-name-resolver-proven-answer-is-believed] a site under an installed resolver\'s namespace opens from what the resolver said, the site info says it is proven when the resolver said so and that nothing proves it when it did not, and a site that asks NAMES_0_1 or NAMES_0_2 for the name is answered by that resolver as the row, with the proof the resolver said', async () => {
   await runPhase('third-party-names', async (check) => {
-    const cid = await pageIdentifier()
-    const content = `ipfs://${cid}`
-    const resolver = await withDeclaredTree(fixturensResolverFiles({ names: { [NAME]: { ownerDefault: { type: 'ipfs', value: content } } }, codes: ['NAMES_0_1', 'NAMES_0_2'], claim: CLAIM }))
-    const rig = await startRig({ resolver, page: PAGE }, {})
+    const ids = await pageIdentifiers()
+    const content = `ipfs://${ids.page}`
+    const plainContent = `ipfs://${ids.plain}`
+    const resolver = await withDeclaredTree(fixturensResolverFiles({
+      names: { [NAME]: { ownerDefault: { type: 'ipfs', value: content }, claim: CLAIM }, [PLAIN]: { ownerDefault: { type: 'ipfs', value: plainContent } } },
+      codes: ['NAMES_0_1', 'NAMES_0_2']
+    }))
+    const rig = await startRig({ resolver, page: PAGE, plain: PLAIN_PAGE }, {})
     const site = await startAppServer()
     try {
-      check('the rig serves the page at the identifier the resolver names', rig.gateway.roots['page'] === cid)
+      check('the rig serves the pages at the identifiers the resolver names', rig.gateway.roots['page'] === ids.page && rig.gateway.roots['plain'] === ids.plain)
 
       // The resolver is installed in the run that opens its names: its namespace is routed as soon as its row is on.
       const app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
@@ -115,10 +123,20 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       check(`the page the resolver named opens (${body})`, body.includes("opened from a resolver's answer"))
 
       const shown = await readSiteInfo(app, chrome)
-      check(`the name row says the resolver said it, and that nothing proves it (${shown.web3Text.slice(0, 400)})`, shown.web3Text.includes('As Fixture names said, not proven'))
-      check(`the name line on the main page names the resolver and says the name is not verified (${shown.nameLine})`, shown.nameLine.includes('Fixture names') && /not verified/i.test(shown.nameLine))
-      check(`the Delivery level stays below the proven name's D2 (${shown.deliveryHeading}; met ${shown.deliveryMet.join(',')})`, shown.deliveryHeading === 'Delivery level D1' && shown.deliveryMet.join(',') === 'D1')
-      check('the words never claim the name was proven by anyone', !/Proven by/.test(shown.web3Text))
+      check(`the name row says the resolver said it and proved it, at its block, under the row's name (${shown.web3Text.slice(0, 400)})`, shown.web3Text.includes('Fixture names said, proven at block 18,000,000') && !shown.web3Text.includes("Orivon's ENS resolver"))
+      check(`the name line on the main page names the resolver and says the name is verified (${shown.nameLine})`, shown.nameLine.includes('Fixture names') && /Name verified/.test(shown.nameLine) && !/not verified/i.test(shown.nameLine))
+      check(`the Delivery level is the proven name's D2 (${shown.deliveryHeading}; met ${shown.deliveryMet.join(',')})`, shown.deliveryHeading === 'Delivery level D2' && shown.deliveryMet.join(',') === 'D1,D2')
+      check('the words never say the name was proven by a node', !/Proven by/.test(shown.web3Text) && !/said, not proven/.test(shown.web3Text))
+
+      // A name whose answer says nothing of proof reads unproven, as the same resolver's other name reads proven.
+      await clickAddressBarRetrying(chrome, `https://${PLAIN}/`)
+      const plainOpened = await waitForTab(chrome, { title: 'third-party names plain' }, 60_000)
+      check(`the name that says nothing of proof opens (${JSON.stringify(plainOpened.info)})`, plainOpened.ok)
+      const plainShown = await readSiteInfo(app, chrome)
+      check(`its name row says the resolver said it, and that nothing proves it (${plainShown.web3Text.slice(0, 400)})`, plainShown.web3Text.includes('As Fixture names said, not proven'))
+      check(`its name line names the resolver and says the name is not verified (${plainShown.nameLine})`, plainShown.nameLine.includes('Fixture names') && /not verified/i.test(plainShown.nameLine))
+      check(`its Delivery level stays below the proven name's D2 (${plainShown.deliveryHeading}; met ${plainShown.deliveryMet.join(',')})`, plainShown.deliveryHeading === 'Delivery level D1' && plainShown.deliveryMet.join(',') === 'D1')
+      check('its words never claim the name was proven by anyone', !/Proven by/.test(plainShown.web3Text) && !/said, proven/.test(plainShown.web3Text))
 
       // A site the person lets look up names is answered by the same resolver for a name of its namespace.
       await registerBareSite(app, site.origin, 'third-party-names-asks')
@@ -142,12 +160,14 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       await asked.outcome
       const answer = await callCode(site, asker, 'NAMES_0_1', 'resolve', [NAME])
       check(`the resolver answers the site's call with the default it holds (${JSON.stringify(answer)})`, 'value' in answer && JSON.stringify((answer.value as { ownerDefault?: unknown }).ownerDefault) === JSON.stringify({ type: 'ipfs', value: content }))
-      check(`and its provenance names the row as the person knows it, unproven, though the resolver wrote ${JSON.stringify(CLAIM)} (${JSON.stringify(answer)})`, 'value' in answer && JSON.stringify((answer.value as { provenance?: unknown }).provenance) === JSON.stringify({ by: 'Fixture names', proven: false }))
+      check(`and its provenance names the row as the person knows it, with the proof the resolver wrote (${JSON.stringify(CLAIM)}) (${JSON.stringify(answer)})`, 'value' in answer && JSON.stringify((answer.value as { provenance?: unknown }).provenance) === JSON.stringify({ by: 'Fixture names', proven: true, block: 18_000_000 }))
       const second = await runCode(site, asker, 'NAMES_0_2', [{ fn: 'resolve', args: [NAME] }], { groups: ['resolve'] })
       const resolved = second.steps[0]
-      check(`NAMES_0_2 resolve is answered with the same default, and its provenance names the row, unproven, as NAMES_0_1's does (${JSON.stringify(second)})`,
+      check(`NAMES_0_2 resolve is answered with the same default, and its provenance names the row, with the same proof, as NAMES_0_1's does (${JSON.stringify(second)})`,
         resolved?.ok === true && JSON.stringify((resolved.value as { ownerDefault?: unknown }).ownerDefault) === JSON.stringify({ type: 'ipfs', value: content }) &&
-        JSON.stringify((resolved.value as { provenance?: unknown }).provenance) === JSON.stringify({ by: 'Fixture names', proven: false }))
+        JSON.stringify((resolved.value as { provenance?: unknown }).provenance) === JSON.stringify({ by: 'Fixture names', proven: true, block: 18_000_000 }))
+      const plainAnswer = await callCode(site, asker, 'NAMES_0_1', 'resolve', [PLAIN])
+      check(`a name whose answer says nothing of proof is told to the site as the row, unproven (${JSON.stringify(plainAnswer)})`, 'value' in plainAnswer && JSON.stringify((plainAnswer.value as { provenance?: unknown }).provenance) === JSON.stringify({ by: 'Fixture names', proven: false }))
       const unknown = await callCode(site, asker, 'NAMES_0_1', 'resolve', ['nobody.fixturens'])
       check(`a name the table lacks is answered with nothing, not an error (${JSON.stringify(unknown)})`, 'value' in unknown && (unknown.value as { ownerDefault: unknown }).ownerDefault === null)
       check('no question and no native dialog beyond the ones answered', await questionGone(app) && (await noNativeDialogs(app)).length === 0)

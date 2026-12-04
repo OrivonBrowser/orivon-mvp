@@ -1,6 +1,6 @@
 // The account a name is paid to, asked by a site: an installed resolver of a namespace of its own lists NAMES_PAY_0_1 and, in the run after the one that
 // installs it, answers a bare site the person let use the code through the real question. The answer is an account of the coin asked in its canonical text, credited to the
-// resolver's row and never proven whatever the resolver wrote; a coin Orivon cannot check an account of is refused before the resolver is asked; a name the resolver does not hold and a coin it does not hold
+// resolver's row and proven as the resolver said, never under a name the resolver chose; a coin Orivon cannot check an account of is refused before the resolver is asked; a name the resolver does not hold and a coin it does not hold
 // answer null; a name of a namespace nothing serves is unavailable; a value the resolver holds that is no account of the coin is invalid. Each refusal is counted in the report by the code and the function,
 // never by the name or the account. With two resolvers of one ending, the first decides where a name is paid even when it cannot answer: a first resolver the person turned off is skipped
 // and the second answers, but once Orivon turns it off from its revocation list a site's payTo ends unavailable and the second is never asked, while a name lookup still reaches the second.
@@ -26,7 +26,8 @@ import { askUseTracked, callCode, readRows, registerBareSite, startAppServer } f
 
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
-const ROW = { by: 'Fixture names', proven: false }
+/** What a site is told of every answer: the resolver's row by its name, and the resolver's word that it proved the answer, at the block it named. */
+const ROW = { by: 'Fixture names', proven: true, block: 7 }
 /** What the resolver writes in every answer: the claim of a provider the person trusts, which no installed resolver may make. */
 const CLAIM = { by: "Orivon's ENS resolver", proven: true, block: 7 }
 const LOWER = '0xd8da6bf26964af9d7eed9e03e53415d37aa96045'
@@ -65,7 +66,7 @@ async function standardsNotes (app: ElectronApplication, chrome: Page, count: nu
   return notesIn()
 }
 
-it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refuses-what-is-not-an-account] a site allowed NAMES_PAY_0_1 is answered the account a name is paid to by the resolver of its namespace, in canonical text and unproven, and is refused a coin Orivon cannot check and an answer that is no account', async () => {
+it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refuses-what-is-not-an-account] a site allowed NAMES_PAY_0_1 is answered the account a name is paid to by the resolver of its namespace, in canonical text and as the resolver said of its proof, and is refused a coin Orivon cannot check and an answer that is no account', async () => {
   await runPhase('names-pay-to', async (check) => {
     const resolver = await withDeclaredTree(fixturensResolverFiles({
       codes: ['NAMES_0_1', 'NAMES_PAY_0_1'],
@@ -121,7 +122,7 @@ it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refus
       const answered = (result: Awaited<ReturnType<typeof payTo>>): unknown => 'value' in result ? result.value : result
 
       const ethereum = await payTo('shop.fixturens', 60)
-      check(`an Ethereum account held in lower case is answered in EIP-55 case, as the row and unproven, though the resolver wrote ${JSON.stringify(CLAIM)} (${JSON.stringify(ethereum)})`,
+      check(`an Ethereum account held in lower case is answered in EIP-55 case, by the row's name, with the proof the resolver wrote (${JSON.stringify(CLAIM)}) (${JSON.stringify(ethereum)})`,
         JSON.stringify(answered(ethereum)) === JSON.stringify({ recipient: CHECKSUMMED, provenance: ROW }))
       const bitcoin = await payTo('shop.fixturens', 0)
       check(`a Bitcoin address is answered as the table holds it (${JSON.stringify(bitcoin)})`, JSON.stringify(answered(bitcoin)) === JSON.stringify({ recipient: BITCOIN, provenance: ROW }))

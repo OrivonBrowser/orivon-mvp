@@ -13,8 +13,8 @@ import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { accountSource } from '../../src/main/wallet/builtins.js'
 import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../../src/main/wallet/wallet-popover-view.js'
 import { pressKey } from '../support/e2e-helpers.js'
-import { startEsploraFixture } from '../support/esplora-fixture.js'
-import type { EsploraFixture } from '../support/esplora-fixture.js'
+import { startEsploraNames } from '../support/esplora-fixture.js'
+import type { EsploraFixture, EsploraNames } from '../support/esplora-fixture.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answer, begin, paymentsEnv, payingTab, view } from '../integrations/payments-support.js'
@@ -44,24 +44,25 @@ async function openPopover (app: ElectronApplication, chrome: Page): Promise<Pag
   return popoverOf(app) as Page
 }
 
-interface Fixtures { readonly rpc: RunningEthRpcFixture, readonly esplora: EsploraFixture }
+/** `esplora` is the fixture that answers for the Bitcoin node's servers, which `names` maps a launch to. */
+interface Fixtures { readonly rpc: RunningEthRpcFixture, readonly esplora: EsploraFixture, readonly names: EsploraNames }
 
 async function withFixtures<T> (run: (fixtures: Fixtures) => Promise<T>): Promise<T> {
   const rpc = await startEthRpcFixture()
-  const esplora = await startEsploraFixture()
+  const names = await startEsploraNames()
   try {
-    return await run({ rpc, esplora })
+    return await run({ rpc, esplora: names.first, names })
   } finally {
-    await esplora.close()
+    await names.close()
     await rpc.close()
   }
 }
 
-const chainEnv = ({ rpc, esplora }: Fixtures): Record<string, string> => ({
+const chainEnv = ({ rpc, names }: Fixtures): Record<string, string> => ({
   ORIVON_TEST_WALLET_MNEMONIC: PHRASE,
   ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
   ORIVON_TEST_ETH_RPC: rpc.url,
-  ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(esplora.port)}`
+  ...names.env
 })
 
 const balanceOf = (popover: Page, chain: string) => popover.locator(`.row[data-chain="${chain}"] .balance`)
@@ -92,7 +93,8 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
       const coin = balanceOf(popover, 'bitcoin')
       await coin.and(popover.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
       expect(await coin.locator('.amount').textContent()).toBe('0 BTC')
-      expect(await coin.locator('.badge').textContent()).toMatch(/^mempool\.space L\d$/)
+      // The node is rated by the Web3 Score as any installed node is, so until it judges it the badge says so.
+      expect(await coin.locator('.badge').textContent()).toBe('mempool.space, not rated')
 
       expect(await popover.locator('.event, .events').count()).toBe(0)
       expect(await popover.locator('.empty').textContent()).toBe('Nothing signed yet.')
@@ -222,7 +224,7 @@ it('offers the Ethereum networks only while test networks are on, and prices not
 
 it('says the Ethereum node is off when nothing answers and leads to Settings, where it is switched on', async () => {
   await withFixtures(async (fixtures) => {
-    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ESPLORA_URL: `http://127.0.0.1:${String(fixtures.esplora.port)}` } })
+    const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...fixtures.names.env } })
     try {
       const popover = await openPopover(app, chrome)
       const row = popover.locator('[data-key="node-off"]')

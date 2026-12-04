@@ -5,9 +5,9 @@ export type PointerChainVerdict =
   /** The first hop that could not be verified, for the evidence to name. */
   | { readonly verified: false, readonly unverified: PointerStep | undefined }
 
-/** Whether the hop was proven: a chain read counts only when the node that answered proves its answers. */
+/** Whether the hop was proven: a chain read counts only when the node that answered proves its answers, and an installed name resolver's only when it says it proved this one. */
 export function provenVia (provenance: Provenance): boolean {
-  return (provenance.via === 'chain' && provenance.answeredBy.proven) || provenance.via === 'fixture' || provenance.via === 'address'
+  return (provenance.via === 'chain' && provenance.answeredBy.proven) || (provenance.via === 'integration' && provenance.proven) || provenance.via === 'fixture' || provenance.via === 'address'
 }
 
 function stepVerified (step: PointerStep): boolean {

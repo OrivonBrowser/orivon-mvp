@@ -18,7 +18,7 @@ vi.mock('../../integration-host/installed-host-spec.js', () => ({ addedLibraries
 vi.mock('../../integration-host/node-hosting.js', () => ({ createNodeHosting: vi.fn(() => ({})) }))
 vi.mock('../../integrations/integration-bundles.js', () => ({ bundlesNamedBy: vi.fn(), createIntegrationBundles: vi.fn(() => ({ settle: async () => {} })) }))
 vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader: vi.fn(() => ({})) }))
-vi.mock('../../../packages/web3/main/grants.js', () => ({ seedWeb3Grant: vi.fn(() => { built.calls.push('web3 grants seeded'); return 'seeded' }) }))
+vi.mock('../../shipped-bundle/grants.js', () => ({ seedShippedGrants: vi.fn(() => { built.calls.push('shipped grants seeded'); return [] }) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
 vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
@@ -63,7 +63,7 @@ function started (privateSession: boolean) {
 }
 
 describe('the integration install subsystem', () => {
-  it('records what the built-in web3:// integration may use once the standards are put back, and asks the install to release what sites are owed once it is published, and never before', async () => {
+  it('records what each integration the browser ships may use once the standards are put back, and asks the install to release what sites are owed once it is published, and never before', async () => {
     const { ctx } = started(false)
     const publishedAtRelease: boolean[] = []
     const { createIntegrationInstall } = await import('../../integrations/integration-install.js')
@@ -72,7 +72,7 @@ describe('the integration install subsystem', () => {
       return { releaseLeftovers: async () => { publishedAtRelease.push(ctx.integrationInstall !== undefined); built.calls.push('leftovers released'); return [] } }
     }) as never)
     await integrationInstallSubsystem.afterReady?.(ctx)
-    expect(built.calls).toEqual(['standards restored', 'web3 grants seeded', 'leftovers released'])
+    expect(built.calls).toEqual(['standards restored', 'shipped grants seeded', 'leftovers released'])
     expect(publishedAtRelease).toEqual([true])
   })
 

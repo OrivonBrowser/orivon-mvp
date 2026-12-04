@@ -54,8 +54,8 @@ function isProvenance (value: unknown): value is Provenance {
     case 'dns': return typeof value['domain'] === 'string'
     case 'address': return true
     case 'fixture': return true
-    // Only a record an installed resolver said, which proves nothing, and under a name that does not pass for one of Orivon's own sources.
-    case 'integration': return value['proven'] === false && typeof value['provider'] === 'string' && isAnsweredBy({ id: value['provider'], provider: value['provider'], proven: false }) && !isBuiltinSourceName(value['provider'])
+    // A record an installed resolver said, as proven or not as it said, and under a name that does not pass for one of Orivon's own sources.
+    case 'integration': return typeof value['proven'] === 'boolean' && (value['block'] === undefined || isCount(value['block'])) && typeof value['provider'] === 'string' && isAnsweredBy({ id: value['provider'], provider: value['provider'], proven: false }) && !isBuiltinSourceName(value['provider'])
     default: return false
   }
 }
