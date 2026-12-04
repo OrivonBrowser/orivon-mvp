@@ -168,9 +168,9 @@ export function createIntegrationCrypto (deps: IntegrationCryptoDeps): CryptoPro
       return { ok: true, request, ...(carry === undefined ? {} : { carry }) }
     },
 
-    async read (request): Promise<ReadResult> {
+    async read (request, _hints, keys): Promise<ReadResult> {
       const sent = { scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload.slice(), context: { ...request.context } }
-      const reply = record(await ask('read', [code, sent]))
+      const reply = record(await ask('read', [code, sent, keysWire(keys)]))
       if (reply === undefined) return refused('unavailable')
       if (reply['ok'] !== true) return reasonOf(reply)
       if (!onlyKeys(reply, ['ok', 'facts'])) return broke('answered a field the facts do not have')

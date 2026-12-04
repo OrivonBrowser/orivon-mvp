@@ -6,6 +6,7 @@
 import { fail } from '../../broker/errors.js'
 import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS } from '../../broker/policy/principal.js'
 import type { AccountRefusal, CipherRequest, CipherResult, SignRequest } from '../../wallet/account.js'
+import { answeredKeysOf } from '../../wallet/answer-check.js'
 import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
 import type { CryptoFacts, CryptoIdentity, CryptoProvider, PlainValue, ReadHints } from '../../wallet/crypto.js'
 import type { EthDecoderContext } from '../../wallet/eth/eth-decoder.js'
@@ -384,13 +385,13 @@ const quoted = (facts: CryptoFacts): ConfirmFacts => ({
 const confirmedByBrowser = (hints: ReadHints): boolean => hints.eth?.nameCall !== undefined || hints.eth?.nameChange !== undefined
 
 /** What the reader of a job answered for its request, and who it was: the facts, or undefined when it could not read them. A job with no Crypto is read by the decoder of its code, with no reader named, and so is a request the browser confirmed something of, whichever installed Crypto prepared it (the test is the hints the browser holds, never which Crypto it is): the sheet states what the browser confirmed and no Crypto's words stand in for it. */
-async function readFacts (deps: SignFlowDeps, job: Pick<SignJob, 'code' | 'request' | 'style' | 'crypto'>, hints: ReadHints): Promise<{ readonly facts: ConfirmFacts, readonly by?: CryptoProvider['by'] } | undefined> {
+async function readFacts (deps: SignFlowDeps, job: Pick<SignJob, 'session' | 'code' | 'request' | 'style' | 'crypto'>, hints: ReadHints): Promise<{ readonly facts: ConfirmFacts, readonly by?: CryptoProvider['by'] } | undefined> {
   const { crypto, request } = job
   if (crypto === undefined || (!crypto.by.browser && confirmedByBrowser(hints))) {
     const outcome = await deps.decode(job.code, request.payload, hints.btc, hints.eth)
     return outcome.ok ? { facts: factsFromLine(outcome.facts, job.style) } : undefined
   }
-  const read = await crypto.read(request, hints)
+  const read = await crypto.read(request, hints, answeredKeysOf(request, job.session))
   if (!read.ok) return undefined
   return { facts: crypto.by.browser ? read.facts : quoted(read.facts), by: crypto.by }
 }

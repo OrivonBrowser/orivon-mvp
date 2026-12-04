@@ -60,6 +60,25 @@ export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
   uses: [{ code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' }]
 }
 
+/** The declaration id of the Bitcoin Crypto, and what the person reads of it. */
+export const BTC_CRYPTO_DECLARATION_ID = 'crypto-btc'
+export const BTC_CRYPTO_NAME = 'Orivon Bitcoin'
+export const BTC_HOST_ENTRY = 'btc.html'
+export const BTC_HOST_SCRIPT_PATH = '/btc-host.js'
+/** The code the Bitcoin Crypto reads the chain through: the read functions alone, so it can move no coin. */
+export const BTC_READ_CODE = 'BTC_NET_0_1_READONLY'
+
+/** The Bitcoin Crypto: a page host that builds the requests an Account signs for BTC_0_1 and reads them for the person. It declares no network and no grant but the read of the funding transactions, which it does without. */
+export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
+  type: 'crypto',
+  id: BTC_CRYPTO_DECLARATION_ID,
+  name: BTC_CRYPTO_NAME,
+  hosting: 'page',
+  entry: BTC_HOST_ENTRY,
+  codes: ['BTC_0_1'],
+  uses: [{ code: BTC_READ_CODE, optional: true, why: 'Reads the transactions a payment you are asked to sign spends from, so the fee is known, from your Bitcoin nodes.' }]
+}
+
 /** The declaration id of the row that reads `bitcoin:` links as payments, its page and the script of its page. */
 export const LINKS_DECLARATION_ID = 'bitcoin-links'
 export const LINKS_NAME = 'Orivon Bitcoin payment links'
@@ -87,7 +106,7 @@ export function walletManifest (paths: readonly string[]): string {
     entry: HOST_ENTRY,
     assets: paths.filter((path) => path !== HOST_ENTRY),
     capabilities: {},
-    package: { summary: 'Keeps your recovery phrases on this computer, signs when you confirm, builds Ethereum requests and reads bitcoin: links.' },
-    integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, LINKS_DECLARATION, ...LIST_DECLARATIONS]
+    package: { summary: 'Keeps your recovery phrases here, signs when you confirm, builds Ethereum and Bitcoin requests, reads bitcoin: links.' },
+    integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION, LINKS_DECLARATION, ...LIST_DECLARATIONS]
   }, null, 2)
 }

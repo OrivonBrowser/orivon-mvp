@@ -4,7 +4,7 @@ import type { RegistryEdit, RegistryReplacement } from '../../../integrations/re
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
-import { BTC_CRYPTO_ID, cryptoSource, NOSTR_CRYPTO_ID } from '../builtins.js'
+import { cryptoSource, NOSTR_CRYPTO_ID } from '../builtins.js'
 import { createCryptoReplace, replaceQuestion } from '../crypto-replace.js'
 import type { CryptoReplaceDeps } from '../crypto-replace.js'
 
@@ -71,11 +71,15 @@ describe('replacing the Crypto of a coin', () => {
   })
 
   it('replaces on the second button, leaves the old one idle and the other coins alone', async () => {
-    const { replace, ask, stateOf } = setup()
+    const bitcoin: Integration = { type: 'crypto', id: 'test-bitcoin', name: 'Test Bitcoin', codes: ['BTC_0_1'] }
+    const { replace, ask, set, stateOf } = setup()
+    set(seeded(...cryptoSource(), installed(nostr, 'NOSTR_0_1'), installed(bitcoin, 'BTC_0_1')))
+    const bitcoinRow = { id: `${ORIGIN}#test-bitcoin`, key: 'BTC_0_1' }
+    expect(await replace.use(bitcoinRow, ask)).toEqual({ ok: true })
     expect(await replace.use(ROW, ask)).toEqual({ ok: true })
     expect(stateOf(ROW.id, ROW.key)).toBe('on')
     expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('idle')
-    expect(stateOf(BTC_CRYPTO_ID, 'BTC_0_1')).toBe('on')
+    expect(stateOf(bitcoinRow.id, bitcoinRow.key)).toBe('on')
   })
 
   it.each([

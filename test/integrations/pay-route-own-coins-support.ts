@@ -5,7 +5,9 @@ import { hexToBytes } from '@noble/hashes/utils.js'
 import { confirmedCoinsOf } from '../../src/main/wallet/bitcoin-own-coins.js'
 import type { BtcPort, SignPort } from '../../src/main/payments/executors/ports.js'
 import type { SignRequest } from '../../src/wallet/account.js'
-import { createBtcCrypto } from '../../src/wallet/btc/btc-crypto.js'
+import type { AnsweredKey } from '../../src/wallet/crypto.js'
+import { createBtcCrypto } from '../../src/packages/wallet/btc/crypto.js'
+import { buildCall } from '../../src/wallet/btc/btc-build-call.js'
 import { ECDSA_SCHEME } from '../../src/wallet/btc/btc-paths.js'
 import { BIP84, MASTER_FINGERPRINT, ownAddress, privateKeyAt, publicKeyAt } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { signBtcPayload } from '../../src/wallet/sign-payloads/btc.js'
@@ -29,11 +31,10 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
   const main = REGTEST(BIP84(0, 0, 1))
   const addresses = [main, REGTEST(BIP84(0, 1, 1)), ...refundIndexes.map((index) => REGTEST(BIP84(index, 0, 1)))]
   const source = { accountId: 'main', path: BIP84(0, 0, 1), scheme: ECDSA_SCHEME, address: main }
-  const crypto = createBtcCrypto({
-    publicKey: async (_scheme, path) => publicKeyAt(path),
-    getTransaction: async (txid) => await chain.esplora.txHex(txid),
-    ownIndexes: refundIndexes
-  })
+  const readTransaction = async (txid: string): Promise<Uint8Array | null> => await chain.esplora.txHex(txid)
+  const crypto = createBtcCrypto({ getTransaction: readTransaction })
+  /** The keys the wallet pins for a request and hands the Crypto with the answer: the request's key, its change key and the receive key of each index a refund was paid to. */
+  const answerKeys = (request: SignRequest): readonly AnsweredKey[] => [BIP84(0, 0, 1), BIP84(0, 1, 1), ...refundIndexes.map((index) => BIP84(index, 0, 1))].map((path) => ({ scheme: request.scheme, path, publicKey: publicKeyAt(path) }))
   const signer = { fingerprint: MASTER_FINGERPRINT, privateKeyAt: (path: string) => { const key = privateKeyAt(path); return key.length === 0 ? null : key } }
   const requests: SignRequest[] = []
 
@@ -42,7 +43,7 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
     address: async () => main,
     coins: async () => await confirmedCoinsOf(addresses, async (_fn, args) => await chain.esplora.utxos(String(args[0]))),
     async build (outputs, feeRate, coins) {
-      const built = await crypto.build([outputs.map((output) => ({ address: output.address, amountSats: output.amountSats })), feeRate, coins.map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats, address: coin.address }))], source)
+      const built = await buildCall([outputs.map((output) => ({ address: output.address, amountSats: output.amountSats })), feeRate, coins.map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats, address: coin.address }))], source, { publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: readTransaction, ownIndexes: refundIndexes })
       if (!built.ok) throw new Error(`the wallet's Crypto refused to build: ${built.reason}`)
       const { psbt, changeAddress } = built.result as { psbt: Uint8Array, changeAddress: string | null }
       return { psbt, changeAddress }
@@ -58,7 +59,7 @@ export function seedWallet (chain: RegtestWallet, refundIndexes: readonly number
       requests.push(prepared.request)
       const signed = signBtcPayload(prepared.request, signer)
       if (!signed.ok) throw new Error(`the signer refused: ${signed.reason}`)
-      const finished = await crypto.finish(operation, prepared.carry, signed.signature)
+      const finished = await crypto.finish(operation, prepared.carry, signed.signature, answerKeys(prepared.request))
       const txHex = finished.ok ? (finished.result as { txHex?: unknown }).txHex : undefined
       if (typeof txHex !== 'string') throw new Error('the signature did not finish the transaction')
       return hexToBytes(txHex)

@@ -15,6 +15,7 @@ import { checkWalletCode, walletCodeRefusals } from '../wallet-code-checks.js'
 const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
 const nostr: CryptoIntegration = { type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes: ['NOSTR_0_1'] }
 const ethereum: CryptoIntegration = { type: 'crypto', id: 'test-eth', name: 'Test Ethereum', codes: ['ETH_0_1'] }
+const bitcoin: CryptoIntegration = { type: 'crypto', id: 'test-btc', name: 'Test Bitcoin', codes: ['BTC_0_1'] }
 const list: AddressListIntegration = { type: 'address-list', id: 'my-list', name: 'My accounts', codes: ['ETH_0_1'] }
 
 interface Hosts { ended: number, started: number }
@@ -40,7 +41,7 @@ describe('the coins an installed Crypto and Address list may list', () => {
   it.each([
     [nostr, 0],
     [ethereum, 0],
-    [{ type: 'crypto', id: 'btc', name: 'Btc', codes: ['BTC_0_1'] }, 1],
+    [bitcoin, 0],
     [{ type: 'crypto', id: 'xmr', name: 'Xmr', codes: ['NOSTR_0_1', 'XMR_0_1'] }, 1],
     [list, 0],
     [{ type: 'address-list', id: 'btc-list', name: 'Btc list', codes: ['BTC_0_1', 'NOSTR_0_1'] }, 0],
@@ -51,11 +52,12 @@ describe('the coins an installed Crypto and Address list may list', () => {
   })
 
   it('says which coins it can run an installed Crypto for', () => {
-    expect(walletCodeRefusals({ type: 'crypto', codes: ['XMR_0_1'] })[0]).toMatchObject({ code: 'wallet-coin', words: 'This version of Orivon can run a crypto only for ETH_0_1 and NOSTR_0_1, not for XMR_0_1.' })
+    expect(walletCodeRefusals({ type: 'crypto', codes: ['XMR_0_1'] })[0]).toMatchObject({ code: 'wallet-coin', words: 'This version of Orivon can run a crypto only for ETH_0_1 and BTC_0_1 and NOSTR_0_1, not for XMR_0_1.' })
   })
 
-  it('refuses a coin that has a coin file and no test of an installed Crypto yet, as a coin it cannot run, never as a Crypto that failed its tests', () => {
-    expect(walletCodeRefusals({ type: 'crypto', codes: ['BTC_0_1'] })[0]).toMatchObject({ code: 'wallet-coin', words: 'This version of Orivon can run a crypto only for ETH_0_1 and NOSTR_0_1, not for BTC_0_1.' })
+  it('runs an installed Crypto for a coin it has a test for, Bitcoin among them, and for no coin it has none for', () => {
+    expect(walletCodeRefusals({ type: 'crypto', codes: ['BTC_0_1'] })).toEqual([])
+    expect(walletCodeRefusals({ type: 'crypto', codes: ['BTC_0_1', 'XMR_0_1'] })[0]).toMatchObject({ code: 'wallet-coin' })
   })
 })
 

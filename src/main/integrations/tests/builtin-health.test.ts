@@ -16,14 +16,13 @@ import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../
 import { ETHFS_NODE_ID } from '../../network-nodes/builtins.js'
 import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ROW_ID } from '../../../packages/thorchain/integration/declaration.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
-import { ETH_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
+import { BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
-import { BTC_CRYPTO_ID } from '../../wallet/builtins.js'
 
 /** The rows of the Bitcoin node and the prices node as the first start leaves them: rows added from the site of the packet that carries them, one for each code. */
 const BITCOIN_ROW_ID = `${NODES_ORIGIN}#${BITCOIN_DECLARATION.id}`
@@ -59,6 +58,10 @@ const READY: LocalNodeState = { state: 'ready', peers: 3 }
 /** The Ethereum Crypto as the browser adds it from its package's site: the wallet the facilitators and the direct transfer sign Ethereum payments through. */
 const ethereumWallet = (): NewInstalled => installed(ETH_CRYPTO_DECLARATION, 'ETH_0_1', `https://${WALLET_ADDRESS}`)
 
+/** The Bitcoin Crypto as the browser adds it from its package's site, beside the Ethereum one. */
+const BITCOIN_WALLET_ID = `https://${WALLET_ADDRESS}#${BTC_CRYPTO_DECLARATION.id}`
+const bitcoinWallet = (): NewInstalled => installed(BTC_CRYPTO_DECLARATION, 'BTC_0_1', `https://${WALLET_ADDRESS}`)
+
 /** The THORNode node as the browser adds it from its package's site: an installed row under the site's origin, like any network node a person adds. */
 const thornodeNode = (): NewInstalled => installed(THORNODE_DECLARATION, THORNODE_CODE, THORCHAIN_ORIGIN)
 
@@ -76,7 +79,7 @@ function world (): World {
     nym: { state: 'idle' },
     providers: new Set(),
     // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// row, the Ethereum Crypto, the THORNode node and the Boltz node).
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), ethereumWallet(), thornodeNode(), boltzNode()),
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), ethereumWallet(), bitcoinWallet(), thornodeNode(), boltzNode()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
@@ -391,7 +394,7 @@ describe('what a row uses', () => {
     on(BITCOIN_ROW_ID, 'BTC_NET_0_1')
     expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
     // A family answered in part is not whole: the Bitcoin wallet is off and the Ethereum node is off.
-    off(BTC_CRYPTO_ID, 'BTC_0_1')
+    off(BITCOIN_WALLET_ID, 'BTC_0_1')
     expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     // The Ethereum node is back: the Ethereum family is whole again whatever the Bitcoin wallet does.
     w.settings['web3.lightClient'] = true

@@ -5,7 +5,7 @@
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import { MAX_OWN_INDEXES } from '../../wallet/address-groups.js'
 import { buildableCoins } from '../../wallet/btc/btc-build.js'
-import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
+import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
 import { BTC_CODE } from '../../wallet/btc/btc-format.js'
 import { btcPath, parseBtcPath, schemeOfPurpose } from '../../wallet/btc/btc-paths.js'
 import type { CryptoProvider } from '../../wallet/crypto.js'
@@ -63,7 +63,7 @@ export async function confirmedCoinsOf (addresses: readonly string[], net: (fn: 
   return buildableCoins([...coins, ...settled.flat()])
 }
 
-const speller = createBtcCrypto({ publicKey: async () => null, getTransaction: async () => { throw new Error('this Crypto only spells addresses here') } })
+const speller = BTC_SPELLING
 
 /** The Account, address and spelling of the address the payments are given for Bitcoin. */
 type PaymentsAddress = Pick<Session, 'address' | 'account' | 'text'>

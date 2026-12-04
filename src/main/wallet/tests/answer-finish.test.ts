@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AnsweredKey, CryptoOperation, CryptoProvider, FinishResult, PlainValue, PreparedOperation } from '../../../wallet/crypto.js'
 import { signSimple } from '../../../wallet/btc/bip322.js'
 import { swapRefundPath } from '../../../wallet/btc/btc-format.js'
-import { createBtcCrypto } from '../../../wallet/btc/btc-crypto.js'
+import { createBtcCrypto } from '../../../packages/wallet/btc/crypto.js'
+import { createSwapRefundCrypto } from '../../../wallet/btc/swap-refund-call.js'
 import { ECDSA_SCHEME } from '../../../wallet/btc/btc-paths.js'
 import { checkPsbtAnswer } from '../../../wallet/btc/psbt-answer.js'
 import { readPsbt } from '../../../wallet/btc/psbt-inspect.js'
@@ -30,11 +31,12 @@ const key = { publicKey: publicKeyAt(BIP84(0)), text: ownAddress(BIP84(0), 'p2wp
 const from = { accountId: 'main', path: BIP84(0), scheme: ECDSA_SCHEME, address: ownAddress(BIP84(0), 'p2wpkh') }
 const op = (name: string, ...args: PlainValue[]): CryptoOperation => ({ name, args })
 
-/** The build's own Bitcoin Crypto, which only makes the request here: an installed one would make the same. */
-const built = createBtcCrypto({ publicKey: readKey, getTransaction: async () => null })
+/** The package's Bitcoin Crypto, which only makes the request here: an installed one would make the same. A refund is the wallet's own request, made by the wallet's refund call. */
+const built = createBtcCrypto({ getTransaction: async () => null })
+const refunds = createSwapRefundCrypto({ publicKey: readKey })
 
 async function prepared (operation: CryptoOperation): Promise<PreparedOperation> {
-  const result = await built.prepare(operation, from)
+  const result = await (operation.name === 'signSwapRefund' ? refunds : built).prepare(operation, from)
   if (!result.ok) throw new Error(`prepare refused: ${result.reason}`)
   return result
 }

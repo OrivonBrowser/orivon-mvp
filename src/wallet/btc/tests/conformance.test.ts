@@ -3,7 +3,9 @@ import { runConformance } from '../../../standards/conformance.js'
 import { createOfficialRegistry, OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { SigningSource } from '../../crypto.js'
 import { signBtcPayload } from '../../sign-payloads/btc.js'
-import { BTC_CODE, createBtcCrypto } from '../btc-crypto.js'
+import { createBtcCrypto } from '../../../packages/wallet/btc/crypto.js'
+import { BTC_CODE } from '../btc-code.js'
+import { buildCall } from '../btc-build-call.js'
 import { ECDSA_SCHEME } from '../btc-paths.js'
 import { btcConformanceInvoke } from '../conformance.js'
 import { BIP84, MASTER_FINGERPRINT, ownAddress, privateKeyAt, publicKeyAt } from './psbt-fixtures.js'
@@ -18,12 +20,14 @@ const LISTS = [
 const from: SigningSource = { accountId: 'main', path: BIP84(0), scheme: ECDSA_SCHEME, address: ownAddress(BIP84(0), 'p2wpkh') }
 
 function invoke (signs = true) {
-  const crypto = createBtcCrypto({ publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: async () => null })
+  const crypto = createBtcCrypto({ getTransaction: async () => null })
   const signer = { fingerprint: MASTER_FINGERPRINT, privateKeyAt: (path: string) => privateKeyAt(path) }
   return btcConformanceInvoke({
     crypto,
     from,
     lists: LISTS,
+    keys: (request) => [{ scheme: request.scheme, path: request.path, publicKey: publicKeyAt(request.path) }],
+    build: async (args, source) => await buildCall(args, source, { publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: async () => null }),
     sign: async (request) => {
       const outcome = signs ? signBtcPayload(request, signer) : null
       return outcome !== null && outcome.ok ? outcome.signature : null
