@@ -53,7 +53,7 @@ describe('installedHostSpec', () => {
     expect(open({ ...peers, capabilities: { net: { tcp: { listen: { local: ['30000-30010'] } } } } }, 'peers')).toMatchObject({ egress: true })
     expect(open({ ...peers, capabilities: { net: { udp: { send: ['a.example:6881'] } } } }, 'peers')).toMatchObject({ egress: true })
     expect(open({ ...peers, capabilities: { fs: {} } }, 'peers')).toMatchObject({ egress: false })
-    expect(open({ ...node, capabilities: undefined } as Integration, 'node')).toMatchObject({ egress: false })
+    expect(open(node, 'node')).toMatchObject({ egress: false })
   })
 
 
@@ -114,7 +114,7 @@ describe('installedHostSpec', () => {
     const relay: Integration = { type: 'tunnel', id: 'node', name: 'Relay', kinds: ['tcp'], entry: 'relay.html', capabilities: NET }
     const tunnelRows = seeded(installed(relay, BROWSER_SCOPE))
     expect(specOf(tunnelRows, grantFor(relay, ORIGIN, { bundleHash: HASH }))).toMatchObject({ egress: true, tunnel: true })
-    const closed: Integration = { ...relay, capabilities: undefined }
+    const closed: Integration = { type: 'tunnel', id: 'node', name: 'Relay', kinds: ['tcp'], entry: 'relay.html' }
     expect(specOf(seeded(installed(closed, BROWSER_SCOPE)), grantFor(closed, ORIGIN, { bundleHash: HASH }))).toMatchObject({ egress: false, tunnel: false })
     expect(specOf(rows())).toMatchObject({ egress: true, tunnel: false })
   })
@@ -350,7 +350,7 @@ describe('checkedHostSpec for a component', () => {
   })
 
   it('is told no sockets even for a declaration that declares a socket kind, which an installed host of the same node is', () => {
-    const reaching = { ...wasm, capabilities: NET } as Integration
+    const reaching = { ...wasm, capabilities: NET }
     expect(checkedHostSpec(ORIGIN, reaching, BUNDLES, HASH, functions)?.component).toMatchObject({ egress: false, offline: true })
     const grant = grantFor(reaching, ORIGIN, { bundleHash: HASH })
     const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }

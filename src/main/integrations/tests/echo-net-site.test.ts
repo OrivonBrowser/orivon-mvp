@@ -72,7 +72,7 @@ describe('the echo network component\'s sites', () => {
     const refused = await checkComponent(logic, bundle())
     expect(refused).toMatchObject({ code: 'glue-refused' })
     expect(refused?.words).toMatch(/wasi:sockets\/tcp/)
-    expect((await checkComponent({ ...first, capabilities: undefined } as Integration, bundle()))?.code).toBe('glue-refused')
+    expect((await checkComponent({ ...first, capabilities: undefined } as unknown as Integration, bundle()))?.code).toBe('glue-refused')
   })
 
   it('has its standards accepted from their own .eth names and refused from any other', () => {
