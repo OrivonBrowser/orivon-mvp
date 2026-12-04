@@ -1,5 +1,5 @@
-// A file stored on Ethereum in EthFS loads as a page, read through the Ethereum node the person put first, and every byte is held against
-// the address that names it. The node is a page (test/apps/integrations/node-pages/eth/) that holds the code of a small chain, and the files
+// A file stored on Ethereum in EthFS loads as a page, served by the pre-installed eth:// integration (the package orivon.ethfs) over the
+// Ethereum node the person put first, and every byte is held against the address that names it. The node is a page (test/apps/integrations/node-pages/eth/) that holds the code of a small chain, and the files
 // on it are made by the library that stores them (src/protocols/ethfs/), so nothing here is written by hand:
 //   - with no Ethereum node on, an `eth://` address says it cannot be checked and shows nothing, and Health says the row needs an Ethereum node;
 //   - with the node first, `eth://0x<pointer>` loads the page, shown as itself, and a `.eth` name loads one from its `content.ethfs` record and
@@ -18,7 +18,7 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import { encodeUpload } from '../../src/protocols/ethfs/encoding.js'
 import { formatEthUrl } from '../../src/protocols/ethfs/eth-url.js'
 import { FakeChain } from '../../src/protocols/ethfs/tests/chain.test-helpers.js'
-import { ROW_WORDS } from '../../src/protocols/resolution/load-order.js'
+import { ETHFS_DECLARATION, ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, evaluateRetrying, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
@@ -32,6 +32,9 @@ import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.m
 import { seam } from './channel-support.js'
 
 const NODE_NAME = 'Chain node'
+/** The "Load sites from" row the eth:// integration declares: its name on the loading page and its place in the registry. */
+const ETHFS_SOURCE = ETHFS_DECLARATION.loadRows?.[0]?.source ?? ''
+const ETHFS_ROW = `${ETHFS_ROW_ID}@ethfs`
 const HEAD = 19_000_000
 const LOAD_TIMEOUT_MS = 60_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 2 + LOAD_TIMEOUT_MS * 14
@@ -118,7 +121,7 @@ it('[app:eth-address-loads-a-file-from-ethereum] loads a file stored on Ethereum
 
       // The row says what it is missing.
       const health = await openIntegrations(running, chrome, '/health')
-      const words = health.locator('.health-card[data-id="builtin:load-ethfs"] .card-words')
+      const words = health.locator(`.health-card[data-id="${ETHFS_ROW}"] .card-words`)
       check('and Health says the EthFS row needs an Ethereum node', await waitFor(async () => ((await words.textContent().catch(() => '')) ?? '').includes('no Ethereum node'), 20_000))
 
       // The node is installed, as the person is asked to, and put first.
@@ -142,7 +145,7 @@ it('[app:eth-address-loads-a-file-from-ethereum] loads a file stored on Ethereum
       for (const view of running.windows().filter((each) => each.url() === `https://${chain.plain}.eth.orivon/`)) served.push(await evaluateRetrying(view, () => document.body?.dataset['chain']))
       check(`and serves it at the origin of its pointer (${JSON.stringify(served)})`, served.includes('on chain'))
       const typedInfo = await siteInfoText(running, chrome)
-      check(`the site info names the EthFS row as the source (${typedInfo.slice(0, 300).replaceAll('\n', ' | ')})`, typedInfo.includes('Loaded from') && typedInfo.includes(ROW_WORDS.ethfs.name))
+      check(`the site info names the EthFS row as the source (${typedInfo.slice(0, 300).replaceAll('\n', ' | ')})`, typedInfo.includes('Loaded from') && typedInfo.includes(ETHFS_SOURCE))
 
       // A name loads it from its `content.ethfs` record, and a file gzipped as the web uploader writes it from an `eth://` contenthash.
       await clickAddressBarRetrying(chrome, 'record.eth')
@@ -154,7 +157,7 @@ it('[app:eth-address-loads-a-file-from-ethereum] loads a file stored on Ethereum
       await clickAddressBarRetrying(chrome, 'twin.eth')
       check('a chunk the node changed is not shown, and the next record of the name loads', (await waitForTab(chrome, { title: 'twin fallback' }, LOAD_TIMEOUT_MS)).ok)
       const fallbackInfo = await siteInfoText(running, chrome)
-      check(`the site info names the EthFS row as tried first, for data that failed its check (${fallbackInfo.slice(0, 400).replaceAll('\n', ' | ')})`, fallbackInfo.includes('Tried first') && fallbackInfo.includes(`${ROW_WORDS.ethfs.name} sent data that failed its check`))
+      check(`the site info names the EthFS row as tried first, for data that failed its check (${fallbackInfo.slice(0, 400).replaceAll('\n', ' | ')})`, fallbackInfo.includes('Tried first') && fallbackInfo.includes(`${ETHFS_SOURCE} sent data that failed its check`))
 
       // An address no file is stored at.
       await clickAddressBarRetrying(chrome, url('0x00000000000000000000000000000000000000e1'))

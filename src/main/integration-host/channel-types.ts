@@ -2,7 +2,7 @@
 // channel (`channel.ts`) is the behaviour; every file that only names these shapes imports them from there, which re-exports them.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { CodeHandleSpec, UseAuthorization, UseRouter } from '../../broker/use-contracts.js'
-import type { OrivonErrorCode } from '../../contracts/index.js'
+import type { CallRow, OrivonErrorCode } from '../../contracts/index.js'
 import type { ProofAsk, ToIntegration } from '../../integrations/host-protocol.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import type { CallContext, CallLane } from '../../standards/call-context.js'
@@ -90,6 +90,8 @@ export interface InboundCall {
   readonly lane?: CallLane
   /** What the caller asked of the proof of the answer, when it asked: sent to the integration as `IntegrationCallContext.proof`, and with it only. */
   readonly proof?: ProofAsk
+  /** The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one: sent to the integration as `IntegrationCallContext.row`, and with it only. */
+  readonly row?: Pick<CallRow, 'id' | 'own'>
   /**
    * Called with the block the integration named, or undefined, when its reply says the answer is proven, just before the call resolves with the value. Never called for a call that has
    * ended or for a function that streams its result, and nothing of it is sent: the integration's own `prove` travels on its reply.

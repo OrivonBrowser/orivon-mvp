@@ -1,32 +1,22 @@
-// What a watched EthFS load says on the loading screen: which Ethereum node it asks, and how many chunks of the file it has read, then
-// checked. The count follows `PieceTally`'s wording and pace, so an EthFS line reads like an IPFS or a Swarm one.
+// What a watched `eth://` load says on the loading screen: how many chunks of the file it has read, then checked. The count follows `PieceTally`'s
+// wording and pace, so an EthFS line reads like an IPFS or a Swarm one. The Ethereum node that answers is the person's choice and is no
+// business of the integration's, so every line names the source as `ETHEREUM_SOURCE`.
 
-import { clipped, countLine, hostOf, PieceTally } from '../resolution/piece-tally.js'
-import type { PieceNoun } from '../resolution/piece-tally.js'
-import type { StepReport } from '../resolution/progress.js'
-import { DATA_OFFSET, decodeFile } from './file.js'
-import type { EthfsReader } from './reader.js'
+import { countLine, PieceTally } from '../../../protocols/resolution/piece-tally.js'
+import type { PieceNoun } from '../../../protocols/resolution/piece-tally.js'
+import type { StepReport } from '../../../protocols/resolution/progress.js'
+import { DATA_OFFSET, decodeFile } from '../../../protocols/ethfs/file.js'
+import type { EthfsReader } from '../../../protocols/ethfs/reader.js'
 
 /** The chunks once `readEthfsFile` has held each against its pointer, which it does after the last one arrived. */
 const CHECKED: PieceNoun = { one: 'chunk', many: 'chunks' }
 /** The chunks as they arrive. */
 const READ: PieceNoun = { ...CHECKED, done: 'read' }
 
-/** What a line calls a node whose name is an address that must not be said. */
-const UNNAMED_NODE = 'your Ethereum node'
+/** What a line calls where the file is read from. */
+export const ETHEREUM_SOURCE = 'your Ethereum node'
 
-const WEB_ADDRESS = /^[a-z][a-z0-9+.-]*:\/\//i
-/** A host a line never says: a number, an IPv6 address, a name with no dot, and the names a local network uses. */
-const UNSAID_HOST = /^(?:[\d.]+|\[.*\]|[^.]*|.*\.(?:local|localhost|internal|lan|home\.arpa))(?::\d+)?$/i
-
-/** How a line names an Ethereum node: the name the person gave it; a name that is a web address is cut to its host, and left unsaid when that host is private or numeric. */
-export function nodeNamed (name: string): string {
-  if (!WEB_ADDRESS.test(name)) return clipped(name)
-  const host = hostOf(name)
-  return host === undefined || UNSAID_HOST.test(host) ? UNNAMED_NODE : clipped(host)
-}
-
-/** What one node served: all a document read needs to say, and nothing that holds the load's report. */
+/** What one read of the file served: all a document read needs to say, and nothing that holds the load's report. */
 export interface Served {
   readonly source: string
   readonly chunks: number
@@ -37,16 +27,16 @@ export interface Served {
 export const servedLine = (served: Served): string => countLine(served.source, served.bytes, served.chunks, CHECKED, served.chunks)
 
 /**
- * One node's read of the file: counts the chunks as they arrive, and says them to `report` when one is given (a load nobody watches has none).
- * It counts the reads sent to the node and leaves `readEthfsFile` as it is (see README.md's Design notes for why).
+ * One read of the file: counts the chunks as they arrive, and says them to `report` (a load nobody watches has a `progress` that does nothing).
+ * It counts the reads sent and leaves `readEthfsFile` as it is (`../README.md`'s Design notes say why).
  */
-export class NodeReading {
+export class FileReading {
   private chunks = 0
   private bytes = 0
   private live = true
   private readonly tally: PieceTally | undefined
 
-  /** `source` is the node as a line names it; `filePointer` is lower-case; a File answered with more than `mostCode` bytes is not counted. */
+  /** `source` is where the file is read from as a line names it; `filePointer` is lower-case; a File answered with more than `mostCode` bytes is not counted. */
   constructor (
     readonly source: string,
     private readonly report: StepReport | undefined,
@@ -69,7 +59,7 @@ export class NodeReading {
     }
   }
 
-  /** The node served the file, every chunk held against its pointer: the count is said as checked, and nothing after it. */
+  /** The file was served, every chunk held against its pointer: the count is said as checked, and nothing after it. */
   finish (): Served {
     const served = { source: this.source, chunks: this.chunks, bytes: this.bytes }
     this.report?.(servedLine(served), 1)
@@ -77,7 +67,7 @@ export class NodeReading {
     return served
   }
 
-  /** The node did not serve it: a read of it still going says nothing from now on, so it never speaks over the next node's lines. */
+  /** The read did not serve it: a read of it still going says nothing from now on, so it never speaks over the next read's lines. */
   abandon (): void {
     this.live = false
   }

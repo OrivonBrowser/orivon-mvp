@@ -102,7 +102,8 @@ export type {
   AccountIntegration
 } from './account-descriptors.js'
 
-export type { ProtocolIntegration } from './integration-protocols.js'
+export type { CallRow, LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
+export { LOAD_ROW_LIMITS } from './integration-protocols.js'
 
 export type { NameGateway } from './name-gateways.js'
 

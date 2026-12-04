@@ -11,6 +11,7 @@ import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registr
 import { SHA256, identityOf } from './registry-identity.js'
 import { commit, placeList, refOf } from './registry-commit.js'
 import { engineRowOf, leavesOtherNamesBare, newlyAboveEngine, withInstalledRow } from './engine-order.js'
+import { declarationIdOf, declaredRowAt, declaredRowsOf, landingIndex, loadRowEntryId, plainFacts } from './load-rows.js'
 
 export type RegistryRefusal =
   | 'unknown-entry'
@@ -60,6 +61,8 @@ export interface NewBuiltIn {
   readonly note?: string
   /** The id of a mark the build bundles (`IntegrationEntry.icon`); never a path or an address. */
   readonly icon?: string
+  /** The part of the load order a built-in row of data gathering joins, which a row a declaration adds lands by (`IntegrationEntry.place`). */
+  readonly place?: 'early' | 'late'
   /**
    * A built-in that runs a bundle of files the browser ships, declared as any integration is: the origin the bundle is served as and its
    * declaration. The row then has the principal, origin and declaration an installed row has, and its host is held to the same seal.
@@ -82,6 +85,8 @@ export interface NewInstalled {
   readonly installedAt: number
   /** The row starts idle in an exclusive group though none is active: its key is one an app already takes, which stays with the app until the person answers. */
   readonly idle?: true
+  /** A row of the load order that `declaration` brings under an id of its own (`declaredRowsOf`); `key` is its record type. */
+  readonly row?: { readonly record: string, readonly id?: string }
 }
 
 export type NewEntry = NewBuiltIn | NewInstalled
@@ -136,7 +141,7 @@ const startsIdle = (input: NewEntry, type: IntegrationType): boolean => !input.b
  * make one, or when the key is not one the declaration lists.
  */
 export function add (entries: readonly IntegrationEntry[], input: NewEntry): RegistryEdit {
-  const type = input.builtIn ? input.type : input.declaration.type
+  const type = input.builtIn ? input.type : input.row !== undefined ? 'data-gathering' : input.declaration.type
   if (!isValidKey(type, input.key) || !Number.isFinite(input.installedAt)) return refuse('invalid-entry')
   const identity = identityOf(input, type)
   if (typeof identity === 'string') return refuse(identity)
@@ -148,18 +153,25 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
   }
   const group = groupOf(type, input.key)
   const started = input.builtIn && input.state !== undefined && STATES_BY_GROUP[group].includes(input.state) ? input.state : undefined
+  // A row of the load order an installed declaration brings starts in the mode and joins the part of the order that declaration says.
+  const facts = input.builtIn || type !== 'data-gathering' ? undefined : input.row === undefined ? plainFacts(input.declaration, input.key) : declaredRowsOf(input.declaration).find((each) => each.record === input.row?.record && each.rowId === input.row.id)
   const row: IntegrationEntry = {
     ...identity,
     type,
     key: input.key,
     scope: type === 'tunnel' ? scopeOfKey(input.key) : BROWSER_SCOPE,
-    state: started ?? (group === 'exclusive' && (startsIdle(input, type) || members.some((member) => member.state === 'on')) ? 'idle' : 'on'),
+    state: started ?? facts?.mode ?? (group === 'exclusive' && (startsIdle(input, type) || members.some((member) => member.state === 'on')) ? 'idle' : 'on'),
     order: members.reduce((next, member) => Math.max(next, member.order + 1), 0),
     installedAt: input.installedAt
   }
   if (input.builtIn && input.position !== undefined && ONE_LIST_TYPES.has(type)) {
     const list = entriesOfType(entries, type)
     list.splice(Math.max(0, Math.min(list.length, Math.trunc(input.position))), 0, row)
+    return done(placeList(entries, type, list))
+  }
+  if (facts !== undefined) {
+    const list = entriesOfType(entries, type)
+    list.splice(landingIndex(list, input.key, facts.place), 0, row)
     return done(placeList(entries, type, list))
   }
   return done(commit(entries, type, input.key, type === 'name-resolution' && !(input.builtIn && input.engine === true) ? withInstalledRow(members, row) : [...members, row]))
@@ -379,7 +391,7 @@ export function remove (entries: readonly IntegrationEntry[], ref: EntryRef): Re
 
 /** Removes every row of an installed integration, which is what uninstalling is. Refused whole when the id is a built-in's. */
 export function removeIntegration (entries: readonly IntegrationEntry[], id: string): RegistryEdit {
-  const rows = entries.filter((entry) => entry.id === id)
+  const rows = entries.filter((entry) => entry.id === id || (!entry.builtIn && declarationIdOf(entry) === id))
   if (rows.length === 0) return refuse('unknown-entry')
   if (rows.some((row) => row.builtIn)) return refuse('built-in')
   return done(rows.reduce<readonly IntegrationEntry[]>((current, row) => withoutRow(current, row), entries))
@@ -389,7 +401,7 @@ export function removeIntegration (entries: readonly IntegrationEntry[], id: str
 export function setPrivateWindows (entries: readonly IntegrationEntry[], id: string, allowed: boolean): RegistryEdit {
   if (!entries.some((entry) => entry.id === id)) return refuse('unknown-entry')
   if (entries.some((entry) => entry.id === id && entry.type === 'payment')) return refuse('not-switchable')
-  return done(entries.map((entry) => entry.id === id && entry.privateWindows !== allowed ? { ...entry, privateWindows: allowed } : entry))
+  return done(entries.map((entry) => (entry.id === id || (!entry.builtIn && declarationIdOf(entry) === id)) && entry.privateWindows !== allowed ? { ...entry, privateWindows: allowed } : entry))
 }
 
 /** The declaration an accepted update moves an installed integration to. */
@@ -410,8 +422,8 @@ export interface UpdatedDeclaration {
  * type is a new integration under the same id: every row it had goes, and it is added as an install adds it.
  */
 export function updateDeclaration (entries: readonly IntegrationEntry[], id: string, next: UpdatedDeclaration): RegistryEdit {
-  const rows = entries.filter((entry) => entry.id === id)
-  const first = rows[0]
+  const rows = entries.filter((entry) => entry.id === id || (!entry.builtIn && declarationIdOf(entry) === id))
+  const first = rows.find((entry) => entry.id === id)
   if (first === undefined) return refuse('unknown-entry')
   if (rows.some((row) => row.builtIn)) return refuse('built-in')
   const { declaration, declarationHash, origin, installedAt, idleKeys = [] } = next
@@ -420,11 +432,22 @@ export function updateDeclaration (entries: readonly IntegrationEntry[], id: str
   const keys = keysOf(declaration)
   const changedType = first.type !== declaration.type
   let current: readonly IntegrationEntry[] = entries
-  for (const row of rows) if (changedType || !keys.includes(row.key)) current = withoutRow(current, row)
-  current = current.map((entry) => entry.id === id && !changedType ? { ...entry, name: declaration.name, declaration, declarationHash } : entry)
+  // A row the declaration brings under an id of its own stays while the new declaration still brings it, in the mode the person gave it.
+  const declaredNow = (row: IntegrationEntry): ReturnType<typeof declaredRowAt> => row.id === id ? undefined : declaredRowAt(declaration, row.id.slice(id.length), row.key)
+  for (const row of rows) if (changedType || (row.id === id ? !keys.includes(row.key) : declaredNow(row) === undefined)) current = withoutRow(current, row)
+  current = current.map((entry) => {
+    if (changedType || entry.builtIn || (entry.id !== id && declarationIdOf(entry) !== id)) return entry
+    return { ...entry, name: entry.id === id ? declaration.name : declaredNow(entry)?.source ?? declaration.name, declaration, declarationHash }
+  })
   for (const key of keys) {
-    if (!changedType && rows.some((row) => row.key === key)) continue
+    if (!changedType && rows.some((row) => row.id === id && row.key === key)) continue
     const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key, installedAt, ...(idleKeys.includes(key) ? { idle: true as const } : {}) })
+    if (!edit.ok) return edit
+    current = edit.entries
+  }
+  for (const facts of declaredRowsOf(declaration)) {
+    if (!changedType && rows.some((row) => row.id === loadRowEntryId(origin, declaration.id, facts.record, facts.rowId))) continue
+    const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key: facts.record, installedAt, row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } })
     if (!edit.ok) return edit
     current = edit.entries
   }

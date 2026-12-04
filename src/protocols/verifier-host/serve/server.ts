@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
-import { ROW_SCHEME, rowNameOf } from '../../resolution/load-order.js'
+import { rowNameOf } from '../../resolution/load-order.js'
 import type { InstalledRows } from '../../resolution/load-order.js'
 import { MAX_STEP_BY, openFile, openStep } from '../../resolution/progress.js'
 import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
@@ -150,7 +150,7 @@ function pageFetcher (claim: SchemeClaim | undefined, source: string | undefined
 }
 
 /** `servedRoot` is the root the name resolved to, when the failure was reached after it (`errorPageHeaders` says what a page does with it). */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by']): void {
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by'], installed?: InstalledRows): void {
   if (error instanceof OpensOnlyFrom) {
     const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
     res.writeHead(status, errorPageHeaders('opens-only')).end(html)
@@ -164,7 +164,7 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   // The page speaks to the person; what the registry itself said goes to the log, which orivon://report carries.
   if (said !== undefined && says === undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
   const page: ErrorPage = error instanceof NoIntegrationNow ? 'no-integration' : error instanceof SourceHeld ? (error.node === undefined ? 'held' : error.resolver === true ? 'held-resolver' : 'held-node') : failure
-  const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says)
+  const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed)
   res.writeHead(status, errorPageHeaders(page, { sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot }) })).end(html)
 }
 
@@ -345,9 +345,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A page a row served is only ever answered from a mount of the row that is the scheme's now, and its tag names that row: a tag one row gave validates nothing another serves.
     const claim = integration?.claim
     if (claim !== undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${host} is now served by another integration: reload the page`)
-    // The Web3 row of a name's page reads it through an integration too: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be the one the scheme is claimed by.
+    // A row a protocol brought reads a name's page through its integration: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be one this table holds.
     const via = site.servedFrom?.via
-    if (via !== undefined && !registry.addresses.claimedSchemes().some((now) => now.scheme === ROW_SCHEME.web3 && now.by.row === via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
+    if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
     const servedBy = claim?.by.row ?? via?.id
     const etag = root === undefined ? undefined : entityTagOf(root, servedBy)
     if (typeof expected === 'string' && expected !== root) {
@@ -452,7 +452,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by)
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by, registry.installedRows())
     }
   } finally {
     const unsent = failed || res.statusCode >= 400

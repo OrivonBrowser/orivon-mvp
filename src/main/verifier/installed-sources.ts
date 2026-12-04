@@ -3,18 +3,22 @@
 
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import type { EndpointSource, GatherSource } from '../../protocols/verifier-host/protocol.js'
+import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 
 export class InstalledSources {
   private endpoints: () => readonly EndpointSource[] = () => []
   private gathering: () => readonly GatherSource[] = () => []
   private named: () => InstalledRows = () => ({})
-  private applied = '[[],[]]'
+  private protocolRows: () => readonly SchemeRowSource[] = () => []
+  private applied = '[[],[],[]]'
   private lastGather: readonly GatherSource[] = []
+  private lastRows: readonly SchemeRowSource[] = []
 
   /** Until this is called, no integration has brought a source. Each is read again whenever it is needed. */
-  configure (read: { readonly endpointSources?: () => readonly EndpointSource[], readonly gatherSources?: () => readonly GatherSource[], readonly installedRows?: () => InstalledRows }): void {
+  configure (read: { readonly endpointSources?: () => readonly EndpointSource[], readonly gatherSources?: () => readonly GatherSource[], readonly protocolRows?: () => readonly SchemeRowSource[], readonly installedRows?: () => InstalledRows }): void {
     if (read.endpointSources !== undefined) this.endpoints = read.endpointSources
     if (read.gatherSources !== undefined) this.gathering = read.gatherSources
+    if (read.protocolRows !== undefined) this.protocolRows = read.protocolRows
     if (read.installedRows !== undefined) this.named = read.installedRows
   }
 
@@ -25,16 +29,20 @@ export class InstalledSources {
   forHost = (): readonly EndpointSource[] => {
     const sources = this.endpoints()
     this.lastGather = this.gathering()
-    this.applied = JSON.stringify([sources, this.lastGather])
+    this.lastRows = this.protocolRows()
+    this.applied = JSON.stringify([sources, this.lastGather, this.lastRows])
     return sources
   }
 
   /** The sources that run as pages, as of the last `forHost`. */
   gatherForHost = (): readonly GatherSource[] => this.lastGather
 
+  /** The rows protocols brought, as of the last `forHost`, each read by the integration that declared it. */
+  rowsForHost = (): readonly SchemeRowSource[] => this.lastRows
+
   /** Whether the sources are not those the host was built with (remembering them): the host builds a gatherer for each when it starts, so it sleeps. A row that only changes mode or place is not a change. */
   changed = (): boolean => {
-    const now = JSON.stringify([this.endpoints(), this.gathering()])
+    const now = JSON.stringify([this.endpoints(), this.gathering(), this.protocolRows()])
     if (now === this.applied) return false
     this.applied = now
     return true

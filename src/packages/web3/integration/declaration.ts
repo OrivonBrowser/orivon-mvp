@@ -36,6 +36,15 @@ export const WEB3_DECLARATION: ProtocolIntegration = {
   entry: WEB3_ENTRY,
   schemes: [WEB3_SCHEME],
   loadingScreen: { title: 'Reading this page from Ethereum', detail: 'Asking your Ethereum nodes for the contract this address names.' },
+  // The row of Load sites from that opens a name whose `web3` record names a contract: after the sources of its own kind, before the web servers, as the person last ordered it.
+  loadRows: [{
+    record: 'web3',
+    place: 'late',
+    mode: 'on',
+    source: 'Sites on Ethereum',
+    note: 'not checked: the integration that serves web3:// addresses reads the contract, and the Ethereum node you use sees which contract you open',
+    offer: 'Load from the contract once'
+  }],
   uses: [
     { code: ETHEREUM_CODE, why: 'Reads the contract a web3:// address names, and the address of a .eth name, from your Ethereum nodes.' },
     { code: NAMES_CODE, why: 'Looks up the name in a web3:// address, to find the contract that serves its website.' }

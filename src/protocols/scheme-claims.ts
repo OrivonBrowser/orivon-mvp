@@ -17,6 +17,8 @@ export interface SchemeClaim {
   readonly loadingScreen?: LoadingScreen
   /** The site a claim is for while it is held for that site's pages alone: the host answers a load nothing vouched for with a page that says the scheme opens only from it. */
   readonly onlyFrom?: string
+  /** The record type whose identifier forms name what an address of the scheme serves (`ProtocolIntegration.identity`): a page it serves is judged under the identity its mount reports. Left out, under `address:<scheme>://<name>`. */
+  readonly identity?: string
   readonly by: {
     /** An opaque handle for the row, which only main maps back to a row of its registry. */
     readonly row: string
@@ -39,6 +41,8 @@ export const MAX_CLAIM_LABEL = MAX_CLAIM_NAME + FROM.length + MAX_CLAIM_SITE
 /** The least of a name that is kept when a label is shortened to the room a screen has. */
 const LEAST_NAME = 8
 const ROW_HANDLE = /^[a-z0-9]{1,32}$/
+/** The shape of a record type's name. */
+const IDENTITY_KIND = /^[a-z][a-z0-9-]{0,31}$/
 /** Whether `value` is the shape of a row handle, which a claim carries and a call to the row hands back. */
 export const isRowHandle = (value: unknown): value is string => typeof value === 'string' && ROW_HANDLE.test(value)
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
@@ -84,7 +88,7 @@ function wordsOf (raw: unknown): LoadingScreen | undefined {
 /** Why `candidate` is no claim, or the claim in its one shape, with nothing of it dropped that the table reads and nothing added. */
 function checked (candidate: unknown): SchemeClaim | string {
   if (typeof candidate !== 'object' || candidate === null) return 'it is not an object'
-  const { scheme, followsNames, loadingScreen, onlyFrom: forSite, by } = candidate as Record<string, unknown>
+  const { scheme, followsNames, loadingScreen, onlyFrom: forSite, identity, by } = candidate as Record<string, unknown>
   if (typeof scheme !== 'string' || !SCHEME.test(scheme)) return `${JSON.stringify(scheme)} is not a scheme that can be a host label`
   if (isFixedReservedScheme(scheme)) return `${scheme} is a scheme the browser or the internet keeps`
   if (typeof followsNames !== 'boolean') return `the claim of ${scheme} does not say whether it follows names`
@@ -98,7 +102,8 @@ function checked (candidate: unknown): SchemeClaim | string {
   // A claim held for one site that cannot say which would be read as a claim for the whole browser: it is refused, never widened.
   const onlyFrom = forSite === undefined ? undefined : shown(forSite, MAX_CLAIM_SITE)
   if (forSite !== undefined && onlyFrom === undefined) return `the claim of ${scheme} names no site that can be shown`
-  return { scheme, followsNames, ...(words === undefined ? {} : { loadingScreen: words }), ...(onlyFrom === undefined ? {} : { onlyFrom }), by: { row, name, ...(site === undefined ? {} : { site }) } }
+  if (identity !== undefined && (typeof identity !== 'string' || !IDENTITY_KIND.test(identity))) return `the claim of ${scheme} names an identity that is no record type`
+  return { scheme, followsNames, ...(words === undefined ? {} : { loadingScreen: words }), ...(onlyFrom === undefined ? {} : { onlyFrom }), ...(identity === undefined ? {} : { identity }), by: { row, name, ...(site === undefined ? {} : { site }) } }
 }
 
 /**

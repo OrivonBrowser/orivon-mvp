@@ -1,8 +1,9 @@
-// The Web3 row in the walk: the integration that serves web3:// addresses loads a contract a name's record names, it is held like a server nothing
-// checks, and it stands below every source that checks its bytes.
+// The row an integration declares for the records of a contract a name names, in the walk: the integration that declared it loads them, the row is held like a
+// server nothing checks, and it stands below every source that checks its bytes.
 
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, setMode } from '../resolution/load-order.js'
+import type { LoadRow } from '../resolution/load-order.js'
 import { ResolutionError, SourceHeld } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
@@ -28,31 +29,37 @@ function source (row: string, behaviour: () => Promise<MountedSite> = async () =
 
 const fails = (failure: ResolutionFailure): (() => Promise<MountedSite>) => async () => { throw new ResolutionError(failure, `${failure} here`, false) }
 
-const registryOf = (sources: Record<string, Source>): ProtocolRegistry =>
-  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer })) })])
+/** The row the integration declared, as an installed row of the person's order: the registry's id for it, with the words its declaration gave it. */
+const WEB3 = 'https://reader.example#reader@web3'
+const DECLARED = { type: 'web3', name: 'Reader', source: 'Sites on Ethereum', note: 'not checked: the integration reads the contract', integration: 'Reader' } as const
 
-const GATEWAYS_ON = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
+const registryOf = (sources: Record<string, Source>): ProtocolRegistry =>
+  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...(row === WEB3 ? { installed: DECLARED } : {}) })) })])
+
+/** The order a fresh profile has once the integration is installed: its row lands after the gateways. */
+const ORDER: readonly LoadRow[] = [...DEFAULT_LOAD_ORDER.slice(0, 5), { id: WEB3, mode: 'on' }, ...DEFAULT_LOAD_ORDER.slice(5)]
+const GATEWAYS_ON = setMode(ORDER, 'ipfs-gateways', 'on')
 
 const request = (overrides: Partial<WalkRequest> = {}): WalkRequest =>
-  ({ order: DEFAULT_LOAD_ORDER, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, loading: () => {}, ...overrides })
+  ({ order: ORDER, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, loading: () => {}, ...overrides })
 
-describe('the Web3 row, which asks the integration that serves web3:// addresses', () => {
+describe('the row the integration reading a contract declares', () => {
   const contract = typed('web3', { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' })
   const identity = { identity: `eip155:1:0x${'ab'.repeat(20)}@19000000` }
-  const readsContract = (): Source => source('web3', async () => mounted('web3', identity))
+  const readsContract = (): Source => source(WEB3, async () => mounted(WEB3, identity))
 
   it('ends in SourceHeld, naming that integration where a server would be, and asks it nothing', async () => {
     const web3 = readsContract()
-    const error = await registryOf({ web3 }).walk('a.eth', [contract], request({ holdUnchecked: ['https'] })).catch((e: unknown) => e)
+    const error = await registryOf({ [WEB3]: web3 }).walk('a.eth', [contract], request({ holdUnchecked: ['https'] })).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(SourceHeld)
-    expect(error).toMatchObject({ failure: 'unavailable', row: 'web3', server: 'the integration that serves web3:// addresses' })
+    expect(error).toMatchObject({ failure: 'unavailable', row: WEB3, server: 'the integration Reader' })
     expect(web3.calls).toEqual([])
   })
 
   it('is held by a DDOC record no more than a web server is: nothing in the record is the page\'s hash', async () => {
     const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` })
     const web3 = readsContract()
-    const error = await registryOf({ web3 }).walk('a.eth', [contract, anchor], request({ holdUnchecked: ['https'] })).catch((e: unknown) => e)
+    const error = await registryOf({ [WEB3]: web3 }).walk('a.eth', [contract, anchor], request({ holdUnchecked: ['https'] })).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(SourceHeld)
     expect(web3.calls).toEqual([])
   })
@@ -60,28 +67,28 @@ describe('the Web3 row, which asks the integration that serves web3:// addresses
   it('is held over https alone, not over http or a node', async () => {
     for (const transport of ['http', 'node'] as const) {
       const web3 = readsContract()
-      expect((await registryOf({ web3 }).walk('a.eth', [contract], request({ holdUnchecked: [transport] }))).site.servedFrom?.source).toBe('web3')
+      expect((await registryOf({ [WEB3]: web3 }).walk('a.eth', [contract], request({ holdUnchecked: [transport] }))).site.servedFrom?.source).toBe(WEB3)
       expect(web3.calls).toHaveLength(1)
     }
   })
 
   it('loads when nothing is held, and says its bytes were not checked, whatever it reports', async () => {
-    const walked = await registryOf({ web3: readsContract() }).walk('a.eth', [contract], request())
-    expect(walked.site.servedFrom).toMatchObject({ source: 'web3', record: 'web3', checks: 'unchecked' })
+    const walked = await registryOf({ [WEB3]: readsContract() }).walk('a.eth', [contract], request())
+    expect(walked.site.servedFrom).toMatchObject({ source: WEB3, record: 'web3', checks: 'unchecked' })
   })
 
   it('stands below the gateways: a name with a record of IPFS and one of a contract, whose node cannot serve, opens through the gateways and the contract is never asked', async () => {
     const web3 = readsContract()
     const gateways = source('ipfs-gateways')
-    const walked = await registryOf({ 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': gateways, web3 }).walk('a.eth', [contract, ipfsRecord()], request({ order: GATEWAYS_ON }))
+    const walked = await registryOf({ 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': gateways, [WEB3]: web3 }).walk('a.eth', [contract, ipfsRecord()], request({ order: GATEWAYS_ON }))
     expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-gateways', record: 'ipfs', checks: 'verified' })
     expect(gateways.calls).toHaveLength(1)
     expect(web3.calls).toEqual([])
   })
 
   it('is tried when every source that checks its bytes could not serve, and then serves with its bytes unchecked', async () => {
-    const walked = await registryOf({ 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': source('ipfs-gateways', fails('unavailable')), web3: readsContract() }).walk('a.eth', [contract, ipfsRecord()], request({ order: GATEWAYS_ON }))
-    expect(walked.site.servedFrom).toMatchObject({ source: 'web3', record: 'web3', checks: 'unchecked' })
+    const walked = await registryOf({ 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': source('ipfs-gateways', fails('unavailable')), [WEB3]: readsContract() }).walk('a.eth', [contract, ipfsRecord()], request({ order: GATEWAYS_ON }))
+    expect(walked.site.servedFrom).toMatchObject({ source: WEB3, record: 'web3', checks: 'unchecked' })
     expect(walked.site.servedFrom?.failed?.map((failure) => failure.source)).toEqual(['ipfs-node', 'ipfs-gateways'])
   })
 })

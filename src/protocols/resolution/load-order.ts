@@ -14,36 +14,31 @@ export interface LoadRow {
 }
 
 /** The rows every build has, in the order a new profile starts with. */
-export const BUILTIN_ROW_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', 'http'] as const
+export const BUILTIN_ROW_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http'] as const
 
 /** What a built-in row is: the type of record it loads, and the modes a person may give it. */
 export interface BuiltinRow {
   readonly id: typeof BUILTIN_ROW_IDS[number]
   readonly type: RecordType
   readonly modes: readonly LoadMode[]
+  /** The part of the order a row that stands among the sources joins, which a row an integration declares lands by (`LoadRowDeclaration.place`). */
+  readonly place?: 'early' | 'late'
 }
 
 export const BUILTIN_ROWS: readonly BuiltinRow[] = [
   { id: 'owner', type: 'contenthash', modes: ['on', 'off'] },
-  { id: 'ipfs-node', type: 'ipfs', modes: ['on', 'ask', 'off'] },
-  { id: 'swarm-node', type: 'bzz', modes: ['on', 'ask', 'off'] },
-  { id: 'ethfs', type: 'ethfs', modes: ['on', 'ask', 'off'] },
-  { id: 'ipfs-gateways', type: 'ipfs', modes: ['on', 'ask', 'off'] },
-  { id: 'web3', type: 'web3', modes: ['on', 'ask', 'off'] },
+  { id: 'ipfs-node', type: 'ipfs', modes: ['on', 'ask', 'off'], place: 'early' },
+  { id: 'swarm-node', type: 'bzz', modes: ['on', 'ask', 'off'], place: 'early' },
+  { id: 'ipfs-gateways', type: 'ipfs', modes: ['on', 'ask', 'off'], place: 'late' },
   { id: 'https', type: 'https', modes: ['on', 'ask', 'off'] },
   { id: 'http', type: 'http', modes: ['on', 'ask', 'off'] }
 ]
-
-/** The address scheme whose protocol integration reads the records a row loads, for a row that loads by asking one: the `web3` row asks the integration that serves `web3://` addresses. */
-export const ROW_SCHEME = { web3: 'web3' } as const satisfies Readonly<Partial<Record<typeof BUILTIN_ROW_IDS[number], string>>>
 
 export const DEFAULT_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'owner', mode: 'on' },
   { id: 'ipfs-node', mode: 'on' },
   { id: 'swarm-node', mode: 'on' },
-  { id: 'ethfs', mode: 'on' },
   { id: 'ipfs-gateways', mode: 'ask' },
-  { id: 'web3', mode: 'on' },
   { id: 'https', mode: 'on' },
   { id: 'http', mode: 'off' }
 ]
@@ -53,9 +48,10 @@ const MAX_ROW_ID = 512
 
 /**
  * The id of a row an installed integration brings: the registry's id for it, `<origin>#<declarationId>`, and `@<record type>`
- * when the integration gathers several record types, since each of them is a row of its own in the table.
+ * when the integration gathers several record types, since each of them is a row of its own in the table, and `.<row id>` after
+ * that for a second row of one type (`loadRowEntryId`). A protocol's rows are always the longer form.
  */
-const INSTALLED_ROW_ID = /^[a-z][a-z0-9+.-]*:\/\/[^\s#]+#[a-z0-9][a-z0-9._-]{0,63}(@[a-z][a-z0-9-]*)?$/
+const INSTALLED_ROW_ID = /^[a-z][a-z0-9+.-]*:\/\/[^\s#]+#[a-z0-9][a-z0-9._-]{0,63}(@[a-z][a-z0-9-]*(\.[a-z0-9][a-z0-9-]{0,31})?)?$/
 
 /** Whether `id` names a row the table can hold: one of the built-in rows, or a row an installed integration brings. */
 export function isRowId (id: unknown): id is string {
@@ -67,7 +63,13 @@ export function encodeLoadOrder (rows: readonly LoadRow[]): string {
   return rows.map((row) => `${row.id}:${row.mode}`).join(' ')
 }
 
-/** The rows `text` spells, or undefined unless it names every built-in row exactly once with a mode that row allows (a row a later build added may be missing), and names no installed row twice. */
+/** An id that is a plain word: a built-in row's, never an installed row's, which names its origin. */
+const PLAIN_ROW_WORD = /^[a-z][a-z0-9-]*$/
+
+/**
+ * The rows `text` spells, or undefined unless it names every built-in row exactly once with a mode that row allows, and names no installed row twice.
+ * A plain word that no built-in row has is a row a build retired: it is left out and the rows around it keep their places.
+ */
 export function parseLoadOrder (text: string): LoadRow[] | undefined {
   if (text.length === 0 || text.length > MAX_LOAD_ORDER_TEXT) return undefined
   const rows: LoadRow[] = []
@@ -75,28 +77,13 @@ export function parseLoadOrder (text: string): LoadRow[] | undefined {
     const colon = part.lastIndexOf(':')
     const id = part.slice(0, colon)
     const mode = part.slice(colon + 1)
+    if (colon >= 1 && PLAIN_ROW_WORD.test(id) && !(BUILTIN_ROW_IDS as readonly string[]).includes(id) && (mode === 'on' || mode === 'ask' || mode === 'off')) continue
     if (colon < 1 || (mode !== 'on' && mode !== 'ask' && mode !== 'off') || !isRowId(id) || rows.some((row) => row.id === id)) return undefined
     const builtin = BUILTIN_ROWS.find((row) => row.id === id)
     if (builtin !== undefined && !builtin.modes.includes(mode)) return undefined
     rows.push({ id, mode })
   }
-  const complete = withLaterRows(rows)
-  return complete.filter((row) => BUILTIN_ROWS.some((builtin) => builtin.id === row.id)).length === BUILTIN_ROWS.length ? complete : undefined
-}
-
-/** The built-in rows a later build added: an order written before one existed holds no such row, and gains it. */
-const LATER_ROWS: readonly BuiltinRow['id'][] = ['ethfs', 'web3']
-
-/** `rows` with each row of `LATER_ROWS` it lacks put right after the nearest row that comes before it in the recommended order, in the mode that order gives it. */
-function withLaterRows (rows: readonly LoadRow[]): LoadRow[] {
-  const complete = [...rows]
-  for (const id of LATER_ROWS) {
-    if (complete.some((row) => row.id === id)) continue
-    const recommended = DEFAULT_LOAD_ORDER.findIndex((row) => row.id === id)
-    const after = DEFAULT_LOAD_ORDER.slice(0, recommended).reverse().map((row) => complete.findIndex((each) => each.id === row.id)).find((index) => index >= 0)
-    complete.splice(after === undefined ? 0 : after + 1, 0, { id, mode: DEFAULT_LOAD_ORDER[recommended]?.mode ?? 'on' })
-  }
-  return complete
+  return rows.filter((row) => BUILTIN_ROWS.some((builtin) => builtin.id === row.id)).length === BUILTIN_ROWS.length ? rows : undefined
 }
 
 export function isLoadOrderText (text: unknown): text is string {
@@ -259,22 +246,36 @@ export const ROW_WORDS: Readonly<Record<typeof BUILTIN_ROW_IDS[number], RowWords
   owner: rowWords('Site Owner Default', 'Site Owner Default', 'tried through the rows of its type', "Load the owner's record once"),
   'ipfs-node': rowWords('IPFS', "Orivon's IPFS node", 'verified', "Load from Orivon's IPFS node once"),
   'swarm-node': rowWords('Swarm', "Orivon's Swarm node", 'verified', "Load from Orivon's Swarm node once"),
-  ethfs: rowWords('EthFS', 'Files on Ethereum', 'verified; the Ethereum node you use sees which file you open', 'Load from Ethereum once'),
-  web3: rowWords('Web3', 'Sites on Ethereum', 'not checked: the integration that serves web3:// addresses reads the contract, and the Ethereum node you use sees which contract you open', 'Load from the contract once'),
   'ipfs-gateways': rowWords('IPFS', 'Public gateways', 'verified; gateways see what you read', 'Load through public gateways once', 'you loaded this page through public gateways after your node could not serve it'),
   https: rowWords('HTTPS', "The site's server", 'server-trusted, or checked with a DDOC record', 'Load from its server once'),
   http: rowWords('HTTP', "The site's server", 'unprotected', 'Load from its server over HTTP once')
 }
 
-/** The words of row `id`, or undefined for anything that is not a row (a name service, say). */
-export function rowWordsOf (id: string): RowWords | undefined {
-  return Object.hasOwn(ROW_WORDS, id) ? ROW_WORDS[id as keyof typeof ROW_WORDS] : undefined
+/**
+ * The words of row `id`: a built-in row's, or the declaration's own for a row an installed integration brought and worded; undefined for anything else (a name
+ * service, say, or an installed row whose declaration said nothing of it).
+ */
+export function rowWordsOf (id: string, installed?: InstalledRows): RowWords | undefined {
+  if (Object.hasOwn(ROW_WORDS, id)) return ROW_WORDS[id as keyof typeof ROW_WORDS]
+  const own = installed !== undefined && Object.hasOwn(installed, id) ? installed[id] : undefined
+  if (own?.note === undefined) return undefined
+  const source = own.source ?? own.name
+  return rowWords(badgeOfType(own.type), source, own.note, own.offer ?? `Load from ${source} once`, own.yes)
 }
 
-/** What a surface knows of a row an installed integration brought: the type of record it loads and the name its declaration gave it. */
+/**
+ * What a surface knows of a row an installed integration brought: the type of record it loads, the name its declaration gave it and, when the declaration
+ * worded the row (`LoadRowDeclaration`), the words: `source` beside the badge, `note`, `offer` and `yes`. `integration` is the name of the integration that
+ * reads the row, set on a row of a protocol, whose records are loaded by asking it.
+ */
 export interface InstalledRow {
   readonly type: RecordType
   readonly name: string
+  readonly source?: string
+  readonly note?: string
+  readonly offer?: string
+  readonly yes?: string
+  readonly integration?: string
 }
 
 /** The rows installed integrations brought, by the row id the table spells (`<origin>#<declarationId>`). */
@@ -293,7 +294,8 @@ export const badgeOfType = (type: string): string => BADGES[type as RecordType] 
 /** The name every surface gives a row an installed integration brought: its record type's badge and the declaration's name, as `rowWords` makes a built-in row's. */
 export function installedRowName (row: InstalledRow): string {
   const badge = badgeOfType(row.type)
-  return row.name.includes(badge) ? row.name : `${badge} ${row.name}`
+  const source = row.source ?? row.name
+  return source.includes(badge) ? source : `${badge} ${source}`
 }
 
 /** How a person is told about a row: the name the Settings table gives it, the name an installed integration's row goes by, or the id itself for what is not a row. */

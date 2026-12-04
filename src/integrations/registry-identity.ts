@@ -3,6 +3,7 @@
 import type { IntegrationType } from '../contracts/index.js'
 import { integrationPrincipal } from '../broker/policy/principal.js'
 import { isReservedOrigin } from './reserved-origin.js'
+import { declaredRowsOf, loadRowEntryId } from './load-rows.js'
 import { keysOf } from './registry-model.js'
 import type { IntegrationEntry } from './registry-model.js'
 import type { NewBuiltIn, NewEntry, RegistryRefusal } from './registry-edit.js'
@@ -15,7 +16,7 @@ export const SHA256 = /^[0-9a-f]{64}$/
 export const MARK_ID = /^[a-z0-9][a-z0-9-]{0,31}$/
 
 type Identity = Pick<IntegrationEntry, 'id' | 'name' | 'builtIn'> &
-Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration' | 'provides' | 'uses' | 'gateways' | 'library' | 'placeholder' | 'note' | 'icon' | 'engine'>
+Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration' | 'provides' | 'uses' | 'gateways' | 'library' | 'placeholder' | 'note' | 'icon' | 'engine' | 'place'>
 
 /** The principal, origin and declaration of a built-in that runs a bundle the browser ships, or why they cannot be a row's. */
 function hostedIdentity (hosted: NonNullable<NewBuiltIn['hosted']>): Pick<Identity, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration'> | RegistryRefusal {
@@ -44,12 +45,20 @@ export function identityOf (input: NewEntry, type: IntegrationType): Identity | 
       ...(input.gateways === undefined ? {} : { gateways: input.gateways }),
       ...(input.library === undefined ? {} : { library: input.library }),
       ...(input.note === undefined ? {} : { note: input.note }),
-      ...(input.icon === undefined ? {} : { icon: input.icon })
+      ...(input.icon === undefined ? {} : { icon: input.icon }),
+      ...(input.place === undefined ? {} : { place: input.place })
     }
   }
   const { declaration, origin } = input
   const principal = integrationPrincipal(origin, declaration.id)
   if (principal === null || isReservedOrigin(origin)) return 'invalid-principal'
-  if (!SHA256.test(input.declarationHash) || (type !== 'tunnel' && !keysOf(declaration).includes(input.key))) return 'invalid-entry'
+  if (!SHA256.test(input.declarationHash)) return 'invalid-entry'
+  if (input.row !== undefined) {
+    const { record, id } = input.row
+    const facts = declaredRowsOf(declaration).find((each) => each.record === record && each.rowId === id)
+    if (facts === undefined || input.key !== record) return 'invalid-entry'
+    return { id: loadRowEntryId(origin, declaration.id, record, id), name: facts.source, builtIn: false, principal, origin, declarationHash: input.declarationHash, declaration }
+  }
+  if (type !== 'tunnel' && !keysOf(declaration).includes(input.key)) return 'invalid-entry'
   return { id: `${origin}#${declaration.id}`, name: declaration.name, builtIn: false, principal, origin, declarationHash: input.declarationHash, declaration }
 }

@@ -9,6 +9,7 @@
 // resources/wit/orivon-integration.wit.
 
 import type { OrivonNet, OrivonSecrets } from './capability-api.js'
+import type { CallRow } from './integration-protocols.js'
 import type { StandardCode, OrivonUse } from './standards.js'
 
 /**
@@ -80,6 +81,11 @@ export interface IntegrationCallContext {
    * - It names nothing else of the caller: not which integration asked, nor the site or request the call serves.
    */
   readonly proof?: 'with' | 'only'
+  /**
+   * The "Load sites from" row a `canonical` or `mount` call of `PROTOCOL_0_1` serves; left out on every other call. It names the row and whether it is this
+   * integration's own (`CallRow.own`), so one protocol that brings several rows tells which a call is for. It names neither the site nor the address.
+   */
+  readonly row?: CallRow
 }
 
 /**

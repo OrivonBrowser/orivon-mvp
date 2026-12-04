@@ -23,9 +23,9 @@ describe('the schemes the host is told integrations claim', () => {
 
   it('drop a claim of a scheme the browser, the internet or a descriptor keeps, and one that is not a claim, and say so', () => {
     const lines: string[] = []
-    const rows = createSchemeRows([claim('https'), claim('ipfs'), claim('eth'), claim('Upper'), { scheme: 'bare' }, claim('mynet')], (line) => lines.push(line))
+    const rows = createSchemeRows([claim('https'), claim('ipfs'), claim('Upper'), { scheme: 'bare' }, claim('mynet')], (line) => lines.push(line))
     expect(rows.claims().map((each) => each.scheme)).toEqual(['mynet'])
-    expect(lines).toHaveLength(5)
+    expect(lines).toHaveLength(4)
     expect(lines.every((line) => line.startsWith('[verifier] a claimed address scheme was dropped: '))).toBe(true)
   })
 

@@ -226,7 +226,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   /** The context a provider is handed, which the router can trace back to the call it serves. */
   function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark, proof?: ProofAsk): { handed: ProviderContext, controller: AbortController } {
     const controller = new AbortController()
-    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) }, ...(proof === undefined ? {} : { proof }) }
+    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) }, ...(proof === undefined ? {} : { proof }), ...(context.row === undefined ? {} : { row: context.row }) }
     parents.set(handed, context)
     // The first call of a chain says its lines to the step as they are; a provider answering a call made inside it says them under its own name.
     if (context.lines !== undefined) sinks.set(handed, context.depth <= 1 ? context.lines : nestedLines(context.lines, provider.name))
@@ -445,7 +445,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const unended = !found.streams && found.deadlineMs === undefined && options.signal === undefined
     if (options.parent === undefined) {
       const root = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane, options.tunnel)
-      const context = options.progress === undefined ? root : { ...root, lines: options.progress }
+      const context: CallContext = { ...root, ...(options.progress === undefined ? {} : { lines: options.progress }), ...(options.row === undefined ? {} : { row: options.row }) }
       if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
     }

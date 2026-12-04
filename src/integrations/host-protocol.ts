@@ -3,7 +3,7 @@
 // arrived on, so no message names a caller, an origin or a declaration; the browser does not tell the integration whom a
 // call serves either (IntegrationCallContext).
 import { AGENT_PLAN_LIMITS, BUDGET_REASON, USE_LIMITS } from '../contracts/index.js'
-import type { OrivonErrorCode } from '../contracts/index.js'
+import type { CallRow, OrivonErrorCode } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { isUsableName } from '../standards/type-spec.js'
 import { fractionOf } from '../protocols/resolution/progress.js'
@@ -31,6 +31,17 @@ export const isProvenBlock = (value: unknown): value is number => typeof value =
 export type ProofAsk = 'with' | 'only'
 export const isProofAsk = (value: unknown): value is ProofAsk => value === 'with' || value === 'only'
 
+/** The row a call serves, as it crosses to a document: what `IntegrationCallContext.row` carries of it that is data (the fetch of an endpoint row is not). */
+export type RowAsk = Pick<CallRow, 'id' | 'own'>
+const MAX_ROW_ID = 512
+const MAX_OWN_ROW = 64
+/** Whether `value` is a row as a call carries it: the row's id in the person's order, and the name the declaration gave it when it is the integration's own. */
+export const isRowAsk = (value: unknown): value is RowAsk => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const { id, own } = value as Record<string, unknown>
+  return Object.keys(value).every((key) => key === 'id' || key === 'own') && typeof id === 'string' && id.length > 0 && id.length <= MAX_ROW_ID && (own === undefined || (typeof own === 'string' && own.length > 0 && own.length <= MAX_OWN_ROW))
+}
+
 /**
  * What a document said of why a call failed, as one line of plain text for a log: any run of white space or control characters is one space, and it is cut to `MAX_FAILURE_DETAIL`.
  * Nothing but text is taken, and nothing that is empty once cleaned. The words are the integration's own and are never handed to a caller; a person reads them only on the pages of a tunnel integration, cleaned again and quoted as the tunnel's own.
@@ -52,8 +63,8 @@ export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } 
  * `deadlineAt` as the moment it must be answered by, or `Infinity` when the browser sets no time for it (a function of an Account that declares no deadline).
  */
 export type ToIntegration =
-  /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. */
-  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk }
+  /** `proof` only when the caller asked: what `UseOptions.proof` said, handed on as `IntegrationCallContext.proof`. `row` only on a `canonical` or `mount` that serves a "Load sites from" row, handed on as `IntegrationCallContext.row`. */
+  | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number, readonly proof?: ProofAsk, readonly row?: RowAsk }
   | { readonly type: 'cancel', readonly id: number }
   /** Asks for the next item of the stream the integration answered call `id` with (a `reply` with `stream`), one read at a time. */
   | { readonly type: 'pull', readonly id: number }
@@ -306,13 +317,14 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
   if (!isId(id)) return refuse(undefined, 'a message names its request')
   switch (type) {
     case 'call': {
-      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt', 'proof'])
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'depth', 'deadlineAt', 'proof', 'row'])
       if (extra !== undefined) return refuse(id, extra)
-      const { code, fn, args, depth, deadlineAt, proof } = data
+      const { code, fn, args, depth, deadlineAt, proof, row } = data
       if (typeof code !== 'string' || parseStandardCode(code) === null || !isUsableName(fn) || !isArgs(args)) return refuse(id, 'call names a code, a function and a list of arguments')
       if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !(Number.isFinite(deadlineAt) || deadlineAt === Number.POSITIVE_INFINITY)) return refuse(id, 'call carries its depth and its deadline')
       if (proof !== undefined && !isProofAsk(proof)) return refuse(id, 'proof is with or only')
-      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }) } }
+      if (row !== undefined && !isRowAsk(row)) return refuse(id, 'row names a row of the load order')
+      return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt, ...(proof === undefined ? {} : { proof }), ...(row === undefined ? {} : { row: { id: row.id, ...(row.own === undefined ? {} : { own: row.own }) } }) } }
     }
     case 'cancel':
     case 'pull': {

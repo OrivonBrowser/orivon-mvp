@@ -29,6 +29,15 @@ describe('a protocol in a plan', () => {
     expect(item?.grants).toEqual([{ id: 'protocol', risk: 6, words: 'Serves the pages of fixproto:// and otherproto:// addresses in your browser, with no check by Orivon of what it sends', optional: false }])
   })
 
+  it('has a row of Load sites from for each row it declares, after the one for each scheme, as an install adds them', async () => {
+    const plan = await planOf([protocol(['web3'], { loadRows: [{ record: 'web3', note: 'not checked' }, { record: 'web3', id: 'second', note: 'not checked' }] })])
+    const [item] = plan.items
+    expect(item?.refusals).toEqual([])
+    expect(item?.entries.map((entry) => entry.key)).toEqual(['web3', 'web3', 'web3'])
+    expect(item?.entries.map((entry) => 'row' in entry ? entry.row : undefined)).toEqual([undefined, { record: 'web3' }, { record: 'web3', id: 'second' }])
+    expect((await planOf([protocol(['web3'])])).items[0]?.entries.map((entry) => 'row' in entry)).toEqual([false])
+  })
+
   it('names every scheme it lists in the question, the fifth and the last of them as the first', async () => {
     const plan = await planOf([protocol(['fixproto', 'docs', 'wiki', 'media', 'hidden', 'tg', 'zoommtg', 'steamgames'])])
     const words = plan.items[0]?.grants[0]?.words ?? ''

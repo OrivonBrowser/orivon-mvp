@@ -14,6 +14,7 @@ import type { Fields } from './integration-values.js'
 import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isRecord, reject } from './manifest.js'
 import { readNameCallContracts } from './name-call-contracts.js'
 import { readNameGateways } from './name-gateways.js'
+import { readLoadRows } from './load-rows.js'
 
 /** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
 const NAMESPACE = /^(?:\.[a-z0-9-]{1,63}|\*)$/
@@ -119,6 +120,30 @@ function loadingScreen (raw: Fields, path: string): Fields | undefined {
   return compact({ title: requiredText(value, at, 'title', LOADING_TITLE_LIMIT), detail: optionalText(value, at, 'detail', LOADING_DETAIL_LIMIT) })
 }
 
+/** A record type this Orivon defines that is not a web server's, as a protocol's `identity` and `readsEndpoints` name it. */
+function recordTypeName (value: string, at: string): void {
+  if (recordTypeDefinition(value) === undefined || value === 'https' || value === 'http') reject(`${at} must be a record type this Orivon defines that is not a web server's, got ${describeValue(value)}`)
+}
+
+function protocolMembers (raw: Fields, path: string): Fields {
+  const rows = readLoadRows(raw, path)
+  const identity = present(raw, 'identity')
+  if (identity !== undefined && (typeof identity !== 'string' || recordTypeDefinition(identity) === undefined)) reject(`${path}.identity must be a record type this Orivon defines, got ${describeValue(identity)}`)
+  const readsEndpoints = stringList(raw, path, 'readsEndpoints', recordTypeName)
+  // A server another integration names is read only for the record types the protocol's own rows load.
+  for (const type of readsEndpoints ?? []) {
+    if (!(rows ?? []).some((row) => row['record'] === type)) reject(`${path}.readsEndpoints lists ${type}, which none of its loadRows loads`)
+  }
+  return compact({
+    schemes: stringList(raw, path, 'schemes', protocolScheme, true),
+    followsNames: followsNames(raw, path),
+    loadingScreen: loadingScreen(raw, path),
+    loadRows: rows,
+    identity,
+    readsEndpoints
+  })
+}
+
 const ORIGIN_ONLY = /^https:\/\/[^/?#]+\/?$/
 
 /** The fence dials port 443 only, except for a server on this computer in a test build, so any other port on another host could never be reached. */
@@ -152,7 +177,7 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
     const endpoint = httpsUrl(raw, path, 'endpoint')
     // An IPFS or Swarm source is asked for blocks at paths of its own, so the declaration names the server, never a page of it.
     if (endpoint !== undefined && records?.some((record) => record === 'ipfs' || record === 'bzz') && (!ORIGIN_ONLY.test(endpoint) || nonDefaultPortOffComputer(endpoint))) reject(`${path}.endpoint must be the address of a server alone on the default port, such as https://host, got ${describeValue(endpoint)}`)
-    return compact({ records, endpoint })
+    return compact({ records, endpoint, loadRows: readLoadRows(raw, path, records) })
   },
   'web3-score': (raw, path) => compact({
     address: address(raw, path, 'address'),
@@ -170,9 +195,5 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
     if (present(raw, 'panel') === undefined) reject(`${path}.panel is required: an AI agent the person cannot open has nothing to be asked through`)
     return { panel: bundlePath(raw, path, 'panel', true) }
   },
-  protocol: (raw, path) => compact({
-    schemes: stringList(raw, path, 'schemes', protocolScheme, true),
-    followsNames: followsNames(raw, path),
-    loadingScreen: loadingScreen(raw, path)
-  })
+  protocol: (raw, path) => protocolMembers(raw, path)
 }

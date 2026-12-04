@@ -8,7 +8,7 @@ import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
 import { canonicalCid, canonicalKey } from '../../protocols/ipfs/names.js'
 import { parseReference, referenceCid } from '../../protocols/swarm/reference.js'
 import type { ShownAt } from '../../trust/name-binding.js'
-import { scoreIdOf } from '../../trust/score-provider.js'
+import { scoreIdOf, scoreIdOfReported } from '../../trust/score-provider.js'
 
 const UNNAMED: ShownAt = { kind: 'unnamed' }
 
@@ -23,10 +23,15 @@ function isJudgedContent (judgedId: string | undefined, cid: string | undefined)
   return judgedId !== undefined && cid !== undefined && judgedId === `cid:${cid}`
 }
 
-/** A page an integration serves for the scheme it claims is its own address when the identifier judged is the one that address is filed under (`address:<scheme>://<name>`). */
+/**
+ * A page an integration serves for the scheme it claims is its own address when the identifier judged is the one that address is filed under: `address:<scheme>://<name>`,
+ * or, when the integration declares an identity, that record type's identifier for the name without its `0x` (`<identity>:<name>`), which is what its mounts report.
+ */
 function claimedAddress (hostname: string, judgedId: string | undefined): ShownAt {
   const claimed = BUILTIN_ADDRESSES.integrationHost(hostname)
-  const id = claimed?.claim === undefined || claimed.name === undefined ? undefined : scoreIdOf({ kind: 'address', value: `${claimed.scheme}://${claimed.name}` })
+  if (claimed?.claim === undefined || claimed.name === undefined) return UNNAMED
+  const { identity } = claimed.claim
+  const id = identity === undefined ? scoreIdOf({ kind: 'address', value: `${claimed.scheme}://${claimed.name}` }) : scoreIdOfReported(`${identity}:${claimed.name.replace(/^0x/, '')}`)
   return id !== undefined && id === judgedId ? { kind: 'own-address' } : UNNAMED
 }
 
@@ -53,7 +58,6 @@ export function shownAt (origin: string, judgedId: string | undefined, localDev:
       const reference = parseReference(served.name)
       return isJudgedContent(judgedId, reference === undefined ? undefined : referenceCid(reference)) ? { kind: 'own-address' } : UNNAMED
     }
-    case 'eth:': return judgedId === `ethfs:${served.name.slice(2)}` ? { kind: 'own-address' } : UNNAMED
     default: return served.namespace.startsWith('.') ? { kind: 'name', name: served.name } : claimedAddress(url.hostname, judgedId)
   }
 }

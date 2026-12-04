@@ -19,6 +19,9 @@ import { namesOver } from './names.js'
 /** The mounts remembered at once, the bound the browser keeps on the ids it has been given. A mount holding nothing costs about 2 KiB, so this is a few MiB beside the byte budget. */
 export const MAX_MOUNTS = 2048
 
+/** The chain label a name's record writes for Ethereum mainnet. */
+const MAINNET_CHAIN = 'eth'
+
 /** The statuses a page may carry (`ALLOWED_STATUSES`): a failure of size is a fault of the answer. */
 const failureStatus = (error: Web3Error): number => error.status === 413 || error.status === 499 ? 502 : error.status
 
@@ -73,9 +76,13 @@ export function createWeb3Row (options: RowOptions = {}): Web3Row {
   }
 
   return {
-    canonical: async (_context, scheme, name) => {
+    canonical: async (context, scheme, name) => {
       served(scheme)
-      return offline.canonical(String(name))
+      const written = String(name)
+      // A name's record that a row loads is held to the one chain the browser verifies a contract's page on; a typed address is judged by the client alone.
+      const chain = context.row === undefined ? undefined : /:([^:]+)$/.exec(written)?.[1]
+      if (chain !== undefined && chain !== MAINNET_CHAIN) return { name: null, refusal: `this build verifies contracts on one chain only, and the record names one on ${chain.slice(0, 24)}` }
+      return offline.canonical(written)
     },
 
     mount: async (context, scheme, name, _partition) => {

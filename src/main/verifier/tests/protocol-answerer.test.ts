@@ -9,22 +9,23 @@ type Message = Extract<FromHost, { type: 'protocol-call' }>
 const HANDLE = 'p0123456789ab'
 const PRINCIPAL = 'integration:https://fix.example#fix'
 
-interface Seen { readonly principal: string, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly provider: string | undefined, readonly onBehalfOf: string | undefined, readonly signal: AbortSignal | undefined, readonly progress: ((detail: string, fraction?: number) => void) | undefined }
+interface Seen { readonly principal: string, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly provider: string | undefined, readonly onBehalfOf: string | undefined, readonly row: unknown, readonly signal: AbortSignal | undefined, readonly progress: ((detail: string, fraction?: number) => void) | undefined }
 
-function harness (answers: (seen: Seen) => unknown = () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null })) {
+function harness (answers: (seen: Seen) => unknown = () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null }), rowOf?: (handle: string, scheme: string) => { readonly id: string, readonly own?: string } | undefined) {
   const seen: Seen[] = []
   const rows = new Map<string, string>([[`${HANDLE}\nfixproto`, PRINCIPAL]])
   /** The integrations of the live scopes, by handle, scheme and token. */
   const scopes = new Map<string, string>()
   const answerer = createProtocolAnswerer({
     call: async (principal, code, fn, args, options) => {
-      const entry: Seen = { principal, code, fn, args, provider: options.provider, onBehalfOf: options.onBehalfOf, signal: options.signal, progress: options.progress }
+      const entry: Seen = { principal, code, fn, args, provider: options.provider, onBehalfOf: options.onBehalfOf, row: options.row, signal: options.signal, progress: options.progress }
       seen.push(entry)
       const answer = answers(entry)
       if (answer instanceof Error) throw answer
       return answer
     },
-    providerOf: (handle, scheme, scope) => scope === undefined ? rows.get(`${handle}\n${scheme}`) : scopes.get(`${handle}\n${scheme}\n${scope}`)
+    providerOf: (handle, scheme, scope) => scope === undefined ? rows.get(`${handle}\n${scheme}`) : scopes.get(`${handle}\n${scheme}\n${scope}`),
+    ...(rowOf === undefined ? {} : { rowOf })
   })
   return { answerer, seen, rows, scopes }
 }
@@ -54,6 +55,18 @@ describe('answering the verifier host about the row of an address scheme', () =>
       ['internal:verifier', 'PROTOCOL_0_1', 'mount', ['fixproto', 'hello', 'space-a'], PRINCIPAL, 'load of fixproto://hello'],
       ['internal:verifier', 'PROTOCOL_0_1', 'read', ['m1', '/a', 'x=1', 5, 1024], PRINCIPAL, 'load of fixproto://hello']
     ])
+  })
+
+  it('tells the integration the row a canonical and a mount serve, and a read none, and a scheme\'s own claim no row at all', async () => {
+    const row = { id: 'https://reader.example#reader@fixrecord', own: 'fixrecord' }
+    const { answerer, seen } = harness(undefined, (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? row : undefined)
+    await answerer.answer(canonical(), 1)
+    await answerer.answer(mount(), 1)
+    await answerer.answer(read(), 1)
+    expect(seen.map((call) => [call.fn, call.row])).toEqual([['canonical', row], ['mount', row], ['read', undefined]])
+    const claim = harness()
+    await claim.answerer.answer(mount(), 1)
+    expect(claim.seen[0]?.row).toBeUndefined()
   })
 
   it('answers nothing for a row that is not the active, unrevoked row of that scheme in this registry, and makes no call', async () => {

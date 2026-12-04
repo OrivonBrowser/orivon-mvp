@@ -30,7 +30,7 @@ const PAYMENT_INTEGRATION_KEYS = ['type', 'legs']
 const NETWORK_NODE_INTEGRATION_KEYS = ['type', 'codes', 'local', 'runner']
 const TUNNEL_INTEGRATION_KEYS = ['type', 'kinds']
 const NAME_RESOLUTION_INTEGRATION_KEYS = ['type', 'namespaces', 'codes', 'contracts', 'gateways']
-const DATA_GATHERING_INTEGRATION_KEYS = ['type', 'records', 'endpoint']
+const DATA_GATHERING_INTEGRATION_KEYS = ['type', 'records', 'endpoint', 'loadRows']
 const WEB3_SCORE_INTEGRATION_KEYS = ['type', 'address', 'outputs']
 const EXTENSION_INTEGRATION_KEYS = ['type', 'crx', 'hash']
 const LIBRARY_INTEGRATION_KEYS = ['type', 'library', 'module', 'hash']
@@ -40,7 +40,7 @@ const DASHBOARD_INTEGRATION_KEYS = ['type']
 const SEARCH_INTEGRATION_KEYS = ['type', 'url', 'suggest', 'keyword', 'mode']
 const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes']
 const AI_AGENT_INTEGRATION_KEYS = ['type']
-const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen']
+const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'loadRows', 'identity', 'readsEndpoints']
 
 const TYPE_KEYS: Readonly<Record<IntegrationType, readonly string[]>> = {
   account: ACCOUNT_INTEGRATION_KEYS,

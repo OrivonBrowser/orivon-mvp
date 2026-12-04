@@ -18,7 +18,10 @@ import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 import { PAYLOAD_SCHEMA } from '../../src/telemetry/disclosure.js'
 import { NOTICE_VERSION } from '../../src/telemetry/consent.js'
+import { ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
 
+/** The registry id of the row the eth:// integration brings: a declared row, named by its origin, as any installed row is. */
+const ETHFS_ROW = `${ETHFS_ROW_ID}@ethfs`
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const TEST_TIMEOUT_MS = 60_000
@@ -137,7 +140,7 @@ it('summarises the load order, shows the node\'s state, and hides the lookup ser
     expect(await page.locator('#row-web3-ipfs-node .value').textContent()).toMatch(/^Off/)
 
     const loading = await openIntegrations(app, chrome, '/loading')
-    expect(await loadRowModes(loading)).toEqual(['owner:on', 'ipfs-node:on', 'swarm-node:on', 'ethfs:on', 'ipfs-gateways:ask', 'web3:on', 'https:on', 'http:off'])
+    expect(await loadRowModes(loading)).toEqual(['owner:on', 'ipfs-node:on', 'swarm-node:on', `${ETHFS_ROW}:on`, 'ipfs-gateways:ask', 'web3:on', 'https:on', 'http:off'])
     await setLoadRowMode(loading, 'ipfs-node', 'off')
     expect(await waitFor(async () => (await savedLoadOrder(app))?.includes('ipfs-node:off') === true)).toBe(true)
     // The Web3 section is drawn again in the same tab, from what the table saved.
