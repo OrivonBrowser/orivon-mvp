@@ -114,7 +114,8 @@ describe('the provider of a page-hosted integration', () => {
     expect(Object.keys(sent.at(-1) ?? {}).sort()).toEqual(['args', 'code', 'deadlineAt', 'depth', 'fn', 'id', 'type'])
   })
 
-  it.each(['invalid', 'limit', 'timeout', 'denied', 'closed', 'notFound'] as const)('reaches the asker as unavailable when the integration reports %s, so the router walks on', async (reported) => {
+  // A read's `limit` reaches the asker as `limit` (`integration-provider-limit.test.ts`).
+  it.each(['invalid', 'timeout', 'denied', 'closed', 'notFound'] as const)('reaches the asker as unavailable when the integration reports %s, so the router walks on', async (reported) => {
     const s = setup()
     const asked = call(s)
     await answerNext(s, { ok: false, code: reported })
