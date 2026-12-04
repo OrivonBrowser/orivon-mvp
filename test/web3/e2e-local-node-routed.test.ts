@@ -2,8 +2,8 @@
 // node's page for it at the loopback port its declaration lists, the page runs the node, and every connection the node makes, to a peer or to the DNS-over-HTTPS endpoint
 // that names one, arrives at the tunnel's fixture, signed in as the node's integration and by name. The fixture refuses all of it, so nothing real is reached, and the
 // operating system shows the process that opens the node's sockets (the browser's own, which the page asks through the broker) holding none that leaves this computer.
-// The node is an installed integration's page, so it takes the route of the site that offers it, not a setting of its own: "Use tunnel to run network nodes" stays on here
-// as it was, and direct-beside-the-tunnel has its own spec. Skipped when the node's files were not fetched into resources/.
+// The node is an installed integration's page whose declaration names a node kind, so "Use tunnel to run network nodes" decides its route, and it is on here:
+// direct-beside-the-tunnel has its own spec for the setting off. Skipped when the node's files were not fetched into resources/.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-routed.test.ts
 import { existsSync } from 'node:fs'
