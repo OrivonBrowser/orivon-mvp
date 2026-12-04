@@ -116,12 +116,13 @@ export const ETH_WRITE_METHODS: readonly string[] = Object.keys(WRITE_SPECS)
 
 /**
  * The methods whose answer the light client checks against the consensus it follows. Any other is reported unproven, whether or
- * not the client checks it: the safe direction when a page decides what to trust by this flag. A fee estimate and a log query
- * are derived from, or served by, the execution server asked.
+ * not the client checks it: the safe direction when a page decides what to trust by this flag. A fee estimate is derived from the execution server asked.
+ * A log query is proven present, never complete: the client checks each log it is given against the receipts of its block, and cannot know of a log a server left out
+ * (the same trust `.og` gives it). The answer of the execution servers for history the client cannot reach is marked unproven apart from this (`serverAsk`).
  */
 const PROVEN_METHODS: ReadonlySet<string> = new Set([
   'eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber', 'eth_getBlockByHash', 'eth_getBalance', 'eth_getTransactionCount', 'eth_getCode',
-  'eth_getStorageAt', 'eth_call', 'eth_estimateGas', 'eth_getTransactionByHash', 'eth_getTransactionReceipt'
+  'eth_getStorageAt', 'eth_call', 'eth_estimateGas', 'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getLogs'
 ])
 
 export function isProvenMethod (method: string): boolean {
