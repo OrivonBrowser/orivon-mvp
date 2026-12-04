@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { PREINSTALLED_PACKETS } from '../../../src/main/preinstalled/packets.js'
+import { PREINSTALLED_PACKETS } from '../../../src/packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../../../src/main/preinstalled/sites.js'
 import { originOf } from '../../../src/main/preinstalled/snapshot.js'
 import { siteStore } from '../../../src/main/preinstalled/store.js'

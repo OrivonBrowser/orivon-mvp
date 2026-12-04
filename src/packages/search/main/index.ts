@@ -1,4 +1,4 @@
-// The one door core uses to reach the search package: the listing that names its site for the first start of a profile (`../../../main/preinstalled/packets.ts`). Nothing
+// The one door core uses to reach the search package: the listing that names its site for the first start of a profile (`../../preinstalled.ts`). Nothing
 // else under src/packages/search/ is imported from outside it. Durable: plain data over the contracts.
 import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
 import { SEARCH_ENGINES } from '../integration/engines.js'

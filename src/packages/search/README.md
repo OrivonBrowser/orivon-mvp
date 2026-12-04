@@ -12,6 +12,6 @@
 | `main/index.ts` | The door: `SEARCH_PACKET`, the listing that names the site (`search-engines.orivon.eth`), the nine ids and who publishes the name | As `main/` |
 
 **What it may import.** Core's contracts and the types of a packet (`../../contracts/`, `../../main/shipped-bundle/packet.ts`). **What it must never import.** Another package, or anything that runs in the main process.
-**What core must never import** of it: anything but `main/index.ts`, and only the build's list of packets (`../../main/preinstalled/packets.ts`) does.
+**What core must never import** of it: anything but `main/index.ts`, which only the build's list of packets (`../preinstalled.ts`) imports.
 
 **Not here.** The engine store and the address bar's search ([`../../main/browsing/`](../../main/browsing/)) and the functions that read a search row ([`../../main/integrations/builtins/search.ts`](../../main/integrations/builtins/search.ts)) are core's and treat every search integration alike. The four site shortcuts a new profile starts with (Wikipedia, YouTube, GitHub, OpenStreetMap) are the person's editable engines, not integrations: they are `resources/default-profile/site-engines.json`.

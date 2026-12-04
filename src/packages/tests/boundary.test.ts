@@ -1,6 +1,7 @@
 // A built-in package is not core, and core reaches it through one file for each side: `main/index.ts` and `renderer/index.ts` of the package. This reads every file of
 // src/ that is not a package's own, and every file of a package, and fails on an import that names more than that door, in either direction of the rule: core going
-// into a package's inside, and a package going into another package. A test file may reach into a package, since it is there to exercise it.
+// into a package's inside, and a package going into another package. A test file may reach into a package, since it is there to exercise it. One file of src/packages/ is no
+// package: the list of the packets the build pre-installs, which core imports and which imports every packet's door.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -20,6 +21,15 @@ function sourcesIn (dir: string): string[] {
     return /\.(?:ts|tsx|mts)$/.test(entry.name) && !entry.name.endsWith('.d.ts') ? [full] : []
   })
 }
+
+/**
+ * The one file of `src/packages/` that is no package and that core may import besides a door: the list of the packets the build pre-installs (`PREINSTALLED_PACKETS`), which names
+ * each package once, by its door, so that no file of core does. Core reads it as core, so what it imports is held to the door rule too, and a package may not import it.
+ */
+const PACKET_LIST = 'preinstalled.js'
+const PACKET_LIST_FILE = join(PACKAGES, 'preinstalled.ts')
+const isCore = (file: string): boolean => insidePackage(file) === undefined || file === PACKET_LIST_FILE
+const isPacketList = (each: { name: string, rest: string }): boolean => each.name === PACKET_LIST && each.rest === ''
 
 /** The package a path is inside and the path inside it, or undefined for a path outside every package. */
 function insidePackage (path: string): { name: string, rest: string } | undefined {
@@ -75,16 +85,22 @@ describe('the boundary of the built-in packages', () => {
   })
 
   it('is reached by core through the main and renderer entry of a package and through nothing else of it', () => {
-    const core = sourcesIn(SRC).filter((file) => insidePackage(file) === undefined)
-    const deep = core.flatMap((file) => packageImports(file).filter((each) => !isDoor(each.rest)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
+    const core = sourcesIn(SRC).filter(isCore)
+    const deep = core.flatMap((file) => packageImports(file).filter((each) => !isDoor(each.rest) && !isPacketList(each)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
     expect(deep).toEqual([])
   }, WALK_TIMEOUT_MS)
 
   it('names, in core, no package that does not exist', () => {
-    const core = sourcesIn(SRC).filter((file) => insidePackage(file) === undefined)
-    const unknown = core.flatMap((file) => packageImports(file).filter((each) => !packages.includes(each.name)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
+    const core = sourcesIn(SRC).filter(isCore)
+    const unknown = core.flatMap((file) => packageImports(file).filter((each) => !packages.includes(each.name) && !isPacketList(each)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
     expect(unknown).toEqual([])
   }, WALK_TIMEOUT_MS)
+
+  it('has the list of packets as the one file of src/packages/ that is no package, and no package folder of that name', () => {
+    expect(statSync(PACKET_LIST_FILE).isFile()).toBe(true)
+    expect(packages).not.toContain(PACKET_LIST.replace(/\.js$/, ''))
+    expect(readdirSync(PACKAGES, { withFileTypes: true }).filter((entry) => entry.isFile() && /\.(?:ts|tsx|mts)$/.test(entry.name)).map((entry) => entry.name)).toEqual(['preinstalled.ts'])
+  })
 
   it('keeps one package out of another: each depends on core and on itself', () => {
     const crossing = packages.flatMap((name) => sourcesIn(join(PACKAGES, name)).flatMap((file) => packageImports(file).filter((each) => each.name !== name).map((each) => `${relative(SRC, file)} imports ${each.specifier}`)))

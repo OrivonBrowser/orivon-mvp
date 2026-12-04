@@ -47,11 +47,10 @@ describe('the built-in search engines hold no privilege', () => {
     expect(privilegedLines("const browsers = ['chrome', 'firefox', 'brave']")).toEqual([])
   })
 
-  it('is named by core in one place only: the line of the build\'s list of packages that pre-installs it', () => {
-    const list = readFileSync(join(ROOT, 'src/main/preinstalled/packets.ts'), 'utf8')
-    expect(list.split('\n').filter((line) => NAMES_THE_ROW.test(line))).toEqual(["import { SEARCH_PACKET } from '../../packages/search/main/index.js'", '  SEARCH_PACKET'])
+  it('is named by no file of core: only the lines of the build\'s list of packets, which is in src/packages/, name it', () => {
+    const list = readFileSync(join(ROOT, 'src/packages/preinstalled.ts'), 'utf8')
+    expect(list.split('\n').filter((line) => NAMES_THE_ROW.test(line))).toEqual(["import { SEARCH_PACKET } from './search/main/index.js'", '  SEARCH_PACKET,'])
     const elsewhere = ['src/main', 'src/renderer', 'src/preload', 'src/shared', 'src/broker', 'src/integrations', 'src/protocols', 'src/loader', 'src/standards'].flatMap(sourcesUnder)
-      .filter((path) => path !== 'src/main/preinstalled/packets.ts')
       .flatMap((path) => readFileSync(join(ROOT, path), 'utf8').split('\n').filter((line) => /orivon\.search|\bSEARCH_(?:ORIGIN|ROWS|PACKET)\b|builtin:search-|packages\/search/.test(line)).map((line) => `${path}: ${line.trim()}`))
     expect(elsewhere).toEqual([])
   })

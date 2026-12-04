@@ -1,7 +1,7 @@
 # `src/packages/web3/main/`: the listing of the web3:// package
 
 **What lives here.** The door of the package: `WEB3_PACKET`, the `PacketListing` that names the package (`web3`), the site it is added from (`web3.orivon.eth`), the integration ids its row holds and the publisher the build records for it.
-`../../../main/preinstalled/packets.ts` lists it, and the build turns `../packet.ts` into the files of that site. The browser adds those files at the first start of a profile through the install every added
+`../../preinstalled.ts` lists it, and the build turns `../packet.ts` into the files of that site. The browser adds those files at the first start of a profile through the install every added
 integration takes, with the question answered as it is drawn: its row is `https://web3.orivon.eth#web3`, its host is started from the profile's pinned copy, and every page it serves is answered through the active row of the scheme.
 Nothing else here is the package's: core holds no row, principal or host of it.
 

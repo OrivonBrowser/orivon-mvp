@@ -11,8 +11,8 @@ const JUDGING = ['src/trust', 'src/main/browsing']
 const REGISTRY = ['src/main/integrations']
 /** The rest of core that decides things about integrations, pages or the broker: it may not name the package at all. */
 const CORE = ['src/main', 'src/integrations', 'src/loader', 'src/broker', 'src/trust', 'src/contracts', 'src/shared']
-/** The one file of core that names a package: the build's list of the packages it pre-installs. */
-const THE_LIST = 'src/main/preinstalled/packets.ts'
+/** The build's list of the packages it pre-installs: the one file that names the package, and it is no file of core. */
+const THE_LIST = 'src/packages/preinstalled.ts'
 /** Reading every source file of core takes seconds on a machine under load. */
 const WALK_TIMEOUT_MS = 30_000
 
@@ -39,9 +39,12 @@ describe('the Web3 Score provider the Attila package adds holds no privilege', (
     expect(offending).toEqual([])
   })
 
-  it('is named by the build\'s list of packets and by no other file of core', () => {
+  it('is named by no file of core, and listed by the build\'s list of packets through the package\'s door', () => {
     const naming = CORE.flatMap(sourcesUnder).filter((path) => privilegedLinesOf(readFileSync(join(ROOT, path), 'utf8'), NAME_ONLY).length > 0)
-    expect([...new Set(naming)]).toEqual([THE_LIST])
+    expect(naming).toEqual([])
+    const listed = readFileSync(join(ROOT, THE_LIST), 'utf8')
+    expect(listed).toContain("from './attila/main/index.js'")
+    expect(listed).toContain('ATTILA_PACKET')
   }, WALK_TIMEOUT_MS)
 
   it('finds a file that names the package by its id, its address or its name, and one that branches on a row being built in beside score rows', () => {

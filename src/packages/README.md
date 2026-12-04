@@ -16,11 +16,12 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 | `web3/` | The web3:// package: the client, the integration's page and its packet, the `orivon.web3` package the browser adds at the first start |
 | `components/` | The components package: how the shelf lists the parts of Orivon's own that core still describes as rows |
 | `attila/` | The Attila package: the Web3 Score provider that comes with the browser, built into a site and added at a profile's first start |
+| `preinstalled.ts` | `PREINSTALLED_PACKETS`: the packets the build pre-installs, one line for each, importing that package's door. It is no package: core imports this list, so no file of core names a packet's package, and it is the one file here that imports other packages |
 | `tests/boundary.test.ts` | Fails when core imports more of a package than its door, or a package imports another |
 
 A package folder holds `main/` (the code that runs in the main process, tied to Electron) and `renderer/` (its page, durable DOM code over the bridge), as its pieces need, and a `README.md`. A package whose code also runs outside both keeps that in folders of its own, none of which imports `main/` (`web3/` has `client/` and `integration/`; `nodes/`, `thorchain/` and `boltz/` have `integration/`).
 
-**A packet.** A package the build pre-installs has a `packet.ts` at its root, outside `main/`: the files of its site (pages, the sources of its page scripts, the files it names by repository path such as a `.crx`, its manifest) as `PacketContent`, which the build reads without Electron. Its door exports the `PacketListing` that names it, and one line of `../main/preinstalled/packets.ts` lists it (`../main/preinstalled/README.md` says what the build checks).
+**A packet.** A package the build pre-installs has a `packet.ts` at its root, outside `main/`: the files of its site (pages, the sources of its page scripts, the files it names by repository path such as a `.crx`, its manifest) as `PacketContent`, which the build reads without Electron. Its door exports the `PacketListing` that names it, and one line of `preinstalled.ts` lists it (`../main/preinstalled/README.md` says what the build checks).
 
 **The door.** Core reaches a package through exactly two files: `<name>/main/index.ts`, called once from where the standards install and where the internal pages start, and `<name>/renderer/index.ts`,
 imported by `../renderer/pages/package-gui/builtin-modules.ts`, the one list of the pages. Everything else under a package is its own: core imports none of it, and a test of core may. What a
@@ -28,6 +29,6 @@ package needs from core it takes from core's own directories, and what core asks
 so the dependency runs from the package to core and never the other way.
 
 **What a package may import.** Core's generic machinery (`../main/`, `../renderer/pages/shared/`, `../protocols/`, `../contracts/`) and its own files. **What it must never import.** Another package. **The one exception**, for the node packages until the facilitators join them: `thorchain/` imports the THORNode client and the operator quorum of `../payments/clients/` and the THORChain asset table `../payments/facilitators/thorchain-assets.ts`, and `boltz/` imports the Boltz client `../payments/clients/boltz.ts`; no other package imports anything of `../payments/`, and `tests/boundary.test.ts` names each file.
-**What core must never import.** Anything of a package but its two doors.
+**What core must never import.** Anything of a package but its two doors, and of `src/packages/` outside the packages, only `preinstalled.ts`.
 
 **Not here.** `src/protocols/ipfs/`, `src/protocols/swarm/`, `src/protocols/ens/`, the verifier and the light client are core's in this build; `docs/roadmap.md` names their move into packages, run through the integration host, as a feature of its own.

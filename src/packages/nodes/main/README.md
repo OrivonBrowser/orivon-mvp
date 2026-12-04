@@ -6,7 +6,7 @@ row, each host is started from its row's pinned copy, and a call is answered thr
 
 | File | Job |
 |---|---|
-| `index.ts` | The door: `NODES_PACKET`, which names the site (its address, the ids of its two declarations and the account that publishes it). The one list that imports it is `../../../main/preinstalled/packets.ts` |
+| `index.ts` | The door: `NODES_PACKET`, which names the site (its address, the ids of its two declarations and the account that publishes it). The one list that imports it is `../../preinstalled.ts` |
 
 **Tied to Electron?** No: the file imports nothing from `electron` and runs under plain vitest. Durable.
 

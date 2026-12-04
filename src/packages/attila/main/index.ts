@@ -1,4 +1,4 @@
-// The one door core uses to reach the Attila package: the listing that names it in the build's list of packets (`../../../main/preinstalled/packets.ts`). Nothing else under
+// The one door core uses to reach the Attila package: the listing that names it in the build's list of packets (`../../preinstalled.ts`). Nothing else under
 // src/packages/attila/ is imported from outside it. Tied to Electron through nothing.
 import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
 import { ATTILA_DECLARATION } from '../integration/declaration.js'

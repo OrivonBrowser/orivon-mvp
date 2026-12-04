@@ -5,7 +5,7 @@ import type { BuiltPacket } from '../../../../../scripts/build/bundles/preinstal
 import { MANIFEST_PATH } from '../../../../broker/policy/canonical-path.js'
 import { listedFiles } from '../../../../main/shipped-bundle/listed-files.js'
 import { originOf } from '../../../../main/preinstalled/snapshot.js'
-import { PREINSTALLED_PACKETS } from '../../../../main/preinstalled/packets.js'
+import { PREINSTALLED_PACKETS } from '../../../preinstalled.js'
 import { BOLTZ_CODE, BOLTZ_DECLARATION, BOLTZ_DECLARATION_ID, BOLTZ_ENTRY, BOLTZ_ICON_PATH, BOLTZ_PACKAGE_ID, BOLTZ_SCRIPT_PATH, BOLTZ_SERVER } from '../../integration/declaration.js'
 import { packet } from '../../packet.js'
 import { BOLTZ_PACKET } from '../index.js'

@@ -1,7 +1,7 @@
 # `src/packages/attila/`: the Attila package
 
 **What it is.** The Web3 Score provider that comes with the browser, built into a site of its own and added to a profile at its first start, as an integration any site could offer. Durable except where marked.
-The package is `orivon.attila`; its site is `attila-provider.orivon.eth` (a name a person can type into "Add from a site..."). A listing in [`../../main/preinstalled/packets.ts`](../../main/preinstalled/packets.ts) names it, last, so no install waits on asking a provider.
+The package is `orivon.attila`; its site is `attila-provider.orivon.eth` (a name a person can type into "Add from a site..."). A listing in [`../preinstalled.ts`](../preinstalled.ts) names it, last, so no install waits on asking a provider.
 It declares one `web3-score` integration, `attila`: data, with no page, no host and no file to pin beyond its icon. After the first start the row is an added copy like any other: it follows the site's name to new versions, is removed by Remove, is off in private windows until the person allows it there, and is added back by "Add from a site...".
 
 | File | What it is | Tied to Electron? |

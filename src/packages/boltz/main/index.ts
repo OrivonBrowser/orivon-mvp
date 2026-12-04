@@ -1,4 +1,4 @@
-// The one door core uses to reach the Boltz package: the listing of its packet, which `src/main/preinstalled/packets.ts` carries. Nothing else under src/packages/boltz/ is imported from outside it.
+// The one door core uses to reach the Boltz package: the listing of its packet, which `src/packages/preinstalled.ts` carries. Nothing else under src/packages/boltz/ is imported from outside it.
 import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
 import { BOLTZ_DECLARATION_ID, BOLTZ_PACKAGE } from '../integration/declaration.js'
 

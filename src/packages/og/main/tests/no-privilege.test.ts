@@ -6,10 +6,9 @@ import { ROOT, privilegedLines as privilegedLinesOf, sourcesUnder } from '../../
 import type { PrivilegeRule } from '../../../tests/privilege-scan.js'
 
 /**
- * The `.og` row is an added copy of a package any person may remove: what decides, routes, answers and judges for every name resolver never knows it by name, nor by its origin. The one list that names it is the build's list of packets.
+ * The `.og` row is an added copy of a package any person may remove: what decides, routes, answers and judges for every name resolver never knows it by name, nor by its origin. No file of core names it: the build's list of packets is in `src/packages/`.
  */
 const FOLDERS = ['src/main/standards', 'src/main/integrations', 'src/main/preinstalled', 'src/protocols', 'src/main/route', 'src/main/launch', 'src/broker']
-const LISTS_THE_PACKETS = (path: string): boolean => path === 'src/main/preinstalled/packets.ts'
 
 const NAMES_THE_ROW = /builtin:og|builtin-og|packages\/og|og\.orivon\.eth/
 /** Rows of every type are built in for some reason (the ENS row among the name resolvers), so a row being built in is no sign of this one: only a name is. */
@@ -19,16 +18,18 @@ const OG: PrivilegeRule = { names: NAMES_THE_ROW, speaksOf: NEVER, aboutType: NE
 const privilegedLines = (text: string, wholeFile = true): readonly string[] => privilegedLinesOf(text, OG, wholeFile)
 
 describe('the .og packet\'s row holds no privilege', () => {
-  it('is named by no file of core outside the build\'s list of packets,', () => {
-    const files = FOLDERS.flatMap(sourcesUnder).filter((path) => !LISTS_THE_PACKETS(path))
+  it('is named by no file of core', () => {
+    const files = FOLDERS.flatMap(sourcesUnder)
     expect(files.length).toBeGreaterThan(300)
     expect(files).toEqual(expect.arrayContaining(['src/main/preinstalled/start.ts', 'src/protocols/name-router.ts', 'src/main/standards/standard-router.ts']))
     const offending = files.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8')).map((line) => `${path}: ${line.trim()}`))
     expect(offending).toEqual([])
   })
 
-  it('is named by the build\'s list of packets, which is the one place that does', () => {
-    expect(NAMES_THE_ROW.test(readFileSync(join(ROOT, 'src/main/preinstalled/packets.ts'), 'utf8'))).toBe(true)
+  it('is listed by the build\'s list of packets, through the package\'s door', () => {
+    const listed = readFileSync(join(ROOT, 'src/packages/preinstalled.ts'), 'utf8')
+    expect(listed).toContain("from './og/main/index.js'")
+    expect(listed).toContain('OG_PACKET')
   })
 
   it('finds a line that names the row, and leaves a name resolver of another kind alone', () => {

@@ -1,8 +1,8 @@
 // What a built-in package gives the build to become a pre-installed site (a packet), and what the build's list says of it. Types only: the package's door
-// exports its `PacketListing` to `../preinstalled/packets.ts`, and the package's `packet.ts` exports its `PacketContent` for the build to read.
+// exports its `PacketListing` to `../../packages/preinstalled.ts`, and the package's `packet.ts` exports its `PacketContent` for the build to read.
 import type { Publisher } from '../../integrations/publisher.js'
 
-/** One package of the list a build pre-installs (`../preinstalled/packets.ts`). */
+/** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */
 export interface PacketListing {
   /** The package's folder under `src/packages/`. With `orivon.` in front it is the `id` of the packet's manifest, and it is the packet's folder in the build's output. */
   readonly name: string

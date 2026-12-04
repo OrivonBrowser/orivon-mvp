@@ -8,10 +8,9 @@ import type { PrivilegeRule } from '../../../tests/privilege-scan.js'
 /**
  * What decides, routes, answers and judges for every row: the standards' router and its providers, the registry, Settings and Health, the integration host, the person's
  * order of networks, the broker, and what adds a package's site at a profile's first start. None of it may know which row is the Boltz node the browser adds, nor name it: the
- * node reaches the router as any added node does, through its row and its declaration. The one place core lists a package is the list of packets.
+ * node reaches the router as any added node does, through its row and its declaration. No file of core names the package: the build's list of packets is in `src/packages/`.
  */
 const FOLDERS = ['src/main/standards', 'src/main/integrations', 'src/main/integration-host', 'src/main/networks', 'src/broker', 'src/main/preinstalled']
-const LISTS_PACKETS = (path: string): boolean => path === 'src/main/preinstalled/packets.ts'
 
 /** The Boltz swap route's own row (\`builtin:boltz-swap\`) is another row, which is core's until the facilitators move. */
 const NAMES_THE_NODE = /builtin:boltz(?!-)|builtin-boltz|boltz\.orivon\.eth|packages\/boltz/
@@ -22,17 +21,17 @@ const BOLTZ: PrivilegeRule = { names: NAMES_THE_NODE, speaksOf: NEVER, aboutType
 const privilegedLines = (text: string, wholeFile = true): readonly string[] => privilegedLinesOf(text, BOLTZ, wholeFile)
 
 describe('the Boltz node the browser adds holds no privilege', () => {
-  it('is named by no file of the standards, the registry, Settings, the integration host, the networks, the broker or the first-start install, but the list of packets', () => {
-    const files = FOLDERS.flatMap(sourcesUnder).filter((path) => !LISTS_PACKETS(path))
+  it('is named by no file of the standards, the registry, Settings, the integration host, the networks, the broker or the first-start install', () => {
+    const files = FOLDERS.flatMap(sourcesUnder)
     expect(files.length).toBeGreaterThan(300)
     expect(files).toEqual(expect.arrayContaining(['src/main/standards/hosted-providers.ts', 'src/main/integration-host/channel.ts', 'src/broker/use-contracts.ts', 'src/main/preinstalled/start.ts']))
     const offending = files.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8'), false).map((line) => `${path}: ${line.trim()}`))
     expect(offending).toEqual([])
   })
 
-  it('is named in the list of packets and by no other file of core that reads it', () => {
-    const listed = readFileSync(join(ROOT, 'src/main/preinstalled/packets.ts'), 'utf8')
-    expect(NAMES_THE_NODE.test(listed)).toBe(true)
+  it('is listed by the build\'s list of packets, through the package\'s door', () => {
+    const listed = readFileSync(join(ROOT, 'src/packages/preinstalled.ts'), 'utf8')
+    expect(listed).toContain("from './boltz/main/index.js'")
     expect(listed.match(/\bBOLTZ_PACKET\b/g)).toHaveLength(2)
   })
 

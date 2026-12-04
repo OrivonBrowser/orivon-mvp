@@ -1,4 +1,4 @@
-// The one door core uses to reach the `.og` package: the listing that names it among the packages this build pre-installs (`../../main/preinstalled/packets.ts`). Nothing else under
+// The one door core uses to reach the `.og` package: the listing that names it among the packages this build pre-installs (`../../preinstalled.ts`). Nothing else under
 // src/packages/og/ is imported from outside it. Tied to Electron only through the listing's types.
 import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
 import { OG_DECLARATION_ID } from '../integration/declaration.js'

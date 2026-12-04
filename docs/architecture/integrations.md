@@ -477,7 +477,7 @@ need that node.
 
 A build can carry the files of a site, the ids of the integrations it adds from them, the bundle hash the files must have and the publisher
 the build read for the site (`src/main/preinstalled/sites.ts`; the files are in `resources/preinstalled-sites/`). It can also turn a package of
-`src/packages/` into such a site (`src/main/preinstalled/packets.ts`; `src/main/preinstalled/README.md` says how a package becomes a packet). Either way the
+`src/packages/` into such a site (`src/packages/preinstalled.ts`; `src/main/preinstalled/README.md` says how a package becomes a packet). Either way the
 build writes the site's files to a folder of the packet store beside the main build, `out/main/packets/<store>/`, and embeds in the main build only that folder's
 name and bundle hash; a run reads the folder back and refuses the site when a file is missing or is not the one the build hashed. Which sites a build carries is
 a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account, and the packet `boltz.orivon.eth`, which adds the Boltz node (`BOLTZ_NET_0_1`, row id `https://boltz.orivon.eth#boltz-node`). Nothing about a row says it came from here.

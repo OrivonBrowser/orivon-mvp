@@ -6,7 +6,7 @@ import { originHash } from '../../src/broker/grants/origin-hash.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { PREINSTALLED_PACKETS } from '../../src/main/preinstalled/packets.js'
+import { PREINSTALLED_PACKETS } from '../../src/packages/preinstalled.js'
 import { originOf } from '../../src/main/preinstalled/snapshot.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 

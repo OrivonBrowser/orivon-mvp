@@ -1,7 +1,7 @@
 // The sites whose integrations this build adds at the first start of a profile, from files vendored as the site published them. Each names the files the build carries for
 // it (`resources/preinstalled-sites/<folder>/`) and what the build vouches for about them: the bundle hash of those files and
 // who published the site when they were read. The main build fails when the files do not hash to `bundleHash` or a listed id is not declared in their
-// manifest (`./snapshot.ts`), and writes them to the packet store beside the build (`./store.ts`). The packages the build turns into sites are in `./packets.ts`.
+// manifest (`./snapshot.ts`), and writes them to the packet store beside the build (`./store.ts`). The packages the build turns into sites are in `../../packages/preinstalled.ts`.
 import type { Publisher } from '../../integrations/publisher.js'
 
 export interface PreinstalledSite {

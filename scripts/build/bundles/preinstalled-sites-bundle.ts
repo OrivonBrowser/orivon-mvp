@@ -10,7 +10,7 @@ import { runInThisContext } from 'node:vm'
 import { build } from 'vite'
 import type { Plugin } from 'vite'
 import { MANIFEST_PATH } from '../../../src/broker/policy/canonical-path.js'
-import { PREINSTALLED_PACKETS } from '../../../src/main/preinstalled/packets.js'
+import { PREINSTALLED_PACKETS } from '../../../src/packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../../../src/main/preinstalled/sites.js'
 import type { PreinstalledSite } from '../../../src/main/preinstalled/sites.js'
 import { checkSnapshot, originOf } from '../../../src/main/preinstalled/snapshot.js'
@@ -29,7 +29,7 @@ export const PACKAGES_DIR = 'src/packages'
 
 /** What the carrying file is built from, relative to the repository root: the two lists, the vendored folders, and the folder of each listed package. */
 export const preinstalledSources = (packets: readonly PacketListing[] = PREINSTALLED_PACKETS): string[] =>
-  ['src/main/preinstalled/sites.ts', 'src/main/preinstalled/packets.ts', PREINSTALLED_SITES_DIR, ...packets.map((packet) => `${PACKAGES_DIR}/${packet.name}`)]
+  ['src/main/preinstalled/sites.ts', 'src/packages/preinstalled.ts', PREINSTALLED_SITES_DIR, ...packets.map((packet) => `${PACKAGES_DIR}/${packet.name}`)]
 
 /** One site's files as the packet store holds them. */
 export interface BuiltPacket {

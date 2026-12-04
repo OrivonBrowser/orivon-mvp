@@ -1,4 +1,4 @@
-// The one door core uses to reach the web3:// package: the listing of its packet, which `../../../main/preinstalled/packets.ts` adds to the list of the sites a build
+// The one door core uses to reach the web3:// package: the listing of its packet, which `../../preinstalled.ts` adds to the list of the sites a build
 // pre-installs. The package's files are built from `../packet.ts`, and what the browser does with them is the install every added integration takes. Nothing here is tied to Electron.
 import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
 import { WEB3_ADDRESS, WEB3_DECLARATION_ID } from '../integration/declaration.js'
