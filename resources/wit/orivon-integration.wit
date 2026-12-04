@@ -1,8 +1,10 @@
 // The world a component-hosted integration implements. Transcribed from
 // docs/architecture/integration-hosting.md, section The component.
 //
-// The world imports no wasi:sockets: a component of a logic type has no way
-// out but the codes it uses. A value is the standard module's bounded type language as a table
+// The world imports no wasi:sockets of its own. A component of a type that
+// reaches the network is given the browser's sockets while it holds that
+// type's grant (docs/architecture/integration-hosting.md, section Sockets);
+// any other has no way out but the codes it uses. A value is the standard module's bounded type language as a table
 // of nodes, because WIT has no recursive types; `root` indexes `nodes`, and a
 // container node lists the indexes of its members. Every node except `root`
 // is listed exactly once, by a container at a lower index. Any other table is
