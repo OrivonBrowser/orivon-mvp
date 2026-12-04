@@ -16,6 +16,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
 import { dispatcher, describing, FUNCTIONS, hashOf as codeHashOf, NAMESPACE, resolverOf, SET_CONTENT, SIGNATURES, SIGNATURES_WITH_CONTENT } from '../../src/main/integrations/tests/name-call-world.js'
+import { MAYBE_INHERITED_WORDS } from '../../src/wallet/eth/decoders/name-calls.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
@@ -221,6 +222,12 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] says on the sheet of a call th
   expect(foreign.chips).toEqual(['Not published here for this site: make sure you control it'])
   expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record by demo: now unproven, code proven`, `${WORDS_FROM} set-record by demo: now unproven, code proven`])
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:eth-0-1-sign-shows-an-integrations-word-on-a-names-other-records] draws the cautious words for the other records of a name when the call carries no word from the answering integration, in the box of what the request says and never as a row the browser read', async () => {
+  const sheet = await sheetAfter(rig(), 'declared-content-no-word', CONTENT, [IPFS], async () => setContentData('alice', contenthashOf(`ipns://${FOREIGN_KEY}`)))
+  expect(sheet.payloadRows).toContain(`Other records: ${MAYBE_INHERITED_WORDS}`)
+  expect(sheet.shellRows.some((row) => row.startsWith('Other records: '))).toBe(false)
+}, QA_TEST_TIMEOUT_MS)
 
 it('[app:eth-0-1-sign-reads-a-declared-name-call-by-its-namehash] draws the hash, says the browser cannot tell which name a call that gives the name only as its hash changes when the page carries no name, and still shows what the hash holds now as the browser read it', async () => {
   const before = lines().length
