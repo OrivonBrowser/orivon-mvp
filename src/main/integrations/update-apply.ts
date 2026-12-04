@@ -32,6 +32,10 @@ import { bundleUnavailable, fileMissing, inUpdate, keptOtherBundle, moduleInvali
 import type { RunRefusal } from './run-refusals.js'
 import { createUpdatePin } from './update-pin.js'
 import type { UpdatePin } from './update-pin.js'
+import { GATEWAYS_GRANT_ID } from './gateway-words.js'
+import { keptInRecord } from './planned-grants.js'
+import { acceptedKinds, moveAtUpdate } from './principal-grants.js'
+import type { PrincipalBroker } from './principal-grants.js'
 import { filesNeededBy } from './update-plan.js'
 import type { UpdateItem, UpdatePlan } from './update-plan.js'
 
@@ -40,6 +44,8 @@ export interface ApplyDeps extends CheckDeps {
   readonly bundles: IntegrationBundles
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  /** The grant ledger the capability kinds of an integration are held in, under its principal. */
+  readonly broker: PrincipalBroker
   readonly now: () => number
   /** Stops the host of an integration and keeps what its session stored, or, `end`, clears the session as well. Both resolve once the process has left. */
   readonly hosts: { readonly sleep: (principal: Principal) => Promise<void>, readonly end: (principal: Principal) => Promise<void> }
@@ -73,6 +79,11 @@ export function withoutDroppedHid (grants: readonly IntegrationGrantItem[], decl
 /** A `camera` row stays only while the declaration still declares the camera: a row for a grant the Account no longer asks for would be a switch the person cannot explain. */
 export function withoutDroppedCamera (grants: readonly IntegrationGrantItem[], declaration: Integration): readonly IntegrationGrantItem[] {
   return declaration.type === 'account' && declaration.camera === true ? grants : grants.filter((grant) => grant.id !== CAMERA_GRANT_ID)
+}
+
+/** A `name-gateways` row stays only while the offered declaration still lists gateways: a row for hosts it no longer lists would be a grant the person cannot explain. */
+export function withoutDroppedGateways (grants: readonly IntegrationGrantItem[], declaration: Integration): readonly IntegrationGrantItem[] {
+  return declaration.type === 'name-resolution' && (declaration.gateways ?? []).length > 0 ? grants : grants.filter((grant) => grant.id !== GATEWAYS_GRANT_ID)
 }
 
 /** A `browser-calls` row stays only while the offered declaration still provides a code only the browser calls: a row for an answer the node no longer gives would be a grant the person cannot explain. */
@@ -115,7 +126,8 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     scope: next.declaration.type === 'tunnel' ? scopeOfKey(next.entries[0]?.key ?? BROWSER_SCOPE) : BROWSER_SCOPE,
     declarationHash: next.declarationHash,
     version,
-    grants: typeChanged ? given?.grants ?? [] : netGrantsAfter(withoutDroppedBrowserCalls(withoutDroppedCamera(withoutDroppedHid(mergedGrants(held.grants, given?.grants ?? []), next.declaration), next.declaration), next.grants), next.declaration),
+    // What the ledger holds for a kind, and the row that asks again for a declaration that holds keys, are not the record's.
+    grants: typeChanged ? keptInRecord(given?.grants ?? []) : netGrantsAfter(withoutDroppedGateways(withoutDroppedBrowserCalls(withoutDroppedCamera(withoutDroppedHid(mergedGrants(held.grants, keptInRecord(given?.grants ?? [])), next.declaration), next.declaration), next.grants), next.declaration), next.declaration),
     uses: typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? []),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
     ...(report === undefined ? {} : { conformance: { ...report, at } }),
@@ -323,17 +335,33 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   if (!changed.ok) return failed('Orivon could not save the change, so the integrations were not updated.')
   // The change is saved: what the person accepted is written to the ledger now, so a change that failed had nothing to undo there.
   const written: UpdateItem[] = []
+  const putBack: Array<() => Promise<void>> = []
   try {
     for (const item of items) {
       const given = answers.get(item.id)
-      if (!after.some((record) => record.principal === item.principal)) continue
+      const record = after.find((candidate) => candidate.principal === item.principal)
+      if (record === undefined) continue
       written.push(item)
       if (item.kind === 'type-changed') deps.use.forgetPrincipal(item.principal)
       if (given !== undefined && item.next !== undefined) deps.use.grantPrincipal(item.principal, offered(item.uses, origin), answerOf(given), { askedAtInstall: true })
+      // The capability kinds: the new declaration is registered only now, after the answer, and a kind asked about again is granted as it was accepted.
+      if (item.next !== undefined) {
+        putBack.push(await moveAtUpdate(deps.broker, {
+          principal: item.principal,
+          installed: item.installed,
+          installedVersion: before.find((candidate) => candidate.principal === item.principal)?.version ?? '0.0.0',
+          next: item.next.declaration,
+          version: record.version ?? '0.0.0',
+          typeChanged: item.kind === 'type-changed',
+          asked: item.widening?.capabilities ?? [],
+          accepted: acceptedKinds(item.next.declaration, given?.grants ?? [])
+        }))
+      }
     }
     for (const code of forgotten) deps.use.forgetCodeEverywhere(code)
   } catch (error) {
-    console.warn(`[integrations] the code grants of ${origin} were not written, so the update is undone: ${String(error)}`)
+    console.warn(`[integrations] the grants of ${origin} were not written, so the update is undone: ${String(error)}`)
+    for (const restore of putBack.reverse()) await restore().catch((restoring: unknown) => { console.warn(`[integrations] the capability grants of ${origin} were not put back: ${String(restoring)}`) })
     // The rows go back to what they were, and each principal the ledger was changed for holds the uses its record listed before.
     if (rowsBefore !== undefined) {
       const earlier = rowsBefore

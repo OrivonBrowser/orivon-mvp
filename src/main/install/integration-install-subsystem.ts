@@ -19,6 +19,7 @@ import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { createPackageNames } from '../integrations/package-names.js'
+import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
 import { startPreinstalls } from '../preinstalled/start.js'
@@ -93,6 +94,8 @@ export const integrationInstallSubsystem: Subsystem = {
       bundles,
       registry: standards.registry,
       use: broker.use,
+      // Where the capability kinds an integration declares are granted, under its principal, as a site's are.
+      broker,
       provider: { fetchJson: netFetchJson, isDevEthName },
       decoders,
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
@@ -154,6 +157,8 @@ export const integrationInstallSubsystem: Subsystem = {
       await bundles.settle(origin).catch((error: unknown) => { console.warn(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
     }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
+    // Each installed principal is registered from the declaration its row holds, so its persisted grants come back here, bounded by that declaration, before anything runs.
+    await registerInstalledPrincipals({ integrations, broker })
     // What each integration the browser ships may use is recorded once, as an install's answer would have been.
     seedShippedGrants(SHIPPED_INTEGRATIONS, { integrations, use: broker.use, standards: { view: standards.view, providers: standards.providers }, now: () => Date.now(), log: (message) => { console.warn(message) } })
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry.

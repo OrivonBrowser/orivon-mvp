@@ -4,7 +4,10 @@
 import { createHash } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { vi } from 'vitest'
+import type { Broker } from '../../../broker/broker-contracts.js'
 import { fail } from '../../../broker/errors.js'
+import { createBroker } from '../../../broker/index.js'
+import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
 import { CodeGrantLedger } from '../../../broker/grants/code-grant-ledger.js'
 import { createUseCapability } from '../../../broker/capabilities/use.js'
 import type { BrokerUseMethods } from '../../../broker/use-contracts.js'
@@ -90,6 +93,8 @@ export interface Rig {
   readonly registry: LiveRegistry
   readonly ledger: CodeGrantLedger
   readonly use: BrokerUseMethods
+  /** The broker an install writes the capability kinds of a principal through: the real one, with no network and no disk. */
+  readonly broker: Broker
   readonly deps: InstallRunDeps
   readonly runner: InstallRunner
   readonly asked: QuestionSpec[]
@@ -136,6 +141,7 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
   const registry = createLiveRegistry()
   const ledger = new CodeGrantLedger({ now: () => 1000 })
   const use = createUseCapability({ ledger, standards: registry.view, now: () => 1000, canonical })
+  const broker = createBroker(baseDeps())
   const asked: QuestionSpec[] = []
   const script: Script = { press: ADD_TO_BROWSER }
   const providerFiles: Record<string, FetchedJson> = { ...SCORE_FILES }
@@ -149,6 +155,7 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
     bundles,
     registry,
     use,
+    broker,
     provider: { isDevEthName: () => false, fetchJson: async (url) => providerFiles[url] ?? { kind: 'missing' } },
     ...(over.decoders === undefined ? {} : { decoders: over.decoders }),
     ...(over.libraries === undefined ? {} : { libraries: over.libraries }),
@@ -169,6 +176,7 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
     registry,
     ledger,
     use,
+    broker,
     deps,
     runner: createInstallRunner(deps),
     asked,

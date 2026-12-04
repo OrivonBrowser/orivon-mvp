@@ -2,7 +2,7 @@
 // to. A pending outcome carries everything installing needs, so a caller
 // acting on the person's answer never fetches again.
 
-import type { Integration, Manifest } from '../contracts/index.js'
+import type { CapabilityKind, Integration, Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
 import type { PatternSet } from '../broker/policy/update.js'
@@ -22,6 +22,10 @@ export interface IntegrationWidening {
   readonly hid?: true
   /** An account now declares the camera, which it did not. */
   readonly camera?: true
+  /** The capability kinds it newly lists, or lists over more than the declaration the person accepted (a pattern that one does not cover, a higher quota, socket count or curve list). */
+  readonly capabilities?: readonly CapabilityKind[]
+  /** A name resolver now lists web hosts (gateways) the declaration the person accepted did not list. */
+  readonly gateways?: readonly string[]
   /** The servers an integration that opens connections newly names, or that were optional and are now required. */
   readonly net?: readonly string[]
   /** An integration that named the servers it reaches now names none, which is every public server. */
