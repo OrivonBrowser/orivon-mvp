@@ -210,6 +210,8 @@ it('offers the Ethereum networks only while test networks are on, and prices not
       expect(await popover.locator('.network').allTextContents()).toEqual(['Mainnet', 'Sepolia', 'Hoodi'])
       expect(await popover.locator('[data-key="network-mainnet"]').getAttribute('aria-checked')).toBe('true')
       await balanceOf(popover, 'ethereum').and(popover.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
+      // The price is read once the balance is known, from the prices node's own page, so the dollar line follows the balance.
+      await popover.locator('.row[data-chain="ethereum"] .fiat').waitFor({ timeout: 30_000 })
       expect(await popover.locator('.row[data-chain="ethereum"] .fiat').count()).toBe(1)
       await popover.locator('[data-key="network-sepolia"]').click()
       await popover.locator('[data-key="network-sepolia"][aria-checked="true"]').waitFor()

@@ -47,8 +47,8 @@ it('a call is answered by the page over the channel, carries its depth and deadl
 
       const handed = await run.routed({ ...balance(NODE_ADDRESSES.context), parentDepth: 0 })
       const handedKeys = (await run.pageState()).handed
-      check(`the page is handed a depth, a deadline, a signal, a use and a progress, and nothing else (${JSON.stringify([handed, handedKeys])})`,
-        handed.ok && toldBy(handed.value) === 'depth=1' && handedKeys.length === 1 && handedKeys[0]?.join() === 'deadlineAt,depth,progress,signal,use')
+      check(`the page is handed a depth, a deadline, a signal, a use, a progress and a prove, and nothing else (${JSON.stringify([handed, handedKeys])})`,
+        handed.ok && toldBy(handed.value) === 'depth=1' && handedKeys.length === 1 && handedKeys[0]?.join() === 'deadlineAt,depth,progress,prove,signal,use')
 
       const refused = await run.viaChannel(balance(NODE_ADDRESSES.refuse))
       const notAnAddress = await run.viaChannel(balance('not an address'))
