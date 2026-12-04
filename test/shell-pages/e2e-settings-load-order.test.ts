@@ -15,7 +15,10 @@ import { dragBefore, loadRowModes, savedLoadOrder, setLoadRowMode } from '../sup
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
+import { ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
 
+/** The registry id of the row the eth:// integration brings: a declared row, named by its origin, as any installed row is. */
+const ETHFS_ROW = `${ETHFS_ROW_ID}@ethfs`
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const DEFAULT_IDS: readonly string[] = BUILTIN_ROW_IDS
@@ -101,10 +104,10 @@ it('moves a row by a pointer drag of its grip and saves the new order at once, t
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     expect(await page.locator(`${TABLE} .drop-line:not([hidden])`).count()).toBe(1)
     await page.mouse.up()
-    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'http']
+    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', 'web3', 'http']
     await expectOrder(page, expected)
     const moved = DEFAULT_LOAD_ORDER.map((row) => row.id === 'ipfs-node' ? { id: row.id, mode: 'ask' as const } : row)
-    expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(expected.map((id) => moved.find((row) => row.id === id) as typeof moved[number])))).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(expected.map((id) => moved.find((row) => row.id === id) ?? { id, mode: 'on' as const })))).toBe(true)
     expect(await page.locator(`${TABLE} .drag-lifted, ${TABLE} .drop-line`).count()).toBe(0)
     expect(await page.evaluate(() => document.body.classList.contains('dragging'))).toBe(false)
     expect(await page.locator(`${TABLE} .lo-restore`).isVisible()).toBe(true)
@@ -131,9 +134,9 @@ it('moves a row one place with its arrows, disables the arrow that has nowhere t
     expect(await down('https').isDisabled()).toBe(false)
     expect(await down('http').isDisabled()).toBe(true)
     await up('ipfs-gateways').click()
-    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'ethfs', 'web3', 'https', 'http']
+    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', ETHFS_ROW, 'web3', 'https', 'http']
     await expectOrder(page, afterUp)
-    expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ethfs:on web3:on') === true)).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ${ETHFS_ROW}:on web3:on`) === true)).toBe(true)
     // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
     expect(await waitFor(async () => (await page.locator(`${TABLE} > [role="status"]`).textContent()) === "IPFS Public gateways moved to 4 of 10")).toBe(true)
     // The arrow that was pressed keeps the keyboard, though the row moved.
@@ -157,9 +160,9 @@ it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its numb
     const grip = page.locator(`${ROWS}[data-id="ipfs-gateways"] .drag-grip`)
     await grip.focus()
     await page.keyboard.press('Alt+ArrowUp')
-    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'ethfs', 'web3', 'https', 'http']
+    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', ETHFS_ROW, 'web3', 'https', 'http']
     await expectOrder(page, afterUp)
-    expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ethfs:on web3:on') === true)).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ${ETHFS_ROW}:on web3:on`) === true)).toBe(true)
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways')
     // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
     expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('IPFS Public gateways moved to 4 of 10')
@@ -206,7 +209,7 @@ it('keeps a drag going when a settings push arrives, and draws the push once the
     expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     await page.mouse.up()
-    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'http']
+    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', 'web3', 'http']
     await expectOrder(page, expected)
     expect(await waitFor(async () => (await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()) === 'The Swarm node is switched off below, so this row loads nothing')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')

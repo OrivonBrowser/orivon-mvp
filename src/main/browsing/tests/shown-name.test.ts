@@ -58,13 +58,6 @@ describe('shownAt', () => {
     expect(shownAt(`https://${cid}.bzz.orivon`, `cid:${CID}`, false)).toEqual({ kind: 'unnamed' })
   })
 
-  it('is the own address for an EthFS origin whose pointer is the one judged', () => {
-    const pointer = '0x0123456789abcdef0123456789abcdef01234567'
-    expect(shownAt(`https://${pointer}.eth.orivon`, `ethfs:${pointer.slice(2)}`, false)).toEqual({ kind: 'own-address' })
-    expect(shownAt(`https://${pointer}.eth.orivon`, `ethfs:${'ab'.repeat(20)}`, false)).toEqual({ kind: 'unnamed' })
-    expect(shownAt(`https://${pointer}.eth.orivon`, undefined, false)).toEqual({ kind: 'unnamed' })
-  })
-
   it('names a plain https host as itself', () => {
     expect(shownAt('https://Example.com', undefined, false)).toEqual({ kind: 'name', name: 'example.com' })
   })

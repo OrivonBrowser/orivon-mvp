@@ -1,14 +1,13 @@
-# `src/protocols/ethfs/`: EthFS files, read and written as pure code, and the protocol that loads one
+# `src/protocols/ethfs/`: EthFS files, read and written as pure code
 
-**What lives here.** Two parts. A library for the files kept in EthFS's `FileStore` contract (`0xFe14...0FB`, the same
+**What lives here.** A library for the files kept in EthFS's `FileStore` contract (`0xFe14...0FB`, the same
 address on every chain that has it; see [`file-store.ts`](file-store.ts)): it reads a file, holds every byte against the
 address that names it, and plans the transactions that store one. It has no network of its own: the reads come in
 through an [`EthfsReader`](reader.ts), the three reads of ETH_NET_0_1 (`call`, `getCode`, `getStorageAt`), and a plan
 comes out as transactions whose `signable` part is an element of the argument of `ETH_0_1.signTransactions`. Nothing in the library signs or sends.
 
-On top of it, the EthFS protocol ([`protocol.ts`](protocol.ts)): its descriptor, the `eth` scheme and its resolver, and the
-`DataGatherer` ([`../resolution/`](../resolution/)) that loads a record naming a File, a `.eth` name's included, through the
-Ethereum nodes the person chose. A File is a one-file site: `eth://0x<pointer>` is the page, and no other path is in it.
+The protocol that serves `eth://` with it, and the load row it brings, are the package [`../../packages/ethfs/`](../../packages/ethfs/): a File is a one-file
+site there, `eth://0x<pointer>` is the page, and no other path is in it. This folder stays core's until the node and the writer that use it join that package.
 
 | File | What it does |
 |---|---|
@@ -21,22 +20,16 @@ Ethereum nodes the person chose. A File is a one-file site: `eth://0x<pointer>` 
 | [`reader.ts`](reader.ts) | `EthfsReader`, and `cachedReader`, which asks the node for the code at an address once however many files name it |
 | [`eth-url.ts`](eth-url.ts) | `eth://0x<pointer>`, the address of a file |
 | [`limits.ts`](limits.ts) | Every bound: file size, slices, concurrency, inflated size, transaction data |
-| [`protocol.ts`](protocol.ts), [`descriptor.ts`](descriptor.ts) | The protocol: the `eth` scheme, the address resolver and the one built-in source, the `ethfs` row of the load order |
-| [`address-resolver.ts`](address-resolver.ts) | `eth://0x<pointer>` as the one record that names the File; any other spelling is refused with the form to write |
-| [`gatherer.ts`](gatherer.ts) | `mount`: the nodes in the person's order, one block per node, `readEthfsFile` at that block, the file; a node that withholds passes the read on, one that lies is skipped, one that proves its answers ends it |
-| [`lines.ts`](lines.ts) | What a watched load says: the node asked, the chunks read of how many, then checked; `nodeNamed`, `NodeReading` and `servedLine` |
-| [`node-reader.ts`](node-reader.ts) | An Ethereum node (an EIP-1193 provider) as an `EthfsReader`, and the block tag every read of one file is pinned to |
 | [`stored.ts`](stored.ts) | What the stored text of a File is once read the way the web uploader writes it, and the media type of a file that has no name |
 
 **Not tied to Electron.** Durable. It is pure functions over an injected reader.
 
-**What it depends on.** `viem` (ABI coding, keccak-256, the CREATE2 address) and `pako` (gzip); for the protocol,
-[`../resolution/`](../resolution/) (records, the walk's timing, the HTML sniff) and [`../protocol.ts`](../protocol.ts).
+**What it depends on.** `viem` (ABI coding, keccak-256, the CREATE2 address) and `pako` (gzip), and
+[`../resolution/`](../resolution/) (the HTML sniff).
 
 **What it must never import.** `electron`, `src/main/`, `src/loader/`, `src/broker/`, any `node:*` module, another
-protocol's folder, and anything that reaches a network. The Ethereum nodes come in as a function
-([`EthfsNodes`](node-reader.ts)), which the verifier host gives from the person's selection; with no node, a mount fails
-as `unavailable` and nothing is asked. Tests read their vectors from [`tests/vectors/`](tests/vectors/).
+protocol's folder, and anything that reaches a network. The Ethereum reads come in as an
+[`EthfsReader`](reader.ts), which the package that serves `eth://` makes over `ETH_NET_0_1_READONLY`. Tests read their vectors from [`tests/vectors/`](tests/vectors/).
 
 **Owner stream.** `ens-ipfs`.
 

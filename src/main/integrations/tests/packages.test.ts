@@ -63,9 +63,9 @@ describe('the built-in packages', () => {
     expect(ens?.members.map((member) => [member.type, member.name])).toEqual([['name-resolution', "Orivon's ENS resolver"], ['protocol', '.eth names']])
   })
 
-  it('keep the light client and the row that loads web3 records in Ethereum, which are rows and not always on; the protocol is a package of its own', () => {
+  it('keep the light client in Ethereum, which is a row and not always on', () => {
     const ethereum = named(list, 'orivon.ethereum')
-    expect(ethereum?.members.map((member) => member.entry)).toEqual(['builtin:helios', 'builtin:load-web3'])
+    expect(ethereum?.members.map((member) => member.entry)).toEqual(['builtin:helios'])
     expect(ethereum?.members.some((member) => member.alwaysOn === true)).toBe(false)
   })
 
@@ -94,7 +94,6 @@ describe('the built-in packages', () => {
     expect(nodes?.members.map((member) => member.entry)).toEqual(['builtin:gnosis-light-client'])
     expect(named(list, 'orivon.thorchain')?.title).toBe('THORChain')
     expect(named(list, 'orivon.boltz')?.title).toBe('Boltz')
-    expect(named(list, 'orivon.ethfs')?.members.find((member) => member.alwaysOn === true)).toMatchObject({ type: 'protocol', mark: 'ethereum' })
   })
 
   it('leave out the stand-ins of the load order and the engine rows', () => {

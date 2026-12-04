@@ -16,6 +16,7 @@ import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../
 import { ETHFS_NODE_ID } from '../../network-nodes/builtins.js'
 import { THORNODE_ROW_ID } from '../../../packages/thorchain/main/index.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
+import { ETHFS_DECLARATION, ETHFS_ORIGIN, ETHFS_RECORD, ETHFS_ROW_ID, ETHFS_SCHEME } from '../../../packages/ethfs/integration/declaration.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
@@ -24,6 +25,9 @@ import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, 
 import type { HostedCondition } from '../../../integrations/lifetime.js'
 import { BTC_CRYPTO_ID, MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
 import type { AccountHealth } from '../../wallet/wallet-health.js'
+
+/** The row the eth:// integration declares, once it is added: the registry's id of a row of a declaration that gathers one record type, with that record. */
+const ETHFS_LOAD_ROW_ID = `${ETHFS_ROW_ID}@${ETHFS_RECORD}`
 
 /** The rows of the Bitcoin node and the prices node as the first start leaves them: rows added from the site of the packet that carries them, one for each code. */
 const BITCOIN_ROW_ID = `${NODES_ORIGIN}#${BITCOIN_DECLARATION.id}`
@@ -71,8 +75,8 @@ function world (): World {
     nym: { state: 'idle' },
     providers: new Set(),
     account: { status: 'working' },
-    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// integration with the row it declares, and the Boltz node).
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), boltzNode()),
+    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// and eth:// integrations with the rows they declare, and the Boltz node).
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), boltzNode()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
@@ -322,10 +326,10 @@ describe('what a row uses', () => {
     expect(of(ENS_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
   })
 
-  it('has the EthFS row of the load order need an Ethereum node, as the .eth resolver does', () => {
+  it('has the row the eth:// integration declares need an Ethereum node, as the .eth resolver does', () => {
     const w = world()
     const of = healthOver(w)
-    const ethfs = loadEntryId('ethfs')
+    const ethfs = ETHFS_LOAD_ROW_ID
     expect(of(ethfs)).toEqual({ status: 'working' })
     w.settings['web3.lightClient'] = false
     expect(of(ethfs)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
@@ -354,7 +358,7 @@ describe('what a row uses', () => {
     w.revoked = new Map()
     w.entries = w.entries.filter((entry) => entry.id !== WEB3_ROW_ID)
     expect(of(row)).toEqual({ status: 'needs-setup', reason: 'the integration that reads it is not installed' })
-    expect(of(loadEntryId('ethfs'))).not.toMatchObject({ reason: 'the integration that reads it is not installed' })
+    expect(of(ETHFS_LOAD_ROW_ID)).not.toMatchObject({ reason: 'the integration that reads it is not installed' })
   })
 
   it('has each payment facilitator need the node and the service its executors ask, so a node that is off shows on the facilitators that cannot do without it and on no other', () => {

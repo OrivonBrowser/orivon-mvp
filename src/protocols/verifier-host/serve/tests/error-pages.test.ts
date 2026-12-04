@@ -37,7 +37,7 @@ describe('the error page', () => {
     expect(renderErrorPage('unavailable', 'x', 'd').html).not.toContain('load-through')
   })
 
-  it.each(['ipfs-node', 'swarm-node', 'ethfs', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
+  it.each(['ipfs-node', 'swarm-node', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
     const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row))
     expect(html).toContain(`id="load-through-${row}"`)
     expect(html).toContain(`>${escaped(ROW_WORDS[row].offer)}</a>`)
@@ -52,11 +52,12 @@ describe('the error page', () => {
     expect(html).toContain('Nothing has been asked of it yet')
   })
 
-  it('says the Ethereum nodes would be asked, and see which file is opened, not the peers of a network', () => {
-    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('ethfs'))
-    expect(html).toContain('Files on Ethereum can load this site instead')
-    expect(html).toContain('ask the Ethereum nodes you use for the file, and they see which file you open')
-    expect(html).toContain('Nothing has been asked of them yet')
+  it('says what an EthFS row an integration brought would cost in its declaration\'s words, not the peers of a network', () => {
+    const row = 'https://ethfs.example#eth@ethfs'
+    const installed = { [row]: { type: 'ethfs' as const, name: 'eth:// on Ethereum', source: 'Files on Ethereum', note: 'checked against the address that names each byte; the Ethereum node you use sees which file you open', offer: 'Load from Ethereum once' } }
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row), [], undefined, installed)
+    expect(html).toContain('>Load from Ethereum once</a>')
+    expect(html).toContain('Files on Ethereum can load this site instead (checked against the address that names each byte; the Ethereum node you use sees which file you open), so Orivon asks first')
     expect(html).not.toContain("network&#39;s peers")
   })
 
