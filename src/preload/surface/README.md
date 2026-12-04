@@ -1,7 +1,7 @@
 # `src/preload/surface/`: `window.orivon`'s page surface
 
 **What lives here.** `orivon.*` for every ordinary tab: `orivon.ts`
-(`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback), `control-call.ts` (the call and timeout machinery: `call` on `CONTROL_CHANNEL`, `callOn` on any channel, which the host of an integration uses for its own), `net.ts`, `fetch.ts` (`orivon.fetch`'s head and the read half of its body's port), `socket-bridge-result.ts` (a socket's descriptor and port as the main world's closures, shared with an integration host),
+(`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback), `control-call.ts` (`call` on `CONTROL_CHANNEL` and the timeout machinery; `callOn` on any channel, used by an integration host), `net.ts`, `fetch.ts` (`orivon.fetch`'s head and the read half of its body's port), `socket-bridge-result.ts` and `bind-bridge-result.ts` (the socket, listener and datagram descriptors as closures, shared with an integration host),
 `web.ts`, `use.ts` and `pay.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
 serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page, the `IdentityHandle` of `id.requestIdentity`, and `creditedReadable`, the read stream a socket and a fetch body share.

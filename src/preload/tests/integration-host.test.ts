@@ -135,7 +135,7 @@ describe('an integration host that reaches the network', () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared, net: true })
 
     const [bridge] = electron.installed[1]?.args as [Record<string, unknown>]
-    expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netLookup'])
+    expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netListen', 'netListenSecure', 'netLookup', 'netUdpBind'])
     for (const member of Object.values(bridge)) expect(typeof member).toBe('function')
   })
 
@@ -187,7 +187,7 @@ describe('the host of a tunnel integration', () => {
     const funcs = electron.installed.map((script) => String(script.func))
     expect(funcs.slice(0, 4)).toEqual([String(installStreamBuilders), String(installHostNet), String(installCodeStreamBuilder), String(installHostApi)])
     const [bridge] = electron.installed[1]?.args as [Record<string, unknown>]
-    expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netLookup', 'tunnel'])
+    expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netListen', 'netListenSecure', 'netLookup', 'netUdpBind', 'tunnel'])
     expect(Object.keys(bridge['tunnel'] as object)).toEqual(['provide'])
     expect(typeof (bridge['tunnel'] as { provide: unknown }).provide).toBe('function')
     expect(electron.listeners.has(INTEGRATION_HOST_TUNNEL_PORT_CHANNEL)).toBe(true)

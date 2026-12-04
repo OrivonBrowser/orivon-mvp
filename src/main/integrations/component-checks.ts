@@ -1,10 +1,11 @@
 // What an install proves of a component before anything is written: the module is the file the declaration names, and the glue that
-// runs it is jco's output that marks every asynchronous import and asks for no network a component of this type is given. Reads the
+// runs it is jco's output that marks every asynchronous import and asks for no socket the declaration does not ask for. Reads the
 // files of the verified bundle, and writes nothing.
 import { createHash } from 'node:crypto'
 import type { Integration } from '../../contracts/index.js'
 import { gluePathOf, outputFolderOf } from '../../integrations/component-files.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
+import { declaresSocketKind } from './declared-sockets.js'
 import { glueRefusal } from '@orivon/shim/wasi-p2/glue-check.js'
 import { isJcoOutput, reactorTranspileCommand, unmarkedAsyncImports } from '@orivon/shim/wasi-p2/jco-output.js'
 import type { BundleFiles } from './conformance-at-install.js'
@@ -23,7 +24,7 @@ export function runsAsComponent (declaration: Integration): boolean {
   return effectiveHosting(declaration) === 'component' && declaration.type !== 'library'
 }
 
-/** Why a component declaration cannot be added, or undefined. `egress` is whether its type may be given the browser's sockets. */
+/** Why a component declaration cannot be added, or undefined. `egress` is whether its type reaches the network by the grant of the type, which a declaration of a socket capability does as well. */
 export async function checkComponent (declaration: Integration, files: BundleFiles, egress = false): Promise<RunRefusal | undefined> {
   if (!runsAsComponent(declaration)) return undefined
   const { module, hash } = declaration
@@ -37,7 +38,7 @@ export async function checkComponent (declaration: Integration, files: BundleFil
   if (glue === undefined) return fileMissing(files.origin, gluePath)
   const text = new TextDecoder().decode(glue)
   if (!isJcoOutput(text)) return glueRefused(gluePath, 'it is not the output of jco')
-  const refusal = glueRefusal(text, { egress })
+  const refusal = glueRefusal(text, { egress: egress || declaresSocketKind(declaration) })
   if (refusal !== null) return glueRefused(gluePath, refusal)
   const unmarked = unmarkedAsyncImports(text, true)
   if (unmarked.length > 0) return glueRefused(gluePath, `it lowers ${unmarked.join(', ')} synchronously; transpile with ${reactorTranspileCommand(module)} (a component that exports background.run: ${reactorTranspileCommand(module, true)})`)

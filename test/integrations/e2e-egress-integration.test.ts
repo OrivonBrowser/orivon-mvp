@@ -82,7 +82,7 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       const nodeSurface = await hostCall<Surface>(app, NODE, 'probeSurface')
       const siblingSurface = await hostCall<Surface>(app, RESOLVER, 'probeSurface')
       check(`only the node is handed net, and its fetch is the routed one (${JSON.stringify([nodeSurface, siblingSurface])})`,
-        nodeSurface.keys.join() === 'condition,net,provide,refusal,use,version' && nodeSurface.netKeys.join() === 'connect,connectSecure,lookup' && !nodeSurface.nativeFetch &&
+        nodeSurface.keys.join() === 'condition,net,provide,refusal,use,version' && nodeSurface.netKeys.join() === 'connect,connectSecure,listen,listenSecure,lookup,udpBind' && !nodeSurface.nativeFetch &&
         siblingSurface.keys.join() === 'condition,provide,refusal,use,version' && siblingSurface.netKeys.length === 0 && siblingSurface.nativeFetch)
       const asked = await hostCall<Attempt>(app, RESOLVER, 'probeNet', { kind: 'connect', host: EXPLORER, port: explorer.port })
       check(`the sibling has no way to ask for a socket (${JSON.stringify(asked)})`, !asked.ok)
@@ -153,7 +153,7 @@ it('[app:egress-integration-names-the-servers-it-reaches] a node that lists `net
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       if (!started.ok) throw new Error(`the node did not start: ${JSON.stringify(started)}`)
       const surface = await hostCall<Surface>(app, NODE, 'probeSurface')
-      check(`the node is handed net with the servers it holds (${JSON.stringify(surface)})`, surface.netKeys.join() === 'connect,connectSecure,lookup,servers')
+      check(`the node is handed net with the servers it holds (${JSON.stringify(surface)})`, surface.netKeys.join() === 'connect,connectSecure,listen,listenSecure,lookup,servers,udpBind')
 
       const utxos = await seam<{ ok: boolean, value?: unknown }>(app, 'routed', { code: BTC, fn: 'getUTXOs', args: [KNOWN_ADDRESS], provider: NODE, timeoutMs: 20_000 })
       check(`the server it names answers it, over https, under its own name (${JSON.stringify([utxos, explorer.requests])})`,

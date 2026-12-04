@@ -7,6 +7,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import { declaredNet, serverOfNetGrant } from '../../standards/net-need.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { declaresSocketKind } from './declared-sockets.js'
 import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
 
 /** How far an integration's sockets reach. */
@@ -45,14 +46,21 @@ export function egressReachKey (integrations: Held, principal: Principal): strin
   return keyOf(egressReach(integrations, principal))
 }
 
+/** Whether a row of the integration that is not off declares a capability a socket serves: what lets its host be given `net` without the grant of its type. */
+function declaresSockets (integrations: Held, principal: Principal): boolean {
+  const row = integrations.entries().find((entry) => entry.principal === principal && entry.state !== 'off')
+  return row?.declaration !== undefined && declaresSocketKind(row.declaration)
+}
+
 /**
  * What a host is started with: whether it is given `window.orivonIntegration.net`, the key of the reach that gave it, kept to tell later whether the reach
  * moved, and the servers it holds when its declaration lists them, which the host reads as `net.servers`. All three come from one reading of the record,
- * so the list a host is told and the key that ends it when it moves are the same fact.
+ * so the list a host is told and the key that ends it when it moves are the same fact. A declaration that asks for a socket capability is given `net`
+ * as well, whatever its type: each socket is still the broker's to allow by what the person granted.
  */
 export function hostEgress (integrations: Held, principal: Principal): { readonly egress: boolean, readonly reach: string, readonly servers?: readonly string[] } {
   const held = egressReach(integrations, principal)
-  return { egress: held !== undefined, reach: keyOf(held), ...(held?.servers === undefined ? {} : { servers: held.servers }) }
+  return { egress: held !== undefined || declaresSockets(integrations, principal), reach: keyOf(held), ...(held?.servers === undefined ? {} : { servers: held.servers }) }
 }
 
 /**

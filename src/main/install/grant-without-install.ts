@@ -25,6 +25,7 @@ import { patternSetFromCapabilities, widensInvisibleLimits } from '../../broker/
 import type { InvisibleLimitFields } from '../../broker/policy/manifest-patterns.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { isLoopbackHost } from '../../broker/policy/origin.js'
+import { NET_CAPABILITY_KINDS } from '../../broker/policy/net-kinds.js'
 import { DEV_ETH_NAME } from '../dev/eth-resolver.js'
 
 /**
@@ -164,10 +165,9 @@ export async function grantWithoutInstall (deps: GrantWithoutInstallDeps, origin
     // its own baseline (no curves / unlimited quota / the default socket
     // count) must never be substituted in and compared -- that would read
     // as "widened" for a kind this origin was never asked about at all.
-    const NET_KINDS: readonly CapabilityKind[] = ['tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'udp.send', 'https.connect']
     const heldId = Object.hasOwn(held, 'id')
     const heldFs = Object.hasOwn(held, 'fs')
-    const heldNet = NET_KINDS.some((kind) => Object.hasOwn(held, kind))
+    const heldNet = NET_CAPABILITY_KINDS.some((kind) => Object.hasOwn(held, kind))
     if (heldId || heldFs || heldNet) {
       // Best-effort: an origin `isRegisteredSync` just confirmed registered
       // always has a manifest in practice, but this reads it a second time

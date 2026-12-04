@@ -44,7 +44,7 @@ import type { FunctionsOf } from './installed-host-spec.js'
 import { builtinAgentSpec, builtinHostSource } from '../builtin-agent/host-spec.js'
 import { SHIPPED_INTEGRATIONS } from '../integrations/builtins/shipped.js'
 import { shippedSpecOf } from '../shipped-bundle/shipped.js'
-import { answerEgressAsks } from './component-egress.js'
+import { answerEgressAsks, holdsNetKind } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
 import { createTunnelBridge } from './tunnel-bridge.js'
@@ -101,14 +101,18 @@ export function createIntegrationHostSubsystem (): Subsystem {
       /** The streams a tunnel host carries; a host that is no tunnel's has none. */
       const bridges = new WeakMap<HostProcessAdapter, TunnelBridge>()
       /** The broker's sockets, read when a host asks: this subsystem starts before the broker is published. */
-      const liveNet = (): Broker['net'] => {
+      const liveBroker = (): Broker => {
         if (ctx.broker === undefined) throw fail('internal', 'the broker is not published yet')
-        return ctx.broker.net
+        return ctx.broker
       }
+      const liveNet = (): Broker['net'] => liveBroker().net
       const net: HostNetDeps['net'] = {
         connect: async (...args) => await liveNet().connect(...args),
         connectSecure: async (...args) => await liveNet().connectSecure(...args),
-        lookup: async (...args) => await liveNet().lookup(...args)
+        lookup: async (...args) => await liveNet().lookup(...args),
+        udpBind: async (...args) => await liveNet().udpBind(...args),
+        listen: async (...args) => await liveNet().listen(...args),
+        listenSecure: async (...args) => await liveNet().listenSecure(...args)
       }
       const limiter = createControlLimiter(() => Date.now())
       const tunnelConditions = createTunnelConditions({ log: (message) => { console.warn(message) } })
@@ -162,7 +166,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   hostContents = contents
                   if (!spec.egress) return
                   if (spec.component !== undefined) {
-                    answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, () => holdsEgress(integrations, spec.principal))
+                    answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => holdsEgress(integrations, spec.principal) || await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
                   }
                   const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net, createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) }, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))

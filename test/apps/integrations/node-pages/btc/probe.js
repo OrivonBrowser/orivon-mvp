@@ -23,6 +23,20 @@ window.probeNet = async ({ kind, host, port, hostname }) => {
   }
 }
 
+/** One request for a listener or a datagram socket, made through `orivonIntegration.net`. A socket that opened is closed again. */
+window.probeBind = async ({ kind, port, scope }) => {
+  const net = window.orivonIntegration?.net
+  if (net === undefined) return { ok: false, code: 'no net' }
+  try {
+    const socket = kind === 'udpBind' ? await net.udpBind({ port, scope }) : await net.listen({ port, scope })
+    const { localPort } = socket
+    await socket.close()
+    return { ok: true, localPort }
+  } catch (error) {
+    return { ok: false, code: codeOf(error) }
+  }
+}
+
 /** A fetch of `url` by the page itself: the status and the start of the text, or why it failed. */
 window.probeFetch = async (url) => {
   try {

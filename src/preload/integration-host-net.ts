@@ -1,18 +1,21 @@
-// The isolated-world half of `orivonIntegration.net` in the host of an integration whose type reaches the network. Made only for a
+// The isolated-world half of `orivonIntegration.net` in the host of an integration that reaches the network. Made only for a
 // host the browser launched with INTEGRATION_HOST_NET_ARGUMENT, so any other host has no way to ask for a socket. It speaks the
-// control envelope of a page's `orivon.net` on the host's own channel, and receives each socket's port on the host's own port
-// channel, so a socket of a host and a socket of a page can never be mistaken for each other. The main world gets closures only
-// (integration-host-net-world.ts); the ports stay here.
+// control envelope of a page's `orivon.net` on the host's own channel, and receives each socket's port (a connection's, a listener's
+// and a datagram socket's alike) on the host's own port channel, so a socket of a host and a socket of a page can never be mistaken
+// for each other. The main world gets closures only (integration-host-net-world.ts); the ports stay here. What the browser answers a
+// listen or a datagram bind with is the broker's own, by the grants the integration holds: a refusal reaches the integration as a
+// site's does.
 import { ipcRenderer } from 'electron'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_NET_PORT_CHANNEL } from '../main/channels.js'
-import type { LookupAddress, SecureConnectOptions } from '../contracts/index.js'
+import type { BindScope, LookupAddress, SecureConnectOptions, SecureListenOptions } from '../contracts/index.js'
 import { createSocketBridge } from './ports/socket-bridge.js'
 import type { IpcRendererLike } from './ports/socket-bridge.js'
 import { wrapPort } from './ports/socket.js'
 import type { HostTunnelBridge } from './integration-host-tunnel.js'
 import { callOn, TIMEOUT_MS } from './surface/control-call.js'
 import type { OnAbandon } from './surface/control-call.js'
-import type { MainWorldSocketBridge } from './surface/main-world-bridges.js'
+import { bindPayload, buildServerBridge, buildUdpBridge } from './surface/bind-bridge-result.js'
+import type { MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge } from './surface/main-world-bridges.js'
 import { buildSocketBridge } from './surface/socket-bridge-result.js'
 import type { SocketControl, SocketDescriptor } from './surface/socket-bridge-result.js'
 
@@ -21,6 +24,9 @@ export interface HostNetBridge {
   readonly netConnect: (opts: { host: string, port: number }, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
   readonly netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: OnAbandon) => Promise<MainWorldSocketBridge>
   readonly netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
+  readonly netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
+  readonly netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
+  readonly netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
   /** Where `provideTunnel` ends; present only in the host of a tunnel integration. */
   readonly tunnel?: HostTunnelBridge
 }
@@ -40,10 +46,25 @@ export function createHostNetBridge (tunnel?: HostTunnelBridge): HostNetBridge {
     }
   }
 
+  /** A listener or a datagram socket: the reply names it, its port arrives on the host's port channel, and `build` makes the bridge over both. */
+  async function bind<T> (method: 'net.listen' | 'net.listenSecure' | 'net.udpBind', opts: unknown, build: (descriptor: { readonly id: string, readonly localAddress: string, readonly localPort: number }, port: Awaited<ReturnType<typeof ports.waitForPort>>) => T): Promise<T> {
+    const descriptor = await callOn<{ readonly id: string, readonly localAddress: string, readonly localPort: number }>(INTEGRATION_HOST_NET_CHANNEL, method, bindPayload(opts), TIMEOUT_MS.net)
+    try {
+      return build(descriptor, await ports.waitForPort(descriptor.id))
+    } catch (error) {
+      // As a dialled socket: the broker counted this one against the integration's allowance when it replied.
+      control('net.close', { id: descriptor.id }).catch(() => {})
+      throw error
+    }
+  }
+
   return {
     netConnect: async (opts, onAbandon) => await dial('net.connect', opts, onAbandon),
     netConnectSecure: async (opts, onAbandon) => await dial('net.connectSecure', opts, onAbandon),
     netLookup: async (opts) => await callOn<readonly LookupAddress[]>(INTEGRATION_HOST_NET_CHANNEL, 'net.lookup', opts, TIMEOUT_MS.net),
+    netListen: async (opts) => await bind('net.listen', opts, (descriptor, port) => buildServerBridge(descriptor, port, control)),
+    netListenSecure: async (opts) => await bind('net.listenSecure', opts, (descriptor, port) => buildServerBridge(descriptor, port, control)),
+    netUdpBind: async (opts) => await bind('net.udpBind', opts, (descriptor, port) => buildUdpBridge(descriptor, port, control)),
     ...(tunnel === undefined ? {} : { tunnel })
   }
 }
