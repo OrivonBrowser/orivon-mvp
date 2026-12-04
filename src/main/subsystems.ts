@@ -82,7 +82,7 @@ export const subsystems: Subsystem[] = [
   // The name router and the address schemes' claims follow the registry of integrations; a registry that cannot be read closes the router -> src/main/verifier/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above every subsystem that applies a route, starts the verifier host or serves an app allowed before a restart again: each reads which path a name takes.
   nameRouterSubsystem,
   permissionGateSubsystem, // security -> src/main/permission-gate.ts
-  // Cancels every request to a port a local node holds, in every session -> src/main/sessions/local-node-port-gate.ts. Its beforeReady also listens for sessions as they are created, so it sits beside the permission gate. Reads neither ctx.broker nor ctx.loader.
+  // Cancels every request to a port a local node or an integration's listener holds, in every session -> src/main/sessions/local-node-port-gate.ts. Its beforeReady also listens for sessions as they are created, so it sits beside the permission gate. Reads ctx.broker only when a request arrives, and ctx.loader never.
   localNodePortGateSubsystem,
   // The same for the node the person named, when it is on this computer or a home network -> src/main/sessions/own-node-gate.ts. Reads neither ctx.broker nor ctx.loader.
   ownNodeGateSubsystem,

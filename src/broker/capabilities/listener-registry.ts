@@ -32,6 +32,8 @@ export interface ListenerRegistry {
   readonly addSecure: (origin: string, entry: SecureListenerEntry) => () => void
   /** The TLS listeners `origin` holds now, facts read live. Never throws: a string that is not an origin holds none. */
   readonly secureOf: (origin: string) => readonly TlsListenerReport[]
+  /** The ports held now by the origins `owns` accepts, at either scope and by a TLS listener as by a plain one. */
+  readonly portsOf: (owns: (origin: string) => boolean) => ReadonlySet<number>
 }
 
 export function createListenerRegistry (): ListenerRegistry {
@@ -91,6 +93,7 @@ export function createListenerRegistry (): ListenerRegistry {
     addSecure,
     secureOf,
     holds: (origin, port) => ports.get(origin)?.has(port) === true,
+    portsOf: (owns) => new Set([...ports].flatMap(([origin, byPort]) => owns(origin) ? [...byPort.keys()] : [])),
     onLastForgotten: (listener) => {
       subscribers.add(listener)
       return () => { subscribers.delete(listener) }
