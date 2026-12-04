@@ -405,7 +405,7 @@
     "src/preload/surface/webln.ts": 1,
     "src/preload/wallet-popover.ts": 1,
     "src/protocols/address.ts": 18,
-    "src/protocols/builtin.ts": 9,
+    "src/protocols/builtin.ts": 6,
     "src/protocols/iso-3166-codes.ts": 3,
     "src/protocols/links/bip321.ts": 31,
     "src/protocols/protocol.ts": 1,
