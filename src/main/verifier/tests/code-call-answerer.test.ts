@@ -26,7 +26,7 @@ function setup (callInternal: (...args: unknown[]) => Promise<unknown> = async (
   const router = { callInternal: vi.fn(callInternal) }
   const answerer = createCodeCallAnswerer({
     router: () => router as never,
-    providerOf: (handle) => handle === 'h1' ? NODE_ID : handle === 'hb' ? 'builtin-ethereum' : undefined,
+    providerOf: (handle) => handle === 'h1' ? NODE_ID : undefined,
     resolverOf: (handle) => RESOLVERS[handle],
     hasGroup: (namespace) => GROUPED.includes(namespace),
     reply: (message) => { replies.push(message) }
@@ -81,7 +81,7 @@ describe('the answerer of the verifier host\'s calls to an Ethereum node', () =>
 
   it.each([
     ['a handle main did not give', { provider: 'zz' }],
-    ['the light client, whose handle is not one', { provider: 'hb' }]
+    ['a node that the last list no longer holds, whose handle was given before', { provider: 'hb' }]
   ])('refuses %s as invalid and asks nobody', async (_what, change) => {
     const { answerer, router, replies } = setup()
     answerer.answer(call(change))

@@ -3,6 +3,8 @@ import type { startHeliosLightClient } from '../../../../protocols/verifier-host
 import type { FromHost, LightClientConfig } from '../../../../protocols/verifier-host/protocol.js'
 import mainnetShipped from '../../../../main/verifier/mainnet-checkpoint.json'
 import sepoliaShipped from '../../../../main/verifier/sepolia-checkpoint.json'
+import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../../../../main/verifier/checkpoint.js'
+import { FIRST_BACKOFF_MS } from '../../../../main/verifier/checkpoint-fetch.js'
 import { createChainSource } from '../chain-source.js'
 import { storedCheckpoints } from '../checkpoints.js'
 import { ServersWaiting, effectiveServers } from '../servers.js'
@@ -18,12 +20,12 @@ function memory (): Pick<Storage, 'getItem' | 'setItem'> & { readonly values: Ma
   return { values, getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value) } }
 }
 
-interface Started { config: LightClientConfig, report: (message: FromHost) => void, requests: string[], stopped: number }
+interface Started { config: LightClientConfig, report: (message: FromHost) => void, renewal: (() => Promise<string | undefined>) | undefined, requests: string[], stopped: number }
 
 function standIn (): { start: typeof startHeliosLightClient, started: Started[] } {
   const started: Started[] = []
-  const start = ((config: LightClientConfig, _fetch: unknown, report: (message: FromHost) => void) => {
-    const entry: Started = { config, report, requests: [], stopped: 0 }
+  const start = ((config: LightClientConfig, _fetch: unknown, report: (message: FromHost) => void, _route?: unknown, _pace?: unknown, renewal?: () => Promise<string | undefined>) => {
+    const entry: Started = { config, report, renewal, requests: [], stopped: 0 }
     started.push(entry)
     return {
       provider: { request: async (args: { method: string }) => { entry.requests.push(args.method); return '0x1' } },
@@ -175,5 +177,125 @@ describe('the servers of Ethereum\'s client, read at each start', () => {
     expect(started).toHaveLength(1)
     expect(started[0]?.config.ownServers).toBeUndefined()
     expect(started[0]?.config.executionRpcs).not.toEqual(DEFAULT_ENDPOINTS.executionRpcs)
+  })
+})
+
+describe('renewing a checkpoint the consensus server will not bootstrap', () => {
+  const [FIRST, SECOND] = DEFAULT_ENDPOINTS.checkpointBeaconApis as [string, string]
+  const ROOT = `0x${'c'.repeat(64)}`
+  const STORED_ROOT = `0x${'d'.repeat(64)}`
+  const BOOTSTRAP_404 = 'could not fetch bootstrap: rpc error on method: bootstrap, message: status: 404, message: NOT_FOUND: Sync committee branch for block root not found'
+  const DAY = 24 * 60 * 60
+  const missing = (at: number): FromHost => ({ type: 'status', status: { state: 'failed', reason: BOOTSTRAP_404, retryAt: at + 5000, bootstrapMissing: true } })
+
+  /** The first slot of the epoch a given time before `now`: the block the servers vouch for and bootstrap from. */
+  function epochStart (now: number, ageSeconds: number): number {
+    const slot = Math.floor((Math.floor(now / 1000) - ageSeconds - MAINNET_GENESIS_SECONDS) / SECONDS_PER_SLOT)
+    return slot - slot % 32
+  }
+
+  /** The beacon servers: what each URL answers; a served origin answers any other URL 404, and an origin with no answer is unreachable. */
+  function beacon () {
+    const asked: string[] = []
+    const answers = new Map<string, unknown>()
+    const fetch = async (url: string): Promise<Response> => {
+      asked.push(url)
+      const { origin, pathname } = new URL(url)
+      const answer = answers.get(url) ?? (pathname === '/eth/v1/beacon/headers/finalized' ? answers.get(origin) : undefined)
+      if (answer !== undefined) return new Response(JSON.stringify(answer), { status: 200 })
+      if (answers.has(origin)) return new Response('', { status: 404 })
+      throw new TypeError('unreachable')
+    }
+    /** Both servers vouch for `root` as the first block of the epoch `ageSeconds` before `now`, and the consensus server bootstraps it. */
+    const serve = (root: string, now: number, ageSeconds: number): void => {
+      const slot = epochStart(now, ageSeconds)
+      for (const server of [FIRST, SECOND]) {
+        answers.set(server, { execution_optimistic: false, finalized: true, data: { root, canonical: true, header: { message: { slot: String(slot) } } } })
+        answers.set(`${server}/eth/v1/beacon/blocks/${String(slot)}/root`, { data: { root } })
+      }
+      answers.set(`${DEFAULT_ENDPOINTS.consensusRpc}/eth/v1/beacon/light_client/bootstrap/${root}`, { data: { header: { beacon: { slot: String(slot) } } } })
+    }
+    return { fetch, asked, serve, headers: () => asked.filter((url) => url.endsWith('/headers/finalized')) }
+  }
+
+  /** A mainnet source a day after the release's checkpoint, over a clock the test moves. */
+  function launch (held?: { root: string, timestamp: number }) {
+    const standing = standIn()
+    const servers = beacon()
+    const clock = { at: (SHIPPED.timestamp + DAY) * 1000 }
+    const store = storedCheckpoints(memory())
+    if (held !== undefined) store.write('mainnet', held)
+    const source = createChainSource({ network: 'mainnet', fetch: servers.fetch, store, now: () => clock.at, start: standing.start })
+    return { ...standing, servers, clock, store, source }
+  }
+
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('asks nobody while the checkpoint in use stands, and renews at once, from what two servers agree on, when the consensus server has no bootstrap for it', async () => {
+    const { started, servers, clock, store, source } = launch()
+    await source.provider.request({ method: 'eth_blockNumber' })
+    expect(started[0]?.config.checkpoint).toBe(SHIPPED.root)
+    expect(await started[0]?.renewal?.()).toBeUndefined()
+    expect(servers.asked).toEqual([])
+    servers.serve(ROOT, clock.at, 600)
+    started[0]?.report(missing(clock.at))
+    expect(await started[0]?.renewal?.()).toBe(ROOT)
+    expect(servers.headers().sort()).toEqual([FIRST, SECOND].map((server) => `${server}/eth/v1/beacon/headers/finalized`).sort())
+    expect(store.read('mainnet')).toMatchObject({ root: ROOT })
+  })
+
+  it('asks the servers once for a root whose bootstrap keeps failing, and not again within the wait after a failed renewal, then once more after it', async () => {
+    const { started, servers, clock, source } = launch()
+    await source.provider.request({ method: 'eth_blockNumber' })
+    for (let i = 0; i < 3; i++) {
+      started[0]?.report(missing(clock.at))
+      expect(await started[0]?.renewal?.()).toBeUndefined()
+    }
+    expect(servers.headers()).toHaveLength(2)
+    clock.at += FIRST_BACKOFF_MS - 1000
+    expect(await started[0]?.renewal?.()).toBeUndefined()
+    expect(servers.headers()).toHaveLength(2)
+    servers.serve(ROOT, clock.at + 2000, 600)
+    clock.at += 2000
+    expect(await started[0]?.renewal?.()).toBe(ROOT)
+    expect(servers.headers()).toHaveLength(4)
+  })
+
+  it('does not take a root already given up for the renewal, and so does not move the client when the servers only name such roots', async () => {
+    const { started, servers, clock, store, source } = launch()
+    await source.provider.request({ method: 'eth_blockNumber' })
+    servers.serve(SHIPPED.root, clock.at, 600)
+    started[0]?.report(missing(clock.at))
+    expect(await started[0]?.renewal?.()).toBeUndefined()
+    const asked = servers.asked.length
+    expect(asked).toBeGreaterThan(0)
+    for (let i = 0; i < 4; i++) expect(await started[0]?.renewal?.()).toBeUndefined()
+    expect(servers.asked).toHaveLength(asked)
+    expect(store.read('mainnet')?.root).not.toBe(SHIPPED.root)
+  })
+
+  it('replaces a stored checkpoint that has no bootstrap, even by one that is not newer', async () => {
+    const { started, servers, clock, store, source } = launch({ root: STORED_ROOT, timestamp: Math.floor((SHIPPED.timestamp * 1000 + DAY * 1000) / 1000) - 7200 })
+    await source.provider.request({ method: 'eth_blockNumber' })
+    expect(started[0]?.config.checkpoint).toBe(STORED_ROOT)
+    started[0]?.report(missing(clock.at))
+    // The release's own checkpoint is at hand and usable: the servers are not asked for it.
+    expect(await started[0]?.renewal?.()).toBe(SHIPPED.root)
+    expect(servers.asked).toEqual([])
+    started[0]?.report(missing(clock.at))
+    servers.serve(ROOT, clock.at, 7300)
+    expect(await started[0]?.renewal?.()).toBe(ROOT)
+    expect(store.read('mainnet')).toMatchObject({ root: ROOT })
+  })
+
+  it('treats a failed bootstrap that is not a missing one as the client\'s own retry, and renews nothing', async () => {
+    const { started, servers, clock, source } = launch()
+    await source.provider.request({ method: 'eth_blockNumber' })
+    for (const reason of ['could not fetch bootstrap: rpc error on method: bootstrap, message: error sending request', 'invalid timestamp']) {
+      started[0]?.report({ type: 'status', status: { state: 'failed', reason, retryAt: clock.at + 5000 } })
+      expect(await started[0]?.renewal?.()).toBeUndefined()
+    }
+    expect(servers.asked).toEqual([])
   })
 })

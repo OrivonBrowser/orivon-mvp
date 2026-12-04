@@ -7,7 +7,8 @@ import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { DEFAULT_ENDPOINTS, TESTNET_ENDPOINTS } from '../../../main/verifier/endpoints.js'
 import { chooseCheckpoint, parseCheckpoint, parseStoredCheckpoint } from '../../../main/verifier/checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from '../../../main/verifier/checkpoint.js'
-import { BOOTSTRAP_SEGMENT, MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../main/verifier/checkpoint-fetch.js'
+import { BOOTSTRAP_SEGMENT, CheckpointFetcher, MalformedAnswer, NotFoundAnswer, fetchAgreedCheckpoint } from '../../../main/verifier/checkpoint-fetch.js'
+import type { FetchOutcome } from '../../../main/verifier/checkpoint-fetch.js'
 import hoodiShipped from '../../../main/verifier/hoodi-checkpoint.json'
 import mainnetShipped from '../../../main/verifier/mainnet-checkpoint.json'
 import sepoliaShipped from '../../../main/verifier/sepolia-checkpoint.json'
@@ -98,8 +99,15 @@ export interface CheckpointDeps {
 export interface Checkpoints {
   /** The root a client starts from: the newest the release and the page's storage hold that is not past its age, else one fetched from the beacon servers. Rejects when none can be had. */
   readonly start: () => Promise<string>
-  /** A newer root for a client that failed to start, or undefined when the beacon servers cannot give one; only a test network's client asks it (its servers bootstrap only a checkpoint finalized minutes ago). */
+  /** A newer root for a client that failed to start, or undefined when the beacon servers cannot give one; a test network's client asks it at each retry (its servers bootstrap only a checkpoint finalized minutes ago). */
   readonly renew: () => Promise<string | undefined>
+  /**
+   * The root for a retry of a mainnet client, which begins from the one in use until the consensus server says it has no bootstrap for it (`bootstrapMissing`): then another usable checkpoint at hand,
+   * else one fetched from the beacon servers, asked at most once in flight and not again within the wait after a failure. Undefined while the root in use stands, or nothing better can be had.
+   */
+  readonly retry: () => Promise<string | undefined>
+  /** The client reported that the consensus server has no bootstrap for the root it started from: that root is not chosen again in this run. */
+  readonly bootstrapMissing: () => void
   /** Keeps what a running client reported, when it is newer than what is kept. */
   readonly note: (root: string, timestamp: number) => void
 }
@@ -108,15 +116,28 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serversOf 
   const chain = CHAIN_PARAMS[network]
   const get = beaconJson(fetch)
   const nowSeconds = (): number => Math.floor(now() / 1000)
+  /** Roots the consensus server has no bootstrap for: none is chosen again in this run. */
+  const unserved = new Set<string>()
+  /** The root the running client was started from, so that a failed bootstrap is held against the checkpoint that caused it. */
+  let startedFrom: string | undefined
+  const choose = (): ReturnType<typeof chooseCheckpoint> => chooseCheckpoint(SHIPPED[network], store.read(network), nowSeconds(), chain.maxCheckpointAgeSeconds, unserved)
   const fetched = async (): Promise<StoredCheckpoint | undefined> => {
     const servers = serversOf?.() ?? SERVERS[network]
     const sole = 'sole' in servers && servers.sole === true
-    const found = await fetchAgreedCheckpoint(get, servers.checkpointBeaconApis, servers.consensusRpc, nowSeconds(), { chain, ...(sole ? { minServers: 1 as const } : {}) })
+    const found = await fetchAgreedCheckpoint(get, servers.checkpointBeaconApis, servers.consensusRpc, nowSeconds(), { chain, unserved, ...(sole ? { minServers: 1 as const } : {}) })
     if (!found.ok) return undefined
     const checkpoint: StoredCheckpoint = { root: found.checkpoint.root, timestamp: found.checkpoint.timestamp, fetchedFrom: found.checkpoint.servers }
+    // A fetched checkpoint replaces the one kept, newer or not: the kept one may be the very root the consensus server will not bootstrap.
     store.write(network, checkpoint)
     return checkpoint
   }
+  /** One attempt for the fetcher: a root already given up is a failed attempt, and waits as one. */
+  const attempt = async (): Promise<FetchOutcome> => {
+    const found = await fetched()
+    if (found === undefined) return { ok: false, problem: 'unreachable' }
+    return choose().ok ? { ok: true, checkpoint: { root: found.root, timestamp: found.timestamp, servers: found.fetchedFrom ?? [] } } : { ok: false, problem: 'no-bootstrap' }
+  }
+  const fetcher = new CheckpointFetcher({ run: attempt, now })
   const note = (root: string, timestamp: number): void => {
     const kept = store.read(network)
     if (kept === undefined || timestamp > kept.timestamp) store.write(network, { root, timestamp })
@@ -124,16 +145,27 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serversOf 
   return {
     note,
     renew: async () => (await fetched())?.root,
+    bootstrapMissing: () => {
+      if (startedFrom !== undefined) unserved.add(startedFrom)
+    },
+    retry: async () => {
+      if (startedFrom === undefined || !unserved.has(startedFrom)) return undefined
+      const atHand = choose()
+      if (atHand.ok) return (startedFrom = atHand.checkpoint.root)
+      const outcome = await fetcher.renew()
+      const renewed = outcome.ok ? choose() : undefined
+      return renewed?.ok === true ? (startedFrom = renewed.checkpoint.root) : undefined
+    },
     start: async () => {
       // A test network's servers bootstrap only a checkpoint finalized minutes ago, so a fresh one is asked for first and the release's stands when it cannot be had.
       if (network !== 'mainnet') {
         const fresh = await fetched()
         if (fresh !== undefined) return fresh.root
       }
-      const choice = chooseCheckpoint(SHIPPED[network], store.read(network), nowSeconds(), chain.maxCheckpointAgeSeconds)
-      if (choice.ok) return choice.checkpoint.root
+      const choice = choose()
+      if (choice.ok) return (startedFrom = choice.checkpoint.root)
       const fresh = network === 'mainnet' ? await fetched() : undefined
-      if (fresh !== undefined) return fresh.root
+      if (fresh !== undefined) return (startedFrom = fresh.root)
       throw new ResolutionError('unavailable', choice.problem === 'clock-behind' ? "this computer's clock is behind the chain's checkpoint" : `no recent ${chain.name} checkpoint could be had`)
     }
   }

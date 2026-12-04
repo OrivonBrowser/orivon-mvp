@@ -16,6 +16,8 @@ import type { SiteInfoController } from '../permissions/site-info-controller.js'
 import { deliveryLevelOverrideFor, scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningFromContext } from '../consent/score-softening.js'
 import { localDdocHashFor } from '../dev/local-ddoc.js'
+import { nodeWordOf } from '../integrations/node-word.js'
+import type { NodeWord } from '../integrations/node-word.js'
 import { integrationActionsOf } from '../networks/integration-actions.js'
 import { createNetworksPanel } from '../networks/networks-panel.js'
 import { extensionsPath, parseInternalUrl } from '../pages/internal-pages.js'
@@ -101,12 +103,8 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   }, integrationActionsOf(ctx, (path) => { tabs.openInternal('wallet', path) }), (path) => { tabs.openInternal('report', path) })
 
   // The wallet popover reads this process's wallet when it is opened: the account, its main addresses and what they hold.
-  // The Ethereum node it waits for is the first row that is on for the Ethereum read code, as the row's own health says how it is doing.
-  const ethNodeWord = (): 'on' | 'starting' | 'off' => {
-    const row = (ctx.integrations?.entries() ?? []).filter((entry) => entry.type === 'network-node' && entry.key === 'ETH_NET_0_1' && entry.state === 'on').sort((a, b) => a.order - b.order)[0]
-    const status = row === undefined ? undefined : ctx.integrationHealth?.healthOf(row).status
-    return row === undefined || status === 'needs-setup' || status === 'failing' ? 'off' : status === 'starting' ? 'starting' : 'on'
-  }
+  // The node it waits for is the first row that is on for the code its reads go through, as the row's own health says how it is doing.
+  const ethNodeWord = (): NodeWord => nodeWordOf('ETH_NET_0_1', ctx.integrations?.entries() ?? [], ctx.integrationHealth)
   const wallet = createWalletPopover(win, win.contentView,
     walletPopoverSource(ctx, { isPrivate: services.isPrivate, testnets: () => services.settings.get('developer.ethTestnets'), ethNode: ethNodeWord, copy: (text) => { clipboard.writeText(text) } }),
     {

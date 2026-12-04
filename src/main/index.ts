@@ -70,8 +70,8 @@ import { forgetEvents } from './verifier/forget-events.js'
 import { forgetStats } from './verifier/forgotten-stats.js'
 import { payKeyDebtsWhenReady } from './verifier/key-forget.js'
 import { installStandards } from './standards/install-standards.js'
-import { carryEarlierSettings } from '../packages/carry.js'
-import { setState } from '../integrations/registry-edit.js'
+import { lendEarlierSettings } from '../packages/preinstalled.js'
+import { carryInputsOf } from './preinstalled/carry-inputs.js'
 import { createPreviews } from './preview/install-previews.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { installHeldSources } from './shell/install-held-sources.js'
@@ -292,13 +292,9 @@ export function boot (runtime: Runtime): void {
     publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin) => { const tabs = shell.windows.liveTabsOn(origin); return strictestTabOn(tabs, origin, { uncheckedHttpIn: (tab, site) => documentLoads.uncheckedHttpIn(tab, site), uncheckedHttpsIn })?.id }, siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
     // The lookups behind a page's score and marks; the standards publish the score one as `websiteScore`.
     const websiteScore = installPageReads(ctx, shell, { isDevEthName, resolveEthContent: verifierEthContentCid })
+    const carryOn = lendEarlierSettings(carryInputsOf(ctx, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) } })) // lent before anything can start a host; the switch is carried once the standards have put the rows there
     const publishing = installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, lightClientOff: lightClientSwitchedOff, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsStat, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: { opens: ipfsOpenPort, yes: ipfsPublishPort.yes, reach: { mapping: ipfsPublishPort.mapping, tunnel: nodesRunThroughTunnel, settled: ipfsPublishPort.settled, port: ipfsPublishPort.port, via: ipfsPublishPort.via, punchable: ipfsPublishPort.punchable, punchFailed: ipfsPublishPort.punchFailed, fellBack: ipfsPublishPort.fellBack } }, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading() })
-    // The settings and the switch an earlier version kept for a service that now runs as a package are carried into it, once.
-    carryEarlierSettings({
-      isPrivate: ctx.privateSession, settings: { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) } }, say: (line) => { console.log(line) },
-      refuse: (why) => { noteProblem({ area: 'settings-carry', code: why, summary: "The earlier settings were not all carried into the package that now holds them" }) },
-      rows: () => ctx.integrations?.entries() ?? [], switchOff: (row) => ctx.integrations?.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off')).ok === true
-    })
+    carryOn()
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
     // The wallet's codes, and the gate and sheet `orivon.pay`, a bitcoin: link and `window.webln` pay through.

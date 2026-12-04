@@ -38,8 +38,8 @@ describe('the built-in packages', () => {
   const list = over(service)
 
   it('come first, in the shelf\'s order, each with the origin it has: none', () => {
-    expect(list.slice(0, 6).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.web3', 'orivon.ens', 'orivon.wallet', 'orivon.nym'])
-    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.web3', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
+    expect(list.slice(0, 6).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes'])
+    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
     for (const each of list) {
       expect(each.builtIn).toBe(true)
       expect(each.origin).toBeUndefined()

@@ -1,6 +1,7 @@
 // The packages this build pre-installs as sites, one line each: a package's `<NAME>_PACKET`, imported from its door (`<name>/main/index.ts`), or from its `listing.ts` when
 // the door is tied to Electron, since the build reads this list in plain Node (`tests/boundary.test.ts` holds both). This list is the one
-// place a package is named by an import outside `src/packages/`: core reads `PREINSTALLED_PACKETS` and names no package itself.
+// place a package is named by an import outside `src/packages/`: core reads `PREINSTALLED_PACKETS` and names no package itself. The same file starts the carry of what an earlier version kept as settings
+// for a package (`lendEarlierSettings`), so core names no package for that either.
 // The build turns each package folder into the site's files beside the main build (`scripts/build/bundles/preinstalled-sites-bundle.ts`), and the first
 // start of a profile adds the integrations they declare (`src/main/preinstalled/run.ts`), in the order listed here: a package whose integrations score or judge the others goes last, so no
 // install waits on asking one. A package's name under `orivon.` is held only by the origin of its listing's address.
@@ -9,7 +10,8 @@ import { ATTILA_PACKET } from './attila/main/index.js'
 import { BOLTZ_PACKET } from './boltz/main/index.js'
 import { ETHFS_PACKET } from './ethfs/main/index.js'
 import { EXTENSIONS_PACKET } from './extensions/main/index.js'
-import { HELIOS_PACKET } from './helios/main/index.js'
+import { HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings } from './helios/main/index.js'
+import type { HeliosInputs } from './helios/main/index.js'
 import { IPFS_PACKET } from './ipfs/listing.js'
 import { NODES_PACKET } from './nodes/main/index.js'
 import { OG_PACKET } from './og/main/index.js'
@@ -30,3 +32,15 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   EXTENSIONS_PACKET,
   ATTILA_PACKET
 ]
+
+/** What an earlier version kept as settings for a service that now runs as a package: each package's door says what it takes. */
+export type CarryInputs = HeliosInputs
+
+/**
+ * Lends each package's page what an earlier version kept as settings for it. Called once, before the standards install and so before anything can start a host: a host that started before
+ * the lend would find the door with no offer. It returns the step that carries the earlier switches into the packages' rows, to run once the standards install has put the rows there.
+ */
+export function lendEarlierSettings (inputs: CarryInputs): () => void {
+  lendHeliosSettings(inputs)
+  return () => { carryHeliosSwitch(inputs) }
+}

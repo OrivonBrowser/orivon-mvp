@@ -5,7 +5,8 @@ import { originOf } from '../../../../main/preinstalled/snapshot.js'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { SETTINGS_VALUE } from '../../integration/carry.js'
 import { HELIOS_DECLARATION_ID } from '../../integration/declaration.js'
-import { HELIOS_PACKET, installHeliosPackage } from '../index.js'
+import { HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings } from '../index.js'
+import type { HeliosInputs } from '../index.js'
 import type { EarlierKey, SwitchRow } from '../carry.js'
 
 const DEFAULTS: Record<EarlierKey, string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.lightClient': true }
@@ -15,6 +16,12 @@ const PRINCIPAL = integrationPrincipal(ORIGIN, HELIOS_DECLARATION_ID) as string
 afterEach(() => {
   clearHostOffers()
 })
+
+/** What core does at a start, in its order: the lend, then (the standards having installed) the switch. */
+function installHeliosPackage (inputs: HeliosInputs): void {
+  lendHeliosSettings(inputs)
+  carryHeliosSwitch(inputs)
+}
 
 const ROW: SwitchRow = { id: `${ORIGIN}#helios`, key: 'ETH_NET_0_1', origin: ORIGIN, builtIn: false }
 

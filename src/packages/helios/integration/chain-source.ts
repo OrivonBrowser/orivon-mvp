@@ -54,8 +54,10 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
   let idle: ReturnType<typeof setTimeout> | undefined
 
   const report = (message: FromHost): void => {
-    if (message.type === 'status') state = message.status
-    else if (message.type === 'checkpoint') checkpoints.note(message.root, message.timestamp)
+    if (message.type === 'status') {
+      state = message.status
+      if (message.status.state === 'failed' && message.status.bootstrapMissing === true) checkpoints.bootstrapMissing()
+    } else if (message.type === 'checkpoint') checkpoints.note(message.root, message.timestamp)
   }
 
   const ensure = async (): Promise<LightClient> => {
@@ -76,7 +78,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
         ...(own !== undefined && (own.execution || own.consensus) ? { ownServers: own } : {}),
         ...(network === 'mainnet' ? {} : { network })
       }
-      return start(config, fetch, report, 'direct', pace, network === 'mainnet' ? undefined : async () => await checkpoints.renew())
+      return start(config, fetch, report, 'direct', pace, network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew())
     })()
     try {
       return await running

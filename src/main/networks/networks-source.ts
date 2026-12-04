@@ -1,5 +1,5 @@
 // The Available networks popup's one door: gathers what the three nodes say (the IPFS
-// node, the Swarm node, the Nym tunnel) and what Gnosis Chain's light client reports, builds the view from it, notes a card or an integration that failed so a report can be about it,
+// node, the Swarm node, the Nym tunnel) and what the light client reports, builds the view from it, notes a card or an integration that failed so a report can be about it,
 // and moves a card's switch by the setting Settings uses for the same thing, so the two never disagree. Electron-free:
 // every source comes in.
 
@@ -209,7 +209,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     return { ...view, integrations: view.integrations.map((card) => integrationNotes.has(card.id) ? { ...card, canReport: true as const } : card) }
   }
 
-  /** What the last change left: the dot, until a node or a switch changes. A push of every window reads it, so it is never built from the nodes again meanwhile (Gnosis Chain's light client view can read a file). */
+  /** What the last change left: the dot, until a node or a switch changes. A push of every window reads it, so it is never built from the nodes again meanwhile (the light client's view can read a file). */
   let dot: Dot | undefined
   let watching = false
   const subscribe = (listener: () => void): (() => void) => {

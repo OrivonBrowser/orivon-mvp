@@ -23,8 +23,8 @@ const store = storedCheckpoints(storage)
 const carry = carryGate(importOffered({
   fetch: async (input, init) => await routed(input, init),
   storage,
-  wait: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
-  now: () => Date.now()
+  sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
+  condition: (id, words) => { surface.condition(id, words) }
 }))
 
 const ethereum = createChainSource({
@@ -32,7 +32,7 @@ const ethereum = createChainSource({
   fetch,
   store,
   servers: async () => {
-    if (await carry.settled() === 'held') throw new ServersWaiting('the carry of your servers is not finished')
+    if (await carry.settled() === 'held') throw new ServersWaiting('the carry of your earlier servers did not finish: restart Orivon to try again')
     return effectiveServers(readSettings(storage), DEFAULT_ENDPOINTS)
   }
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
-import { ASK_AGAIN_MS, ASK_FOR_MS, SETTINGS_VALUE, askOffer, carryGate, importOffered } from '../carry.js'
+import { FIRST_ASK_MS, LONGEST_ASK_MS } from '../../../../integrations/offer-wait.js'
+import { HELD_CONDITION, HELD_WORDS, SETTINGS_VALUE, WAITING_CONDITION, WAITING_WORDS, askOffer, carryGate, importOffered } from '../carry.js'
 import type { ImportDeps, OfferFetch } from '../carry.js'
 import { CARRY_KEY, SETTINGS_KEY, readCarryNote, readSettings } from '../servers.js'
 
@@ -49,13 +50,13 @@ function memory (initial: Record<string, string> = {}): Pick<Storage, 'getItem' 
   return store
 }
 
-function clock (): { readonly now: () => number, readonly wait: (ms: number) => Promise<void>, readonly waited: number[] } {
-  let time = 0
+function clock (): { readonly sleep: (ms: number) => Promise<void>, readonly waited: number[], readonly reports: Array<[string, string | undefined]>, readonly condition: (id: string, words?: string) => void } {
   const waited: number[] = []
-  return { now: () => time, wait: async (ms) => { waited.push(ms); time += ms }, waited }
+  const reports: Array<[string, string | undefined]> = []
+  return { sleep: async (ms) => { waited.push(ms) }, waited, reports, condition: (id, words) => { reports.push([id, words]) } }
 }
 
-const depsOf = (fetch: OfferFetch, storage = memory(), time = clock()): ImportDeps & { readonly storage: ReturnType<typeof memory> } => ({ fetch, storage, now: time.now, wait: time.wait })
+const depsOf = (fetch: OfferFetch, storage = memory(), time = clock()): ImportDeps & { readonly storage: ReturnType<typeof memory> } => ({ fetch, storage, sleep: time.sleep, condition: time.condition })
 
 describe('the door\'s three answers', () => {
   it('reads a 404, a door that is not there and a door that fails as none', async () => {
@@ -153,26 +154,38 @@ describe('keeping what the browser offers', () => {
 describe('while the door says not ready', () => {
   const notReady: Answer = { status: 503, body: { state: 'not-ready' } }
 
-  it('asks again every second and never reads the wait as none, then keeps the offer when it comes', async () => {
+  it('asks again, slowly, and never reads the wait as none, then keeps the offer when it comes: the row says it waits, and is cleared', async () => {
     const time = clock()
     const fetch = door([notReady, notReady, notReady, { status: 200, body: offerBody() }])
     const deps = depsOf(fetch, memory(), time)
     expect(await importOffered(deps)).toBe('imported')
-    expect(time.waited).toEqual([ASK_AGAIN_MS, ASK_AGAIN_MS, ASK_AGAIN_MS])
+    expect(time.waited).toEqual([FIRST_ASK_MS, FIRST_ASK_MS * 2, FIRST_ASK_MS * 4])
     expect(fetch.asked.filter((input) => input === OFFER_INDEX)).toHaveLength(4)
+    expect(time.reports).toEqual([[WAITING_CONDITION, WAITING_WORDS], [WAITING_CONDITION, undefined]])
   })
 
   it('reads a none that follows the wait as none', async () => {
     expect(await importOffered(depsOf(door([notReady, { status: 404 }])))).toBe('none')
   })
 
-  it('holds the carry once the door has been not ready for two minutes, and writes nothing', async () => {
+  it('never gives up on a door that is not ready: it asks for as long as the page runs, with the longest pause, and an offer that comes late is kept without a restart', async () => {
     const time = clock()
-    const deps = depsOf(door([notReady]), memory(), time)
+    const answers: Answer[] = [...Array.from({ length: 200 }, () => notReady), { status: 200, body: offerBody() }]
+    const deps = depsOf(door(answers), memory(), time)
+    expect(await importOffered(deps)).toBe('imported')
+    expect(time.waited).toHaveLength(200)
+    expect(time.waited.at(-1)).toBe(LONGEST_ASK_MS)
+    expect(time.waited.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThan(2 * 60_000)
+    expect(readSettings(deps.storage)).toMatchObject({ choice: 'custom' })
+  })
+
+  it('reports a carry that cannot end on the row, and clears nothing: the next start is offered the settings again', async () => {
+    const time = clock()
+    const deps = depsOf(door([{ status: 200, body: offerBody('not json') }]), memory(), time)
     expect(await importOffered(deps)).toBe('held')
-    expect(time.waited.length).toBe(ASK_FOR_MS / ASK_AGAIN_MS)
-    expect(deps.storage.values.size).toBe(0)
-    expect((deps.fetch as Door).said).toEqual([])
+    expect(time.reports).toEqual([[HELD_CONDITION, HELD_WORDS]])
+    expect(HELD_WORDS.length).toBeLessThanOrEqual(80)
+    expect(WAITING_WORDS.length).toBeLessThanOrEqual(80)
   })
 })
 

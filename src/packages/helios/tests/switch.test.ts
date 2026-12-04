@@ -21,9 +21,9 @@ describe('the Ethereum light client is a package', () => {
     expect(provided.filter((code) => /^(?:ETH|SEPOLIA|HOODI)_NET_/.test(code))).toEqual([])
   })
 
-  it('has no card of its own among the built-in packages, and the web3:// load row is filed under the package that holds web3://', () => {
+  it('has no card of its own among the built-in packages, and the web3:// row is its own package\'s, not the table\'s', () => {
     expect(builtinPackageNamed('orivon.ethereum')).toBeUndefined()
-    expect(builtinPackageNamed('orivon.web3')?.rows).toEqual(['builtin:load-web3'])
+    expect(builtinPackageNamed('orivon.web3')).toBeUndefined()
     expect(BUILTIN_PACKAGES.flatMap((each) => each.rows)).not.toContain('builtin:helios')
   })
 

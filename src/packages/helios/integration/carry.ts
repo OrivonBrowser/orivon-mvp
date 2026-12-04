@@ -3,15 +3,18 @@
 // ended the gate stays shut, so no client starts on Orivon's servers for a person who chose their own. Nothing here knows what a server is: the offered text is checked by `servers.ts`'s own rules.
 import { OFFER_DONE, OFFER_INDEX, OFFER_NOT_READY_STATUS, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported } from '../../../integrations/host-offer-wire.js'
+import { OFFER_WAITING, askUntilAnswered } from '../../../integrations/offer-wait.js'
 import { CARRY_KEY, SETTINGS_KEY, holdsSettings, saveSettings } from './servers.js'
 import type { PendingField, ServerSettings } from './servers.js'
 
 /** The name of the offered text that holds the settings. */
 export const SETTINGS_VALUE = 'helios-settings'
 
-/** How often the page asks again while the door says "not ready", and for how long in all. */
-export const ASK_AGAIN_MS = 1000
-export const ASK_FOR_MS = 2 * 60_000
+/** What the person reads on the package's row while the page waits for the browser to lend the earlier servers, and when the carry could not end. Each is one report under its id. */
+export const WAITING_CONDITION = 'earlier-servers'
+export const WAITING_WORDS = 'Waiting to carry your earlier servers'
+export const HELD_CONDITION = 'carry'
+export const HELD_WORDS = 'Your earlier servers were not carried: restart Orivon to try again'
 
 /** What the door offered: the settings as the browser held them, and the addresses it could not carry (masked, never whole). */
 export interface OfferedSettings {
@@ -74,11 +77,12 @@ export interface ImportDeps {
   readonly fetch: OfferFetch
   readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
   /** Waits `ms`. */
-  readonly wait: (ms: number) => Promise<void>
-  readonly now: () => number
+  readonly sleep: (ms: number) => Promise<void>
+  /** What the person reads of how the carry stands: `words` to report under `id`, none to clear it. */
+  readonly condition: (id: string, words?: string) => void
 }
 
-/** `none`: nothing was offered. `imported`: the offered settings are here and the browser was told. `kept`: the page held a choice already, which stands. `held`: the carry did not end, and no client may start. */
+/** `none`: nothing was offered. `imported`: the offered settings are here and the browser was told. `kept`: the page held a choice already, which stands. `held`: the carry could not end, and no client may start until the next start of the page. */
 export type CarryOutcome = 'none' | 'imported' | 'kept' | 'held'
 
 async function say (deps: ImportDeps, said: Imported): Promise<boolean> {
@@ -90,18 +94,13 @@ async function say (deps: ImportDeps, said: Imported): Promise<boolean> {
 }
 
 /**
- * Reads what the browser offers, if it offers anything, and keeps it. While the door says "not ready" the page asks again and never reads that as "none"; past `ASK_FOR_MS` the carry is held.
- * A choice the page already holds is never written over: the person's choice here stands, and the browser is told the page holds settings. The note and then the settings are each written in one
- * step, the settings last, so a write that fails leaves the storage as it was found.
+ * One look at the door and, for an offer, the keep of it. `OFFER_WAITING` while the door says "not ready": that is never read as "none". A choice the page already holds is never written over: the
+ * person's choice here stands, and the browser is told the page holds settings. The note and then the settings are each written in one step, the settings last, so a write that fails leaves the
+ * storage as it was found.
  */
-export async function importOffered (deps: ImportDeps): Promise<CarryOutcome> {
-  const began = deps.now()
-  let answer = await askOffer(deps.fetch)
-  while (answer.kind === 'not-ready') {
-    if (deps.now() - began >= ASK_FOR_MS) return 'held'
-    await deps.wait(ASK_AGAIN_MS)
-    answer = await askOffer(deps.fetch)
-  }
+async function importOnce (deps: ImportDeps): Promise<CarryOutcome | typeof OFFER_WAITING> {
+  const answer = await askOffer(deps.fetch)
+  if (answer.kind === 'not-ready') return OFFER_WAITING
   if (answer.kind === 'none') return 'none'
   if (answer.kind === 'unreadable') {
     await say(deps, { ok: false })
@@ -134,6 +133,21 @@ export async function importOffered (deps: ImportDeps): Promise<CarryOutcome> {
   }
   await say(deps, { ok: true, files: [] })
   return 'imported'
+}
+
+/**
+ * Reads what the browser offers, if it offers anything, and keeps it. While the door says "not ready" the page asks again, slowly and for as long as it runs (`askUntilAnswered`, as the other
+ * packages' pages do), and says on its row that it waits; a later answer starts the client with no restart. A carry that cannot end (an offer the page cannot read, a storage that refuses) is `held`,
+ * and the row says so: the browser was told, so the next start is offered the settings again.
+ */
+export async function importOffered (deps: ImportDeps): Promise<CarryOutcome> {
+  const outcome = await askUntilAnswered({
+    ask: async () => await importOnce(deps),
+    sleep: deps.sleep,
+    waiting: (on) => { deps.condition(WAITING_CONDITION, on ? WAITING_WORDS : undefined) }
+  })
+  if (outcome === 'held') deps.condition(HELD_CONDITION, HELD_WORDS)
+  return outcome
 }
 
 /** What a client waits for before it starts on the person's choice. */

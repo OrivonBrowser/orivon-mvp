@@ -104,11 +104,10 @@ describe('the card of a package', () => {
   })
 
   it('gives each member the mark its own row wears, and none to a protocol that has no row', () => {
-    const levels = new Map<string, IntegrationMark>([['builtin:ipfs-node', judged(4)], ['builtin:load-ipfs-node', judged(3)], ['builtin:load-ipfs-gateways', unjudged('asking')]])
+    const levels = new Map<string, IntegrationMark>([['builtin:load-ipfs-node', judged(4)], ['builtin:load-ipfs-gateways', unjudged('asking')]])
     const ipfs = named(over(service, (entry) => levels.get(entry.id)), 'orivon.ipfs')
     const worn = (id: string): IntegrationMark | undefined => ipfs?.members.find((member) => member.entry === id)?.levelMark
-    expect(worn('builtin:ipfs-node')).toEqual(judged(4))
-    expect(worn('builtin:load-ipfs-node')).toEqual(judged(3))
+    expect(worn('builtin:load-ipfs-node')).toEqual(judged(4))
     expect(worn('builtin:load-ipfs-gateways')).toEqual(unjudged('asking'))
     const alwaysOn = ipfs?.members.filter((member) => member.alwaysOn === true) ?? []
     expect(alwaysOn.length).toBeGreaterThan(0)
