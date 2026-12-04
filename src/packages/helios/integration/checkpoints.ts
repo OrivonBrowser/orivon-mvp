@@ -118,6 +118,8 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serversOf 
   const nowSeconds = (): number => Math.floor(now() / 1000)
   /** Roots the consensus server has no bootstrap for: none is chosen again in this run. */
   const unserved = new Set<string>()
+  /** The slot of each root fetched in this run, for the fetcher's outcome. */
+  const slots = new Map<string, number>()
   /** The root the running client was started from, so that a failed bootstrap is held against the checkpoint that caused it. */
   let startedFrom: string | undefined
   const choose = (): ReturnType<typeof chooseCheckpoint> => chooseCheckpoint(SHIPPED[network], store.read(network), nowSeconds(), chain.maxCheckpointAgeSeconds, unserved)
@@ -128,6 +130,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serversOf 
     if (!found.ok) return undefined
     const checkpoint: StoredCheckpoint = { root: found.checkpoint.root, timestamp: found.checkpoint.timestamp, fetchedFrom: found.checkpoint.servers }
     // A fetched checkpoint replaces the one kept, newer or not: the kept one may be the very root the consensus server will not bootstrap.
+    slots.set(checkpoint.root, found.checkpoint.slot)
     store.write(network, checkpoint)
     return checkpoint
   }
@@ -135,7 +138,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serversOf 
   const attempt = async (): Promise<FetchOutcome> => {
     const found = await fetched()
     if (found === undefined) return { ok: false, problem: 'unreachable' }
-    return choose().ok ? { ok: true, checkpoint: { root: found.root, timestamp: found.timestamp, servers: found.fetchedFrom ?? [] } } : { ok: false, problem: 'no-bootstrap' }
+    return choose().ok ? { ok: true, checkpoint: { root: found.root, slot: slots.get(found.root) ?? 0, timestamp: found.timestamp, servers: found.fetchedFrom ?? [] } } : { ok: false, problem: 'no-bootstrap' }
   }
   const fetcher = new CheckpointFetcher({ run: attempt, now })
   const note = (root: string, timestamp: number): void => {
