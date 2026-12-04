@@ -275,11 +275,13 @@ start from a usable checkpoint; false with the light client off or unable to sta
 feature that sends a person to a `.eth` name, such as [`gateway-rule.ts`](../name-gateways/gateway-rule.ts), asks it
 first, so it never replaces an address that works with one that cannot load.
 
-**A local node runs on demand, beside the verifier host and under the same idle rule.** There are two kinds, the
-Swarm node and the IPFS node: [`local-node-controller.ts`](local-node-controller.ts) starts one when a mount asks
+**A local node runs on demand, beside the verifier host and under the same idle rule.** The Swarm node and the IPFS node are each an installed integration's
+page, and core reads each at the loopback port the installed declaration lists, through the one [`page-node.ts`](page-node.ts) ([`ipfs-node.ts`](ipfs-node.ts) and
+[`swarm-node-subsystem.ts`](swarm-node-subsystem.ts) give it the node's declared row and, for Swarm, when a test build serves its content otherwise, and the words of a node
+that is switched off or not installed); the host sleeps when where a node is or whether it is there changes (`installedNodesChanged`).
+[`local-node-controller.ts`](local-node-controller.ts) starts a node of a `kinds.ts` kind, which lists none in this build, when a mount asks
 for it (`node-wanted`, by the node's name; [`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared
-asking, state and endpoint, and [`swarm-node-subsystem.ts`](swarm-node-subsystem.ts) says which kind it is and when a test build serves its content
-otherwise ([`ipfs-node.ts`](ipfs-node.ts) reads the IPFS node as an installed page: its declared loopback port, through [`page-node.ts`](page-node.ts)); [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
+asking, state and endpoint); [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
 imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
@@ -295,12 +297,11 @@ over on the node's `route-ask`, and tells the node when the address stops being 
 tunnel cannot carry it
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
-The Swarm node asks for the chain through `chain-call` messages, which [`node-chain-answerer.ts`](node-chain-answerer.ts)
-answers: nine named functions of `GNOSIS_NET_0_1`, at most eight at a time, each stopped after twenty seconds or when the
+The Swarm node's reads of the chain (`chain-call` messages from a process, or the page's `chain-use.ts`) are answered by [`node-chain-answerer.ts`](node-chain-answerer.ts): nine named functions of `GNOSIS_NET_0_1`, at most eight at a time, each stopped after twenty seconds or when the
 process goes, none with arguments over the size bound (`local-node-supervisor.ts` drops one that is, unread, and the answerer counts it as `oversized`;
 [`../../protocols/local-node/README.md`](../../protocols/local-node/README.md) says why the bound is applied in the node's process first), made through the standards' router as the browser itself, and `unavailable` while the built-in provider of the code has no light client to answer it
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)).
-The Swarm node's key password is [`swarm-node-key.ts`](swarm-node-key.ts)'s: it generates the password, seals it with the
+The key password of the data directory core keeps for the Swarm node is [`swarm-node-key.ts`](swarm-node-key.ts)'s (the page node's own is sealed by the page's `secrets`: [`../../packages/swarm/README.md`](../../packages/swarm/README.md)): it generates the password, seals it with the
 credential vault (so with Electron's `safeStorage` and the system's keyring), hands it to each start in the start message
 (`secret`), notes it for the log scrub, and moves a plain password file (`swarm-node.password`) into the vault once, deleting the file after reading the
 sealed one back. Where no real keyring is behind the vault, in a private session and when the vault cannot read what it
@@ -439,8 +440,7 @@ stays until Delete.
 verifier host to sleep when `web3.lightClient` changes, so its next start builds the config from the new choice; the person's
 setting is read at each start (`configureVerifier`), and the environment's force-off still wins. A host that sleeps stops the IPFS
 and Swarm nodes with it, as it does after ten idle minutes, and each starts again at the next ask. `swarmSettingChanged` makes the
-Swarm node's controller read its `disabled` hook again (`LocalNodeController.reconsider`, which also drops a check under way and
-reads the switch again once one ends) and puts the host to sleep too, so nothing mounted from Swarm outlives a switch-off: a node
+Swarm node read its `disabled` hook again (`reconsider`) and puts the host to sleep too, so nothing mounted from Swarm outlives a switch-off: a node
 that must not run is stopped and says why (`SWARM_SWITCHED_OFF`, which also names where to switch it on, and which a bzz:// page
 repeats), and one that may run again is asked for as usual, with no refusal remembered. Every supervisor can say its running process (`processInfo`: the
 process id and when it was forked), which `../networks/` matches to Electron's metrics. The verifier host counts what it reads from

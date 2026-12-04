@@ -1,20 +1,21 @@
 # `src/protocols/swarm-node/`: Orivon's own Swarm light node
 
-**What lives here.** What makes the shared local-node host ([`../local-node/`](../local-node/)) a Swarm
-light node (Rust, `wasm32-wasip2`, by jco): [`kind.ts`](kind.ts) is its `NodeKind`,
-[`config.ts`](config.ts) gives its YAML and arguments, [`data-dir.ts`](data-dir.ts) makes its data directory, [`node-key.ts`](node-key.ts) its key, [`readiness.ts`](readiness.ts) counts its peers,
-[`chain-mapper.ts`](chain-mapper.ts) and [`chain-import.ts`](chain-import.ts) answer its reads of the chain,
+**What lives here.** What core and the verifier use of Orivon's Swarm light node (Rust, `wasm32-wasip2`, by jco), which runs in the hidden page of
+[`../../packages/swarm/`](../../packages/swarm/): its YAML and arguments, data directory, readiness, chain import, keystore and key password are in
+[`../../packages/swarm/node/`](../../packages/swarm/node/). Here, [`node-key.ts`](node-key.ts) makes the keystore of the key in the data directory core keeps,
+[`key-files.ts`](key-files.ts) names the files a key is kept under (it stays here because `node-key.ts` imports it, and core imports a package only through its
+`main/index.ts` or `renderer/index.ts`, which `src/packages/tests/boundary.test.ts` enforces; the package may import core, so its page reads the names from here),
+[`chain-mapper.ts`](chain-mapper.ts) turns the node's reads of the chain into calls,
 [`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads when buying storage and publishing, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
 and [`protocol.ts`](protocol.ts) is its name and the notices main and the verifier host exchange. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
-that endpoint and verifies every one of them, so nothing here is trusted for content. What does not
-depend on Swarm (the process, the confined network and files, the pinned-file check, the start,
-the idle stop and the backoff) is shared: see the local-node README.
+that endpoint and verifies every one of them, so nothing here is trusted for content. Core finds the endpoint at the loopback port the installed
+declaration lists ([`../../main/verifier/page-node.ts`](../../main/verifier/page-node.ts)), and the page runs the node on the Node shim's WASI host over the grants that declaration lists.
 
-**Durable.** Every file here takes what it needs as arguments and runs under plain vitest; the process it runs
-in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main process's side is
-[`../../main/verifier/`](../../main/verifier/) (`swarm-node-subsystem.ts`).
+**Durable.** Every file here takes what it needs as arguments and runs under plain vitest; the page it runs
+in ([`../../packages/swarm/integration/`](../../packages/swarm/integration/)) is plain TypeScript for Chromium. The main process's side is
+[`../../main/verifier/`](../../main/verifier/) (`swarm-node-subsystem.ts`, over `page-node.ts`).
 
-**What it depends on.** [`../local-node/`](../local-node/) (the kind interface and the protocol types) and
+**What it depends on.** [`../local-node/`](../local-node/) (the protocol types) and
 [`wasi-p2/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi-p2/) of `@orivon/shim` (`jco-output.ts`, which names the node's one import of the browser).
 
 **What it must never import.** `electron`, and [`src/main/`](../../main/) beyond types.
@@ -68,13 +69,13 @@ nothing in this build does.
 **How the node reaches the chain.** The component has no HTTP client and Orivon serves no `wasi:http`, so Ant's
 chain client (`blockchain-rpc-endpoint`, the URL being only the sign that a chain is configured) answers through
 the node's one import of the browser, `orivon:node/chain` ([`resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit)):
-a JSON-RPC request as text in, the response as text out, or a reason. [`chain-import.ts`](chain-import.ts) is the
+a JSON-RPC request as text in, the response as text out, or a reason. [`chain-import.ts`](../../packages/swarm/node/chain-import.ts) is the
 function the glue calls; [`chain-mapper.ts`](chain-mapper.ts) turns the request into a call of one function of
 `GNOSIS_NET_0_1` ([`gnosis-net-0-1.json`](../../standards/official/gnosis-net-0-1.json), so `eth_blockNumber` is `blockNumber`, and so on for `eth_chainId`,
 `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_call`, `eth_getLogs`, `eth_getTransactionReceipt` and
 `eth_sendRawTransaction`) and the answer back into a response. It is pure: what answers the call is an argument, which
 a test replaces. In the browser it is [`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts),
-reached by a `chain-call` message from the utility process, and it makes the call through the standards' router as the
+reached from the page by [`chain-use.ts`](../../packages/swarm/integration/chain-use.ts), and it makes the call through the standards' router as the
 browser itself; while nothing answers `GNOSIS_NET_0_1` (the browser's own Gnosis Chain light client has no checkpoint, or is switched off), every call is `unavailable`, which the node reads as "no
 chain configured". Any other method, a malformed request and a batch answer a JSON-RPC error that is never `-32000`:
 the node reads that code as "this source cannot cover the request" and sends it again to its own URL, which for a
@@ -106,13 +107,14 @@ a light client cannot prove, so a scan over the contract's whole history cannot 
 **The key is a keystore, and its password is the secret store's.** The node reads its identity from
 `<data-dir>/keys/swarm.key` only when that file exists (`main.rs` 476 to 484), as a Web3 Secret Storage v3 keystore opened with
 `--password` (`keystore.rs`, `decrypt_v3`); without one it writes `identity.json` and `signing.key` as plain hex beside its
-state. So [`node-key.ts`](node-key.ts) makes the keystore (pbkdf2 with 262144 rounds, AES-128-CTR, a keccak-256 MAC: the
-parameters the node itself reads) before each start, and the password that opens it is held by main and handed to this
-process in the start message ([`../local-node/protocol.ts`](../local-node/protocol.ts), `NodeSecret`), which reaches the node
-as `--password` and nothing else: neither the YAML nor any file of the data directory holds it. Main seals the password with
-the credential vault ([`../../main/verifier/swarm-node-key.ts`](../../main/verifier/swarm-node-key.ts)), whose ciphertext is
-made by Electron's `safeStorage` and is of no use without the system's keyring, so the key on disk is sealed by the secret
-store through its password. The password is generated (24 random bytes) the first time and reused after.
+state. So a keystore (pbkdf2 with 262144 rounds, AES-128-CTR, a keccak-256 MAC: the parameters the node itself reads) is made before each start, and the
+password that opens it reaches the node as `--password` and nothing else: neither the YAML nor any file of the data directory holds it. In the page,
+[`../../packages/swarm/node/keystore.ts`](../../packages/swarm/node/keystore.ts) makes or opens `keys/swarm.key` in the page's files, and the password is generated
+(24 random bytes) the first time, sealed by the principal's `orivonIntegration.secrets` and kept as ciphertext in the page's storage
+([`../../packages/swarm/node/secret.ts`](../../packages/swarm/node/secret.ts)); the page's storage keeps the keystore and never an identity in plain hex
+(`keptInStorage`). A keystore the password does not open is set aside as `keys/swarm.key.unopened`, never deleted, and a new key is made. Core's own keystore of the data directory it keeps
+is [`node-key.ts`](node-key.ts), opened with the password the credential vault seals ([`../../main/verifier/swarm-node-key.ts`](../../main/verifier/swarm-node-key.ts)); the
+wallet address core shows is read from that one, so it is not the page node's address in this build (*provisional*: the two meet when the node's data moves into the package).
 
 A plain key in the data directory moves into the keystore once: a key in `identity.json` or `signing.key` (the node writes them when it finds no keystore) becomes the keystore (the same
 key, so the node's wallet address stays; the node derives its overlay address and network identity from the key, as it does
