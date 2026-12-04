@@ -43,9 +43,10 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 }
 
 /**
- * The box of every element `selector` matches, in window coordinates: the package page is a view of the window, so its own coordinates are moved by the
- * view's. The boxes are read in one step of the page, because the section is drawn again each time main answers a status read: a node found before that
- * redraw has no box after it, and a box asked for node by node comes back null whenever a redraw falls between two of the asks.
+ * The box of every element `selector` matches, in window coordinates: a page is a view of the window, so its own coordinates are moved by those of the view
+ * that shows it (the package page or Settings, whichever `settings` is: the two sit at different heights under the tab strip and the toolbar). The boxes are
+ * read in one step of the page, because the section is drawn again each time main answers a status read: a node found before that redraw has no box after it,
+ * and a box asked for node by node comes back null whenever a redraw falls between two of the asks. A page no view shows is an error, never an offset of zero.
  */
 async function rectsOf (app: ElectronApplication, settings: Page, selector: string): Promise<Rect[]> {
   await settings.waitForSelector(selector, { state: 'attached' })
@@ -54,11 +55,12 @@ async function rectsOf (app: ElectronApplication, settings: Page, selector: stri
     return { x, y, width, height }
   }), selector)
   if (boxes.length === 0) throw new Error(`nothing on the page matches ${selector}`)
-  const view = await app.evaluate(({ BaseWindow }) => {
+  const view = await app.evaluate(({ BaseWindow }, url) => {
     const [win] = BaseWindow.getAllWindows()
-    const views = (win?.contentView.children ?? []) as unknown as Array<{ getBounds: () => { x: number, y: number }, webContents?: { getURL: () => string } }>
-    return views.find((v) => (v.webContents?.getURL() ?? '').startsWith('orivon://integrations/GUI/'))?.getBounds() ?? { x: 0, y: 0 }
-  })
+    const views = (win?.contentView.children ?? []) as unknown as Array<{ getBounds: () => { x: number, y: number }, getVisible: () => boolean, webContents?: { getURL: () => string } }>
+    return views.find((v) => v.getVisible() && v.webContents?.getURL() === url)?.getBounds() ?? null
+  }, settings.url())
+  if (view === null) throw new Error(`no view of the window shows ${settings.url()}, so its boxes cannot be placed in the window`)
   return boxes.map((box) => {
     const x = Math.floor(view.x + box.x)
     const y = Math.floor(view.y + box.y)
