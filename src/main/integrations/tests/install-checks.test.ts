@@ -342,18 +342,18 @@ describe('an integration that has the network', () => {
     expect(refusedFor(protocol('ETH_NET_0_1_READONLY'))).toEqual([])
   })
 
-  it('may use the wallet\'s codes when it opens no connection of its own: its `net` is empty, as an EthFS node that reads Ethereum through the person\'s nodes', () => {
-    const quiet = (...uses: string[]): Integration => withUses<Integration>({ type: 'network-node', id: 'n', name: 'N', codes: ['ETH_NET_0_1'], net: [] }, ...uses)
+  it('may use the wallet\'s codes when it opens no connection of its own: it declares no socket kind, as a node that reads Ethereum through the person\'s nodes', () => {
+    const quiet = (...uses: string[]): Integration => withUses<Integration>({ type: 'network-node', id: 'n', name: 'N', codes: ['ETH_NET_0_1'] }, ...uses)
     expect(refusedFor(quiet('ETH_0_1'))).toEqual([])
     expect(refusedFor(quiet('XMR_0_1@bisq.eth', 'PAY_0_1@bisq.eth'))).toEqual([])
     // What a quiet node uses cannot carry data out by the node itself, so a code nobody defines yet is a logic type's to use as well.
     expect(refusedFor(quiet('UNHEARD_0_1@bisq.eth'))).toEqual([])
   })
 
-  it('cannot use them once it names a server, whatever else it declares: only an empty `net` gives the connections up', () => {
-    const named = (...uses: string[]): Integration => withUses<Integration>({ type: 'network-node', id: 'n', name: 'N', codes: ['ETH_NET_0_1'], net: [{ server: 'relay.example:443', why: 'It relays.' }] }, ...uses)
+  it('cannot use them once it declares a socket kind, whatever else it declares: only a declaration with none gives the connections up', () => {
+    const named = (...uses: string[]): Integration => withUses<Integration>({ type: 'network-node', id: 'n', name: 'N', codes: ['ETH_NET_0_1'], capabilities: { net: { https: { connect: ['relay.example:443'] } } } }, ...uses)
     expect(refusedFor(named('ETH_0_1'))).toEqual(['egress-keys'])
-    const tunnel = withUses<Integration>({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], net: [] }, 'PAY_0_1@bisq.eth')
+    const tunnel = withUses<Integration>({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] }, 'PAY_0_1@bisq.eth')
     expect(refusedFor(tunnel)).toEqual([])
   })
 
@@ -436,7 +436,7 @@ describe('a logic integration that holds keys or addresses', () => {
 })
 
 describe('a code that reaches keys, beside a code that can send data out', () => {
-  const quiet = (...uses: string[]): Integration => withUses<Integration>({ type: 'network-node', id: 'n', name: 'N', codes: ['GNOSIS_NET_0_1'], net: [] }, ...uses)
+  const quiet = (...uses: string[]): Integration => withUses<Integration>({ type: 'network-node', id: 'n', name: 'N', codes: ['GNOSIS_NET_0_1'] }, ...uses)
   const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable' && code !== 'no-page')
   const wordsOf = (declaration: Integration): string[] => checkDeclaration(declaration, CTX).filter((refusal) => refusal.code === 'sends-out').map((refusal) => refusal.words)
 
@@ -461,7 +461,7 @@ describe('a code that reaches keys, beside a code that can send data out', () =>
   it('is read from the same list for any other type that is not asked about as a site: a name resolver, a payment, a protocol', () => {
     expect(refusedFor(withUses(resolverDeclaration('r', ['fix']), 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
     expect(refusedFor(withUses({ type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }, 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
-    expect(refusedFor(withUses<Integration>({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html', net: [] }, 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
+    expect(refusedFor(withUses<Integration>({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' }, 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
   })
 
   it('is allowed beside nothing that can send data out: the wallet\'s code alone, with reads, or no keys at all', () => {

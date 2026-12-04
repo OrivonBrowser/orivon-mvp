@@ -492,26 +492,31 @@ describe('an integration that waits for the person to accept its publisher', () 
   })
 })
 
-describe('a protocol whose reach the person moves', () => {
-  const protocol = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], entry: 'host.html', net: [{ server: 'a.example:443', optional: true, why: 'A.' }] } as const
-  const record = (on: boolean) => grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, { id: 'net:a.example:443', risk: 5, optional: true, on }] })
+describe('a protocol whose sockets its declaration declares', () => {
+  const closed = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], entry: 'host.html' } as const
+  const reaching = { ...closed, capabilities: { net: { https: { connect: ['a.example:443'] } } } } as const
+  const record = (declaration: typeof closed | typeof reaching) => grantFor(declaration, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }] })
 
-  it('is announced to whoever listens to the rows, and the row says what it reaches now, so a claim of its scheme can name it', () => {
+  it('says what the row reaches by what it declares, so a claim of its scheme can name it', () => {
     const service = open(profile())
-    expect(service.install(installed(protocol, 'pages')).ok).toBe(true)
+    expect(service.install(installed(closed, 'pages')).ok).toBe(true)
     const row = (): IntegrationEntry => service.entries().find((entry) => entry.type === 'protocol') as IntegrationEntry
-    service.grants.put(record(false))
+    service.grants.put(record(closed))
     expect(service.reachOf(row())).toBe('none')
+    expect(service.uninstall(row().id).ok).toBe(true)
+    expect(service.install(installed(reaching, 'pages')).ok).toBe(true)
+    service.grants.put(record(reaching))
+    expect(service.reachOf(row())).toBe('net')
+  })
+
+  it('does not announce a change of the record that moves no row', () => {
+    const service = open(profile())
+    expect(service.install(installed(reaching, 'pages')).ok).toBe(true)
+    service.grants.put(record(reaching))
     let heard = 0
     service.onChange(() => { heard += 1 })
-    service.grants.put(record(true))
-    expect(heard).toBe(1)
-    expect(service.reachOf(row())).toBe('servers:a.example:443')
-    service.grants.put({ ...record(true), grantedAt: 77 })
-    expect(heard).toBe(1)
-    service.grants.put(record(false))
-    expect(heard).toBe(2)
-    expect(service.reachOf(row())).toBe('none')
+    service.grants.put({ ...record(reaching), grantedAt: 77 })
+    expect(heard).toBe(0)
   })
 })
 

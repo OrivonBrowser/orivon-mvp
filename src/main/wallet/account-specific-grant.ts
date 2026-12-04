@@ -8,7 +8,7 @@
 // the file cannot be used, a Delete, Clear data, switch or removal is written down beside it (`account-specific-owed.ts`) and made at the first start that can use it, taking only the grants given
 // at or before the time it was written down; a Delete or Clear data is thrown as `ForgetOwed`, so that it is told as written down and never as done.
 import { mkdirSync } from 'node:fs'
-import { basename, dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { ForgetOwed, noteUnpaid } from '../integrations/choices-owed.js'
@@ -28,6 +28,8 @@ export type GrantedUnder = 'checked' | 'unchecked-https' | 'unchecked-http'
 const GRANTED_UNDER: readonly unknown[] = ['checked', 'unchecked-https', 'unchecked-http']
 const HASH = /^[0-9a-f]{64}$/
 const FILE_VERSION = 1
+/** The file the grants are kept in, beside the registry's. */
+export const accountSpecificFileOf = (userData: string): string => join(userData, 'integrations', 'account-specific.json')
 /** The most grants kept; past it the one written longest ago is dropped. */
 export const MAX_ACCOUNT_SPECIFIC_GRANTS = 2000
 const MAX_TEXT = 200

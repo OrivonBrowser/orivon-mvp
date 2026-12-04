@@ -22,8 +22,7 @@ export const BOLTZ_ICON_PATH = 'icon.svg'
 export const BOLTZ_SERVER = `${new URL(BOLTZ_ENDPOINT).hostname}:443`
 
 /**
- * The Boltz node: BOLTZ_NET_0_1 from Boltz's public API, and no server but that one. The server is required: the first start answers the install question as pressing Add does, and an
- * optional server would be left off by it.
+ * The Boltz node: BOLTZ_NET_0_1 from Boltz's public API, and no server but that one. The server is a required pattern: the first start answers the install question as pressing Add does, which grants the kind over it.
  */
 export const BOLTZ_DECLARATION: NetworkNodeIntegration = {
   type: 'network-node',
@@ -33,9 +32,7 @@ export const BOLTZ_DECLARATION: NetworkNodeIntegration = {
   entry: BOLTZ_ENTRY,
   icon: BOLTZ_ICON_PATH,
   codes: [BOLTZ_CODE],
-  net: [
-    { server: BOLTZ_SERVER, why: 'Prices a Lightning payment and makes its swap. Learns the fees each quote reads and, once you pay, the invoice, the refund key and the lockup address.' }
-  ]
+  capabilities: { net: { https: { connect: [BOLTZ_SERVER] } } }
 }
 
 /** The manifest of the package's site: `assets` lists every file but the entry and the manifest, as a site's does. */

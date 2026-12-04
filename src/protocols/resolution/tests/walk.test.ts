@@ -17,7 +17,10 @@ const record = (type: RecordType, pointer: ContentPointer): NameRecord => ({ typ
 const swarm: ContentPointer = { kind: 'swarm', cid: 'bzzcid' }
 const ethfs: ContentPointer = { kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` }
 const web3: ContentPointer = { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }
-const WITH_ETHFS: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, 'ethfs']) }
+/** The row an installed integration brings for `ethfs` records, and the order a profile holds it in: among the first sources, after the Swarm node. */
+const ETHFS_ROW = 'https://ethfs.example#eth@ethfs'
+const WITH_ETHFS: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, ETHFS_ROW]), installed: { [ETHFS_ROW]: { type: 'ethfs', name: 'EthFS' } } }
+const orderWithEthfs = (mode: 'on' | 'ask' | 'off'): readonly LoadRow[] => DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'swarm-node' ? [row, { id: ETHFS_ROW, mode }] : [row])
 const url = (scheme: 'https' | 'http', host = 'example.com'): ContentPointer => ({ kind: 'url', scheme, url: `${scheme}://${host}/` })
 const ddoc = (): NameRecord => ({ type: 'ddoc', key: 'content.ddoc', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` }, provenance: CHAIN })
 
@@ -82,14 +85,14 @@ describe('planWalk', () => {
   })
 
   it('walks an EthFS contenthash and an EthFS record through the EthFS row alone', () => {
-    expect(words([contenthash(ethfs)], DEFAULT_LOAD_ORDER, WITH_ETHFS)).toEqual(['try ethfs'])
-    expect(words([record('ethfs', ethfs)], DEFAULT_LOAD_ORDER, WITH_ETHFS)).toEqual(['try ethfs'])
+    expect(words([contenthash(ethfs)], orderWithEthfs('on'), WITH_ETHFS)).toEqual([`try ${ETHFS_ROW}`])
+    expect(words([record('ethfs', ethfs)], orderWithEthfs('on'), WITH_ETHFS)).toEqual([`try ${ETHFS_ROW}`])
     expect(words([contenthash(ethfs)], DEFAULT_LOAD_ORDER, ALL_ROWS)).toEqual([])
   })
 
   it('asks before an EthFS file when its row is set to Ask, and skips it when the row is Off', () => {
-    expect(words([record('ethfs', ethfs)], setMode(DEFAULT_LOAD_ORDER, 'ethfs', 'ask'), WITH_ETHFS)).toEqual(['ask ethfs'])
-    expect(words([record('ethfs', ethfs)], setMode(DEFAULT_LOAD_ORDER, 'ethfs', 'off'), WITH_ETHFS)).toEqual([])
+    expect(words([record('ethfs', ethfs)], setMode(orderWithEthfs('on'), ETHFS_ROW, 'ask'), WITH_ETHFS)).toEqual([`ask ${ETHFS_ROW}`])
+    expect(words([record('ethfs', ethfs)], setMode(orderWithEthfs('on'), ETHFS_ROW, 'off'), WITH_ETHFS)).toEqual([])
   })
 
   it('drops the owner record when the owner row is Off, and keeps the other ipfs record', () => {
@@ -360,5 +363,17 @@ describe('what no check can vouch for: a record an Ethereum node said without pr
 
   it('has no transport for a step that is checked', () => {
     expect(heldTransportOf(step([contenthash()]))).toBeUndefined()
+  })
+
+  it('is held over https for the row an integration declared for a record nothing can check, whatever the row is called', () => {
+    const declared = 'https://reader.example#reader@web3'
+    const options: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, declared]), installed: { [declared]: { type: 'web3', name: 'Reader' } } }
+    const order: readonly LoadRow[] = [...DEFAULT_LOAD_ORDER.slice(0, 5), { id: declared, mode: 'on' }, ...DEFAULT_LOAD_ORDER.slice(5)]
+    const found = planWalk([record('web3', web3)], order, options).steps.find((each) => each.kind === 'try')
+    if (found?.kind !== 'try') throw new Error('no try step')
+    expect(found).toMatchObject({ row: declared, checked: false })
+    expect(heldTransportOf(found)).toBe('https')
+    expect(isHeldStep(found, ['https'])).toBe(true)
+    expect(isHeldStep(found, ['http'])).toBe(false)
   })
 })

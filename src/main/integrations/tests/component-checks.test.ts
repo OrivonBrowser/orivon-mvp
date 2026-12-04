@@ -79,13 +79,6 @@ describe('what an install proves of a component', () => {
     expect(refusal?.words).toMatch(/wasi:(sockets|http)/)
   })
 
-  it('lets a component of an egress type name sockets, and still refuses http', async () => {
-    const sockets = bundle({ [GLUE]: glueWith((glue) => `${glue}\nconst socket = imports['wasi:sockets/tcp']`) })
-    expect(await checkComponent(declaration(), sockets, true)).toBeUndefined()
-    const http = bundle({ [GLUE]: glueWith((glue) => `${glue}\nconst http = imports['wasi:http/outgoing-handler']`) })
-    expect(await checkComponent(declaration(), http, true)).toMatchObject({ code: 'glue-refused' })
-  })
-
   it.each([
     ['a tcp connect', { net: { tcp: { connect: ['127.0.0.1:11434'] } } }],
     ['a tcp listen at either scope', { net: { tcp: { listen: { local: ['8333'] } } } }],

@@ -3,6 +3,9 @@
 // are the load order, and these are the built-ins a profile starts with, the table read off the registry, and the edits
 // that put the table in a given order.
 import { moveInList, setState } from '../../../integrations/registry-edit.js'
+import { claimedRows } from '../../../integrations/claimed-schemes.js'
+import type { RevocationOf } from '../../../integrations/claimed-schemes.js'
+import { loadFactsOf } from '../../../integrations/load-rows.js'
 import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
@@ -19,9 +22,6 @@ import type { GatherSourceFacts } from '../../verifier/gather-answerer.js'
 
 export { loadEntryId }
 
-/** The built-in rows that read Ethereum, and so use the read-only code of whichever node the person put first: the rows' own words say which. */
-const READS_ETHEREUM: readonly string[] = ['ethfs', 'web3']
-
 /** The built-in rows, each starting in the place and the mode the recommended order gives it. */
 export const loadingSource = (): readonly NewBuiltIn[] =>
   BUILTIN_ROWS.map((row, position) => ({
@@ -31,7 +31,7 @@ export const loadingSource = (): readonly NewBuiltIn[] =>
     key: row.type,
     name: rowNameOf(row.id),
     state: DEFAULT_LOAD_ORDER.find((each) => each.id === row.id)?.mode ?? 'on',
-    ...(READS_ETHEREUM.includes(row.id) && { uses: [{ code: 'ETH_NET_0_1_READONLY' as const }] }),
+    ...(row.place === undefined ? {} : { place: row.place }),
     position,
     installedAt: 0
   }))
@@ -85,7 +85,10 @@ export function installedRowsOf (entries: readonly IntegrationEntry[]): Installe
     const declaration = source.declaration
     const pageOnly = declaration?.type === 'data-gathering' && declaration.endpoint === undefined && effectiveHosting(declaration) === 'page'
     if (pageOnly && gatherRecordOf(source.key) === undefined) continue
-    if (!source.builtIn && (RECORD_TYPES as readonly string[]).includes(source.key)) rows[row.id] = { type: source.key as RecordType, name: source.name }
+    if (source.builtIn || !(RECORD_TYPES as readonly string[]).includes(source.key)) continue
+    const facts = loadFactsOf(source)
+    const reader = declaration?.type === 'protocol' ? declaration.name : undefined
+    rows[row.id] = { type: source.key as RecordType, name: source.name, ...(facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : {}), ...(reader === undefined ? {} : { integration: reader }) }
   }
   return rows
 }
@@ -174,14 +177,21 @@ export function applyLoadOrder (rows: readonly LoadRow[]): (entries: readonly In
 export const useIpfsSource = (source: 'node' | 'gateways') => (entries: readonly IntegrationEntry[]): RegistryEdit =>
   applyLoadOrder(withIpfsSource(loadOrderOf(entries), source))(entries)
 
-/** Calls `listener` when the load order changes, a mode or a place, or a source that loads by asking a server is added, removed or points elsewhere, and for no other change of the registry. Returns the removal. */
-export function watchLoadOrder (service: { readonly entries: () => readonly IntegrationEntry[], readonly onChange: (listener: () => void) => () => void }, listener: () => void): () => void {
-  const read = (): string => `${encodeLoadOrder(loadOrderOf(service.entries()))}\n${JSON.stringify(endpointSourcesOf(service.entries()))}\n${JSON.stringify(gatherSourcesOf(service.entries()))}`
+/**
+ * Calls `listener` when the load order changes, a mode or a place, or a source that loads by asking a server is added, removed or points elsewhere, or the handle of a row an
+ * integration declared changes (`handlesOf`: it names the code and reach of the integration that reads the row, so a bundle-only update, a revoke or a change of what the
+ * integration was granted is one), and for no other change of the registry. A change of `grants` is listened to for that. Returns the removal.
+ */
+export function watchLoadOrder (service: { readonly entries: () => readonly IntegrationEntry[], readonly revocationOf?: RevocationOf, readonly onChange: (listener: () => void) => () => void, readonly grants?: { readonly onChange: (listener: () => void) => () => void } }, listener: () => void, handlesOf: () => readonly string[] = () => []): () => void {
+  const rows = (): string => JSON.stringify(claimedRows(service.entries(), service.revocationOf ?? (() => undefined)).map((found) => [found.row, found.scheme, found.reader.id, found.reader.declarationHash]))
+  const read = (): string => `${encodeLoadOrder(loadOrderOf(service.entries()))}\n${JSON.stringify(endpointSourcesOf(service.entries()))}\n${JSON.stringify(gatherSourcesOf(service.entries()))}\n${rows()}\n${JSON.stringify(handlesOf())}`
   let seen = read()
-  return service.onChange(() => {
+  const check = (): void => {
     const next = read()
     if (next === seen) return
     seen = next
     listener()
-  })
+  }
+  const stops = [service.onChange(check), ...(service.grants === undefined ? [] : [service.grants.onChange(check)])]
+  return () => { for (const stop of stops) stop() }
 }

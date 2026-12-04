@@ -81,7 +81,7 @@ describe('what a step of the ladder says', () => {
   it('serves the records of its type, by its badge, and the owner\'s default record for the row that has none', () => {
     expect(servesOf(row({}))).toEqual({ badge: 'IPFS', text: 'records' })
     expect(servesOf(row({ id: 'ipfs-gateways' }))).toEqual({ badge: 'IPFS', text: 'records' })
-    expect(servesOf(row({ id: 'ethfs' }))).toEqual({ badge: 'EthFS', text: 'records' })
+    expect(servesOf(row({ id: 'https://ethfs.example#eth@ethfs', kind: 'ethfs', builtIn: false }))).toEqual({ badge: 'EthFS', text: 'records' })
     expect(servesOf(row({ id: 'https://source.example#mirror', kind: 'arw', builtIn: false }))).toEqual({ badge: 'Arweave', text: 'records' })
     expect(servesOf(row({ id: 'owner' }))).toEqual({ badge: null, text: "the owner's default record" })
     expect(badgeOf(row({ id: 'owner' }))).toBeNull()

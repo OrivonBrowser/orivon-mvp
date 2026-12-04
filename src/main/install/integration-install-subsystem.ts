@@ -19,6 +19,8 @@ import { createProtocolReplace } from '../integrations/protocol-replace.js'
 import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
+import { forgetPrincipalFiles } from '../integrations/principal-files.js'
+import { forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js'
 import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { createTurns } from '../integrations/turns.js'
@@ -128,6 +130,11 @@ export const integrationInstallSubsystem: Subsystem = {
       allowStarts: (principal: Principal) => { ctx.integrationHost?.allowStarts(principal) },
       // After the row is unlisted and the grants are gone, so no host can start and pin again: the pins the integration's code kept in the IPFS node, and the partitions they sit in.
       forgetKept: async (principal: Principal) => { await forgetCodeFiles(principal) },
+      // With the grants, before the row is unlisted: what the wallet holds under the principal (its connections, and what it may use of an Account), and nothing of the site's or of another declaration's.
+      // A wallet that is not running has the forget written down for its next start, so it never keeps an integration from being removed; a private window writes nothing down, and its removals are refused.
+      forgetWallet: (principal: Principal, oweIfDown: boolean) => forgetWalletOf(principal, undefined, oweIfDown && !ctx.privateSession ? walletOwing(ctx.app.getPath('userData')) : undefined),
+      // Likewise after the row is unlisted: the folder `orivon.fs` confined the integration to, so a reinstall of the same declaration finds it empty. Its grants in the broker's ledger go before the row, with the code grants (`broker` above).
+      forgetFiles: async (principal: Principal) => { await forgetPrincipalFiles(ctx.app.getPath('userData'), principal) },
       // The sites whose libraries or files could not be removed with their last integration, and those an install pinned files for and did not finish: nothing else asks again.
       owed: createReleasesOwed({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') })
     } satisfies Parameters<typeof createIntegrationInstall>[0]

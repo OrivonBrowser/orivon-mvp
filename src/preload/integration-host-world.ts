@@ -211,13 +211,13 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     }
     const isAsyncIterable = (value: unknown): value is AsyncIterable<unknown, unknown, undefined> =>
       typeof value === 'object' && value !== null && typeof (value as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function'
-    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only'): Promise<unknown> => {
+    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: { readonly id: string, readonly own?: string }): Promise<unknown> => {
       const controller = new AbortController()
       running.set(id, controller)
       let streaming = false
       const { mark, prove } = markOf()
       try {
-        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove, ...(proof === 'with' || proof === 'only' ? { proof } : {}) })
+        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove, ...(proof === 'with' || proof === 'only' ? { proof } : {}), ...(row === undefined ? {} : { row: Object.freeze({ ...row }) }) })
         const value = await functions[fn]!(context, ...args)
         if (isAsyncIterable(value)) {
           const iterator = value[Symbol.asyncIterator]()

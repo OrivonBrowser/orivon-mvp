@@ -29,14 +29,15 @@ system of its own for sockets, secrets or files.
   integration forgets its grants.
 - **The broker checks an integration's call as it checks a site's.** Patterns match resolved addresses; a private or loopback address
   is reached only when a pattern names it; the system-proxy rule, the quota and the socket count apply to the principal as to an origin.
-- **A refused lookup answers `denied`, as it answers a site.** The egress path answers a name it refuses as a name that does not
-  exist, so an integration cannot tell a refused local name from a missing one. That answer ends with the path: one system gives one
-  answer. *Provisional until the step that deletes the path lands and an integration that listed local names is run against it.*
+- **A refused lookup answers `denied`, as it answers a site.** One connect path serves a site and an integration, so one answer does: a name
+  refused is `denied`, and a name that does not exist is `unreachable`, so an integration holding a wide pattern can tell a name that answers a
+  private address from a missing one, as a site can. *Provisional until an integration that listed local names is run against it.*
 - **The host keeps what is its own.** One sealed session for each declaration, the dead-port proxy, its own route identity, sockets ended
   when the route or a grant moves, and only its main frame served.
-- **`net` goes with the egress path.** A declared server is a pattern in `capabilities.net.https.connect`, and every declared pattern is
-  required: a server's `why` and `optional` go, since a row is one plain question. Until the egress path is deleted, `net` is still read
-  and still narrows the type's sockets; that step rewrites every declaration that lists it.
+- **`net` is read nowhere.** A declared server is a pattern in `capabilities.net.https.connect` (`tcp.connect` for a plain socket), and every declared
+  pattern is required: a server's `why` and `optional` are gone, since a row is one plain question. A declaration that declares no network kind
+  reaches nothing, and a host is given `net` only when its declaration declares a socket kind. An optional server of a package is the
+  package's own setting.
 
 This amends the grant ADR: what a person accepts is the shell's record (the type grant, codes, background, browser calls, share) *and*
 the ledger's capability grants for the kinds the declaration lists. Its rejected alternative "a capability kind per integration type" was
@@ -78,8 +79,8 @@ property the old rule protected.
   provider holding private or loopback patterns needs its own line in the question. *Provisional; not built with the first rows.*
 - Secrets and a folder keyed by a principal are read back by a reinstall of the same declaration, so removal clears both.
 - A kind a hidden host cannot answer (a picker, a screen, a shown page) is declared and fails at use.
-- Until the last step, two readings of an integration's reach exist side by side: `net` on the egress path and `capabilities` for the rest.
-  `capabilities.net.https.connect` is read and kept but narrows nothing before that step.
+- An integration's reach is its granted patterns and nothing else: a declaration that listed no `net` once reached any public server and now
+  reaches none until it declares a network kind, and the sockets of an Account or a Crypto are refused by the reader.
 
 ## Reversibility
 

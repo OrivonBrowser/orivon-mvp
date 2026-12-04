@@ -43,10 +43,7 @@ export const BITCOIN_DECLARATION: NetworkNodeIntegration = {
   entry: BITCOIN_ENTRY,
   icon: BITCOIN_ICON,
   codes: [BITCOIN_CODE],
-  net: [
-    { server: MEMPOOL_SPACE, why: 'Answers the reads of an address, a transaction and the fees, and takes the transactions you send. It learns the addresses and transactions asked about.' },
-    { server: BLOCKSTREAM_INFO, why: 'Answers a read when mempool.space cannot. It learns the addresses and transactions asked about.' }
-  ]
+  capabilities: { net: { https: { connect: [MEMPOOL_SPACE, BLOCKSTREAM_INFO] } } }
 }
 
 /** The prices node: a dollar price from a Chainlink feed, read through the person's Ethereum node, so it opens no connection of its own. */
@@ -58,7 +55,6 @@ export const PRICES_DECLARATION: NetworkNodeIntegration = {
   entry: PRICES_ENTRY,
   icon: PRICES_ICON,
   codes: [ETH_PRICE_CODE, BTC_PRICE_CODE],
-  net: [],
   uses: [
     { code: ETHEREUM_CODE, why: 'Reads the price feed of a coin from the Chainlink contract on Ethereum, through your Ethereum nodes.' }
   ]

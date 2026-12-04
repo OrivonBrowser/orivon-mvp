@@ -236,7 +236,8 @@ export interface Refusal {
   readonly reason: string
   readonly detail?: string
 }
-export type Reply = { readonly ok: true } | Refusal
+/** `folderRemains`: the integration a removal took out of the browser left its files folder on this computer, which could not be deleted. */
+export type Reply = { readonly ok: true, readonly folderRemains?: true } | Refusal
 
 export interface PageContext {
   readonly snapshot: Snapshot

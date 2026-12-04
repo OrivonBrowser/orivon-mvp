@@ -39,6 +39,17 @@ describe('canonical', () => {
     expect(ethereum.codes).toEqual([])
   })
 
+  it('refuses the record of a name that is on another chain than the one this build verifies, only when the call serves a row, and a typed address is judged by the client alone', async () => {
+    const { row, context } = rig()
+    const served = { ...context, row: { id: 'https://reader.example#reader@web3', own: 'web3' } }
+    const refused = await row.canonical(served, 'web3', `${MAIN}:es-m`) as { name: null, refusal: string }
+    expect(refused.name).toBeNull()
+    expect(refused.refusal).toBe('this build verifies contracts on one chain only, and the record names one on es-m')
+    expect(refused.refusal.length).toBeLessThanOrEqual(140)
+    expect(await row.canonical(served, 'web3', `${MAIN}:eth`)).toEqual({ name: MAIN, refusal: null })
+    expect(await row.canonical(context, 'web3', `${MAIN}:es-m`)).not.toMatchObject({ refusal: refused.refusal })
+  })
+
   it('answers invalid for a scheme it does not serve', async () => {
     const { row, context } = rig()
     await expect(row.canonical(context, 'ipfs', 'x.eth')).rejects.toMatchObject({ code: 'invalid' })

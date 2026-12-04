@@ -27,13 +27,13 @@ describe('liveNameEvidence, where the bytes came from', () => {
 
   it('names the integration a row read the bytes through, beside the row, for the limit its rating puts on the page', () => {
     const { loadedFrom: loaded } = liveNameEvidence(provenance({ servedFrom: { source: 'web3', record: 'web3', checks: 'unchecked', via: { id: 'p0123456789ab', name: 'web3:// on Ethereum' } } }), NOW)
-    expect(loaded).toMatchObject({ row: 'web3', name: ROW_WORDS.web3.name, tone: 'warn', via: { row: 'p0123456789ab', name: 'web3:// on Ethereum' } })
+    expect(loaded).toMatchObject({ row: 'web3', name: 'web3', tone: 'warn', via: { row: 'p0123456789ab', name: 'web3:// on Ethereum' } })
     expect(liveNameEvidence(provenance({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' } }), NOW).loadedFrom).not.toHaveProperty('via')
   })
 
   describe('for a contract a name\'s web3 record names', () => {
     const ADDRESS = '0x00000000000000000000000000000000000A1101'
-    const via = { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: ADDRESS.toLowerCase() }
+    const via = { id: 'p0123456789ab', name: 'web3:// on Ethereum', scheme: 'web3', spelling: ADDRESS.toLowerCase() }
     const contract = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => provenance({
       host: 'x.example',
       resolver: 'integration',

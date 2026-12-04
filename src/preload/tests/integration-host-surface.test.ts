@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createHostRuntime, declaredEntry, declaredNetServers, declaredProvides, isDeclaredEntry, REQUEST_TIMEOUT_MS } from '../integration-host-surface.js'
+import { createHostRuntime, declaredEntry, declaredProvides, isDeclaredEntry, REQUEST_TIMEOUT_MS } from '../integration-host-surface.js'
 import type { ChannelEnd, HostBridge } from '../integration-host-surface.js'
 import { MAX_FAILURE_DETAIL } from '../../integrations/host-protocol.js'
 import type { FromIntegration } from '../../integrations/host-protocol.js'
@@ -273,14 +273,6 @@ describe('what a page may provide', () => {
     for (const bad of ['not json', '[]', '{"X":"chainId"}', '{"X":[1]}']) expect(declaredProvides([`${prefix}${bad}`], prefix)).toEqual({})
   })
 
-  it('reads the servers of the launch argument as they were written, and anything unreadable as none', () => {
-    const prefix = '--orivon-integration-net-servers='
-    const read = declaredNetServers(['electron', `${prefix}${JSON.stringify(['b.example:443', 'a.example:9545'])}`], prefix)
-    expect(read).toEqual(['b.example:443', 'a.example:9545'])
-    expect(Object.isFrozen(read)).toBe(true)
-    expect(declaredNetServers(['electron'], prefix)).toEqual([])
-    for (const bad of ['not json', '{}', '"a.example:443"', '[1]', '[""]', '["a.example:443",null]']) expect(declaredNetServers([`${prefix}${bad}`], prefix)).toEqual([])
-  })
 })
 
 describe('a call from the browser', () => {
@@ -294,7 +286,7 @@ describe('a call from the browser', () => {
     provideOne(runtime.bridge, CODE, dispatch)
     port.arrive(call({ args: ['0xabc'] }))
     await flush()
-    expect(dispatch).toHaveBeenCalledWith(4, 'chainId', 2, 99, ['0xabc'], undefined)
+    expect(dispatch).toHaveBeenCalledWith(4, 'chainId', 2, 99, ['0xabc'], undefined, undefined)
     expect(port.sent.at(-1)).toEqual({ type: 'reply', id: 4, ok: true, value: { height: 5 } })
   })
 

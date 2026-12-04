@@ -87,6 +87,37 @@ describe('a newer version of the IPFS package\'s packet with other page files', 
     expect(new TextDecoder().decode(await made.bundles.readFile(ORIGIN, NODE_SCRIPT_PATH.slice(1)))).toBe('page code 2')
   })
 
+  it('updates at a check with the same declaration, with no question: the node is tested in a host over the new files, as a reload tests it', async () => {
+    const { made, nodes, up, first } = await installed()
+    made.asked.length = 0
+    made.serve({ version: '1.0.1', integrations: [IPFS_NODE_DECLARATION], files: nextFiles })
+
+    const outcome = await up.updates.check(ORIGIN)
+
+    expect(outcome).toMatchObject({ outcome: 'updated' })
+    const moved = await made.bundles.pinnedHash(ORIGIN)
+    expect(moved).not.toBe(first)
+    expect(made.asked).toEqual([])
+    expect(nodes.start).toHaveBeenCalledTimes(1)
+    expect(nodes.start.mock.calls[0]?.[0]).toMatchObject({ origin: ORIGIN, bundleHash: moved, underTest: true })
+    expect(made.integrations.grants.list().map((grant) => grant.bundleHash)).toEqual([moved])
+    expect(new TextDecoder().decode(await made.bundles.readFile(ORIGIN, NODE_SCRIPT_PATH.slice(1)))).toBe('page code 2')
+  })
+
+  it('keeps the old files at a check when the node fails its test over the new ones, and tests those files once, not at every look', async () => {
+    const { made, nodes, up, first } = await installed()
+    made.asked.length = 0
+    made.serve({ version: '1.0.1', integrations: [IPFS_NODE_DECLARATION], files: nextFiles })
+    nodes.start.mockResolvedValueOnce({ ok: false, reason: 'the page did not load' })
+
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'refused' })
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'refused' })
+
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(first)
+    expect(nodes.start).toHaveBeenCalledTimes(1)
+    expect(made.asked).toEqual([])
+  })
+
   it('updates at a check when the newer declaration asks for more: the node is tested over the new files, and the person is asked first', async () => {
     const { made, nodes, up, first } = await installed()
     const wider = { ...IPFS_NODE_DECLARATION, capabilities: { ...IPFS_NODE_DECLARATION.capabilities, net: { ...IPFS_NODE_DECLARATION.capabilities?.net, concurrentSockets: 400 } } }

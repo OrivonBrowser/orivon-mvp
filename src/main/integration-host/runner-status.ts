@@ -30,7 +30,6 @@ export function runnerStatusWords ({ state, condition, background }: RunnerStatu
 export function startRefusalWords (reason: string): string {
   switch (reason) {
     case 'private-window': return 'It is not allowed in private windows. Allow it from a normal window.'
-    case 'at-capacity': return 'Too many integrations are running. Close one and try again.'
     case 'ending':
     case 'restarting': return 'It is being restarted. Try again in a moment.'
     case 'closed': return 'The browser is closing.'

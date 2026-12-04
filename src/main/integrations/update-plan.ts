@@ -9,7 +9,6 @@ import { keysOf } from '../../integrations/registry-model.js'
 import { integrationWideningFrom } from '../../loader/update-route.js'
 import type { IntegrationWidening } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
-import { netGrantId } from '../../standards/net-need.js'
 import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
 import { browserCallsGrew } from './browser-calls.js'
 import { GATEWAYS_GRANT_ID } from './gateway-words.js'
@@ -21,8 +20,9 @@ import { droppedIntegration, heldUpdateRefusal, keptBundle, typeWords, updateToo
 import type { KeptBundleKind } from './kept-words.js'
 
 /**
- * `widened` and `type-changed` ask the person again. `moved`: the declaration differs and asks for nothing more. `same`: it is
- * the declaration that was accepted. `removed`: the site no longer declares it. Nothing declares what to test it by, so an update
+ * `widened` and `type-changed` ask the person again; so does an integration that holds keys when its code is replaced, whether or not its declaration moved.
+ * `moved`: the declaration differs and asks for nothing more. `same`: it is the declaration that was accepted, and, for one that holds keys, the files it was accepted
+ * with. `removed`: the site no longer declares it. Nothing declares what to test it by, so an update
  * that would move the files it runs from is refused until the person removes it; a library is not, since it is kept by its declared
  * hash and runs the same whichever bundle the site serves.
  */
@@ -46,14 +46,27 @@ export interface UpdateItem {
   readonly facts: readonly string[]
 }
 
+/**
+ * The files the offered version carries, read against the integrations that hold keys and run from them, since a page declares no hash of its code: a declaration
+ * that is the one accepted says nothing of whether the code behind it is.
+ */
+export interface OfferedFiles {
+  /** The tree root of the offered files, which the update applies only if the files it fetches to pin are these. */
+  readonly root: string
+  /** The ids of the integrations that hold keys, declared as they were accepted, whose records hold the root of other files. */
+  readonly moved: ReadonlySet<string>
+}
+
 export interface UpdatePlan {
   readonly origin: string
-  /** Stands for the version offered: the content root, or, for a site not served from content, a digest of what it declares. */
+  /** Stands for the version offered: the content root, or, for a site not served from content, a digest of what it declares and of the files read for the integrations that hold keys. */
   readonly offeredKey: string
   readonly offered: InstallPlan
   /** Every integration of the site that is installed. */
   readonly items: readonly UpdateItem[]
-  /** Some integration asks for more or is another type now: the person is asked. */
+  /** The offered files, read only when an integration that holds keys runs from files and is declared as accepted; undefined otherwise. */
+  readonly files: OfferedFiles | undefined
+  /** Some integration asks for more, is another type now, or holds keys and runs other code: the person is asked. */
   readonly asks: boolean
   /** Why the update is never offered, when it is not: a check an offered declaration fails. */
   readonly refusals: readonly Refusal[]
@@ -92,7 +105,6 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
   if (widening === undefined) return []
   const schemes = addedSchemes(installed, next)
   const provides = (widening.provides ?? []).filter((item) => !schemes.includes(item))
-  const net = widening.net ?? []
   const lines = [
     ...(widening.hosting === true ? ['It now runs another way'] : []),
     ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
@@ -100,8 +112,6 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(widening.keys === true ? ['It now holds keys it did not hold before'] : []),
     ...(widening.hid === true ? ['It now lists a device filter it did not list before'] : []),
     ...(widening.camera === true ? ['It now asks for the camera'] : []),
-    ...(net.length === 0 ? [] : [`It now reaches ${net.slice(0, MOST_LISTED).join(', ')}${net.length > MOST_LISTED ? ' and more' : ''}`]),
-    ...(widening.anyServer === true ? ['It now reaches any public server on the internet'] : []),
     ...(widening.panel === true ? ['It now draws a panel inside confirmations'] : []),
     ...(widening.definition === true && next.type === 'standard' ? [`It now defines ${next.code} another way, so sites that hold it will be asked again`] : [])
   ].map(clipped)
@@ -119,39 +129,41 @@ export function installedOf (rows: readonly { readonly id: string, readonly prin
 }
 
 /** Whether the integration is of a type that holds the person's keys: its update asks the person first, whatever it changes. */
-const holdsKeys = (declaration: Integration): boolean => (NETWORK_FREE_TYPES as readonly string[]).includes(declaration.type)
+export const holdsKeys = (declaration: Integration): boolean => (NETWORK_FREE_TYPES as readonly string[]).includes(declaration.type)
 
 /** Whether a row of the offered declaration asks about something the update widened: a capability kind, or the hosts a name resolver newly lists. */
 function widenedRow (grant: PlannedGrant, widening: IntegrationWidening): boolean {
   return (grant.capability !== undefined && widening.capabilities?.includes(grant.capability) === true) || (grant.id === GATEWAYS_GRANT_ID && (widening.gateways ?? []).length > 0)
 }
 
-function itemOf (held: InstalledRow, offered: InstallPlan): UpdateItem {
+function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles | undefined): UpdateItem {
   const next = offered.items.find((candidate) => candidate.id === held.id)
   const base = { id: held.id, principal: held.principal, installed: held.declaration, installedHash: held.declarationHash, next }
   if (next === undefined) return { ...base, kind: 'removed', widening: undefined, grants: [], uses: [], facts: [] }
   const widening = integrationWideningFrom(held.declaration, next.declaration)
   if (widening === 'type-changed') return { ...base, kind: 'type-changed', widening: undefined, grants: next.grants, uses: next.uses, facts: factsOf(held.declaration, next.declaration, undefined, 'type-changed') }
   if (widening === null || widening === 'removed') {
-    if (next.declarationHash === held.declarationHash) return { ...base, kind: 'same', widening: undefined, grants: [], uses: [], facts: [] }
-    // A declaration that holds keys is replaced only once the person says so, even when it asks for nothing more than the one accepted.
-    if (holdsKeys(next.declaration)) return { ...base, kind: 'widened', widening: undefined, grants: [keyUpdateRow(next.declaration, next.grants.find((grant) => grant.id === next.declaration.type)?.risk)], uses: [], facts: [] }
-    return { ...base, kind: 'moved', widening: undefined, grants: [], uses: [], facts: [] }
+    const same = next.declarationHash === held.declarationHash
+    // Code that holds keys is replaced only once the person says so, even when it asks for nothing more than the declaration accepted, and even when the declaration is the one
+    // accepted: a page declares no hash of its code, so the files themselves are what moved.
+    if (holdsKeys(next.declaration) && (!same || files?.moved.has(held.id) === true)) return { ...base, kind: 'widened', widening: undefined, grants: [keyUpdateRow(next.declaration, next.grants.find((grant) => grant.id === next.declaration.type)?.risk)], uses: [], facts: [] }
+    return { ...base, kind: same ? 'same' : 'moved', widening: undefined, grants: [], uses: [], facts: [] }
   }
   return {
     ...base,
     kind: 'widened',
     widening,
-    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.camera === true && grant.id === CAMERA_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || (widening.net ?? []).some((server) => grant.id === netGrantId(server)) || widenedRow(grant, widening)),
+    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.camera === true && grant.id === CAMERA_GRANT_ID) || (grant.id === BROWSER_CALLS_GRANT_ID && browserCallsGrew(held.declaration, grant.covers)) || widenedRow(grant, widening)),
     uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
     facts: factsOf(held.declaration, next.declaration, widening, 'widened')
   }
 }
 
-function offeredKeyOf (offered: InstallPlan): string {
+function offeredKeyOf (offered: InstallPlan, files: OfferedFiles | undefined): string {
   if (offered.root !== undefined) return offered.root.cid
   const digest = createHash('sha256')
   for (const hash of offered.items.map((item) => item.declarationHash).sort()) digest.update(hash)
+  if (files !== undefined) digest.update(files.root)
   return digest.digest('hex')
 }
 
@@ -184,15 +196,17 @@ export function filesNeededBy (items: readonly UpdateItem[]): readonly string[] 
 
 /**
  * What the update of the integrations installed from the site `offered` was read from would be. `held` are those installed. `keptFiles`: a record this
- * build cannot read runs from the site's files, and it says how (`kept-bundle.ts`), so an update that moves them is refused before anything is asked.
+ * build cannot read runs from the site's files, and it says how (`kept-bundle.ts`), so an update that moves them is refused before anything is asked. `files`: what
+ * `keyFilesOf` read of the offered files, for the integrations that hold keys.
  */
-export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>, held: readonly InstalledRow[], offered: InstallPlan, keptFiles?: KeptBundleKind): UpdatePlan {
-  const items = held.map((row) => itemOf(row, offered))
+export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>, held: readonly InstalledRow[], offered: InstallPlan, keptFiles?: KeptBundleKind, files?: OfferedFiles): UpdatePlan {
+  const items = held.map((row) => itemOf(row, offered, files))
   return {
     origin: offered.origin,
-    offeredKey: offeredKeyOf(offered),
+    offeredKey: offeredKeyOf(offered, files),
     offered,
     items,
+    files,
     asks: items.some((item) => item.kind === 'widened' || item.kind === 'type-changed'),
     refusals: [...refusalsOf(deps, items), ...(keptFiles !== undefined && filesNeededBy(items).length > 0 ? [keptBundle(offered.origin, keptFiles)] : [])]
   }

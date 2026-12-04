@@ -4,6 +4,7 @@
 // that hands one id to two sites must not let one site's read reach the other's mount). Every row is asked this way, whatever it is.
 
 import type { Principal } from '../../broker/policy/principal.js'
+import type { CallRow } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
@@ -31,6 +32,8 @@ export interface ProtocolAnswererDeps {
    * integration of the live scope `scope` names when `handle` is that scope's; undefined for any other.
    */
   readonly providerOf: (handle: string, scheme: string, scope: string | undefined) => string | undefined
+  /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
+  readonly rowOf?: (handle: string, scheme: string) => CallRow | undefined
 }
 
 export interface ProtocolAnswerer {
@@ -55,7 +58,7 @@ const codeOf = (error: unknown): GatherFailure => {
   return GATHER_FAILURES.find((known) => known === code) ?? 'unavailable'
 }
 
-export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDeps): ProtocolAnswerer {
+export function createProtocolAnswerer ({ call, providerOf, rowOf }: ProtocolAnswererDeps): ProtocolAnswerer {
   const open = new Map<number, AbortController>()
   /** The mounts of each provider, by id, the one read or minted least recently first; a provider's table is the one its own mounts fill. */
   const bound = new Map<string, Map<string, Bound>>()
@@ -118,6 +121,8 @@ export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDe
         touch(provider, asked.mountId, held)
         args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length]
       }
+      // Only the two calls that name an address serve a row; a read serves the mount a call of one made.
+      const row = asked.fn === 'read' ? undefined : rowOf?.(message.row, scheme)
       const space = `${provider}\n${message.partition}`
       const busy = counted.get(space) ?? 0
       if (busy >= MAX_PARTITION_PROTOCOL_CALLS) return { ok: false, code: 'limit' }
@@ -130,7 +135,7 @@ export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDe
         ? (detail: string, fraction?: number): void => { if (open.get(message.id) === controller) line({ type: 'call-progress', kind: 'protocol', id: message.id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
         : undefined
       try {
-        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }) })
+        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.

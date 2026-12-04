@@ -16,6 +16,10 @@ bundle's files as a map.
   may reach (`lan`, `self`), a refusal with a code and words (`refuse`, `hostile`), an error with no code (`throw`). Any other label
   connects to loopback on the port asked for. Its `probe.js` lists what was asked.
 
+**What it declares.** Each site takes the addresses its tunnel may dial as `connect` (`named-site.mjs` takes them from its `names` map) and
+declares one `tcp.connect` pattern for each, which the install question asks and grants. A tunnel reaches a loopback target only by a pattern
+that names its port, and an address no pattern names (`lan`, `self`) is refused.
+
 **What it depends on.** Nothing at runtime beyond the pages' own files; a spec serves the targets.
 
 **What it must never import.** Anything under `src/`.

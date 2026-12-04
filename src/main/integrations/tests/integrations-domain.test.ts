@@ -238,6 +238,13 @@ describe('the integrations domain: a row Orivon turned off', () => {
     expect(await bare.handle({ type: 'remove', id: MINE_ID }, caller)).toEqual({ ok: false, reason: 'unavailable' })
   })
 
+  it('says the integration is removed but its files folder remains, and answers a plain removal with nothing more', async () => {
+    const folder = domainOver(withMine(), { remove: async () => ({ ok: true as const, bundleReleased: false, folderRemains: true as const }) })
+    expect(await folder({ type: 'remove', id: MINE_ID })).toEqual({ ok: true, folderRemains: true })
+    const plain = domainOver(withMine(), { remove: async () => ({ ok: true as const, bundleReleased: false }) })
+    expect(await plain({ type: 'remove', id: MINE_ID })).toEqual({ ok: true })
+  })
+
   it('never removes a built-in it turned off', async () => {
     const ask = domainOver(open(), { revocationOf: (entry) => entry.id === 'builtin:ipfs-node' ? REASON : undefined })
     expect(await ask({ type: 'remove', id: 'builtin:ipfs-node' })).toEqual({ ok: false, reason: 'built-in' })
@@ -597,7 +604,7 @@ describe('the integrations domain: the load order', () => {
     const service = seededLoading()
     const ask = domainOver(service)
     expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 1 })).toEqual({ ok: true })
-    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'http'])
+    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'http'])
   })
 
   it('refuses a place that is no place, a row that is not there, and an id or key that is no text', async () => {
@@ -620,7 +627,7 @@ describe('the integrations domain: the load order', () => {
     const ask = domainOver(service)
     const rows = [{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }]
     expect(await ask({ type: 'arrangeLoading', rows })).toEqual({ ok: true })
-    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ethfs', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'web3', mode: 'on' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
+    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
   })
 
   it('refuses to arrange a row that is not there, a mode its row does not allow, and a request that is no list of rows', async () => {

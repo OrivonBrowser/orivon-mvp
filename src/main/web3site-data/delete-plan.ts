@@ -54,6 +54,7 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     integration.released,
     integration.removedConnections,
     integration.removedFiles,
+    integration.removedFolders,
     // After the grants and the removals: a site that is let publish again makes a new key and a new address, and an address whose key is gone is never updated
     // again, so an integration that stays, or whose removal was refused, keeps its own.
     parts.feedKeys,

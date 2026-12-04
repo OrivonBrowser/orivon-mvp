@@ -18,7 +18,7 @@ const codesOf = (declaration: Integration): string[] => governanceRefusals(decla
 const moduleOf = (code: string): StandardModule => OFFICIAL_MODULES.find((module) => module.code === code) as StandardModule
 
 /** A copy of the node declaration of the official modules that a package ships: a page node that names the one server it reaches. */
-const installedCopy = (code: string, server: string): NetworkNodeIntegration => ({ type: 'network-node', id: 'copy', name: 'COPY', codes: [code], entry: 'node.html', net: [{ server, why: 'Answers the browser\'s own payments.' }] })
+const installedCopy = (code: string, server: string): NetworkNodeIntegration => ({ type: 'network-node', id: 'copy', name: 'COPY', codes: [code], entry: 'node.html', capabilities: { net: { https: { connect: [server] } } } })
 const BROWSER_ONLY_NODE_CODES = ['BOLTZ_NET_0_1', 'THORNODE_NET_0_1'] as const
 
 describe('an installed copy of a node the browser ships, for a code only the browser calls', () => {
@@ -29,7 +29,7 @@ describe('an installed copy of a node the browser ships, for a code only the bro
 
   it.each(BROWSER_ONLY_NODE_CODES)('is asked for the grant to answer the browser\'s own calls, with what %s says the node learns', (code) => {
     const grants = grantsOf(installedCopy(code, 'node.example:443'), standards)
-    expect(grants.map((grant) => grant.id)).toEqual(['network-node', 'net:node.example:443', BROWSER_CALLS_GRANT_ID])
+    expect(grants.map((grant) => grant.id)).toEqual(['network-node', 'capability:https.connect', BROWSER_CALLS_GRANT_ID])
     const asked = grants.find((grant) => grant.id === BROWSER_CALLS_GRANT_ID)
     const groups = view.describe(code)?.groups ?? []
     expect(asked).toMatchObject({ words: BROWSER_CALLS_WORDS, optional: false, own: true, covers: [code] })

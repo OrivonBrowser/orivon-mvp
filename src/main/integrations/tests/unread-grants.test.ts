@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { add } from '../../../integrations/registry-edit.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
-import { holdsEgress } from '../egress-grant.js'
 import { GrantStore, GrantStoreError } from '../grant-store.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
@@ -467,7 +466,7 @@ describe('a kept grant record', () => {
   const node = nodeDeclaration('node', ['BTC_NET_0_1'])
   const would = grantFor(node)
 
-  it('grants nothing: the store never returns it and the broker\'s check of the sockets reads no record', () => {
+  it('grants nothing: the store never returns it', () => {
     const userData = profile()
     // The row of an integration that is installed, and the record of what it may do, which this build cannot read.
     createIntegrationsService({ userData, privateSession: false, log: quiet }).change((rows) => add(rows, installed(node, 'BTC_NET_0_1')))
@@ -477,11 +476,10 @@ describe('a kept grant record', () => {
     expect(service.grants.get(would.principal)).toBeUndefined()
     expect(service.grants.list()).toEqual([])
     expect(service.grants.stopped().size).toBe(0)
-    expect(holdsEgress(service, would.principal)).toBe(false)
     expect(textOf(userData)).toContain('"grantedAt":"yesterday"')
     // The same record, readable, is what would have granted it.
     writeGrants(userData, `{"version":1,"grants":[${JSON.stringify(would)}]}`)
-    expect(holdsEgress(createIntegrationsService({ userData, privateSession: false, log: quiet }), would.principal)).toBe(true)
+    expect(createIntegrationsService({ userData, privateSession: false, log: quiet }).grants.get(would.principal)).toBeDefined()
   })
 
   it('writes no file in a private session', () => {

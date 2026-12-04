@@ -65,11 +65,13 @@ describe('a new version of what a site offered', () => {
     expect(made.asked).toHaveLength(0)
   })
 
-  it('asks nothing when a version asks for no more than was accepted', async () => {
+  it('asks nothing when a version asks for no more than was accepted, and leaves the declaration to a reload', async () => {
     const { made, up } = await installedThenServing({ integrations: [scoreDeclaration({ name: 'Renamed score' }), searchDeclaration()] })
     expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
     expect(made.asked).toHaveLength(0)
     expect(rowOf(made, 'score')?.declaration).toMatchObject({ name: 'Site score' })
+    expect(await up.updates.reload(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(rowOf(made, 'score')?.declaration).toMatchObject({ name: 'Renamed score' })
   })
 
   it('leaves everything as it was on Keep the old version, and asks again only when the name moves again', async () => {

@@ -3,7 +3,7 @@ import { BUILTIN_ADDRESSES, BUILTIN_PROTOCOLS } from '../builtin.js'
 
 describe('the built-in protocols', () => {
   it('serve .eth as their one top-level domain, and keep every id once', () => {
-    expect(BUILTIN_PROTOCOLS.map((p) => p.id)).toEqual(['ens', 'ipfs', 'swarm', 'ethfs'])
+    expect(BUILTIN_PROTOCOLS.map((p) => p.id)).toEqual(['ens', 'ipfs', 'swarm'])
     expect(BUILTIN_PROTOCOLS.flatMap((p) => p.topLevelDomains)).toEqual(['eth'])
   })
 })

@@ -9,6 +9,7 @@ import { widgetRow } from '../../newtab/tests/widget-fixtures.js'
 import { aiAgentSource } from '../builtins/ai-agent.js'
 import { pageList } from '../page-rows.js'
 import type { ModuleFacts } from '../page-rows.js'
+import { capabilityRowsOf } from '../planned-grants.js'
 import { optionsFor } from '../uses-facts.js'
 import { describing, plain, resolverOf } from './name-call-world.js'
 import { slugOf, unpackedOrigin } from '../../../integrations/unpacked-origin.js'
@@ -419,30 +420,46 @@ describe('its grants', () => {
     expect(camera).toEqual({ id: 'camera', words: 'Use the camera in its panel', icon: 'media.camera', risk: 5, optional: true, on: false })
   })
 
-  it('words the grant of each server a protocol reaches by the server, with the why the declaration gave, and marks an optional one a switch', () => {
-    const storage = 'rpc.mainnet.ethstorage.io:9545'
-    const protocol: Integration = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], net: [{ server: storage, optional: true, why: 'Fetches the files kept in EthStorage.' }, { server: 'index.example:443', why: 'Lists names.' }] }
-    const all = seeded(installed(protocol, 'pages'))
-    const grant = grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, { id: `net:${storage}`, risk: 5, optional: true, on: false }, { id: 'net:index.example:443', risk: 5, optional: false, on: true }, { id: 'net:gone.example:443', risk: 5, optional: true, on: true }] })
-    expect(detailOf(all, `${ORIGIN}#pages`, grant).grants).toEqual([
-      { id: 'protocol', words: 'Serves the pages of pages:// addresses in your browser, with no check by Orivon of what it sends, and connects only to the servers named below', icon: 'https.connect', risk: 6, optional: false, on: true },
-      { id: `net:${storage}`, words: `Connects to ${storage}`, detail: 'Fetches the files kept in EthStorage.', icon: 'https.connect', risk: 5, optional: true, on: false },
-      { id: 'net:index.example:443', words: 'Connects to index.example:443', detail: 'Lists names.', icon: 'https.connect', risk: 5, optional: false, on: true },
-      { id: 'net:gone.example:443', words: 'Connects to gone.example:443', icon: 'https.connect', risk: 5, optional: true, on: true }
+  it('words the grant of a protocol by the schemes it serves, with no clause about the servers it reaches', () => {
+    const protocol: Integration = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'] }
+    const grant = grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }] })
+    expect(detailOf(seeded(installed(protocol, 'pages')), `${ORIGIN}#pages`, grant).grants).toEqual([
+      { id: 'protocol', words: 'Serves the pages of pages:// addresses in your browser, with no check by Orivon of what it sends', icon: 'https.connect', risk: 6, optional: false, on: true }
     ])
   })
 
-  it('words the grant of a network node by how far it reaches, and the grant of each server it names with the why the declaration gave', () => {
-    const named: Integration = { type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'], net: [{ server: 'api.example.org:443', why: 'Reads the chain.' }] }
-    const grant = grantFor(named, ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }, { id: 'net:api.example.org:443', risk: 5, optional: false, on: true }] })
-    expect(detailOf(seeded(installed(named, 'BTC_NET_0_1')), `${ORIGIN}#node`, grant).grants).toEqual([
-      { id: 'network-node', words: 'Connects to the network on its own, only to the servers named below', icon: 'code-network', risk: 5, optional: false, on: true },
-      { id: 'net:api.example.org:443', words: 'Connects to api.example.org:443', detail: 'Reads the chain.', icon: 'https.connect', risk: 5, optional: false, on: true }
+  it('lists no stored item of a server or of a kind: the broker\'s ledger holds the kinds, and the page lists them from it', () => {
+    const protocol: Integration = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], capabilities: { net: { https: { connect: ['index.example:443'] } } } }
+    const grant = grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, { id: 'net:index.example:443', risk: 5, optional: false, on: true }, { id: 'capability:https.connect', risk: 5, optional: false, on: true }] })
+    expect(detailOf(seeded(installed(protocol, 'pages')), `${ORIGIN}#pages`, grant).grants.map((item) => item.id)).toEqual(['protocol'])
+  })
+
+  it('lists, read-only, each kind of the declaration that the broker holds for the integration, in the words the install question drew it', () => {
+    const protocol: Integration = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], capabilities: { net: { https: { connect: ['index.example:443'] } } } }
+    const all = seeded(installed(protocol, 'pages'))
+    const grant = grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }] })
+    const row = capabilityRowsOf(protocol)[0]
+    expect(row).toMatchObject({ id: 'capability:https.connect', capability: 'https.connect' })
+    expect(row?.words).toBe('Connect to index.example')
+    const asked: Array<[string, string]> = []
+    const held = detailOf(all, `${ORIGIN}#pages`, grant, { heldKind: (who, kind) => { asked.push([who, kind]); return kind === 'https.connect' } }).grants
+    expect(held.map((item) => item.id)).toEqual(['protocol', 'capability:https.connect'])
+    expect(held[1]).toEqual({ id: 'capability:https.connect', words: row?.words, icon: 'https.connect', risk: row?.risk, optional: false, on: true })
+    expect(asked).toEqual([[grant.principal, 'https.connect']])
+    expect(detailOf(all, `${ORIGIN}#pages`, grant, { heldKind: () => false }).grants.map((item) => item.id)).toEqual(['protocol'])
+    expect(detailOf(all, `${ORIGIN}#pages`, grant).grants.map((item) => item.id)).toEqual(['protocol'])
+  })
+
+  it('words the grant of a network node as its type does, and lists the kind it holds beside it', () => {
+    const named: Integration = { type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'], capabilities: { net: { https: { connect: ['api.example.org:443'] } } } }
+    const grant = grantFor(named, ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }] })
+    const grants = detailOf(seeded(installed(named, 'BTC_NET_0_1')), `${ORIGIN}#node`, grant, { heldKind: () => true }).grants
+    expect(grants).toEqual([
+      { id: 'network-node', words: 'Connects to the network on its own', icon: 'code-network', risk: 5, optional: false, on: true },
+      expect.objectContaining({ id: 'capability:https.connect', icon: 'https.connect', optional: false, on: true })
     ])
-    const closed: Integration = { ...named, net: [] }
-    expect(detailOf(seeded(installed(closed, 'BTC_NET_0_1')), `${ORIGIN}#node`, grantFor(closed)).grants[0]?.words).toBe('Reaches no server; answers through the codes it uses')
     const open: Integration = { type: 'network-node', id: 'node', name: 'Node', codes: ['BTC_NET_0_1'] }
-    expect(detailOf(seeded(installed(open, 'BTC_NET_0_1')), `${ORIGIN}#node`, grantFor(open)).grants[0]?.words).toBe('Connects to the network on its own')
+    expect(detailOf(seeded(installed(open, 'BTC_NET_0_1')), `${ORIGIN}#node`, grantFor(open), { heldKind: () => true }).grants[0]?.words).toBe('Connects to the network on its own')
   })
 
   it('words the grant that reads a resolver\'s contracts as the install question did, and falls back to its id when the row declares none now', () => {

@@ -118,30 +118,19 @@ export interface IntegrationScoreReading {
   readonly at?: string
 }
 
-/** The hosts integrations run in and what they cost against each pool's memory budget, as a report states them: kinds, pools and megabytes, never a name, a site or an address. */
+/** The hosts integrations run in, as a report states them: kinds, sources and states, never a name, a site or an address. */
 export interface IntegrationHostsReading {
-  /** The hosts that run in the background and the on-demand ones, each with its budget and what its live hosts add up to, in MB. */
-  readonly pools: Readonly<Record<'background' | 'on-demand', {
-    readonly budgetMb: number
-    readonly usedMb: number
-    /** `kind`: `page` or `component`. `source`: `installed`, `on-the-fly` or `install-check`. `state`: `live` or `restarting` (its process is gone and starts again; it still counts). */
-    readonly hosts: ReadonlyArray<{ readonly kind: string, readonly costMb: number, readonly source: string, readonly state: string }>
-  }>>
-  /** The last start refused for want of room, with the pool's figures then; absent when none was. */
-  readonly lastRefused?: HostRoomReading
-  /** The last host put to sleep to make room, and what it made room for; absent when none was. */
-  readonly lastSlept?: HostRoomReading
+  /** Each host the browser holds. `kind`: `page` or `component`. `background`: it runs with no tab of its site open. `source`: `installed`, `on-the-fly` or `install-check`. `state`: `live` or `restarting` (its process is gone and starts again; it still counts). */
+  readonly hosts: ReadonlyArray<{ readonly kind: string, readonly background: boolean, readonly source: string, readonly state: string }>
+  /** The last host put to sleep because the machine was short of memory; absent when none was. */
+  readonly lastSlept?: HostSleepReading
 }
 
-/** One room decision of the host pool: the host's kind and cost, and the figures of its pool at that moment (a slept host also says what it made room for). */
-export interface HostRoomReading {
-  readonly pool: string
+/** A host put to sleep for want of memory: its kind, the machine's free memory and the line it counts as short under, in MB, at that moment. */
+export interface HostSleepReading {
   readonly kind: string
-  readonly costMb: number
-  readonly usedMb: number
-  readonly budgetMb: number
-  readonly forKind?: string
-  readonly forCostMb?: number
+  readonly freeMb: number
+  readonly lineMb: number
 }
 
 /** What the scans before publishing did in this run, as a report states it: counts and fixed words only, never a path, a content id or a match. */
@@ -446,12 +435,13 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
 /** The counts above zero: a reason or an outcome that never happened is absent, as a function the node never called is in `chainCalls`. */
 const seen = (counts: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(counts).filter(([, count]) => count > 0))
 
-const hostRoomStated = ({ pool, kind, costMb, usedMb, budgetMb, forKind, forCostMb }: HostRoomReading): HostRoomReading => ({ pool, kind, costMb, usedMb, budgetMb, ...(forKind === undefined ? {} : { forKind }), ...(forCostMb === undefined ? {} : { forCostMb }) })
-
-/** The pools by the fields a report promises: a host that wears a name, a site or an address in a wider reading is stated without it. */
+/** The hosts by the fields a report promises: a host that wears a name, a site or an address in a wider reading is stated without it. */
 function integrationHostsStated (reading: IntegrationHostsReading): IntegrationHostsReading {
-  const pool = (held: IntegrationHostsReading['pools']['background']): IntegrationHostsReading['pools']['background'] => ({ budgetMb: held.budgetMb, usedMb: held.usedMb, hosts: held.hosts.map(({ kind, costMb, source, state }) => ({ kind, costMb, source, state })) })
-  return { pools: { background: pool(reading.pools.background), 'on-demand': pool(reading.pools['on-demand']) }, ...(reading.lastRefused === undefined ? {} : { lastRefused: hostRoomStated(reading.lastRefused) }), ...(reading.lastSlept === undefined ? {} : { lastSlept: hostRoomStated(reading.lastSlept) }) }
+  const { lastSlept } = reading
+  return {
+    hosts: reading.hosts.map(({ kind, background, source, state }) => ({ kind, background, source, state })),
+    ...(lastSlept === undefined ? {} : { lastSlept: { kind: lastSlept.kind, freeMb: lastSlept.freeMb, lineMb: lastSlept.lineMb } })
+  }
 }
 
 export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterReading): Diagnostics {

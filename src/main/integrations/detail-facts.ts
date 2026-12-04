@@ -83,6 +83,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
       return broker.app.registeredOriginsSync().flatMap((origin): SiteCodeGrant[] =>
         broker.use.granted(origin).map((held) => ({ origin, code: held.code, grantedAt: held.grantedAt })))
     },
+    ...(broker === undefined ? {} : { heldKind: (principal, kind) => broker.app.heldSync(principal, kind) }),
     restarts: sources.restarts,
     ...(sources.brokerNow === undefined ? {} : { budgets: budgetSettings(sources.brokerNow, (code) => standards.view.describe(code)?.title) }),
     ...(sources.brokerNow === undefined ? {} : { useGroups: useGroupSettings({ view: standards.view }, sources.brokerNow) }),

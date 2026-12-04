@@ -93,7 +93,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Where a site that holds no row, the rows read whole, is written down before its files are pinned, so an install cut short after the pin leaves a release owed, found at the next start; the entry comes off the list before the rows are added. */
   readonly owed?: ReleasesOwed
   /** Asks the update of the site's integrations that are installed already, when the files a new one needs are another version of the ones they run. */
-  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }> }
+  readonly updates?: { readonly beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal | RunRefusal }> }
 }
 
 export interface InstallRunRequest extends InstallPlanRequest {
@@ -200,7 +200,7 @@ const keepPackage = (deps: InstallRunDeps, plan: InstallPlan): (() => void) | un
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
   const { plan, items, answers, bundle, pin, checked, publisher } = work
   // Read before anything is written: the system may take a moment to say, and the registry's change must not wait for it.
-  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' ? [input.key] : []))
+  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' && input.row === undefined ? [input.key] : []))
   let bundleHash: string | undefined = pin?.hash()
   // A library is kept by its hash among the shared copies, so the site's bundle is pinned only for what else runs from it.
   if (bundleHash !== undefined && pin !== undefined) {
@@ -457,7 +457,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
 /** `input`, added idle when it is a protocol row for a scheme an app opens the links of now, or the browser asks about each time: it takes them only once the person says so. */
 function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, apps: SystemApps): NewEntry {
   if (input.builtIn) return input
-  if (input.declaration.type !== 'protocol' || heldSchemes(entries, [input.key], apps).length === 0) return input
+  if (input.declaration.type !== 'protocol' || input.row !== undefined || heldSchemes(entries, [input.key], apps).length === 0) return input
   return { ...input, idle: true }
 }
 

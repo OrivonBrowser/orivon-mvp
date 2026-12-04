@@ -62,11 +62,9 @@ describe('the built-in packages', () => {
     expect(ens?.members.map((member) => [member.type, member.name])).toEqual([['name-resolution', "Orivon's ENS resolver"], ['protocol', '.eth names']])
   })
 
-  it('keep the row that loads web3 records in the web3:// card, a row and not always on, and hold no Ethereum card: the light client is a packet\'s row', () => {
+  it('hold no Ethereum card: the light client is a packet\'s row, and the web3:// row is the packet\'s own', () => {
     expect(named(list, 'orivon.ethereum')).toBeUndefined()
-    const web3 = named(list, 'orivon.web3')
-    expect(web3?.members.map((member) => member.entry)).toEqual(['builtin:load-web3'])
-    expect(web3?.members.some((member) => member.alwaysOn === true)).toBe(false)
+    expect(named(list, 'orivon.web3')).toBeUndefined()
   })
 
   it('hold every built-in row that belongs to a package once, and no row twice', () => {
@@ -94,7 +92,6 @@ describe('the built-in packages', () => {
     expect(nodes?.members.map((member) => member.entry)).toEqual(['builtin:gnosis-light-client'])
     expect(named(list, 'orivon.thorchain')?.title).toBe('THORChain')
     expect(named(list, 'orivon.boltz')?.title).toBe('Boltz')
-    expect(named(list, 'orivon.ethfs')?.members.find((member) => member.alwaysOn === true)).toMatchObject({ type: 'protocol', mark: 'ethereum' })
   })
 
   it('leave out the stand-ins of the load order and the engine rows', () => {

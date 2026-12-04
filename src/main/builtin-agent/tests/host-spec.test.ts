@@ -29,7 +29,6 @@ describe('the host of the built-in agent', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
-      reach: 'none',
       provides: {},
       tunnel: false,
       agent: true,

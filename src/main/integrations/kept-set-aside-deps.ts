@@ -1,10 +1,11 @@
-// The stores a set-aside of the records this version cannot read takes back what they held from, read off the subsystem context when each is asked: the broker
-// and the install are published after the pages start. Tied to Electron through the wallet; the set-aside itself (`kept-set-aside.ts`) is not.
+// The stores a set-aside of the records this version cannot read takes back what they held from (the broker's code grants and ledger, the profile's files folders,
+// the wallet's Account records), read off the subsystem context when each is asked: the broker and the install are published after the pages start. Tied to Electron through the wallet; the set-aside itself (`kept-set-aside.ts`) is not.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { SubsystemContext } from '../registry.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import type { KeptSetAsideDeps } from './kept-set-aside.js'
+import { forgetPrincipalFiles } from './principal-files.js'
 
 /** The site of an integration's principal, or undefined for any other string. */
 function siteOfIntegration (principal: string): string | undefined {
@@ -21,6 +22,22 @@ export function keptSetAsideDeps (ctx: SubsystemContext): KeptSetAsideDeps {
       // A set-aside that cannot take the grants back must not go on: the integration would be free to run on them.
       if (ctx.broker === undefined) throw new Error('the broker is not running')
       ctx.broker.use.forgetPrincipal(principal)
+    },
+    forgetHeld: async (principal) => {
+      if (ctx.broker === undefined) throw new Error('the broker is not running')
+      // Each is tried: a ledger that cannot be forgotten must not keep the folder, nor the other way round.
+      const failures: unknown[] = []
+      try {
+        await ctx.broker.forgetOrigin(principal)
+      } catch (error) {
+        failures.push(error)
+      }
+      try {
+        await forgetPrincipalFiles(ctx.app.getPath('userData'), principal)
+      } catch (error) {
+        failures.push(error)
+      }
+      if (failures.length > 0) throw new AggregateError(failures, 'what the principal holds was not all forgotten')
     },
     dropAccountUse: (principal) => { walletServices()?.accountSpecific.forgetPrincipal(principal) },
     forgetChoice: (principal) => { ctx.onTheFly?.forgetChoice(principal) },

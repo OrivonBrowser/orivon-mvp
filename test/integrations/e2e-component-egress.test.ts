@@ -1,8 +1,9 @@
 // A network node that is a WebAssembly component, installed from a site and run in its host's Worker with the browser's sockets. The
 // site (test/apps/integrations/echo-net-component/) defines ECHO_NET_0_1@echo-net-component.eth and offers two nodes that provide it
 // from one component. Its wasi:sockets connect reaches a loopback echo through broker sockets filed under the integration, with the
-// whole browser on a SOCKS5 tunnel that sees the integration's own user name and nothing of the site's; the local network, a
-// listener and a datagram socket are refused; the component's files are its declaration's alone; a grant taken back under an open
+// whole browser on a SOCKS5 tunnel that sees the integration's own user name and nothing of the site's. The declaration holds one
+// `tcp.connect` pattern, the public address the tunnel maps to the echo, so the local network, the loopback echo itself (which no
+// pattern names), a listener and a datagram socket are refused; the component's files are its declaration's alone; a grant taken back under an open
 // socket ends the component, and the Worker that replaces it has no sockets. The same component declared as a logic integration is
 // refused at install and leaves nothing behind. Calls are made by the test build's seam, standing in for the browser's channel.
 //
@@ -29,6 +30,8 @@ const NODE = integrationPrincipal(ORIGIN, 'echo') ?? ''
 const SECOND = integrationPrincipal(ORIGIN, 'echo2') ?? ''
 /** Reached only through the tunnel, where the fixture maps it to the loopback echo: nothing answers there. */
 const PUBLIC_ADDRESS = '93.184.216.34'
+/** The loopback address the echo listens on, which no pattern of the declaration names. */
+const LOOPBACK = '127.0.0.1'
 const LAN_TARGETS = ['10.0.0.1', '169.254.169.254', '192.168.1.1']
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
 
@@ -85,7 +88,9 @@ it('[component-egress] a component node\'s sockets are the integration\'s own br
   await runPhase('component-egress', async (check) => {
     const echo = await startEcho()
     const socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { [`${PUBLIC_ADDRESS}:${String(echo.port)}`]: { host: '127.0.0.1', port: echo.port } } })
-    const rig = await startRig({ node: await withDeclaredTree(echoNetSiteFiles()), logic: await withDeclaredTree(echoNetSiteFiles({ variant: 'logic' })) }, {})
+    // The one network the nodes declare: a plain connection to the public address, on the echo's port, which the tunnel maps to the echo.
+    const capabilities = { net: { tcp: { connect: [`${PUBLIC_ADDRESS}:${String(echo.port)}`] } } }
+    const rig = await startRig({ node: await withDeclaredTree(echoNetSiteFiles({ capabilities })), logic: await withDeclaredTree(echoNetSiteFiles({ variant: 'logic' })) }, {})
     try {
       let app = await launchPhase(rig, { names: { [ECHO_NET_SITE]: 'node', [ECHO_LOGIC_SITE]: 'logic' } })
       const refused = await seam<Installed>(app, 'install', `https://${ECHO_LOGIC_SITE}/`)
@@ -99,7 +104,7 @@ it('[component-egress] a component node\'s sockets are the integration\'s own br
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       setSettings(profile, { 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true })
-      app = await launchPhase(rig, { names: { [ECHO_NET_SITE]: 'node' }, reuse: profile, env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' } })
+      app = await launchPhase(rig, { names: { [ECHO_NET_SITE]: 'node' }, reuse: profile })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       const sibling = await seam<{ ok: boolean }>(app, 'start', SECOND)
       const hosts = await seam<Facts[]>(app, 'hosts')
@@ -118,8 +123,10 @@ it('[component-egress] a component node\'s sockets are the integration\'s own br
 
       const lan = await Promise.all(LAN_TARGETS.map(async (host) => [host, await call(app, NODE, 'probe', [host, 80])] as const))
       check(`the local network is refused by the broker (${JSON.stringify(lan)})`, lan.every(([, answer]) => answer.ok && answer.value === 'PermissionDenied'))
-      check(`and nothing was asked of the tunnel for it (${JSON.stringify(socks.requests.map((request) => request.destination))})`,
-        socks.requests.every((request) => request.destination === PUBLIC_ADDRESS || !LAN_TARGETS.includes(request.destination)))
+      const loopback = await call(app, NODE, 'probe', [LOOPBACK, echo.port])
+      check(`so is the loopback address the echo listens on, which no pattern names, and the echo saw no second connection (${JSON.stringify(loopback)})`, loopback.ok && loopback.value === 'PermissionDenied' && echo.connections() === 1)
+      check(`and nothing was asked of the tunnel for any of them (${JSON.stringify(socks.requests.map((request) => request.destination))})`,
+        socks.requests.every((request) => request.destination === PUBLIC_ADDRESS || !LAN_TARGETS.includes(request.destination) && request.destination !== LOOPBACK))
       const bound = await call(app, NODE, 'bind')
       const datagram = await call(app, NODE, 'datagram')
       check(`a listener is refused on every interface and on loopback, and a datagram socket is not supported (${JSON.stringify([bound, datagram])})`,

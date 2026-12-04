@@ -47,7 +47,7 @@ describe('the standards put back at start', () => {
 
   it('put nothing back for a standard that was removed', async () => {
     const made = await installedTrade()
-    await removeIntegration({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {} }, `${ORIGIN}#trade`)
+    await removeIntegration({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, broker: made.broker, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const }, `${ORIGIN}#trade`)
     expect(await restoreInstalledStandards({ integrations: made.integrations, bundles: made.bundles, registry: createLiveRegistry() })).toEqual([])
   })
 

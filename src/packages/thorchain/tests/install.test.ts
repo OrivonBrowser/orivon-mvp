@@ -7,6 +7,7 @@ import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { PairedNames } from '../../../integrations/package-name.js'
 import { allowedInPrivateWindows } from '../../../integrations/registry-model.js'
+import { capabilityGrantId } from '../../../main/integrations/planned-grants.js'
 import { createTurns } from '../../../main/integrations/turns.js'
 import { conformanceStandIn } from '../../../main/dev/dev-integration-calls.js'
 import { createInstallRunner } from '../../../main/integrations/install-runner.js'
@@ -20,7 +21,8 @@ import { THORCHAIN_PACKET } from '../main/index.js'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const PAIRED: PairedNames = (name, origin) => name === THORCHAIN_APP_ID && origin === ORIGIN
-const SERVERS = (THORNODE_DECLARATION.net ?? []).map((need) => `net:${need.server}`)
+/** The one kind the operators are patterns of: the row of `capabilities.net.https.connect`. */
+const CONNECT = capabilityGrantId('https.connect')
 
 let files: Record<string, string | Uint8Array>
 beforeAll(async () => {
@@ -60,7 +62,7 @@ describe('the THORChain packet, added at the first start from the files the buil
     expect(made.packageNames.of(ORIGIN)).toEqual(network.packageNames.of(ORIGIN))
   })
 
-  it('records the answer an Add records: the grant of its type, each operator it declares and the grant to answer the browser\'s own calls, all on, and no code used', async () => {
+  it('records the answer an Add records: the grant of its type, the row of the capability kind its operators are patterns of and the grant to answer the browser\'s own calls, all on, and no code used', async () => {
     const network = rig(served())
     expect(await add(network)).toMatchObject({ outcome: 'installed' })
     const listed = await listedFrom(network, [THORNODE_DECLARATION_ID])
@@ -76,7 +78,7 @@ describe('the THORChain packet, added at the first start from the files the buil
     expect(pre?.publisher).toEqual(listed.site.publisher)
     expect(made.ledger.granted(principal())).toEqual(network.ledger.granted(principal()))
     expect(pre).toMatchObject({ principal: principal(), origin: ORIGIN, declarationId: THORNODE_DECLARATION_ID, type: 'network-node', scope: 'browser', uses: [] })
-    expect(pre?.grants.map((grant) => grant.id)).toEqual(['network-node', ...SERVERS, BROWSER_CALLS_GRANT_ID])
+    expect(pre?.grants.map((grant) => grant.id)).toEqual(['network-node', CONNECT, BROWSER_CALLS_GRANT_ID])
     expect(pre?.grants.every((grant) => grant.on && !grant.optional)).toBe(true)
     expect(JSON.stringify(pre?.grants)).toBe(JSON.stringify(net?.grants))
   })

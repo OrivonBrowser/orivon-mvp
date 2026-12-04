@@ -1,17 +1,20 @@
 // What each kind of integration host costs in memory, measured on Linux from /proc: the proportional set size (PSS) of every process
 // of the running browser, grouped by Electron process type, with the integration hosts named. It is a measurement and not a check: no
 // figure is compared with anything, and each scene only asserts that it reached the number of hosts it meant to. The scenes:
-//   - page hosts: no host, then one to as many page-hosted network nodes as the on-demand budget holds, plus one, each installed,
-//     started and called once (the last one past the budget, which puts the least recently used host to sleep);
+//   - page hosts: no host, then one to as many page-hosted network nodes as the ladder holds, each installed, started and called once
+//     (no limit sleeps one for room, so each stays live);
 //   - component hosts: the same for network nodes that are WebAssembly components (a document and a Worker in it each);
 //   - one origin: two declarations of one site (the shape of a package that offers two nodes), each started and called once: two
 //     hosts, so two renderers, in the one origin;
-//   - background hosts: as many page nodes that ask for Background execution as the background budget holds, plus one, started with
-//     the browser (the one past the budget is refused, and no host is put to sleep for it);
-//   - the processes core runs beside the hosts (the verifier host, the decoder host, Electron's own utility processes) and the
-//     IPFS node started offline, as the shell starts it.
+//   - background hosts: as many page nodes that ask for Background execution as the ladder holds, started with the browser, every one
+//     of them;
+//   - the processes core runs beside the hosts (the verifier host, the decoder host, Electron's own utility processes), and the IPFS node,
+//     a background page of its own package: the browser at rest, with the page holding the node's API port and no node running, and the
+//     node started offline by a request for /health, which asks nothing of the network.
 // Each scene is read twice: a few seconds after its calls settle, and a minute later with nothing asked, and carries what the pool
-// itself counted for its hosts (`pool`: the cost of each kind and the sum of each pool) beside the memory read from /proc.
+// itself holds (`pool`: each host by its kind, whether it runs in the background, its source and its state) beside the memory read
+// from /proc. The memory-pressure rule (one on-demand host put to sleep per check while the machine's free memory is under its line)
+// is a unit-tested rule of the pool; no scene here drives the machine's free memory.
 //
 // Opt-in, reported as skipped with the reason in its name otherwise. It reads /proc, so it runs on Linux only. The figures go to
 // qa-artifacts/host-memory.json.
@@ -21,10 +24,8 @@
 //   node scripts/build/build-e2e.mjs && ORIVON_HOST_MEMORY=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-host-memory.test.ts
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { createServer } from 'node:net'
-import { availableParallelism, cpus, release, tmpdir, totalmem } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { availableParallelism, cpus, release, totalmem } from 'node:os'
+import { basename, dirname, resolve } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { pssKbFromRollup } from '../../scripts/qa/perf-probe.mjs'
@@ -32,9 +33,8 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { BITCOIN_CODE, BITCOIN_DECLARATION_ID, ETH_PRICE_CODE, NODES_ORIGIN, PRICES_DECLARATION_ID } from '../../src/packages/nodes/integration/declaration.js'
 import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION_ID } from '../../src/packages/thorchain/integration/declaration.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
-import { BACKGROUND_BUDGET_MB, HOST_COST_MB, ON_DEMAND_BUDGET_MB } from '../../src/main/integration-host/host-pool.js'
 import type { HostPoolReading } from '../../src/main/integration-host/host-pool.js'
-import { routingOptions } from '../../src/protocols/ipfs-node/protocol.js'
+import { IPFS_NODE_DECLARATION_ID, NODE_API_PORT } from '../../src/packages/ipfs/node/declaration.js'
 import { assertNoElectronSurvivors, closeElectron, collectProcessTree } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { ESPLORA_NAMES, startEsploraNames } from '../support/esplora-fixture.js'
@@ -45,6 +45,7 @@ import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-su
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { IPFS_NODE_ORIGIN } from '../web3/local-node-route-support.js'
 import { COMPONENT_NODE_CODE, COMPONENT_NODE_SITE, componentNodeIntegrations, componentNodeSiteFiles } from '../apps/integrations/component-node/site.mjs'
 import { ETH, lifetimes, nodeSiteFiles } from './lifetime-support.js'
 import { seam } from './channel-support.js'
@@ -63,17 +64,12 @@ afterAll(async () => {
 const SETTLE_MS = 5_000
 /** Nothing asked for this long, so the cost of a host that stays up is read apart from the cost of starting it. `ORIVON_HOST_MEMORY_IDLE_MS` shortens it for a trial run of the spec itself. */
 const IDLE_MS = Number(process.env['ORIVON_HOST_MEMORY_IDLE_MS'] ?? '60000')
-/** How many hosts of a cost a pool's budget holds at once. */
-const fits = (budgetMb: number, costMb: number): number => Math.floor(budgetMb / costMb)
-/** One more host than the budget holds, so that the last one has to make room (the on-demand pool) or is refused (the background pool). */
-const pastIt = (holds: number): number[] => Array.from({ length: holds + 1 }, (_, at) => at + 1)
-const PAGE_FIT = fits(ON_DEMAND_BUDGET_MB, HOST_COST_MB.page)
-const COMPONENT_FIT = fits(ON_DEMAND_BUDGET_MB, HOST_COST_MB.component)
-const BACKGROUND_FIT = fits(BACKGROUND_BUDGET_MB, HOST_COST_MB.page)
-const PAGE_INDEXES = pastIt(PAGE_FIT)
-const COMPONENT_INDEXES = pastIt(COMPONENT_FIT)
-const BACKGROUND_INDEXES = pastIt(BACKGROUND_FIT)
-const SCENE_TEST_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + (Math.max(PAGE_FIT, COMPONENT_FIT) + 3) * (SETTLE_MS + IDLE_MS + 60_000) + BACKGROUND_INDEXES.length * 20_000 + 300_000
+/** How many hosts of a kind each ladder of scenes runs to; every one stays live. */
+const ladder = (hosts: number): number[] => Array.from({ length: hosts }, (_, at) => at + 1)
+const PAGE_INDEXES = ladder(7)
+const COMPONENT_INDEXES = ladder(6)
+const BACKGROUND_INDEXES = ladder(11)
+const SCENE_TEST_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + (Math.max(PAGE_INDEXES.length, COMPONENT_INDEXES.length) + 3) * (SETTLE_MS + IDLE_MS + 60_000) + BACKGROUND_INDEXES.length * 20_000 + 300_000
 const OUT = resolve('qa-artifacts', 'host-memory.json')
 
 interface Counted { count: number, pssMb: number }
@@ -99,8 +95,8 @@ interface Snapshot {
   live: string[]
   /** For a component host, the Workers it has started. */
   workers: Record<string, number>
-  /** What the pool counted for its hosts: each pool's sum of the costs it holds, the budget it is held to and the hosts in it by kind. */
-  pool: Record<string, { usedMb: number, budgetMb: number, hosts: string[] }>
+  /** What the pool holds: each host with its kind, whether it runs in the background, its source and its state. */
+  pool: string[]
 }
 interface Scene {
   group: string
@@ -194,7 +190,7 @@ async function snapshot (app: ElectronApplication, names: Names): Promise<Snapsh
     }
   }
   const counted = await seam<HostPoolReading>(app, 'poolReading').catch(() => undefined)
-  const pool = Object.fromEntries(Object.entries(counted?.pools ?? {}).map(([name, held]) => [name, { usedMb: held.usedMb, budgetMb: held.budgetMb, hosts: held.hosts.map((host) => `${names.principals.get(host.principal) ?? host.principal}: ${host.kind} ${String(host.costMb)} MB`) }]))
+  const pool = (counted?.hosts ?? []).map((host) => `${names.principals.get(host.principal) ?? host.principal}: ${host.kind}${host.background ? ' in the background' : ''}, ${host.source}, ${host.state}`)
   return {
     totalPssMb: Math.round(processes.reduce((sum, reading) => sum + reading.pssMb, 0) * 10) / 10,
     processCount: processes.length,
@@ -234,9 +230,7 @@ async function recordMachine (app: ElectronApplication): Promise<void> {
     commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     ...versions,
     settleMs: SETTLE_MS,
-    idleMs: IDLE_MS,
-    budgetsMb: { onDemand: ON_DEMAND_BUDGET_MB, background: BACKGROUND_BUDGET_MB },
-    costsMb: HOST_COST_MB
+    idleMs: IDLE_MS
   }
   flush()
 }
@@ -261,7 +255,7 @@ async function withRig (sites: Record<string, Record<string, string | Uint8Array
 const pageSite = async (index: number, background: boolean): Promise<Record<string, string>> => await withDeclaredTree(nodeSiteFiles(background, `1.0.${String(index)}`, `host.memory.node${String(index)}.example`))
 const originOf = (rig: Rig, key: string): string => `https://${rig.gateway.roots[key]!}.ipfs.orivon`
 
-test(title('page-hosted network nodes: none, then one to the on-demand budget and one past it, each installed, started and called once'), async () => {
+test(title('page-hosted network nodes: none, then one to as many as the ladder holds, each installed, started and called once'), async () => {
   await runPhase('host-memory-page', async (record) => {
     const sites = Object.fromEntries(await Promise.all(PAGE_INDEXES.map(async (index) => [`n${String(index)}`, await pageSite(index, false)])))
     await withRig(sites, async (rig) => await launchPhase(rig, { names: {} }), async (app, rig) => {
@@ -277,7 +271,7 @@ test(title('page-hosted network nodes: none, then one to the on-demand budget an
         const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
         const answered = await seam<Answer>(app, 'routed', { code: ETH, fn: 'chainId', args: [], provider: principal, timeoutMs: 15_000 })
         const live = await seam<string[]>(app, 'live')
-        const expected = Math.min(index, PAGE_FIT)
+        const expected = index
         record(`page node ${String(index)} is installed, started and answers (${JSON.stringify({ installed, started, answered })})`, installed.outcome === 'installed' && started.ok && answered.ok)
         const found = await scene(app, 'page-hosts', `${String(index)} page host${index === 1 ? '' : 's'} installed and called once`, expected, names, {
           put_to_sleep: before.filter((held) => !live.includes(held)).map((held) => names.principals.get(held) ?? held),
@@ -289,7 +283,7 @@ test(title('page-hosted network nodes: none, then one to the on-demand budget an
   })
 }, SCENE_TEST_MS)
 
-test(title('component network nodes: none, then one to the on-demand budget and one past it, each started and called once'), async () => {
+test(title('component network nodes: none, then one to as many as the ladder holds, each started and called once'), async () => {
   await runPhase('host-memory-component', async (record) => {
     const origin = `https://${COMPONENT_NODE_SITE}`
     const [standard, node] = componentNodeIntegrations()
@@ -307,7 +301,7 @@ test(title('component network nodes: none, then one to the on-demand budget and 
         const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
         const answered = await seam<Answer>(app, 'callProvided', principal, COMPONENT_NODE_CODE, 'add', [2, 40], 15_000)
         const live = await seam<string[]>(app, 'live')
-        const expected = Math.min(index, COMPONENT_FIT)
+        const expected = index
         record(`component node ${String(index)} is started and answers (${JSON.stringify({ started, answered })})`, started.ok && answered.ok && answered.value === 42)
         const found = await scene(app, 'component-hosts', `${String(index)} component host${index === 1 ? '' : 's'} started and called once`, expected, names, {
           put_to_sleep: before.filter((held) => !live.includes(held)).map((held) => names.principals.get(held) ?? held),
@@ -389,7 +383,7 @@ test(title('the browser\'s own nodes: the Bitcoin node, the prices node and the 
   })
 }, SCENE_TEST_MS)
 
-test(title('background page nodes: the one past the background budget is refused at the browser\'s start and nothing is put to sleep for it'), async () => {
+test(title('background page nodes: every one starts with the browser, however many, and none is put to sleep'), async () => {
   await runPhase('host-memory-background', async (record) => {
     const sites = Object.fromEntries(await Promise.all(BACKGROUND_INDEXES.map(async (index) => [`b${String(index)}`, await pageSite(index + 2000, true)])))
     const rig = await startRig(sites, {})
@@ -410,16 +404,16 @@ test(title('background page nodes: the one past the background budget is refused
       app = await launchPhase(rig, { names: {}, reuse: kept })
       const running = app
       await recordMachine(running)
-      const reachedBudget = await waitFor(async () => (await seam<string[]>(running, 'live')).length >= BACKGROUND_FIT, 120_000)
-      record(`the browser starts ${String(BACKGROUND_FIT)} background hosts by itself`, reachedBudget)
-      const found = await scene(running, 'background-hosts', `${String(BACKGROUND_INDEXES.length)} background page nodes, started with the browser`, BACKGROUND_FIT, names, {
+      const reachedAll = await waitFor(async () => (await seam<string[]>(running, 'live')).length >= BACKGROUND_INDEXES.length, 120_000)
+      record(`the browser starts ${String(BACKGROUND_INDEXES.length)} background hosts by itself`, reachedAll)
+      const found = await scene(running, 'background-hosts', `${String(BACKGROUND_INDEXES.length)} background page nodes, started with the browser`, BACKGROUND_INDEXES.length, names, {
         lifetimes: (await lifetimes(running)).map((facts) => ({ node: names.principals.get(facts.principal) ?? facts.principal, state: facts.state, failing: facts.failing, skipped: facts.skipped }))
       })
-      record(`${String(BACKGROUND_FIT)} hosts are live a minute later, the one past the budget still refused (${JSON.stringify(found.idle60.live)})`, found.idle60.live.length === BACKGROUND_FIT)
-      const asked = await seam<{ ok: boolean, reason?: string, detail?: string, pool?: string }>(running, 'start', principals[BACKGROUND_INDEXES.length - 1] ?? '')
-      found.notes['start_of_the_one_past_the_budget'] = asked
+      record(`${String(BACKGROUND_INDEXES.length)} hosts are live a minute later, none put to sleep (${JSON.stringify(found.idle60.live)})`, found.idle60.live.length === BACKGROUND_INDEXES.length)
+      const asked = await seam<{ ok: boolean, reason?: string, detail?: string }>(running, 'start', principals[BACKGROUND_INDEXES.length - 1] ?? '')
+      found.notes['start_of_the_last_host'] = asked
       flush()
-      record(`asking for the host of the one past the budget is refused for room in the background pool (${JSON.stringify(asked)})`, !asked.ok && asked.reason === 'at-capacity' && asked.pool === 'background')
+      record(`asking for the host of the last one finds it live (${JSON.stringify(asked)})`, asked.ok)
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig.close()
@@ -427,23 +421,18 @@ test(title('background page nodes: the one past the background budget is refused
   })
 }, SCENE_TEST_MS)
 
-async function freePort (): Promise<number> {
-  const server = createServer()
-  await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
-  const port = (server.address() as { port: number }).port
-  await new Promise<void>((done) => { server.close(() => { done() }) })
-  return port
-}
-
 const IPFS_FILES = (name: string): string => resolve('resources', 'ipfs-node', name)
 const ipfsNodeFetched = existsSync(IPFS_FILES('ipfs-node.json')) && existsSync(IPFS_FILES('ipfs-node.js'))
 
-test(title('the processes core runs beside the hosts, and the IPFS node started offline'), async () => {
+test(title('the processes core runs beside the hosts, and the IPFS node, a page of its own package, at rest and started offline'), async () => {
   await runPhase('host-memory-utility', async (record) => {
     await withRig({}, async (rig) => await launchPhase(rig, { names: {} }), async (app) => {
       await recordMachine(app)
       const names = new Names()
-      const base = await scene(app, 'utility-processes', 'the browser at rest, no integration host', 0, names)
+      // The node is the page of the IPFS package, a background host the browser starts with itself: it holds the node's API port and runs no node until a connection arrives.
+      names.add(IPFS_NODE_ORIGIN, IPFS_NODE_DECLARATION_ID, 'IPFS node page')
+      const live = async (): Promise<number> => (await seam<string[]>(app, 'live')).length
+      const base = await scene(app, 'utility-processes', 'the browser at rest, the IPFS node\'s page holding its port and no node running', await live(), names)
       const verifier = Object.keys(base.idle60.utilities).filter((name) => name.includes('verifier'))
       record(`the verifier host is among the utility processes (${JSON.stringify(Object.keys(base.idle60.utilities))})`, verifier.length > 0)
       if (!ipfsNodeFetched) {
@@ -451,30 +440,13 @@ test(title('the processes core runs beside the hosts, and the IPFS node started 
         flush()
         return
       }
-      const manifest = JSON.parse(readFileSync(IPFS_FILES('ipfs-node.json'), 'utf8')) as { name: string, files: unknown }
-      const data = await mkdtemp(join(tmpdir(), 'orivon-host-memory-ipfs-'))
-      try {
-        const run = await app.evaluate(async ({ utilityProcess }, arg) => {
-          const started = Date.now()
-          const child = utilityProcess.fork(arg.host, [], { serviceName: 'Orivon IPFS node', stdio: 'ignore' })
-          const held = globalThis as unknown as { __hostMemoryNode?: unknown }
-          held.__hostMemoryNode = child
-          const types: string[] = []
-          let failure: string | undefined
-          child.on('message', (message: { type: string, message?: string }) => {
-            types.push(message.type)
-            if (message.type === 'failed') failure = message.message
-          })
-          child.postMessage({ type: 'start', config: { kind: 'ipfs-node', apiPort: arg.apiPort, dataDir: arg.data, componentDir: arg.componentDir, componentName: arg.name, files: arg.files, dohEndpoints: [], options: arg.options } })
-          while (!types.includes('listening') && failure === undefined && Date.now() - started < arg.listeningByMs) await new Promise((resolveWait) => setTimeout(resolveWait, 250))
-          return { types, failure, ms: Date.now() - started }
-        }, { host: resolve('out/main/local-node-host.js'), apiPort: await freePort(), data, componentDir: resolve('resources', 'ipfs-node'), name: manifest.name, files: manifest.files, options: routingOptions(false), listeningByMs: 60_000 })
-        record(`the IPFS node runs and its API answers (${JSON.stringify(run)})`, run.failure === undefined && run.types.includes('listening'))
-        await scene(app, 'utility-processes', 'the IPFS node running, started offline', 0, names, { ipfs_node_start: run })
-        await app.evaluate(() => { (globalThis as unknown as { __hostMemoryNode?: { kill: () => void } }).__hostMemoryNode?.kill() })
-      } finally {
-        await rm(data, { recursive: true, force: true })
-      }
+      record(`the IPFS node's page is a live host at rest (${JSON.stringify(base.idle60.live)})`, base.idle60.live.includes('IPFS node page'))
+      // The first connection to the page's port starts the node; /health asks nothing of the network, so the node runs with nothing reached: started offline.
+      const started = Date.now()
+      const ready = await waitFor(async () => await fetch(`http://127.0.0.1:${String(NODE_API_PORT)}/health`, { signal: AbortSignal.timeout(5_000) }).then((response) => response.ok, () => false), 60_000)
+      const run = { ready, ms: Date.now() - started }
+      record(`the IPFS node runs and its API answers (${JSON.stringify(run)})`, ready)
+      await scene(app, 'utility-processes', 'the IPFS node running, started offline', await live(), names, { ipfs_node_start: run })
     })
   })
 }, SCENE_TEST_MS)

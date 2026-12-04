@@ -46,8 +46,8 @@ A host:
 A page-hosted integration is the document of its `entry`; a component runs in a Worker started from a document of its own, never
 from another declaration's. Each document holds exactly one channel, which the browser binds to its declaration's principal: who is
 speaking is the port a message arrived on, never the message or the frame's origin. The channel is the only thing a document has that a
-site's page has not. The network is the browser's alone: a type of the egress class reaches it through the browser's socket path
-(`net`), under the integration's own route, and never from the host's session.
+site's page has not. The network is the browser's alone: a declaration that declares a socket kind reaches it through the browser's socket path
+(`net`), under the integration's own route and held to the patterns it was granted, and never from the host's session.
 
 Which hosts run, and when:
 
@@ -59,11 +59,16 @@ Which hosts run, and when:
   ends the browser and every host with it, with no tray and no resident process. Where the browser stays resident (macOS outside a
   private session), the hosts stay up with it ([`ADR-TBD`](../decisions/ADR-TBD-background-execution-and-integration-lifetime.md)).
 - **A host may be lent something once.** A package that must carry a one-time move into its principal's storage lends its host an offer (files and sealed texts) under `/.orivon-offer/` in the host's own session; the page imports it and says what it holds, and only then does the package let go of the originals ([`DESIGN.md`](../../src/main/integration-host/DESIGN.md) of the integration host).
-- **A memory budget for each set of hosts.** A host counts for what it costs (a page 24 MB, a component 32 MB; provisional), so one
-  origin's many integrations cannot pass a budget. The hosts that run in the background hold 256 MB between them, and a start past it
-  is refused with the integration shown as needing setup, with that reason; no host is put to sleep for it. Every other host holds
-  160 MB (six pages or five components), and a start past it puts the hosts used least recently to sleep until it fits, never one
-  that runs in the background. `orivon://report` lists each host's kind, pool and cost, and the last start refused and host put to sleep for room.
+- **No limit on hosts, and sleep only under memory pressure.** However many integrations are installed, a host starts on its first
+  call (or with the browser, with Background execution) and a start is never refused for room: a machine with more memory runs more
+  of them. Every ten seconds the browser reads the machine's free memory (`os.freemem()` on Linux and Windows, which is the kernel's
+  available memory with its cache; `process.availableMemory()` on macOS, which counts inactive and purgeable pages, where `os.freemem()`
+  reads low on a healthy machine). Below a line, provisionally a tenth of the machine's memory, it puts one host to sleep: the
+  on-demand host used longest ago. The next check does it again while memory is still short, and stops once it is above the line.
+  Never put to sleep: a host that runs in the background, a tunnel carrying open connections, a host whose panel is open. A host in the
+  middle of answering a call is not told apart, so under real pressure it can be the one chosen. A host that sleeps starts again on its
+  next call with its storage kept. `orivon://report` lists each host's kind, whether it runs in the background, its source and its state,
+  and the last host put to sleep with the free memory and the line at that moment.
 - **Failing is a record, and a router rule.** Three strikes inside ten minutes (a missed deadline, a reply that is not the shape
   the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
   leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for
@@ -277,12 +282,10 @@ floors are the core's (`src/standards/floors.ts`); no module, provider or agent 
 
 **An AI agent's mode.** The person picks how much of that the agent may do without asking: Manual (above), Edit automatically (a call that stays on this computer goes ahead), Plan (every call that would change something is refused `'denied'` with no question, and an accepted plan ends it) or Auto. `agent.mode()` tells an agent the mode as it is at the call, to the agent's own host only: a request from any other host is refused `'denied'` and counts against it. It reads and never sets, and the mode can change between two calls, so an agent reads it again at the start of each piece of work.
 
-**Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel, protocol)
-that holds what carries its reach, and is typed to the three operations that open traffic. A network node, data gathering, a tunnel and a protocol hold the
-grant of their type, which reaches whatever the egress rule allows while the declaration lists no servers; one that
-lists them (`net`, see `integrations.md`), even as an empty list, holds the servers it names and the person switched on and reaches those over `https`
-and nothing else. A logic type
-(account, crypto, address list, payment, name resolution, library, standard, AI agent) has no way out but
+**Reach.** `net` is present only on a host whose declaration declares a socket kind in `capabilities.net` (see `integrations.md`), whatever its type but an Account and a
+Crypto, which may declare none; it is typed to the operations that open traffic. It is a way to ask: each connection and each name lookup is the broker's check of the
+patterns the principal was granted, as a site's is, so a declaration that declares no socket kind has no `net` and reaches nothing. A type that declares none (a logic type such as
+account, crypto, address list, payment, name resolution, library, standard or AI agent, unless it declares one) has no way out but
 codes, and its session refuses every request that is not its own bundle. An AI agent that is not the one in use has no host at all. The agent that comes with the browser is held to the same seal: its files are served from the bundle embedded in the browser, through the same handler, to a session that refuses every other request. The person's route for the
 integration's origin lies beneath `net`, so the integration can add a layer and never remove it.
 
@@ -292,9 +295,9 @@ HTTP the way any page does while every byte leaves on a broker socket. The socke
 request arrives on a channel of the host's web contents of its own and is answered
 ([`src/main/integration-host/net-bridge.ts`](../../src/main/integration-host/net-bridge.ts)) for the principal the pool bound
 to the host, only from its main frame; each socket's bytes travel on a port that only that frame receives. A host is given
-`net` only when it is started, from the declaration's type, the socket kinds the declaration names and what is then held; the broker reads it at every call, and
-a change that takes it away ends the sockets already open. A change that moves what a protocol reaches (a server switched on or off) also ends its host, since
-its `net` was fixed at the start. The host of a tunnel that holds the grant is also given `provideTunnel`, from the same two facts, and a change that takes the grant away stops that tunnel's server.
+`net` only when it is started, from the socket kinds the declaration names; the broker reads what the principal holds at every call, and
+a change that takes a grant away ends the sockets it carried. A change that makes a declaration declare a socket kind it did not (or none) also ends its host, since
+its `net` was fixed at the start. The host of a tunnel whose declaration declares a socket kind is also given `provideTunnel`, and a change that takes the grant away stops that tunnel's server.
 
 A listening server (`net.listen`, `net.listenSecure`) and a datagram socket (`net.udpBind`, and the sends on it) are the broker's to grant, as for a site:
 the host's request is answered under its principal by the grants the integration holds (`tcp.listen.local` or `tcp.listen.network`,
@@ -316,8 +319,8 @@ route providers and fronts that carry a tunnel carry this one. It listens on loo
 each start, so another program on this computer is never carried. The user name a stream signs in with is the isolation name the
 route made for its identity; the server keys it again under a secret of the profile with the integration's principal, which is the
 token `open` receives. Two identities get different tokens, one identity the same token on every stream, and two tunnel integrations
-never see the same one. A relay reaches public addresses only: its sockets are the integration's `orivonIntegration.net`, which the broker holds to the public internet, so a relay whose code
-connects to this computer (a local Tor or SOCKS entry at `127.0.0.1`, or `0.0.0.0`) or to a local network address is refused as every integration is, and the connection through the tunnel
+never see the same one. A relay reaches public addresses unless its granted patterns name another: its sockets are the integration's `orivonIntegration.net`, which the broker holds to those patterns, so a relay whose code
+connects to this computer (a local Tor or SOCKS entry at `127.0.0.1`, or `0.0.0.0`) or to a local network address that no granted pattern names is refused as a site is, and the connection through the tunnel
 fails. A program on this computer that carries traffic, such as a local Tor, is the person's own proxy in Settings > Tunnels (a SOCKS5 address), not a tunnel integration.
 
 **What the person sees when connections through a tunnel fail.** The tab shows `ERR_TUNNEL_CONNECTION_FAILED` and sends the person to Settings > Tunnels. The tunnel's row in Integrations > Tunnel and
@@ -446,8 +449,8 @@ passes back as `serving` on `uses.call` to attribute a nested call, and on `prog
 rules of `progress` above (the id of a call that has ended, or never was, is dropped without a word). It carries `proof`, an option of the enum `proof-ask` (`with`, `only`), when the caller asked of the proof. Values are the module's bounded type language as a table of nodes, because WIT has no
 recursive types. Every node except `root` is listed exactly once, by a container at a lower index. Any other table is refused
 `'invalid'` before it is expanded. The imports are `orivon:integration/uses`, the component's `use`, on the integration's own
-grants, `orivon:integration/progress`, its `progress`, which returns at once and never fails, and `orivon:integration/answer`, its `prove` and `unavailable`, which return at once and never fail and take the `id` of the call as `serving`. The world imports no `wasi:sockets`: a component of a logic type has no way out but codes. A component of
-an egress type that holds its grant, or whose declaration names a socket kind and whose integration holds a socket grant, is given sockets
+grants, `orivon:integration/progress`, its `progress`, which returns at once and never fails, and `orivon:integration/answer`, its `prove` and `unavailable`, which return at once and never fail and take the `id` of the call as `serving`. The world imports no `wasi:sockets`: a component that declares no socket kind has no way out but codes. A component
+whose declaration names a socket kind and whose integration holds a socket grant is given sockets
 that run through the browser's socket path, as `net` does for a page, and never ones of its own.
 
 **Where the files sit.** A component's `module` is a `.wasm` file of the offering site's bundle, and the jco output that runs it sits
@@ -456,8 +459,8 @@ output is made as `reactorTranspileCommand` in `wasi-p2/jco-output.ts` of `@oriv
 asynchronous imports and exports of the world named); a component that exports `background.run` names that export asynchronous too.
 `hash` is the SHA-256 of the module alone, so the output is held to the bundle's own tree: an install refuses a component whose
 module is not the file its declaration names, whose glue is not jco's output, lowers an import the host answers asynchronously as
-a synchronous one, names a core module the site does not publish, or names `wasi:sockets` or `wasi:http` (a socket only for a type
-that reaches the network or a declaration that names a socket kind), and a refusal leaves no row, no record and no file.
+a synchronous one, names a core module the site does not publish, or names `wasi:sockets` or `wasi:http` (a socket only for a
+declaration that names a socket kind), and a refusal leaves no row, no record and no file.
 
 **How it starts.** The host of a component is a document of the browser's own, `/.orivon-integration/component.html`, that runs no
 script of the site. When it starts, the browser reads the module and every file of the output folder once, checks each against its
@@ -492,11 +495,11 @@ milliseconds JavaScript holds exactly remains, has no timer, and ends `'unavaila
 call past its deadline; one still queued when its asker leaves is dropped unsent. `serving` on `uses.call` names the call being served: it is
 answered through the `use` bound to that call, and any other value is `'invalid'`.
 
-**Sockets.** A component of a type that reaches the network (a network node, data gathering), or whose declaration names a socket kind, is
-given `wasi:sockets` only while its integration holds that type's grant or a grant of a socket kind, and the answer is read from the browser's record at each Worker start, never from the
+**Sockets.** A component whose declaration names a socket kind is
+given `wasi:sockets` only while its integration holds a grant of a socket kind, and the answer is read from the broker's grants at each Worker start, never from the
 bundle, the declaration or the host document: a Worker started after the grant was taken back has no sockets, and glue that names
 them is refused. The sockets are the integration's own broker sockets, filed under `integration:<origin>#<declarationId>` with its
-own route identity and the reach rule of an egress integration (no loopback, local network or link-local address), reached through
+own route identity and held to its granted patterns (an address no pattern names must be public unicast), reached through
 the host document by one request and answer for each connect, lookup, read and write, and for each of a socket's other calls. A
 read asks for at most 64 KiB and a write sends at most 64 KiB, so a long transfer is many round trips; the cost is measured in
 the practice tests. A component listens and binds a datagram socket only as far as a grant its integration holds says: `listen` and `udp-bind`
@@ -506,7 +509,7 @@ does not. A listener hands over a connection for each accept the Worker waits on
 each connection and datagram socket counts against the session's sockets. A component is not offered `listenSecure`. A taken-back grant ends every socket `'revoked'`, which stops the component where
 it is rather than letting it retry, and the Worker's end closes every socket it held. The background instance is given sockets
 the same way, so a node can sync there. What a declaration lists under `capabilities` (`net`, for one) is read at install, so the glue check lets a socket import through,
-and grants nothing: a connection's reach is the type's grant, narrowed by `net`, and a listener or datagram socket is held by its own grant.
+and grants nothing: each socket's reach is the grant of its kind, over the patterns the person accepted.
 An install tests a component node in a host of its own before the person is asked, started like the host of an installed component
 but with no network and no grant to read: its Worker is started `offline`, so glue that names `wasi:sockets` runs (a node that
 reaches the network always does) and the host document refuses every socket the component opens as `denied`, which a component

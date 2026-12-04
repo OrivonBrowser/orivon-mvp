@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration, ProtocolIntegration } from '../../../contracts/index.js'
 import { buildInstallPlan, checkDeclaration } from '../install-plan.js'
 import type { InstallPlan } from '../install-plan.js'
+import { capabilityRowsOf } from '../planned-grants.js'
 import { SHA, manifestRead, planDeps } from './plan-support.js'
 import { ORIGIN, OTHER_ORIGIN, installed, seeded } from './support.js'
 
@@ -25,7 +26,16 @@ describe('a protocol in a plan', () => {
     const [item] = plan.items
     expect(item?.refusals).toEqual([])
     expect(item?.entries.map((entry) => entry.key)).toEqual(['fixproto', 'otherproto'])
-    expect(item?.grants).toEqual([{ id: 'protocol', risk: 6, words: 'Serves the pages of fixproto:// and otherproto:// addresses in your browser, with no check by Orivon of what it sends, and connects to any public server on the internet', optional: false }])
+    expect(item?.grants).toEqual([{ id: 'protocol', risk: 6, words: 'Serves the pages of fixproto:// and otherproto:// addresses in your browser, with no check by Orivon of what it sends', optional: false }])
+  })
+
+  it('has a row of Load sites from for each row it declares, after the one for each scheme, as an install adds them', async () => {
+    const plan = await planOf([protocol(['web3'], { loadRows: [{ record: 'web3', note: 'not checked' }, { record: 'web3', id: 'second', note: 'not checked' }] })])
+    const [item] = plan.items
+    expect(item?.refusals).toEqual([])
+    expect(item?.entries.map((entry) => entry.key)).toEqual(['web3', 'web3', 'web3'])
+    expect(item?.entries.map((entry) => 'row' in entry ? entry.row : undefined)).toEqual([undefined, { record: 'web3' }, { record: 'web3', id: 'second' }])
+    expect((await planOf([protocol(['web3'])])).items[0]?.entries.map((entry) => 'row' in entry)).toEqual([false])
   })
 
   it('names every scheme it lists in the question, the fifth and the last of them as the first', async () => {
@@ -71,22 +81,23 @@ describe('a protocol in a plan', () => {
 const STORAGE = 'rpc.mainnet.ethstorage.io:9545'
 
 describe('the servers a protocol reaches, in a plan', () => {
-  const net = (...needs: readonly { server: string, optional?: boolean, why: string }[]): Partial<ProtocolIntegration> => ({ net: needs })
+  const reaching = (...servers: readonly string[]): Partial<ProtocolIntegration> => ({ capabilities: { net: { https: { connect: servers } } } })
 
-  it('adds a grant for each server beside the grant of the type, naming it and carrying its why', async () => {
-    const plan = await planOf([protocol(['fixproto'], net({ server: STORAGE, optional: true, why: 'Fetches files kept in EthStorage.' }, { server: 'index.example:443', why: 'Lists names.' }))])
-    const grants = plan.items[0]?.grants ?? []
-    expect(grants.map((grant) => grant.id)).toEqual(['protocol', `net:${STORAGE}`, 'net:index.example:443'])
-    expect(grants[1]).toEqual({ id: `net:${STORAGE}`, risk: 5, words: `Connects to ${STORAGE}`, optional: true, startsOff: true, own: true, detail: 'Off until you turn it on. Fix says: "Fetches files kept in EthStorage."' })
-    expect(grants[2]).toEqual({ id: 'net:index.example:443', risk: 5, words: 'Connects to index.example:443', optional: false, own: true, detail: 'Fix says: "Lists names."' })
+  it('adds one required row for the https.connect kind beside the grant of the type, drawn as the capability rows are, and no row for a server', async () => {
+    const declaration = protocol(['fixproto'], reaching(STORAGE, 'index.example:443'))
+    const grants = (await planOf([declaration])).items[0]?.grants ?? []
+    expect(grants.map((grant) => grant.id)).toEqual(['protocol', 'capability:https.connect'])
+    expect(grants[1]).toEqual(capabilityRowsOf(declaration)[0])
+    expect(grants[1]).toMatchObject({ optional: false, own: true, capability: 'https.connect' })
+    expect(grants[1]?.words).toBe('Connect to rpc.mainnet.ethstorage.io and 1 other site')
   })
 
   it('asks nothing for a server when the declaration names none', async () => {
     expect((await planOf([protocol()])).items[0]?.grants.map((grant) => grant.id)).toEqual(['protocol'])
   })
 
-  it('refuses nothing for a server: the reader already holds it to its grammar', async () => {
-    expect(await codesOf(protocol(['fixproto'], net({ server: STORAGE, optional: true, why: 'x' })))).toEqual([])
+  it('refuses nothing for a server it lists as a pattern of its https.connect kind', async () => {
+    expect(await codesOf(protocol(['fixproto'], reaching(STORAGE)))).toEqual([])
   })
 })
 

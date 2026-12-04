@@ -35,6 +35,14 @@ const keptNamingTheSite = `{"origin":"${ORIGIN}","type":"teleport","n":1.0}`
 const keptNamingNoSite = '{"type":"teleport","n":1.0}'
 const choice = (id: string): Record<string, unknown> => ({ declarationId: id, declarationHash: HASH, name: id, codes: ['BTC_PRICE_0_1'] })
 
+/** An object that holds `members` and throws on any other: what a site's own integration may reach of the broker is named by what the test hands it. */
+const only = <T extends object>(name: string, members: T): T => new Proxy(members, {
+  get: (target, key, receiver) => {
+    if (key in target || typeof key === 'symbol' || key === 'then') return Reflect.get(target, key, receiver) as unknown
+    throw new Error(`a site's own integration reached ${name}.${key}`)
+  }
+})
+
 interface Started {
   readonly ctx: SubsystemContext
   readonly forgotten: string[]
@@ -57,7 +65,7 @@ async function started (records: readonly string[], chosen: readonly string[], w
   publishIntegrations(ctx, integrations)
   publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } } } as never)
   publishStandards(ctx, {} as never)
-  publishBroker(ctx, { use: { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet } } as never)
+  publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet }) }) as never)
   await onTheFlySubsystem.afterReady?.(ctx)
   return { ctx, forgotten, accounts }
 }
@@ -65,6 +73,14 @@ async function started (records: readonly string[], chosen: readonly string[], w
 const accountGrant = (principal: string) => ({ principal, origin: ORIGIN, declarationHash: HASH, account: { entryId: 'e', accountId: 'a', label: 'Main' }, duration: 'remembered' as const })
 
 describe('the sites\' own integrations, over a grants.json with a record this build cannot read', () => {
+  it('holds no grant in the broker\'s ledger, since it is never installed: its flows run against a broker that can only forget code grants and end a visit', async () => {
+    const { ctx, forgotten } = await started([], ['price', 'other'])
+    await ctx.onTheFly?.reconcile()
+    await ctx.onTheFly?.recheck()
+    await ctx.onTheFly?.forget(ORIGIN)
+    expect(forgotten).toEqual([PRICE, `integration:${ORIGIN}#other`])
+  })
+
   it('forget takes back the grants of a chosen integration no record holds and leaves those of the one a kept record names', async () => {
     const { ctx, forgotten } = await started([keptNaming('price')], ['price', 'other'])
     await ctx.onTheFly?.forget(ORIGIN)
@@ -161,6 +177,7 @@ describe('setting aside the records kept for a site after a Delete spared what t
     return {
       integrations: () => ctx.integrations,
       forgetGrants: (principal) => { forgotten.push(principal) },
+      forgetHeld: async () => {},
       dropAccountUse: (principal) => { accounts.dropPrincipal(principal) },
       forgetChoice: (principal) => { ctx.onTheFly?.forgetChoice(principal) },
       principalsOf: (site) => [...new Set([...ctx.onTheFly?.principalsOf(site) ?? [], ...accounts.ofOrigin(site).map((grant) => grant.principal as never)])]

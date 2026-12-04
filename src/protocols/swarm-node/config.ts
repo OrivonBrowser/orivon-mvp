@@ -1,12 +1,9 @@
 // The node's YAML and arguments, from the API port, the data directory and the secret main hands over. The key's password reaches the node
 // as an argument, which lives in the WebAssembly instance only: neither the YAML nor any other file of the data directory holds it.
 
-import { randomBytes } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { GUEST_DATA_DIR } from '../local-node/kind.js'
 import type { LocalNodeConfig, NodeSecret } from '../local-node/protocol.js'
-import { SESSION_DIR, prepareKey } from './node-key.js'
+import { SESSION_DIR } from './key-files.js'
 
 export const CONFIG_FILE = 'swarm-node.yaml'
 
@@ -38,7 +35,7 @@ export function identityDirectory (kept: boolean): string {
   return kept ? GUEST_DATA_DIR : `${GUEST_DATA_DIR}/${SESSION_DIR}`
 }
 
-function passwordOf (secret: NodeSecret): string {
+export function passwordOf (secret: NodeSecret): string {
   if (!/^[0-9a-f]{16,}$/.test(secret.value)) throw new RangeError('the key password is not a generated one')
   return secret.value
 }
@@ -46,8 +43,8 @@ function passwordOf (secret: NodeSecret): string {
 /** What this process made for itself when a start was handed no secret: it keeps nothing, and the one process runs one node, so the arguments and the key agree. */
 let own: NodeSecret | undefined
 
-function runSecret (secret: NodeSecret | undefined): NodeSecret {
-  own ??= { value: randomBytes(24).toString('hex'), kept: false }
+export function runSecret (secret: NodeSecret | undefined): NodeSecret {
+  own ??= { value: Array.from(globalThis.crypto.getRandomValues(new Uint8Array(24)), (byte) => byte.toString(16).padStart(2, '0')).join(''), kept: false }
   return secret ?? own
 }
 
@@ -95,13 +92,4 @@ export function nodeYaml (apiPort: number, kept: boolean): string {
     'skip-postage-snapshot: true',
     ''
   ].join('\n')
-}
-
-/** Makes the data directory, the node's key (`node-key.ts`) and the YAML for this run's port. */
-export async function prepareDataDir (dataDir: string, apiPort: number, secret?: NodeSecret): Promise<void> {
-  const given = runSecret(secret)
-  passwordOf(given)
-  await mkdir(dataDir, { recursive: true })
-  await prepareKey(dataDir, given)
-  await writeFile(join(dataDir, CONFIG_FILE), nodeYaml(apiPort, given.kept), { mode: 0o600 })
 }

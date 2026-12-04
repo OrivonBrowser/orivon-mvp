@@ -1,15 +1,13 @@
 # `src/protocols/swarm-node/`: Orivon's own Swarm light node
 
 **What lives here.** What makes the shared local-node host ([`../local-node/`](../local-node/)) a Swarm
-light node (Rust, `wasm32-wasip2`, transpiled by jco): [`kind.ts`](kind.ts) is its `NodeKind`,
-[`config.ts`](config.ts) writes its YAML and arguments, [`node-key.ts`](node-key.ts) makes its key, [`readiness.ts`](readiness.ts) counts its peers,
+light node (Rust, `wasm32-wasip2`, by jco): [`kind.ts`](kind.ts) is its `NodeKind`,
+[`config.ts`](config.ts) gives its YAML and arguments, [`data-dir.ts`](data-dir.ts) makes its data directory, [`node-key.ts`](node-key.ts) its key, [`readiness.ts`](readiness.ts) counts its peers,
 [`chain-mapper.ts`](chain-mapper.ts) and [`chain-import.ts`](chain-import.ts) answer its reads of the chain,
-[`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads
-when buying storage and publishing to it, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
-and [`protocol.ts`](protocol.ts) is the Swarm node's name and the notices main and the verifier host
-exchange about it. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
-that endpoint and verifies every one of them, so nothing here is trusted for content. Everything that does
-not depend on Swarm (the process, the confined network and files, the pinned-file check, the start,
+[`storage-plan.ts`](storage-plan.ts), [`upload-plan.ts`](upload-plan.ts) and [`upload-clock.ts`](upload-clock.ts) are what a person reads when buying storage and publishing, [`site-tar.ts`](site-tar.ts) is the archive a folder is posted as,
+and [`protocol.ts`](protocol.ts) is its name and the notices main and the verifier host exchange. The node serves Bee's HTTP API on a loopback port; the Swarm protocol reads chunks from
+that endpoint and verifies every one of them, so nothing here is trusted for content. What does not
+depend on Swarm (the process, the confined network and files, the pinned-file check, the start,
 the idle stop and the backoff) is shared: see the local-node README.
 
 **Durable.** Every file here takes what it needs as arguments and runs under plain vitest; the process it runs

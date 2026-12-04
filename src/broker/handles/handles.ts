@@ -459,10 +459,9 @@ export class HandleTable {
       : existing.counts()
   }
 
-  /** Origins with a live table. Exists so the no-allocation rule is testable. */
-  originCount (): number {
-    return this.#registry.size()
-  }
+  /** The keys with a live table (an origin or an integration principal), and how many there are; the count exists so the no-allocation rule is testable. */
+  origins (): readonly string[] { return this.#registry.keys() }
+  originCount (): number { return this.#registry.size() }
 
   /** The isolation key for `origin`. See ./origin-registry.ts's `key` for why this normalises rather than trusts the raw string. */
   #key (origin: string): string {

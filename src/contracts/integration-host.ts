@@ -9,6 +9,7 @@
 // resources/wit/orivon-integration.wit.
 
 import type { OrivonNet, OrivonSecrets } from './capability-api.js'
+import type { CallRow } from './integration-protocols.js'
 import type { StandardCode, OrivonUse } from './standards.js'
 
 /**
@@ -80,6 +81,11 @@ export interface IntegrationCallContext {
    * - It names nothing else of the caller: not which integration asked, nor the site or request the call serves.
    */
   readonly proof?: 'with' | 'only'
+  /**
+   * The "Load sites from" row a `canonical` or `mount` call of `PROTOCOL_0_1` serves; left out on every other call. It names the row and whether it is this
+   * integration's own (`CallRow.own`), so one protocol that brings several rows tells which a call is for. It names neither the site nor the address.
+   */
+  readonly row?: CallRow
 }
 
 /**
@@ -297,14 +303,7 @@ export interface OrivonIntegrationHost {
    * the integration's origin beneath them: a listener or a datagram port is
    * served only under a grant the integration holds, as for a site.
    */
-  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'> & {
-    /**
-     * The servers of the integration's `net` list that it holds now, each as written there; absent when it lists none, so
-     * its sockets reach any public server. The browser reads this once, when it starts the host, and a change of the servers
-     * held ends the host, which it starts again: the list stands for the host's life.
-     */
-    readonly servers?: readonly string[]
-  }
+  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
 
   /**
    * `orivon.secrets` for the integration itself: bytes sealed under a key derived from the browser's identity seed and this integration's

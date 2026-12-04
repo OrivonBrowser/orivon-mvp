@@ -3,6 +3,7 @@
 // main reaches, the calls to the sources that run as pages and to the active row of an address scheme, which main answers through the standards, and the checkpoint a test network's
 // light client asks for when it starts. Each is forgotten when the host that made it is gone.
 
+import type { CallRow } from '../../contracts/index.js'
 import type { EthNodeState, EthTestNetwork, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { createCodeCallAnswerer } from './code-call-answerer.js'
@@ -25,6 +26,8 @@ export type SourceOf = (row: string) => GatherSourceFacts | undefined
 
 /** The provider of the row a claim's handle stands for, while that row is the active, unrevoked protocol row of the scheme in this registry; until it is set, none is. */
 export type ProtocolProviderOf = (handle: string, scheme: string, scope: string | undefined) => string | undefined
+/** The "Load sites from" row a handle stands for, when it is a row an integration brought. */
+export type ProtocolRowOf = (handle: string, scheme: string) => CallRow | undefined
 
 export interface HostAsksOptions {
   /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
@@ -58,7 +61,7 @@ export interface HostAsks {
   integrationsFrom: (source: () => NameRouterSource | undefined) => void
   sourcesFrom: (sourceOf: SourceOf) => void
   /** Which provider answers for the row of a claimed scheme, read at each call. */
-  protocolRowsFrom: (providerOf: ProtocolProviderOf) => void
+  protocolRowsFrom: (providerOf: ProtocolProviderOf, rowOf?: ProtocolRowOf) => void
   /** A host starts: the mounts of an earlier one are read by no other. */
   hostStarting: () => void
   /** The host is gone or sleeps: what it waited on and mounted is forgotten. */
@@ -71,6 +74,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   let standards: () => StandardsService | undefined = () => undefined
   let sourceOf: SourceOf = () => undefined
   let protocolProviderOf: ProtocolProviderOf = () => undefined
+  let protocolRowOf: ProtocolRowOf = () => undefined
   let nodeState: (providerId: string) => EthNodeState | undefined = () => undefined
   let integrations: () => NameRouterSource | undefined = () => undefined
   const waits = createCodeWaits({ tracker: () => standards()?.tracker, waitWords: (code) => standards()?.view.lookup(code)?.waitWords })
@@ -106,7 +110,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       if (service === undefined) throw Object.assign(new Error('the standards have not started'), { code: 'unavailable' })
       return await service.router.callInternal(principal, code, fn, args, options)
     },
-    providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope)
+    providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope),
+    rowOf: (handle, scheme) => protocolRowOf(handle, scheme)
   })
   return {
     ethereumNodes,
@@ -143,7 +148,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     nodeStateFrom: (found) => { nodeState = found },
     integrationsFrom: (found) => { integrations = found },
     sourcesFrom: (found) => { sourceOf = found },
-    protocolRowsFrom: (found) => { protocolProviderOf = found },
+    protocolRowsFrom: (found, rowOf) => { protocolProviderOf = found; protocolRowOf = rowOf ?? (() => undefined) },
     hostStarting () {
       generation++
       gathers.forget()

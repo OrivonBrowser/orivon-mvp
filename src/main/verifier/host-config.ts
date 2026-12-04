@@ -28,7 +28,7 @@ import type { VerifierStore } from './verifier-store.js'
 export interface HostConfigInputs {
   readonly loadOrder: () => readonly LoadRow[]
   /** The sources installed integrations brought that load by asking a server, read once for each host built. */
-  readonly installedSources: Pick<InstalledSources, 'forHost' | 'gatherForHost'>
+  readonly installedSources: Pick<InstalledSources, 'forHost' | 'gatherForHost' | 'rowsForHost'>
   readonly ipfsLookupServiceChoice: () => boolean
   readonly routesOf: () => RouteService | undefined
   /** The Ethereum nodes that answer a name, in the person's order; undefined until the standards exist, when the light client answers alone. */
@@ -92,6 +92,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const gnosis = await gnosisConfig({ switchedOff: inputs.lightClientSwitchedOff(), servers: inputs.gnosis.servers.forHost(), artifact: inputs.gnosis.artifact, files: inputs.gnosis.files })
   const endpointSources = inputs.installedSources.forHost()
   const gatherSources = inputs.installedSources.gatherForHost()
+  const protocolRows = inputs.installedSources.rowsForHost()
   // Read last, with nothing awaited after them: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
   const ethProviders = inputs.ethProviders()
   const nameResolvers = inputs.nameResolvers()
@@ -105,6 +106,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     namePaths,
     ...(requestsCarried && { requestsCarried: true }),
     protocolSchemes,
+    ...(protocolRows.length > 0 && { protocolRows }),
     protocolPartitionSalt: stored.partitionSalt(),
     // Ethereum is read through the nodes of the person's order (`ethProviders`): the host runs no light client of its own for it.
     lightClient: undefined,

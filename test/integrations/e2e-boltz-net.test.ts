@@ -1,6 +1,7 @@
 // What the browser's own payments get from BOLTZ_NET_0_1 in the real shell, from the Boltz node that is added at a profile's first start (the packet
 // `boltz.orivon.eth`, row `https://boltz.orivon.eth#boltz-node`), against a Boltz mock on loopback standing in for api.boltz.exchange through the integration
-// test seam (test/support/integration-servers.ts): the row is there on a fresh profile with the grants an Add records, the pair's fees and limits come back as
+// test seam (test/support/integration-servers.ts): the row is there on a fresh profile with the grants an Add records and the one server its declaration names as an
+// `https.connect` pattern, the pair's fees and limits come back as
 // whole satoshis, the making of a swap sends the invoice, the refund key and the pair hash and nothing else, a swap's status is null for a swap the service does
 // not know, a request that is not well formed never leaves this computer, a refused swap is `invalid` and a service that is down is `unavailable` for a read and a
 // `timeout` for the making of a swap (it may have been made). A site cannot ask for the code: it is the browser's own.
@@ -11,6 +12,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { BOLTZ_DECLARATION } from '../../src/packages/boltz/integration/declaration.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { CLAIM_KEY, KNOWN_SWAP, MAX_SATS, MINER_FEE, MIN_SATS, PAIR_HASH, SWAP_ADDRESS, startBoltzMock } from '../support/devnets/boltz-mock.js'
 import type { BoltzMock } from '../support/devnets/boltz-mock.js'
@@ -59,7 +61,7 @@ const value = (answer: Routed): Record<string, unknown> => {
 }
 const swapRequest = { invoice: INVOICE, refundPublicKey: REFUND_KEY, pairHash: PAIR_HASH }
 
-it('[app:boltz-node-is-added-at-first-start] the Boltz node is a row of a fresh profile, added as Add adds it: the type, the one server and the browser\'s own payments', async () => {
+it('[app:boltz-node-is-added-at-first-start] the Boltz node is a row of a fresh profile, added as Add adds it: the type, the one server its pattern names and the browser\'s own payments', async () => {
   const userData = profileOf(app)
   const rows = readInstalledEntries(userData).filter((entry) => entry.origin === ORIGIN)
   expect(rows.map((entry) => ({ id: entry.id, type: entry.type, key: entry.key }))).toEqual([{ id: ROW, type: 'network-node', key: CODE }])
@@ -67,7 +69,9 @@ it('[app:boltz-node-is-added-at-first-start] the Boltz node is a row of a fresh 
   expect(records.map((record) => record.declarationId)).toEqual(['boltz-node'])
   const grants = records[0]?.grants ?? []
   expect(grants.find((grant) => grant.id === 'browser-calls')).toMatchObject({ on: true, optional: false })
-  expect(JSON.stringify(records[0])).toContain(`${SERVER_HOST}:443`)
+  // The one server is a pattern of the declaration, which the install granted to the node's principal; the record holds a row for no server.
+  expect(BOLTZ_DECLARATION.capabilities?.net?.https?.connect).toEqual([`${SERVER_HOST}:443`])
+  expect(grants.some((grant) => grant.id.startsWith('net:'))).toBe(false)
   expect(grants.every((grant) => grant.on)).toBe(true)
   // Nothing was asked: the first start answers as Add does, and the first window was drawn after the row was added.
   expect(await questionGone(app)).toBe(true)

@@ -41,6 +41,7 @@ function depsOf (integrations: IntegrationsService, owed: ReleasesOwed, over: Pa
   return {
     integrations: () => integrations,
     forgetGrants: () => {},
+    forgetHeld: async () => {},
     dropAccountUse: () => {},
     forgetChoice: () => {},
     principalsOf: () => [],

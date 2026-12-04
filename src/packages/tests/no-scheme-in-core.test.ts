@@ -1,5 +1,6 @@
 // What a link of a scheme may look like is the scheme's link-scheme file (`src/standards/link-schemes/`), read by one matcher that names no scheme. So the code that decides
-// whether a page may hand a link on (the gate), routes it (scheme routing), keeps what the person chose for it and draws the choice may name no scheme that has a file:
+// whether a page may hand a link on (the gate), routes it (scheme routing), keeps what the person chose for it and draws the choice may name no scheme that has a file, nor `eth`,
+// the scheme an integration serves (`src/packages/ethfs/`):
 // this reads every file of those folders and fails on a line that does, except the lines of the exceptions below, each held to the line it covers so the list only shrinks.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,6 +14,9 @@ const FOLDERS = ['src/main/sessions', 'src/main/scheme-routing', 'src/main/integ
 
 const escaped = (text: string): string => text.replace(/[.+*?^${}()|[\]\\]/g, '\\$&')
 const SCHEMES = LINK_SCHEMES.map((file) => escaped(file.scheme)).join('|')
+/** The scheme an integration serves that has no link-scheme file, as an address writes it (`eth://`) or an address table holds it (`scheme=eth`); the wallet's `ETH:` label is no scheme. */
+const SERVED_BY_AN_INTEGRATION = /(?<![\w-])eth:\/\/|\bscheme=eth\b|(?<![\w-])eth links?\b/i
+const SERVED_QUOTED = /['"`]eth['"`]/i
 /** A scheme as a link writes it (`name:`), as a person calls its links (`name links`) or as an address holds it (`scheme=name`). */
 const WRITTEN = new RegExp(`(?<![\\w-])(?:${SCHEMES}):|(?<![\\w-])(?:${SCHEMES}) links?\\b|\\bscheme=(?:${SCHEMES})\\b`, 'i')
 /** A scheme's name in quotes, where the line speaks of schemes: a name in quotes elsewhere (the name of an image, a wallet) is not a scheme. */
@@ -20,7 +24,7 @@ const QUOTED = new RegExp(`['"\`](?:${SCHEMES})['"\`]`, 'i')
 
 /** Whether `line` names a scheme that has a file. */
 function namesAScheme (line: string): boolean {
-  return WRITTEN.test(line) || (/scheme/i.test(line) && QUOTED.test(line))
+  return WRITTEN.test(line) || SERVED_BY_AN_INTEGRATION.test(line) || (/scheme/i.test(line) && (QUOTED.test(line) || SERVED_QUOTED.test(line)))
 }
 
 /** A line of a file that may name a scheme: the file, a piece of the line that picks it out among the file's lines, and why. */
@@ -73,6 +77,8 @@ describe('no core code names a scheme that has a link-scheme file', () => {
     expect(namesAScheme('const to = `/type/link-scheme?scheme=bitcoin`')).toBe(true)
     expect(namesAScheme("if (scheme === 'magnet') return false")).toBe(true)
     expect(namesAScheme("const ROUTED_SCHEMES = ['mailto']")).toBe(true)
+    expect(namesAScheme('// a page at eth://0x0123 is a file on Ethereum')).toBe(true)
+    expect(namesAScheme("if (scheme === 'eth') return false")).toBe(true)
   })
 
   it('leaves a wallet, a chain, an image and a package that share the name of a scheme', () => {

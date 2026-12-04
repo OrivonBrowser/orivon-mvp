@@ -1,12 +1,16 @@
-// Which network code an integration's level follows, read from its declaration. A node that declares no server (`net` is `[]`) and reads one
+// Which network code an integration's level follows, read from its declaration. A node that declares no network kind and reads one
 // network code reaches nothing but what that code's provider reaches for it, so it is never shown better connected than that provider. A node
-// that lists any server, or leaves `net` out, reaches servers of its own and follows nothing. Plain TypeScript: no Electron.
+// that declares a network kind reaches servers of its own and follows nothing. Plain TypeScript: no Electron.
+import { declaresSocketKind } from '../integrations/declared-sockets.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Integration } from '../../contracts/index.js'
 import { usesOf } from '../../integrations/dependency-graph.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { answersGroup } from './standard-router.js'
 import type { StandardsService } from './standards-service.js'
+
+/** The types that may open connections of their own. */
+const OPENS_CONNECTIONS: ReadonlySet<string> = new Set(['network-node', 'tunnel', 'data-gathering', 'protocol'])
 
 /** The network code a declaration reads through, as the module it belongs to and the groups the declaration's uses of it cover. */
 export interface FollowedCode {
@@ -15,11 +19,11 @@ export interface FollowedCode {
 }
 
 /**
- * The one network code `declaration` uses, when its `net` is `[]` and exactly one module of the codes it uses is a network node's (`nodeKind`); undefined otherwise.
+ * The one network code `declaration` uses, when it opens connections of its own (a network node, a tunnel, data gathering or a protocol) yet declares no network kind, and exactly one module of the codes it uses is a network node's (`nodeKind`); undefined otherwise.
  * Codes of one module count once, whichever profiles of it are used: a declaration that reads `ETH_NET_0_1_READONLY` and `ETH_NET_0_1` reads one network code.
  */
 export function followedCodeOf (declaration: Integration, view: Pick<StandardRegistryView, 'lookup' | 'groupsFor'>): FollowedCode | undefined {
-  if (!('net' in declaration) || declaration.net === undefined || declaration.net.length > 0) return undefined
+  if (!OPENS_CONNECTIONS.has(declaration.type) || declaresSocketKind(declaration)) return undefined
   const read = new Map<string, Set<string>>()
   for (const { code } of usesOf(declaration)) {
     const module = moduleCodeOf(code)

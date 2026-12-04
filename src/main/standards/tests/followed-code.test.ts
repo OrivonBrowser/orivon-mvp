@@ -9,31 +9,30 @@ import type { StandardsService } from '../standards-service.js'
 
 const view = createStandardRegistry(OFFICIAL_MODULES).asView()
 
-/** A declaration of a network node that reads `codes`, naming `net` as its servers (a node that names no list leaves it out). */
-const node = (codes: readonly string[], net?: readonly { server: string, why: string }[]): Integration => ({
-  type: 'network-node', id: 'feed', name: 'Feed', uses: codes.map((code) => ({ code })), ...(net === undefined ? {} : { net })
+/** A declaration of a network node that reads `codes`, declaring `servers` as `https.connect` patterns (none: no network kind). */
+const node = (codes: readonly string[], servers: readonly string[] = []): Integration => ({
+  type: 'network-node', id: 'feed', name: 'Feed', uses: codes.map((code) => ({ code })), ...(servers.length === 0 ? {} : { capabilities: { net: { https: { connect: [...servers] } } } })
 }) as never as Integration
 
 describe('the network code an integration follows', () => {
-  it('is the one network code a declaration reads when it reaches no server of its own, however many profiles of it it reads', () => {
-    const one = followedCodeOf(node(['ETH_NET_0_1_READONLY'], []), view)
+  it('is the one network code a declaration reads when it declares no network kind, however many profiles of it it reads', () => {
+    const one = followedCodeOf(node(['ETH_NET_0_1_READONLY']), view)
     expect(one?.code).toBe('ETH_NET_0_1')
     expect(one?.groups.length).toBeGreaterThan(0)
-    const both = followedCodeOf(node(['ETH_NET_0_1_READONLY', 'ETH_NET_0_1'], []), view)
+    const both = followedCodeOf(node(['ETH_NET_0_1_READONLY', 'ETH_NET_0_1']), view)
     expect(both?.code).toBe('ETH_NET_0_1')
     expect(both?.groups.length).toBeGreaterThanOrEqual(one?.groups.length ?? 0)
   })
 
-  it('is nothing for a declaration that names a server or leaves the list out, as it reaches servers of its own', () => {
-    expect(followedCodeOf(node(['ETH_NET_0_1_READONLY'], [{ server: 'rpc.example:443', why: 'The node.' }]), view)).toBeUndefined()
-    expect(followedCodeOf(node(['ETH_NET_0_1_READONLY']), view)).toBeUndefined()
+  it('is nothing for a declaration that declares a network kind, as it reaches servers of its own', () => {
+    expect(followedCodeOf(node(['ETH_NET_0_1_READONLY'], ['rpc.example:443']), view)).toBeUndefined()
   })
 
   it('is nothing when it reads no network code, a code the registry does not hold, or more than one network code', () => {
-    expect(followedCodeOf(node([], []), view)).toBeUndefined()
-    expect(followedCodeOf(node(['NAMES_0_1'], []), view)).toBeUndefined()
-    expect(followedCodeOf(node(['NOPE_0_1'], []), view)).toBeUndefined()
-    expect(followedCodeOf(node(['ETH_NET_0_1_READONLY', 'BTC_NET_0_1'], []), view)).toBeUndefined()
+    expect(followedCodeOf(node([]), view)).toBeUndefined()
+    expect(followedCodeOf(node(['NAMES_0_1']), view)).toBeUndefined()
+    expect(followedCodeOf(node(['NOPE_0_1']), view)).toBeUndefined()
+    expect(followedCodeOf(node(['ETH_NET_0_1_READONLY', 'BTC_NET_0_1']), view)).toBeUndefined()
   })
 })
 

@@ -13,7 +13,8 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 | `thorchain/` | The THORChain package, a packet: the THORNode node (`THORNODE_NET_0_1`), one declaration of the site `thorchain.orivon.eth` with a hidden page, added to a profile at its first start from the files the build carries |
 | `boltz/` | The Boltz package, a packet: the Boltz node (`BOLTZ_NET_0_1`), one declaration with a hidden page, added to a profile at its first start from the files the build carries |
 | `search/` | The search package: the nine engines that come with the browser, as the declarations of a packet (`orivon.search`) added at a profile's first start |
-| `swarm/` | The Swarm package: the storage and the own node's page |
+| `swarm/` | The Swarm package: the storage and the own node's page, and the Swarm node's own page (`integration/`, `packet.ts`) |
+| `ethfs/` | The eth:// package: the integration's page and its packet, the `orivon.ethfs` package the browser adds at the first start |
 | `web3/` | The web3:// package: the client, the integration's page and its packet, the `orivon.web3` package the browser adds at the first start |
 | `components/` | The components package: how the shelf lists the parts of Orivon's own that core still describes as rows |
 | `attila/` | The Attila package: the Web3 Score provider that comes with the browser, built into a site and added at a profile's first start |
@@ -22,7 +23,7 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 
 A package folder holds `main/` (the code that runs in the main process, tied to Electron) and `renderer/` (its page, durable DOM code over the bridge), as its pieces need, and a `README.md`. A package whose code also runs outside both keeps that in folders of its own, none of which imports `main/` (`web3/` has `client/` and `integration/`; `nodes/`, `thorchain/` and `boltz/` have `integration/`).
 
-**A packet.** A package the build pre-installs has a `packet.ts` at its root, outside `main/`: the files of its site (pages, the sources of its page scripts, the files it names by repository path such as a `.crx`, its manifest) as `PacketContent`, which the build reads without Electron. Its door exports the `PacketListing` that names it, and one line of `preinstalled.ts` lists it (`../main/preinstalled/README.md` says what the build checks).
+**A packet.** A package the build pre-installs has a `packet.ts` at its root, outside `main/`: the files of its site (pages, the sources of its page scripts, the files it names by repository path such as a `.crx`, its manifest) as `PacketContent`, which the build reads without Electron. Its door exports the `PacketListing` that names it, and one line of `preinstalled.ts` lists it. The build reads that list in plain Node, where no file may import a value of `electron`: a package whose door is tied to Electron keeps its listing in a `listing.ts` at its root, which the door passes on and the list imports (`ipfs/`) (`../main/preinstalled/README.md` says what the build checks).
 
 **The door.** Core reaches a package through exactly two files: `<name>/main/index.ts`, called once from where the standards install and where the internal pages start, and `<name>/renderer/index.ts`,
 imported by `../renderer/pages/package-gui/builtin-modules.ts`, the one list of the pages. Everything else under a package is its own: core imports none of it, and a test of core may. What a

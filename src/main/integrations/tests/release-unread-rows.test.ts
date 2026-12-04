@@ -25,7 +25,7 @@ describe('a site that holds a row this build cannot read', () => {
     rigs.push(made)
     return made
   }
-  const serviceOf = (made: Rig, userData: string) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, owed: createReleasesOwed({ userData, log: () => {} }) })
+  const serviceOf = (made: Rig, userData: string) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, owed: createReleasesOwed({ userData, log: () => {} }) })
 
   /** A profile whose site has left its files behind and is owed their release, and whose installed.json holds a row of the site this build cannot read. */
   async function leftover (kept = UNREAD): Promise<string> {
@@ -84,7 +84,7 @@ describe('a site that holds a row this build cannot read', () => {
     const bundles = { release, holdsFiles: async () => true }
     const owed = createReleasesOwed({ userData: undefined })
     expect(await releaseWithoutTurn({ integrations: next.integrations, bundles, owed }, ORIGIN)).toBe('stays')
-    expect(await releaseIfLast({ integrations: next.integrations, bundles, use: next.use, owed }, ORIGIN)).toBe('stays')
+    expect(await releaseIfLast({ integrations: next.integrations, bundles, use: next.use, broker: next.broker, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, owed }, ORIGIN)).toBe('stays')
     expect(release).not.toHaveBeenCalled()
     expect(owed.list()).toEqual([])
   })
@@ -99,7 +99,7 @@ describe('a site that is owed a release while another site holds a row this buil
     rigs.push(made)
     return made
   }
-  const serviceOf = (made: Rig, userData: string) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, owed: createReleasesOwed({ userData, log: () => {} }) })
+  const serviceOf = (made: Rig, userData: string) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, owed: createReleasesOwed({ userData, log: () => {} }) })
 
   /** A profile whose site has left its files behind and is owed their release, and whose installed.json holds the row `kept`. */
   async function leftover (kept: string): Promise<string> {
@@ -129,7 +129,7 @@ describe('a site that is owed a release while another site holds a row this buil
     const userData = await leftover(KEPT_ELSEWHERE)
     const next = open(userData)
     const owed = createReleasesOwed({ userData, log: () => {} })
-    expect(await releaseIfLast({ integrations: next.integrations, bundles: next.bundles, use: next.use, owed }, ORIGIN)).toBe('released')
+    expect(await releaseIfLast({ integrations: next.integrations, bundles: next.bundles, use: next.use, broker: next.broker, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, owed }, ORIGIN)).toBe('released')
     expect(await next.bundles.holdsFiles(ORIGIN)).toBe(false)
   })
 
@@ -149,7 +149,7 @@ describe('a site that is owed a release while another site holds a row this buil
     const owed = createReleasesOwed({ userData, log: () => {} })
     owed.drop(ORIGIN)
     owed.drop(OTHER_ORIGIN)
-    expect(await releaseIfLast({ integrations: next.integrations, bundles: next.bundles, use: next.use, owed }, ORIGIN)).toBe('stays')
+    expect(await releaseIfLast({ integrations: next.integrations, bundles: next.bundles, use: next.use, broker: next.broker, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, owed }, ORIGIN)).toBe('stays')
     expect(await releaseWithoutTurn({ integrations: next.integrations, bundles: next.bundles, owed }, ORIGIN)).toBe('stays')
     expect(await next.bundles.holdsFiles(ORIGIN)).toBe(true)
     expect(owed.list()).toEqual([])

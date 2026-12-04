@@ -26,6 +26,8 @@ export class Told extends Error {
 
 /** The step names that stand for what the IPFS node kept, in the site's own code and in the integrations it added. */
 const FILES_KEPT = 'files kept through IPFS'
+const FOLDERS_KEPT = 'files folders of the integrations removed'
+const FOLDERS_KEPT_LATER = 'The files folder of an integration this Delete removed could not be deleted, and deleting again does not retry it. It stays in this profile on this computer.'
 const FILES_KEPT_LATER = 'Orivon\'s IPFS node did not let go of files the site or an integration it added kept, and deleting again does not retry them. Clearing Cached files under Privacy removes them, along with everything else the node keeps for other sites and integrations.'
 
 /** What a Delete asks of the set-aside of the records of a site this version cannot read: it went, or it did not, and why. */
@@ -154,8 +156,11 @@ export interface DeleteChoice {
 /** Nothing ticked: the Delete of a site takes none of what it added to the browser, and leaves the records this version cannot read. */
 export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [], keptRecords: false, addresses: false }
 
-/** What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept; or it stayed, and why. */
-export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string, readonly words?: string }
+/**
+ * What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept (`keptFilesRemain`), when its files folder could
+ * not be deleted (`folderRemains`), or when the wallet could not read its connections file and wrote their forget down (`walletOwed`); or it stayed, and why.
+ */
+export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean, readonly folderRemains?: boolean, readonly walletOwed?: boolean } | { readonly ok: false, readonly reason: string, readonly words?: string }
 
 /** The reason of a removal that a file of the registry that cannot be used refused: a second Delete refuses it again until Orivon starts with a usable file. */
 const LIST_UNREADABLE = 'list-unreadable'
@@ -248,6 +253,20 @@ export function removedFilesStep (remain: Set<string>): DeleteStep {
     later: FILES_KEPT_LATER,
     run: (origin) => {
       if (remain.delete(origin)) throw new Error('the IPFS node did not let go of what a removed integration kept')
+    }
+  }
+}
+
+/**
+ * The step that tells the person when the files folder of a removed integration could not be deleted. The removal deletes the folder itself and says so in its
+ * result when it cannot, and a removed integration no longer lists anything, so this is the one place the Delete can say so. `remain` holds the origins whose removal reported it.
+ */
+export function removedFoldersStep (remain: Set<string>): DeleteStep {
+  return {
+    name: FOLDERS_KEPT,
+    later: FOLDERS_KEPT_LATER,
+    run: (origin) => {
+      if (remain.delete(origin)) throw new Error('the files folder of a removed integration could not be deleted')
     }
   }
 }

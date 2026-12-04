@@ -4,6 +4,7 @@
 
 import type { SchemeClaim } from '../protocols/scheme-claims.js'
 import { isReservedOrigin } from './reserved-origin.js'
+import { declarationIdOf, loadFactsOf } from './load-rows.js'
 import { isReservedScheme } from './reserved.js'
 import { activeFor } from './registry-model.js'
 import type { IntegrationEntry } from './registry-model.js'
@@ -52,10 +53,44 @@ export function claimedSchemes (entries: readonly IntegrationEntry[], revocation
       scheme: active.key,
       followsNames: declaration?.followsNames === true,
       ...(declaration?.loadingScreen === undefined ? {} : { loadingScreen: declaration.loadingScreen }),
+      ...(declaration?.identity === undefined ? {} : { identity: declaration.identity }),
       row: active.id,
       name: active.name,
       ...(offeringSite(active) === undefined ? {} : { site: offeringSite(active) as string })
     })
   }
   return claimed
+}
+
+/** A row of the load order that a protocol brought and the protocol entry that reads it: the row's own id in the person's order, before main makes a handle of it. */
+export interface ClaimedRow {
+  /** The id of the row's entry in the registry, which is its id in the person's load order. */
+  readonly row: string
+  /** The record type the row loads. */
+  readonly record: string
+  /** The scheme of the addresses the row asks about. */
+  readonly scheme: string
+  /** The protocol entry that declared the row and reads it, in the scheme: the integration the row is, whichever entry is the active one of the scheme. */
+  readonly reader: IntegrationEntry
+  /** The name its declaration gave the row (`CallRow.own`). */
+  readonly own?: string
+}
+
+/**
+ * The rows protocols brought that are read now: each is read by the protocol that declared it, while that protocol is on in the scheme its records are addressed
+ * in and is not revoked. A row whose protocol is off, removed or revoked is in no list, so it loads nothing and is never answered for.
+ */
+export function claimedRows (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow[] {
+  const rows: ClaimedRow[] = []
+  for (const entry of entries) {
+    if (entry.type !== 'data-gathering' || entry.declaration?.type !== 'protocol') continue
+    // The scheme of a row's records is the declaring protocol's own: a protocol that serves several reads its rows under the first of them its registry holds.
+    const owner = declarationIdOf(entry)
+    const reader = entries.find((each) => each.type === 'protocol' && each.id === owner)
+    if (reader === undefined || reader.state !== 'on' || revocationOf(reader) !== undefined || isReservedScheme(reader.key)) continue
+    const scheme = reader.key
+    const own = loadFactsOf(entry)?.own
+    rows.push({ row: entry.id, record: entry.key, scheme, reader, ...(own === undefined ? {} : { own }) })
+  }
+  return rows
 }

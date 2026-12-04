@@ -81,7 +81,7 @@ describe('the packages this build ships', () => {
     expect(of('builtin:gnosis-light-client')).toBe('orivon.nodes')
     expect([...new Set(rows.filter((row) => packageNameOfRow(row) === 'orivon.nodes').map((row) => row.id))]).toEqual(['builtin:gnosis-light-client'])
     expect(of('builtin:thorchain')).toBe('orivon.thorchain')
-    expect(of('builtin:load-ethfs')).toBe('orivon.ethfs')
+    expect(of('builtin:ethfs')).toBe('orivon.ethfs')
     expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.nodes')?.protocols).toBeUndefined()
   })
 
@@ -89,10 +89,9 @@ describe('the packages this build ships', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
     expect(of('builtin:load-ipfs-gateways')).toBe('orivon.ipfs')
     expect(of('builtin:load-swarm-node')).toBe('orivon.swarm')
-    // The Ethereum light client is a packet's row; the web3:// load-order row is filed under the card of the packet that holds that name.
+    // The Ethereum light client is a packet's row, and the web3:// and EthFS load-order rows are the packets' own: no card is left for them here.
     expect(of('builtin:helios')).toBeUndefined()
     expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ethereum')).toBe(false)
-    expect(of('builtin:load-web3')).toBe('orivon.web3')
     expect(of('builtin:ens')).toBe('orivon.ens')
     expect(of('builtin:payment-sheet')).toBe('orivon.wallet')
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')

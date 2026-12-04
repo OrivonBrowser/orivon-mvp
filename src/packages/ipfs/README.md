@@ -6,6 +6,7 @@
 | Folder | What it is | Tied to Electron? |
 |---|---|---|
 | `main/index.ts` | The door: `installIpfsPackage` starts the service when the standards install, and `ipfsPackageDomains` gives the internal domain the page asks | Yes, through the service it starts |
+| `listing.ts` | The packet's `PacketListing`, apart from the door so the build's list of packets reads it in plain Node | No |
 | `main/pinning/` | The service, its connection, its setup and its domain ([`README.md`](main/pinning/README.md)) | Only `install-pinning.ts` |
 | `main/pinning-slot.ts` | The slot the page's domain reads the connection through | Yes, through the context type |
 | `node/` | The IPFS node's own page: it holds the node's API port, runs the node's component at the first connection, and keeps the node's files in its own storage ([`README.md`](node/README.md)). The browser runs it as any installed node: its declaration lists the loopback port, and core reads that port from the registry's row (`src/main/verifier/page-node.ts`) and starts or stops nothing | No: a hidden page, a Worker and Web platform calls |

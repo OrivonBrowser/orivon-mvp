@@ -185,15 +185,10 @@ this file: structured clone refuses it, `executeJavaScript` rejects, and
 `../capabilities/web.ts` answers `'invalid'`. Depth is bounded because the script is untrusted
 input to the broker's own process: a clean `'invalid'`, never a stack overflow.
 
-**[`egress-reach.ts`](egress-reach.ts) is a class rule, not a pattern list.** An integration holds a grant for its
-type and names no host, so what it may connect to is decided by the address alone: any public unicast address on any
-port, and never this machine, the local network, a link-local address (the cloud metadata endpoint included), a
-multicast group or a reserved one. A name is refused whole when any one of its answers is not public, as `unreachable` (the
-code a name that does not exist gets, so an integration cannot list the names of the person's own network), and only the
-checked list is dialled: the name is resolved once, so a second answer cannot differ from the one that was checked
-(DNS rebinding). The numeric spellings a resolver may still take for an address (`2130706433`, `0x7f.1`) are refused as
-names, and the `.localhost` namespace with them. The host lists of `connect.ts` are not reused: a site's connect grant
-names the hosts it may reach, and a rule that names none needs no pattern grammar.
+**An integration's connections are checked against its granted patterns, by the code a site's are.** `connect.ts`, `connect-secure.ts` and `lookup.ts` read the patterns the principal was granted and
+have no branch on who holds them: a private or loopback address is reached only when a pattern names it, a name is resolved once and every answer must pass, and only the checked list is dialled
+(DNS rebinding). A refusal is `denied`, in the words a site gets, and a principal that holds no pattern reaches nothing. What an integration may reach is its declaration's `capabilities.net`, which
+the person accepted at install, never a class of address of this folder's.
 
 **[`principal.ts`](principal.ts)'s `principalKey` is the one key a grant, a handle table and a holder's data are filed under:** a
 site's isolation key or an integration's principal as built, and null for an extension's principal, an `internal:` caller and a

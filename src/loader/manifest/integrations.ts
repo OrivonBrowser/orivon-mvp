@@ -9,7 +9,6 @@ import { createHash } from 'node:crypto'
 import { INTEGRATION_LIMITS, INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { Integration, IntegrationHosting, IntegrationType } from '../../contracts/index.js'
 import { canonicalJson } from '../../standards/canonical-json.js'
-import { MAX_NET_NEEDS, MAX_NET_SERVER, MAX_NET_WHY, parseNetServer } from '../../standards/net-need.js'
 import { readDevices } from './devices.js'
 import { readIntegrationCapabilities } from './integration-capabilities.js'
 import { checkId, checkStandardCode, compact, bundlePath, present, rejectionReason, requiredText, sha256, skip, skipReason, stringList } from './integration-values.js'
@@ -20,7 +19,6 @@ import { describeValue, extraKey, isRecord, reject } from './manifest.js'
 /** The parity guard (scripts/guards/manifest-parity.mjs) reads these lists against `contracts/integrations.ts`, `account-descriptors.ts` and `integration-protocols.ts`. */
 const INTEGRATION_BASE_KEYS = ['id', 'name', 'hosting', 'entry', 'module', 'hash', 'export', 'onTheFly', 'background', 'uses', 'capabilities', 'panel', 'icon']
 const INTEGRATION_USE_KEYS = ['code', 'optional', 'why']
-const INTEGRATION_NET_KEYS = ['server', 'optional', 'why']
 const ACCOUNT_ALGORITHM_KEYS = ['mode', 'scheme', 'capabilities']
 const ACCOUNT_KEY_KEYS = ['keyList', 'held', 'transport']
 const ACCOUNT_CONTEXT_KEYS = ['chain', 'network', 'maxPayloadSize']
@@ -29,10 +27,10 @@ const ACCOUNT_INTEGRATION_KEYS = ['type', 'descriptors', 'hid', 'camera']
 const CRYPTO_INTEGRATION_KEYS = ['type', 'codes']
 const ADDRESS_LIST_INTEGRATION_KEYS = ['type', 'codes']
 const PAYMENT_INTEGRATION_KEYS = ['type', 'legs']
-const NETWORK_NODE_INTEGRATION_KEYS = ['type', 'codes', 'local', 'runner', 'net']
-const TUNNEL_INTEGRATION_KEYS = ['type', 'kinds', 'net']
+const NETWORK_NODE_INTEGRATION_KEYS = ['type', 'codes', 'local', 'runner']
+const TUNNEL_INTEGRATION_KEYS = ['type', 'kinds']
 const NAME_RESOLUTION_INTEGRATION_KEYS = ['type', 'namespaces', 'codes', 'contracts', 'gateways']
-const DATA_GATHERING_INTEGRATION_KEYS = ['type', 'records', 'endpoint', 'net']
+const DATA_GATHERING_INTEGRATION_KEYS = ['type', 'records', 'endpoint', 'loadRows']
 const WEB3_SCORE_INTEGRATION_KEYS = ['type', 'address', 'outputs']
 const EXTENSION_INTEGRATION_KEYS = ['type', 'crx', 'hash']
 const LIBRARY_INTEGRATION_KEYS = ['type', 'library', 'module', 'hash']
@@ -42,10 +40,7 @@ const DASHBOARD_INTEGRATION_KEYS = ['type']
 const SEARCH_INTEGRATION_KEYS = ['type', 'url', 'suggest', 'keyword', 'mode']
 const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes']
 const AI_AGENT_INTEGRATION_KEYS = ['type']
-const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'net']
-
-/** The types that open connections of their own, and so may name the servers they reach in `net`. */
-const NET_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['network-node', 'tunnel', 'data-gathering', 'protocol'])
+const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'loadRows', 'identity', 'readsEndpoints']
 
 const TYPE_KEYS: Readonly<Record<IntegrationType, readonly string[]>> = {
   account: ACCOUNT_INTEGRATION_KEYS,
@@ -166,7 +161,7 @@ function readEntry (entry: unknown, path: string): Integration | string {
     const extra = extraKey(entry, [...INTEGRATION_BASE_KEYS, ...TYPE_KEYS[known]])
     if (extra !== null) skip(`${path} has an unrecognised field: ${describeValue(extra)}`)
 
-    const own = known === 'account' ? readAccount(entry, path) : NET_TYPES.has(known) ? { ...TYPE_READERS[known](entry, path), net: readNet(entry, path) } : TYPE_READERS[known](entry, path)
+    const own = known === 'account' ? readAccount(entry, path) : TYPE_READERS[known](entry, path)
     const common = readCommon(entry, known, path)
     checkConsistency(known, common, own, path)
     return compact({ type, ...common, ...own }) as unknown as Integration
@@ -226,29 +221,6 @@ function readUses (entry: Fields, path: string): readonly Fields[] | undefined {
   })
 }
 
-/** The servers a network node, tunnel, data gatherer or protocol reaches: each one a need of its own, once, with the words the install question and the integration's page show. */
-function readNet (entry: Fields, path: string): readonly Fields[] | undefined {
-  const raw = present(entry, 'net')
-  if (raw === undefined) return undefined
-  const field = `${path}.net`
-  if (!Array.isArray(raw)) reject(`${field} must be an array, got ${describeValue(raw)}`)
-  if (raw.length > MAX_NET_NEEDS) reject(`${field} has ${String(raw.length)} entries, more than the ${String(MAX_NET_NEEDS)} allowed`)
-  const seen = new Set<string>()
-  return raw.map((need: unknown, index) => {
-    const at = `${field}[${String(index)}]`
-    if (!isRecord(need)) return reject(`${at} must be an object, got ${describeValue(need)}`)
-    const extra = extraKey(need, INTEGRATION_NET_KEYS)
-    if (extra !== null) skip(`${at} has an unrecognised field: ${describeValue(extra)}`)
-    const server = requiredText(need, at, 'server', MAX_NET_SERVER)
-    if (parseNetServer(server) === undefined) reject(`${at}.server must be one lower-case host name and one port, such as rpc.example.org:9545 (no wildcard, address, path or range), got ${describeValue(server)}`)
-    if (seen.has(server)) reject(`${at}.server repeats an earlier need: ${describeValue(server)}`)
-    seen.add(server)
-    const optional = present(need, 'optional')
-    if (optional !== undefined && typeof optional !== 'boolean') reject(`${at}.optional must be true or false, got ${describeValue(optional)}`)
-    return compact({ server, optional, why: requiredText(need, at, 'why', MAX_NET_WHY) })
-  })
-}
-
 /** A pinned module needs its hash and a hash needs its file; a library carries no grants. */
 function checkConsistency (type: IntegrationType, common: Fields, own: Fields, path: string): void {
   const module = common.module ?? own.module
@@ -261,7 +233,6 @@ function checkConsistency (type: IntegrationType, common: Fields, own: Fields, p
   if (module === undefined && hash !== undefined) reject(`${path}.hash needs the module it is the hash of`)
   if (common.hosting === 'component' && module === undefined) reject(`${path}.module is required when hosting is "component"`)
   if (common.export !== undefined && module === undefined) reject(`${path}.export needs the module that exports it`)
-  if (own.net !== undefined && effectiveHosting({ type, ...common, ...own } as unknown as Integration) === 'data') reject(`${path}.net names servers an entry that runs no code cannot reach: give it a page or a component, or leave net out`)
   if (type === 'library' && (common.uses !== undefined || common.capabilities !== undefined || common.background !== undefined)) reject(`${path} is a library, which has no grants of its own: it declares none of uses, capabilities and background`)
 }
 

@@ -1,7 +1,6 @@
 // What the domain adds to the list `pageList` built, once it knows more than the registry holds: a Web3 Score provider's block list, a Crypto's
-// verified mark, the memory a background host costs, and the folder an unpacked integration was loaded from.
+// verified mark, and the folder an unpacked integration was loaded from.
 import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
-import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
 import type { PageList, PageRow } from './page-rows.js'
@@ -30,25 +29,6 @@ export function withVerified (list: PageList, isVerified: (id: string) => boolea
   return {
     ...list,
     rows: list.rows.map((row) => !row.builtIn && asked(row) && isVerified(row.id) ? { ...row, verified: true as const } : row)
-  }
-}
-
-/** The words a row wears while its integration's host runs in the background pool. */
-export const hostCostWords = (costMb: number): string => `Runs in the background, about ${String(costMb)} MB`
-
-/**
- * `list` with each row whose integration has a host in the background pool now saying so, after the note it already had. `costOf` answers by
- * principal with that host's cost in MB, or undefined when none runs in the background.
- */
-export function withHostCosts (list: PageList, entries: ReadonlyArray<Pick<IntegrationEntry, 'id' | 'principal'>>, costOf: (principal: string) => number | undefined): PageList {
-  const principalOf = new Map(entries.flatMap((entry) => entry.principal === undefined ? [] : [[entry.id, entry.principal] as const]))
-  return {
-    ...list,
-    rows: list.rows.map((row) => {
-      const principal = principalOf.get(row.id)
-      const cost = principal === undefined ? undefined : costOf(principal)
-      return cost === undefined ? row : { ...row, note: row.note === undefined ? hostCostWords(cost) : `${row.note} \u00b7 ${hostCostWords(cost)}` }
-    })
   }
 }
 

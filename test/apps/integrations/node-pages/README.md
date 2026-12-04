@@ -1,6 +1,6 @@
 # `test/apps/integrations/node-pages/`: network nodes that are pages
 
-**What lives here.** Six sites that each offer a network node (or two integrations) whose page is its script, served as the
+**What lives here.** Seven sites that each offer a network node (or two integrations) whose page is its script, served as the
 bundle an integration host runs. A folder holds one site's pages and `<folder>-site.mjs` returns them as a map and as the files of a
 site with its manifest; a spec imports the `*-site.mjs` of the node it needs. Each is described below by its folder.
 
@@ -63,7 +63,7 @@ none was asked while the browser was still asking the person.
 `boltz/` is the bundle of a site whose page, `node.js`, provides `BOLTZ_NET_0_1`, the code only the browser's own payments call, from the three
 routes of a Boltz API fetched with the page's own `fetch`: the pair's terms, the making of a swap and a swap's status. It refuses what the standard's
 tests ask of a node (an invoice, a key, a hash of the terms or a swap id that is none) and a swap the service refuses is `invalid`. `boltz-site.mjs` returns the
-files as a map, and as the files of a site that offers the page as a network node, with the service's address written into `config.js` and an optional `net`.
+files as a map, and as the files of a site that offers the page as a network node, with the service's address written into `config.js` and an optional `capabilities` (the `https.connect` patterns that name the service).
 
 ## `bad-eth/`: a network node that fails its tests
 
@@ -72,7 +72,14 @@ a node refuse: any string is an address to it, and any range of logs is one it w
 refusal of each, so the install turns it away. `bad-eth-site.mjs` returns the files as a map, and as the files of a site that offers the page as a
 network node.
 
+## `ipfs-port/`: an IPFS node that declares a port and holds none
+
+`ipfs-port/` is the bundle of a site whose page does nothing but carry the probes of `btc/probe.js`. Its `network-node` integration lists one loopback port in
+`tcp.listen.local` (`ipfsPortSiteFiles(port)`, the port a spec names or `FIXTURE_NODE_PORT`) and never listens on it: a spec starts a stand-in server there, so the
+gate that keeps pages from a node's port, Settings' line for the node and the verifier host's read of it are tried against a node that is installed and holds
+nothing. `test/integrations/ipfs-port-listing.ts` lists it as the build's only packet.
+
 **What it depends on.** Nothing at runtime beyond the pages' own files; `btc/` is pointed at `test/support/esplora-fixture.ts`, the
-explorer it reads. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
+explorer it reads, and `ipfs-port/` reads `btc/probe.js`. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
 
 **What it must never import.** Anything under `src/`.

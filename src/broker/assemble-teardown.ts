@@ -10,6 +10,7 @@ import type { GrantLedger } from './grants/grant-ledger.js'
 import type { GrantsChangeEmitter } from './grants/grant-events.js'
 import type { PickedPath, PickedPathLedger } from './grants/picked-path-ledger.js'
 import type { HandleTable } from './handles/handles.js'
+import { parsePrincipal } from './policy/principal.js'
 
 export interface TeardownDeps {
   readonly canonical: (origin: string) => string
@@ -29,11 +30,15 @@ export interface Teardown {
   readonly revokePersisted: (origin: string, capability: CapabilityKind) => Promise<boolean>
   readonly revokeUserSelectedPath: (origin: string, pickId: string) => Promise<boolean>
   readonly dropOrigin: (origin: string) => Promise<void>
+  readonly endIntegrationSockets: (match?: (principal: string) => boolean) => Promise<void>
   readonly endVisit: (origin: string) => Promise<void>
   readonly forgetCodeGrants: (origin: string) => Promise<void>
   readonly forgetAllSiteCodeGrants: () => Promise<void>
   readonly forgetOrigin: (origin: string) => Promise<void>
 }
+
+/** The kinds that open or accept a socket, or resolve a name for one. */
+const SOCKET_KINDS: readonly CapabilityKind[] = ['tcp.connect', 'https.connect', 'udp.send', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network']
 
 export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest }: TeardownDeps): Teardown {
   /** Revokes by (origin, capability) so the settings list can revoke an app
@@ -156,5 +161,25 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
   }
 
   const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, codeGrants, forgetPinnedManifest, grantsChanged })
-  return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin }
+  /**
+   * Ends every socket, listener and call in flight that an integration principal `match` accepts opened under a grant of a network kind (all of them
+   * when omitted), `revoked`, and leaves the grants as they are. For a change under a live socket that no grant made: the route its traffic leaves by
+   * moved, or the integration was turned off. A principal's next connect is served by its grant as before.
+   */
+  async function endIntegrationSockets (match: (principal: string) => boolean = () => true): Promise<void> {
+    const ended: Array<Promise<void>> = []
+    for (const key of handleTable.origins()) {
+      if (parsePrincipal(key)?.kind !== 'integration' || !match(key)) continue
+      for (const kind of SOCKET_KINDS) {
+        const live = ledger.currentGrant(key, kind)
+        if (live === undefined) continue
+        ended.push(handleTable.revoke(key, live.id))
+        // `revoke` ends what the grant carried and remembers the id as spent; the grant stands, so its id is issued again for the next call.
+        handleTable.grantIssued(key, live.id)
+      }
+    }
+    await Promise.all(ended)
+  }
+
+  return { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin }
 }

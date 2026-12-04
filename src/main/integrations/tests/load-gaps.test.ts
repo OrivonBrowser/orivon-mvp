@@ -17,8 +17,8 @@ const TORRENT = 'builtin:no-source-magnet'
 const MINE: Integration = { type: 'data-gathering', id: 'mine', name: 'Mine', records: ['arw'] }
 const MINE_ID = 'https://source.example#mine'
 const SOURCES = DEFAULT_LOAD_ORDER.map((row) => loadEntryId(row.id))
-const CHECKED = SOURCES.slice(0, 6)
-const SERVERS = SOURCES.slice(6)
+const CHECKED = SOURCES.slice(0, 5)
+const SERVERS = SOURCES.slice(5)
 
 function open (userData: string, privateSession = false): IntegrationsService {
   const made = createIntegrationsService({ userData, privateSession, log: () => {} })
@@ -44,12 +44,11 @@ const place = (made: IntegrationsService, id: string, key: string, toIndex: numb
 }
 
 describe('a record type no source gathers keeps its place in the load order', () => {
-  it('has no stand-in for a record type a built-in source gathers: the contract a name\'s web3 record names', () => {
+  it('has no stand-in for a record type a declaration brings a row for, and no row of it, until that integration is installed: core holds no row of its own for it', () => {
     const list = listOf(open(profile()))
     expect(list).toContain(ARW)
     expect(list).toContain(TORRENT)
-    expect(list).toContain(loadEntryId('web3'))
-    expect(list.filter((id) => id.includes('no-source-web3'))).toEqual([])
+    expect(list.filter((id) => id.includes('web3'))).toEqual([])
   })
 
   it('stays where the person put it after a save and a reload', () => {
@@ -79,7 +78,7 @@ describe('a record type no source gathers keeps its place in the load order', ()
     const made = open(profile())
     place(made, ARW, 'arw', 2)
     expect(loadOrderOf(made.entries())).toEqual(DEFAULT_LOAD_ORDER)
-    expect(shownOf(made)).toEqual([...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2, 6), TORRENT, ...SERVERS])
+    expect(shownOf(made)).toEqual([...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2, 5), TORRENT, ...SERVERS])
   })
 
   it('refuses to be switched on', () => {
@@ -102,7 +101,7 @@ describe('the first source installed for a record type takes the place of its ro
     const made = open(dir)
     place(made, ARW, 'arw', 2)
     expect(made.install(installed(MINE, 'arw', 'https://source.example')).ok).toBe(true)
-    expect(shownOf(made)).toEqual([...SOURCES.slice(0, 2), MINE_ID, ...SOURCES.slice(2, 6), TORRENT, ...SERVERS])
+    expect(shownOf(made)).toEqual([...SOURCES.slice(0, 2), MINE_ID, ...SOURCES.slice(2, 5), TORRENT, ...SERVERS])
     expect(shownOf(open(dir))).toEqual(shownOf(made))
     expect(loadOrderOf(made.entries()).map((row) => row.id)).toEqual([...DEFAULT_LOAD_ORDER.slice(0, 2).map((row) => row.id), MINE_ID, ...DEFAULT_LOAD_ORDER.slice(2).map((row) => row.id)])
   })
@@ -121,7 +120,7 @@ describe('the first source installed for a record type takes the place of its ro
     place(made, ARW, 'arw', 2)
     made.install(installed(MINE, 'arw', 'https://source.example'))
     expect(made.uninstall(MINE_ID).ok).toBe(true)
-    const expected = [...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2, 6), TORRENT, ...SERVERS]
+    const expected = [...SOURCES.slice(0, 2), ARW, ...SOURCES.slice(2, 5), TORRENT, ...SERVERS]
     expect(shownOf(made)).toEqual(expected)
     expect(shownOf(open(dir))).toEqual(expected)
   })

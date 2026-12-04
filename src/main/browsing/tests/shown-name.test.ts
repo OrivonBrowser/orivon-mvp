@@ -58,13 +58,6 @@ describe('shownAt', () => {
     expect(shownAt(`https://${cid}.bzz.orivon`, `cid:${CID}`, false)).toEqual({ kind: 'unnamed' })
   })
 
-  it('is the own address for an EthFS origin whose pointer is the one judged', () => {
-    const pointer = '0x0123456789abcdef0123456789abcdef01234567'
-    expect(shownAt(`https://${pointer}.eth.orivon`, `ethfs:${pointer.slice(2)}`, false)).toEqual({ kind: 'own-address' })
-    expect(shownAt(`https://${pointer}.eth.orivon`, `ethfs:${'ab'.repeat(20)}`, false)).toEqual({ kind: 'unnamed' })
-    expect(shownAt(`https://${pointer}.eth.orivon`, undefined, false)).toEqual({ kind: 'unnamed' })
-  })
-
   it('names a plain https host as itself', () => {
     expect(shownAt('https://Example.com', undefined, false)).toEqual({ kind: 'name', name: 'example.com' })
   })
@@ -90,6 +83,14 @@ describe('shownAt, for a page an integration serves for a scheme it claims', () 
     claim()
     expect(shownAt('https://hello.fixproto.orivon', 'address:fixproto://hello', false)).toEqual({ kind: 'own-address' })
     expect(shownAt('https://my-site-name.fixproto.orivon', 'address:fixproto://my.site.name', false)).toEqual({ kind: 'own-address' })
+  })
+
+  it('is the own address, for a scheme whose integration declares an identity, when the identifier judged is the identity its mount reports for the name', () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, identity: 'ethfs', by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    const pointer = 'ab'.repeat(20)
+    expect(shownAt(`https://0x${pointer}.fixproto.orivon`, `ethfs:${pointer}`, false)).toEqual({ kind: 'own-address' })
+    expect(shownAt(`https://0x${pointer}.fixproto.orivon`, `address:fixproto://0x${pointer}`, false)).toEqual({ kind: 'unnamed' })
+    expect(shownAt(`https://0x${pointer}.fixproto.orivon`, `ethfs:${'cd'.repeat(20)}`, false)).toEqual({ kind: 'unnamed' })
   })
 
   it('is unnamed when another identifier was judged, or none', () => {

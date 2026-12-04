@@ -1,6 +1,8 @@
 // A name resolver that is updated to serve another namespace is moved by the update's own question and by nothing after it: no sheet
 // about a restart, and a name under the namespace it added opens at the next load, in the run that took the update. The resolver is
-// added in one run and the site's name moves before the next, as the standing look finds it.
+// added in one run and the site's name moves before the next, as the standing look finds it. A version whose declaration is the one
+// accepted and whose files are others (here the table of names the resolver's page carries) is moved by the standing look with no
+// question at all, through the same checks a reload runs, and the name it added to its table opens.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-update.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -19,6 +21,7 @@ const ORIGIN = `https://${SITE}`
 const ALICE = `0x${'a1'.repeat(20)}`
 const FIRST = 'site.fixturens'
 const ADDED = 'site.fixtureb'
+const SECOND = 'second.fixturens'
 const page = (title: string): Record<string, string> => ({ 'index.html': `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>` })
 const FIRST_TITLE = 'resolver update first page'
 const ADDED_TITLE = 'resolver update added page'
@@ -98,6 +101,49 @@ it('[app:integration-namespace-live] a resolver updated to serve another namespa
       await clickAddressBarRetrying(chrome, `https://${FIRST}/`)
       const first = await waitForTab(chrome, { title: FIRST_TITLE }, 60_000)
       check(`and a name under the namespace it already had still opens (${JSON.stringify(first.info)})`, first.ok)
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('[app:integration-update-files-move-unasked] a version of a resolver that declares what was accepted and runs other files is moved by the standing look with no question, and a name its new files list opens', async () => {
+  await runPhase('name-resolver-update-files', async (check) => {
+    const ids = await pageIdentifiers()
+    const records = (cid: string) => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } })
+    const v1 = await withDeclaredTree(fixturensResolverFiles({ names: { [FIRST]: records(ids.first) } }))
+    // The table of names is the resolver page's own file, so version 2 declares the resolver as it was accepted and only its files differ.
+    const v2 = await withDeclaredTree(fixturensResolverFiles({ version: '2.0.0', names: { [FIRST]: records(ids.first), [SECOND]: records(ids.added) } }))
+    const rig = await startRig({ v1, v2, ...PAGES }, {})
+    let app: ElectronApplication | undefined
+    try {
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE } })
+      await stubNativeDialogs(app)
+      const userData = profileOf(app)
+      await call(app, 'install', `${ORIGIN}/`)
+      await answerQuestion(app, 'Add to browser')
+      expect(await waitFor(async () => (await hookState(app!)).outcomes.length === 1, 90_000)).toBe(true)
+      check('the resolver is added at version 1', (await hookState(app)).outcomes[0]?.outcome === 'installed')
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      app = await launchPhase(rig, { names: { [SITE]: 'v2' }, owners: { [SITE]: ALICE }, reuse: userData })
+      await stubNativeDialogs(app)
+      const chrome = findChrome(app)
+      await call(app, 'update', ORIGIN)
+      expect(await waitFor(async () => (await hookState(app!)).updated.length === 1, 120_000)).toBe(true)
+      check(`the look moved the resolver to its new files (${JSON.stringify((await hookState(app)).updated[0])})`, (await hookState(app)).updated[0]?.outcome === 'updated')
+      await delay(ABSENCE_SETTLE_MS)
+      check('and asked nothing', await questionGone(app))
+
+      await clickAddressBarRetrying(chrome, `https://${SECOND}/`)
+      const second = await waitForTab(chrome, { title: ADDED_TITLE }, 60_000)
+      check(`a name only the new files list opens (${JSON.stringify(second.info)})`, second.ok)
+      await clickAddressBarRetrying(chrome, `https://${FIRST}/`)
+      const first = await waitForTab(chrome, { title: FIRST_TITLE }, 60_000)
+      check(`and a name the old files listed still opens (${JSON.stringify(first.info)})`, first.ok)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)

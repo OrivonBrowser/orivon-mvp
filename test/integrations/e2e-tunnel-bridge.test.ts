@@ -1,7 +1,7 @@
 // A tunnel that is a page, measured end to end. The relay tunnel (test/apps/integrations/relay-tunnel/) provides its opener with
 // `orivonIntegration.provideTunnel` and dials each target with its own sockets; the browser serves the tunnel on a loopback SOCKS5
 // server with a password made for this run, and asks the host for one stream per connection. The target is a loopback echo server,
-// which the relay reaches only through the test build's loopback seam; the local network is refused by the broker as ever.
+// which the relay reaches because its declaration holds a `tcp.connect` pattern naming that address and port; a local network address no pattern names is refused by the broker as ever.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-bridge.test.ts
 import { createHash, randomBytes } from 'node:crypto'
@@ -99,10 +99,10 @@ const closedWithin = async (socket: Socket, ms: number): Promise<boolean> => awa
 it('[tunnel-bridge] ten megabytes through a page tunnel arrive byte for byte, each identity is told its own token, a wrong password and the local network are refused, and a host that dies ends its streams', async () => {
   await runPhase('tunnel-bridge', async (check) => {
     const echo = await startEcho()
-    const rig = await startRig({ v1: await withDeclaredTree(relayTunnelSiteFiles()) }, {})
+    const rig = await startRig({ v1: await withDeclaredTree(relayTunnelSiteFiles({ connect: [`127.0.0.1:${String(echo.port)}`] })) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
       await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.tunnel', 'Relay tunnel site')))
       const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['relay'])
       check(`the tunnel is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed')

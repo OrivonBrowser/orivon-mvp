@@ -25,11 +25,19 @@ describe('the error page', () => {
     expect(html).not.toContain("this computer&#39;s address")
   })
 
+  it('offers a row an installed integration brought with the words its declaration gave, and no word of a built-in row', () => {
+    const installed = { 'https://web3.example#fixture@web3': { type: 'web3' as const, name: 'Fixture', source: 'Sites on Ethereum', note: 'not checked: the integration reads the contract', offer: 'Load from the contract once' } }
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('https://web3.example#fixture@web3'), [], undefined, installed)
+    expect(html).toContain('>Load from the contract once</a>')
+    expect(html).toContain('Sites on Ethereum can load this site instead (not checked: the integration reads the contract)')
+    expect(html).not.toContain('any gateway')
+  })
+
   it('offers nothing when it was not asked to', () => {
     expect(renderErrorPage('unavailable', 'x', 'd').html).not.toContain('load-through')
   })
 
-  it.each(['ipfs-node', 'swarm-node', 'ethfs', 'web3', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
+  it.each(['ipfs-node', 'swarm-node', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
     const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row))
     expect(html).toContain(`id="load-through-${row}"`)
     expect(html).toContain(`>${escaped(ROW_WORDS[row].offer)}</a>`)
@@ -44,19 +52,12 @@ describe('the error page', () => {
     expect(html).toContain('Nothing has been asked of it yet')
   })
 
-  it('says the Ethereum nodes would be asked, and see which file is opened, not the peers of a network', () => {
-    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('ethfs'))
-    expect(html).toContain('Files on Ethereum can load this site instead')
-    expect(html).toContain('ask the Ethereum nodes you use for the file, and they see which file you open')
-    expect(html).toContain('Nothing has been asked of them yet')
-    expect(html).not.toContain("network&#39;s peers")
-  })
-
-  it('says the integration serving web3:// addresses would read the contract, and the Ethereum nodes see which contract is opened', () => {
-    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('web3'))
-    expect(html).toContain('Sites on Ethereum can load this site instead')
-    expect(html).toContain('The integration that serves web3:// addresses would read the contract, and the Ethereum nodes you use see which contract you open')
-    expect(html).toContain('Nothing has been asked of it yet')
+  it('says what an EthFS row an integration brought would cost in its declaration\'s words, not the peers of a network', () => {
+    const row = 'https://ethfs.example#eth@ethfs'
+    const installed = { [row]: { type: 'ethfs' as const, name: 'eth:// on Ethereum', source: 'Files on Ethereum', note: 'checked against the address that names each byte; the Ethereum node you use sees which file you open', offer: 'Load from Ethereum once' } }
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row), [], undefined, installed)
+    expect(html).toContain('>Load from Ethereum once</a>')
+    expect(html).toContain('Files on Ethereum can load this site instead (checked against the address that names each byte; the Ethereum node you use sees which file you open), so Orivon asks first')
     expect(html).not.toContain("network&#39;s peers")
   })
 

@@ -145,6 +145,16 @@ describe('what the browser may say, as the host document reads it', () => {
     expect(parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: '1000' })).toMatchObject({ ok: false })
   })
 
+  it('reads the row a call serves when it carries one, as an id and the name the declaration gave it, and refuses any other shape', () => {
+    const call = { type: 'call', id: 1, code: CODE, fn: 'canonical', args: [], depth: 1, deadlineAt: 1000 }
+    const row = { id: 'https://reader.example#reader@web3', own: 'web3' }
+    expect(parseToIntegration({ ...call, row })).toMatchObject({ ok: true, message: { row } })
+    expect(parseToIntegration({ ...call, row: { id: row.id } })).toMatchObject({ ok: true, message: { row: { id: row.id } } })
+    const plain = parseToIntegration(call)
+    expect(plain.ok && 'row' in plain.message).toBe(false)
+    for (const bad of ['row', null, [], {}, { id: '' }, { id: 1 }, { id: row.id, own: '' }, { id: row.id, own: 3 }, { id: row.id, endpoint: {} }, { id: 'x'.repeat(513) }]) expect(parseToIntegration({ ...call, row: bad }), JSON.stringify(bad)).toMatchObject({ ok: false })
+  })
+
   it('reads what the caller asked of the proof when the call carries it, and refuses any other spelling', () => {
     const call = { type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: 1000 }
     expect(parseToIntegration({ ...call, proof: 'with' })).toMatchObject({ ok: true, message: { proof: 'with' } })

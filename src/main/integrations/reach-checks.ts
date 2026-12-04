@@ -1,24 +1,22 @@
 // The reach-class refusals: an integration that can carry data out of the browser gets no code that reaches the person's keys or payments, a type
 // that holds keys or addresses gets no code that can carry data out, and no type but those that act as a site does uses a code that reaches keys beside
 // another that can carry data out.
-// What can carry data out of the browser is what the declaration asks for: a member of `NETWORK_CAPABILITIES`, or the type's own connections, which only an
-// empty `net` gives up. What a code can carry out through the browser's own codes is the list of `CHANNEL_WORDS`. A declaration that opens no connection of its
+// What can carry data out of the browser is what the declaration asks for: a member of `NETWORK_CAPABILITIES`, whose `net` holds the socket kinds of a type's own
+// connections, so a type that declares none opens no connection of its own. What a code can carry out through the browser's own codes is the list of `CHANNEL_WORDS`. A declaration that opens no connection of its
 // own may use the wallet's codes, each use confirmed on a sheet as a site's is. A code the browser holds no definition of fails closed for the first two:
 // what it reaches is not known.
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { NETWORK_CAPABILITIES } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
-import { declaredNet, reachOf } from '../../standards/net-need.js'
 import { transportOf } from './account-checks.js'
 import { egressKeys, notOrivonsCode, sendsOut, sendsOutBesideKeys, unknownReach } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { PlannedUse } from './planned-uses.js'
 import { REACH_CLASS_BY_TYPE, SECRET_HOLDERS, listedChannels } from './reach-tables.js'
 
-/** Whether the declaration asks for a way to carry data out: a network capability, or the connections of a type that has them and does not give them up with an empty `net`. */
+/** Whether the declaration asks for a way to carry data out: a network capability, the socket kinds of `net` among them. */
 export function asksForNetwork (declaration: Integration): boolean {
-  if (NETWORK_CAPABILITIES.some((kind) => declaration.capabilities?.[kind] !== undefined)) return true
-  return REACH_CLASS_BY_TYPE[declaration.type] === 'egress' && reachOf(declaredNet(declaration)) !== 'none'
+  return NETWORK_CAPABILITIES.some((kind) => declaration.capabilities?.[kind] !== undefined)
 }
 
 /**

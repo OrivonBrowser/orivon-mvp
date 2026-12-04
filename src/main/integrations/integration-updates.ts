@@ -1,8 +1,9 @@
 // What happens to the integrations a site offered after they were added: the site's name can move to a new version, and the name
 // can change hands. A new version that asks for more (or is another type) is asked about once for the whole site, and the person's
-// answer moves every integration of the site together or leaves them all as they are. A change of the name's publisher stops the
-// site's integrations until the person accepts it. Both are looked at from the origins the integrations came from, never from an
-// open tab, and compared with what was accepted at the add, never with the site's own pin.
+// answer moves every integration of the site together or leaves them all as they are. A version whose declarations are the ones accepted
+// and whose files are others moves at the look as it does at a reload, with no question. A change of the name's publisher stops the
+// site's integrations until the person accepts it. Both are looked at from the origins the integrations came from, never from an open
+// tab, and compared with what was accepted at the add, never with the site's own pin.
 import { judgePublisher, publisherWords } from '../../integrations/publisher.js'
 import { BoundedNotes, noteProblem } from '../diagnostics/problem-hook.js'
 import type { Publisher, StopReason } from '../../integrations/publisher.js'
@@ -12,12 +13,14 @@ import type { DialogCaller } from '../consent/request-grant.js'
 import type { ApplyDeps } from './update-apply.js'
 import { applyUpdate } from './update-apply.js'
 import { buildInstallPlan } from './install-plan.js'
+import type { InstallPlan } from './install-plan.js'
 import type { InstallRunDeps } from './install-runner.js'
 import type { ItemAnswer } from './install-prompt.js'
 import type { PublisherReader } from './publisher-reader.js'
 import type { PlanItem, Refusal } from './install-plan.js'
 import { nameNotProven } from './install-refusals.js'
 import { keptBundleOf } from './kept-bundle.js'
+import { createKeyFiles } from './key-files.js'
 import { liveOriginsOf } from './package-names.js'
 import { offerReplace } from './replace-offer.js'
 import { notSaved } from './run-refusals.js'
@@ -82,7 +85,7 @@ export interface IntegrationUpdates {
    * An install from a site whose integrations run another version of its files asks this update first. `updated`: the files moved.
    * The protocol rows the update gave a new scheme are pushed onto `added`, for the install to offer the replace for once its turn is released.
    */
-  beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }>
+  beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal | RunRefusal }>
   /** Why the newer version of `origin` is not applied, when the integrations of the site are held back by a record this version cannot read; undefined when nothing holds them back. */
   heldBack: (origin: string) => string | undefined
   /** Forgets the version of `origin` the person kept, so the same version is asked about again. */
@@ -111,12 +114,31 @@ const CHANGED_WHILE_ASKED = 'The integrations changed while you were asked, so n
 /** The words a report carries when the integrations of a site are held back: fixed, since a report names no site. */
 const HELD_BACK = 'An integration this version of Orivon cannot read runs from the files of a site, so the integrations of that site are not updated.'
 
+/** What a report says of a version whose files did not pass their checks at a look, so the earlier files keep running: fixed, since a report names no site. */
+const NOT_APPLIED = 'An update of an integration was not applied because its new files did not pass their checks, so the earlier files keep running.'
+
+/** The refusals that say nothing of the files: the site did not answer, or the write failed. The next look tries the same files again. */
+const TRANSIENT: ReadonlySet<string> = new Set(['bundle-unavailable', 'not-saved', 'files-changed'])
+
 /** Whether a baseline is of a kind a read that was not proven could have contradicted: an account that owns a name, or the key a DNS name names. */
 const comparable = (baseline: Publisher | undefined): boolean => baseline?.kind === 'owner' || baseline?.kind === 'dnslink'
 
 type Asked =
   | { readonly outcome: 'update', readonly answers: ReadonlyMap<string, ItemAnswer> }
   | Exclude<UpdateOutcome, { readonly outcome: 'updated' | 'none' | 'paused' | 'stopped' }>
+
+/**
+ * What a look at the version on offer found when it asks for nothing more: `same` when the files are the ones pinned and every integration is as accepted; `files` (with their
+ * tree root) when every declaration is as accepted and the files are others; `declared` when a declaration differs, which a reload moves and a look leaves; `unread` when the files could not be fetched.
+ */
+type Seen =
+  | { readonly seen: 'same' }
+  | { readonly seen: 'files', readonly root: string }
+  | { readonly seen: 'declared' }
+  | { readonly seen: 'unread' }
+
+/** How a move is told: `asked` after the person's answer, `reload` at the person's press (the refusal's detail comes back), `quiet` at a look that asked nothing, which tells only the report. */
+type Told = 'asked' | 'reload' | 'quiet'
 
 const notice = (title: string, message: string): Parameters<InstallRunDeps['ask']>[1] => ({ kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 })
 
@@ -133,6 +155,15 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   const noted = new BoundedNotes()
   const planDeps = { ...deps, skipRunnableGate: true }
   const heldAt = (origin: string): readonly InstalledRow[] => installedOf(deps.integrations.entries(), origin)
+  const keyFiles = createKeyFiles(deps)
+  /** The version of each site a look moved and its checks refused, by what it carried (the root of its files, then its offered key): the look after it finds the same files and leaves them alone until others are offered. Kept in memory, so a restart looks again. */
+  const refusedAt = new Map<string, { readonly version: string, readonly words: string }>()
+
+  /** The update of `held` to what `offered` carries, planned with the files read for the integrations that hold keys: their code is replaced when only the files moved, and the person is asked. The refusal when those files cannot be fetched. */
+  async function planWith (origin: string, held: readonly InstalledRow[], offered: InstallPlan, signal: AbortSignal | undefined): Promise<{ readonly plan: UpdatePlan } | { readonly refusal: RunRefusal }> {
+    const files = await keyFiles.read(held, offered, signal)
+    return files.ok ? { plan: planUpdate(deps, held, offered, await keptBundleOf(deps, origin), files.files) } : { refusal: files.refusal }
+  }
   const callerOf = (origin: string, given: DialogCaller | undefined): DialogCaller | undefined => given ?? deps.callerFor?.(origin)
 
   async function stop (grant: IntegrationGrant, reason: StopReason, seen: Publisher | undefined): Promise<void> {
@@ -200,8 +231,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     return { outcome: 'update', answers: new Map(answer.items.map((given) => [given.id, given])) }
   }
 
-  /** The move. A refusal carries what refused it (with the detail a report holds) only when `detailed`, which `reload` asks for: the outcomes of a look are as they were. */
-  async function moveTo (update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, hintedUrl: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined, detailed = false): Promise<UpdateOutcome> {
+  /** The move. A refusal carries what refused it (with the detail a report holds) unless `told` is `asked`: what the person's answer led to is told as it was. A `quiet` move shows no sheet. */
+  async function moveTo (update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, hintedUrl: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined, told: Told = 'asked'): Promise<UpdateOutcome> {
     // The package's record moves with its rows: the title and description the new version gives, and the name when the site changed it.
     const { package: made } = update.offered
     const restoreNames = made === undefined ? undefined : deps.packageNames.keep(made.record, liveOriginsOf(deps.integrations).has)
@@ -212,8 +243,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     }
     restoreNames?.()
     console.warn(`[integrations] ${update.origin} was not updated: ${applied.refusal.words}`)
-    await deps.ask(caller, notice('Not updated', applied.refusal.words), signal).catch(() => undefined)
-    return { outcome: 'refused', words: [applied.refusal.words], ...(detailed ? { refusals: [applied.refusal] } : {}) }
+    if (told !== 'quiet') await deps.ask(caller, notice('Not updated', applied.refusal.words), signal).catch(() => undefined)
+    return { outcome: 'refused', words: [applied.refusal.words], ...(told === 'asked' ? {} : { refusals: [applied.refusal] }) }
   }
 
   /** The move, then the question about each scheme a protocol now serves. Asked after the write: what the answer is never undoes it. */
@@ -222,9 +253,12 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     return done
   }
 
-  async function plan (origin: string, hintedUrl: string): Promise<UpdatePlan | undefined> {
+  async function plan (origin: string, hintedUrl: string, signal: AbortSignal | undefined): Promise<UpdatePlan | undefined> {
     const planned = await buildInstallPlan(planDeps, { hintedUrl, boundMs: BOUND_MS })
-    return planned.ok && planned.plan.origin === origin ? planUpdate(deps, heldAt(origin), planned.plan, await keptBundleOf(deps, origin)) : undefined
+    if (!planned.ok || planned.plan.origin !== origin) return undefined
+    const made = await planWith(origin, heldAt(origin), planned.plan, signal)
+    if ('refusal' in made) console.warn(`[integrations] ${origin} was not looked at: ${made.refusal.words}`)
+    return 'plan' in made ? made.plan : undefined
   }
 
   /** Records that a record this version cannot read holds the site's integrations back, and notes it once for the version offered, where the person and a report can read it. */
@@ -235,13 +269,18 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
 
   async function offer (origin: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
     for (let round = 0; round < ROUNDS; round += 1) {
-      const update = await plan(origin, origin)
+      const update = await plan(origin, origin, signal)
       // A site that cannot be read now says nothing about a hold a record keeps: the line stays until a plan that was made says otherwise.
       if (update === undefined) return { outcome: 'none' }
-      if (!update.asks) {
-        heldBack.delete(origin)
+      // Declarations as accepted over other files are moved as a reload moves them, with no question. One that differs and asks for nothing more is left to a reload, and files that cannot be fetched now say nothing either way.
+      const seen = update.asks ? undefined : await look(update, signal)
+      if (seen !== undefined && seen.seen !== 'files') {
+        if (seen.seen !== 'unread') heldBack.delete(origin)
         return { outcome: 'none' }
       }
+      const version = seen === undefined ? undefined : `${seen.root}\n${update.offeredKey}`
+      const refusedBefore = refusedAt.get(origin)
+      if (version !== undefined && refusedBefore?.version === version) return { outcome: 'refused', words: [refusedBefore.words] }
       const kept = update.refusals.find((refusal) => refusal.code === 'kept-bundle')
       if (kept === undefined) heldBack.delete(origin)
       else holdBack(update, kept.words)
@@ -255,13 +294,14 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         console.warn(`[integrations] ${origin} offers a version that is not offered to the person: ${NOT_PROVEN}`)
         return { outcome: 'refused', words: [NOT_PROVEN] }
       }
+      if (version !== undefined) return await moveQuietly(update, version, caller, signal)
       const asked = await ask(update, callerOf(origin, caller), signal)
       if (asked.outcome !== 'update') return asked
       // The press moves what was asked about and nothing newer: a name that moved while the question was open is asked about again.
       const done = await turns(async () => {
         const looked = await checkPublisher(origin, heldAt(origin), signal)
         if (looked === 'stopped') return { outcome: 'stopped' } as const
-        const fresh = await plan(origin, origin)
+        const fresh = await plan(origin, origin, signal)
         if (looked === 'unproven' || (fresh !== undefined && nameUnproven(fresh))) return await notProven(origin, callerOf(origin, caller), signal)
         return fresh === undefined || !sameBasis(update, fresh) ? undefined : await moveTo(update, asked.answers, origin, callerOf(origin, caller), signal)
       })
@@ -270,15 +310,46 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     return { outcome: 'none' }
   }
 
-  /** Whether the files on offer are the ones pinned and every integration is as accepted, so a reload has nothing to move. The bundle is staged only to read the hash the loader gives it, then thrown away. */
-  async function unchanged (update: UpdatePlan, signal: AbortSignal | undefined): Promise<boolean> {
-    if (update.items.some((item) => item.kind !== 'same')) return false
-    if (filesNeededBy(update.items).length === 0) return true
-    const staged = await deps.bundles.stage(update.offered.read, update.origin, signal)
-    if (!staged.ok) return false
-    const offered = staged.tree.root
-    await staged.discard()
-    return offered === await deps.bundles.pinnedHash(update.origin)
+  /** Whether the files on offer are the ones pinned and every integration is as accepted, so there is nothing to move. The bundle is staged only to read the root the loader gives it (once for a content address), then thrown away. */
+  async function look (update: UpdatePlan, signal: AbortSignal | undefined): Promise<Seen> {
+    if (update.items.some((item) => item.kind !== 'same')) return { seen: 'declared' }
+    if (filesNeededBy(update.items).length === 0) return { seen: 'same' }
+    const read = update.files === undefined ? await keyFiles.root(update.offered, signal) : { root: update.files.root }
+    if ('refusal' in read) return { seen: 'unread' }
+    return read.root === await deps.bundles.pinnedHash(update.origin) ? { seen: 'same' } : { seen: 'files', root: read.root }
+  }
+
+  /**
+   * The move a reload makes, and a look makes of a version whose declarations are as accepted, so the two are one path: inside the install's turn the publisher is read again, the plan is made again and
+   * found to be the version looked at, and then the files are checked (a page integration in a host, over the new files), pinned and moved. `quiet`: no one pressed anything, so a name that moved
+   * meanwhile is left to the next look, a `.eth` name no proving node checked is refused, and a refusal tells only the report.
+   */
+  async function moveChecked (update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, caller: DialogCaller | undefined, signal: AbortSignal | undefined, quiet: boolean): Promise<UpdateOutcome> {
+    const { origin } = update
+    const done = await turns(async () => {
+      const looked = await checkPublisher(origin, heldAt(origin), signal)
+      if (looked === 'stopped') return { outcome: 'stopped' } as const
+      const fresh = await plan(origin, origin, signal)
+      if (looked === 'unproven' || fresh === undefined || !sameBasis(update, fresh)) return quiet ? { outcome: 'none' } as const : { outcome: 'refused', words: [CHANGED_WHILE_ASKED] } as const
+      if (quiet && nameUnproven(fresh)) {
+        console.warn(`[integrations] ${origin} was not updated: ${NOT_PROVEN}`)
+        return { outcome: 'refused', words: [NOT_PROVEN] } as const
+      }
+      return await moveTo(update, answers, origin, callerOf(origin, caller), signal, quiet ? 'quiet' : 'reload')
+    })
+    if (done.outcome !== 'updated') return done
+    refusedAt.delete(origin)
+    return await withReplaceOffer(update, done, callerOf(origin, caller), signal)
+  }
+
+  /** A look's move of declarations as accepted over other files. A version refused at its checks is remembered, so the look after it does not fetch and test the same files again, and the report says it was refused. */
+  async function moveQuietly (update: UpdatePlan, version: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
+    const moved = await moveChecked(update, new Map(), caller, signal, true)
+    if (moved.outcome === 'refused' && moved.refusals?.some((refusal) => !TRANSIENT.has(refusal.code)) === true) {
+      refusedAt.set(update.origin, { version, words: moved.words.join(' ') })
+      noteProblem({ area: 'integration', summary: NOT_APPLIED, code: 'update-not-applied', detail: `${update.origin} ${moved.words.join(' ')}` })
+    }
+    return moved
   }
 
   async function reload (origin: string, caller?: DialogCaller, signal?: AbortSignal): Promise<UpdateOutcome> {
@@ -287,22 +358,17 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     if (held.length === 0) return { outcome: 'refused', words: [NOTHING_LOADED] }
     const planned = await buildInstallPlan(planDeps, { hintedUrl: origin, boundMs: BOUND_MS })
     if (!planned.ok) return refused(planned.refusal)
-    const update = planUpdate(deps, held, planned.plan, await keptBundleOf(deps, origin))
+    const made = await planWith(origin, held, planned.plan, signal)
+    if ('refusal' in made) return refused(made.refusal)
+    const { plan: update } = made
     if (update.refusals.length > 0) {
       console.warn(`[integrations] ${origin} was not reloaded: ${update.refusals.map((refusal) => refusal.words).join(' ')}`)
       return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words), refusals: update.refusals }
     }
-    if (await unchanged(update, signal)) return { outcome: 'none', words: UNCHANGED }
+    if ((await look(update, signal)).seen === 'same') return { outcome: 'none', words: UNCHANGED }
     const asked = update.asks ? await ask(update, callerOf(origin, caller), signal, false) : undefined
     if (asked !== undefined && asked.outcome !== 'update') return asked
-    const done = await turns(async () => {
-      const looked = await checkPublisher(origin, heldAt(origin), signal)
-      if (looked === 'stopped') return { outcome: 'stopped' } as const
-      const fresh = await plan(origin, origin)
-      if (looked === 'unproven' || fresh === undefined || !sameBasis(update, fresh)) return { outcome: 'refused', words: [CHANGED_WHILE_ASKED] } as const
-      return await moveTo(update, asked?.answers ?? new Map(), origin, callerOf(origin, caller), signal, true)
-    })
-    return done.outcome === 'updated' ? await withReplaceOffer(update, done, callerOf(origin, caller), signal) : done
+    return await moveChecked(update, asked?.answers ?? new Map(), caller, signal, false)
   }
 
   async function check (origin: string, caller?: DialogCaller, signal?: AbortSignal): Promise<UpdateOutcome> {
@@ -378,7 +444,9 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       const looked = await checkPublisher(origin, held, signal)
       if (looked === 'unproven') return { refused: nameNotProven(NOT_PROVEN) }
       if (looked !== 'ok') return 'none'
-      const update = planUpdate(deps, held, planned.plan, await keptBundleOf(deps, origin))
+      const made = await planWith(origin, held, planned.plan, signal)
+      if ('refusal' in made) return { refused: made.refusal }
+      const { plan: update } = made
       if (update.refusals[0] !== undefined) {
         noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
         return { refused: update.refusals[0] }

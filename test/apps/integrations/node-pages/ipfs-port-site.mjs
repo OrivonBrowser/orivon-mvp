@@ -1,19 +1,23 @@
 // The files of a packet that offers a page-hosted IPFS network node which only declares the loopback port it would hold: a spec starts its own stand-in server on
-// that port, so the browser's gate and its Settings row are tried against a node the page never starts. The node the build carries listens on the port its own
-// declaration names, which a stand-in cannot take while the page holds it.
+// that port, so the browser's gate, its Settings row and the verifier host's read are tried against a node the page never starts. The page carries the probes of
+// `btc/probe.js`, so a spec can ask the host what its install granted. The node the build carries listens on the port its own declaration names, which a stand-in
+// cannot take while the page holds it.
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./ipfs-port/', import.meta.url))
+const PROBES = fileURLToPath(new URL('./btc/probe.js', import.meta.url))
 
-/** The loopback port the fixture declares, apart from the one the shipped node holds. */
+/** The loopback port the fixture declares unless a spec names another, apart from the one the shipped node holds. */
 export const FIXTURE_NODE_PORT = 24_590
 
 /**
+ * @param {number} [port] the loopback port the declaration lists in `tcp.listen.local`
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function ipfsPortSiteFiles () {
-  const held = siteFiles(ROOT)
+export function ipfsPortSiteFiles (port = FIXTURE_NODE_PORT) {
+  const held = { ...siteFiles(ROOT), 'probe.js': readFileSync(PROBES, 'utf8') }
   return {
     ...held,
     '.well-known/orivon.json': JSON.stringify({
@@ -33,7 +37,7 @@ export function ipfsPortSiteFiles () {
         local: true,
         codes: ['IPFS_0_1'],
         entry: 'index.html',
-        capabilities: { net: { tcp: { listen: { local: [String(FIXTURE_NODE_PORT)] } } } }
+        capabilities: { net: { tcp: { listen: { local: [String(port)] } } } }
       }]
     })
   }

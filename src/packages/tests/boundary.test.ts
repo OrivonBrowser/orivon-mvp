@@ -1,7 +1,7 @@
 // A built-in package is not core, and core reaches it through one file for each side: `main/index.ts` and `renderer/index.ts` of the package. This reads every file of
 // src/ that is not a package's own, and every file of a package, and fails on an import that names more than that door, in either direction of the rule: core going
 // into a package's inside, and a package going into another package. A test file may reach into a package, since it is there to exercise it. One file of src/packages/ is no
-// package: the list of the packets the build pre-installs, which core imports and which imports every packet's door.
+// package: the list of the packets the build pre-installs, which core imports and which imports every packet's door, or its listing where the door is tied to Electron.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -30,6 +30,8 @@ const PACKET_LIST = 'preinstalled.js'
 const PACKET_LIST_FILE = join(PACKAGES, 'preinstalled.ts')
 const isCore = (file: string): boolean => insidePackage(file) === undefined || file === PACKET_LIST_FILE
 const isPacketList = (each: { name: string, rest: string }): boolean => each.name === PACKET_LIST && each.rest === ''
+/** The second file the list of packets may import of a package: its listing, kept apart from a door tied to Electron. */
+const LISTING = 'listing.js'
 
 /** The package a path is inside and the path inside it, or undefined for a path outside every package. */
 function insidePackage (path: string): { name: string, rest: string } | undefined {
@@ -74,6 +76,26 @@ function importsInto (file: string, folder: string): Array<{ rest: string, speci
   return found
 }
 
+/** Every import or re-export of `file` that the build keeps: a type-only one (`import type`, or a list of `type` names alone) is erased and not counted. */
+function valueImports (file: string): Array<{ specifier: string }> {
+  const found: Array<{ specifier: string }> = []
+  const text = readFileSync(file, 'utf8')
+  for (const match of text.matchAll(/(?:^|[\s;])(?:import|export)\s+(?!type\s)([^'"`;]*?)\s*from\s*(['"])([^'"\n]+)\2|(?:^|[\s;])import\s*(['"])([^'"\n]+)\4/g)) {
+    const names = (match[1] ?? '').trim()
+    if (/^\{(?:\s*type\s+[\w$]+(?:\s+as\s+[\w$]+)?\s*,?)*\s*\}$/.test(names)) continue
+    found.push({ specifier: match[3] ?? match[5] ?? '' })
+  }
+  return found
+}
+
+/** The source file a relative specifier names (`.js` written for `.ts`), or undefined for one that is not TypeScript (a JSON file). */
+function sourceOf (path: string): string | undefined {
+  for (const candidate of [path.replace(/\.js$/, '.ts'), path.replace(/\.js$/, '.tsx'), `${path}.ts`, join(path, 'index.ts')]) {
+    try { if (statSync(candidate).isFile()) return candidate } catch { /* not this one */ }
+  }
+  return undefined
+}
+
 const isDoor = (rest: string): boolean => /^(?:main|renderer)\/index\.js$/.test(rest)
 
 describe('the boundary of the built-in packages', () => {
@@ -86,8 +108,27 @@ describe('the boundary of the built-in packages', () => {
 
   it('is reached by core through the main and renderer entry of a package and through nothing else of it', () => {
     const core = sourcesIn(SRC).filter(isCore)
-    const deep = core.flatMap((file) => packageImports(file).filter((each) => !isDoor(each.rest) && !isPacketList(each)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
+    const deep = core.flatMap((file) => packageImports(file).filter((each) => !isDoor(each.rest) && !isPacketList(each) && !(file === PACKET_LIST_FILE && each.rest === LISTING)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
     expect(deep).toEqual([])
+  }, WALK_TIMEOUT_MS)
+
+  it('keeps every value of `electron` out of what the list of packets imports, since the build reads the list in plain Node', () => {
+    // electron.vite.config.ts bundles the list into the build's own config, where `electron` is the npm package and has no named export: a door tied to Electron
+    // listed here breaks every build. The remedy is the package's `listing.ts`, which the door passes on.
+    const reached = new Set<string>()
+    const queue = [PACKET_LIST_FILE]
+    const offenders: string[] = []
+    while (queue.length > 0) {
+      const file = queue.shift() ?? ''
+      if (reached.has(file)) continue
+      reached.add(file)
+      for (const { specifier } of valueImports(file)) {
+        if (specifier === 'electron' || specifier.startsWith('electron/')) offenders.push(`${relative(SRC, file)} imports a value of ${specifier}`)
+        else if (specifier.startsWith('.')) { const target = sourceOf(resolve(file, '..', specifier)); if (target !== undefined) queue.push(target) }
+      }
+    }
+    expect(reached.size).toBeGreaterThan(1)
+    expect(offenders).toEqual([])
   }, WALK_TIMEOUT_MS)
 
   it('names, in core, no package that does not exist', () => {

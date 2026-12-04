@@ -80,7 +80,7 @@ it('[app:nested-provider-says-what-it-is-doing] a provider that answers inside a
     const origin = (key: 'source' | 'node'): string => `https://${rig.gateway.roots[key]!}.ipfs.orivon`
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [PAGE_SITE]: { 'content.arw': `ar://${PAGE_ID}` } }, env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' } })
+      app = await launchPhase(rig, { names: { [PAGE_SITE]: { 'content.arw': `ar://${PAGE_ID}` } } })
       const principals = { source: integrationPrincipal(origin('source'), 'progress-source') ?? '', node: integrationPrincipal(origin('node'), 'node') ?? '' }
       for (const [key, id] of [['source', 'progress-source'], ['node', 'node']] as const) {
         await devGrant(app, grantRequest(origin(key), manifestOf(`app.orivon.integrations.nested.${key}`, `${key} site`)))

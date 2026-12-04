@@ -116,6 +116,7 @@ export const onTheFlySubsystem: Subsystem = {
         broker.use.endIntegrationVisit(principal)
         walletServices()?.accountSpecific.endVisit(principal)
       },
+      // The code grants are all a site's own integration holds in the broker: it is never installed, so nothing grants it a capability kind in the ledger, and it has no files folder of its own to delete.
       forgetGrants: (principal) => { broker.use.forgetPrincipal(principal) },
       dropAccountUse: (principal) => { walletServices()?.accountSpecific.dropPrincipal(principal) },
       accountUseOf: () => (walletServices()?.accountSpecific.all() ?? []).map((grant) => grant.principal as Principal),

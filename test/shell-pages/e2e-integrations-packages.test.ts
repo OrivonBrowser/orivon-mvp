@@ -98,7 +98,8 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
     expect(await nodes.locator('.pwo-irow').count()).toBe(3)
     const ethfs = await openIntegrations(app, chrome, '/package/orivon.ethfs')
     await ethfs.locator('.pwo-grp').first().waitFor()
-    expect(await ethfs.locator('div.pwo-irow', { hasText: 'eth://' }).textContent()).toContain('Always on')
+    // eth:// is an integration the package brings, an installed one that the person may turn off, not a row of core's.
+    expect(await ethfs.locator('.pwo-irow', { hasText: 'eth://' }).count()).toBeGreaterThan(0)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

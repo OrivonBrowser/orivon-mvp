@@ -43,7 +43,6 @@ const PRESENCE_LOADER_FILE = 'src/loader/manifest/presence-capabilities.ts'
 const INTEGRATION_INTERFACES = {
   IntegrationBase: { arrayName: 'INTEGRATION_BASE_KEYS' },
   IntegrationUse: { arrayName: 'INTEGRATION_USE_KEYS' },
-  IntegrationNet: { arrayName: 'INTEGRATION_NET_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE },
   AccountAlgorithm: { arrayName: 'ACCOUNT_ALGORITHM_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountKey: { arrayName: 'ACCOUNT_KEY_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
@@ -110,7 +109,9 @@ export const PARITY_MAP = [
   ...Object.entries({ NameCallContract: 'NAME_CALL_CONTRACT_KEYS', NameCallFunction: 'NAME_CALL_FUNCTION_KEYS', NameCallRead: 'NAME_CALL_READ_KEYS' }).map(([interfaceName, arrayName]) =>
     ({ interfaceName, loaderFile: 'src/loader/manifest/name-call-contracts.ts', arrayName, contractFile: INTEGRATIONS_CONTRACT_FILE })),
   // The gateways a name resolver declares are read by their own file, and held in their own contract file.
-  { interfaceName: 'NameGateway', loaderFile: 'src/loader/manifest/name-gateways.ts', arrayName: 'NAME_GATEWAY_KEYS', contractFile: NAME_GATEWAYS_CONTRACT_FILE }
+  { interfaceName: 'NameGateway', loaderFile: 'src/loader/manifest/name-gateways.ts', arrayName: 'NAME_GATEWAY_KEYS', contractFile: NAME_GATEWAYS_CONTRACT_FILE },
+  // The rows an integration brings to "Load sites from" are read by their own file, and held in the protocols' contract file.
+  { interfaceName: 'LoadRowDeclaration', loaderFile: 'src/loader/manifest/load-rows.ts', arrayName: 'LOAD_ROW_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE }
 ]
 
 /**

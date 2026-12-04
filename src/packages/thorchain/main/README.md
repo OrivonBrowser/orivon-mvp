@@ -21,7 +21,7 @@ like any row, its host is started from the row's pinned copy, and a call is answ
 **Nothing here is a privilege.** The row is a `network-node` row an install wrote, and the registry, the router, trust and Settings treat it by what it declares. `tests/no-privilege.test.ts` fails when a file of core other than the list of the
 packets names the row, the origin or the package folder, or branches on a node being built in.
 
-**What it may use is what the install's answer recorded.** The question the first start answers as drawn leaves on what an Add leaves on: the grant of its type, the two operators on port 443 and `browser-calls`, which every node that provides a code
+**What it may use is what the install's answer recorded.** The question the first start answers as drawn leaves on what an Add leaves on: the grant of its type, the kind that reaches the two operators on port 443 (`https.connect`) and `browser-calls`, which every node that provides a code
 only the browser calls is asked for. `../tests/install.test.ts` fails when the as-drawn install records anything an Add of the same files does not, and `../tests/packet.test.ts` runs the declaration's install tests in a host with no network
 and no server. A grant is moved afterwards only by the update path, as for any added integration.
 

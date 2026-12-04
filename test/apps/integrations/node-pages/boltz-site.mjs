@@ -6,11 +6,12 @@ import { siteFiles } from '../site-files.mjs'
 const ROOT = fileURLToPath(new URL('./boltz/', import.meta.url))
 
 /**
- * `net` is the node's declared list of servers: absent, it reaches any public server; given, only those.
- * @param {{ boltz: string, version?: string, net?: Array<{ server: string, optional?: boolean, why: string }> }} options
+ * `capabilities` is the node's own `capabilities`, as a site's manifest declares them: the servers it reaches are the patterns it lists
+ * (`{ net: { https: { connect: ['api.example.org:443'] } } }`), each asked at install and held by the node's principal. Absent, it reaches none.
+ * @param {{ boltz: string, version?: string, capabilities?: Record<string, unknown> }} options
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function boltzNodeSiteFiles ({ boltz, version = '1.0.0', net }) {
+export function boltzNodeSiteFiles ({ boltz, version = '1.0.0', capabilities }) {
   const files = {
     ...siteFiles(ROOT),
     'config.js': `window.NODE_CONFIG = ${JSON.stringify({ boltz })}\n`
@@ -26,7 +27,7 @@ export function boltzNodeSiteFiles ({ boltz, version = '1.0.0', net }) {
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
       integrations: [
-        { type: 'network-node', id: 'node', name: 'Boltz node', codes: ['BOLTZ_NET_0_1'], entry: 'index.html', ...(net === undefined ? {} : { net }) }
+        { type: 'network-node', id: 'node', name: 'Boltz node', codes: ['BOLTZ_NET_0_1'], entry: 'index.html', ...(capabilities === undefined ? {} : { capabilities }) }
       ]
     })
   }

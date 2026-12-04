@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { createStrikes, RETRY_AFTER_MS, STRIKE_WINDOW_MS } from '../../../integrations/strikes.js'
-import { createHostPool, HOST_COST_MB } from '../host-pool.js'
-import type { AcquireResult, HostBudget, HostEvent, HostPool, HostSpec } from '../host-pool.js'
+import { createHostPool } from '../host-pool.js'
+import type { AcquireResult, HostEvent, HostPool, HostSpec } from '../host-pool.js'
 import { createLifetimeManager } from '../lifetime-manager.js'
 import type { LifetimeManager } from '../lifetime-manager.js'
+import type { MemoryReading } from '../memory-pressure.js'
 import { forkRig } from './host-fakes.js'
 
 const ORIGIN = 'https://offer.example'
@@ -105,20 +106,25 @@ describe('what starts with the browser', () => {
     expect(pool.acquired).toEqual([])
   })
 
-  it('says why a background host could not be started past the cap, and keeps going', async () => {
-    const { manager, logs } = rig({ backgrounds: ['a', 'b'], refuse: { [principalOf('a')]: { ok: false, reason: 'at-capacity' } } })
+  it('starts every host that runs in the background, however many, and refuses none for room', async () => {
+    const ids = Array.from({ length: 100 }, (_unused, index) => `b${String(index)}`)
+    const { manager, pool } = rig({ backgrounds: ids })
     await manager.launch()
-    expect(manager.stateOf(principalOf('b'))).toBe('running')
-    expect(manager.refusalOf(principalOf('a'))).toBe('at-capacity')
-    expect(logs.join('\n')).toContain('background')
+    expect(pool.acquired).toEqual(ids.map(principalOf))
+    expect(ids.every((id) => manager.stateOf(principalOf(id)) === 'running' && manager.conditionOf(principalOf(id)) === undefined)).toBe(true)
   })
 
-  it('does not call a host that was refused for the cap a failure of Orivon\'s: the person can make room', async () => {
-    const { manager } = rig({ backgrounds: ['a'], refuse: { [principalOf('a')]: { ok: false, reason: 'at-capacity' } } })
+  it('says why a background host could not be started, and keeps going', async () => {
+    const { manager, logs } = rig({ backgrounds: ['a', 'b'], refuse: { [principalOf('a')]: { ok: false, reason: 'failed', detail: 'no session' } } })
     await manager.launch()
-    const condition = manager.conditionOf(principalOf('a'))
-    expect(condition).toMatchObject({ status: 'needs-setup' })
-    expect(condition).not.toHaveProperty('startFailed')
+    expect(manager.stateOf(principalOf('b'))).toBe('running')
+    expect(logs.join('\n')).toContain('runs in the background and was not started: failed (no session)')
+  })
+
+  it('tells the person a background host Orivon could not start was not started, as a failure of Orivon\'s and not a setup they owe', async () => {
+    const { manager } = rig({ backgrounds: ['a'], refuse: { [principalOf('a')]: { ok: false, reason: 'failed', detail: 'no session' } } })
+    await manager.launch()
+    expect(manager.conditionOf(principalOf('a'))).toEqual({ status: 'needs-setup', reason: 'Could not start in the background', startFailed: true })
   })
 
   it('never lets a failed launch end the browser', async () => {
@@ -582,15 +588,19 @@ describe('Background execution switched while the host runs', () => {
   })
 })
 
-describe('the lifetime over the real pool, by memory budget', () => {
+describe('the lifetime over the real pool, under memory pressure', () => {
+  const LOW: MemoryReading = { freeMb: 400, lineMb: 1600 }
+  const ENOUGH: MemoryReading = { freeMb: 4000, lineMb: 1600 }
+
   /** A manager and the pool it starts hosts in, joined as the subsystem joins them: the pool's events reach the manager. */
-  function joined (options: { budget: HostBudget, background: string[], installed: string[], busy?: (principal: string) => boolean }) {
+  function joined (options: { background: string[], installed: string[], busy?: (principal: string) => boolean }) {
     const forks = forkRig()
+    const memory: { reading: MemoryReading | undefined } = { reading: ENOUGH }
     let manager: LifetimeManager | undefined
     const pool = createHostPool({
       privateSession: false,
       fork: forks.fork,
-      budget: options.budget,
+      memory: { read: () => memory.reading, repeat: () => () => {} },
       ...(options.busy === undefined ? {} : { busy: options.busy }),
       clearStorage: async () => {},
       onEvent: (principal, event) => { manager?.onEvent(principal, event) },
@@ -608,41 +618,57 @@ describe('the lifetime over the real pool, by memory budget', () => {
       ...(options.busy === undefined ? {} : { busy: options.busy }),
       setTimer: () => () => {}
     })
-    return { manager, pool, forks }
+    return { manager, pool, forks, memory }
   }
 
-  it('starts the background hosts in the order of the integrations while the background budget has room, and says why the rest wait', async () => {
-    const { manager, pool } = joined({ budget: { backgroundMb: 2 * HOST_COST_MB.page }, background: ['a', 'b', 'c', 'd'], installed: ['a', 'b', 'c', 'd'] })
+  it('starts every background host at the launch, in the order of the integrations, whatever their number, and calls none of them waiting', async () => {
+    const ids = Array.from({ length: 40 }, (_unused, index) => `b${String(index)}`)
+    const { manager, pool, memory } = joined({ background: ids, installed: ids })
+    memory.reading = LOW
     await manager.launch()
     await settle()
-    expect([...pool.live()].sort()).toEqual([principalOf('a'), principalOf('b')].sort())
-    expect(manager.stateOf(principalOf('a'))).toBe('running')
-    expect(manager.stateOf(principalOf('c'))).toBe('idle')
-    expect(manager.refusalOf(principalOf('c'))).toBe('at-capacity')
-    expect(manager.conditionOf(principalOf('c'))).toEqual({ status: 'needs-setup', reason: 'Too many integrations run in the background' })
-    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    expect([...pool.live()].sort()).toEqual(ids.map(principalOf).sort())
+    expect(ids.every((id) => manager.stateOf(principalOf(id)) === 'running' && manager.conditionOf(principalOf(id)) === undefined)).toBe(true)
   })
 
-  it('puts the least recently used on-demand host to sleep for a host asked for, and leaves every background host as it is', async () => {
-    const { manager, pool } = joined({ budget: { onDemandMb: 2 * HOST_COST_MB.page, backgroundMb: 2 * HOST_COST_MB.page }, background: ['w'], installed: ['w', 'a', 'b', 'c'] })
+  it('starts a host asked for while memory is short, and puts none to sleep for it', async () => {
+    const { manager, pool, memory } = joined({ background: [], installed: ['a', 'b', 'c'] })
+    memory.reading = LOW
+    for (const id of ['a', 'b', 'c']) expect((await manager.start(principalOf(id))).ok).toBe(true)
+    await settle()
+    expect(pool.live()).toHaveLength(3)
+    expect(pool.reading().lastSlept).toBeUndefined()
+  })
+
+  it('puts the on-demand host used longest ago to sleep at each check while memory is short, leaves every background host as it is, and starts a slept one again on its next call', async () => {
+    const { manager, pool, memory } = joined({ background: ['w'], installed: ['w', 'a', 'b', 'c'] })
     await manager.launch()
-    await manager.start(principalOf('a'))
-    await manager.start(principalOf('b'))
-    await manager.start(principalOf('c'))
+    for (const id of ['a', 'b', 'c']) await manager.start(principalOf(id))
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBe(principalOf('a'))
     await settle()
     expect(manager.stateOf(principalOf('a'))).toBe('idle')
-    expect(manager.stateOf(principalOf('b'))).toBe('running')
-    expect(manager.stateOf(principalOf('c'))).toBe('running')
+    expect(['b', 'c', 'w'].map((id) => manager.stateOf(principalOf(id)))).toEqual(['running', 'running', 'running'])
+    expect(await pool.checkMemory()).toBe(principalOf('b'))
+    expect(await pool.checkMemory()).toBe(principalOf('c'))
+    expect(await pool.checkMemory()).toBeUndefined()
+    await settle()
+    expect([...pool.live()]).toEqual([principalOf('w')])
     expect(manager.stateOf(principalOf('w'))).toBe('running')
-    expect([...pool.live()].sort()).toEqual([principalOf('w'), principalOf('b'), principalOf('c')].sort())
-    expect(pool.reading().lastSlept).toMatchObject({ pool: 'on-demand', kind: 'page', forKind: 'page' })
+    expect(pool.reading().lastSlept).toEqual({ kind: 'page', freeMb: LOW.freeMb, lineMb: LOW.lineMb })
+    memory.reading = ENOUGH
+    expect((await manager.start(principalOf('a'))).ok).toBe(true)
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
   })
 
-  it('says the on-demand pool is full, in words that do not blame the background, when every host in it is busy', async () => {
-    const { manager } = joined({ budget: { onDemandMb: HOST_COST_MB.page }, background: [], installed: ['a', 'b'], busy: (principal) => principal === principalOf('a') })
-    expect((await manager.start(principalOf('a'))).ok).toBe(true)
-    expect(await manager.start(principalOf('b'))).toEqual({ ok: false, reason: 'at-capacity', pool: 'on-demand' })
-    expect(manager.conditionOf(principalOf('b'))).toEqual({ status: 'needs-setup', reason: 'Too many integrations are running at once' })
+  it('leaves a host that reports itself busy running, though it is the one used longest ago', async () => {
+    const { manager, pool, memory } = joined({ background: [], installed: ['a', 'b'], busy: (principal) => principal === principalOf('a') })
+    for (const id of ['a', 'b']) await manager.start(principalOf(id))
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBe(principalOf('b'))
+    expect(await pool.checkMemory()).toBeUndefined()
+    await settle()
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
   })
 })
 
