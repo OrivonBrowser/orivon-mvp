@@ -37,7 +37,7 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld, tracing } from '../web3/reask-support.js'
 import { readScore } from '../web3/score-provider-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { BUILTIN_ROW_IDS, loadEntryId } from '../../src/protocols/resolution/load-order.js'
+import { WEB3_ROW } from '../support/load-order-support.js'
 import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { readPage, shownPage } from './protocol-serving-support.js'
@@ -133,8 +133,8 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
     const packet = await builtWeb3Packet(ROOT)
     const protocolId = packetWeb3Id(ROOT)
     expect(protocolId).toBe(`integration:${packet.site.bundleHash.slice('sha256:'.length)}#web3`)
-    const loadRowId = integrationIdOf({ kind: 'builtin', rowId: loadEntryId('web3') }) ?? ''
-    expect(BUILTIN_ROW_IDS).toContain('web3')
+    // The row is the web3:// integration's own: a provider rates it under the integration's identifier, and `arrangeLoading` below refuses a row the registry does not hold.
+    const loadRowId = protocolId
     const record = (type: string, value: string): { type: string, value: string } => ({ type, value })
     const resolver = await withDeclaredTree(fixturensResolverFiles({
       codes: ['NAMES_0_1', 'NAMES_0_2'],
@@ -204,12 +204,12 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       await go(BOTH)
       const checked = await shownPage(running, chrome, `https://${BOTH}/`, 60_000)
       check(`with no node and the gateways on, a name with a record of IPFS and a record of a contract opens through the gateways, not the contract (${JSON.stringify(checked)})`, checked?.title === 'from ipfs')
-      const arranged = await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: 'web3', mode: 'on' }, { id: 'ipfs-gateways', mode: 'on' }] })
+      const arranged = await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: WEB3_ROW, mode: 'on' }, { id: 'ipfs-gateways', mode: 'on' }] })
       check(`the Web3 row is moved above the gateways (${JSON.stringify(arranged)})`, JSON.stringify(arranged) === '{"ok":true}')
       await go(ALSO)
       const above = await shownPage(running, chrome, `https://${ALSO}/`, 60_000)
       check(`with it above them, a name with both records opens the contract (${JSON.stringify(above)})`, above?.title === 'manual')
-      await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: 'ipfs-gateways', mode: 'on' }, { id: 'web3', mode: 'on' }] })
+      await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: 'ipfs-gateways', mode: 'on' }, { id: WEB3_ROW, mode: 'on' }] })
 
       // ---- 3. a chain the integration does not read ----
       await go(OTHER_CHAIN)

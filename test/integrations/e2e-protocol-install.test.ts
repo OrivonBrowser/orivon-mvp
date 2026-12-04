@@ -14,6 +14,7 @@ import { indexCount, indexRow, openFromIndex, openIntegrations } from '../suppor
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { rowIds, seam, startInstall } from './install-seam-support.js'
 import { addedGrants, installedOutcomes, NAME_A, NAME_B, NAME_LAX, ORIGIN_A, ORIGIN_B, ORIGIN_LAX, ORIGIN_RESERVED, PROTOCOL_NAMES, protocolRows, SITE_A, SITE_B, startProtocolSites } from './protocol-support.js'
 
@@ -74,8 +75,9 @@ it('[app:protocol-install-tests-before-it-adds-and-lists-under-protocols] a prot
       // ---- 4. the Integrations page lists it under Protocols, with the scheme it opens ----
       const page = await openIntegrations(app, chrome)
       check('the index has a row for Protocols', await indexRow(page, 'Protocols').count() === 1)
-      // The browser's own web3:// protocol is the other row.
-      check('which counts two', await waitFor(async () => (await indexCount(page, 'Protocols').catch(() => '')) === '2', 20_000))
+      // The protocols the browser's packets offer (web3://, eth://) are rows of the list besides this one.
+      const protocolCount = String(readInstalledEntries(userData).filter((entry) => entry.type === 'protocol').length)
+      check(`which counts them all (${protocolCount})`, await waitFor(async () => (await indexCount(page, 'Protocols').catch(() => '')) === protocolCount, 20_000))
       await openFromIndex(page, 'Protocols')
       check('the list names the scheme the row opens', await waitFor(async () => await page.locator('h3.group-head', { hasText: 'fixproto:// addresses' }).isVisible().catch(() => false), 20_000))
       check('and shows the protocol as the one in use', await waitFor(async () => await page.locator('.irow', { hasText: NAME_A }).locator('.default-badge').isVisible().catch(() => false), 20_000))
