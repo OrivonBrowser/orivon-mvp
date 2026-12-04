@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { createPageNode, declaredLoopbackPort, declaredNodeOf } from '../page-node.js'
+import { createPageNode, declaredListens, declaredLoopbackPort, declaredNodeOf } from '../page-node.js'
 
 const CODE = 'SOME_NET_0_1'
 
@@ -31,6 +31,37 @@ describe('the loopback port a node declares', () => {
     expect(declaredLoopbackPort(row({ listen: [] }))).toBeUndefined()
     expect(declaredLoopbackPort(row({ listen: ['80'] }))).toBeUndefined()
     expect(declaredLoopbackPort({})).toBeUndefined()
+  })
+})
+
+describe('the loopback ports every installed integration\'s declaration says its page listens on', () => {
+  const principal = (id: string): string => `integration:https://nodes.example#${id}`
+  const declares = (id: string, listen: { readonly local?: readonly string[], readonly network?: readonly string[] }, extra: Partial<IntegrationEntry> = {}): IntegrationEntry => ({
+    ...row({ id, listen: [] }),
+    principal: principal(id),
+    declaration: { type: 'network-node', id, name: id, hosting: 'page', entry: 'node.html', codes: [CODE], local: true, capabilities: { net: { tcp: { listen } } } },
+    ...extra
+  } as IntegrationEntry)
+
+  it('are every range of both scopes, held for the principal of the row, whatever its state', () => {
+    const found = declaredListens([
+      declares('a', { local: ['24451'], network: ['30000-30010'] }),
+      declares('b', { local: ['1633-1634'] }, { state: 'off' })
+    ])
+    expect(found).toEqual([
+      { principal: principal('a'), lo: 24_451, hi: 24_451 },
+      { principal: principal('a'), lo: 30_000, hi: 30_010 },
+      { principal: principal('b'), lo: 1_633, hi: 1_634 }
+    ])
+  })
+
+  it('hold nothing for a pattern a listen grant could not carry, a row with no principal, or a declaration with no listener', () => {
+    expect(declaredListens([
+      declares('a', { local: ['*', '80', '1000-2000', 'not a port', '0443', '24451-1'] }),
+      declares('b', { local: ['24451'] }, { principal: undefined }),
+      declares('c', {}),
+      { principal: principal('d'), declaration: { type: 'crypto', id: 'd', name: 'd', codes: ['X_0_1'] } } as unknown as IntegrationEntry
+    ])).toEqual([])
   })
 })
 

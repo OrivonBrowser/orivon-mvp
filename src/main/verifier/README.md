@@ -279,7 +279,7 @@ first, so it never replaces an address that works with one that cannot load.
 Swarm node and the IPFS node: [`local-node-controller.ts`](local-node-controller.ts) starts one when a mount asks
 for it (`node-wanted`, by the node's name; [`local-node-subsystem.ts`](local-node-subsystem.ts) is the shared
 asking, state and endpoint, and [`swarm-node-subsystem.ts`](swarm-node-subsystem.ts) says which kind it is and when a test build serves its content
-otherwise ([`ipfs-node.ts`](ipfs-node.ts) reads the IPFS node as an installed page: its declared loopback port, through [`page-node.ts`](page-node.ts)); [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
+otherwise ([`ipfs-node.ts`](ipfs-node.ts) reads the IPFS node as an installed page: its declared loopback port, through [`page-node.ts`](page-node.ts), which also lists every listener port range an installed integration declares (`declaredListens`): the broker holds each for the declaring integration alone); [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
 imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:

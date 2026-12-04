@@ -23,8 +23,11 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly listenSecure: ListenSecure
   readonly resolve: Resolver
   readonly proxyConfigured: ProxyProbe
-  /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */
-  readonly ownLoopbackPort?: (port: number) => boolean
+  /**
+   * True for a loopback port Orivon listens on (verifier, local node, route front), and for one an installed integration's declaration says its page listens on unless `caller`
+   * is that integration: `connect` refuses this machine there whatever the grant says. `caller` is the principal key of the asking origin. Read per call.
+   */
+  readonly ownLoopbackPort?: (port: number, caller: string) => boolean
   /**
    * Test builds only: the loopback port that stands in for a server (`host:port`) a caller holds an `https.connect` pattern for, or undefined for one that has none.
    * A secure connection to such a server dials this machine on that port and keeps the name for the handshake, so a fixture can answer for a real name. It is asked
