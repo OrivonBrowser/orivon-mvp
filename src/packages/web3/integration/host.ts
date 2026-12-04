@@ -8,4 +8,4 @@ const PROTOCOL_CODE = 'PROTOCOL_0_1'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
-surface.provide(PROTOCOL_CODE, createWeb3Row({ ethstorage: ethstorageOf(surface) }))
+surface.provide(PROTOCOL_CODE, createWeb3Row({ ethstorage: ethstorageOf() }))

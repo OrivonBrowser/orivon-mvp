@@ -1,12 +1,9 @@
-// The EthStorage of the hidden page: files kept in EthStorage are read when the integration holds EthStorage's server, which is the browser's own
-// grant of it to this integration and nothing the page decides, and the request goes out through the page's routed `fetch`, which the browser
-// dials with its own sockets and the person's route. Without that server the page has no way to ask EthStorage, and a file in it answers that
-// EthStorage files are off.
-import type { OrivonIntegrationHost } from '../../../contracts/index.js'
+// The EthStorage of the hidden page: files kept in EthStorage are read when the package's own setting is on, and the request goes out through the
+// page's `fetch`. The declaration asks for no network kind, so the host has no `net` and no grant to reach EthStorage's server: the setting is off
+// until a page of the package turns it on, and none does yet. A file in EthStorage then answers that EthStorage files are off.
 import type { WorkerLike } from '../client/ethstorage/checker.js'
 import { createEthStorage } from '../client/ethstorage/ethstorage.js'
 import type { CheckedEthStorage } from '../client/ethstorage/ethstorage.js'
-import { ETHSTORAGE_HOST } from '../client/ethstorage/pieces.js'
 import { WEB3_ETHSTORAGE_WORKER_PATH } from './declaration.js'
 
 /** The one place the page starts a worker: the script is the one the bundle carries, served from the integration's own origin. */
@@ -25,10 +22,23 @@ function startWorker (): WorkerLike {
   return port
 }
 
-/** EthStorage files are on while `net.servers` names EthStorage's server: the list is fixed for the host's life, since a change of the servers held ends the host. */
-export function ethstorageOf (surface: Pick<OrivonIntegrationHost, 'net'>): CheckedEthStorage {
+/** The key of the package's own setting in the storage of the integration's origin, and the value that turns EthStorage files on. */
+export const ETHSTORAGE_SETTING = 'ethstorage'
+export const ETHSTORAGE_ON = 'on'
+
+/** Whether the package's setting is on: off when the storage holds no value or cannot be read. */
+function settingOn (): boolean {
+  try {
+    return globalThis.localStorage.getItem(ETHSTORAGE_SETTING) === ETHSTORAGE_ON
+  } catch {
+    return false
+  }
+}
+
+/** EthStorage files are on while the package's own setting is, read at each ask. */
+export function ethstorageOf (on: () => boolean = settingOn): CheckedEthStorage {
   return createEthStorage({
-    enabled: () => surface.net?.servers?.includes(ETHSTORAGE_HOST) === true,
+    enabled: on,
     fetch: (url, init) => fetch(url, init),
     makeWorker: startWorker
   })

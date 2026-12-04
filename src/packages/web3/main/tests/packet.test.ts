@@ -158,7 +158,7 @@ describe('the packet added at a profile\'s first start', () => {
     expect(made.ledger.granted(principal)).toEqual(network.ledger.granted(principal))
     expect(made.packageNames.of(ORIGIN)).toEqual(network.packageNames.of(ORIGIN))
     expect(made.packageNames.of(ORIGIN)).toMatchObject({ name: WEB3_PACKAGE, title: WEB3_NAME })
-    // EthStorage's server is declared optional, so the question draws it off and the record keeps it off, as it does for an Add.
-    expect(pre?.grants.filter((grant) => grant.id.startsWith('net:')).map((grant) => grant.on)).toEqual([false])
+    // The declaration asks for no network kind, so the record holds no server.
+    expect(pre?.grants.filter((grant) => grant.id.startsWith('net:'))).toEqual([])
   })
 })

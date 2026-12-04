@@ -21,7 +21,7 @@ const own = (): readonly IntegrationEntry[] => seeded(...shippedRows)
 const [THORNODE] = THORCHAIN_SHIPPED as readonly [(typeof THORCHAIN_SHIPPED)[number]]
 
 const record = (origin: string, on: boolean): IntegrationGrant => grantFor(THORNODE_DECLARATION, origin, {
-  grants: [{ id: 'network-node', risk: 6, optional: false, on: true }, { id: 'browser-calls', risk: 6, optional: false, on: true }, ...(THORNODE_DECLARATION.net ?? []).map((need) => ({ id: `net:${need.server}`, risk: 5, optional: false, on }))]
+  grants: [{ id: 'network-node', risk: 6, optional: false, on: true }, { id: 'browser-calls', risk: 6, optional: false, on: true }, ...(THORNODE_DECLARATION.capabilities?.net?.https?.connect ?? []).map((server) => ({ id: `net:${server}`, risk: 5, optional: false, on }))]
 })
 
 function specOf (entries: readonly IntegrationEntry[], who: Principal = THORNODE.principal, source: () => HostSource = () => SOURCE, log: (message: string) => void = () => {}, held?: IntegrationGrant): ReturnType<typeof THORNODE.spec> {
@@ -57,7 +57,7 @@ describe('the host of the built-in THORChain node', () => {
   })
 
   it('has the network of the two operators it declares while they are on', () => {
-    const servers = (THORNODE_DECLARATION.net ?? []).map((need) => need.server)
+    const servers = THORNODE_DECLARATION.capabilities?.net?.https?.connect ?? []
     expect(servers).toEqual(['thornode.ninerealms.com:443', 'gateway.liquify.com:443'])
     expect(specOf(own(), THORNODE.principal, () => SOURCE, () => {}, record(THORCHAIN_ORIGIN, true))).toMatchObject({ egress: true, servers })
     expect(specOf(own(), THORNODE.principal, () => SOURCE, () => {}, record(THORCHAIN_ORIGIN, false))).toMatchObject({ egress: false })

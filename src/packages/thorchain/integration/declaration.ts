@@ -35,10 +35,7 @@ export const THORNODE_DECLARATION: NetworkNodeIntegration = {
   hosting: 'page',
   entry: THORNODE_ENTRY,
   codes: [THORNODE_CODE],
-  net: [
-    { server: NINE_REALMS, why: "Answers a swap's price, names the vaults and follows a deposit. Learns the pair and amount of each quote, and once you pay the destination, memo and deposit id." },
-    { server: LIQUIFY, why: 'Names the vaults a second time (a deposit goes only to a vault both name) and answers when Nine Realms cannot. Learns what the first one learns of each swap.' }
-  ]
+  capabilities: { net: { https: { connect: [NINE_REALMS, LIQUIFY] } } }
 }
 
 /** The manifest of the bundle: `assets` lists every file but the entry and the manifest, as a site's does. */

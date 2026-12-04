@@ -12,7 +12,7 @@ import { THORCHAIN_SHIPPED } from '../host-spec.js'
 
 const standards = standardsWith()
 const [THORNODE] = THORCHAIN_SHIPPED as readonly [(typeof THORCHAIN_SHIPPED)[number]]
-const SERVERS = (THORNODE_DECLARATION.net ?? []).map((need) => `net:${need.server}`)
+const SERVERS = (THORNODE_DECLARATION.capabilities?.net?.https?.connect ?? []).map((server) => `net:${server}`)
 
 function setup () {
   const held = new Map<string, IntegrationGrant>()
