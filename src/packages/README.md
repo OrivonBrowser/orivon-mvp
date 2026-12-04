@@ -13,6 +13,7 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 | `boltz/` | The Boltz package, a packet: the Boltz node (`BOLTZ_NET_0_1`), one declaration with a hidden page, added to a profile at its first start from the files the build carries |
 | `search/` | The search package: the nine engines that come with the browser, as the declarations of a packet (`orivon.search`) added at a profile's first start |
 | `swarm/` | The Swarm package: the storage and the own node's page |
+| `ethfs/` | The eth:// package: the integration's page and its packet, the `orivon.ethfs` package the browser adds at the first start |
 | `web3/` | The web3:// package: the client, the integration's page and its packet, the `orivon.web3` package the browser adds at the first start |
 | `components/` | The components package: how the shelf lists the parts of Orivon's own that core still describes as rows |
 | `attila/` | The Attila package: the Web3 Score provider that comes with the browser, built into a site and added at a profile's first start |

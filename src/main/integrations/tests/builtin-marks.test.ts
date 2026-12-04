@@ -21,8 +21,6 @@ describe('the marks of the built-in rows', () => {
     expect(mark('builtin:helios')).toBe('helios')
     expect(mark('builtin:ens')).toBe('ens')
     expect(mark('builtin:load-ipfs-gateways')).toBe('ipfs')
-    expect(mark('builtin:load-ethfs')).toBe('ethereum')
-    expect(mark('builtin:load-web3')).toBe('ethereum')
     expect(mark('builtin:boltz-swap')).toBe('boltz')
     expect(mark('builtin:sqlite3')).toBe('sqlite')
     expect(mark('builtin:load-https')).toBe('orivon')

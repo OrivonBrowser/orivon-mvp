@@ -136,7 +136,6 @@ function offerWords (offer: SourceOffer, words: RowWords | undefined, installed?
     return `${server} can serve this site instead${plain}. Orivon cannot check what a server sends, so it asks first. Nothing has been sent to the server.`
   }
   if (words === undefined) return 'Another source can serve this site instead, so Orivon asks first.'
-  if (offer.row === 'ethfs') return `${words.source} can load this site instead. It would ask the Ethereum nodes you use for the file, and they see which file you open, so Orivon asks first. Nothing has been asked of them yet.`
   // A row an integration brought says what loading through it proves or costs in the integration's own words.
   if (installed !== undefined && Object.hasOwn(installed, offer.row)) return `${words.source} can load this site instead (${words.note}), so Orivon asks first. Nothing has been asked of it yet.`
   return `${words.source} can load this site instead. It would ask the ${words.badge} network's peers for it, so Orivon asks first. Nothing has been asked of it yet.`

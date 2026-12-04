@@ -20,7 +20,6 @@ import { nodeSource } from './ipfs-sources.js'
 import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import type { FeedIndexStore } from '../swarm/feed.js'
 import { swarmProtocol } from '../swarm/protocol.js'
-import { ethfsProtocol } from '../ethfs/protocol.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
 import type { SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
@@ -325,11 +324,6 @@ function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace, node
   return { ens: defineProtocol(ENS, { resolvers }), lightClient, eth }
 }
 
-/** The EthFS protocol: a file named by a record or an `eth://` address is read from the Ethereum nodes the person ordered, the light client among them when it runs. */
-function startEthfs (nodes: EthNodes, lightClient: LightClient | undefined, tunnel: RoutePace): Protocol {
-  return ethfsProtocol({ ethNet: nodes.selection(lightClient?.provider), budgetMs: () => paceOn(tunnel).mountTimeoutMs, log: (line) => { console.error(`[verifier] ${line}`) } })
-}
-
 /** `protocol` with the rows of the sources installed integrations brought that run as pages: the protocol of the rows every name loads from serves them, as it does the rows of a website's own server. */
 export function withGatherSources (protocol: Protocol, rows: readonly LoadSource[]): Protocol {
   return rows.length === 0 ? protocol : defineProtocol(protocol.descriptor, { resolvers: protocol.resolvers, sources: [...protocol.sources, ...rows] })
@@ -363,7 +357,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads))), names.ens, ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route), startEthfs(ethNodes, names.lightClient, route)],
+    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads))), names.ens, ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route)],
     ens: names.ens,
     lightClient: names.lightClient,
     eth: names.eth,

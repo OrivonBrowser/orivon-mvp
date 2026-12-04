@@ -6,7 +6,7 @@ import { isContractIdentity, isContractSpelling, MAINNET_CHAIN } from './contrac
 import type { NameRecord } from './records.js'
 
 /** The scheme whose addresses a record type's records name, for a record type whose records are addresses of a scheme an integration may serve. */
-export const SCHEME_OF_RECORD: Readonly<Record<string, string>> = { web3: 'web3' }
+export const SCHEME_OF_RECORD: Readonly<Record<string, string>> = { web3: 'web3', ethfs: 'eth' }
 
 export interface RecordAddress {
   /** The scheme the record's address belongs to. */
@@ -23,9 +23,16 @@ export interface RecordAddress {
   readonly refusal?: string
 }
 
+/** The file an EthFS record names: its address is the File's pointer, written as an `eth://` address writes it, and what a read reports of itself is `ethfs:` and the pointer without its `0x`. */
+function fileAddress (pointer: string): RecordAddress {
+  const identity = `ethfs:${pointer.slice(2)}`
+  return { scheme: SCHEME_OF_RECORD['ethfs'] as string, written: pointer, noun: 'file', spelledAs: (spelling) => spelling === pointer, identifies: (reported) => reported === identity }
+}
+
 /** The address `record` names, when its pointer is an address of a scheme an integration may serve. */
 export function recordAddressOf (record: Pick<NameRecord, 'pointer'>): RecordAddress | undefined {
   const { pointer } = record
+  if (pointer.kind === 'ethfs') return fileAddress(pointer.pointer)
   if (pointer.kind !== 'web3') return undefined
   const { address, chain } = pointer
   return {

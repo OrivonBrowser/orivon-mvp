@@ -81,7 +81,7 @@ describe('the packages this build ships', () => {
     expect(of('builtin:gnosis-light-client')).toBe('orivon.nodes')
     expect([...new Set(rows.filter((row) => packageNameOfRow(row) === 'orivon.nodes').map((row) => row.id))]).toEqual(['builtin:gnosis-light-client'])
     expect(of('builtin:thornode')).toBe('orivon.thorchain')
-    expect(of('builtin:load-ethfs')).toBe('orivon.ethfs')
+    expect(of('builtin:ethfs')).toBe('orivon.ethfs')
     expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.nodes')?.protocols).toBeUndefined()
   })
 

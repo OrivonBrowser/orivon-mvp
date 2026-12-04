@@ -10,14 +10,12 @@ import { ResolutionError } from '../resolution/records.js'
 import type { DataGatherer, NameResolver } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
-import { heliosOnly } from '../ens/eth-net-selection.js'
 import { lightClientOnly } from './lookup-following.js'
 import { reportingEthWait } from './eth-wait.js'
 import type { CcipRequest } from '../resolution/eth-call.js'
 import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import { createIpfsGatherer } from '../ipfs/gatherer.js'
 import { swarmProtocol, swarmProtocolOf } from '../swarm/protocol.js'
-import { ethfsProtocol } from '../ethfs/protocol.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
 import type { SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
@@ -167,7 +165,5 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   const named = withRecordSources(namesRows(), tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
   // A source that runs as a page leaves by the whole browser's route, not by this tunnel: it serves this set's websites only when that is the same route.
   const names = withGatherSources(named, [...gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED, tunnel), ...acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads))])
-  // The file a visit reads names itself to the node that is asked, so only the tunnel's own light client answers, as it does a page's read.
-  const ethfs = ethfsProtocol({ ethNet: heliosOnly(own.eth.provider), budgetMs: () => paceOn(route).mountTimeoutMs, log: (line) => { console.error(`[verifier] ${line}`) } })
-  return { protocols: [names, proving.ens, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel), ethfs], route, latch, eth: own.eth }
+  return { protocols: [names, proving.ens, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel)], route, latch, eth: own.eth }
 }
