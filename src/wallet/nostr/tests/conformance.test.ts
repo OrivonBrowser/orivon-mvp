@@ -3,7 +3,7 @@ import { schnorr } from '@noble/curves/secp256k1'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { runConformance } from '../../../standards/conformance.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import type { CryptoProvider } from '../../crypto.js'
+import type { CoreCrypto } from '../../crypto.js'
 import { computeEventId } from '../nip01.js'
 import { CONFORMANCE_ACCOUNT_ID, createConformanceAccount, NOSTR_CONFORMANCE, nostrConformanceInvoke } from '../conformance.js'
 import { createNostrCrypto } from '../nostr-crypto.js'
@@ -68,7 +68,7 @@ describe('the vectors of NOSTR_0_1 on the built-in Crypto', () => {
 
 describe('a Crypto that does not do what the standard says', () => {
   const real = createNostrCrypto()
-  const broken = (change: Partial<CryptoProvider>): CryptoProvider => ({ ...real, ...change })
+  const broken = (change: Partial<CoreCrypto>): CoreCrypto => ({ ...real, ...change })
 
   it('fails when it answers an address that is not an npub', async () => {
     const report = await runConformance(module, nostrConformanceInvoke(broken({ addressFromKey: () => Promise.resolve('0xabc') })))

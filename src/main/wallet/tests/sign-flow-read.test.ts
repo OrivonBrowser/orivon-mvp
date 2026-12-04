@@ -37,7 +37,7 @@ describe('the sheet of a request the build\'s own Crypto read', () => {
   it('names the level the person\'s score providers give the row, looked up by its id', async () => {
     const { fixture, tab } = await ready()
     const levelOfRow = vi.fn((_id: string): 1 | 2 | 3 | 4 | null => 3)
-    ;(fixture.flow as { levelOfRow?: typeof levelOfRow }).levelOfRow = levelOfRow
+    ;(fixture.flow as unknown as { levelOfRow?: typeof levelOfRow }).levelOfRow = levelOfRow
     await fixture.call('NOSTR_0_1', 'signEvent', [{ createdAt: 1_700_000_000, kind: 1, tags: [], content: 'hello' }], { tab })
     expect(fixture.sheets[0]?.spec.readBy).toEqual({ name: 'Orivon Nostr', level: 3, quoted: false })
     expect(levelOfRow).toHaveBeenCalledWith('builtin:orivon-nostr')
@@ -50,7 +50,7 @@ describe('the sheet of a request an installed Crypto read', () => {
   it('names the Crypto and its level, draws every row as the request\'s own, even under a label the shell uses, and keeps its cautions', async () => {
     const reads = vi.fn(says(facts))
     const { fixture, tab } = await ready({ cryptos: theirs(reads) })
-    ;(fixture.flow as { levelOfRow?: (id: string) => 1 | 2 | 3 | 4 | null }).levelOfRow = (id) => id === 'row-theirs' ? 2 : null
+    ;(fixture.flow as unknown as { levelOfRow?: (id: string) => 1 | 2 | 3 | 4 | null }).levelOfRow = (id) => id === 'row-theirs' ? 2 : null
     await fixture.call('ETH_0_1', 'signMessage', [message], { tab })
     const spec = fixture.sheets[0]?.spec
     expect(spec?.readBy).toEqual({ name: 'Their Crypto', level: 2, quoted: true })

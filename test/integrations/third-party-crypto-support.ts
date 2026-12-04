@@ -97,7 +97,7 @@ export async function launchCryptoRig (options: { readonly scheme?: 'light' | 'd
 }
 
 /** What the host of the Crypto at `principal` was asked, as its own page reports it. */
-export async function cryptoState (app: ElectronApplication, principal: string): Promise<{ calls: { addressFromKey: number, prepare: number, finish: number }, behaviour: Record<string, boolean> }> {
+export async function cryptoState (app: ElectronApplication, principal: string): Promise<{ calls: { addressFromKey: number, prepare: number, read: number, finish: number }, behaviour: Record<string, boolean> }> {
   const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
   if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
   return await seam(app, 'call', principal, 'cryptoState')
@@ -111,7 +111,7 @@ export async function listState (app: ElectronApplication, principal: string): P
 }
 
 /** Makes the Crypto dishonest, or honest again. */
-export async function misbehave (app: ElectronApplication, principal: string, change: { wrongAddress?: boolean, otherPath?: boolean, extraField?: boolean }): Promise<void> {
+export async function misbehave (app: ElectronApplication, principal: string, change: { wrongAddress?: boolean, otherPath?: boolean, extraField?: boolean, noFacts?: boolean }): Promise<void> {
   await seam(app, 'start', principal)
   await seam(app, 'call', principal, 'cryptoBehaviour', change)
 }
