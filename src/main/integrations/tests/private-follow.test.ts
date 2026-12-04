@@ -1,17 +1,21 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { engineRowOf } from '../../../integrations/engine-order.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
-import { hidPatternsOf } from '../hid-grant.js'
+import { forgetIntegrationDevicesWhenGrantEnds } from '../../devices/hid-grant-watch.js'
+import { hidGrantEnded, hidPatternsOf } from '../hid-grant.js'
 import type { LedgerReading } from '../ledger-reading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import { moveAtUpdate } from '../principal-grants.js'
 import { followProfile, PRIVATE_SOURCE_FILE, readPrivateSource, writePrivateSource } from '../private-follow.js'
+import { openPair, settle } from './private-follow-support.js'
+import type { Pair } from './private-follow-support.js'
 import { standardIsOn } from '../../standards/standard-switch.js'
 import { BUILTINS_FILE, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR } from '../stored-file.js'
 import { ORIGIN, builtIn, grantFor, installed } from './support.js'
@@ -140,6 +144,74 @@ describe('a private session following the profile it was copied from', () => {
     profile.grants.put(record())
     follow?.check()
     expect(session.entries().find((entry) => entry.builtIn)?.state).toBe('on')
+  })
+})
+
+describe('a private session whose copy of an Account holds USB devices through the ledger', () => {
+  const devicesOn = (pair: Pair): boolean => hidPatternsOf(pair.session, pair.sessionBroker.app, principal) !== undefined
+
+  it('ends the copy\'s device grant when the profile ends its grant, and the devices it was approved for go with it', async () => {
+    const pair = await openPair(from, into, ledger, ['devices.hid'])
+    const forgotten = vi.fn()
+    const stop = forgetIntegrationDevicesWhenGrantEnds(pair.session, { origins: () => [principal], forgetOrigin: forgotten }, pair.sessionBroker)
+    const follow = pair.follow()
+    follow?.check()
+    expect(devicesOn(pair)).toBe(true)
+    await pair.profileBroker.revokePersisted(principal, 'devices.hid')
+    follow?.check()
+    await settle()
+    stop()
+    expect(devicesOn(pair)).toBe(false)
+    expect(hidGrantEnded(pair.session, pair.sessionBroker.app, principal)).toBe(true)
+    expect(forgotten).toHaveBeenCalledWith(principal)
+    // The Account itself goes on.
+    expect(pair.session.entries().filter((entry) => !entry.builtIn).map((entry) => entry.state)).toEqual(['on'])
+  })
+
+  it('ends the copy\'s device grant when an accepted update dropped the filters and the source holds no device row at all', async () => {
+    const pair = await openPair(from, into, ledger, ['devices.hid'])
+    const follow = pair.follow()
+    follow?.check()
+    expect(devicesOn(pair)).toBe(true)
+    await moveAtUpdate(pair.profileBroker, { principal, installed: ledger, installedVersion: '1.0.0', next: { ...ledger, capabilities: { media: { camera: true } } }, version: '1.0.1', typeChanged: false, asked: [], accepted: [] })
+    follow?.check()
+    await settle()
+    expect(devicesOn(pair)).toBe(false)
+    expect(hidGrantEnded(pair.session, pair.sessionBroker.app, principal)).toBe(true)
+  })
+
+  it('never gives anything back: a source granted again changes no copy', async () => {
+    const pair = await openPair(from, into, ledger, ['devices.hid'])
+    const follow = pair.follow()
+    await pair.profileBroker.revokePersisted(principal, 'devices.hid')
+    follow?.check()
+    await pair.profileBroker.grant(principal, 'devices.hid', ['vendor=2c97'])
+    follow?.check()
+    await settle()
+    expect(devicesOn(pair)).toBe(false)
+  })
+
+  it('ends the copy\'s device grant with the copy, when the profile removes the Account, switches it off, or stops allowing it in private windows', async () => {
+    for (const change of [
+      (pair: Pair): void => { expect(pair.profile.uninstall(pair.id).ok).toBe(true) },
+      (pair: Pair): void => { expect(pair.profile.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === pair.id ? { ...entry, state: 'off' as const } : entry) })).ok).toBe(true) },
+      (pair: Pair): void => { expect(pair.profile.setPrivateWindows(pair.id, false).ok).toBe(true) }
+    ]) {
+      rmSync(from, { recursive: true, force: true })
+      rmSync(into, { recursive: true, force: true })
+      mkdirSync(from, { recursive: true })
+      mkdirSync(into, { recursive: true })
+      const pair = await openPair(from, into, ledger, ['devices.hid'])
+      const follow = pair.follow()
+      follow?.check()
+      expect(devicesOn(pair)).toBe(true)
+      change(pair)
+      follow?.check()
+      await settle()
+      expect(devicesOn(pair)).toBe(false)
+      expect(pair.held('devices.hid')).toBe(false)
+      expect(hidGrantEnded(pair.session, pair.sessionBroker.app, principal)).toBe(true)
+    }
   })
 })
 
