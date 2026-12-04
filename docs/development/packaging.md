@@ -993,7 +993,9 @@ and `package.json`. An allowlist cannot pick up `test/`, `scripts/`, `devlog/`,
 to remember to keep excluding. webtorrent and every app-side library are not shell dependencies:
 they are app assets fetched into `userData` (`ADR-0005`). `build/icon.png` is copied beside
 `app.asar` as `resources/icon.png`, for the window icon, and `LICENSE` as `resources/LICENSE.orivon.txt`: the
-Business Source License asks every copy to display it.
+Business Source License asks every copy to display it. The sites the build pre-installs travel inside `out/` too:
+each has a folder of its own, `out/main/packets/<store>/`, which the main process reads from `app.asar` and checks
+against the bundle hash the main build embeds (`src/main/preinstalled/README.md`), so the list needs no line for them.
 
 ### Bundled dependencies
 
