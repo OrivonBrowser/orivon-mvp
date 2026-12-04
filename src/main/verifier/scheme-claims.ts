@@ -8,6 +8,7 @@ import type { ClaimedRow, ClaimedScheme } from '../../integrations/claimed-schem
 import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
+import type { CallRow } from '../../contracts/index.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
@@ -90,7 +91,7 @@ export function followSchemeClaims (sources: readonly ClaimSource[], addresses: 
         seen.add(found.scheme)
         const handle = handleFor(source, entries, found)
         next.set(handle, { row: found.row, scheme: found.scheme })
-        claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), by: { row: handle, name: found.name, ...(found.site === undefined ? {} : { site: found.site }) } })
+        claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), ...(found.identity === undefined ? {} : { identity: found.identity }), by: { row: handle, name: found.name, ...(found.site === undefined ? {} : { site: found.site }) } })
       }
     }
     for (const scoped of scopes?.claims() ?? []) {
@@ -143,15 +144,21 @@ export function protocolEntryOf (sources: readonly ClaimSource[], handle: string
   return registryRowOf(sources, handle, scheme).entry
 }
 
-/** The protocol entry that reads the row `handle` stands for, when a registry holds a row a protocol brought with that handle for `scheme`, and the protocol is on and not revoked. */
-function declaredRowReader (sources: readonly ClaimSource[], handle: string, scheme: string): IntegrationEntry | undefined {
+/** The row a protocol brought that `handle` stands for in `scheme`, when a registry holds it and the protocol that reads it is on and not revoked. */
+function declaredRow (sources: readonly ClaimSource[], handle: string, scheme: string): ClaimedRow | undefined {
   for (const source of sources) {
     const entries = source.entries()
     for (const found of claimedRows(entries, source.revocationOf)) {
-      if (found.scheme === scheme && rowHandleFor(source, entries, found) === handle) return found.reader
+      if (found.scheme === scheme && rowHandleFor(source, entries, found) === handle) return found
     }
   }
   return undefined
+}
+
+/** What a call is told of the row `handle` stands for: its id in the person's order, and the name its declaration gave it. Undefined for a handle that is not a row a protocol brought, which no call serves a row for. */
+export function protocolRowOf (sources: readonly ClaimSource[], handle: string, scheme: string): CallRow | undefined {
+  const found = declaredRow(sources, handle, scheme)
+  return found === undefined ? undefined : { id: found.row, ...(found.own === undefined ? {} : { own: found.own }) }
 }
 
 /**
@@ -159,8 +166,8 @@ function declaredRowReader (sources: readonly ClaimSource[], handle: string, sch
  * answers when `handle` is its own: the integration its site offered, and no other.
  */
 export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string, scope?: string, scopes: Pick<ProtocolScopes, 'principalOf'> = protocolScopes): string | undefined {
-  const declared = declaredRowReader(sources, handle, scheme)
-  if (declared !== undefined) return declared.principal
+  const declared = declaredRow(sources, handle, scheme)
+  if (declared !== undefined) return declared.reader.principal
   const found = registryRowOf(sources, handle, scheme)
   if (found.claimed) return found.entry?.principal
   const served = scopes.principalOf(handle, scheme, scope)

@@ -56,7 +56,7 @@ import { documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
-import { createHostAsks, type ProtocolProviderOf, type SourceOf } from './host-asks.js'
+import { createHostAsks, type ProtocolProviderOf, type ProtocolRowOf, type SourceOf } from './host-asks.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { createTestnetCheckpoints } from './testnet-checkpoints.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
@@ -155,12 +155,12 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: ProtocolProviderOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: ProtocolProviderOf, protocolRowOf?: ProtocolRowOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
   installedSources.configure(options)
   if (options.gatherSourceOf !== undefined) hostAsks.sourcesFrom(options.gatherSourceOf)
-  if (options.protocolProviderOf !== undefined) hostAsks.protocolRowsFrom(options.protocolProviderOf)
+  if (options.protocolProviderOf !== undefined) hostAsks.protocolRowsFrom(options.protocolProviderOf, options.protocolRowOf)
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService

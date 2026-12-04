@@ -1,6 +1,7 @@
 // What the standards router and the providers it asks are made of: the context a provider is handed, what a provider is, who may answer a code, the
 // doors into the router and its options. Types only, so a provider imports them without the router.
 import type { Principal } from '../../broker/policy/principal.js'
+import type { CallRow } from '../../contracts/index.js'
 import type { RoutedStream, SpentBudget, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
@@ -39,6 +40,8 @@ export interface ProviderContext {
    * A site's own call never asks, so nothing here tells a site whether a provider proves.
    */
   readonly proof?: 'with' | 'only'
+  /** The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one: the adapter of an installed integration sends it on as `IntegrationCallContext.row`. Never set on a call made inside another. */
+  readonly row?: CallRow
 }
 
 /**
@@ -112,6 +115,8 @@ export interface InternalCallOptions {
    * told (`ProviderContext.proof`). `'only'` passes over a provider whose answer is not proven, as one that could not answer. Not for a function that streams its result.
    */
   readonly proof?: 'with' | 'only'
+  /** The "Load sites from" row the call serves (`ProviderContext.row`). Ignored when a `parent` is given: a call made inside another serves no row of its own. */
+  readonly row?: CallRow
   /**
    * The call this one is made inside: the context a provider was handed, or a call context. One level deeper, with
    * what is left of its deadline and never more than the function's own. A provider context the router did not hand

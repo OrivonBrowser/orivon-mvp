@@ -9,6 +9,7 @@
 // `armDeadline` is how a timer is armed for a deadline.
 
 import { USE_LIMITS } from '../contracts/index.js'
+import type { CallRow } from '../contracts/index.js'
 import type { Principal } from '../broker/policy/principal.js'
 
 /** The deepest a chain of calls may go, the page's own call being the first. */
@@ -86,6 +87,11 @@ export interface CallContext {
    * they are; a provider answering a call made inside it says them under its own name (`nestedLines`), so the step never shows one provider's words as another's.
    */
   readonly lines?: ChainLines
+  /**
+   * Set by main on the one call of a chain that asks an integration to `canonical` or `mount` an address for a "Load sites from" row, and on no call made inside it: the row the
+   * call serves, as the integration is told it (`IntegrationCallContext.row`).
+   */
+  readonly row?: CallRow
 }
 
 export type NestedCall =

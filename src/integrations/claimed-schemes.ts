@@ -4,8 +4,7 @@
 
 import type { SchemeClaim } from '../protocols/scheme-claims.js'
 import { isReservedOrigin } from './reserved-origin.js'
-import { SCHEME_OF_RECORD } from '../protocols/resolution/record-address.js'
-import { declarationIdOf } from './load-rows.js'
+import { declarationIdOf, loadFactsOf } from './load-rows.js'
 import { isReservedScheme } from './reserved.js'
 import { activeFor } from './registry-model.js'
 import type { IntegrationEntry } from './registry-model.js'
@@ -54,6 +53,7 @@ export function claimedSchemes (entries: readonly IntegrationEntry[], revocation
       scheme: active.key,
       followsNames: declaration?.followsNames === true,
       ...(declaration?.loadingScreen === undefined ? {} : { loadingScreen: declaration.loadingScreen }),
+      ...(declaration?.identity === undefined ? {} : { identity: declaration.identity }),
       row: active.id,
       name: active.name,
       ...(offeringSite(active) === undefined ? {} : { site: offeringSite(active) as string })
@@ -72,6 +72,8 @@ export interface ClaimedRow {
   readonly scheme: string
   /** The protocol entry that declared the row and reads it, in the scheme: the integration the row is, whichever entry is the active one of the scheme. */
   readonly reader: IntegrationEntry
+  /** The name its declaration gave the row (`CallRow.own`). */
+  readonly own?: string
 }
 
 /**
@@ -82,12 +84,13 @@ export function claimedRows (entries: readonly IntegrationEntry[], revocationOf:
   const rows: ClaimedRow[] = []
   for (const entry of entries) {
     if (entry.type !== 'data-gathering' || entry.declaration?.type !== 'protocol') continue
-    const scheme = SCHEME_OF_RECORD[entry.key]
-    if (scheme === undefined || isReservedScheme(scheme)) continue
+    // The scheme of a row's records is the declaring protocol's own: a protocol that serves several reads its rows under the first of them its registry holds.
     const owner = declarationIdOf(entry)
-    const reader = entries.find((each) => each.type === 'protocol' && each.id === owner && each.key === scheme)
-    if (reader === undefined || reader.state !== 'on' || revocationOf(reader) !== undefined) continue
-    rows.push({ row: entry.id, record: entry.key, scheme, reader })
+    const reader = entries.find((each) => each.type === 'protocol' && each.id === owner)
+    if (reader === undefined || reader.state !== 'on' || revocationOf(reader) !== undefined || isReservedScheme(reader.key)) continue
+    const scheme = reader.key
+    const own = loadFactsOf(entry)?.own
+    rows.push({ row: entry.id, record: entry.key, scheme, reader, ...(own === undefined ? {} : { own }) })
   }
   return rows
 }

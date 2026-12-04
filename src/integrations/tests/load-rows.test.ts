@@ -199,6 +199,12 @@ describe('the rows that are read', () => {
     expect(found?.reader.id).toBe(`${ORIGIN}#reader`)
   })
 
+  it('takes the scheme of a row\'s records from the protocol that declared it, whatever type of record the row loads, and tells the name its declaration gave the row', () => {
+    const declaration = { type: 'protocol', id: 'mine', name: 'Mine', schemes: ['mynet'], loadRows: [{ record: 'arw', place: 'late', mode: 'on', note: 'checked by it' }, { record: 'arw', id: 'second', note: 'also' }] } as unknown as Integration
+    const entries = [installed(declaration, 'mynet'), ...declaredRowsOf(declaration).map((facts) => installed(declaration, facts.record, { row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } }))].reduce((held, input) => accepted(add(held, input)), fresh())
+    expect(claimedRows(entries, none).map((found) => [found.row, found.record, found.scheme, found.own])).toEqual([[`${ORIGIN}#mine@arw`, 'arw', 'mynet', 'arw'], [`${ORIGIN}#mine@arw.second`, 'arw', 'mynet', 'second']])
+  })
+
   it('names none while its integration is off, idle or turned off by the revocation list', () => {
     const entries = withReader()
     expect(reading(entries)).toEqual([ROW_ID])
