@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { CryptoOperation, CryptoProvider, SigningSource } from '../../../wallet/crypto.js'
+import type { SignRequest } from '../../../wallet/account.js'
 import { createConformanceAccount, CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE } from '../../../wallet/nostr/conformance.js'
 import { createNostrCrypto, NOSTR_REQUIRES, NOSTR_SCHEME } from '../../../wallet/nostr/nostr-crypto.js'
 import { createIntegrationCrypto } from '../integration-crypto.js'
 import type { CryptoCall } from '../integration-crypto.js'
-import { rulesHost } from './crypto-host.js'
+import { HOST_FACTS, rulesHost } from './crypto-host.js'
 import type { Tweak } from './crypto-host.js'
 
 const builtin = createNostrCrypto()
@@ -22,7 +23,7 @@ async function sourceOf (): Promise<SigningSource> {
 const host = (tweak?: Tweak): ReturnType<typeof rulesHost> => rulesHost(builtin, tweak)
 
 function proxy (call: CryptoCall, strikes: string[] = []): CryptoProvider {
-  return createIntegrationCrypto({ code: 'NOSTR_0_1', requires: NOSTR_REQUIRES, builtin, call, strike: (reason) => { strikes.push(reason) } })
+  return createIntegrationCrypto({ code: 'NOSTR_0_1', by: { id: 'row-1', name: 'Test Nostr' }, requires: NOSTR_REQUIRES, builtin, call, strike: (reason) => { strikes.push(reason) } })
 }
 
 describe('an installed Crypto', () => {
@@ -145,5 +146,78 @@ describe('an installed Crypto', () => {
   it('asks for what the browser\'s own Crypto of the code needs', () => {
     expect(proxy(host().call).requires).toBe(NOSTR_REQUIRES)
     expect(proxy(host().call).code).toBe('NOSTR_0_1')
+  })
+})
+
+describe('an installed Crypto reads the request it prepared', () => {
+  const request: SignRequest = { scheme: NOSTR_SCHEME, path: NOSTR_CONFORMANCE.path, payloadType: 'nostr-event', payload: new TextEncoder().encode('{}'), context: {} }
+  const reads = (tweak?: Tweak, strikes: string[] = []): Promise<Awaited<ReturnType<CryptoProvider['read']>>> => proxy(host(tweak).call, strikes).read(request)
+
+  it('is named as the reader and is not the browser', () => {
+    expect(proxy(host().call).by).toEqual({ id: 'row-1', name: 'Test Nostr', browser: false })
+  })
+
+  it('answers the facts it was asked, as plain text', async () => {
+    expect(await reads()).toEqual({ ok: true, facts: { headline: 'Sign a note', rows: [{ label: 'Note', value: 'hello' }], chips: [] } })
+  })
+
+  it('sends the request exactly as it will be signed, and nothing of the call', async () => {
+    const answers = host()
+    await proxy(answers.call).read(request)
+    expect(answers.calls).toEqual([{ fn: 'read', args: ['NOSTR_0_1', { scheme: NOSTR_SCHEME, path: NOSTR_CONFORMANCE.path, payloadType: 'nostr-event', payload: request.payload, context: {} }] }])
+  })
+
+  it.each([
+    ['a field the facts do not have', { ok: true, facts: { headline: 'x', rows: [], chips: [], risk: 'low' } }],
+    ['an empty headline', { ok: true, facts: { headline: '  ', rows: [], chips: [] } }],
+    ['a headline past its bound', { ok: true, facts: { headline: 'x'.repeat(161), rows: [], chips: [] } }],
+    ['a row that is not a label and a value', { ok: true, facts: { headline: 'x', rows: [{ label: 'a' }], chips: [] } }],
+    ['a row with a field it does not have', { ok: true, facts: { headline: 'x', rows: [{ label: 'a', value: 'b', shell: true }], chips: [] } }],
+    ['a label past its bound', { ok: true, facts: { headline: 'x', rows: [{ label: 'x'.repeat(41), value: 'b' }], chips: [] } }],
+    ['more rows than the standard allows', { ok: true, facts: { headline: 'x', rows: Array.from({ length: 81 }, () => ({ label: 'a', value: 'b' })), chips: [] } }],
+    ['a caution that reassures', { ok: true, facts: { headline: 'x', rows: [], chips: [{ kind: 'safe', text: 'fine' }] } }],
+    ['more cautions than the standard allows', { ok: true, facts: { headline: 'x', rows: [], chips: Array.from({ length: 5 }, () => ({ kind: 'caution', text: 'a' })) } }],
+    ['facts that are text', { ok: true, facts: 'Sign a note' }],
+    ['a field the answer does not have', { ok: true, facts: HOST_FACTS, extra: 1 }]
+  ])('refuses %s and counts it against the Crypto', async (_name, answer) => {
+    const strikes: string[] = []
+    expect(await reads((fn, was) => fn === 'read' ? answer : was, strikes)).toEqual({ ok: false, reason: 'failed' })
+    expect(strikes).toHaveLength(1)
+  })
+
+  it('says what a refusal of the Crypto says, among the four it may give, and counts nothing', async () => {
+    const strikes: string[] = []
+    expect(await reads((fn, was) => fn === 'read' ? { ok: false, reason: 'unavailable' } : was, strikes)).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await reads((fn, was) => fn === 'read' ? { ok: false, reason: 'bad-signature' } : was, strikes)).toEqual({ ok: false, reason: 'failed' })
+    expect(strikes).toEqual([])
+  })
+
+  it('is unavailable when the Crypto cannot be asked', async () => {
+    expect(await proxy(async () => { throw new Error('asleep') }).read(request)).toEqual({ ok: false, reason: 'unavailable' })
+  })
+})
+
+describe('an installed Crypto finishes with the keys asked of the Account', () => {
+  it('hands the keys with the signature, copied, and at most the standard allows', async () => {
+    const answers = host()
+    const crypto = proxy(answers.call)
+    const from = await sourceOf()
+    const prepared = await crypto.prepare(SIGN, from)
+    if (!prepared.ok) throw new Error('refused')
+    const signed = await account.accountOperate(CONFORMANCE_ACCOUNT_ID, prepared.request)
+    if (!signed.ok) throw new Error('not signed')
+    const key = new Uint8Array(32).fill(7)
+    await crypto.finish(SIGN, prepared.carry, signed.signature, Array.from({ length: 70 }, (_, at) => ({ scheme: NOSTR_SCHEME, path: `m/${String(at)}`, publicKey: key })))
+    const sent = answers.calls.find((call) => call.fn === 'finish')?.args[4] as Array<{ publicKey: Uint8Array }>
+    expect(sent).toHaveLength(64)
+    expect(sent[0]?.publicKey).toEqual(key)
+    expect(sent[0]?.publicKey).not.toBe(key)
+  })
+
+  it('takes bad-signature as the Crypto\'s refusal and any other word as a failure', async () => {
+    const crypto = proxy(host((fn, was) => fn === 'finish' ? { ok: false, reason: 'bad-signature' } : was).call)
+    expect(await crypto.finish(SIGN, undefined, new Uint8Array(64))).toEqual({ ok: false, reason: 'bad-signature' })
+    const other = proxy(host((fn, was) => fn === 'finish' ? { ok: false, reason: 'nonsense' } : was).call)
+    expect(await other.finish(SIGN, undefined, new Uint8Array(64))).toEqual({ ok: false, reason: 'failed' })
   })
 })

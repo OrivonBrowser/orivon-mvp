@@ -1,4 +1,4 @@
-// The files of a site that offers one Crypto, `Test Nostr`, that answers CRYPTO_RULES_0_1 for NOSTR_0_1 (`files/crypto.js`), and its declaration.
+// The files of a site that offers one Crypto, `Test Nostr`, that answers CRYPTO_RULES_0_2 for NOSTR_0_1 (`files/crypto.js`), and its declaration.
 // `behaviour` is how the Crypto starts (see `window.cryptoDefaults`): a spec that wants an install to refuse it, or the browser to refuse
 // what it answers, names the lie here; `window.cryptoBehaviour` changes it later.
 import { fileURLToPath } from 'node:url'

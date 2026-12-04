@@ -20,6 +20,14 @@ const VIEW = {
   phase: 'ask'
 }
 
+describe('isConfirmView and who read the facts', () => {
+  it('takes a view with no reader, with a named reader with or without a level, and refuses a reader of any other shape', () => {
+    expect(isConfirmView({ ...VIEW, readBy: { name: 'Their Crypto', level: 2, quoted: true } })).toBe(true)
+    expect(isConfirmView({ ...VIEW, readBy: { name: 'Orivon Nostr', level: null, quoted: false } })).toBe(true)
+    for (const bad of [null, 'Their Crypto', {}, { name: 'x', level: 2 }, { name: 'x', level: 9, quoted: true }, { name: 'x', level: 2, quoted: 'yes' }, { name: 4, level: 2, quoted: true }]) expect(isConfirmView({ ...VIEW, readBy: bad })).toBe(false)
+  })
+})
+
 describe('isConfirmView and the Unprotected mark', () => {
   it('takes a view with the mark set to true, or with none, and nothing else', () => {
     expect(isConfirmView(VIEW)).toBe(true)

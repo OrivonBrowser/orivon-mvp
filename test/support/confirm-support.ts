@@ -185,6 +185,8 @@ export interface ConfirmText {
   readonly asks: string
   readonly operation: string
   readonly headline: string
+  /** The line that names who read the request, or an empty string when none did. */
+  readonly readBy: string
   readonly risk: string
   readonly note: string
   readonly confirm: string
@@ -228,6 +230,7 @@ export async function readConfirm (page: Page): Promise<ConfirmText> {
       asks: text('.cs-asks'),
       operation: text('.cs-op'),
       headline: text('.cs-headline'),
+      readBy: text('.cs-readby'),
       risk: text('.cs-risk'),
       note: text('.cs-note'),
       confirm: text('.cs-confirm'),

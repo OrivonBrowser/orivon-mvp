@@ -27,7 +27,7 @@ import type { ConformanceDeps } from './conformance-at-install.js'
 /** The refusal of a declaration that lists a coin the build cannot hold an installed Crypto or Address list to. */
 export function walletCodeRefusals (declaration: { readonly type: string, readonly codes?: readonly StandardCode[] }): readonly Refusal[] {
   if (declaration.type !== 'crypto' && declaration.type !== 'address-list') return []
-  const shipped = declaration.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES : LISTABLE_CODES
+  const shipped = declaration.type === 'crypto' ? INSTALLABLE_CRYPTO_CODES.filter((code) => Object.hasOwn(CONFORMANCE_DRIVERS, code)) : LISTABLE_CODES
   const wrong = (declaration.codes ?? []).filter((code) => !shipped.includes(code) || payloadTypesFor(code).length === 0)
   return wrong.length === 0 ? [] : [walletCoin(declaration.type, shipped, wrong)]
 }
@@ -55,14 +55,19 @@ const add = (total: ConformanceReport | undefined, next: ConformanceReport): Con
   passed: total.passed + next.passed, answered: total.answered + next.answered, ran: total.ran + next.ran, skipped: total.skipped + next.skipped, failed: []
 }
 
-/** How the vectors of a coin reach an installed Crypto: through the proxy the wallet uses, signed by the test Account. */
+type MakeCrypto = (builtin: Parameters<typeof createIntegrationCrypto>[0]['builtin']) => ReturnType<typeof createIntegrationCrypto>
+
+/** How the vectors of each coin the build can test an installed Crypto for reach it, through the proxy the wallet uses, signed by the test Account. A coin with a coin file and no entry here has no test yet. */
+const CONFORMANCE_DRIVERS: Readonly<Record<string, (make: MakeCrypto) => ConformanceInvoke>> = {
+  NOSTR_0_1: (make) => nostrConformanceInvoke(make(createNostrCrypto()), createConformanceAccount()),
+  ETH_0_1: (make) => ethConformanceInvoke((net) => make(createEthCrypto({ net })))
+}
+
 function cryptoInvoke (code: StandardCode, call: ConformanceInvoke): ConformanceInvoke | undefined {
   const requires = CRYPTO_REQUIRES[code]
-  if (requires === undefined) return undefined
-  const make = (builtin: Parameters<typeof createIntegrationCrypto>[0]['builtin']) => createIntegrationCrypto({ code, requires, builtin, call, strike: () => undefined })
-  if (code === 'NOSTR_0_1') return nostrConformanceInvoke(make(createNostrCrypto()), createConformanceAccount())
-  if (code === 'ETH_0_1') return ethConformanceInvoke((net) => make(createEthCrypto({ net })))
-  return undefined
+  const driver = Object.hasOwn(CONFORMANCE_DRIVERS, code) ? CONFORMANCE_DRIVERS[code] : undefined
+  if (requires === undefined || driver === undefined) return undefined
+  return driver((builtin) => createIntegrationCrypto({ code, by: { id: 'install-check', name: 'the Crypto being installed' }, requires, builtin, call, strike: () => undefined }))
 }
 
 async function checkCrypto (declaration: CryptoIntegration, invoke: (code: string) => ConformanceInvoke, deps: ConformanceDeps): Promise<Outcome> {

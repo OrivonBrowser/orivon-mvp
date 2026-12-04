@@ -222,6 +222,26 @@ describe('cleanConfirmSpec', () => {
   })
 })
 
+describe('who read the facts of a sheet', () => {
+  it('is carried to the view as cleaned, and absent when nobody is named', () => {
+    const readBy = { name: 'Their Crypto', level: 2 as const, quoted: true }
+    expect(viewOf('id', cleanConfirmSpec({ ...SPEC, readBy }), 'ask').readBy).toEqual(readBy)
+    expect(viewOf('id', cleanConfirmSpec(SPEC), 'ask')).not.toHaveProperty('readBy')
+  })
+
+  it('keeps the name to one line, a level only when it is one, and quoted only when it is true', () => {
+    const cleaned = cleanConfirmSpec({ ...SPEC, readBy: { name: `  Their\n   Crypto ${'x'.repeat(400)}`, level: 9 as never, quoted: 'yes' as never } })
+    expect(cleaned.readBy?.name.includes('\n')).toBe(false)
+    expect((cleaned.readBy?.name ?? '').length).toBeLessThan(200)
+    expect(cleaned.readBy?.level).toBeNull()
+    expect(cleaned.readBy?.quoted).toBe(false)
+  })
+
+  it('is dropped when its name is empty, so a sheet never says "Read by" of nobody', () => {
+    expect(cleanConfirmSpec({ ...SPEC, readBy: { name: '  ', level: 3, quoted: true } })).not.toHaveProperty('readBy')
+  })
+})
+
 describe('the Unprotected mark of a sheet', () => {
   it('is kept only when it is exactly true, and reaches the view', () => {
     expect(cleanConfirmSpec({ ...SPEC, unprotected: true }).unprotected).toBe(true)

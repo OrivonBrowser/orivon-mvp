@@ -4,7 +4,7 @@ import { hex } from '@scure/base'
 import { schnorr } from '@noble/curves/secp256k1'
 import { SigHash } from '@scure/btc-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CryptoOperation, CryptoProvider, FinishResult, PlainValue, PreparedOperation } from '../../../wallet/crypto.js'
+import type { AnsweredKey, CryptoOperation, CryptoProvider, FinishResult, PlainValue, PreparedOperation } from '../../../wallet/crypto.js'
 import { signSimple } from '../../../wallet/btc/bip322.js'
 import { swapRefundPath } from '../../../wallet/btc/btc-address-lists.js'
 import { createBtcCrypto } from '../../../wallet/btc/btc-crypto.js'
@@ -102,6 +102,28 @@ describe('an installed Crypto that finishes a Bitcoin payment', () => {
   it('may still refuse a checked answer, and then it is the Crypto at fault', async () => {
     const ready = await prepared(op('signTransaction', buildPsbt([spend(0)], pays).bytes))
     const crypto: Pick<CryptoProvider, 'finish'> = { finish: async () => ({ ok: false, reason: 'failed' }) }
+    expect(await finishing(crypto, op('signTransaction'), ready, key)(honest(ready.request.payload))).toEqual({ ok: false, fault: 'crypto' })
+  })
+})
+
+describe('the keys an installed Crypto is handed to finish by', () => {
+  it('are the key the call is signed under and the keys the wallet pinned from the Account, and the Crypto is asked only after the wallet\'s check cleared the answer', async () => {
+    const sent = buildPsbt([spend(0)], pays).bytes
+    const ready = await prepared(op('signTransaction', sent))
+    const given: Array<readonly AnsweredKey[] | undefined> = []
+    const crypto: Pick<CryptoProvider, 'finish'> = { finish: async (_operation, _carry, signature, keys) => { given.push(keys); return { ok: true, result: signature } } }
+    await finishing(crypto, op('signTransaction', sent), ready, key)(honest(ready.request.payload))
+    expect(given).toHaveLength(1)
+    expect(given[0]?.[0]).toEqual({ scheme: ready.request.scheme, path: ready.request.path, publicKey: key.publicKey })
+    expect((given[0] ?? []).every((held) => Buffer.from(held.publicKey).equals(Buffer.from(publicKeyAt(held.path))))).toBe(true)
+    given.length = 0
+    expect(await finishing(crypto, op('signTransaction', sent), ready, key)(new Uint8Array(80))).toMatchObject({ ok: false, fault: 'account' })
+    expect(given).toEqual([])
+  })
+
+  it('never put a signature the Crypto judged bad on the Account: the answer cleared the wallet\'s check, so the Crypto refusing it is the Crypto\'s own', async () => {
+    const ready = await prepared(op('signTransaction', buildPsbt([spend(0)], pays).bytes))
+    const crypto: Pick<CryptoProvider, 'finish'> = { finish: async () => ({ ok: false, reason: 'bad-signature' }) }
     expect(await finishing(crypto, op('signTransaction'), ready, key)(honest(ready.request.payload))).toEqual({ ok: false, fault: 'crypto' })
   })
 })

@@ -2,10 +2,11 @@
 // (`../../wallet/answer-check.ts`), then the Crypto's finish. Three parties can be wrong, and only one of them is struck: the Account, when
 // its answer was judged and fails the wallet's check. The request is wrong when the wallet cannot judge it (a PSBT it cannot read, an input
 // with no amount), and the Crypto when it refuses an answer that passed; neither strikes anyone. The Crypto is handed what the check made of
-// the answer (a Bitcoin transaction rebuilt from the request, never the Account's bytes), whoever the Crypto is. A payload type with no
-// check is refused before any Crypto sees the answer, and blames no party.
+// the answer (a Bitcoin transaction rebuilt from the request, never the Account's bytes) with the keys it was asked for, whoever the Crypto is,
+// and its own `bad-signature` for an answer that passed is its refusal, never a strike on the Account the wallet's own check just cleared. A payload
+// type with no check is refused before any Crypto sees the answer, and blames no party.
 import type { SignRequest } from '../../wallet/account.js'
-import { answerCheckOf, answerKeysOf } from '../../wallet/answer-check.js'
+import { answeredKeysOf, answerCheckOf, answerKeysOf } from '../../wallet/answer-check.js'
 import type { AnswerKey } from '../../wallet/answer-check.js'
 import type { CryptoOperation, CryptoProvider, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
 import type { Session } from './wallet-session.js'
@@ -32,7 +33,10 @@ export async function pinKeysFor (session: Pick<Session, 'readKey'>, request: Pa
 /** Judges the signature an Account answered. It never throws. */
 export type Finish = (signature: Uint8Array) => Promise<Judged>
 
-/** The check of the request's payload type, then the Crypto's finish over what it kept when it prepared the request and the answer the check made of the Account's. */
+/**
+ * The check of the request's payload type, then the Crypto's finish over what it kept when it prepared the request, the answer the check made of the Account's and the keys
+ * the answer was asked for. The check is the wallet's and always runs first, so a Crypto is never handed an answer the wallet has not judged, and only the check strikes.
+ */
 export function finishing (crypto: Pick<CryptoProvider, 'finish'>, operation: CryptoOperation, ready: PreparedOperation, key: AnswerKey): Finish {
   const check = answerCheckOf(ready.request.payloadType)
   return async (signature) => {
@@ -40,7 +44,7 @@ export function finishing (crypto: Pick<CryptoProvider, 'finish'>, operation: Cr
     const checked = await check(ready.request, key, signature)
     if (!checked.ok) return { ok: false, fault: checked.side === 'request' ? 'request' : 'account', reason: checked.reason }
     try {
-      const done = await crypto.finish(operation, ready.carry, checked.value)
+      const done = await crypto.finish(operation, ready.carry, checked.value, answeredKeysOf(ready.request, key))
       return done.ok ? { ok: true, value: done.result } : { ok: false, fault: 'crypto' }
     } catch {
       return { ok: false, fault: 'crypto' }

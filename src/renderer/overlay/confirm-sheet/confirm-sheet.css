@@ -44,6 +44,11 @@ body[data-overlay='confirm-sheet'] .cs-facts-main > .cs-facts-scroll { flex: 0 1
 body[data-overlay='confirm-sheet'] .cs-facts-scroll > * { flex: none; }
 body[data-overlay='confirm-sheet'] .cs-headline-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 body[data-overlay='confirm-sheet'] .cs-headline { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-quoted { font-style: italic; font-weight: 500; }
+body[data-overlay='confirm-sheet'] .cs-quoted::before { content: '\201C'; }
+body[data-overlay='confirm-sheet'] .cs-quoted::after { content: '\201D'; }
+body[data-overlay='confirm-sheet'] .cs-readby { margin: 0; font-size: 12px; color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-readby-name { font-weight: 600; }
 body[data-overlay='confirm-sheet'] .cs-risk { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: var(--wrisk-low-bg); color: var(--wrisk-low-fg); }
 body[data-overlay='confirm-sheet'] .cs-risk .icon { width: 13px; height: 13px; flex: none; }
 body[data-overlay='confirm-sheet'] .cs-facts[data-risk='medium'] .cs-risk { background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }

@@ -3,14 +3,15 @@
 import { base64, hex } from '@scure/base'
 import { schnorr } from '@noble/curves/secp256k1'
 import type { Transaction } from '@scure/btc-signer'
-import type { AddressRequest, CryptoOperation, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
+import type { AddressRequest, CryptoOperation, CoreCrypto, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
+import { coinRequires } from '../crypto.js'
 import type { SignRequest } from '../account.js'
 import { BTC_PSBT, BTC_BIP322, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { decodeAddress, encodeAddress, networkAccepts, scriptKind, scriptOfKey, type BtcNetwork } from './btc-address.js'
 import { BTC_CODE, parseFormat, swapRefundPath, type BtcFormat } from './btc-address-lists.js'
 import { verifySimple } from './bip322.js'
 import { buildTransaction, MAX_DATA_BYTES, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg, type RecipientArg } from './btc-build.js'
-import { BTC_RESERVED_KEYS, btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, schemeOfPurpose } from './btc-paths.js'
+import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, schemeOfPurpose } from './btc-paths.js'
 import { messagePayload, readMessagePayload } from './message-frame.js'
 import { ownScripts } from './own-scripts.js'
 import { checkPsbtAnswer } from './psbt-answer.js'
@@ -20,7 +21,7 @@ import { finishRefund, inspectSwapRefund, refundDigest, withRefundPayee } from '
 export { BTC_CODE }
 
 /** The keys this Crypto will ask an Account for: the BIP-84 and BIP-86 subtrees, whatever the coin type; the BIP-44 and BIP-49 accounts are held back, asked for by nothing yet. */
-export const BTC_REQUIRES: CryptoRequires = { scheme: ECDSA_SCHEME, capabilities: ['sign'], keyList: ['m/84\'/{*}', 'm/86\'/{*}'], reserved: BTC_RESERVED_KEYS }
+export const BTC_REQUIRES: CryptoRequires = coinRequires('BTC_0_1')
 
 /** The chain word of a sign request's context. */
 export const BTC_CHAIN = 'bitcoin'
@@ -32,7 +33,7 @@ const MAX_REFUND_INDEX = 0x7fffffff
 export type BuildOutcome = { readonly ok: true, readonly result: PlainValue } | { readonly ok: false, readonly reason: CryptoRefusal }
 
 /** The Crypto plus `build`, the one operation that needs no signature and so has no place in `prepare` and `finish`. */
-export interface BtcCrypto extends CryptoProvider {
+export interface BtcCrypto extends CoreCrypto {
   build: (args: readonly PlainValue[], from: SigningSource) => Promise<BuildOutcome>
 }
 

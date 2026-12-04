@@ -4,7 +4,8 @@ import { schnorr, secp256k1 } from '@noble/curves/secp256k1'
 import type { StandardCode } from '../../contracts/index.js'
 import { CIPHER_SCHEME, type CipherRequest, type CipherResult, type Refused } from '../account.js'
 import type { DerivationListInfo } from '../address-list.js'
-import type { AddressRequest, CryptoOperation, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
+import type { AddressRequest, CryptoOperation, CoreCrypto, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
+import { coinRequires } from '../crypto.js'
 import { encodeNostrEvent, NOSTR_EVENT, nostrEventDigest, nostrEventId, parseNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
 import { MAX_PAYLOAD_CHARS, MAX_PLAINTEXT_BYTES, MIN_PAYLOAD_CHARS } from './nip44.js'
 import { bytesOfHex, hexOf, npubOf, publicKeyOfNpub } from './npub.js'
@@ -12,11 +13,7 @@ import { bytesOfHex, hexOf, npubOf, publicKeyOfNpub } from './npub.js'
 export const NOSTR_CODE: StandardCode = 'NOSTR_0_1'
 export const NOSTR_SCHEME = 'secp256k1-schnorr'
 
-export const NOSTR_REQUIRES: CryptoRequires = {
-  scheme: NOSTR_SCHEME,
-  capabilities: ['sign', CIPHER_SCHEME],
-  keyList: ['m/44\'/1237\'/{*}']
-}
+export const NOSTR_REQUIRES: CryptoRequires = coinRequires('NOSTR_0_1')
 
 export const NIP06_LABEL = 'Nostr (NIP-06)'
 export const NIP06_TEMPLATE = 'm/44\'/1237\'/{i}\'/0/0'
@@ -76,7 +73,7 @@ export async function nostrAnswerHolds (payload: Uint8Array, publicKey: Uint8Arr
   }
 }
 
-export function createNostrCrypto (): CryptoProvider {
+export function createNostrCrypto (): CoreCrypto {
   return {
     code: NOSTR_CODE,
     requires: NOSTR_REQUIRES,

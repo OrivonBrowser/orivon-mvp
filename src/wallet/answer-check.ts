@@ -5,6 +5,7 @@
 // what a Crypto is handed is what the check rebuilt, never more than the signature the Account was asked for. A payload type with no check here
 // is not signed through the flow at all.
 import type { SignRequest } from './account.js'
+import type { AnsweredKey } from './crypto.js'
 import { failed, holds } from './answer-verdict.js'
 import type { Verdict } from './answer-verdict.js'
 import { bip137Answer, keyAtPath, messageAnswer, psbtAnswer, psbtKeys, refundAnswer } from './btc/answer-checks.js'
@@ -78,4 +79,21 @@ export function answerCheckOf (payloadType: string): AnswerCheck | undefined {
  */
 export function answerKeysOf (request: AnswerRequest): KeyAsk[] {
   return Object.hasOwn(BITCOIN, request.payloadType) ? (BITCOIN[request.payloadType] as BitcoinCheck).keys(request) : []
+}
+
+/** The most keys one request hands a Crypto's `finish`: the standard's bound. */
+const MAX_ANSWERED_KEYS = 64
+
+/**
+ * The keys a Crypto's `finish` is handed with the answer: the key the call is signed under and each key the check reads (`answerKeysOf`), as the wallet pinned them from the Account
+ * and never taken from the Crypto, each once. A key the Account was never asked for is not among them.
+ */
+export function answeredKeysOf (request: AnswerRequest, key: AnswerKey): AnsweredKey[] {
+  const keys: AnsweredKey[] = [{ scheme: request.scheme, path: request.path, publicKey: key.publicKey }]
+  for (const { scheme, path } of answerKeysOf(request)) {
+    const pinned = key.pinned(scheme, path)
+    if (!(pinned instanceof Uint8Array) || keys.some((held) => held.scheme === scheme && held.path === path)) continue
+    keys.push({ scheme, path, publicKey: pinned })
+  }
+  return keys.slice(0, MAX_ANSWERED_KEYS)
 }

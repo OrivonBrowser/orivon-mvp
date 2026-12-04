@@ -2,7 +2,7 @@
 // published test key and nothing else. The person's Account is never reached.
 import type { ConformanceInvoke } from '../../standards/conformance.js'
 import { CIPHER_SCHEME, type AccountProvider, type AccountRefusal, type SignContext } from '../account.js'
-import type { CryptoOperation, CryptoProvider, CryptoRefusal, SigningSource } from '../crypto.js'
+import type { CryptoOperation, CoreCrypto, CryptoRefusal, SigningSource } from '../crypto.js'
 import { derivePrivateKey } from '../keys/hd.js'
 import { seedFromPhrase } from '../keys/mnemonic.js'
 import { signSchnorr, xOnlyPublicKey } from '../keys/secp256k1.js'
@@ -66,7 +66,7 @@ const codeOf = (reason: CryptoRefusal | AccountRefusal): VectorErrorCode =>
  * How the vectors of NOSTR_0_1 reach `crypto`: the address and the signing request come from the Crypto, the signature
  * and the private messages from `account`, as the wallet does, and a refusal is the error code the vector expects.
  */
-export function nostrConformanceInvoke (crypto: CryptoProvider, account: ConformanceAccount = createConformanceAccount()): ConformanceInvoke {
+export function nostrConformanceInvoke (crypto: CoreCrypto, account: ConformanceAccount = createConformanceAccount()): ConformanceInvoke {
   const keyRequest = { scheme: NOSTR_SCHEME, path: NOSTR_CONFORMANCE.path }
   async function source (): Promise<{ readonly from: SigningSource, readonly hex: string }> {
     const key = await account.accountGetKey(CONFORMANCE_ACCOUNT_ID, keyRequest)

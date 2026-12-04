@@ -44,6 +44,16 @@ export interface ConfirmFacts {
   readonly chips: readonly ConfirmChip[]
 }
 
+/**
+ * Who read the facts of the request: the Crypto's row name and its level (null when it has none), and whether its words are an integration's (`quoted`: the sheet draws them as
+ * quoted words under that name and never as its own) or the browser's own code's. Set by main for the Crypto whose `read` answered the facts, and for no other reading.
+ */
+export interface ReadBy {
+  readonly name: string
+  readonly level: ScoreLevel | null
+  readonly quoted: boolean
+}
+
 /** A piece of a provider's sentence: its own words, or a value Orivon read from the call's data. */
 export type ConfirmSentencePart = { readonly text: string } | { readonly value: string }
 
@@ -83,6 +93,8 @@ export interface ConfirmSpec {
   /** The standard code the call is made through. */
   readonly code: string
   readonly facts: ConfirmFacts
+  /** Who read `facts`, when a Crypto did; absent for facts the browser wrote of a request no Crypto read. */
+  readonly readBy?: ReadBy
   readonly operationScore: OperationScore
   readonly risk: RiskLevel
   /** The provider's explanation of a call to a contract none of the wallet's readers claimed; absent when no provider explains it. */
@@ -133,6 +145,7 @@ export interface ConfirmView {
   readonly verb: string
   readonly code: string
   readonly facts: ConfirmFacts
+  readonly readBy?: ReadBy
   readonly operationScore: OperationScore
   readonly risk: RiskLevel
   readonly riskWord: string
@@ -235,6 +248,11 @@ function cleanAsker (asker: ConfirmAsker): ConfirmAsker {
   const scoreLevel = cleanLevel(asker.scoreLevel)
   const look = scoreLevel === null ? undefined : readLook(asker.look)
   return { kind: 'site', origin: cleanLine(asker.origin, MAX_ORIGIN), scoreLevel, ...(provider === '' || scoreLevel === null ? {} : { provider }), ...(look === undefined ? {} : { look }) }
+}
+
+function cleanReadBy (readBy: ReadBy): ReadBy | undefined {
+  const name = cleanLine(readBy.name, MAX_PROVIDER)
+  return name === '' ? undefined : { name, level: cleanLevel(readBy.level), quoted: readBy.quoted === true }
 }
 
 function cleanOperationScore (score: OperationScore): OperationScore {
@@ -427,6 +445,7 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
   const body = cleanBody(spec.body)
   const risk = body.kind === 'series' ? body.steps.reduce((worst, step) => higherRisk(worst, step.risk), cleanRisk(spec.risk)) : cleanRisk(spec.risk)
   const explained = spec.explained === undefined ? undefined : cleanExplained(spec.explained)
+  const readBy = spec.readBy === undefined ? undefined : cleanReadBy(spec.readBy)
   const onBehalfOf = spec.onBehalfOf === undefined ? '' : cleanLine(spec.onBehalfOf, MAX_ORIGIN)
   const confirmLabel = spec.confirmLabel === undefined ? '' : cleanLine(spec.confirmLabel, MAX_BUTTON)
   const operationId = spec.operationId === undefined ? '' : cleanLine(spec.operationId, MAX_OPERATION_ID)
@@ -437,6 +456,7 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     verb: cleanLine(spec.verb, MAX_VERB),
     code: cleanLine(spec.code, MAX_CODE),
     facts: { headline: cleanLine(spec.facts.headline, MAX_HEADLINE), rows: cleanRows(spec.facts.rows), chips: cleanChips(spec.facts.chips) },
+    ...(readBy === undefined ? {} : { readBy }),
     operationScore: cleanOperationScore(spec.operationScore),
     risk,
     ...(explained === undefined ? {} : { explained }),
@@ -470,6 +490,7 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     verb: spec.verb,
     code: spec.code,
     facts: spec.facts,
+    ...(spec.readBy === undefined ? {} : { readBy: spec.readBy }),
     operationScore: spec.operationScore,
     risk: spec.risk,
     riskWord: RISK_WORD[spec.risk],

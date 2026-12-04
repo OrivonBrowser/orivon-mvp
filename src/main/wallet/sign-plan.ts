@@ -8,7 +8,7 @@
 import { fail } from '../../broker/errors.js'
 import { ETHFS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { AccountRefusal, SignRequest } from '../../wallet/account.js'
-import type { CryptoProvider, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
+import type { CoreCrypto, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
 import { readEthPlan } from '../../wallet/eth/plan-reading.js'
 import { screenPayload } from '../../wallet/policy/sign-screening.js'
@@ -45,7 +45,7 @@ export function memoized (net: EthNetCall): EthNetCall {
 export interface PlanJob {
   readonly session: Session
   readonly context: ProviderContext
-  readonly crypto: CryptoProvider
+  readonly crypto: CoreCrypto
   /** The members as the module shaped them: to, data, value, gas and chainId. */
   readonly transactions: readonly unknown[]
   /** Takes the place of one member among the transactions of the address, held until its send is told; none when the member is not one a place can be taken for. */
@@ -65,7 +65,7 @@ const isMember = (member: unknown): member is Record<string, PlainValue> => type
 export interface PrepareJob {
   readonly session: Session
   readonly context: ProviderContext
-  readonly crypto: CryptoProvider
+  readonly crypto: CoreCrypto
   /** The transactions as the Crypto is asked for them, in order, without a nonce. */
   readonly transactions: readonly Record<string, PlainValue>[]
   readonly place: PlanJob['place']
@@ -101,7 +101,7 @@ export interface SignJob {
   readonly deps: Pick<SignFlowDeps, 'say' | 'strike' | 'entryOf'>
   readonly session: Session
   readonly context: ProviderContext
-  readonly crypto: CryptoProvider
+  readonly crypto: CoreCrypto
   readonly members: readonly Member[]
   readonly placed: readonly PlacedTransaction[]
   /** Judges the bytes signed for the member `at` before they are kept; false ends the signing with nothing sent. */
