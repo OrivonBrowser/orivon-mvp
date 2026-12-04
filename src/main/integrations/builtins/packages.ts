@@ -27,7 +27,7 @@ export interface BuiltinPackage {
   readonly rows: readonly string[]
   /** Every row whose id starts with this belongs to the package too, whatever the build defines: the rows made one for each standard module, which no table can list. */
   readonly rowPrefix?: string
-  /** The ids of the always-on protocols of `src/protocols/builtin.ts` the package stands for: members that are no row, and no switch. The names a name resolver's row holds are members of its package without being listed. */
+  /** The ids of the always-on protocols of `src/protocols/builtin.ts` the package stands for: members that are no row, and no switch. */
   readonly protocols?: readonly string[]
   /** The package has a page of its own, at `orivon://integrations/GUI/<name>`. */
   readonly gui?: true
@@ -51,7 +51,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   { name: 'orivon.ipfs', title: 'IPFS', summary: 'Fetches, checks and serves content by its content id, and publishes your folders.', mark: 'ipfs', rows: ['builtin:ipfs-node', 'builtin:load-ipfs-node', 'builtin:load-ipfs-gateways'], protocols: ['ipfs'], gui: true },
   { name: 'orivon.swarm', title: 'Swarm', summary: 'Reads and publishes sites on Swarm, and buys the storage they need.', mark: 'swarm', rows: ['builtin:swarm-node', 'builtin:load-swarm-node'], protocols: ['swarm'], gui: true },
   { name: 'orivon.ethereum', title: 'Ethereum', summary: 'A light client that checks every Ethereum answer against the chain.', mark: 'helios', rows: ['builtin:helios', 'builtin:load-web3', 'builtin:web3'] },
-  { name: 'orivon.ens', title: 'ENS', summary: 'Turns .eth names into the records that say where a site is.', mark: 'ens', rows: ['builtin:ens'] },
+  { name: 'orivon.ens', title: 'ENS', summary: 'Turns .eth names into the records that say where a site is.', mark: 'ens', rows: ['builtin:ens'], protocols: ['ens'] },
   {
     name: 'orivon.wallet',
     title: 'Orivon Wallet',
@@ -70,7 +70,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     rows: ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client']
   },
   { name: 'orivon.ethfs', title: 'EthFS', mark: 'ethereum', rows: ['builtin:ethfs', 'builtin:load-ethfs'], protocols: ['ethfs'] },
-  { name: 'orivon.og', title: '.og names', summary: 'Turns .og names, from the Linagee registry, into the records that say where a site is.', mark: 'orivon', rows: ['builtin:og'] },
+  { name: 'orivon.og', title: '.og names', summary: 'Turns .og names, from the Linagee registry, into the records that say where a site is.', mark: 'orivon', rows: ['builtin:og'], protocols: ['og'] },
   { name: 'orivon.thorchain', title: 'THORChain', mark: 'thorchain', rows: ['builtin:thornode', 'builtin:thorchain'] },
   { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz', 'builtin:boltz-swap'] },
   single('builtin:uniswap', 'orivon.uniswap', 'Uniswap'),

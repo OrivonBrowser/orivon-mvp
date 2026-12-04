@@ -99,9 +99,9 @@ const byType = (members: readonly PackageMember[]): PackageMember[] =>
 
 const listed = (words: readonly string[]): string => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`
 
-/** What an always-on protocol opens: its address schemes and the names under its top-level domains. */
-function protocolWords (descriptor: Pick<ProtocolDescriptor, 'schemes' | 'topLevelDomains'>): string {
-  return listed([...descriptor.schemes.map((scheme) => `${scheme}://`), ...descriptor.topLevelDomains.map((domain) => `.${domain} names`)])
+/** What an always-on protocol opens: its address schemes. The names under a top-level domain are the claim of a name resolver's row (`namesWords`), never of a descriptor. */
+function protocolWords (descriptor: Pick<ProtocolDescriptor, 'schemes'>): string {
+  return listed(descriptor.schemes.map((scheme) => `${scheme}://`))
 }
 
 /** What a name resolver's row opens, read from the namespace it holds: the names under it. */
@@ -127,7 +127,7 @@ const markOfRows = (rows: readonly IntegrationEntry[], input: PackagesInput): In
 function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], input: PackagesInput): PackageDetail | undefined {
   const own = new Map<string, number>(each.rows.map((id, at) => [id, at]))
   const ordered = [...rows].sort((a, b) => (own.get(a.id) ?? 0) - (own.get(b.id) ?? 0))
-  const protocols = input.protocols.filter((descriptor) => each.protocols?.includes(descriptor.id) === true)
+  const protocols = input.protocols.filter((descriptor) => each.protocols?.includes(descriptor.id) === true && descriptor.schemes.length > 0)
   const members = [
     ...membersOf(ordered, (row) => row.icon, input),
     ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true })),

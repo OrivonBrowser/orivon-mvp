@@ -61,7 +61,7 @@ describe('recording a found domain', () => {
   })
 
   it('is refused for what may not be found, `.alt` among them, and for a domain recorded already, changing and saying nothing', () => {
-    const { service, lines } = setup()
+    const { service, lines } = setup({ entries: [tunnelRow(), ...seeded(builtIn('ens', 'name-resolution', '.eth', { provides: ['NAMES_0_1'] }))] })
     const heard = vi.fn()
     service.onChange(heard)
     expect(service.record('.alt', PROXY)).toEqual({ ok: false, reason: 'unfit' })

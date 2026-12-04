@@ -21,7 +21,7 @@ describe('loadProgressEvents', () => {
 
   it('fills the report\'s reader, which then tells the load that ended in a report\'s words', () => {
     expect(loadReadings()).toEqual([])
-    const { loadProgress } = loadProgressEvents(() => [])
+    const { loadProgress } = loadProgressEvents(() => [{ type: 'name-resolution', key: '.eth', name: "Orivon's ENS resolver", builtIn: true }])
     loadProgress?.('reported.eth', 'https://reported.eth', 'direct', { ...ENDED, startedAt: ENDED.startedAt + 1 })
     expect(loadReadings()[0]).toEqual({ namespace: '.eth', outcome: 'failed', ms: 900, steps: [{ stage: 'name', by: 'ENS', state: 'failed', ms: 900 }] })
     expect(JSON.stringify(loadReadings())).not.toMatch(/reported|not synced|Finding/)
