@@ -1,4 +1,4 @@
-// A Boltz API on loopback, speaking the three routes the built-in Boltz node asks (the submarine pair, the making of a swap and a
+// A Boltz API on loopback, speaking the three routes the Boltz node asks (the submarine pair, the making of a swap and a
 // swap's status) over plain HTTP. It answers a swap that is well formed and nothing more: what the person checks of a swap is
 // proven in the unit tests of the facilitator, not here. It records every request with its body, can refuse swaps, and can be told
 // to be down. A mock, not a devnet: it needs no Docker and is not opt-in. Given a certificate (`tls`, from test/support/integration-servers.ts) it speaks

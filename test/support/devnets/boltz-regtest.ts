@@ -16,7 +16,7 @@ const NAME_PREFIX = 'orivon-devnet-boltz'
 const API_PORT = 9001
 
 export interface BoltzRegtest {
-  /** The Boltz API's origin, `http://127.0.0.1:<port>`: what `ORIVON_TEST_BOLTZ_URL` takes. */
+  /** The Boltz API's origin, `http://127.0.0.1:<port>`: what a Boltz client's `endpoint` takes. */
   readonly api: string
   /** `bitcoin-cli` of the chain Boltz watches. */
   cli: (...args: string[]) => Promise<string>

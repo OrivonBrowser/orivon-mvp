@@ -4,7 +4,8 @@
 // the page-hosted name resolver of test/apps/integrations/fixturens-resolver/, listed through the test build's own variable (ORIVON_TEST_PREINSTALLED_SITES).
 // A package the build carries is listed as a packet (the variable's `packets`): it is in the registry when the first window is drawn, holds its `orivon.<name>`
 // package name for the origin its listing gives, is off in a private window as an added copy is, and stays removed across a restart until it is added again from its
-// site. The last case lists the sites the build itself carries (`list`), whatever they are.
+// site. One case lists the sites the build itself carries (`list`), whatever they are, and the last the packets it carries, whatever they are: each is in the registry
+// before the first window is drawn, holds its package name, and is off in a private window.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-preinstalled-sites.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -20,6 +21,7 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { PREINSTALLED_PACKETS } from '../../src/main/preinstalled/packets.js'
 import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
 import { originOf } from '../../src/main/preinstalled/snapshot.js'
 import { listFixtureSite, packageNameOf, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
@@ -229,6 +231,51 @@ it('the sites the build lists are added at a first start, one row for every id e
       check('the second start added nothing: the same rows, records and one try for each site', JSON.stringify(held(userData)) === JSON.stringify(first), JSON.stringify([held(userData), first]))
       check('no question was asked', await questionGone(app))
     } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('the packets the build carries are added before the first window is drawn, each under the package name its listing pairs with its origin, off in a private window, and a second start adds nothing again', async () => {
+  await runPhase('preinstalled-built-packets', async (check) => {
+    check('the build lists at least one packet', PREINSTALLED_PACKETS.length > 0)
+    const rig = await startRig({}, {})
+    const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_PACKETS.map((packet) => [packet.name, { rows: siteRows(userData, originOf(packet)), records: siteRecords(userData, originOf(packet)), tries: recordedTries(userData, originOf(packet)) }]))
+    let app: ElectronApplication | undefined
+    let privateApp: ElectronApplication | undefined
+    try {
+      app = await launchPhase(rig, { names: {} })
+      await stubNativeDialogs(app)
+      const userData = profileOf(app)
+      // No wait here: a first window that opened before the packets were added would find neither the records nor the rows.
+      for (const packet of PREINSTALLED_PACKETS) {
+        const origin = originOf(packet)
+        check(`${packet.name}: added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
+        const ids = new Set(siteRows(userData, origin).map((row) => row.id))
+        for (const id of packet.ids) check(`${packet.name}: a row for ${id}`, ids.has(`${origin}#${id}`), JSON.stringify([...ids]))
+        check(`${packet.name}: each id has the record an add writes, with the publisher the listing names`, packet.ids.every((id) => siteRecords(userData, origin).some((record) => record.declarationId === id)) && readStoredGrants(userData).filter((record) => record.origin === origin).every((record) => JSON.stringify(record.publisher) === JSON.stringify(packet.publisher)))
+        check(`${packet.name}: it holds the package name the listing pairs with its origin`, packageNameOf(userData, origin) === `orivon.${packet.name}`, String(packageNameOf(userData, origin)))
+      }
+      check('no question was asked', await questionGone(app))
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      const first = held(userData)
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      app = await launchPhase(rig, { names: {}, reuse: userData })
+      await stubNativeDialogs(app)
+      await delay(ABSENCE_SETTLE_MS * 4)
+      check('the second start added nothing: the same rows, records and one try for each packet', JSON.stringify(held(userData)) === JSON.stringify(first), JSON.stringify([held(userData), first]))
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      privateApp = await launchPhase(rig, { names: {}, reuse: userData, args: ['--orivon-private'] })
+      const session = await privateApp.evaluate(({ app: electron }) => electron.getPath('userData'))
+      check('the private window runs in a folder of its own', session !== userData, session)
+      check('no packet\'s row is in the private window: an added copy is off there until the person allows it', PREINSTALLED_PACKETS.every((packet) => siteRows(session, originOf(packet)).length === 0), JSON.stringify(readInstalledEntries(session).map((entry) => entry.id)))
+    } finally {
+      if (privateApp !== undefined) await closeElectron(privateApp)
       if (app !== undefined) await closeElectron(app)
       await rig.close()
     }
