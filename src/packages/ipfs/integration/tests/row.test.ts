@@ -54,7 +54,7 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
   it('mounts a CID and answers a path in slices, every block checked, from the node when no row is named', async () => {
     const { row, gw, seen } = rowOver()
     const mounted = await row.mount(contextOf(), 'ipfs', CID, 'partition-a') as { mountId: string, identity: string, problem: null }
-    expect(mounted).toMatchObject({ mountId: 'm1', problem: null, identity: expect.stringMatching(/^ipfs:b/) })
+    expect(mounted).toMatchObject({ mountId: 'm1', problem: null, identity: expect.stringMatching(/^cid:b/) })
     const first = await row.read(contextOf(), mounted.mountId, '/', '', 0, 5) as { status: number, headers: Array<{ name: string, value: string }>, size: number, bytes: Uint8Array, end: boolean }
     expect(first).toMatchObject({ status: 200, size: 13, end: false })
     expect(first.headers).toContainEqual({ name: 'content-type', value: 'text/html; charset=utf-8' })

@@ -4,18 +4,19 @@
 import { request } from 'node:https'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { GATEWAYS_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { EgressRefused, guardedCcipRequest } from '../egress.js'
 import type { ClientLane } from '../light-client/light-client.js'
 import type { FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
-import { DEFAULT_LOAD_ORDER, withIpfsSource } from '../../resolution/load-order.js'
 import { ResolutionError } from '../../resolution/records.js'
 import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE } from '../../route-pace.js'
 import { paceOn } from '../pace.js'
 import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
-import { IPFS_NOT_TUNNELLED, SWARM_NOT_TUNNELLED, tunnelCcipDeps } from '../tunnel-protocols.js'
+import { SWARM_NOT_TUNNELLED, tunnelCcipDeps } from '../tunnel-protocols.js'
+import { INTEGRATION_NOT_TUNNELLED } from '../integration-source.js'
 import { TunnelUnavailable } from '../routed-fetch.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
@@ -61,6 +62,32 @@ function deps (overrides: Partial<HostDeps> = {}): Spied {
   }
 }
 
+const NODE = 'http://127.0.0.1:20123'
+const FAST = { blockRetry: { waitMs: 1, maxRetries: 0, startByMs: 1 }, blockTimeoutMs: 500 }
+const SALT = 'ab'.repeat(32)
+/** The person let integrations serve the websites of every tunnel. */
+const ALL_TUNNELS = { nym: true, socks5: true, integration: true }
+
+/**
+ * A host that loads IPFS through the package's reader, which reads on its own: its fetch is no fetch of the host's, so `spied.direct` and `spied.routed` stay empty for it, and the
+ * host tells it a key of the profile space for each route a load is made on. `taken` is the keys the reader was asked to mount under since it was last called.
+ */
+async function hostWithReader (spied: Spied, overrides: Partial<HostConfig> = {}, order = ipfsOrder()) {
+  const gw = fakeGateways(dag.blocks)
+  const reader = ipfsWorld({ fetch: gw.fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, order)
+  const host = await startHost(config({ ...reader.config, protocolPartitionSalt: SALT, tunnelSitesReadIntegrations: ALL_TUNNELS, ...overrides }), { ...spied, post: reader.post((message) => { spied.posted.push(message) }) })
+  reader.attach(host)
+  running.push(host)
+  return { host, reader, gw, taken: (): string[] => [...new Set(reader.mounts.splice(0))] }
+}
+
+/** The keys the reader mounts a website of `fixture.eth` under when it is read on `tunnel`, in a host of its own so no earlier load is remembered. */
+async function readUnder (tunnel: boolean | TunnelRoute, spied = deps()): Promise<string[]> {
+  const { host, taken } = await hostWithReader(spied)
+  expect(await get(host, 'fixture.eth', tunnel)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+  return taken()
+}
+
 /** The port a request for a website of `tunnel` (or of none: the own road's) is made on: the front of that route's profile splices its connections to that listener alone. */
 const portOf = (running: RunningHost, tunnel: boolean | TunnelRoute): number => tunnel === false ? running.port : running.routePorts[tunnel === true ? 'nym' : tunnel] as number
 
@@ -82,28 +109,27 @@ function unsynced (message = 'x'): LightClient {
 }
 
 describe('the route a request takes', () => {
-  it('reads a tunnel-profile website from the routed fetch alone', async () => {
+  it('reads a tunnel-profile website through the reader under the tunnel\'s own key, and fetches nothing itself', async () => {
     const spied = deps()
-    const host = await startHost(config(), spied)
-    running.push(host)
-    expect(await get(host, 'fixture.eth', true)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(spied.routed.length).toBeGreaterThan(0)
+    const direct = await readUnder(false)
+    const tunnelled = await readUnder(true, spied)
+    expect(tunnelled.length).toBeGreaterThan(0)
+    expect(tunnelled.some((key) => direct.includes(key))).toBe(false)
+    expect(spied.routed).toEqual([])
     expect(spied.direct).toEqual([])
   })
 
-  it('reads any other website from the ordinary fetch, and never from the routed one', async () => {
+  it('reads any other website under the key of the direct route, and the host fetches nothing for it', async () => {
     const spied = deps()
-    const host = await startHost(config(), spied)
-    running.push(host)
-    expect(await get(host, 'fixture.eth', false)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(spied.direct.length).toBeGreaterThan(0)
+    const direct = await readUnder(false, spied)
+    expect(direct.length).toBeGreaterThan(0)
+    expect(await readUnder(false)).toEqual(direct)
     expect(spied.routed).toEqual([])
+    expect(spied.direct).toEqual([])
   })
 
   it('keeps what each route mounted apart: a name proved through the tunnel is not the record a direct website is served', async () => {
-    const spied = deps()
-    const host = await startHost(config(), spied)
-    running.push(host)
+    const { host } = await hostWithReader(deps())
     await get(host, 'fixture.eth', true)
     expect(await host.answer({ kind: 'provenance', host: 'fixture.eth', partition: 'https://fixture.eth', route: 'nym' })).not.toBeNull()
     expect(await host.answer({ kind: 'provenance', host: 'fixture.eth', partition: 'https://fixture.eth' })).toBeNull()
@@ -120,37 +146,35 @@ describe('the route a request takes', () => {
   }, 40_000)
 
   it('is the route of the listener the connection arrived on, so a request with no mark on a tunnel\'s port is that tunnel\'s, as one the shell stamped before its host was decided is', async () => {
-    const spied = deps()
-    const host = await startHost(config(), spied)
-    running.push(host)
+    const seen: string[] = [...await readUnder(false)]
     for (const tunnel of ['nym', 'socks5', 'integration'] as const) {
-      spied.routed.length = 0
-      expect(await get(host, 'fixture.eth', tunnel), tunnel).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-      expect(spied.routed.length, tunnel).toBeGreaterThan(0)
+      const keys = await readUnder(tunnel)
+      expect(keys.length, tunnel).toBeGreaterThan(0)
+      expect(keys.some((key) => seen.includes(key)), `${tunnel} is read under a key of its own`).toBe(false)
+      seen.push(...keys)
     }
-    expect(spied.direct).toEqual([])
   })
 
   it('does not take the route from the request: a mark naming a tunnel on the own road\'s port is read direct, and one naming another tunnel on a tunnel\'s port is that tunnel\'s', async () => {
-    const spied = deps()
-    const host = await startHost(config(), spied)
-    running.push(host)
-    expect(await get(host, 'fixture.eth', false, '/', false, { 'x-orivon-route': 'nym' })).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(spied.routed).toEqual([])
-    expect(spied.direct.length).toBeGreaterThan(0)
-    spied.direct.length = 0
-    expect(await get(host, 'fixture.eth', 'socks5', '/', false, { 'x-orivon-route': 'nym' })).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(spied.direct).toEqual([])
+    const marked = async (tunnel: boolean | TunnelRoute, route: string): Promise<string[]> => {
+      const { host, taken } = await hostWithReader(deps())
+      expect(await get(host, 'fixture.eth', tunnel, '/', false, { 'x-orivon-route': route })).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+      return taken()
+    }
+    const direct = await readUnder(false)
+    const socks = await readUnder('socks5')
+    expect(socks).not.toEqual(direct)
+    expect(await marked(false, 'nym')).toEqual(direct)
+    expect(await marked('socks5', 'nym')).toEqual(socks)
   })
 
   it('serves the own road\'s request for a host only a tunnel\'s front decided as the own road\'s: the connection says whose it is, and a decision does not', async () => {
-    const spied = deps()
-    const host = await startHost(config(), spied)
-    running.push(host)
+    const direct = await readUnder(false)
+    const { host, taken } = await hostWithReader(deps())
     expect(await host.answer({ kind: 'name-outcome', host: 'fixture.eth', route: 'nym' })).toMatchObject({ kind: expect.stringMatching(/content|stop/) })
+    taken()
     expect(await get(host, 'fixture.eth', false)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(spied.routed).toEqual([])
-    expect(spied.direct.length).toBeGreaterThan(0)
+    expect(taken()).toEqual(direct)
   })
 
   it('listens for the tunnels the config names and for no other', async () => {
@@ -187,30 +211,23 @@ describe('two tunnels at once', () => {
     return { spied, made, through }
   }
 
-  it('reads a website of each tunnel through that tunnel\'s fetch alone', async () => {
-    const { spied, through } = perTunnel()
-    const host = await startHost(config(), spied)
-    running.push(host)
-    expect(await get(host, 'fixture.eth', 'nym')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(through.nym.length).toBeGreaterThan(0)
-    expect(through.socks5, 'Nym\'s website never used the proxy\'s fetch').toEqual([])
-    const before = through.nym.length
-    expect(await get(host, 'fixture.eth', 'socks5')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(through.socks5.length).toBeGreaterThan(0)
-    expect(through.nym.length, 'and the proxy\'s website never used Nym\'s').toBe(before)
+  it('reads a website of each tunnel under that tunnel\'s key alone, and the host fetches nothing itself', async () => {
+    const { spied } = perTunnel()
+    const nym = await readUnder('nym', spied)
+    const socks = await readUnder('socks5', spied)
+    expect(nym.length).toBeGreaterThan(0)
+    expect(socks.length).toBeGreaterThan(0)
+    expect(socks.some((key) => nym.includes(key)), 'the proxy\'s website was never read under Nym\'s key').toBe(false)
     expect(spied.direct).toEqual([])
   })
 
-  it('reads a website of the third-party tunnel through its fetch alone, never another tunnel\'s and never direct', async () => {
-    const { spied, through, made } = perTunnel()
-    const host = await startHost(config(), spied)
-    running.push(host)
-    expect(await get(host, 'fixture.eth', 'integration')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(through.integration.length).toBeGreaterThan(0)
-    expect(through.nym).toEqual([])
-    expect(through.socks5).toEqual([])
+  it('reads a website of the third-party tunnel under its own key, never another tunnel\'s and never direct', async () => {
+    const { spied } = perTunnel()
+    const third = await readUnder('integration', spied)
+    expect(third.length).toBeGreaterThan(0)
+    const others = [...await readUnder(false), ...await readUnder('nym'), ...await readUnder('socks5')]
+    expect(third.some((key) => others.includes(key))).toBe(false)
     expect(spied.direct).toEqual([])
-    expect(made).toEqual(['integration'])
   })
 
   it('fails the website of a third-party tunnel that is down without trying the built-in tunnels or the direct fetch', async () => {
@@ -237,10 +254,9 @@ describe('two tunnels at once', () => {
 
   it('keeps what each tunnel mounted apart from the other\'s and from the direct route\'s', async () => {
     const { spied } = perTunnel()
-    const host = await startHost(config(), spied)
-    running.push(host)
+    const { host } = await hostWithReader(spied)
     await get(host, 'fixture.eth', 'nym')
-    const asked = (route?: TunnelRoute) => host.answer({ kind: 'provenance', host: 'fixture.eth', partition: 'https://fixture.eth', ...(route === undefined ? {} : { route }) })
+    const asked = async (route?: TunnelRoute) => await host.answer({ kind: 'provenance', host: 'fixture.eth', partition: 'https://fixture.eth', ...(route === undefined ? {} : { route }) })
     expect(await asked('nym')).not.toBeNull()
     expect(await asked('socks5')).toBeNull()
     expect(await asked()).toBeNull()
@@ -273,23 +289,10 @@ describe('two tunnels at once', () => {
 
 const DOCUMENT = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 
-describe('the IPFS node for a tunnel-profile website', () => {
-  const NODE = 'http://127.0.0.1:20123'
-  const NODE_CONFIG = { endpoint: NODE, partitionSalt: 'ab'.repeat(32), lookupService: true }
-
-  async function started (overrides: Partial<HostConfig>) {
-    const spied = deps({
-      // The node is on loopback and answers like a gateway; the routed fetch answers the gateways only.
-      fetch: async (url, init) => { spied.direct.push(url); return await fakeGateways(dag.blocks).fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal }) }
-    })
-    const host = await startHost(config({ ipfsNode: NODE_CONFIG, ...overrides }), spied)
-    running.push(host)
-    return { host, spied }
-  }
-
-  async function tunnelGet (port: number | undefined, headers: Record<string, string> = {}): Promise<{ status: number, body: string }> {
+describe('the IPFS reader for a tunnel-profile website', () => {
+  async function tunnelGet (port: number | undefined, headers: Record<string, string> = {}, path = '/'): Promise<{ status: number, body: string }> {
     return await new Promise((resolve, reject) => {
-      request({ host: '127.0.0.1', port, path: '/', servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', ...headers } }, (res) => {
+      request({ host: '127.0.0.1', port, path, servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', ...headers } }, (res) => {
         let body = ''
         res.on('data', (c: Buffer) => { body += c.toString() })
         res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
@@ -297,67 +300,72 @@ describe('the IPFS node for a tunnel-profile website', () => {
     })
   }
 
-  it('serves the website from the node when the nodes may serve such a website, reading the node on loopback and nothing through the tunnel', async () => {
-    const { host, spied } = await started({ tunnelSitesReadNodes: { nym: true } })
-    const page = tunnelGet(host.routePorts.nym)
-    await vi.waitFor(() => { expect(spied.posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
-    host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
-    expect(await page).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(spied.direct.length).toBeGreaterThan(0)
-    expect(spied.direct.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
-    expect(spied.routed).toEqual([])
-  })
-
-  it('never asks the node for a website on a tunnel the nodes do not use, though they serve the other tunnel\'s', async () => {
-    const { host, spied } = await started({ tunnelSitesReadNodes: { socks5: true } })
-    const answer = await tunnelGet(host.routePorts.nym, DOCUMENT)
-    expect(answer.status).toBe(502)
-    expect(answer.body).toContain(IPFS_NOT_TUNNELLED.replaceAll('"', '&#34;'))
-    expect(spied.posted).not.toContainEqual({ type: 'node-wanted', node: 'ipfs-node' })
-    expect(spied.direct).toEqual([])
-  })
-
-  it('never asks the node, and reads no gateway, when the nodes run outside a tunnel they were asked to follow; it offers the gateways instead', async () => {
-    const { host, spied } = await started({})
-    const answer = await tunnelGet(host.routePorts.nym, DOCUMENT)
-    expect(answer.status).toBe(502)
-    expect(answer.body).toContain(IPFS_NOT_TUNNELLED.replaceAll('"', '&#34;'))
-    expect(answer.body).toContain('the tunnel&#39;s exit address')
-    expect(spied.posted).not.toContainEqual({ type: 'node-wanted', node: 'ipfs-node' })
-    expect(spied.routed).toEqual([])
-    expect(spied.direct).toEqual([])
-  })
-
-  it('reads the gateways through the tunnel, and only those, after the person\'s yes for this site', async () => {
-    const { host, spied } = await started({})
-    const refused = await tunnelGet(host.routePorts.nym, DOCUMENT)
-    const href = /id="load-through-gateways" href="([^"]+)"/.exec(refused.body)?.[1]?.replaceAll('&#38;', '&') ?? ''
-    const accepted = await new Promise<number>((resolve, reject) => {
-      request({ host: '127.0.0.1', port: host.routePorts.nym, path: href, servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' } }, (res) => { res.resume(); res.on('end', () => { resolve(res.statusCode ?? 0) }) }).on('error', reject).end()
-    })
-    expect(accepted).toBe(303)
-    expect(await tunnelGet(host.routePorts.nym, DOCUMENT)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
-    expect(spied.routed.length).toBeGreaterThan(0)
-    expect(spied.direct).toEqual([])
-  })
-
-  it('follows a new load order in the tunnel\'s websites too: the node is no longer asked once its row is Off', async () => {
-    const { host, spied } = await started({ tunnelSitesReadNodes: { nym: true } })
-    const page = tunnelGet(host.routePorts.nym)
-    await vi.waitFor(() => { expect(spied.posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
-    host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
-    expect((await page).status).toBe(200)
-    expect(spied.routed).toEqual([])
-    host.loadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-    expect((await tunnelGet(host.routePorts.nym)).status).toBe(200)
-    expect(spied.routed.length).toBeGreaterThan(0)
-  })
-
-  it('reads the gateways through the tunnel, as the person chose, when the source is gateways and no node is configured', async () => {
+  it('asks the node row for the website when the person let integrations serve the tunnel\'s websites, and the host fetches nothing itself', async () => {
     const spied = deps()
-    const host = await startHost(config(), spied)
-    running.push(host)
+    const { host, reader, gw } = await hostWithReader(spied, { tunnelSitesReadIntegrations: { nym: true } })
+    expect(await tunnelGet(host.routePorts.nym)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(reader.calls).toContain('node:mount')
+    expect(gw.requests.length).toBeGreaterThan(0)
+    expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
+    expect(spied.routed).toEqual([])
+    expect(spied.direct).toEqual([])
+  })
+
+  it('never asks the reader for a website on a tunnel whose websites integrations may not serve, though they serve the other tunnel\'s', async () => {
+    const spied = deps()
+    const { host, reader, gw } = await hostWithReader(spied, { tunnelSitesReadIntegrations: { socks5: true } })
+    const answer = await tunnelGet(host.routePorts.nym, DOCUMENT)
+    expect(answer.status).toBe(502)
+    expect(answer.body).toContain(INTEGRATION_NOT_TUNNELLED)
+    expect(reader.calls).toEqual([])
+    expect(gw.requests).toEqual([])
+    expect(spied.direct).toEqual([])
+  })
+
+  it('never asks the reader, and reads no gateway, for a tunnel\'s website while the person has not let integrations serve any tunnel\'s websites', async () => {
+    const spied = deps()
+    const { host, reader, gw } = await hostWithReader(spied, { tunnelSitesReadIntegrations: {} })
+    const answer = await tunnelGet(host.routePorts.nym, DOCUMENT)
+    expect(answer.status).toBe(502)
+    expect(answer.body).toContain(INTEGRATION_NOT_TUNNELLED)
+    expect(reader.calls).toEqual([])
+    expect(gw.requests).toEqual([])
+    expect(spied.routed).toEqual([])
+    expect(spied.direct).toEqual([])
+  })
+
+  it('reads the gateways row, and only it, after the person\'s yes for this site', async () => {
+    const spied = deps()
+    const { host, reader, gw } = await hostWithReader(spied, {}, ipfsOrder('off', 'ask'))
+    const refused = await tunnelGet(host.routePorts.nym, DOCUMENT)
+    expect(refused.status).toBe(502)
+    expect(reader.calls).toEqual([])
+    expect(gw.requests).toEqual([])
+    const href = /class="retry" id="load-through-[^"]*" href="([^"]+)"/.exec(refused.body)?.[1]?.replaceAll('&#38;', '&') ?? ''
+    expect(decodeURIComponent(/source=([^&]+)/.exec(href)?.[1] ?? '')).toBe(GATEWAYS_ROW_ID)
+    expect((await tunnelGet(host.routePorts.nym, { 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' }, href)).status).toBe(303)
+    expect(await tunnelGet(host.routePorts.nym, DOCUMENT)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(reader.calls.every((call) => call.startsWith('gateways:'))).toBe(true)
+    expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
+  })
+
+  it('follows a new load order in the tunnel\'s websites too: the node row is no longer asked once it is Off', async () => {
+    const spied = deps()
+    const { host, reader } = await hostWithReader(spied, { tunnelSitesReadIntegrations: { nym: true } })
+    expect((await tunnelGet(host.routePorts.nym)).status).toBe(200)
+    expect(reader.calls).toContain('node:mount')
+    reader.calls.length = 0
+    host.loadOrder(ipfsOrder('off', 'on'))
+    expect((await tunnelGet(host.routePorts.nym)).status).toBe(200)
+    expect(reader.calls).toContain('gateways:mount')
+    expect(reader.calls).not.toContain('node:mount')
+  })
+
+  it('reads the gateways row, as the person chose, when the node row is Off and the gateways row On', async () => {
+    const spied = deps()
+    const { host, reader } = await hostWithReader(spied, {}, ipfsOrder('off', 'on'))
     expect(await get(host, 'fixture.eth', true)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(reader.calls).toContain('gateways:mount')
     expect(spied.direct).toEqual([])
   })
 })

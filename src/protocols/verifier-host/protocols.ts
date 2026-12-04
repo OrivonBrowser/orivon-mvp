@@ -16,10 +16,11 @@ import type { CcipRequest } from '../resolution/eth-call.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
 import type { IpfsGathererOptions } from '../ipfs/gatherer.js'
+import { resolveDnslink } from '../ipfs/dnslink.js'
 import type { FeedIndexStore } from '../swarm/feed.js'
 import { swarmProtocol } from '../swarm/protocol.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
-import type { SchemeReads } from './scheme-row.js'
+import type { DnsValueOf, SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
 import type { DataGatherer } from '../resolution/providers.js'
 import { dohAddressResolver, dohTxtResolver } from './doh.js'
@@ -161,6 +162,12 @@ function nodeReadBack (config: HostConfig, deps: HostDeps, node: NodeLink | unde
   })
   const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route }
   return ipfsNodeSource({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch: allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer'), common, controls, nodeRoute: nodeRouteOf(config, route) })
+}
+
+/** What a DNS name publishes that names content, read as every DNS name of a load is: through DNS over HTTPS, by `fetch` and the pace of the route the load is on. */
+export function dnsValueReader (config: HostConfig, fetch: HostDeps['fetch'], route: RoutePace): DnsValueOf {
+  const resolveTxt = dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), route)
+  return async (name, signal) => await resolveDnslink(name, resolveTxt, signal ?? new AbortController().signal)
 }
 
 /** How a source an installed integration brought is reached on the direct route: the way a CCIP-Read request of a page is, through the browser's proxy or tunnel when one applies. */
@@ -327,7 +334,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   }
   const nodeGatherer = nodeReadBack(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads))), names.ens, startSwarm(config, deps, swarmNode, stores, route)],
+    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, deps.fetch, route)))), names.ens, startSwarm(config, deps, swarmNode, stores, route)],
     ens: names.ens,
     lightClient: names.lightClient,
     eth: names.eth,

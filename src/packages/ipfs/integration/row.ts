@@ -130,7 +130,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         const mountId = newMountId()
         mounts.set(mountId, { site, sizes: new Map() })
         while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
-        return { mountId, identity: site.root !== undefined && 'cid' in site.root && site.root.kind === 'ipfs' ? `ipfs:${site.root.cid}` : null, problem: null, detail: null }
+        return { mountId, identity: site.root !== undefined && 'cid' in site.root && site.root.kind === 'ipfs' ? `cid:${site.root.cid}` : null, problem: null, detail: null }
       } catch (error) {
         const problem = error instanceof ResolutionError ? PROBLEMS[error.failure] : undefined
         if (problem === undefined) throw error

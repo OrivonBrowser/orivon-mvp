@@ -60,12 +60,17 @@ export interface HostConfigInputs {
   readonly throughTunnel: (through: boolean) => void
 }
 
+/** A row an integration declares for public gateways: its entry id ends with the row's name, after the declaration's. */
+const declaredGateways = (row: LoadRow): boolean => row.id.includes('#') && row.id.endsWith('.gateways')
+
 /**
  * The order the host loads by: the person's, except that a test build serves IPFS from its own endpoints, or from a fixture
- * standing in for the node when it names one, whatever the person's order says.
+ * standing in for the node when it names one, whatever the person's order says. A row an integration declares for public gateways is on in it
+ * too, as the built-in one is: the build's fixture gateways are what it reads.
  */
 export function effectiveLoadOrder (rows: readonly LoadRow[], seam: EthTestSeam | undefined): readonly LoadRow[] {
-  return seam === undefined ? rows : withIpfsSource(rows, seam.ipfsNode !== undefined ? 'node' : 'gateways')
+  if (seam === undefined) return rows
+  return withIpfsSource(rows, seam.ipfsNode !== undefined ? 'node' : 'gateways').map((row): LoadRow => declaredGateways(row) ? { ...row, mode: 'on' } : row)
 }
 
 /**
@@ -97,7 +102,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const stored = inputs.store()
   const swarmChunks = stored.swarmChunks()
   const lightClient = await lightClientConfig({ switchedOff: inputs.lightClientSwitchedOff(), renewing, renewal, servers: inputs.ethServers.forHost() })
-  const gateways = seam?.gateways ?? DEFAULT_ENDPOINTS.gateways
+  const gateways = DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
   const unproxiedGateways = front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : []
   const ccipDirect = front === undefined && await ccipDirectFor(seam !== undefined)

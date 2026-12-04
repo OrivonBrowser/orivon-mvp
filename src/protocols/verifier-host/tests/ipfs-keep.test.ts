@@ -12,6 +12,8 @@ import { partitionStoreKey } from '../partition-key.js'
 import { LOCAL_NODE_PARTITION_CONCURRENCY } from '../../ipfs/gatherer.js'
 import { carOf, carOfDag } from '../../ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../ipfs/tests/dag.test-helpers.js'
+import { ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import type { Fetch } from '../../gateways/gateways.js'
 import { DEFAULT_LOAD_ORDER, moveRow, setMode } from '../../resolution/load-order.js'
 import { PinTurns } from '../ipfs-keep.js'
 import { NODE_DOWN_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../keep-words.js'
@@ -40,17 +42,20 @@ async function started (options: { features?: string, config?: Partial<HostConfi
   const posted: FromHost[] = []
   /** The signals of the requests that hang: a request to a path that starts with `hangOn` never answers, and ends only when its caller gives up. */
   const hung: AbortSignal[] = []
+  const out: HostDeps['fetch'] = async (url, init) => {
+    const answered = await options.intercept?.(new URL(String(url)), init)
+    if (answered !== undefined) return answered
+    if (options.hangOn === undefined || !new URL(String(url)).pathname.startsWith(options.hangOn)) return await fetch(url, init)
+    const signal = init?.signal ?? new AbortController().signal
+    hung.push(signal)
+    return await new Promise<Response>((_resolve, reject) => { signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) })
+  }
+  // What a code read of a CID loads through is the package's reader, which reads the node over this same fetch under the principal's key.
+  const reader = ipfsWorld({ fetch: out as Fetch, node: node.url, gateways: ['https://a.gateway'], nameServices: [] }, ipfsOrder())
   const deps: HostDeps = {
-    fetch: async (url, init) => {
-      const answered = await options.intercept?.(new URL(String(url)), init)
-      if (answered !== undefined) return answered
-      if (options.hangOn === undefined || !new URL(String(url)).pathname.startsWith(options.hangOn)) return await fetch(url, init)
-      const signal = init?.signal ?? new AbortController().signal
-      hung.push(signal)
-      return await new Promise<Response>((_resolve, reject) => { signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) })
-    },
+    fetch: out,
+    post: reader.post((message) => { posted.push(message) }),
     resolveHost: async () => ['93.184.216.34'],
-    post: (message) => { posted.push(message) },
     startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
@@ -58,8 +63,9 @@ async function started (options: { features?: string, config?: Partial<HostConfi
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  const base: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...(options.noNode === true ? {} : { ipfsNode: { endpoint: node.url, partitionSalt: SALT, lookupService: false } }), ...options.config }
+  const base: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...(options.noNode === true ? {} : { ...reader.config, protocolPartitionSalt: SALT, ipfsNode: { endpoint: node.url, partitionSalt: SALT, lookupService: false } }), ...options.config }
   const host = await startHost(base, deps)
+  reader.attach(host)
   running.push(host)
   if (options.notReady !== true) host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
   return { host, node, posted, hung }
@@ -127,6 +133,7 @@ describe('adding bytes to the node', () => {
     const cid = added.ok ? added.cid : ''
     expect(cid).toMatch(/^bafybei/)
     const read = await host.answer({ kind: 'ipfs-get', cid, partition: PARTITION, maxBytes: MAX_ADD_BYTES }) as CodeReply<{ readonly bytes: Uint8Array }>
+    expect(read).toMatchObject({ ok: true })
     expect(read.ok && Buffer.from(read.bytes).equals(Buffer.from(data))).toBe(true)
   })
 

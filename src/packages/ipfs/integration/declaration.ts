@@ -37,6 +37,8 @@ export const IPFS_DECLARATION: ProtocolIntegration = {
   schemes: [...IPFS_SCHEMES],
   // A name under a top-level domain the browser serves (`ipfs://site.eth`) opens that name's own site: the reader is never asked for it.
   followsNames: true,
+  // What a typed address's page reports of itself is held to the forms of the record type that names IPFS content: `cid:<the root>`.
+  identity: IPFS_RECORD,
   loadingScreen: { title: 'Loading from IPFS', detail: 'Every block is checked against its content address before it is shown.' },
   loadRows: [
     {

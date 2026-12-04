@@ -197,6 +197,42 @@ describe('a row a protocol brought', () => {
   })
 })
 
+describe('a row that serves content by id', () => {
+  const IPFS_SOURCE: SchemeRowSource = { row: 'https://content.example#fixture@content.node', record: 'ipfs', scheme: 'ipfs', handle: 'p0123456789cd', name: 'ipfs:// reader' }
+  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+  const byId: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'ipfs', cid: CID }, provenance: CHAIN }
+  const named: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: { kind: 'dnslink', domain: 'example.org' }, provenance: CHAIN }
+  const identified = (identity: string) => reads({ mount: async (_scheme, name) => { seen.mounted.push(name); return site(identity) } })
+  let seen: Seen = { canonical: [], mounted: [], via: [] }
+  const readsOf = (identity: string): SchemeReads => { const made = identified(identity); seen = made.seen; return made.reads }
+
+  it('loads a record that names content by id, asking the row about the id as written, and takes the identity form of its type', async () => {
+    const loaded = await mountOf(readsOf(`cid:${CID}`), [byId], IPFS_SOURCE)
+    expect(seen.canonical).toEqual([CID])
+    expect(seen.mounted).toEqual([CID])
+    expect(loaded.root).toEqual({ identity: `cid:${CID}` })
+  })
+
+  it('refuses a body whose identity is not the id the record names', async () => {
+    await expect(mountOf(readsOf(`cid:${CID.slice(0, -1)}a`), [byId], IPFS_SOURCE)).rejects.toBeInstanceOf(ResolutionError)
+    await expect(mountOf(readsOf(`ipfs:${CID}`), [byId], IPFS_SOURCE)).rejects.toBeInstanceOf(ResolutionError)
+  })
+
+  it('reads a DNS name\'s published value through the host\'s own lookup, and asks the row about the id that value names', async () => {
+    const asked: string[] = []
+    const dns = async (name: string): Promise<string> => { asked.push(name); return `/ipfs/${CID}` }
+    const loaded = await createSchemeGatherer(IPFS_SOURCE, () => readsOf(`cid:${CID}`), dns).mount('example.org', [named], undefined, 'https://example.org')
+    expect(asked).toEqual(['example.org'])
+    expect(seen.canonical).toEqual([CID])
+    expect(loaded.root).toEqual({ identity: `cid:${CID}` })
+  })
+
+  it('does not load a DNS name where the host reads none, and asks the row nothing', async () => {
+    await expect(mountOf(readsOf(`cid:${CID}`), [named], IPFS_SOURCE)).rejects.toBeInstanceOf(ResolutionError)
+    expect(seen.canonical).toEqual([])
+  })
+})
+
 describe('the rows main hands the host', () => {
   it('keeps a well formed row once, and drops what it would not build a gatherer for', () => {
     const kept = acceptedRowSources([

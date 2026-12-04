@@ -24,7 +24,7 @@ import { swarmEndpointRows } from './endpoint-sources.js'
 import { namesRows } from './names-rows.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
-import { LIGHT_CLIENT_NOT_RUNNING, nodeRouteOf, offResolver, withGatherSources } from './protocols.js'
+import { LIGHT_CLIENT_NOT_RUNNING, dnsValueReader, nodeRouteOf, offResolver, withGatherSources } from './protocols.js'
 import { INTEGRATION_NOT_TUNNELLED, gatherRows } from './integration-source.js'
 import type { HostControls, SharedStores } from './protocols.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
@@ -129,6 +129,6 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   // A website in a tunnel's profile reads its records through that tunnel alone.
   const named = withRecordSources(namesRows(), tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
   // A source that runs as a page leaves by the whole browser's route, not by this tunnel: it serves this set's websites only when that is the same route.
-  const names = withGatherSources(named, [...gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED, tunnel), ...acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads))])
+  const names = withGatherSources(named, [...gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED, tunnel), ...acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, fetch, route)))])
   return { protocols: [names, proving.ens, startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel)], route, latch, eth: own.eth }
 }

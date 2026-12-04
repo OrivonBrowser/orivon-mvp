@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { loadRowFactsOf } from './load-facts.js'
-import { GATEWAYS, GATEWAYS_ROW, IPFS_DECLARATION, IPFS_RECORD, NAME_SERVICES, NODE_ROW } from '../declaration.js'
+import { GATEWAYS, GATEWAYS_ROW, IPFS_DECLARATION, IPFS_RECORD, NAME_SERVICES, NODE_ENDPOINT, NODE_ROW } from '../declaration.js'
+import { checkRoutedConnect } from '../../../../broker/policy/connect-routed.js'
+import type { Pattern } from '../../../../contracts/index.js'
 import { NODE_API_PORT } from '../../node/declaration.js'
 import { storedSequences } from '../sequences.js'
 
@@ -21,6 +23,15 @@ describe('the IPFS reader\'s declaration', () => {
     expect(Object.keys(IPFS_DECLARATION.capabilities ?? {})).toEqual(['net'])
     expect(IPFS_DECLARATION.capabilities?.net?.tcp?.listen).toBeUndefined()
     expect(IPFS_DECLARATION.uses).toBeUndefined()
+  })
+
+  it('lets the reader\'s fetch reach the node on its loopback port under the declared pattern, and no other port or host', async () => {
+    const patterns = (IPFS_DECLARATION.capabilities?.net?.tcp?.connect ?? []) as Pattern[]
+    const endpoint = new URL(NODE_ENDPOINT)
+    expect(endpoint.hostname).toBe('localhost')
+    expect(await checkRoutedConnect(patterns, endpoint.hostname, Number(endpoint.port))).toMatchObject({ allowed: true })
+    expect(await checkRoutedConnect(patterns, 'localhost', Number(endpoint.port) + 1)).toMatchObject({ allowed: false })
+    expect(await checkRoutedConnect(patterns, 'example.org', Number(endpoint.port))).toMatchObject({ allowed: false })
   })
 
   it('opens no DNS lookup: the reader\'s sources name no resolver and its page never asks one', () => {

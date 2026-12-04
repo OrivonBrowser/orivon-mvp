@@ -3,8 +3,9 @@
 // so the row that loads such a record knows nothing of any integration. Which scheme the address belongs to is not here: it is the one of the integration that declared the
 // row (`LoadRowDeclaration`), which the row is told.
 
+import { checkReport, recordIdentity } from '../../standards/record-identity.js'
 import { isContractIdentity, isContractSpelling } from './contract-identity.js'
-import type { NameRecord } from './records.js'
+import type { ContentPointer, NameRecord } from './records.js'
 import { recordTypeOf } from './walk.js'
 
 export interface RecordAddress {
@@ -18,9 +19,50 @@ export interface RecordAddress {
   readonly identifies: (identity: string) => boolean
 }
 
-/** The address `record` names, when its pointer is one an integration may be asked to read: a contract, or a file named by its own pointer. */
+/** The id a DNS name's published value names: what follows its namespace (`/<namespace>/<id>`), when it is nothing more. */
+function publishedId (value: string): string | undefined {
+  const id = /^\/[a-z]+\/([^/\s]+)$/.exec(value)?.[1]
+  return id === undefined || id === '' ? undefined : id
+}
+
+/**
+ * The DNS name `record` leaves for the browser to look up: its pointer names a DNS name and no value has been read for it yet. The lookup is the browser's, never
+ * an integration's, which is handed the value it found (a pointer with a `target`).
+ */
+export function dnsNameOf (record: Pick<NameRecord, 'pointer'>): string | undefined {
+  const { pointer } = record
+  return pointer.kind === 'dnslink' && pointer.target === undefined ? pointer.domain : undefined
+}
+
+/**
+ * A pointer that names content by an id of its own, by a key whose latest value an integration reads, or by a DNS name's published value. The integration is asked for
+ * the id as the record writes it. What a mount reports is judged as every source's report of that record type is (`checkReport`): a record that fixes the identity
+ * (a content id) is read only as that identity, and one that names a key or a DNS name fixes none, so the report need only be one the type allows.
+ */
+function idAddress (record: Pick<NameRecord, 'type' | 'pointer'>, pointer: ContentPointer, id: string, exact: boolean): RecordAddress {
+  const type = recordTypeOf(record) ?? record.type
+  const fixed = recordIdentity(pointer) !== undefined
+  return {
+    written: id,
+    noun: 'content',
+    // A value a DNS name publishes may be written in a form the integration spells another way: only the integration's mount is checked, against the type's own forms.
+    spelledAs: (spelling) => exact ? spelling === id : spelling !== '',
+    identifies: (identity) => {
+      const check = checkReport(type, record, { identity })
+      return check.ok && (!fixed || check.fixed)
+    }
+  }
+}
+
+/** The address `record` names, when its pointer is one an integration may be asked to read: a contract, content by an id or a key, a DNS name's published value, or a file named by its own pointer. */
 export function recordAddressOf (record: Pick<NameRecord, 'type' | 'pointer'>): RecordAddress | undefined {
   const { pointer } = record
+  if ('cid' in pointer) return idAddress(record, pointer, pointer.cid, true)
+  if ('key' in pointer) return idAddress(record, pointer, pointer.key, true)
+  if (pointer.kind === 'dnslink') {
+    const id = pointer.target === undefined ? undefined : publishedId(pointer.target)
+    return id === undefined ? undefined : idAddress(record, pointer, id, false)
+  }
   if (pointer.kind === 'web3') {
     const { address, chain } = pointer
     return {
