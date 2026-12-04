@@ -43,7 +43,7 @@ execution) and when it is let go (ten idle minutes).
 | `tunnel-bridge.ts` | `createTunnelBridge`: the browser's end of the connections routed through one tunnel integration's host. Opens a stream with `tunnel-open`, hands the host's main frame the port of that stream, and relays its bytes behind the socket relay's credit windows, trusting nothing the document sends: an overrun, an oversize frame or a frame of another kind errors the stream. Streams are capped apart from the channel's calls. |
 | `tunnel-conditions.ts` | `createTunnelConditions`: how the connections a tunnel integration is asked to open are going. `watch` counts one open: a stream that opened clears the strikes, a refusal by the tunnel's code (or silence) is a strike and one log line, any other end counts for nothing; three strikes inside ten minutes make the tunnel failing (`conditionOf`, read by the integration's row and by Settings > Tunnels). `egressRefused` is the host's `net` telling that a connection to a literal address of this computer or a local network was refused, which names the reason of the open that then fails; `destinationKindOf` says the kind of an address without resolving a name. The reasons are in `docs/architecture/integration-hosting.md`, Tunnels. |
 | `removal-hold.ts` | `createRemovalHold`: the installed integrations being removed. Their spec is read as none and no tunnel server starts for them, from the first step of the removal until the row is gone or the removal is refused. |
-| `integration-off.ts` | `integrationNotOff` (an integration is not off unless it has rows and none of them lets it run, by `runsHost`: every row off, an AI agent that is not the one in use, or any AI agent while AI agents are turned off) and `createOffSwitch`: when the rows or the grants change, puts the host of every integration that is off to sleep with its session kept, and tells the subsystem when one that was off, with or without a host up, is on again so its Background host starts. |
+| `integration-off.ts` | `integrationNotOff` (not off unless it has rows and none of them lets it run, by `runsHost`: every row off, an AI agent that is not the one in use, or any AI agent while AI agents are turned off), `integrationRuns` (a row lets it run, as the doors ask) and `createOffSwitch`: when the rows or the grants change, puts the host of each integration that is off to sleep at once, session kept, and tells the subsystem when one that was off is on again, so its Background host starts. |
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts and reads what the page wrote to its console, for `test/integrations/e2e-host-seal.test.ts` |
 
@@ -195,12 +195,13 @@ standards register, so `launch()` is called from `src/main/index.ts` once `insta
 when the cap refused it.
 
 **An integration that is off has its host put to sleep, not ended, and the doors refuse it meanwhile.** Ending a host clears the
-session, which is what removing an integration means; switching one off, or Orivon's list turning it off, keeps everything the host
-stored, so `createOffSwitch` uses the pool's `sleep`. Sleeping needs no restart rule of its own: the supervisor's idle state is not a crash
-and the pool resolves the spec again at every start, which is null for a row that is off. The exit takes a moment, and a page can send
-`use` and `call-code` requests in it, so `createChannelHub` also reads the rows at each request (`mayRun`): the ledger still holds the
-grants, because off is not removal, and would otherwise answer. A host that was put to sleep for being off is started again, when it
-has Background execution, by `launch()` as the rows turn on; any other starts with its next call.
+session, which removing an integration means; switching one off, or Orivon's list turning it off, keeps what the host stored, so
+`createOffSwitch` uses the pool's `sleepAtOnce` (`sleep`, unqueued). The idle state is not a crash and every start resolves the
+spec again, null for a row that is off. The exit takes a moment, so the doors read the rows at each request:
+`createChannelHub` (`mayRun`), `net-bridge.ts` and `secrets-bridge.ts` (`integrationRuns`) refuse an integration that is off, or whose
+rows are gone, host gone or not; its grants stay in the ledger and serve it again when the row
+is on. A host put to sleep for being off is started again, when it has Background execution, by `launch()` as the rows turn on; any
+other starts with its next call.
 
 **A component's background run is supervised in its document and counted here.** The launch argument carries `background`, true only
 when `installedHostSpec` found the Background execution switch on, so a page cannot ask for the second instance. The document starts

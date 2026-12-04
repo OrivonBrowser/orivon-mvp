@@ -75,8 +75,8 @@ describe('a proxy challenge from a pinned endpoint', () => {
   it('makes the broker refuse an app\'s socket to the endpoint\'s port, and no other', async () => {
     const controller = controllerWith(undefined)
     const { port } = await started()
-    const refuses = ownLoopbackPortCheck({ verifier: () => new Set([0]), nodes: () => new Set(), routeFront: (candidate) => controller.challengeCredentials(ask(candidate)) !== undefined })
-    expect(refuses(port)).toBe(true)
-    expect(refuses(port + 1)).toBe(false)
+    const refuses = ownLoopbackPortCheck({ verifier: () => new Set([0]), nodes: () => new Set(), declared: () => [], routeFront: (candidate) => controller.challengeCredentials(ask(candidate)) !== undefined })
+    expect(refuses(port, 'https://app.example')).toBe(true)
+    expect(refuses(port + 1, 'https://app.example')).toBe(false)
   })
 })

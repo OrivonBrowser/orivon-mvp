@@ -14,6 +14,8 @@ import { accountPanelOf } from './account-panel.js'
 import type { AccountPanel } from './account-panel.js'
 import type { AcquireResult } from './host-pool.js'
 import type { TunnelOf } from './host-session.js'
+import { agentsOn } from '../integrations/agent-switch.js'
+import { integrationRuns } from './integration-off.js'
 import { holdPanelOpen } from './panel-open.js'
 import { answerPanel } from './panel-channel.js'
 import { secretsDoor } from './secrets-bridge.js'
@@ -64,7 +66,7 @@ async function openPanel (deps: ConfirmPanelDeps, panel: AccountPanel, opening: 
         arguments: [`${INTEGRATION_PANEL_URL_ARGUMENT}${panel.url}`],
         beforeLoad: (webContents) => {
           contents = webContents
-          answerPanel({ ipc: webContents.ipc, mainFrame: () => (webContents.isDestroyed() ? null : webContents.mainFrame) }, panel.url, opening.context, opening.hooks, secretsDoor(panel.principal, deps.broker, deps.limiter))
+          answerPanel({ ipc: webContents.ipc, mainFrame: () => (webContents.isDestroyed() ? null : webContents.mainFrame) }, panel.url, opening.context, opening.hooks, secretsDoor(panel.principal, deps.broker, deps.limiter, () => integrationRuns(deps.integrations.entries(), panel.principal, agentsOn())))
           // A key typed in the panel restarts the sheet's guard. Tab stays inside the panel and Escape leaves it (panel-keys.ts).
           webContents.on('before-input-event', (event, input) => {
             if (input.type !== 'keyDown') return

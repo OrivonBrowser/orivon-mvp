@@ -4,7 +4,8 @@
 // the next port, and a control server sits beside it on the same hosts; the
 // run's resolver is told to resolve every spelling below, so a request that fails is stopped by the browser's gate and not by a name that went nowhere.
 // For each spelling a page asks both servers over http and over a WebSocket: the control must answer where the spelling is delivered, and the stand-in
-// must see nothing, whatever the scheme.
+// must see nothing, whatever the scheme. The page, granted `tcp.connect` to every port of 127.0.0.1, localhost and ::1, then asks through `orivon.net` as well: the broker holds the node's declared port
+// against every principal but the node's own, so the control connects at the spellings a grant can name and the stand-in is never connected to.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-port-every-spelling.test.ts
 import { createServer } from 'node:http'
@@ -13,10 +14,15 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { clickAddressBarRetrying, closeElectronApp } from '../support/e2e-helpers.js'
+import { asPageScripts, clickAddressBarRetrying, closeElectronApp } from '../support/e2e-helpers.js'
 import { ABSENCE_SETTLE_MS, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import type { Page } from 'playwright'
-import { FIXTURE_NODE_PORT, listFixtureIpfsNode, probeFixtureGrants } from '../integrations/ipfs-port-listing.js'
+import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureIpfsNode, probeFixtureGrants } from '../integrations/ipfs-port-listing.js'
+
+/** Where the page's own server returns the script `asPage` hands it. */
+const AS_PAGE_SCRIPT = '__as-page-script.js'
+/** The hosts a `tcp.connect` pattern can name for this computer, which the broker is asked to reach the node's port by. */
+const GRANTABLE_HOSTS = ['127.0.0.1', 'localhost', '::1'] as const
 
 /** Every way the page can write an address that reaches a listener on 127.0.0.1, and the forms of it that a listener on ::1 would take. */
 const SPELLINGS = [
@@ -38,7 +44,7 @@ afterAll(async () => {
 })
 
 /** What reached a server: the kind of request, the local address it arrived at, and its path. */
-interface Arrival { readonly kind: 'http' | 'ws', readonly at: string, readonly path: string }
+interface Arrival { readonly kind: 'http' | 'ws' | 'tcp', readonly at: string, readonly path: string }
 
 /** A server that records what reaches it and answers a page's request, or ends a WebSocket handshake. */
 function recording (seen: Arrival[]): Server {
@@ -50,6 +56,8 @@ function recording (seen: Arrival[]): Server {
     seen.push({ kind: 'ws', at: request.socket.localAddress ?? '', path: request.url ?? '' })
     socket.destroy()
   })
+  // A socket from `orivon.net` sends no request: its connection is the arrival.
+  server.on('connection', (socket) => { seen.push({ kind: 'tcp', at: socket.localAddress ?? '', path: '' }) })
   return server
 }
 
@@ -68,7 +76,14 @@ async function listenOnLoopback (seen: Arrival[], port = 0): Promise<Listening> 
 }
 
 it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s request to the port the IPFS node holds at every spelling of 127.0.0.1, over http and over a WebSocket, and still answers the same spellings on another port', async () => {
-  const pageServer = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>every spelling fixture</title><body>page</body>') })
+  const scripts = asPageScripts()
+  const pageServer = createServer((request, response) => {
+    if ((request.url ?? '').startsWith(`/${AS_PAGE_SCRIPT}`)) {
+      response.writeHead(200, { 'content-type': 'text/javascript' }).end(scripts.read(request.url))
+      return
+    }
+    response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>every spelling fixture</title><body>page</body>')
+  })
   const controlSeen: Arrival[] = []
   const standInSeen: Arrival[] = []
   const closers: Array<() => void> = [() => { pageServer.close() }]
@@ -134,6 +149,21 @@ it('[app:local-node-port-closed-to-pages-at-every-spelling] cancels a page\'s re
     const answeredBoth = (seen: Arrival[], index: number): boolean => ['http', 'ws'].every((kind) => seen.some((each) => each.kind === kind && each.path === `/${String(index)}`))
     const unanswered = [...MUST_ANSWER].filter((spelling) => !answeredBoth(controlSeen, SPELLINGS.indexOf(spelling as typeof SPELLINGS[number])))
     expect(unanswered, `spellings the control did not answer, so the stand-in's silence proves nothing there: ${JSON.stringify(table)}`).toEqual([])
+
+    // Through the broker: the page's grant covers every port of each host it names, and the node's port is still not reached by any of them.
+    const pageOrigin = `http://127.0.0.1:${String(pagePort)}`
+    await grantLoopbackReach(app, pageOrigin, GRANTABLE_HOSTS)
+    const scriptUrl = `${pageOrigin}/${AS_PAGE_SCRIPT}`
+    const brokered: Record<string, { control: unknown, node: unknown }> = {}
+    for (const host of GRANTABLE_HOSTS) {
+      brokered[host] = { control: await connectAsPage(view, scripts.set, scriptUrl, host, control.port), node: await connectAsPage(view, scripts.set, scriptUrl, host, nodePort) }
+    }
+    await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
+    console.log(`what orivon.net reached, by host (the control, then the node's port):\n${JSON.stringify(brokered, null, 1)}`)
+    const connectedToNode = standInSeen.filter((each) => each.kind === 'tcp')
+    expect(connectedToNode, `connections the node's port took from a page's socket: ${JSON.stringify(brokered)}`).toEqual([])
+    for (const host of GRANTABLE_HOSTS) expect(brokered[host]?.node, `${host} must not reach the node's port: ${JSON.stringify(brokered)}`).toMatchObject({ ok: false })
+    for (const host of ['127.0.0.1', 'localhost']) expect(brokered[host]?.control, `${host} must reach the control, so the refusal above is the node's port and not the grant: ${JSON.stringify(brokered)}`).toMatchObject({ ok: true })
   } finally {
     await closeElectronApp(launched.app)
     listing.dispose()

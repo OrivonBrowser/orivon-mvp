@@ -30,9 +30,9 @@ const secrets = { available: async () => true, encrypt: async () => new Uint8Arr
 const opening = { parent: {} as unknown as BaseWindow, placement: () => null, context: null, hooks: {}, onGone: () => {} } as unknown as PanelOpening
 
 /** Opens the Account's panel over `limiter` and gives the door its `secrets` is answered by. */
-async function panelDoor (limiter: ReturnType<typeof createControlLimiter>): Promise<SecretsDoor> {
+async function panelDoor (limiter: ReturnType<typeof createControlLimiter>, state: 'on' | 'off' = 'on'): Promise<SecretsDoor> {
   const source = createConfirmPanelSource(() => ({
-    integrations: { entries: () => [], grants: {} } as never,
+    integrations: { entries: () => [{ principal: ACCOUNT, type: 'account', state }], grants: {} } as never,
     start: async () => ({ ok: true }) as never,
     tunnelOf: (() => undefined) as never,
     broker: () => ({ secrets }),
@@ -60,7 +60,7 @@ beforeEach(() => { doors.length = 0 })
 describe('an Account\'s panel asking for its secrets', () => {
   it('is refused as a limit once it is past the budget, as its host\'s own door is', async () => {
     const limiter = createControlLimiter(() => 0)
-    const hostDoor = secretsDoor(ACCOUNT, () => ({ secrets }), createControlLimiter(() => 0))
+    const hostDoor = secretsDoor(ACCOUNT, () => ({ secrets }), createControlLimiter(() => 0), () => true)
     const hostRefused = await refused(hostDoor, 400)
     expect(hostRefused).toBeGreaterThan(0)
     expect(await refused(await panelDoor(limiter), 400)).toBe(hostRefused)
@@ -68,7 +68,7 @@ describe('an Account\'s panel asking for its secrets', () => {
 
   it('counts against the budget its host\'s doors count against: calls from the host leave the panel less', async () => {
     const limiter = createControlLimiter(() => 0)
-    const hostDoor = secretsDoor(ACCOUNT, () => ({ secrets }), limiter)
+    const hostDoor = secretsDoor(ACCOUNT, () => ({ secrets }), limiter, () => true)
     await refused(hostDoor, 400)
     expect(await refused(await panelDoor(limiter), 10)).toBe(10)
   })
@@ -76,5 +76,10 @@ describe('an Account\'s panel asking for its secrets', () => {
   it('answers inside the budget', async () => {
     const door = await panelDoor(createControlLimiter(() => 0))
     expect(await door('secrets.available', undefined)).toBe(true)
+  })
+
+  it('is refused while the Account\'s row is off, whatever grants the broker holds for it', async () => {
+    const door = await panelDoor(createControlLimiter(() => 0), 'off')
+    await expect(door('secrets.available', undefined)).rejects.toMatchObject({ code: 'denied' })
   })
 })

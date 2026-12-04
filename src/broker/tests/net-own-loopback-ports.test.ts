@@ -3,6 +3,7 @@ import { rejection } from '../handles/tests/handles.test-helpers.js'
 import { APP, baseDeps, manifestWith, okSecureSocket, okSocket } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
+import { ownLoopbackPortCheck } from '../transport/own-loopback-ports.js'
 
 // A loopback grant reaches the person's own services, never the loopback
 // listeners Orivon runs itself (the verifier, held local nodes, route fronts):
@@ -76,5 +77,47 @@ describe('orivon.net.connect and connectSecure keep apps off Orivon\'s own loopb
     held.add(OWN_PORT)
 
     expect((await rejection(broker.net.connect(APP, { host: '127.0.0.1', port: OWN_PORT }))).code).toBe('denied')
+  })
+})
+
+// A port an installed integration's declaration lists for its page's listeners is held for that integration: any other principal that holds
+// `localhost:*` is refused it, whatever the grant covers, and the integration itself is not.
+describe('a port an integration declares is reached by that integration alone', () => {
+  const NODE = 'integration:https://nodes.example#node'
+  const PEER = 'integration:https://other.example#thing'
+  const DECLARED = 24_451
+  const everyLocalPort = ['localhost:*', '127.0.0.1:*']
+  const ownLoopbackPortOf = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: DECLARED, hi: DECLARED }], routeFront: () => false })
+
+  async function holders (deps: Partial<CreateBrokerOptions>): Promise<Broker> {
+    const broker = createBroker(baseDeps({ ownLoopbackPort: ownLoopbackPortOf, ...deps }))
+    for (const holder of [APP, NODE, PEER]) {
+      broker.registerApp(holder, manifestWith({ net: { tcp: { connect: everyLocalPort }, https: { connect: everyLocalPort } } }))
+      await broker.grant(holder, 'tcp.connect', everyLocalPort)
+      await broker.grant(holder, 'https.connect', everyLocalPort)
+    }
+    return broker
+  }
+
+  it.each([['a site', APP], ['another integration', PEER]])('refuses %s the declared port with a localhost:* grant, and dials nothing', async (_who, holder) => {
+    const dial = vi.fn(async () => okSocket())
+    const dialSecure = vi.fn(async () => okSecureSocket())
+    const broker = await holders({ dial, dialSecure })
+
+    for (const host of ['127.0.0.1', 'localhost']) {
+      expect((await rejection(broker.net.connect(holder, { host, port: DECLARED }))).code).toBe('denied')
+      expect((await rejection(broker.net.connectSecure(holder, { host, port: DECLARED, rejectUnauthorized: false }))).code).toBe('denied')
+    }
+    expect(dial).not.toHaveBeenCalled()
+    expect(dialSecure).not.toHaveBeenCalled()
+  })
+
+  it('serves the declaring integration its own port, and every caller the ports next to it', async () => {
+    const dial = vi.fn(async () => okSocket())
+    const broker = await holders({ dial })
+
+    expect((await broker.net.connect(NODE, { host: '127.0.0.1', port: DECLARED })).id).toEqual(expect.any(String))
+    for (const holder of [APP, NODE, PEER]) expect((await broker.net.connect(holder, { host: '127.0.0.1', port: DECLARED + 1 })).id).toEqual(expect.any(String))
+    expect(dial).toHaveBeenCalledTimes(4)
   })
 })

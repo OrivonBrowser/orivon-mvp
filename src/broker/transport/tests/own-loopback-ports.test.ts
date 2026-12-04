@@ -1,29 +1,73 @@
 import { describe, expect, it } from 'vitest'
+import type { DeclaredListenRange } from '../own-loopback-ports.js'
 import { ownLoopbackPortCheck } from '../own-loopback-ports.js'
 
+const SITE = 'https://site.example'
+const NODE = 'integration:https://nodes.example#node'
+const OTHER = 'integration:https://other.example#thing'
+
 describe('ownLoopbackPortCheck', () => {
-  it('holds the verifier, every node port and every route front, and nothing else', () => {
+  it('holds the verifier, every node port and every route front against every caller, and nothing else', () => {
     const nodes = new Set([24001])
     const fronts = new Set([25001])
-    const held = ownLoopbackPortCheck({ verifier: () => new Set([23001]), nodes: () => nodes, routeFront: (port) => fronts.has(port) })
+    const held = ownLoopbackPortCheck({ verifier: () => new Set([23001]), nodes: () => nodes, declared: () => [], routeFront: (port) => fronts.has(port) })
 
-    expect([23001, 24001, 25001].map(held)).toEqual([true, true, true])
-    expect([23002, 24002, 25002, 80].map(held)).toEqual([false, false, false, false])
+    for (const caller of [SITE, NODE]) {
+      expect([23001, 24001, 25001].map((port) => held(port, caller))).toEqual([true, true, true])
+      expect([23002, 24002, 25002, 80].map((port) => held(port, caller))).toEqual([false, false, false, false])
+    }
   })
 
   it('holds every port the verifier listens on, the tunnels\' as well as the own road\'s', () => {
-    const held = ownLoopbackPortCheck({ verifier: () => new Set([23001, 23002, 23003]), nodes: () => new Set(), routeFront: () => false })
+    const held = ownLoopbackPortCheck({ verifier: () => new Set([23001, 23002, 23003]), nodes: () => new Set(), declared: () => [], routeFront: () => false })
 
-    expect([23001, 23002, 23003].map(held)).toEqual([true, true, true])
-    expect(held(23004)).toBe(false)
+    expect([23001, 23002, 23003].map((port) => held(port, SITE))).toEqual([true, true, true])
+    expect(held(23004, SITE)).toBe(false)
   })
 
   it('reads its sources on every call', () => {
     const nodes = new Set<number>()
-    const held = ownLoopbackPortCheck({ verifier: () => new Set([23001]), nodes: () => nodes, routeFront: () => false })
+    const declared: DeclaredListenRange[] = []
+    const held = ownLoopbackPortCheck({ verifier: () => new Set([23001]), nodes: () => nodes, declared: () => declared, routeFront: () => false })
 
-    expect(held(24001)).toBe(false)
+    expect(held(24001, SITE)).toBe(false)
     nodes.add(24001)
-    expect(held(24001)).toBe(true)
+    expect(held(24001, SITE)).toBe(true)
+    expect(held(24451, SITE)).toBe(false)
+    declared.push({ principal: NODE, lo: 24_451, hi: 24_451 })
+    expect(held(24451, SITE)).toBe(true)
+    declared.length = 0
+    expect(held(24451, SITE)).toBe(false)
+  })
+})
+
+describe('a port an installed integration declares its page listens on', () => {
+  const held = ownLoopbackPortCheck({
+    verifier: () => new Set(),
+    nodes: () => new Set(),
+    declared: () => [{ principal: NODE, lo: 24_451, hi: 24_451 }, { principal: NODE, lo: 1_633, hi: 1_634 }],
+    routeFront: () => false
+  })
+
+  it('is refused to any other caller, a site\'s or another integration\'s, whatever grant it holds', () => {
+    for (const caller of [SITE, OTHER, '', 'internal:browser']) {
+      expect([24_451, 1_633, 1_634].map((port) => held(port, caller)), caller).toEqual([true, true, true])
+    }
+  })
+
+  it('is open to the integration that declared it, and every other port is open to all', () => {
+    expect([24_451, 1_633, 1_634].map((port) => held(port, NODE))).toEqual([false, false, false])
+    for (const caller of [SITE, OTHER, NODE]) expect([24_450, 24_452, 1_632, 1_635].map((port) => held(port, caller))).toEqual([false, false, false, false])
+  })
+
+  it('is held against an integration that declares the same port as well, which is no way to reach it', () => {
+    const both = ownLoopbackPortCheck({
+      verifier: () => new Set(),
+      nodes: () => new Set(),
+      declared: () => [{ principal: NODE, lo: 30_000, hi: 30_000 }, { principal: OTHER, lo: 30_000, hi: 30_000 }],
+      routeFront: () => false
+    })
+    expect(both(30_000, NODE)).toBe(true)
+    expect(both(30_000, OTHER)).toBe(true)
   })
 })

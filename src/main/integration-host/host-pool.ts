@@ -125,6 +125,11 @@ export interface HostPool {
    */
   sleep: (principal: Principal) => Promise<void>
   /**
+   * `sleep` for a host that must stop now: it does not queue behind the pool's turn (a start that is waiting for a document, a memory check), so the host's process is told to
+   * leave in the same tick. For an integration that was switched off. A later acquire reads what is true then and starts nothing for a principal that may not run.
+   */
+  sleepAtOnce: (principal: Principal) => Promise<void>
+  /**
    * Ends the host of `principal` for good: stops its supervisor (a bare kill would restart it), waits for the process to exit,
    * clears every kind of data of its session, and forgets it, so a later host of the same declaration starts new and empty.
    * Clears the session when there is no host too. Rejects when the exit does not come. With `kind`, a host of the other kind is left
@@ -383,6 +388,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
       if (entry !== undefined) entry.lastUsed = now()
     },
     sleep: async (principal) => { await inTurn(async () => { await sleepNow(principal) }) },
+    sleepAtOnce: async (principal) => { await sleepNow(principal) },
     end,
     principalOfPort: (port) => [...entries.values()].find((entry) => entry.adapter?.port === port)?.spec.principal,
     adapterOf: (principal) => {
