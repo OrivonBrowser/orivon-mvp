@@ -2,11 +2,8 @@
 
 **What lives here.** Orivon's built-in network nodes that are not a process of their own: a node that asks a public service in the
 main process. [`builtins.ts`](builtins.ts) is the list, `NETWORK_NODES`, one entry per node: its row of the registry, the provider
-that answers for the row, and Orivon's own integration level for it. A node adds one entry. The Bitcoin node and the prices node are not here: they are
-integrations the browser ships, run in the integration host like an installed network node ([`../../packages/nodes/`](../../packages/nodes/)).
-[`thornode-node.ts`](thornode-node.ts) is the THORChain node (`THORNode (Nine Realms, Liquify)`, `THORNODE_NET_0_1`, Integration L1) over
-[`../../payments/clients/thornode-quorum.ts`](../../payments/clients/thornode-quorum.ts), which asks every operator of
-[`../../payments/clients/thornode-operators.ts`](../../payments/clients/thornode-operators.ts); it answers the browser's own payments and no site.
+that answers for the row, and Orivon's own integration level for it. A node adds one entry. The Bitcoin node, the prices node and the THORChain node are not here: they are
+integrations the browser ships, run in the integration host like an installed network node ([`../../packages/nodes/`](../../packages/nodes/), [`../../packages/thorchain/`](../../packages/thorchain/)).
 [`boltz-node.ts`](boltz-node.ts) is the Lightning node (`Boltz (api.boltz.exchange)`, `BOLTZ_NET_0_1`, Integration L1) over
 [`../../payments/clients/boltz.ts`](../../payments/clients/boltz.ts); it answers the browser's own payments and no site. A swap it fails to
 make after the request may have reached Boltz is a `timeout`, never `unavailable`, so the router does not try another provider and make the swap twice.
@@ -22,7 +19,7 @@ network, and [`main-nodes.ts`](main-nodes.ts) gives it Electron's sessions and t
 [`../wallet/site-nonces.ts`](../wallet/site-nonces.ts) (the door a series tells how each send ended: the type the record passes on),
 [`../route/`](../route/) (`own-requests.ts`, the tunnel's route for a node), [`../verifier/node-route.ts`](../verifier/node-route.ts)
 (the setting that sends the nodes through the tunnel), [`../../protocols/`](../../protocols/), [`../../payments/clients/`](../../payments/clients/)
-(the THORNode and Boltz clients) and [`../../broker/`](../../broker/) (a SOCKS5 provider).
+(the Boltz client) and [`../../broker/`](../../broker/) (a SOCKS5 provider).
 
 **What it must never import.** The verifier host's code, or anything that opens a connection by itself: a node reaches the network
 through `node-fetch.ts` and nothing else.
@@ -51,18 +48,8 @@ installs never labels itself.
 `unavailable`, which would make a swap twice; so a request Boltz refused is `invalid`, a refusal before anything was sent (a tunnel the node may not serve) is `unavailable`, and every other failure of a write is `timeout`.
 
 **A call is checked against every party it serves.** The tunnel rules above apply to the integration that asks and to the site or
-app it asks for. The THORChain node does it through `serve-check.ts`; a payment of the browser's own has no origin of its own, so
+app it asks for. The Boltz node does it through `serve-check.ts`; a payment of the browser's own has no origin of its own, so
 only the site or app it is made for is looked at.
-
-**The THORChain node answers the browser's own payments.** Its code is `browserOnly`, so a site's ask for it never reaches the node
-(the router denies it, and the broker reads the ask as one for a code nothing defines). A quote sends the pair and the amount; the
-destination, the refund address and the memo go in only when the facilitator names them after the person has paid. What the node
-returns is a claim at Integration L1: the facilitator checks it. The vaults are the exception to taking one server's answer: every operator is asked and a chain has a vault only where all
-that answer name the same address and router, at least two answering (`agreedBy` says which); a disagreement or an operator that did not answer is logged, and with fewer than two
-operators the call is `unavailable`. A read of the vaults on which the operators differ on a chain this build pays (Bitcoin, and Ether on Ethereum) is a strike of its own
-kind (`node-conditions.ts`: 'the operators differed on the vault'), which an answer to a quote or a status does not clear and an agreed read does; three
-inside ten minutes make the row failing. That Liquify's gateway answers without a key and is run by a party independent of Nine Realms is *provisional*:
-a practice test against the real operators settles it.
 
 **EthFS opens no connection and holds no key.** Every read is a call of `ETH_NET_0_1` and every signature a call of `ETH_0_1`, made through
 the router as `internal:ethfs` for the site served, so the person's order of Ethereum nodes, a site's tunnel and the verified read path
@@ -75,5 +62,4 @@ A series takes the account's next nonces, so one account has one record awaiting
 record of an upload is in memory, answered to the site that started it alone.
 
 **Health.** A node is failing after three failed calls inside ten minutes, and works again on its next
-answer (`node-conditions.ts`). The THORChain node's strikes for operators that differ on the vaults are the exception: they are kept apart from the failed calls, and
-only a read in which the operators agree clears them.
+answer (`node-conditions.ts`).

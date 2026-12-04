@@ -30,13 +30,16 @@ import type { ElectronApplication } from 'playwright'
 import { pssKbFromRollup } from '../../scripts/qa/perf-probe.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { BITCOIN_CODE, BITCOIN_DECLARATION_ID, ETH_PRICE_CODE, NODES_ORIGIN, PRICES_DECLARATION_ID } from '../../src/packages/nodes/integration/declaration.js'
+import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION_ID } from '../../src/packages/thorchain/integration/declaration.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import { BACKGROUND_BUDGET_MB, HOST_COST_MB, ON_DEMAND_BUDGET_MB } from '../../src/main/integration-host/host-pool.js'
 import type { HostPoolReading } from '../../src/main/integration-host/host-pool.js'
 import { routingOptions } from '../../src/protocols/ipfs-node/protocol.js'
 import { assertNoElectronSurvivors, closeElectron, collectProcessTree } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { startEsploraNames } from '../support/esplora-fixture.js'
+import { ESPLORA_NAMES, startEsploraNames } from '../support/esplora-fixture.js'
+import { THORCHAIN_NAMES, startThorchainNames } from '../support/devnets/thorchain-mock.js'
+import { serverIdentity } from '../support/integration-servers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -350,31 +353,38 @@ test(title('two declarations of one origin: two page hosts started and called on
   })
 }, SCENE_TEST_MS)
 
-test(title('the browser\'s own nodes: the Bitcoin node and the prices node, two declarations of one origin that come with the browser, each started and called once'), async () => {
+test(title('the browser\'s own nodes: the Bitcoin node, the prices node and the THORChain node, three declarations of two origins that come with the browser, each started and called once'), async () => {
   await runPhase('host-memory-own-nodes', async (record) => {
-    const esplora = await startEsploraNames()
+    // One certificate for the names of every fixture, so one launch reaches all of them (`ORIVON_TEST_INTEGRATION_SERVERS`).
+    const identity = serverIdentity([...ESPLORA_NAMES, ...THORCHAIN_NAMES])
+    const esplora = await startEsploraNames({ identity })
+    const thorchain = await startThorchainNames({ identity })
     try {
-      await withRig({}, async (rig) => await launchPhase(rig, { names: {}, env: esplora.env }), async (app) => {
+      const env = identity.env({ ...esplora.servers, ...thorchain.servers })
+      await withRig({}, async (rig) => await launchPhase(rig, { names: {}, env }), async (app) => {
         const names = new Names()
         await scene(app, 'own-nodes', 'no integration host', 0, names)
         const calls = [
-          { id: BITCOIN_DECLARATION_ID, label: 'the Bitcoin node', call: { code: BITCOIN_CODE, fn: 'getBlockHeight', args: [] } },
-          { id: PRICES_DECLARATION_ID, label: 'the prices node', call: { code: ETH_PRICE_CODE, fn: 'price', args: ['USD'] } }
+          { origin: NODES_ORIGIN, id: BITCOIN_DECLARATION_ID, label: 'the Bitcoin node', call: { code: BITCOIN_CODE, fn: 'getBlockHeight', args: [] } },
+          { origin: NODES_ORIGIN, id: PRICES_DECLARATION_ID, label: 'the prices node', call: { code: ETH_PRICE_CODE, fn: 'price', args: ['USD'] } },
+          { origin: THORCHAIN_ORIGIN, id: THORNODE_DECLARATION_ID, label: 'the THORChain node', call: { code: THORNODE_CODE, fn: 'inboundAddresses', args: [] } }
         ]
-        for (const [index, { id, label, call }] of calls.entries()) {
-          const principal = names.add(NODES_ORIGIN, id, label)
+        for (const [index, { origin, id, label, call }] of calls.entries()) {
+          const principal = names.add(origin, id, label)
           const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
-          // The prices node reads through an Ethereum node this run does not give it, so only the Bitcoin node's answer is asked for: the price call starts the host and may be refused.
+          // The prices node reads through an Ethereum node this run does not give it, so only the Bitcoin node's and the THORChain node's answer is asked for: the price call starts the host and may be refused.
           const answered = await seam<Answer>(app, 'routed', { ...call, provider: principal, timeoutMs: 15_000 })
-          record(`${label} is started (${JSON.stringify({ started, answered })})`, started.ok && (id !== BITCOIN_DECLARATION_ID || answered.ok))
-          const found = await scene(app, 'own-nodes', `${String(index + 1)} of the browser's own node${index === 0 ? '' : 's'} started and called once`, index + 1, names)
+          record(`${label} is started (${JSON.stringify({ started, answered })})`, started.ok && (id !== BITCOIN_DECLARATION_ID || answered.ok) && (id !== THORNODE_DECLARATION_ID || answered.ok))
+          const found = await scene(app, 'own-nodes', `${String(index + 1)} of the browser's own nodes started and called once`, index + 1, names)
           record(`${String(index + 1)} hosts live a minute later (${JSON.stringify(found.idle60.live)})`, found.idle60.live.length === index + 1)
           const carried = found.idle60.processes.filter((reading) => reading.views.some((view) => view.startsWith('host ')))
           found.notes['host_processes'] = carried.map((reading) => ({ pssMb: reading.pssMb, views: reading.views }))
         }
       })
     } finally {
+      await thorchain.close()
       await esplora.close()
+      identity.close()
     }
   })
 }, SCENE_TEST_MS)

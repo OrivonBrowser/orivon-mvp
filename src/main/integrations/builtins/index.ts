@@ -16,6 +16,7 @@ import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
 import { nodesSource } from './nodes.js'
 import { passwordsSource } from './passwords.js'
+import { packagedNodesSource } from './packaged-nodes.js'
 import { paymentsSource } from './payments.js'
 import { protocolsSource } from './protocols.js'
 import { scoresSource } from './scores.js'
@@ -40,6 +41,7 @@ export type BuiltinSource = (env: BuiltinEnv) => readonly NewBuiltIn[]
 export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   networkNodesSource,
   nodesSource,
+  packagedNodesSource,
   networkNodeRows,
   nameResolutionSource,
   engineRowsSource,

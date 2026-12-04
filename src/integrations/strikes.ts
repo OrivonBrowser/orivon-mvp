@@ -13,10 +13,10 @@ export const RETRY_AFTER_MS = 60_000
 const MOST_KEPT = 100
 
 /**
- * A deadline missed, a reply that is not what the standard defines, a host that stopped and was started again, operators that named different vaults for a chain, a connection a tunnel's
+ * A deadline missed, a reply that is not what the standard defines, a host that stopped and was started again, a connection a tunnel's
  * code would not open, or something an integration reported of itself in words of its own (`report`).
  */
-export type StrikeKind = 'deadline' | 'malformed' | 'crash' | 'disagreement' | 'refused' | 'reported'
+export type StrikeKind = 'deadline' | 'malformed' | 'crash' | 'refused' | 'reported'
 
 export interface Failing {
   /** When the strike that made it failing came (milliseconds since the epoch). */
@@ -82,7 +82,6 @@ const COUNT_WORDS: Readonly<Record<Failing['kind'], (times: string, failing: Fai
   deadline: (times) => `did not answer ${times}`,
   malformed: (times) => `answered in a shape the standard does not allow ${times}`,
   crash: (times) => `stopped ${times}`,
-  disagreement: (times) => `the operators differed on the vault ${times}`,
   refused: (times) => `refused a connection ${times}`,
   reported: (times, failing) => `says ${failing.words ?? 'something is wrong'}, ${times}`,
   mixed: (times) => `failed ${times}`

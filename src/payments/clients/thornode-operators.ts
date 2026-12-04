@@ -19,8 +19,3 @@ export const THORNODE_OPERATORS: readonly ThornodeOperator[] = [
   { operator: 'Nine Realms', endpoint: THORNODE_ENDPOINT },
   { operator: 'Liquify', endpoint: LIQUIFY_ENDPOINT }
 ]
-
-/** The servers a test build asks in place of the public ones (`ORIVON_TEST_THORNODE_URL`, comma separated), each an operator of its own; else the public ones. */
-export function thornodeOperators (seam?: readonly string[]): readonly ThornodeOperator[] {
-  return seam === undefined || seam.length === 0 ? THORNODE_OPERATORS : seam.map((endpoint, at) => ({ operator: `test-operator-${String(at + 1)}`, endpoint }))
-}

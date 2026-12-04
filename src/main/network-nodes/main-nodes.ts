@@ -3,10 +3,9 @@
 
 import { net } from 'electron'
 import { BOLTZ_ENDPOINT } from '../../payments/clients/boltz.js'
-import { thornodeOperators } from '../../payments/clients/thornode-operators.js'
 import { onOwnNodeRouteMoved, ownDirectFetch, ownNodeEndpoint, ownRequestsSettled, ownRequestsTunnelled } from '../route/own-requests.js'
 import { nodesMayServeTunnelSites, nodesRunThroughTunnel } from '../verifier/node-route.js'
-import { boltzTestUrl, thornodeTestUrls } from '../verifier/test-seam.js'
+import { boltzTestUrl } from '../verifier/test-seam.js'
 import type { NodeSources } from './builtins.js'
 import { createNodeFetch } from './node-fetch.js'
 
@@ -22,7 +21,6 @@ export function mainNodeSources (): NodeSources {
       ordinary: async (url, init) => await net.fetch(url, init)
     }),
     mayServeTunnelSite: nodesMayServeTunnelSites,
-    thornode: thornodeOperators(thornodeTestUrls()),
     boltz: boltzTestUrl() ?? BOLTZ_ENDPOINT
   }
 }

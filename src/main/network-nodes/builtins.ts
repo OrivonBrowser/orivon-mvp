@@ -4,8 +4,6 @@
 
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { BOLTZ_ENDPOINT } from '../../payments/clients/boltz.js'
-import { THORNODE_OPERATORS } from '../../payments/clients/thornode-operators.js'
-import type { ThornodeOperator } from '../../payments/clients/thornode-operators.js'
 import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
@@ -13,10 +11,8 @@ import type { BuiltinEnvironment } from '../standards/builtin-providers/environm
 import type { CodeProvider, StandardRouter } from '../standards/standard-router.js'
 import { BOLTZ_NODE_NAME, BOLTZ_PROVIDER_ID, createBoltzProvider } from './boltz-node.js'
 import { ETHFS_PROVIDER_ID, createEthfsProvider } from './ethfs-node.js'
-import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from './thornode-node.js'
 import type { NodeReport } from './node-conditions.js'
 
-export const THORNODE_NODE_ID = 'builtin:thornode'
 export const BOLTZ_NODE_ID = 'builtin:boltz'
 export const ETHFS_NODE_ID = 'builtin:ethfs'
 
@@ -25,8 +21,6 @@ export interface NodeSources {
   /** The fetch of the node named `name`. */
   readonly fetchFor: (name: string) => WebFetch
   readonly mayServeTunnelSite: (tunnel: TunnelKind) => boolean
-  /** The THORNode operators, which a test build replaces; absent, the public ones. */
-  readonly thornode?: readonly ThornodeOperator[]
   /** The Boltz origin, which a test build replaces; absent, the public one. */
   readonly boltz?: string
 }
@@ -50,14 +44,6 @@ interface NetworkNode {
   readonly create: (env: NodeEnvironment) => CodeProvider
 }
 
-const THORNODE: NetworkNode = {
-  providerId: THORNODE_PROVIDER_ID,
-  row: { builtIn: true, id: THORNODE_NODE_ID, type: 'network-node', key: 'THORNODE_NET_0_1', name: 'THORNode (Nine Realms, Liquify)', provides: ['THORNODE_NET_0_1'], installedAt: 0 },
-  // Public servers answer. The vaults are the one answer cross-checked, between two operators; a quote and a deposit's status are checked by the facilitator.
-  rating: { level: 1 },
-  create: ({ report, ...env }) => createThornodeProvider({ ...env, fetch: env.fetchFor(THORNODE_NODE_NAME), operators: env.thornode ?? THORNODE_OPERATORS, ...(report === undefined ? {} : { report: report(THORNODE_NODE_ID) }) })
-}
-
 const BOLTZ: NetworkNode = {
   providerId: BOLTZ_PROVIDER_ID,
   row: { builtIn: true, id: BOLTZ_NODE_ID, type: 'network-node', key: 'BOLTZ_NET_0_1', name: 'Boltz (api.boltz.exchange)', provides: ['BOLTZ_NET_0_1'], installedAt: 0 },
@@ -75,7 +61,7 @@ const ETHFS: NetworkNode = {
   create: ({ report, ...env }) => createEthfsProvider({ ...env, ...(report === undefined ? {} : { report: report(ETHFS_NODE_ID) }) })
 }
 
-export const NETWORK_NODES: readonly NetworkNode[] = [THORNODE, BOLTZ, ETHFS]
+export const NETWORK_NODES: readonly NetworkNode[] = [BOLTZ, ETHFS]
 
 /** Whether `rowId` is the row of a node the main process runs. */
 export const isNetworkNodeRow = (rowId: string): boolean => NETWORK_NODES.some((node) => node.row.id === rowId)

@@ -3,5 +3,6 @@
 import { NODES_SHIPPED } from '../../../packages/nodes/main/index.js'
 import { WEB3_SHIPPED } from '../../../packages/web3/main/index.js'
 import type { ShippedIntegration } from '../../shipped-bundle/shipped.js'
+import { PACKAGED_NODES_SHIPPED } from './packaged-nodes.js'
 
-export const SHIPPED_INTEGRATIONS: readonly ShippedIntegration[] = [WEB3_SHIPPED, ...NODES_SHIPPED]
+export const SHIPPED_INTEGRATIONS: readonly ShippedIntegration[] = [WEB3_SHIPPED, ...NODES_SHIPPED, ...PACKAGED_NODES_SHIPPED]

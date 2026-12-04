@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ThornodeError } from '../thornode.js'
 import type { InboundAddress, ThornodeFetch } from '../thornode.js'
 import { MIN_OPERATORS, agreeOnVaults, createThornodeQuorum } from '../thornode-quorum.js'
-import { THORNODE_OPERATORS, thornodeOperators } from '../thornode-operators.js'
+import { THORNODE_OPERATORS } from '../thornode-operators.js'
 
 const NOW = 1_800_000_000_000
 const BTC = 'bc1qvaultaddress000000000000000000000000'
@@ -126,14 +126,6 @@ describe('the operators asked', () => {
     expect(THORNODE_OPERATORS.length).toBeGreaterThanOrEqual(MIN_OPERATORS)
   })
 
-  it('names a test build\'s own servers as operators of their own', () => {
-    expect(thornodeOperators(['http://127.0.0.1:1', 'http://127.0.0.1:2'])).toEqual([
-      { operator: 'test-operator-1', endpoint: 'http://127.0.0.1:1' },
-      { operator: 'test-operator-2', endpoint: 'http://127.0.0.1:2' }
-    ])
-    expect(thornodeOperators(undefined)).toBe(THORNODE_OPERATORS)
-    expect(thornodeOperators([])).toBe(THORNODE_OPERATORS)
-  })
 })
 
 type Answer = Response | Error | undefined

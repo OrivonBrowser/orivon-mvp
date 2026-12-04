@@ -1,5 +1,5 @@
 // What the browser's own payments get from THORNODE_NET_0_1, in the real shell, against two THORNode mocks on loopback standing in for
-// the public operators: a quote that names the pair and the amount sends nothing of who pays, the destination reaches the first
+// the two operators the node declares, reached under their real names over https: a quote that names the pair and the amount sends nothing of who pays, the destination reaches the first
 // operator only in the request that names it, the vaults come back only where both operators name them and a deposit's status in the
 // shapes the module declares, a request that is not well formed never leaves this computer, and a node that is down, or one operator
 // of the two that is, is `unavailable`. A site cannot ask for the code: it is the browser's own.
@@ -9,12 +9,14 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { BTC_VAULT, ETH_ROUTER, ETH_VAULT, KNOWN_DEPOSIT, MIN_AMOUNT_IN, PAID_OUT_TX, QUOTE_LIFETIME_SECONDS, RATE, startThorchainMock } from '../support/devnets/thorchain-mock.js'
-import type { ThorchainMock } from '../support/devnets/thorchain-mock.js'
+import { BTC_VAULT, ETH_ROUTER, ETH_VAULT, KNOWN_DEPOSIT, MIN_AMOUNT_IN, PAID_OUT_TX, QUOTE_LIFETIME_SECONDS, RATE, THORCHAIN_NAMES, startThorchainNames } from '../support/devnets/thorchain-mock.js'
+import type { ThorchainMock, ThorchainNames } from '../support/devnets/thorchain-mock.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { seam } from './channel-support.js'
 import { askUseTracked, openSite, readRows } from './code-support.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 
 const CODE = 'THORNODE_NET_0_1'
 const DESTINATION = '0x1111111111111111111111111111111111111111'
@@ -23,11 +25,14 @@ const AMOUNT = 100_000n
 
 let app: ElectronApplication
 let chrome: Page
+let names: ThorchainNames
 let mock: ThorchainMock
 
 beforeAll(async () => {
-  mock = await startThorchainMock()
-  const launched = await launchShell({ env: { ORIVON_TEST_THORNODE_URL: mock.urls.join(',') } })
+  // One mock operator for each server the THORChain node declares, reached under its real name over https (`ORIVON_TEST_INTEGRATION_SERVERS`).
+  names = await startThorchainNames()
+  mock = names.mock
+  const launched = await launchShell({ env: names.env })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -35,7 +40,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close().catch(() => {})
-  await mock.close()
+  await names.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -68,7 +73,7 @@ it('[app:thornode-net-0-1-answers-a-quote] the browser\'s own payments are answe
   expect(lapses).toBeLessThan(Date.now() + (QUOTE_LIFETIME_SECONDS + 120) * 1000)
   expect(Object.fromEntries(queries()[0] ?? [])).toEqual({ from_asset: 'BTC.BTC', to_asset: 'ETH.ETH', amount: AMOUNT.toString() })
   // The request left under the name the node was given, not a page's or a payee's.
-  expect(mock.requests[0]?.host).toBe(`127.0.0.1:${String(mock.port)}`)
+  expect(mock.requests[0]?.host).toBe(THORCHAIN_NAMES[0])
 
   // The same quote with a destination and a refund address is the one that carries the memo, and the only one that names them.
   const named = value(await ask('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: AMOUNT.toString(), destination: DESTINATION, refundAddress: REFUND, toleranceBps: 100 }))
@@ -82,7 +87,7 @@ it('[app:thornode-net-0-1-answers-a-quote] the browser\'s own payments are answe
 
   // The vaults come with their pauses, read again on every call.
   const vaults = await ask('inboundAddresses')
-  const agreed = ['test-operator-1', 'test-operator-2']
+  const agreed = ['Nine Realms', 'Liquify']
   expect(vaults.ok && vaults.value).toMatchObject([{ chain: 'BTC', address: BTC_VAULT, halted: false, gasRate: '3', outboundFee: '30000', dustThreshold: '10000', agreedBy: agreed }, { chain: 'ETH', address: ETH_VAULT, router: ETH_ROUTER, halted: false, agreedBy: agreed }])
   // Every call asks both operators; a pause either reports shows.
   const asks = (): number => mock.requests.filter((request) => request.url === '/thorchain/inbound_addresses').length
@@ -153,3 +158,36 @@ it('a site cannot reach the node: its ask for the code is the ask for a code not
   expect(mock.requests.length).toBe(before)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
+
+const ROW = 'builtin:thornode'
+const card = (page: Page) => page.locator(`.health-card[data-id="${ROW}"]`)
+const cardShown = async (page: Page): Promise<boolean> => (await page.locator('.health-card').evaluateAll((all) => all.map((each) => (each as HTMLElement).dataset['id'] ?? ''))).includes(ROW)
+
+it('[app:thornode-net-0-1-says-when-its-operators-differ] a read of the vaults on which the operators differ makes the row read failing, in the node\'s own words, after the third; a quote neither sets nor clears it and is still answered; a read on which they agree clears it', async () => {
+  const quote = { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: AMOUNT.toString() }
+  // A read in which the operators agree clears what an earlier spec of this launch left reported, so the count below starts at none.
+  expect(await ask('inboundAddresses')).toMatchObject({ ok: true })
+  mock.operators[1].btcVault = 'bc1qanothervault00000000000000000000000'
+  try {
+    for (let read = 0; read < 2; read += 1) {
+      expect(await ask('inboundAddresses')).toMatchObject({ ok: true })
+      expect(await ask('quote', quote)).toMatchObject({ ok: true })
+    }
+    // Two reads are no failure.
+    const health = await openIntegrations(app, findChrome(app), '/health')
+    expect(await cardShown(health)).toBe(false)
+    await ask('inboundAddresses')
+    expect(await waitFor(async () => await cardShown(await openIntegrations(app, findChrome(app), '/health')), 15_000)).toBe(true)
+    const page = await openIntegrations(app, findChrome(app), '/health')
+    expect(await card(page).locator('.card-words').textContent()).toBe('Failing: THORNode (Nine Realms, Liquify) says the operators name different vaults, 3 times')
+    // The node stays in the person's order and still answers a quote, which does not clear what it said of the vaults.
+    expect(value(await ask('quote', quote))['expectedAmountOut']).toBe(((AMOUNT * RATE) - (AMOUNT * RATE) / 100n).toString())
+    expect(await cardShown(await openIntegrations(app, findChrome(app), '/health'))).toBe(true)
+    // A read in which the operators agree clears it.
+    mock.operators[1].btcVault = undefined
+    expect(await ask('inboundAddresses')).toMatchObject({ ok: true })
+    expect(await waitFor(async () => !(await cardShown(await openIntegrations(app, findChrome(app), '/health'))), 15_000)).toBe(true)
+  } finally {
+    mock.operators[1].btcVault = undefined
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
