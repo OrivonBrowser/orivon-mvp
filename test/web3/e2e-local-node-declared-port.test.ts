@@ -6,7 +6,6 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-declared-port.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -66,7 +65,6 @@ it('[local-node-declared-port] the IPFS reader does not follow a node that point
     response.writeHead(307, { location: `${unlisted.url}${request.url ?? '/'}` }).end()
   })
   await new Promise<void>((done, fail) => { pointing.once('error', fail); pointing.listen(NODE_API_PORT, '127.0.0.1', done) })
-  const port = (pointing.address() as AddressInfo).port
   const listing = await listNodeAndReader()
   const launched = await launchShell({ env: { ...listing.env, ...NO_GATEWAYS } })
   try {

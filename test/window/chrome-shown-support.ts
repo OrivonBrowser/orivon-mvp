@@ -82,7 +82,7 @@ export async function launchShell (gateway: { url: string }): Promise<Shell> {
   const dir = await mkdtemp(join(tmpdir(), 'orivon-chrome-shown-'))
   const env = {
     ...process.env, PULSE_SERVER: 'unix:/nonexistent', ORIVON_WINDOW_NO_FOCUS: '1', ORIVON_ETH_LIGHT_CLIENT: 'off', ORIVON_INTRO: 'off', ORIVON_UPDATE_CHECK: 'off', ORIVON_SECURE_DNS: 'off',
-    ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: `${gateway.url}/dns-query`
+    ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway.url), ORIVON_TEST_DOH: `${gateway.url}/dns-query`
   } as Record<string, string | undefined>
   delete env['ELECTRON_RUN_AS_NODE']
   const child = spawn(electronPath, ['.', `--user-data-dir=${dir}`, '--inspect=0', '--no-sandbox', '--alsa-output-device=null', HERMETIC_RESOLVER], { env, stdio: ['ignore', 'ignore', 'pipe'], detached: true })

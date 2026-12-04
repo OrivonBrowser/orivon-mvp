@@ -8,6 +8,8 @@
 //       for the name's outcome (an address, the one the resolver gave) and dials it with the name kept; a `.eth` page loads from that gateway, and
 //       so does one named by a DNSLink, read through the DNS-over-HTTPS server at the same name. The computer's proxy hears nothing of the name.
 // A gateway on this computer's own loopback address is no test of this: nothing in the chain decides an address.
+// The page's blocks come by the IPFS reader, whose gateways are the names its declaration lists and reached through the integration remap, so the name road is proved here for the
+// DNS-over-HTTPS server named by the host; the reader's own sockets are the subject of the specs of the integration path.
 // An Ethereum node named by a host leaves by the same fetch (the verifier host's one `net` request); the test build reads only loopback origins for
 // it, so the gateway stands for it here and `integration-guard.test.ts` for the rest.
 // Linux only: its computer's setting is GNOME's keyfile.
