@@ -45,7 +45,7 @@ afterAll(async () => {
 
 interface Outcome { readonly ok: boolean, readonly code?: string, readonly platformCode?: string, readonly message?: string, readonly value?: unknown }
 
-it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-loopback] [app:tcp-connect-to-an-integration-name-fails-as-a-name-nobody-has] [app:tcp-connect-never-reaches-orivon-own-loopback-ports] [app:reserved-port-needs-exact-pattern] [app:concurrent-sockets-limit-holds] [app:second-listener-gets-eaddrinuse] [app:fs-quota-refuses-past-limit] [app:fs-confined-to-app-root] [app:file-handle-streams] [app:tls-self-signed-refused-unless-opted-out] the rules the broker applies to an app', async () => {
+it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-loopback] [app:tcp-connect-to-an-integration-name-fails-as-a-name-nobody-has] [app:tcp-connect-never-reaches-orivon-own-loopback-ports] [app:tcp-listen-never-takes-orivon-own-loopback-ports] [app:reserved-port-needs-exact-pattern] [app:concurrent-sockets-limit-holds] [app:second-listener-gets-eaddrinuse] [app:fs-quota-refuses-past-limit] [app:fs-confined-to-app-root] [app:file-handle-streams] [app:tls-self-signed-refused-unless-opted-out] the rules the broker applies to an app', async () => {
   const echoPort = await listen(echo)
   const busyPort = await listen(busy)
   const tlsPort = await listen(tls)
@@ -55,13 +55,13 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
     // A loopback port Orivon listens on itself: the name front, which every name on the integration path is asked through.
     const ownPort = await nameFrontPort(app)
     const manifest = appManifest('broker-rules', {
-      net: { tcp: { connect: [`127.0.0.1:${String(echoPort)}`, `127.0.0.1:${String(ownPort)}`, '*:*'], listen: { local: [String(busyPort), '0'] } }, https: { connect: [`localhost:${String(tlsPort)}`] }, concurrentSockets: 2 },
+      net: { tcp: { connect: [`127.0.0.1:${String(echoPort)}`, `127.0.0.1:${String(ownPort)}`, '*:*'], listen: { local: [String(busyPort), String(ownPort), '0'] } }, https: { connect: [`localhost:${String(tlsPort)}`] }, concurrentSockets: 2 },
       fs: { quotaBytes: 1024 }
     })
     await runPhase('broker rules', async (check) => {
       await grantApp(app, server.origin, manifest, [
         { capability: 'tcp.connect', patterns: [`127.0.0.1:${String(echoPort)}`, `127.0.0.1:${String(ownPort)}`, '*:*'] },
-        { capability: 'tcp.listen.local', patterns: [String(busyPort), '0'] },
+        { capability: 'tcp.listen.local', patterns: [String(busyPort), String(ownPort), '0'] },
         { capability: 'https.connect', patterns: [`localhost:${String(tlsPort)}`] },
         { capability: 'fs', patterns: [] }
       ])
@@ -141,6 +141,7 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
 
         // A second listener on a port something else holds fails with EADDRINUSE.
         out['listenBusy'] = summary(await attempt(async () => { await (await orivon.net.listen({ port: ports.busy })).close() }))
+        out['listenOwn'] = summary(await attempt(async () => { await (await orivon.net.listen({ port: ports.own })).close() }))
 
         // A file handle's streams: each chunk lands where the last one ended, and a range reads back.
         const readAll = async (stream: ReadableStream<Uint8Array>): Promise<number[]> => {
@@ -214,6 +215,7 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
       check('[app:reserved-port-needs-exact-pattern] a `*:*` grant does not reach a public address on a reserved port (6667): denied', codeOf(outcomes['reserved']) === 'denied', show('reserved'))
       check('[app:concurrent-sockets-limit-holds] with concurrentSockets 2, a third socket is refused: limit', codeOf(outcomes['third']) === 'limit', show('third'))
       check('[app:concurrent-sockets-limit-holds] and a socket opens again once one is closed', outcomes['afterClose']?.ok === true, show('afterClose'))
+      check('[app:tcp-listen-never-takes-orivon-own-loopback-ports] a listen grant that names the port the name front listens on does not take it: denied', codeOf(outcomes['listenOwn']) === 'denied', show('listenOwn'))
       check('[app:second-listener-gets-eaddrinuse] listening on a port another program holds fails with EADDRINUSE', /EADDRINUSE/.test(`${show('listenBusy')}`), show('listenBusy'))
       check('[app:file-handle-streams] writable() writes each chunk where the last one ended, and readable() reads the file and a [start, end) range back', JSON.stringify(outcomes['streams']?.value) === JSON.stringify({ whole: '1,2,3,4,5,6,7,8', range: '3,4,5,6' }) && outcomes['streamsGone']?.ok === true, `${show('streams')} ${show('streamsGone')}`)
       check('[app:file-handle-streams] [app:fs-quota-refuses-past-limit] a stream that would pass the quota is refused as limit, as a positional write is', codeOf(outcomes['quotaStream']) === 'limit', show('quotaStream'))
