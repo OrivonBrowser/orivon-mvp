@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX } from '../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY } from '../../../integrations/host-offer-wire.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { createHostHandler } from '../host-handler.js'
 import { clearHostOffers, hostOfferOf, lendHostOffer } from '../host-offer-hook.js'
 import { withOffer } from '../host-offer.js'
-import type { HostOffer } from '../host-offer.js'
+import type { HostOffer, OfferMaker } from '../host-offer.js'
 import { INDEX, pinned } from './pinned-bundle.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
 import { installedHostSpec } from '../installed-host-spec.js'
@@ -77,6 +77,91 @@ describe('withOffer', () => {
     expect((await asked(handler, OFFER_DONE, { method: 'POST', body: 'not json' })).status).toBe(400)
     expect((await asked(handler, OFFER_DONE, { method: 'POST', body: JSON.stringify({ ok: true, files: [{ path: 1 }] }) })).status).toBe(400)
     expect((await asked(handler, OFFER_DONE, { method: 'POST', body: JSON.stringify({ ok: true, files: [] }) })).status).toBe(500)
+  })
+})
+
+describe('an offer that is not ready yet', () => {
+  /** A maker that answers `answers` in turn, and the last one for ever; `asked` counts its asks. */
+  function makerOf (...answers: Array<Awaited<ReturnType<OfferMaker>> | Error>): { make: OfferMaker, asked: () => number } {
+    let asked = 0
+    return {
+      asked: () => asked,
+      make: async () => {
+        const answer = answers[Math.min(asked, answers.length - 1)]
+        asked += 1
+        if (answer instanceof Error) throw answer
+        return answer
+      }
+    }
+  }
+
+  it('answers the list three ways: the offer (200), not ready (503, a closed word), and none (the bundle, a 404)', async () => {
+    const ready = withOffer(next, OWN, offerOf())
+    expect(await (await asked(ready, OFFER_INDEX)).json()).toEqual(offerOf().offered)
+    const waiting = withOffer(next, OWN, OFFER_NOT_READY, makerOf(OFFER_NOT_READY).make)
+    const answer = await asked(waiting, OFFER_INDEX)
+    expect(answer.status).toBe(503)
+    expect(await answer.json()).toEqual({ state: 'not-ready' })
+    expect(answer.headers.get('cache-control')).toBe('no-store')
+    const none = withOffer(next, OWN, OFFER_NOT_READY, makerOf(undefined).make)
+    expect(await (await asked(none, OFFER_INDEX)).text()).toBe('the bundle')
+    const bare = await createHostHandler({ ...(await pinned(OWN)), offer: async () => undefined }, OWN)
+    expect((await bare(new Request(`${OWN}${OFFER_INDEX}`))).status).toBe(404)
+  })
+
+  it('asks the maker again at each ask of the list, and serves the offer the first time it is ready, with no restart', async () => {
+    const calls: string[] = []
+    const { make, asked: count } = makerOf(OFFER_NOT_READY, OFFER_NOT_READY, offerOf(calls))
+    const handler = withOffer(next, OWN, OFFER_NOT_READY, make)
+    expect((await asked(handler, OFFER_INDEX)).status).toBe(503)
+    expect((await asked(handler, OFFER_INDEX)).status).toBe(503)
+    const ready = await asked(handler, OFFER_INDEX)
+    expect(ready.status).toBe(200)
+    expect(await ready.json()).toEqual(offerOf().offered)
+    expect(count()).toBe(3)
+    // Once it is made it is the same offer: the file and the word go to it, and the maker is not asked again.
+    expect(await (await asked(handler, `${OFFER_FILE}?path=${encodeURIComponent('a/blocks.db')}`)).text()).toBe('hello')
+    expect((await asked(handler, OFFER_INDEX)).status).toBe(200)
+    expect(count()).toBe(3)
+    expect((await asked(handler, OFFER_DONE, { method: 'POST', body: JSON.stringify({ ok: true, files: [{ path: 'a/blocks.db', size: 5 }] }) })).status).toBe(204)
+    expect(calls).toEqual(['read a/blocks.db', 'imported {"ok":true,"files":[{"path":"a/blocks.db","size":5}]}'])
+  })
+
+  it('asks the maker once at a time, and leaves a maker that throws with no offer', async () => {
+    let release: (() => void) | undefined
+    let calls = 0
+    const slow: OfferMaker = async () => {
+      calls += 1
+      await new Promise<void>((resolve) => { release = resolve })
+      return offerOf()
+    }
+    const handler = withOffer(next, OWN, OFFER_NOT_READY, slow)
+    const together = [asked(handler, OFFER_INDEX), asked(handler, OFFER_INDEX), asked(handler, OFFER_INDEX)]
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    release?.()
+    expect((await Promise.all(together)).map((answer) => answer.status)).toEqual([200, 200, 200])
+    expect(calls).toBe(1)
+    const broken = withOffer(next, OWN, OFFER_NOT_READY, makerOf(new Error('nothing to lend')).make)
+    expect(await (await asked(broken, OFFER_INDEX)).text()).toBe('the bundle')
+  })
+
+  it('serves no file and takes no word while it is not ready, and refuses a request that is not the page\'s own fetch', async () => {
+    const handler = withOffer(next, OWN, OFFER_NOT_READY, makerOf(OFFER_NOT_READY).make)
+    expect((await asked(handler, `${OFFER_FILE}?path=a`)).status).toBe(404)
+    expect((await asked(handler, OFFER_DONE, { method: 'POST', body: JSON.stringify({ ok: false }) })).status).toBe(404)
+    expect((await asked(handler, OFFER_INDEX, { headers: { 'sec-fetch-site': 'cross-site' } })).status).toBe(403)
+    expect((await asked(handler, OFFER_INDEX, { headers: { 'sec-fetch-dest': 'iframe' } })).status).toBe(403)
+    expect(await (await asked(handler, '/index.html')).text()).toBe('the bundle')
+    expect(await (await handler(new Request(`https://other.example${OFFER_INDEX}`))).text()).toBe('the bundle')
+  })
+
+  it('reaches a host that is made while the package is not ready, and the host serves its bundle as before', async () => {
+    const { storage, bundleHash } = await pinned(OWN)
+    const { make } = makerOf(OFFER_NOT_READY, OFFER_NOT_READY, offerOf())
+    const host = await createHostHandler({ storage, bundleHash, offer: make }, OWN)
+    expect((await host(new Request(`${OWN}${OFFER_INDEX}`))).status).toBe(503)
+    expect(await (await host(new Request(`${OWN}/`))).text()).toBe(INDEX)
+    expect((await host(new Request(`${OWN}${OFFER_INDEX}`))).status).toBe(200)
   })
 })
 

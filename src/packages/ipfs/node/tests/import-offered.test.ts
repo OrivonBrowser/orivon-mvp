@@ -9,7 +9,7 @@ import { memoryBackend } from './memory-backend.test-helpers.js'
 const text = (value: string): Uint8Array => new TextEncoder().encode(value)
 
 interface Lent {
-  readonly offered: Offered | 404 | 'garbage'
+  readonly offered: Offered | 404 | 'garbage' | 'not-ready' | 'busy'
   readonly files: Readonly<Record<string, Uint8Array>>
   readonly words: Imported[]
   /** The status the word is answered with. */
@@ -22,7 +22,13 @@ interface Lent {
 function fetchOf (lent: Lent): ImportDeps['fetch'] {
   return async (input, init) => {
     const respond = (status: number, body: BodyInit | null = null): Response => new Response(body, { status })
-    if (input === OFFER_INDEX) return lent.offered === 404 ? respond(404) : lent.offered === 'garbage' ? respond(200, '{"files": 3}') : respond(200, JSON.stringify(lent.offered))
+    if (input === OFFER_INDEX) {
+      if (lent.offered === 404) return respond(404)
+      if (lent.offered === 'garbage') return respond(200, '{"files": 3}')
+      if (lent.offered === 'not-ready') return respond(503, '{"state":"not-ready"}')
+      if (lent.offered === 'busy') return respond(503, 'try later')
+      return respond(200, JSON.stringify(lent.offered))
+    }
     if (input.startsWith(OFFER_FILE)) {
       const path = decodeURIComponent(input.slice(input.indexOf('=') + 1))
       const bytes = lent.files[path]
@@ -69,6 +75,22 @@ describe('importing what the browser offers', () => {
     expect(await importOffered(deps({ offered: 404, files: {}, words }))).toBe('none')
     expect(backend.files.size).toBe(0)
     expect(words).toEqual([])
+  })
+
+  it('says it waits, and writes and says nothing, while the browser holds an earlier node it cannot lend yet', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered: 'not-ready', files, words }))).toBe('waiting')
+    expect(backend.files.size).toBe(0)
+    expect(kept.size).toBe(0)
+    expect(words).toEqual([])
+  })
+
+  it('reads a 503 that is not the door\'s word as a failure, never as a wait', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered: 'busy', files, words }))).toBe('failed')
+    expect(backend.files.size).toBe(0)
   })
 
   it('leaves nothing behind when a file does not arrive whole, and says it did not import', async () => {

@@ -2,11 +2,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { OFFER_DONE } from '../../../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_INDEX, OFFER_NOT_READY } from '../../../../../integrations/host-offer-wire.js'
 import { withOffer } from '../../../../../main/integration-host/host-offer.js'
-import type { OfferMaker } from '../../../../../main/integration-host/host-offer.js'
+import type { HostOffer, OfferMaker } from '../../../../../main/integration-host/host-offer.js'
 import { KEY_SECRET_NAME, importOffered } from '../../../node/import-offered.js'
 import type { ImportDeps } from '../../../node/import-offered.js'
+import { WAITING_CONDITION, WAITING_CONDITION_WORDS, importWhenReady } from '../../../node/import-when-ready.js'
 import { keySecretOf } from '../../../node/secret.js'
 import { createPageFs } from '../../../node/storage/page-fs.js'
 import { memoryBackend } from '../../../node/tests/memory-backend.test-helpers.js'
@@ -35,7 +36,7 @@ function earlierProfile (): void {
   writeFileSync(join(folder, PREVIOUS_KEY_FILE), '{"version":1,"secrets":{}}')
 }
 
-interface Seen { says: string[], refusals: string[], noted: string[], sealed: Uint8Array[] }
+interface Seen { says: string[], refusals: string[], noted: string[], sealed: Uint8Array[], waits: number }
 
 function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNodeDeps {
   return {
@@ -46,19 +47,26 @@ function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNode
     note: (secret) => { seen.noted.push(secret) },
     say: (line) => { seen.says.push(line) },
     refuse: (why) => { seen.refusals.push(why) },
+    waiting: () => { seen.waits += 1 },
     ...over
   }
 }
 
-const seenOf = (): Seen => ({ says: [], refusals: [], noted: [], sealed: [] })
+const seenOf = (): Seen => ({ says: [], refusals: [], noted: [], sealed: [], waits: 0 })
+
+const bundle = async (): Promise<Response> => new Response(null, { status: 404 })
+
+/** The host's session over a maker: the maker is asked at the start, and the real offer door answers the page from there, as `createHostHandler` makes it. */
+async function doorOf (make: OfferMaker): Promise<(request: Request) => Promise<Response>> {
+  const offer = await make()
+  return offer === undefined ? bundle : withOffer(bundle, ORIGIN, offer, make)
+}
 
 /** What the page does with the offer of one start: the real offer door over the maker, and the page's own import into memory. */
 async function pageStart (make: OfferMaker, onDone?: () => void): Promise<{ outcome: string, backend: ReturnType<typeof memoryBackend>, kept: Map<string, string> }> {
-  const offer = await make()
   const backend = memoryBackend()
   const kept = new Map<string, string>()
-  if (offer === undefined) return { outcome: 'no offer', backend, kept }
-  const handler = withOffer(async () => new Response(null, { status: 404 }), ORIGIN, offer)
+  const handler = await doorOf(make)
   const deps: ImportDeps = {
     fetch: async (input, init) => {
       if (input === OFFER_DONE) onDone?.()
@@ -68,7 +76,8 @@ async function pageStart (make: OfferMaker, onDone?: () => void): Promise<{ outc
     keep: (name, value) => { kept.set(name, value) },
     forget: (name) => { kept.delete(name) }
   }
-  return { outcome: await importOffered(deps), backend, kept }
+  const outcome = await importOffered(deps)
+  return { outcome: outcome === 'none' ? 'no offer' : outcome, backend, kept }
 }
 
 describe('moving an earlier node into the node page', () => {
@@ -174,20 +183,111 @@ describe('moving an earlier node into the node page', () => {
     }
   })
 
-  it('waits for the next start, recording nothing, while the browser cannot seal yet', async () => {
-    earlierProfile()
-    const seen = seenOf()
-    expect(await previousNodeOffer(depsOf(seen, { seal: async () => { throw new NotReady() } }))()).toBeUndefined()
-    expect(seen.refusals).toEqual([])
-    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
-    expect((await pageStart(previousNodeOffer(depsOf(seenOf())))).outcome).toBe('imported')
+  describe('while the browser cannot seal yet', () => {
+    const notReady = { seal: async () => { throw new NotReady() } }
+    const sleepless = async (): Promise<void> => undefined
+
+    /** The page's wait over the real door: `deps` fetches through the door of `make`, and the earlier node's carrying is judged in `backend` and `kept`. */
+    async function waitingPage (make: OfferMaker, sleep: (ms: number) => Promise<void> = sleepless): Promise<{ outcome: string, backend: ReturnType<typeof memoryBackend>, kept: Map<string, string>, said: Array<string | undefined>, pauses: number[] }> {
+      const backend = memoryBackend()
+      const kept = new Map<string, string>()
+      const said: Array<string | undefined> = []
+      const pauses: number[] = []
+      const handler = await doorOf(make)
+      const outcome = await importWhenReady({
+        fetch: async (input, init) => await handler(new Request(`${ORIGIN}${input}`, init)),
+        fs: createPageFs(backend),
+        keep: (name, value) => { kept.set(name, value) },
+        forget: (name) => { kept.delete(name) },
+        sleep: async (ms) => { pauses.push(ms); await sleep(ms) },
+        condition: (id, words) => { said.push(id === WAITING_CONDITION ? words : `other ${id}`) }
+      })
+      return { outcome, backend, kept, said, pauses }
+    }
+
+    it('answers "not ready", recording nothing, and tells the report once however often it is asked', async () => {
+      earlierProfile()
+      const seen = seenOf()
+      const make = previousNodeOffer(depsOf(seen, notReady))
+      expect(await make()).toBe(OFFER_NOT_READY)
+      expect(await make()).toBe(OFFER_NOT_READY)
+      expect(seen.waits).toBe(1)
+      expect(seen.refusals).toEqual([])
+      expect(seen.says.filter((line) => line.includes('waits'))).toHaveLength(1)
+      expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+      expect(existsSync(join(repository(), 'blocks.db'))).toBe(true)
+    })
+
+    it('moves the node at the next start: the first start left the storage empty, the second carries the identity, the pin and the key', async () => {
+      earlierProfile()
+      // The first start: the page is told "not ready" and is still waiting when the browser quits, so it has written nothing.
+      const first = await doorOf(previousNodeOffer(depsOf(seenOf(), notReady)))
+      expect((await first(new Request(`${ORIGIN}${OFFER_INDEX}`))).status).toBe(503)
+      expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+      // The second start can seal.
+      const { outcome, backend, kept } = await waitingPage(previousNodeOffer(depsOf(seenOf())))
+      expect(outcome).toBe('imported')
+      expect(new TextDecoder().decode(backend.files.get('keys.db'))).toBe('keys')
+      expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('blocks')
+      const opened = await keySecretOf({ available: async () => true, encrypt: async (plain) => xor(plain), decrypt: async (sealed) => xor(sealed) }, { get: () => kept.get(KEY_SECRET_NAME) ?? null, set: () => undefined })
+      expect(opened).toEqual({ value: SECRET, kept: true })
+      expect(existsSync(repository())).toBe(false)
+      expect(stateOf()).toEqual({ state: 'done' })
+    })
+
+    it('moves it in the same run, with no restart, once the browser can seal: the page waits, asks again with a growing pause, and says so', async () => {
+      earlierProfile()
+      const seen = seenOf()
+      let ready = false
+      let asks = 0
+      const { outcome, backend, said, pauses } = await waitingPage(previousNodeOffer(depsOf(seen, { seal: async (plain) => { if (!ready) throw new NotReady(); return xor(plain) } })), async () => {
+        asks += 1
+        if (asks === 4) ready = true
+      })
+      expect(outcome).toBe('imported')
+      expect(pauses).toEqual([500, 1000, 2000, 4000])
+      expect(said).toEqual([WAITING_CONDITION_WORDS, undefined])
+      expect([...backend.files.keys()].sort()).toEqual(['blocks.db', 'keys.db', 'more/extra.bin'])
+      expect(seen.waits).toBe(1)
+      expect(existsSync(repository())).toBe(false)
+      expect(stateOf()).toEqual({ state: 'done' })
+    })
+
+    it('keeps the pause bounded however long it waits', async () => {
+      earlierProfile()
+      const pauses: number[] = []
+      await waitingPage(previousNodeOffer(depsOf(seenOf(), notReady)), async (ms) => {
+        pauses.push(ms)
+        if (pauses.length === 8) throw new Error('the page closed')
+      }).catch(() => undefined)
+      expect(pauses).toEqual([500, 1000, 2000, 4000, 8000, 15000, 15000, 15000])
+    })
+
+    it('starts at once for a profile that has no earlier node, and for a move the import itself failed', async () => {
+      const none = await waitingPage(previousNodeOffer(depsOf(seenOf(), notReady)), async () => { throw new Error('must not wait') })
+      expect(none.outcome).toBe('none')
+      expect(none.said).toEqual([])
+      earlierProfile()
+      // A file that vanishes between the list and its reading: the page's copy fails, which is the import's own word and ends the wait.
+      const handler = await doorOf(previousNodeOffer(depsOf(seenOf())))
+      rmSync(join(repository(), 'keys.db'))
+      const failed = await importWhenReady({
+        fetch: async (input, init) => await handler(new Request(`${ORIGIN}${input}`, init)),
+        fs: createPageFs(memoryBackend()),
+        keep: () => undefined,
+        forget: () => undefined,
+        sleep: async () => { throw new Error('must not wait') },
+        condition: () => undefined
+      })
+      expect(failed).toBe('failed')
+    })
   })
 
   it('refuses the move when the page holds other files than were offered', async () => {
     earlierProfile()
     const seen = seenOf()
-    const offer = await previousNodeOffer(depsOf(seen))()
-    await expect(offer!.imported({ ok: true, files: [{ path: 'blocks.db', size: 1 }] })).rejects.toThrow()
+    const offer = (await previousNodeOffer(depsOf(seen))()) as HostOffer
+    await expect(offer.imported({ ok: true, files: [{ path: 'blocks.db', size: 1 }] })).rejects.toThrow()
     expect(seen.refusals).toEqual(['page-files-differ'])
     expect(existsSync(join(repository(), 'blocks.db'))).toBe(true)
     expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(true)
