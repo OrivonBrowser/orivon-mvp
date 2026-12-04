@@ -78,8 +78,9 @@ describe('what is accepted as a recorded publisher', () => {
     expect(isPublisher({ kind: 'ens', owner: A })).toBe(false)
   })
 
-  it('refuses an owner longer than the standard allows or empty, and a hexadecimal account that is not in lower case', () => {
+  it('refuses an owner longer than the standard allows or empty, one a sheet cannot show as written, and a hexadecimal account that is not in lower case', () => {
     expect(isPublisher({ kind: 'owner', owner: 'a'.repeat(91) })).toBe(false)
+    for (const owner of ['abc\u202edef', 'abc\u200fdef', 'abc\ndef', 'abc\u0000def']) expect(isPublisher({ kind: 'owner', owner }), JSON.stringify(owner)).toBe(false)
     expect(isPublisher({ kind: 'owner', owner: BASE58.repeat(3) })).toBe(false)
     expect(isPublisher({ kind: 'owner', owner: '' })).toBe(false)
     expect(isPublisher({ kind: 'owner', owner: 7 })).toBe(false)

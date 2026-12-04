@@ -53,7 +53,10 @@ export function canonicalOwner (owner: string): string {
   return HEX_ACCOUNT.test(owner) ? owner.toLowerCase() : owner
 }
 
-const isOwner = (value: unknown): value is string => typeof value === 'string' && value.length >= 1 && value.length <= MAX_OWNER && value === canonicalOwner(value)
+/** An owner a sheet can show as written: none holds a control, format or unassigned character (a direction mark would reorder what the person reads). */
+const SHOWABLE = /^\P{C}+$/u
+
+const isOwner = (value: unknown): value is string => typeof value === 'string' && value.length >= 1 && value.length <= MAX_OWNER && SHOWABLE.test(value) && value === canonicalOwner(value)
 
 /** Whether `value` is a publisher as this module writes one: an account as `canonicalOwner` writes it, a key of bounded text, or a kind with nothing more. */
 export function isPublisher (value: unknown): value is Publisher {
