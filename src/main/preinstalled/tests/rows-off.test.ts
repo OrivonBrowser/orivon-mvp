@@ -8,7 +8,7 @@ import { switchOffNamed, testRowsOff } from '../rows-off.js'
 const ORIGIN = 'https://helios.orivon.eth'
 const site = (folder: string, address: string): ListedSite => ({ site: { address, folder, ids: ['x'], bundleHash: '', publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' } }, read: undefined })
 const packets = [site('helios', 'helios.orivon.eth'), site('nodes', 'nodes.orivon.eth')]
-const row = (origin: string, key: string): IntegrationEntry => ({ id: `${origin}#x-${key}`, type: 'network-node', key, origin, builtIn: false, name: 'x', scope: BROWSER_SCOPE, state: 'on', order: 0 })
+const row = (origin: string, key: string): IntegrationEntry => ({ id: `${origin}#x-${key}`, type: 'network-node', key, origin, builtIn: false, name: 'x', scope: BROWSER_SCOPE, state: 'on', order: 0, installedAt: 0 })
 
 function service (rows: IntegrationEntry[]) {
   const switched: string[] = []
