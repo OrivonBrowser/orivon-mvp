@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hostCostWords, withHostCosts } from '../page-rows.js'
+import { hostCostWords, withHostCosts } from '../row-decorators.js'
 import type { PageList } from '../page-rows.js'
 
 const list = (notes: Record<string, string | undefined>): PageList => ({
