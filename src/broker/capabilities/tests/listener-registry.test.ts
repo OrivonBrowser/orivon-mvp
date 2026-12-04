@@ -120,5 +120,30 @@ describe('createListenerRegistry: TLS listeners for orivon://report', () => {
   it('never throws, whatever the origin string', () => {
     expect(createListenerRegistry().secureOf('not an origin')).toEqual([])
   })
-})
 
+  it('tells its subscribers when a port starts being held and when the last holder lets it go, and no sooner', () => {
+    const registry = createListenerRegistry()
+    const changed = vi.fn()
+    const stop = registry.onChange(changed)
+    const first = registry.add(APP, 9100)
+    expect(changed).toHaveBeenCalledTimes(1)
+    const second = registry.add(APP, 9100)
+    expect(changed).toHaveBeenCalledTimes(1)
+    first()
+    expect(changed).toHaveBeenCalledTimes(1)
+    second()
+    expect(changed).toHaveBeenCalledTimes(2)
+    stop()
+    registry.add(APP, 9101)
+    expect(changed).toHaveBeenCalledTimes(2)
+  })
+
+  it('goes on telling the others when one subscriber throws', () => {
+    const registry = createListenerRegistry()
+    const heard = vi.fn()
+    registry.onChange(() => { throw new Error('a bad listener') })
+    registry.onChange(heard)
+    registry.add(APP, 9102)
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+})

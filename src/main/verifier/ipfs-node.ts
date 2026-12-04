@@ -18,6 +18,7 @@ import { createPortMapper } from '../network/port-mapper.js'
 import type { PortMapper } from '../network/port-mapper.js'
 import { nodesRunThroughTunnel } from './node-route.js'
 import { createPageNode, declaredNodeOf } from './page-node.js'
+import type { PortHolder } from './page-node.js'
 import { createPublishPort } from './publish-port.js'
 import { portStoreIn } from './publish-port-store.js'
 import type { PortStore } from './publish-port.js'
@@ -45,7 +46,11 @@ let gatewaysOn: () => boolean = () => false
 /** The registry's rows, which say whether a node is installed, on, and where it listens. Set once the registry exists. */
 let rows: () => readonly IntegrationEntry[] = () => []
 
-export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], publishRelay?: () => string, keepAnnounced?: () => boolean, openPort?: () => boolean }): void {
+/** Who listens on a port, read from the broker once it exists. Until it is set the node is ready while it is on. */
+let portHolder: ((principal: string, port: number) => PortHolder | undefined) | undefined
+
+export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined, publishRelay?: () => string, keepAnnounced?: () => boolean, openPort?: () => boolean }): void {
+  if (options.portHolder !== undefined) portHolder = options.portHolder
   if (options.publishRelay !== undefined) publishRelay = options.publishRelay
   if (options.keepAnnounced !== undefined) keepAnnounced = options.keepAnnounced
   if (options.openPort !== undefined) openPort = options.openPort
@@ -126,7 +131,8 @@ export const ipfsNode = createPageNode({
   node: () => declaredNodeOf(rows(), NODE_CODE),
   disabled: () => ethTestSeam() !== undefined && ethTestSeam()?.ipfsNode === undefined ? 'a test build serves IPFS from its own endpoints' : readFromNode() ? undefined : ipfsNodeSwitchedOff(gatewaysOn()),
   missing: IPFS_NODE_MISSING,
-  standIn: () => ethTestSeam()?.ipfsNode
+  standIn: () => ethTestSeam()?.ipfsNode,
+  holder: (principal, port) => portHolder?.(principal, port)
 })
 
 export function ipfsNodeState (): IpfsNodeState {

@@ -16,7 +16,12 @@ export interface DeclaredNode {
   readonly port: number
   /** Whether the person has the integration on. */
   readonly on: boolean
+  /** The integration's principal, which the listeners of a port are told apart by; a row with none is never asked who listens. */
+  readonly principal?: string
 }
+
+/** Who listens on a node's port now: the node's own page, another principal (the page then cannot take it), or nobody (the page has not taken it yet). */
+export type PortHolder = 'page' | 'other' | 'nobody'
 
 const FIRST_PORT = /^\s*(\d{1,5})/u
 
@@ -97,7 +102,14 @@ export function declaredNodeOf (entries: readonly IntegrationEntry[], code: stri
     .sort((a, b) => a.order - b.order)
   const row = rows.find((entry) => entry.state === 'on') ?? rows[0]
   const port = row === undefined ? undefined : declaredLoopbackPort(row)
-  return row === undefined || port === undefined ? undefined : { name: row.name, port, on: row.state === 'on' }
+  return row === undefined || port === undefined ? undefined : { name: row.name, port, on: row.state === 'on', ...(row.principal === undefined ? {} : { principal: row.principal }) }
+}
+
+/** Who listens on `port` now, read from the broker's listeners: undefined while the broker is not up, which leaves the node as ready as it is on. */
+export function portHolderOf (broker: { readonly listenPortsSync: (principal: string) => ReadonlySet<number>, readonly listenedPortsSync: () => ReadonlySet<number> } | undefined, principal: string, port: number): PortHolder | undefined {
+  if (broker === undefined) return undefined
+  if (broker.listenPortsSync(principal).has(port)) return 'page'
+  return broker.listenedPortsSync().has(port) ? 'other' : 'nobody'
 }
 
 export interface PageNodeSpec {
@@ -109,6 +121,11 @@ export interface PageNodeSpec {
   readonly missing: string
   /** A test build's stand-in: a server that answers as the node, ready at this endpoint, with nothing installed. */
   readonly standIn?: () => { readonly endpoint: string } | undefined
+  /**
+   * Who listens on `port` now, for the principal the row has. The node is ready only while its own page does: a port held by another principal is a node that cannot start, and
+   * one nobody holds is a node whose page has not taken it, so nothing is sent to the port as to the node. Omitted, or answering undefined, the node is ready while it is on.
+   */
+  readonly holder?: (principal: string, port: number) => PortHolder | undefined
 }
 
 export interface PageNode extends LocalNodeSubsystem {
@@ -133,7 +150,10 @@ export function createPageNode (spec: PageNodeSpec): PageNode {
     if (disabled !== undefined) return { state: 'off', reason: disabled }
     const node = spec.node()
     if (node === undefined) return { state: 'off', reason: spec.missing }
-    return node.on ? { state: 'ready', peers: 0 } : { state: 'off', reason: `${node.name} is turned off in Integrations` }
+    if (!node.on) return { state: 'off', reason: `${node.name} is turned off in Integrations` }
+    const holder = node.principal === undefined ? undefined : spec.holder?.(node.principal, node.port)
+    if (holder === 'other') return { state: 'failed', reason: `port ${String(node.port)} is held by another program, so ${node.name} cannot take it` }
+    return holder === 'nobody' ? { state: 'starting' } : { state: 'ready', peers: 0 }
   }
   let seen = JSON.stringify([endpoint(), state()])
   const refresh = (): boolean => {

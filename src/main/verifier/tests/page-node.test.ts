@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { HELD_RANGE_PORTS, createPageNode, declaredListens, declaredLoopbackPort, declaredNodeOf } from '../page-node.js'
+import { HELD_RANGE_PORTS, createPageNode, declaredListens, declaredLoopbackPort, declaredNodeOf, portHolderOf } from '../page-node.js'
+import type { PortHolder } from '../page-node.js'
 
 const CODE = 'SOME_NET_0_1'
 
@@ -173,5 +174,69 @@ describe('a node that runs as an integration\'s page', () => {
     expect(changed).toHaveBeenCalledTimes(2)
     expect(moved).toHaveBeenCalledTimes(1)
     expect(node.refresh()).toBe(false)
+  })
+})
+
+describe('a node that runs as an integration\'s page is ready only on a port its page holds', () => {
+  const MISSING = 'No node is installed'
+  const NODE = { name: 'A node', port: 24_451, on: true, principal: 'integration:https://nodes.example#node' }
+
+  it('says it is starting while nobody listens on its port, and failed, with the port, while another principal does', () => {
+    let holder: PortHolder | undefined = 'nobody'
+    const asked: Array<[string, number]> = []
+    const node = createPageNode({ node: () => NODE, missing: MISSING, holder: (principal, port) => { asked.push([principal, port]); return holder } })
+
+    expect(node.state()).toEqual({ state: 'starting' })
+    holder = 'other'
+    expect(node.state()).toEqual({ state: 'failed', reason: 'port 24451 is held by another program, so A node cannot take it' })
+    holder = 'page'
+    expect(node.state()).toEqual({ state: 'ready', peers: 0 })
+    expect(asked[0]).toEqual([NODE.principal, 24_451])
+  })
+
+  it('answers the same through ensure and restart, which start nothing', async () => {
+    const node = createPageNode({ node: () => NODE, missing: MISSING, holder: () => 'other' })
+    expect((await node.ensure()).state).toBe('failed')
+    expect((await node.restart()).state).toBe('failed')
+  })
+
+  it('stays as ready as it is on when nothing says who listens: no holder, a holder that does not know, or a row with no principal', () => {
+    expect(createPageNode({ node: () => NODE, missing: MISSING }).state()).toEqual({ state: 'ready', peers: 0 })
+    expect(createPageNode({ node: () => NODE, missing: MISSING, holder: () => undefined }).state()).toEqual({ state: 'ready', peers: 0 })
+    const { principal: _none, ...ownerless } = NODE
+    expect(createPageNode({ node: () => ownerless, missing: MISSING, holder: () => 'other' }).state()).toEqual({ state: 'ready', peers: 0 })
+  })
+
+  it('is off whatever the port says while the person has it off, and never asks who listens', () => {
+    const holder = vi.fn(() => 'page' as const)
+    expect(createPageNode({ node: () => ({ ...NODE, on: false }), missing: MISSING, holder }).state()).toEqual({ state: 'off', reason: 'A node is turned off in Integrations' })
+    expect(holder).not.toHaveBeenCalled()
+  })
+
+  it('tells its listeners once when its page takes the port or another principal does', () => {
+    let holder: PortHolder = 'nobody'
+    const node = createPageNode({ node: () => NODE, missing: MISSING, holder: () => holder })
+    const changed = vi.fn()
+    node.onChange(changed)
+    expect(node.refresh()).toBe(false)
+    holder = 'page'
+    expect(node.refresh()).toBe(true)
+    expect(node.refresh()).toBe(false)
+    holder = 'other'
+    expect(node.refresh()).toBe(true)
+    expect(changed).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads who listens from the broker: the page itself, any other principal, or nobody, and nothing while the broker is not up', () => {
+    const broker = { listenPortsSync: (principal: string) => new Set(principal === NODE.principal ? [24_451] : [24_452]), listenedPortsSync: () => new Set([24_451, 24_452, 24_453]) }
+    expect(portHolderOf(broker, NODE.principal, 24_451)).toBe('page')
+    expect(portHolderOf(broker, NODE.principal, 24_452)).toBe('other')
+    expect(portHolderOf(broker, NODE.principal, 24_454)).toBe('nobody')
+    expect(portHolderOf(undefined, NODE.principal, 24_451)).toBeUndefined()
+  })
+
+  it('carries the principal of the row it found', () => {
+    const rows = [{ ...row({ id: 'a' }), principal: 'integration:https://nodes.example#a' }]
+    expect(declaredNodeOf(rows, CODE)).toEqual({ name: 'A node', port: 24_451, on: true, principal: 'integration:https://nodes.example#a' })
   })
 })
