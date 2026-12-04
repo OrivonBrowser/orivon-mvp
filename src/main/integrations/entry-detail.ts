@@ -16,8 +16,8 @@ import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { reachOf, serverOfNetGrant } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { declaredNet, reachOf, serverOfNetGrant } from '../../standards/net-need.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
 import { useGroupWords } from '../consent/use-group-words.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
@@ -298,18 +298,18 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
   })
 }
 
-/** The words of the grant of an entry's type; a resolver that lists `NAMES_0_3` says what that adds, and a protocol the schemes it serves and how far it reaches, as its install did. */
+/** The words of the grant of an entry's type; a resolver that lists `NAMES_0_3` says what that adds, a protocol the schemes it serves and how far it reaches, and any other type that reaches the network how far, as its install did. */
 function typeWordsOf (entry: IntegrationEntry): string {
   const declaration = entry.declaration
   if (declaration?.type === 'protocol') return protocolSchemesRow(declaration.schemes, reachOf(declaration.net)).words
-  return declaration?.type === 'name-resolution' ? nameResolutionRow(declaration.codes).words : integrationGrantRow(entry.type).words
+  return declaration?.type === 'name-resolution' ? nameResolutionRow(declaration.codes).words : egressTypeRow(entry.type, reachOf(declaration === undefined ? undefined : declaredNet(declaration))).words
 }
 
-/** The server a grant names and the why the declaration gave for it, when the grant is one of a protocol's servers. */
+/** The server a grant names and the why the declaration gave for it, when the grant is one of the servers an integration declares. */
 function netNeedOf (first: IntegrationEntry, id: string): { readonly server: string, readonly why: string | undefined } | undefined {
   const server = serverOfNetGrant(id)
   if (server === undefined) return undefined
-  const declared = first.declaration?.type === 'protocol' ? first.declaration.net?.find((need) => need.server === server) : undefined
+  const declared = first.declaration === undefined ? undefined : declaredNet(first.declaration)?.find((need) => need.server === server)
   return { server, why: declared?.why }
 }
 

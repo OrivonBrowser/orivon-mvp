@@ -25,6 +25,7 @@ import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns, withStop
 import { RegistryStore, isKept } from './registry-store.js'
 import { NewListDesk } from './new-list-desk.js'
 import { egressReachKey } from './egress-grant.js'
+import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
 import type { NewListResult } from './new-list-desk.js'
 import type { SetAsideFile } from './set-aside-list.js'
 import { GRANTS_FILE, INTEGRATIONS_DIR } from './stored-file.js'
@@ -300,9 +301,9 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   }
 
   const reachOf = (entry: IntegrationEntry): string => entry.principal === undefined ? 'none' : egressReachKey({ entries: visible, grants }, entry.principal)
-  /** What every protocol row reaches, in one word. */
-  const reachesNow = (): string => visible().filter((entry) => entry.type === 'protocol').map((entry) => `${entry.id}=${reachOf(entry)}`).sort().join('\n')
-  // A record that gains or loses its stop, or moves what a protocol reaches, changes what the rows read as, so whoever listens to the rows hears of it.
+  /** What every row of a type that reaches the network reaches, in one word. */
+  const reachesNow = (): string => visible().filter((entry) => REACH_CLASS_BY_TYPE[entry.type] === 'egress').map((entry) => `${entry.id}=${reachOf(entry)}`).sort().join('\n')
+  // A record that gains or loses its stop, or moves what an integration reaches, changes what the rows read as, so whoever listens to the rows hears of it.
   let stoppedNow = [...grants.stopped()].sort().join('\n')
   let reachNow = reachesNow()
   grants.onChange(() => {

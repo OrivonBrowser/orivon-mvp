@@ -8,7 +8,7 @@ import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { Integration } from '../../contracts/index.js'
-import { NET_GRANT_PREFIX, netGrantId } from '../../standards/net-need.js'
+import { NET_GRANT_PREFIX, declaredNet, netGrantId } from '../../standards/net-need.js'
 import { CAMERA_GRANT_ID, HID_GRANT_ID, netServerRow } from '../../standards/risk-table.js'
 import { updateDeclaration } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
@@ -76,13 +76,13 @@ export function withoutDroppedCamera (grants: readonly IntegrationGrantItem[], d
 }
 
 /**
- * A protocol's net grants after an update: the grant of a server the declaration no longer names is dropped, each that remains takes the
- * declaration's word on whether it is optional, a required one on, and a server the declaration names that the record holds no grant for (the list of a
- * protocol that named none before) is added as the install question draws it, a required one on and an optional one off. A switch the person turned is
+ * An integration's net grants after an update: the grant of a server the declaration no longer names is dropped, each that remains takes the
+ * declaration's word on whether it is optional, a required one on, and a server the declaration names that the record holds no grant for (the list of an
+ * integration that named none before) is added as the install question draws it, a required one on and an optional one off. A switch the person turned is
  * kept, since an optional need still is one. The one merge for an installed copy and for the browser's own row, whose update is a new build.
  */
 export function netGrantsAfter (grants: readonly IntegrationGrantItem[], declaration: Integration): readonly IntegrationGrantItem[] {
-  const needs = declaration.type === 'protocol' ? declaration.net ?? [] : []
+  const needs = declaredNet(declaration) ?? []
   const kept = grants.flatMap((grant) => {
     if (!grant.id.startsWith(NET_GRANT_PREFIX)) return [grant]
     const need = needs.find((each) => netGrantId(each.server) === grant.id)

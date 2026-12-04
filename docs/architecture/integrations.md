@@ -240,12 +240,12 @@ at most 120 characters), `why` is one line of at most 160 characters, and `optio
 duplicate server and a non-boolean `optional` refuse the declaration, an unknown member of a need skips the entry, and a browser that predates
 the field skips an entry that carries it. **An integration with no `net` keeps the reach of its type**:
 its sockets reach any public server the egress rule allows, which a protocol whose peers cannot be listed (`hyper://`, `ssb://`) needs, and the
-install question and Settings say "connects to any public server on the internet". **One with `net` is narrowed to the servers it names that are on**, and
-an empty list is an integration that connects to no server; a protocol's rows say "connects only to the servers named below" or "connects to no server". `net`
+install question and Settings say "connects to any public server on the internet" for a protocol, and the type's own words for the others. **One with `net` is narrowed to the servers it names that are on**, and
+an empty list is an integration that connects to no server; a protocol's rows say "connects only to the servers named below" or "connects to no server", and
+those of a network node, a tunnel and data gathering add "only to the servers named below" to the type's words or read "Reaches no server; answers through the codes it uses". `net`
 narrows the sockets of the integration's own host, so an entry that runs no code (`hosting` `data`, as a data gatherer that gives an `endpoint` alone) has
-none to narrow and a `net` refuses the declaration. Today the broker holds a protocol's sockets to the list; for a network node, a tunnel and data
-gathering the list is read and checked and narrows nothing yet (*provisional*: it takes effect when the reach record reads `net` for every type that opens
-connections). Each need is a grant of its own, `net:<server>`, recorded beside the grant of the type:
+none to narrow and a `net` refuses the declaration. The broker holds the sockets of every one of these types to the list, and the routed `fetch` of its
+page with them. Each need is a grant of its own, `net:<server>`, recorded beside the grant of the type:
 
 - A required need is a row marked Required, on from the install.
 - Every need is a row whose second line gives its `why` as the integration's own words, `<name> says: "<why>"` as a `uses` row does, so it never reads as the browser's. An optional need's line leads with `Off until you turn it on.`, and accepting the install never turns it on.
