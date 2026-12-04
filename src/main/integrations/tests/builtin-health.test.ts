@@ -13,7 +13,7 @@ import { ENS_ID } from '../builtins/name-resolution.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../packages/nodes/integration/declaration.js'
-import { BOLTZ_NODE_ID } from '../../network-nodes/builtins.js'
+import { ETHFS_NODE_ID } from '../../network-nodes/builtins.js'
 import { THORNODE_ROW_ID } from '../../../packages/thorchain/main/index.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
@@ -57,6 +57,10 @@ interface World {
 
 const READY: LocalNodeState = { state: 'ready', peers: 3 }
 
+/** The Boltz node as the browser adds it from its package's site: an installed row under the site's origin, like any network node a person adds. */
+const BOLTZ_NODE_ID = 'https://boltz.orivon.eth#boltz-node'
+const boltzNode = (): NewInstalled => installed(nodeDeclaration('boltz-node', ['BOLTZ_NET_0_1']), 'BOLTZ_NET_0_1', 'https://boltz.orivon.eth')
+
 function world (): World {
   return {
     settings: { 'web3.lightClient': true, 'web3.swarmNode': true, 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
@@ -67,8 +71,8 @@ function world (): World {
     nym: { state: 'idle' },
     providers: new Set(),
     account: { status: 'working' },
-    // The rows a profile holds after its first start: what the browser ships, and the web3:// row its packet adds.
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN)),
+    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// row and the Boltz node).
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), boltzNode()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
@@ -704,16 +708,16 @@ describe('the health of the built-in Bitcoin and prices nodes', () => {
   })
 })
 
-describe('the health of the built-in Boltz node', () => {
+describe('the health of the built-in EthFS node', () => {
   it('reads its own failures as the Bitcoin node does, and a failure of the one does not fail the other', () => {
     const w = world()
     const of = healthOver(w)
-    expect(of(BOLTZ_NODE_ID)).toEqual({ status: 'working' })
-    w.nodes.set(BOLTZ_NODE_ID, { reason: 'did not answer 3 times', since: 900, strikes: 3 })
-    expect(of(BOLTZ_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 900, strikes: 3 })
+    expect(of(ETHFS_NODE_ID)).toEqual({ status: 'working' })
+    w.nodes.set(ETHFS_NODE_ID, { reason: 'did not answer 3 times', since: 900, strikes: 3 })
+    expect(of(ETHFS_NODE_ID)).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 900, strikes: 3 })
     expect(of(BITCOIN_ROW_ID)).toEqual({ status: 'working' })
     w.nodes.clear()
-    expect(of(BOLTZ_NODE_ID)).toEqual({ status: 'working' })
+    expect(of(ETHFS_NODE_ID)).toEqual({ status: 'working' })
   })
 })
 

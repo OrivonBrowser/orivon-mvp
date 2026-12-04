@@ -1,32 +1,44 @@
-// What the browser's own payments get from BOLTZ_NET_0_1, in the real shell, against a Boltz mock on loopback standing in for
-// api.boltz.exchange: the pair's fees and limits come back as whole satoshis, the making of a swap sends the invoice, the refund
-// key and the pair hash and nothing else, a swap's status is null for a swap the service does not know, a request that is not well
-// formed never leaves this computer, a refused swap is `invalid` and a service that is down is `unavailable` for a read and a
+// What the browser's own payments get from BOLTZ_NET_0_1 in the real shell, from the Boltz node that is added at a profile's first start (the packet
+// `boltz.orivon.eth`, row `https://boltz.orivon.eth#boltz-node`), against a Boltz mock on loopback standing in for api.boltz.exchange through the integration
+// test seam (test/support/integration-servers.ts): the row is there on a fresh profile with the grants an Add records, the pair's fees and limits come back as
+// whole satoshis, the making of a swap sends the invoice, the refund key and the pair hash and nothing else, a swap's status is null for a swap the service does
+// not know, a request that is not well formed never leaves this computer, a refused swap is `invalid` and a service that is down is `unavailable` for a read and a
 // `timeout` for the making of a swap (it may have been made). A site cannot ask for the code: it is the browser's own.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-boltz-net.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
+import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { CLAIM_KEY, KNOWN_SWAP, MAX_SATS, MINER_FEE, MIN_SATS, PAIR_HASH, SWAP_ADDRESS, startBoltzMock } from '../support/devnets/boltz-mock.js'
 import type { BoltzMock } from '../support/devnets/boltz-mock.js'
+import { serverIdentity } from '../support/integration-servers.js'
+import type { ServerIdentity } from '../support/integration-servers.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { profileOf } from '../web3/app-update-support.js'
 import { seam } from './channel-support.js'
 import { askUseTracked, openSite, readRows } from './code-support.js'
 
 const CODE = 'BOLTZ_NET_0_1'
+/** The server the node's declaration names, and the origin and id of the row the packet adds at a profile's first start. */
+const SERVER_HOST = 'api.boltz.exchange'
+const ORIGIN = 'https://boltz.orivon.eth'
+const ROW = `${ORIGIN}#boltz-node`
 const INVOICE = `lnbc1${'q'.repeat(60)}`
 const REFUND_KEY = `03${'22'.repeat(32)}`
 
 let app: ElectronApplication
 let chrome: Page
 let mock: BoltzMock
+let identity: ServerIdentity
 
 beforeAll(async () => {
-  mock = await startBoltzMock()
-  const launched = await launchShell({ env: { ORIVON_TEST_BOLTZ_URL: `http://127.0.0.1:${String(mock.port)}` } })
+  identity = serverIdentity([SERVER_HOST])
+  mock = await startBoltzMock({ tls: identity })
+  const launched = await launchShell({ env: identity.env({ [`${SERVER_HOST}:443`]: mock.port }) })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -35,6 +47,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close().catch(() => {})
   await mock.close()
+  identity.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -46,12 +59,27 @@ const value = (answer: Routed): Record<string, unknown> => {
 }
 const swapRequest = { invoice: INVOICE, refundPublicKey: REFUND_KEY, pairHash: PAIR_HASH }
 
-it('[app:boltz-net-0-1-answers-pairs-swaps-and-status] the browser\'s own payments are answered the pair, a swap and its status by the built-in Boltz node, and a swap request is sent only with the invoice, the refund key and the pair hash', async () => {
+it('[app:boltz-node-is-added-at-first-start] the Boltz node is a row of a fresh profile, added as Add adds it: the type, the one server and the browser\'s own payments', async () => {
+  const userData = profileOf(app)
+  const rows = readInstalledEntries(userData).filter((entry) => entry.origin === ORIGIN)
+  expect(rows.map((entry) => ({ id: entry.id, type: entry.type, key: entry.key }))).toEqual([{ id: ROW, type: 'network-node', key: CODE }])
+  const records = readStoredGrants(userData).filter((record) => record.origin === ORIGIN)
+  expect(records.map((record) => record.declarationId)).toEqual(['boltz-node'])
+  const grants = records[0]?.grants ?? []
+  expect(grants.find((grant) => grant.id === 'browser-calls')).toMatchObject({ on: true, optional: false })
+  expect(JSON.stringify(records[0])).toContain(`${SERVER_HOST}:443`)
+  expect(grants.every((grant) => grant.on)).toBe(true)
+  // Nothing was asked: the first start answers as Add does, and the first window was drawn after the row was added.
+  expect(await questionGone(app)).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:boltz-net-0-1-answers-pairs-swaps-and-status] the browser\'s own payments are answered the pair, a swap and its status by the Boltz node the profile added at its first start, and a swap request is sent only with the invoice, the refund key and the pair hash', async () => {
   // The pair: fees and limits as whole numbers, the rate in thousandths of a percent, read with a GET that carries nothing.
   expect(value(await ask('pairs'))).toEqual({ hash: PAIR_HASH, minimalSats: MIN_SATS, maximalSats: MAX_SATS, feeMilliPercent: 100, minerFeeSats: MINER_FEE })
   expect(mock.requests[0]).toMatchObject({ method: 'GET', url: '/v2/swap/submarine', body: '' })
-  // The request left under the name the node was given, not a page's or a payee's.
-  expect(mock.requests[0]?.host).toBe(`127.0.0.1:${String(mock.port)}`)
+  // The request left under the name the node's declaration lists, from the node's own page and not under a page's or a payee's.
+  expect(mock.requests[0]?.host).toBe(SERVER_HOST)
 
   // The making of a swap is the one request that names the invoice, and it names nothing else of the person.
   const made = value(await ask('createSubmarine', swapRequest))

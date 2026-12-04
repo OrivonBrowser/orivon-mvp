@@ -1,34 +1,19 @@
-// The network nodes the main process ships under their own names, each as a row of the registry, the provider that answers for the
+// The network nodes the main process runs under their own names, each as a row of the registry, the provider that answers for the
 // row and Orivon's own connection level for it. A node appends one entry to NETWORK_NODES: the rows, the providers and the
 // levels all come from this list.
 
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
-import { BOLTZ_ENDPOINT } from '../../payments/clients/boltz.js'
-import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
-import type { TunnelKind } from '../route/route-state.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider, StandardRouter } from '../standards/standard-router.js'
-import { BOLTZ_NODE_NAME, BOLTZ_PROVIDER_ID, createBoltzProvider } from './boltz-node.js'
 import { ETHFS_PROVIDER_ID, createEthfsProvider } from './ethfs-node.js'
 import type { NodeReport } from './node-conditions.js'
 
-export const BOLTZ_NODE_ID = 'builtin:boltz'
 export const ETHFS_NODE_ID = 'builtin:ethfs'
 
-/** What the main process hands the nodes: how each reaches the network and which tunnel sites it may serve. */
-export interface NodeSources {
-  /** The fetch of the node named `name`. */
-  readonly fetchFor: (name: string) => WebFetch
-  readonly mayServeTunnelSite: (tunnel: TunnelKind) => boolean
-  /** The Boltz origin, which a test build replaces; absent, the public one. */
-  readonly boltz?: string
-}
-
-export interface NodeEnvironment extends BuiltinEnvironment, NodeSources {
+export interface NodeEnvironment extends BuiltinEnvironment {
   /** The browser's own door of the standards router (`StandardRouter.callInternal`): the way a node asks another code. */
   readonly callInternal: StandardRouter['callInternal']
-  readonly siteTunnel: (origin: string) => TunnelKind | undefined
   /** Told whether the node of the row `rowId` answered or could not, and whether its operators agreed; absent, nothing is recorded. */
   readonly report?: (rowId: string) => NodeReport
 }
@@ -44,14 +29,6 @@ interface NetworkNode {
   readonly create: (env: NodeEnvironment) => CodeProvider
 }
 
-const BOLTZ: NetworkNode = {
-  providerId: BOLTZ_PROVIDER_ID,
-  row: { builtIn: true, id: BOLTZ_NODE_ID, type: 'network-node', key: 'BOLTZ_NET_0_1', name: 'Boltz (api.boltz.exchange)', provides: ['BOLTZ_NET_0_1'], installedAt: 0 },
-  // A public server answers, and nothing checks what it says.
-  rating: { level: 1 },
-  create: ({ report, ...env }) => createBoltzProvider({ ...env, fetch: env.fetchFor(BOLTZ_NODE_NAME), endpoint: env.boltz ?? BOLTZ_ENDPOINT, ...(report === undefined ? {} : { report: report(BOLTZ_NODE_ID) }) })
-}
-
 const ETHFS: NetworkNode = {
   providerId: ETHFS_PROVIDER_ID,
   // Reads and sends go through the person's Ethereum node and signatures through the wallet, so nothing here opens a connection of its own.
@@ -61,7 +38,7 @@ const ETHFS: NetworkNode = {
   create: ({ report, ...env }) => createEthfsProvider({ ...env, ...(report === undefined ? {} : { report: report(ETHFS_NODE_ID) }) })
 }
 
-export const NETWORK_NODES: readonly NetworkNode[] = [BOLTZ, ETHFS]
+export const NETWORK_NODES: readonly NetworkNode[] = [ETHFS]
 
 /** Whether `rowId` is the row of a node the main process runs. */
 export const isNetworkNodeRow = (rowId: string): boolean => NETWORK_NODES.some((node) => node.row.id === rowId)

@@ -293,13 +293,12 @@ export function shippedCheckpointAgeDays (): number | undefined {
   return Number.isFinite(days) && days >= 0 ? days : undefined
 }
 
-/** Test builds only: the Boltz origin the Boltz node asks in place of api.boltz.exchange (`ORIVON_TEST_BOLTZ_URL`, a loopback http origin). */
-export function boltzTestUrl (): string | undefined {
-  if (!SEAM_ENABLED) return undefined
-  const url = process.env['ORIVON_TEST_BOLTZ_URL']?.trim()
-  if (url === undefined || url === '') return undefined
-  if (!/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url)) throw new Error('ORIVON_TEST_BOLTZ_URL must be a loopback http://127.0.0.1:<port> origin')
-  return url
+/**
+ * Test builds only: `regtest` while a suite runs the browser's payments on a test network of its own (`ORIVON_TEST_BITCOIN_NETWORK=regtest`), so an invoice and a refund address of that network are the
+ * ones a payment takes; undefined in an ordinary build, which is on the main network.
+ */
+export function paymentsTestNetwork (): 'regtest' | undefined {
+  return SEAM_ENABLED && process.env['ORIVON_TEST_BITCOIN_NETWORK']?.trim() === 'regtest' ? 'regtest' : undefined
 }
 
 const WHOLE_NUMBER = /^[0-9]{1,15}$/

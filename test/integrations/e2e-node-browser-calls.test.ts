@@ -3,7 +3,8 @@
 // page shows it, and the node is a row among the providers of its code. It answers the browser's own call once the person puts it
 // first, with the request it was meant to get, and never answers a site: a site's ask is the ask for a code nothing defines, however
 // the node is placed. The node's page reaches a Boltz API on the name its declaration lists, over https, through the integration test
-// seam (test/support/integration-servers.ts); the browser's own Boltz node answers from a second mock on loopback.
+// seam (test/support/integration-servers.ts); the Boltz node the profile added at its first start answers from a second mock on loopback, under
+// the name its own declaration lists.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-node-browser-calls.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -27,6 +28,8 @@ import { outcome, rowIds, startInstall } from './install-seam-support.js'
 
 const CODE = 'BOLTZ_NET_0_1'
 const DECLARED = 'boltz.declared.test'
+/** The server the Boltz node of the first start declares. */
+const SHIPPED = 'api.boltz.exchange'
 const NET = [{ server: `${DECLARED}:443`, why: 'Makes the swaps of your browser\'s own payments.' }]
 const GRANT_WORDS = 'Answers your browser\'s own payments'
 const INVOICE = `lnbc1${'q'.repeat(60)}`
@@ -46,15 +49,15 @@ const valueOf = (answer: Routed): Record<string, unknown> => {
 
 it('[app:integration-node-answers-the-browsers-own-calls] an installed node that provides BOLTZ_NET_0_1 is asked for the grant to answer the browser\'s own payments, answers them once it is first in order, and never answers a site', async () => {
   await runPhase('node-browser-calls', async (check) => {
-    const identity = serverIdentity([DECLARED])
-    const shipped = await startBoltzMock()
+    const identity = serverIdentity([DECLARED, SHIPPED])
+    const shipped = await startBoltzMock({ tls: identity })
     const hosted = await startBoltzMock({ tls: identity })
     const rig = await startRig({ node: await withDeclaredTree(boltzNodeSiteFiles({ boltz: `https://${DECLARED}`, net: NET })) }, {})
     let app: ElectronApplication | undefined
     try {
       const ORIGIN = `https://${rig.gateway.roots['node']!}.ipfs.orivon`
       const ID = `${ORIGIN}#node`
-      app = await launchPhase(rig, { names: {}, env: { ORIVON_TEST_BOLTZ_URL: `http://127.0.0.1:${String(shipped.port)}`, ...identity.env({ [`${DECLARED}:443`]: hosted.port }) } })
+      app = await launchPhase(rig, { names: {}, env: identity.env({ [`${DECLARED}:443`]: hosted.port, [`${SHIPPED}:443`]: shipped.port }) })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
       const chrome = findChrome(app)
@@ -70,7 +73,7 @@ it('[app:integration-node-answers-the-browsers-own-calls] an installed node that
       check(`it lists the grant to answer the browser's own payments, Required (${JSON.stringify(rows.map((each) => each.words))})`, row !== undefined && row.tag === 'Required')
       check(`at the risk of a payment (${row?.risk})`, row?.risk.toLowerCase().includes('medium') === true)
       check(`with the lines of what the module says the node learns under it (${row?.detail})`, row !== undefined && row.detail.includes('It learns the invoice, so who is paid and how much') && row.detail.includes('It learns that the browser prices a Lightning payment') && row.detail.includes('It learns that the browser follows a swap, and its id'))
-      check(`the node is not added while the question is open (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0)
+      check(`the node is not added while the question is open (${JSON.stringify(rowIds(userData))})`, !rowIds(userData).includes(ID))
       await answerQuestion(app, 'Add to browser')
       const added = await outcome(app, 1)
       check(`it is added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 1)
@@ -84,9 +87,9 @@ it('[app:integration-node-answers-the-browsers-own-calls] an installed node that
       const own = shown.find((text) => text.startsWith(GRANT_WORDS))
       check(`the node's page shows it (${JSON.stringify(shown)})`, own !== undefined && own.includes('Required') && own.includes('It learns the invoice, so who is paid and how much'))
 
-      // A new row lands below the shipped node: the browser's own payments are answered by the node Orivon ships until the person moves another above it.
+      // A new row lands below the node of the first start: the browser's own payments are answered by it until the person moves another above it.
       const first = valueOf(await ask(app, 'pairs'))
-      check(`the shipped node answers first (${JSON.stringify(first)})`, first['hash'] === PAIR_HASH && shipped.requests.length === 1 && hosted.requests.length === 0)
+      check(`the node of the first start answers first (${JSON.stringify(first)})`, first['hash'] === PAIR_HASH && shipped.requests.length === 1 && shipped.requests[0]?.host === SHIPPED && hosted.requests.length === 0)
 
       // Placed first, the installed node answers the browser's own call, over https under the name it declares.
       const entry = readInstalledEntries(userData).find((each) => each.id === ID)

@@ -7,7 +7,7 @@ import { createOperationScore } from '../browsing/operation-score.js'
 import type { SubsystemContext } from '../registry.js'
 import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import type { ShellServices } from '../shell/shell-services.js'
-import { boltzTestUrl } from '../verifier/test-seam.js'
+import { paymentsTestNetwork } from '../verifier/test-seam.js'
 import { lightClientSwitchedOff } from '../verifier/verifier-subsystem.js'
 import type { LinkPayer } from '../wallet/bitcoin-link-plan.js'
 import { installWalletCodes } from '../wallet/install-wallet-codes.js'
@@ -38,6 +38,6 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
   const places = shellPlaces(shell.windows)
   const payRequests = installPay(ctx, shell, places.tell, createShellPaymentSheet({ ctx, shell, places, operationScore: createOperationScore({ scores: shell.scoreProvider }) }))
   payLink = createLinkPayer({ requests: payRequests, now: Date.now, stillOn: places.places.stillOnContents })
-  weblnPayments = createWeblnCompat({ requests: payRequests, now: Date.now, network: boltzTestUrl() === undefined ? 'mainnet' : 'regtest' })
+  weblnPayments = createWeblnCompat({ requests: payRequests, now: Date.now, network: paymentsTestNetwork() ?? 'mainnet' })
   return walletInstall?.bitcoinLinks
 }

@@ -418,7 +418,6 @@ person gave it, and a row can be switched off but never removed.
 | `https://nodes.orivon.eth#bitcoin` (the Bitcoin node, an added row of the package `orivon.nodes`) | Network node (ordered), `BTC_NET_0_1` | provides `BTC_NET_0_1`; a hidden page of the site `nodes.orivon.eth`, declared as an installed node declares itself, with `mempool.space` and `blockstream.info` as its servers | its row in the registry and its record of what the person accepted, written at the first start as an Add of the same files writes them; removable, and off in a private window until the person allows it |
 | `https://nodes.orivon.eth#prices` (the prices node, one row for each code) | Network node (ordered), `ETH_PRICE_0_1` and `BTC_PRICE_0_1` | provides `ETH_PRICE_0_1` and `BTC_PRICE_0_1`, uses `ETH_NET_0_1_READONLY`; a hidden page of the same site, declared with no server | as the Bitcoin node's |
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1`; a hidden page at `thorchain.<reserved host>`, declared as an installed node declares itself, with `thornode.ninerealms.com` and `gateway.liquify.com` as its servers | its row in the registry; its grant, `browser-calls` among it, is recorded at each start as an accepted install would hold it |
-| `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
 | `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
@@ -481,7 +480,7 @@ the build read for the site (`src/main/preinstalled/sites.ts`; the files are in 
 `src/packages/` into such a site (`src/main/preinstalled/packets.ts`; `src/main/preinstalled/README.md` says how a package becomes a packet). Either way the
 build writes the site's files to a folder of the packet store beside the main build, `out/main/packets/<store>/`, and embeds in the main build only that folder's
 name and bundle hash; a run reads the folder back and refuses the site when a file is missing or is not the one the build hashed. Which sites a build carries is
-a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account. Nothing about a row says it came from here.
+a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account, and the packet `boltz.orivon.eth`, which adds the Boltz node (`BOLTZ_NET_0_1`, row id `https://boltz.orivon.eth#boltz-node`). Nothing about a row says it came from here.
 
 - **At the first start of a profile** the browser runs the install's own runner for each listed site, in the
   person's normal profile only. The runner reads the manifest and fetches the files from the packet store's folder through the loader's own path, so the

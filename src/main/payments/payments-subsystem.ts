@@ -25,7 +25,7 @@ import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { boltzTestUrl } from '../verifier/test-seam.js'
+import { paymentsTestNetwork } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
 import type { WalletReaders } from '../wallet/wallet-readers.js'
@@ -123,7 +123,7 @@ export interface PaymentsOptions {
   readonly rules?: PaymentRulesStore
   /** `<userData>/payments`, where the swaps made at Boltz are kept; left out, they are kept in memory only. */
   readonly dir?: string
-  /** `regtest` only while a test build points Boltz at a loopback server. */
+  /** `regtest` only while a test build runs the payments on a regtest network (`paymentsTestNetwork`). */
   readonly boltzNetwork?: BoltzNetwork
   /** Where the lines that tell why a holding was not read go; the console when left out. */
   readonly log?: (message: string) => void
@@ -328,7 +328,7 @@ export const paymentsSubsystem: Subsystem = {
       strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
       rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')), noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } }),
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
-      boltzNetwork: boltzTestUrl() === undefined ? 'mainnet' : 'regtest'
+      boltzNetwork: paymentsTestNetwork() ?? 'mainnet'
     })
     const services = base
     provideSiteNonces(services.siteNonces)

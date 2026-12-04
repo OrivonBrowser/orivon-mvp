@@ -9,7 +9,7 @@ import type { BoundedCall, BoundedFetch, RequestFailure } from './bounded-fetch.
 export type BoltzFetch = BoundedFetch
 export type BoltzCall = BoundedCall
 
-/** The service asked unless a test build names another. */
+/** The service the Boltz node asks: the one server the package's declaration names. */
 export const BOLTZ_ENDPOINT = 'https://api.boltz.exchange'
 
 /** No amount of bitcoin is more satoshis than this, so a larger number is not an amount. */

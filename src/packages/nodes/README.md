@@ -17,5 +17,5 @@ network node declares itself, so the rows are `https://nodes.orivon.eth#bitcoin`
 **What it may import.** Core's generic machinery and, among its own folders, only what points the same way: `integration/` takes neither `main/` nor `electron`. The build bundles `integration/` into each page's script. **What it must never import.** Another package.
 **What core must never import** of it: anything but `main/index.ts`, and only the list of the packets the build adds (`../../main/preinstalled/packets.ts`) does.
 
-**Not here.** The first-start install every packet shares, and the host a page runs in, are core's ([`../../main/preinstalled/`](../../main/preinstalled/), [`../../main/integration-host/`](../../main/integration-host/)). The THORChain, Boltz and EthFS nodes are still core's
-([`../../main/network-nodes/`](../../main/network-nodes/)).
+**Not here.** The first-start install every packet shares, and the host a page runs in, are core's ([`../../main/preinstalled/`](../../main/preinstalled/), [`../../main/integration-host/`](../../main/integration-host/)). The EthFS node is still core's
+([`../../main/network-nodes/`](../../main/network-nodes/)); the THORChain and Boltz nodes are packages of their own ([`../thorchain/`](../thorchain/), [`../boltz/`](../boltz/)).

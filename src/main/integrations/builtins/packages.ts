@@ -63,7 +63,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   },
   { name: 'orivon.ethfs', title: 'EthFS', mark: 'ethereum', rows: ['builtin:ethfs', 'builtin:load-ethfs'], protocols: ['ethfs'] },
   { name: 'orivon.thorchain', title: 'THORChain', mark: 'thorchain', rows: ['builtin:thornode', 'builtin:thorchain'] },
-  { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz', 'builtin:boltz-swap'] },
+  { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz-swap'] },
   single('builtin:uniswap', 'orivon.uniswap', 'Uniswap'),
   single('builtin:sqlite3', 'orivon.sqlite', 'SQLite'),
   {

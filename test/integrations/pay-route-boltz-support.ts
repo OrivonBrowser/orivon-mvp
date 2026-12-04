@@ -115,7 +115,7 @@ function claimTransaction (swap: MadeSwap, lockup: { txid: string, index: number
   return Transaction.fromPSBT(tx.toPSBT(0), { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true, allowUnknown: true }).extract()
 }
 
-/** The service on loopback, speaking the three routes the built-in Boltz node asks. */
+/** The service on loopback, speaking the three routes the Boltz node asks. */
 export async function startHonestBoltz (options: HonestBoltzOptions): Promise<HonestBoltz> {
   const { esplora } = options.wallet
   const swaps = new Map<string, MadeSwap>()

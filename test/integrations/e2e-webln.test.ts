@@ -47,7 +47,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeElectron(app).catch(() => {})
   await Promise.all(servers.map(async (server) => { await server.close() }))
-  await boltz.mock.close()
+  await boltz.close()
   await rpc.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -144,7 +144,7 @@ it('[app:webln-send-payment-opens-the-sheet] refuses an invoice it cannot pay be
     ['expired', invoiceOf({ ageSeconds: 7200, expirySeconds: 3600 }), /expired/],
     ['lapsing before a lockup could confirm', invoiceOf({ expirySeconds: 600 }), /before a Bitcoin payment through Boltz could confirm/],
     ['amountless', invoiceOf({ sats: null }), /no amount/],
-    ['the main network on a build whose Boltz is a test one', invoiceOf({ network: 'lnbc' }), /another network/],
+    ['the main network on a build run on the Bitcoin regtest', invoiceOf({ network: 'lnbc' }), /another network/],
     ['testnet', invoiceOf({ network: 'lntb' }), /another network/],
     ['not an invoice', 'lnbcrt21u1notaninvoice', /not a valid BOLT 11 invoice/]
   ]

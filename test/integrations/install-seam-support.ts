@@ -6,6 +6,8 @@ import { originHash } from '../../src/broker/grants/origin-hash.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { PREINSTALLED_PACKETS } from '../../src/main/preinstalled/packets.js'
+import { originOf } from '../../src/main/preinstalled/snapshot.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
 export interface Outcome { readonly outcome: string, readonly ids?: readonly string[], readonly bundleHash?: string, readonly refusals?: ReadonlyArray<{ code: string, words: string }> }
@@ -38,6 +40,9 @@ export async function seam<T> (app: ElectronApplication, method: keyof Integrati
 }
 
 export const bundleDirectory = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
-export const rowIds = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => !entry.builtIn).map((entry) => entry.id).sort()
+/** The origins of the packets the build adds at a profile's first start: their rows are in a fresh profile before an install under test begins. */
+const PACKET_ORIGINS: readonly string[] = PREINSTALLED_PACKETS.map((packet) => originOf(packet))
+/** The rows the installs under test added: not the browser's own, nor the rows of the packets a fresh profile holds. */
+export const rowIds = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => !entry.builtIn && (entry.origin === undefined || !PACKET_ORIGINS.includes(entry.origin))).map((entry) => entry.id).sort()
 /** The grant records of the integrations the site at `origin` added: a fresh profile already holds the records of the rows the browser ships, which no install touches. */
 export const siteGrants = (userData: string, origin: string) => readStoredGrants(userData).filter((record) => record.origin === origin)

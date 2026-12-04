@@ -49,9 +49,9 @@ describe('what an integration\'s page reads of the browser', () => {
     service.seedBuiltIns(networkNodeRows())
     const [node] = service.entries()
     const refresh = vi.fn(async () => ({ level: 1, by: 'Orivon' }) as ConnectionRating)
-    expect(providerIdOf(node as never)).toBe('builtin-boltz')
+    expect(providerIdOf(node as never)).toBe('builtin-ethfs')
     expect(await detailFactsOf(sources({}, { refresh })).connectionOf(node as never)).toEqual({ level: 1, by: 'Orivon' })
-    expect(refresh).toHaveBeenCalledWith('builtin-boltz', expect.any(Number))
+    expect(refresh).toHaveBeenCalledWith('builtin-ethfs', expect.any(Number))
   })
 
   it('does not wait for a rating that does not come: it answers what is known', async () => {
