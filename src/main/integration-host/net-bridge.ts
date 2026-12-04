@@ -1,8 +1,11 @@
 // The sockets of one host of an integration that reaches the network: the browser's end of `orivonIntegration.net`. A request arrives
 // on the host's own web contents and is answered for the integration that host runs for, which the pool fixed when it forked the
-// host and no message can change. The sockets are the broker's own (handle table, route identity, allowance, reach rule), filed under
-// that principal; each one's bytes travel on a port of its own behind the credit windows of the relay, and never on the host's channel
-// of calls (channel.ts). No Electron: the web contents are given as functions, so the rules run under plain vitest.
+// host and no message can change. The sockets are the broker's own (handle table, route identity, allowance, the grants the principal
+// holds), filed under that principal and checked exactly as a site's are: a listener or a datagram socket is the broker's to grant
+// or refuse, by the ports and scope of the grant, never this file's. Each socket's bytes travel on a port of its own behind the
+// credit windows of the relay, and never on the host's channel of calls (channel.ts). A listener's accepted connections and a
+// datagram socket's packets travel on the port the host's main frame was handed for it, and on no other. No Electron: the web
+// contents are given as functions, so the rules run under plain vitest.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { admitControlCall } from '../../broker/transport/control-limiter.js'
@@ -21,20 +24,16 @@ import { withTimeout } from '../../broker/transport/with-timeout.js'
 import type { ResponseEnvelope } from '../../contracts/index.js'
 import { INTEGRATION_HOST_NET_PORT_CHANNEL } from '../channels.js'
 
-/**
- * What a host may ask for. A datagram socket and a listening server are not here: this bridge serves neither, and a
- * request for either is answered `denied`.
- */
-const METHODS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'])
-const REFUSED: ReadonlySet<string> = new Set<NetControlMethod>(['net.udpBind', 'net.listen'])
+/** What a host may ask for: the control methods of a page's `orivon.net`, each answered by the broker under the host's principal. */
+const METHODS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.udpBind', 'net.listen', 'net.listenSecure', 'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'])
 
 export interface HostNetDeps {
   /** The integration this host runs for, as the pool bound it to the host. */
   readonly principal: Principal
   /** The host's main frame now, or null once the document is gone. The only frame a request is taken from and a port is given to. */
   readonly mainFrame: () => PortDeliveryFrame | null
-  /** The broker's net methods; `connect`, `connectSecure` and `lookup` take the principal in place of an origin. */
-  readonly net: Pick<Broker['net'], 'connect' | 'connectSecure' | 'lookup'>
+  /** The broker's net methods, each taking the principal in place of an origin. */
+  readonly net: Pick<Broker['net'], 'connect' | 'connectSecure' | 'lookup' | 'udpBind' | 'listen' | 'listenSecure'>
   readonly createPortPair: () => PortPair
   readonly limiter?: ControlLimiter
   readonly log?: (message: string) => void
@@ -109,7 +108,6 @@ export function createHostNet (deps: HostNetDeps): HostNet {
       // The frame is the host's own main frame, or the request is not this host's: a subframe or a navigated document is nobody.
       if (event.senderFrame === null || event.senderFrame !== mainFrame()) return { id: envelope.id, ok: false, code: 'denied', message: 'no authenticated host for this frame' }
       const { method } = envelope
-      if (REFUSED.has(method)) return { id: envelope.id, ok: false, code: 'denied', message: `${method} is not available to an integration` }
       if (!METHODS.has(method)) return { id: envelope.id, ok: false, code: 'invalid', message: `unknown control method: ${method}` }
       if (!(await admitControlCall(deps.limiter, principal, method))) return { id: envelope.id, ok: false, code: 'limit', message: 'this integration is calling too frequently; wait and retry' }
       try {

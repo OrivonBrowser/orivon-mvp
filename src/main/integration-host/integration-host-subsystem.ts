@@ -108,7 +108,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const net: HostNetDeps['net'] = {
         connect: async (...args) => await liveNet().connect(...args),
         connectSecure: async (...args) => await liveNet().connectSecure(...args),
-        lookup: async (...args) => await liveNet().lookup(...args)
+        lookup: async (...args) => await liveNet().lookup(...args),
+        udpBind: async (...args) => await liveNet().udpBind(...args),
+        listen: async (...args) => await liveNet().listen(...args),
+        listenSecure: async (...args) => await liveNet().listenSecure(...args)
       }
       const limiter = createControlLimiter(() => Date.now())
       const tunnelConditions = createTunnelConditions({ log: (message) => { console.warn(message) } })

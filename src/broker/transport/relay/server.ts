@@ -229,7 +229,7 @@ export async function deliverTcpServer (
     throw fail('internal', reason)
   }
 
-  await deliverPort({
+  await (transport.deliver ?? deliverPort)({
     origin,
     handleId: server.id,
     frame: event.senderFrame,

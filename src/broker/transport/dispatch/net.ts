@@ -186,7 +186,7 @@ export async function dispatchNet (
         throw fail('internal', reason)
       }
 
-      await deliverPort({
+      await (transport.deliver ?? deliverPort)({
         origin,
         handleId: socket.id,
         frame: event.senderFrame,
