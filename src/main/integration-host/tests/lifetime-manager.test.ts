@@ -62,6 +62,7 @@ function rig (options: { backgrounds?: string[], refuse?: Record<string, Acquire
     installed: () => installed.map(principalOf),
     ...(options.busy === undefined ? {} : { busy: options.busy }),
     strikes: createStrikes({ now: () => time.at }),
+    nameOf: (principal) => principal === principalOf('a') || principal === principalOf('b') ? 'Feed node' : undefined,
     idleMs: IDLE,
     now: () => time.at,
     setTimer: (run, ms) => {
@@ -642,5 +643,121 @@ describe('the lifetime over the real pool, by memory budget', () => {
     expect((await manager.start(principalOf('a'))).ok).toBe(true)
     expect(await manager.start(principalOf('b'))).toEqual({ ok: false, reason: 'at-capacity', pool: 'on-demand' })
     expect(manager.conditionOf(principalOf('b'))).toEqual({ status: 'needs-setup', reason: 'Too many integrations are running at once' })
+  })
+})
+
+describe('what an integration says of how it stands', () => {
+  const say = (manager: LifetimeManager, id: string, matter: string, words?: string): void => { manager.report(principalOf(id), matter, words) }
+
+  it('makes the integration read as failing in its own words on the third report inside ten minutes, and not before', async () => {
+    const { manager, time } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    say(manager, 'a', 'vaults', 'the operators disagree')
+    time.at += 1_000
+    say(manager, 'a', 'vaults', 'the operators disagree')
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    time.at += 1_000
+    say(manager, 'a', 'vaults', 'the operators disagree')
+    expect(manager.conditionOf(principalOf('a'))).toEqual({ status: 'failing', reason: 'Feed node says the operators disagree, 3 times', since: 100_000 + 2_000, strikes: 3 })
+  })
+
+  it('keeps the integration where the router has it: the host\'s own strikes decide that, and a report is none of them', async () => {
+    const { manager } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    for (let times = 0; times < 5; times++) say(manager, 'a', 'vaults', 'the operators disagree')
+    expect(manager.conditionOf(principalOf('a'))?.status).toBe('failing')
+    expect(manager.skipped(principalOf('a'))).toBe(false)
+    expect(manager.failing(principalOf('a'))).toBeUndefined()
+    expect(manager.stateOf(principalOf('a'))).toBe('running')
+    expect(manager.outcomes.asked(principalOf('a'))).toBe(true)
+  })
+
+  it('clears an id at once when it is reported with no words, whatever came before', async () => {
+    const { manager, changes } = rig({ installed: ['a'] })
+    await manager.start(principalOf('a'))
+    for (let times = 0; times < 3; times++) say(manager, 'a', 'vaults', 'the operators disagree')
+    expect(manager.conditionOf(principalOf('a'))?.status).toBe('failing')
+    changes.length = 0
+    say(manager, 'a', 'vaults')
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    expect(changes).toContain(principalOf('a'))
+    // Reports that had not made it failing are forgotten too: the next two do not make a third.
+    say(manager, 'a', 'vaults', 'a'); say(manager, 'a', 'vaults', 'b')
+    say(manager, 'a', 'vaults')
+    say(manager, 'a', 'vaults', 'c')
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+  })
+
+  it('counts each id apart, so two matters reported twice make neither failing, and shows the one that has been failing longest', async () => {
+    const { manager, time } = rig({ installed: ['a'] })
+    say(manager, 'a', 'vaults', 'one'); say(manager, 'a', 'vaults', 'one')
+    say(manager, 'a', 'quotes', 'two'); say(manager, 'a', 'quotes', 'two')
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    time.at += 1_000
+    say(manager, 'a', 'quotes', 'two')
+    time.at += 1_000
+    say(manager, 'a', 'vaults', 'one')
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'failing', reason: 'Feed node says two, 3 times' })
+  })
+
+  it('forgets a report older than ten minutes, and tells the listeners when the failing ends with nobody reading', async () => {
+    const { manager, time, timers, fire, changes } = rig({ installed: ['a'] })
+    for (let times = 0; times < 3; times++) say(manager, 'a', 'vaults', 'down')
+    expect(manager.conditionOf(principalOf('a'))?.status).toBe('failing')
+    changes.length = 0
+    time.at += STRIKE_WINDOW_MS + 10
+    expect(timers.some((timer) => !timer.cancelled)).toBe(true)
+    fire()
+    expect(changes).toContain(principalOf('a'))
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+  })
+
+  it('leaves the host\'s own failure to speak when both are failing', async () => {
+    const { manager } = rig({ installed: ['a'] })
+    for (let times = 0; times < 3; times++) say(manager, 'a', 'vaults', 'down')
+    for (let times = 0; times < 3; times++) manager.strike(principalOf('a'), 'deadline', 'a test')
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'failing', reason: 'did not answer 3 times' })
+  })
+
+  it('drops a report that breaks a rule and says so in the log, never as a strike: a bad id, words that are no text, and a fifth id', async () => {
+    const { manager, logs } = rig({ installed: ['a'] })
+    say(manager, 'a', 'Bad Id', 'words')
+    say(manager, 'a', '', 'words')
+    say(manager, 'a', 'x'.repeat(33), 'words')
+    say(manager, 'a', 'one', '')
+    for (const matter of ['m1', 'm2', 'm3', 'm4']) say(manager, 'a', matter, 'down')
+    say(manager, 'a', 'm5', 'down')
+    const dropped = logs.filter((line) => line.includes('a condition was dropped'))
+    expect(dropped).toHaveLength(5)
+    expect(dropped[0]).toContain('its id is a lower-case letter')
+    expect(dropped[3]).toContain('its words are plain text')
+    expect(dropped[4]).toContain('4 ids hold reports already')
+    expect(manager.failing(principalOf('a'))).toBeUndefined()
+    // Clearing one makes room for the fifth.
+    say(manager, 'a', 'm1')
+    say(manager, 'a', 'm5', 'down')
+    expect(logs.filter((line) => line.includes('a condition was dropped'))).toHaveLength(5)
+  })
+
+  it('cuts words to eighty characters, shown with an ellipsis, and cleans them as any text a person is shown', async () => {
+    const { manager } = rig({ installed: ['a'] })
+    for (let times = 0; times < 3; times++) say(manager, 'a', 'vaults', `  ${'w'.repeat(200)}\u202e\n`)
+    const reason = (manager.conditionOf(principalOf('a')) as { reason: string }).reason
+    expect(reason).toBe(`Feed node says ${'w'.repeat(79)}\u2026, 3 times`)
+  })
+
+  it('names an integration it knows no name for as this integration, and takes nothing for a principal that is no integration', async () => {
+    const { manager } = rig({ installed: ['z'] })
+    for (let times = 0; times < 3; times++) say(manager, 'z', 'vaults', 'down')
+    expect(manager.conditionOf(principalOf('z'))).toMatchObject({ reason: 'This integration says down, 3 times' })
+    for (let times = 0; times < 3; times++) manager.report('site:https://x.example', 'vaults', 'down')
+    expect(manager.conditionOf('site:https://x.example' as never)).toBeUndefined()
+  })
+
+  it('forgets everything an integration said when it is removed', async () => {
+    const { manager } = rig({ installed: ['a'] })
+    for (let times = 0; times < 3; times++) say(manager, 'a', 'vaults', 'down')
+    manager.forget(principalOf('a'))
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
   })
 })

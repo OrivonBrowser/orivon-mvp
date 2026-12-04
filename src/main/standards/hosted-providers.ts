@@ -23,6 +23,7 @@ import { agentAsks, agentReads, modeOf, seatAgentFloors, setMode } from '../agen
 import { decodeFacts } from './builtin-decoders.js'
 import { checkServed } from '../network-nodes/serve-check.js'
 import type { ServeCheckDeps } from '../network-nodes/serve-check.js'
+import { firstAnswering, followedCodeOf } from './followed-code.js'
 import { createIntegrationProvider } from './integration-provider.js'
 import type { IntegrationProviderOptions } from './integration-provider.js'
 import type { CodeProvider } from './standard-router.js'
@@ -120,6 +121,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     strike: (principal, reason) => { strike(principal, reason) },
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
     lacks: (principal, code, missing) => { ctx.integrationHost?.lifetime.noteLack(principal, code, missing) },
+    condition: (principal, id, words) => { ctx.integrationHost?.lifetime.report(principal, id, words) },
     accountDoor,
     agent: (principal) => gate.isAgent(principal)
       ? {
@@ -151,6 +153,10 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
       const provided = providesOf(declaration)
       const codes = [...new Set(provided.flatMap((code) => moduleCodeOf(code) ?? []))]
       if (codes.length === 0) return undefined
+      // A node that declares no server and reads one network code is never shown better connected than the provider that answers that code for the browser.
+      const followed = followedCodeOf(declaration, standards.view)
+      if (followed === undefined) standards.connectionLevels.unbound(principal)
+      else standards.connectionLevels.bound(principal, firstAnswering(standards, followed, principal))
       return createIntegrationProvider({
         principal,
         name: entry.name,

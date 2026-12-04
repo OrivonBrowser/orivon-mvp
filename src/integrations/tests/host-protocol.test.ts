@@ -242,3 +242,35 @@ describe('the reason a limit was reached', () => {
     expect(budgetReasonOf('denied', BUDGET_REASON)).toEqual({})
   })
 })
+
+describe('what an integration says of how it stands, and of a call it declined', () => {
+  it('reads a condition with words, and one with none that clears the id', () => {
+    expect(parseFromIntegration({ type: 'condition', id: 'vaults', words: 'the operators disagree' })).toEqual({ ok: true, message: { type: 'condition', id: 'vaults', words: 'the operators disagree' } })
+    expect(parseFromIntegration({ type: 'condition', id: 'vaults' })).toEqual({ ok: true, message: { type: 'condition', id: 'vaults' } })
+  })
+
+  it('leaves the rule for an id to the browser that keeps the reports, and carries empty words for what was no text, so neither is a strike', () => {
+    expect(parseFromIntegration({ type: 'condition', id: 'Bad Id', words: 'x' })).toEqual({ ok: true, message: { type: 'condition', id: 'Bad Id', words: 'x' } })
+    expect(parseFromIntegration({ type: 'condition', id: '', words: '' })).toEqual({ ok: true, message: { type: 'condition', id: '', words: '' } })
+  })
+
+  it('refuses a condition that is not the shape the preload makes of one', () => {
+    const bad: unknown[] = [
+      { type: 'condition' }, { type: 'condition', id: 7 }, { type: 'condition', id: 'x'.repeat(65) }, { type: 'condition', id: 'x', words: 7 },
+      { type: 'condition', id: 'x', words: 'x'.repeat(81) }, { type: 'condition', id: 'x', words: 'two\nlines' }, { type: 'condition', id: 'x', words: ' padded ' },
+      { type: 'condition', id: 'x', words: 'ok', extra: 1 }, { type: 'condition', id: 'x', caller: 'integration:evil' }
+    ]
+    for (const message of bad) expect(parseFromIntegration(message), JSON.stringify(message)).toMatchObject({ ok: false })
+  })
+
+  it('reads a failure that declined the call as invalid with the mark, for a reply and a step, and takes no mark on anything else', () => {
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'invalid', refused: true, detail: 'the explorer said no' })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'invalid', refused: true, detail: 'the explorer said no' } })
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'unavailable', refused: true })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'invalid', refused: true } })
+    expect(parseFromIntegration({ type: 'step', id: 1, ok: false, code: 'unavailable', refused: true })).toEqual({ ok: true, message: { type: 'step', id: 1, ok: false, code: 'invalid', refused: true } })
+    expect(parseFromIntegration({ type: 'reply', id: 1, ok: false, code: 'invalid' })).toEqual({ ok: true, message: { type: 'reply', id: 1, ok: false, code: 'invalid' } })
+    for (const message of [
+      { type: 'reply', id: 1, ok: true, value: 1, refused: true }, { type: 'reply', id: 1, ok: false, code: 'invalid', refused: false }, { type: 'reply', id: 1, ok: false, code: 'invalid', refused: 'yes' },
+      { type: 'step', id: 1, ok: true, done: false, value: 1, refused: true }, { type: 'step', id: 1, ok: false, code: 'invalid', refused: 1 }
+    ]) expect(parseFromIntegration(message), JSON.stringify(message)).toMatchObject({ ok: false })
+  })
+})
