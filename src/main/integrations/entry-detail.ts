@@ -4,7 +4,7 @@
 // browser's facts (code titles, integration levels, score, sites' code grants, health) are handed in.
 import type { Principal } from '../../broker/policy/principal.js'
 import { satisfiesCode } from '../../broker/policy/standard-code.js'
-import type { Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
+import type { CapabilityKind, Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
 import { listedName } from '../../integrations/claimed-schemes.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
@@ -17,7 +17,7 @@ import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import { declaredNet, reachOf, serverOfNetGrant } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, egressTypeRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
 import { useGroupWords } from '../consent/use-group-words.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
@@ -27,6 +27,7 @@ import type { IntegrationGrantIcon } from './grant-icons.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { siteOf } from './page-rows.js'
+import { capabilityRowsOf } from './planned-grants.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
 import { groupRowsOf } from './use-groups.js'
 import type { UseGroupRow, UseGroupSettings } from './use-groups.js'
@@ -78,6 +79,8 @@ export interface DetailFacts {
   readonly browserCallsDetail?: (declaration: Integration) => string | undefined
   /** The names of the USB devices the person approved for an installed Account. */
   readonly approvedDevices?: (principal: Principal) => readonly string[]
+  /** Whether the grant ledger holds `kind` for the principal now. Absent, a kind it lists is shown off. */
+  readonly heldCapability?: (principal: Principal, kind: CapabilityKind) => boolean
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: (principal: Principal) => boolean
   /** The metered groups an integration holds with today's use, and the change of a daily budget. Without it the page shows no limits. */
@@ -321,17 +324,35 @@ function nameCallsWordsOf (entry: IntegrationEntry): string {
   return declaration?.type === 'name-resolution' && declaration.contracts !== undefined && declaration.contracts.length > 0 ? nameCallsRow(declaration.contracts).words : NAME_CALLS_GRANT_ID
 }
 
+/** The kinds whose grant the ledger holds and the person sees on the page, with the words the install question gave them. */
+const LISTED_KINDS: readonly CapabilityKind[] = ['devices.hid', 'media.camera']
+
+/** The rows of the kinds the declaration lists in `capabilities` that this page draws: each is on while the ledger holds it, and the devices the person approved are named under the USB row. */
+function capabilityGrantsOf (first: IntegrationEntry, facts: DetailFacts): DetailGrant[] {
+  const { declaration, principal } = first
+  if (declaration === undefined || principal === undefined) return []
+  return capabilityRowsOf(declaration).filter((row) => row.capability !== undefined && LISTED_KINDS.includes(row.capability)).map((row) => {
+    const devices = row.capability === 'devices.hid' ? facts.approvedDevices?.(principal) ?? [] : []
+    return {
+      id: row.id,
+      words: row.words,
+      ...(devices.length === 0 ? {} : { detail: `${devices.join(', ')} (approved)` }),
+      icon: grantIconOf(row.id, first.type),
+      risk: row.risk,
+      optional: false,
+      on: row.capability !== undefined && facts.heldCapability?.(principal, row.capability) === true
+    }
+  })
+}
+
 function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined, facts: DetailFacts): DetailGrant[] {
-  return (grant?.grants ?? []).map((item) => {
-    const hid = item.id === HID_GRANT_ID && first.declaration?.type === 'account' ? first.declaration.hid : undefined
-    const devices = hid === undefined || first.principal === undefined ? [] : facts.approvedDevices?.(first.principal) ?? []
-    const camera = item.id === CAMERA_GRANT_ID && first.declaration?.type === 'account' && first.declaration.camera === true
+  const held = (grant?.grants ?? []).map((item) => {
     const net = netNeedOf(first, item.id)
     const answers = item.id === BROWSER_CALLS_GRANT_ID && first.declaration !== undefined ? facts.browserCallsDetail?.(first.declaration) : undefined
-    const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : net?.why ?? answers
+    const detail = net?.why ?? answers
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === BROWSER_CALLS_GRANT_ID ? BROWSER_CALLS_WORDS : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : hid !== undefined ? hidAccessRow(hid).words : camera ? cameraAccessRow().words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === BROWSER_CALLS_GRANT_ID ? BROWSER_CALLS_WORDS : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
       ...(detail === undefined ? {} : { detail }),
       icon: grantIconOf(item.id, first.type),
       risk: item.risk,
@@ -339,6 +360,7 @@ function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined,
       on: item.on
     }
   })
+  return [...held, ...capabilityGrantsOf(first, facts)]
 }
 
 /** The sites holding a code grant that something this integration provides answers, one line for each site. */

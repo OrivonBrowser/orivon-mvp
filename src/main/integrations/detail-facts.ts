@@ -2,6 +2,7 @@
 // code's title, the integration levels), the broker (the codes the sites hold), the Web3 Score of the offering site and the
 // built-in nodes that can be restarted.
 import type { Broker } from '../../broker/broker-contracts.js'
+import type { CapabilityKind } from '../../contracts/index.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import type { SofteningLookup } from '../consent/score-softening.js'
@@ -25,7 +26,7 @@ export interface DetailFactsSources {
   /** Absent before the broker starts: no site holds a grant then. */
   readonly broker?: Pick<Broker, 'app' | 'use'> | undefined
   /** The broker as it is now, for what is read at each ask: the broker is published after the pages start. Absent, no integration shows a limit. */
-  readonly brokerNow?: () => Pick<Broker, 'use'> | undefined
+  readonly brokerNow?: () => Pick<Broker, 'use' | 'app'> | undefined
   readonly softeningFor?: SofteningLookup | undefined
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
   readonly clears?: ReadonlyMap<string, () => Promise<void>>
@@ -95,6 +96,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     ...(sources.skipped === undefined ? {} : { skipped: sources.skipped }),
     ...(sources.serves === undefined ? {} : { serves: sources.serves }),
     ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices }),
+    ...(sources.brokerNow === undefined ? {} : { heldCapability: (principal: string, kind: CapabilityKind) => sources.brokerNow?.()?.app.heldSync(principal, kind) === true }),
     ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged }),
     ...(sources.updateHeldBack === undefined ? {} : { updateHeldBack: sources.updateHeldBack }),
     ...(sources.keptFiles === undefined ? {} : { keptFiles: sources.keptFiles }),

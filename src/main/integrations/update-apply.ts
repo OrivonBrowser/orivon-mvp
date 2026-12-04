@@ -9,7 +9,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { Integration } from '../../contracts/index.js'
 import { NET_GRANT_PREFIX, declaredNet, netGrantId } from '../../standards/net-need.js'
-import { BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, netServerRow } from '../../standards/risk-table.js'
+import { BROWSER_CALLS_GRANT_ID, netServerRow } from '../../standards/risk-table.js'
 import { updateDeclaration } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
@@ -70,17 +70,6 @@ function mergedUses (held: readonly GrantedUse[], given: readonly GrantedUse[]):
   return [...codes].map((code) => ({ code, groups: [...new Set([...(held.find((use) => use.code === code)?.groups ?? []), ...(given.find((use) => use.code === code)?.groups ?? [])])] }))
 }
 
-/** A `hid` row stays only while the declaration still lists filters: a row with no filters would read as an unnamed switch that does nothing. */
-export function withoutDroppedHid (grants: readonly IntegrationGrantItem[], declaration: Integration): readonly IntegrationGrantItem[] {
-  const filters = declaration.type === 'account' ? declaration.hid ?? [] : []
-  return filters.length > 0 ? grants : grants.filter((grant) => grant.id !== HID_GRANT_ID)
-}
-
-/** A `camera` row stays only while the declaration still declares the camera: a row for a grant the Account no longer asks for would be a switch the person cannot explain. */
-export function withoutDroppedCamera (grants: readonly IntegrationGrantItem[], declaration: Integration): readonly IntegrationGrantItem[] {
-  return declaration.type === 'account' && declaration.camera === true ? grants : grants.filter((grant) => grant.id !== CAMERA_GRANT_ID)
-}
-
 /** A `name-gateways` row stays only while the offered declaration still lists gateways: a row for hosts it no longer lists would be a grant the person cannot explain. */
 export function withoutDroppedGateways (grants: readonly IntegrationGrantItem[], declaration: Integration): readonly IntegrationGrantItem[] {
   return declaration.type === 'name-resolution' && (declaration.gateways ?? []).length > 0 ? grants : grants.filter((grant) => grant.id !== GATEWAYS_GRANT_ID)
@@ -127,7 +116,7 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     declarationHash: next.declarationHash,
     version,
     // What the ledger holds for a kind, and the row that asks again for a declaration that holds keys, are not the record's.
-    grants: typeChanged ? keptInRecord(given?.grants ?? []) : netGrantsAfter(withoutDroppedGateways(withoutDroppedBrowserCalls(withoutDroppedCamera(withoutDroppedHid(mergedGrants(held.grants, keptInRecord(given?.grants ?? [])), next.declaration), next.declaration), next.grants), next.declaration), next.declaration),
+    grants: typeChanged ? keptInRecord(given?.grants ?? []) : netGrantsAfter(withoutDroppedGateways(withoutDroppedBrowserCalls(mergedGrants(held.grants, keptInRecord(given?.grants ?? [])), next.grants), next.declaration), next.declaration),
     uses: typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? []),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
     ...(report === undefined ? {} : { conformance: { ...report, at } }),
