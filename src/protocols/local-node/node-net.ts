@@ -1,7 +1,9 @@
 // A local node's network, as the WASI host's SocketNet: the broker's Node
 // adapters behind the policy below. The node holds no grant, so this seam is
 // the whole defence against a hostile peer or a hostile DNS answer; the rules
-// and the reasons are in README.md.
+// and the reasons are in README.md. The limits and the datagram rule that do
+// not depend on the adapter are in node-net-policy.ts, which a node that runs
+// behind the broker's grants uses on its own.
 
 import { randomUUID } from 'node:crypto'
 import { isIPv4 } from 'node:net'
@@ -12,16 +14,9 @@ import { dialTcp, listenTcp, resolveLookup } from '../../broker/adapters/node-ad
 import { bindUdp } from '../../broker/adapters/udp-adapter.js'
 import { fail } from '../../broker/errors.js'
 import { canonicalAddress, isPublicUnicast } from '../../broker/policy/address.js'
+import { Budget, MAX_ACCEPTED, MAX_ANSWERS, MAX_LISTENERS, MAX_SOCKETS, REFUSAL_QUEUE, dnsPeer, fromResolversOnly } from './node-net-policy.js'
 
-/** Sockets the node opens: its peers' connections and its resolver's datagram sockets. */
-export const MAX_SOCKETS = 300
-/** Connections accepted on its loopback listeners, counted apart so that Orivon's reads of its API never take a peer's place. */
-export const MAX_ACCEPTED = 128
-export const MAX_LISTENERS = 4
-export const MAX_ANSWERS = 64
-/** The one port a datagram may be sent to: the Swarm node asks a public resolver for its bootnodes' records. */
-export const DNS_PORT = 53
-const REFUSAL_QUEUE = 16
+export { DNS_PORT, MAX_ACCEPTED, MAX_ANSWERS, MAX_LISTENERS, MAX_SOCKETS } from './node-net-policy.js'
 
 export interface NodeNetDeps {
   readonly dial: Dial
@@ -32,23 +27,6 @@ export interface NodeNetDeps {
 
 /** The adapters a node runs on, with the system resolver for names. */
 export const REAL: NodeNetDeps = { dial: dialTcp, listen: listenTcp, bind: bindUdp, lookup: resolveLookup }
-
-class Budget {
-  #open = 0
-  constructor (private readonly limit: number, private readonly what: string) {}
-
-  /** Counts one more; the function it returns gives it back, once. */
-  take (): () => void {
-    if (this.#open >= this.limit) throw fail('limit', `the node already holds ${String(this.limit)} ${this.what}`)
-    this.#open += 1
-    let given = false
-    return () => {
-      if (given) return
-      given = true
-      this.#open -= 1
-    }
-  }
-}
 
 /** A socket's handle, which frees its place once both directions have ended or `close()` is called. */
 function socketHandle (dialed: DialedSocket, release: () => void): TcpSocket {
@@ -146,28 +124,6 @@ function sourcePortOf (options: { readonly localPort?: number }, punchPort: numb
   if (options.localPort === undefined) return undefined
   if (options.localPort !== punchPort) throw fail('denied', 'the node dials from the port the browser chose for it, while it publishes, or from a port the system picks')
   return options.localPort
-}
-
-/** The canonical address a datagram to or from the resolver port may use, or null: a public unicast address, on port 53. */
-function dnsPeer (address: string, port: number): string | null {
-  const canonical = canonicalAddress(address)
-  return port !== DNS_PORT || canonical === null || !isPublicUnicast(canonical) ? null : canonical
-}
-
-/** `source`'s datagrams, less those not from a public resolver address on port 53; each is counted in `dropped`. */
-function fromResolversOnly (source: ReadableStream<Datagram>, dropped: { count: number }): ReadableStream<Datagram> {
-  const reader = source.getReader()
-  return new ReadableStream<Datagram>({
-    async pull (controller) {
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) { controller.close(); return }
-        if (dnsPeer(value.address, value.port) !== null) { controller.enqueue(value); return }
-        dropped.count += 1
-      }
-    },
-    async cancel (reason) { await reader.cancel(reason) }
-  }, { highWaterMark: 0 })
 }
 
 export interface NodeNetHooks {

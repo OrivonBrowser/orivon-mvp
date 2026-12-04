@@ -1,0 +1,198 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
+import type { TcpServer, TcpSocket } from '../../../../contracts/index.js'
+import { NODE_NET_LIMITS } from '../../../../protocols/local-node/node-net-policy.js'
+import { createNodeLifecycle } from '../lifecycle.js'
+import type { NodeRun } from '../lifecycle.js'
+
+const API_PORT = 24_451
+
+function socket (): TcpSocket & { end: () => void, closes: () => number } {
+  let end: () => void = () => {}
+  const closed = new Promise<void>((resolve) => { end = resolve })
+  let closes = 0
+  return {
+    id: 'tcp', closed, end, closes: () => closes, close: async () => { closes += 1; end() },
+    readable: new ReadableStream<Uint8Array>({ start () {} }), writable: new WritableStream<Uint8Array>(),
+    remoteAddress: '127.0.0.1', remotePort: 5, localAddress: '127.0.0.1', localPort: API_PORT, setNoDelay: async () => {}, setKeepAlive: async () => {}
+  }
+}
+
+/** A network whose listener on the API port hands out the connections pushed to it. */
+function rig (options: { refuse?: 'denied' | 'taken' } = {}): { net: SocketNet, arrive: (connection: TcpSocket) => void, listens: number[], connects: Array<ReturnType<typeof socket>>, listener: () => TcpServer | undefined, serverCloses: () => number } {
+  let push: (connection: TcpSocket) => void = () => {}
+  const listens: number[] = []
+  const connects: Array<ReturnType<typeof socket>> = []
+  let made: TcpServer | undefined
+  let serverCloses = 0
+  const net: SocketNet = {
+    connect: async () => { const one = socket(); connects.push(one); return one },
+    udpBind: async () => { throw new Error('no datagrams') },
+    lookup: async () => [],
+    listen: async ({ port }) => {
+      listens.push(port)
+      if (options.refuse !== undefined) throw Object.assign(new Error('refused'), { code: options.refuse === 'denied' ? 'denied' : 'unreachable' })
+      let end: () => void = () => {}
+      const closed = new Promise<void>((resolve) => { end = resolve })
+      made = {
+        id: 'api', closed, close: async () => { serverCloses += 1; end() }, localAddress: '127.0.0.1', localPort: port,
+        connections: new ReadableStream<TcpSocket>({ start (controller) { push = (connection) => { controller.enqueue(connection) } } }, { highWaterMark: 0 })
+      }
+      return made
+    }
+  }
+  return { net, arrive: (connection) => { push(connection) }, listens, connects, listener: () => made, serverCloses: () => serverCloses }
+}
+
+function node (): NodeRun & { stops: () => number, end: (code: number) => void } {
+  let stops = 0
+  let end: (code: number) => void = () => {}
+  const finished = new Promise<number>((resolve) => { end = resolve })
+  return { finished, stop: () => { stops += 1 }, stops: () => stops, end }
+}
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+
+const settle = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(0) }
+
+describe('when the node runs', () => {
+  it('holds the API port from the start and runs no component until a connection arrives', async () => {
+    const world = rig()
+    const start = vi.fn(async () => node())
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, start, idleMs: 1_000, condition: () => {} })
+    expect(await lifecycle.hold()).toBe(true)
+    await settle()
+    expect(world.listens).toEqual([API_PORT])
+    expect(start).not.toHaveBeenCalled()
+    expect(lifecycle.running()).toBe(false)
+    await lifecycle.close()
+  })
+
+  it('starts the component at the first connection and hands that connection to the node\'s own listener first', async () => {
+    const world = rig()
+    const first = socket()
+    let nodeNet: SocketNet | undefined
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 1_000, condition: () => {}, start: async (net) => { nodeNet = net; return node() } })
+    await lifecycle.hold()
+    world.arrive(first)
+    await settle()
+    expect(lifecycle.running()).toBe(true)
+    const listener = await nodeNet?.listen({ port: API_PORT, scope: 'local' })
+    const reader = listener?.connections.getReader()
+    expect((await reader?.read())?.value).toBe(first)
+    const second = socket()
+    world.arrive(second)
+    expect((await reader?.read())?.value).toBe(second)
+    expect(world.listens).toEqual([API_PORT])
+    await lifecycle.close()
+  })
+
+  it('leaves the API port held when the node closes its listener, and passes any other listen to the network', async () => {
+    const world = rig()
+    let nodeNet: SocketNet | undefined
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 1_000, condition: () => {}, start: async (net) => { nodeNet = net; return node() } })
+    await lifecycle.hold()
+    world.arrive(socket())
+    await settle()
+    await (await nodeNet?.listen({ port: API_PORT, scope: 'local' }))?.close()
+    expect(world.serverCloses()).toBe(0)
+    await nodeNet?.listen({ port: 0, scope: 'local' })
+    expect(world.listens).toEqual([API_PORT, 0])
+    await lifecycle.close()
+    expect(world.serverCloses()).toBe(2)
+  })
+
+  it('holds the node to the limits of a node, whatever the network allows', async () => {
+    const world = rig()
+    let nodeNet: SocketNet | undefined
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 1_000, condition: () => {}, start: async (net) => { nodeNet = net; return node() } })
+    await lifecycle.hold()
+    world.arrive(socket())
+    await settle()
+    for (let index = 0; index < NODE_NET_LIMITS.sockets; index++) await nodeNet?.connect({ host: '8.8.8.8', port: 4001 })
+    await expect(nodeNet?.connect({ host: '8.8.8.8', port: 4001 })).rejects.toMatchObject({ code: 'limit' })
+    await lifecycle.close()
+  })
+
+  it('stops the component and closes every socket it opened when no connection has been open for the idle time, and starts it again at the next', async () => {
+    const world = rig()
+    const runs: Array<ReturnType<typeof node>> = []
+    let nodeNet: SocketNet | undefined
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 1_000, condition: () => {}, start: async (net) => { nodeNet = net; const run = node(); runs.push(run); return run } })
+    await lifecycle.hold()
+    const connection = socket()
+    world.arrive(connection)
+    await settle()
+    const reader = (await nodeNet?.listen({ port: API_PORT, scope: 'local' }))?.connections.getReader()
+    await reader?.read()
+    await nodeNet?.connect({ host: '8.8.8.8', port: 4001 })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(lifecycle.running()).toBe(true)
+    connection.end()
+    await vi.advanceTimersByTimeAsync(999)
+    expect(lifecycle.running()).toBe(true)
+    await vi.advanceTimersByTimeAsync(2)
+    expect(lifecycle.running()).toBe(false)
+    expect(runs[0]?.stops()).toBe(1)
+    expect(world.connects[0]?.closes()).toBe(1)
+    expect((await reader?.read())?.done).toBe(true)
+    world.arrive(socket())
+    await settle()
+    expect(runs).toHaveLength(2)
+    expect(lifecycle.running()).toBe(true)
+    await lifecycle.close()
+  })
+
+  it('reports why when the API port cannot be listened on, and starts nothing', async () => {
+    for (const [refuse, words] of [['taken', /taken by another program/], ['denied', /did not give it/]] as const) {
+      const said: Array<[string, string | undefined]> = []
+      const start = vi.fn(async () => node())
+      const lifecycle = createNodeLifecycle({ net: rig({ refuse }).net, apiPort: API_PORT, start, idleMs: 1_000, condition: (id, text) => { said.push([id, text]) } })
+      expect(await lifecycle.hold()).toBe(false)
+      expect(said).toEqual([['port', expect.stringMatching(words) as string]])
+      expect(start).not.toHaveBeenCalled()
+    }
+  })
+
+  it('closes the connections that waited for a node that could not start, and tries again no sooner than the backoff', async () => {
+    const world = rig()
+    let attempts = 0
+    let now = 0
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, now: () => now, condition: () => {}, start: async () => { attempts += 1; if (attempts === 1) throw new Error('compile failed'); return node() } })
+    await lifecycle.hold()
+    const first = socket()
+    world.arrive(first)
+    await settle()
+    expect(first.closes()).toBe(1)
+    expect(lifecycle.running()).toBe(false)
+    now = 1_000
+    world.arrive(socket())
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(attempts).toBe(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(attempts).toBe(2)
+    expect(lifecycle.running()).toBe(true)
+    await lifecycle.close()
+  })
+
+  it('treats a component that ends by itself as stopped, and waits before running it for the next connection', async () => {
+    const world = rig()
+    const runs: Array<ReturnType<typeof node>> = []
+    let now = 0
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, now: () => now, condition: () => {}, start: async () => { const run = node(); runs.push(run); return run } })
+    await lifecycle.hold()
+    world.arrive(socket())
+    await settle()
+    runs[0]?.end(1)
+    await settle()
+    expect(lifecycle.running()).toBe(false)
+    world.arrive(socket())
+    await settle()
+    expect(runs).toHaveLength(1)
+    now = 6_000
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(runs).toHaveLength(2)
+    await lifecycle.close()
+  })
+})

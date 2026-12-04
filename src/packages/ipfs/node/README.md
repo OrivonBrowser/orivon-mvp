@@ -1,0 +1,25 @@
+# `src/packages/ipfs/node/`: the IPFS node in the package's own page
+
+**What lives here.** The hidden page that runs Orivon's IPFS node, as a `network-node` integration of this package: the node's declaration ([`declaration.ts`](declaration.ts)), the page ([`page.ts`](page.ts)),
+when the component runs ([`lifecycle.ts`](lifecycle.ts)), how it is started ([`start.ts`](start.ts)) and the files it is given ([`storage/`](storage/), [`packed.ts`](packed.ts), [`secret.ts`](secret.ts)).
+The node is the same build the utility process runs today (`resources/ipfs-node/ipfs-node.json` pins it), and its arguments come from
+[`../../../protocols/ipfs-node/`](../../../protocols/ipfs-node/); nothing of the node changes. It is not listed in
+[`../../../main/preinstalled/packets.ts`](../../../main/preinstalled/packets.ts), so no profile adds it, and it answers no code yet.
+
+**How it runs.** The page runs the component with the WASI host of `@orivon/shim` on its own thread: a socket or file wait suspends through JSPI, so no Worker runs the node. Its sockets are the browser's
+(`orivonIntegration.net`), under the grants the declaration asks for: connect to any public address, listen on the one loopback API port ([`NODE_API_PORT`](declaration.ts)), 300 sockets. The limits the
+utility process puts on the node (sockets, listeners, accepted connections, answers per lookup) are held by [`limitNet`](../../../protocols/local-node/node-net-policy.ts); the address rules are the
+broker's, since a grant of `*` means public addresses only. Its files are the origin's private file system, in a Worker that holds them with synchronous access handles (`storage/`), because a database
+that writes in pages cannot go through a file stream. The glue and the core modules are served by the bundle and checked against the pins before they run ([`packed.ts`](packed.ts)).
+
+**When it runs.** The page holds the API port from its start and runs the component at the first connection it accepts, handing it that connection; after ten minutes with none open the
+component is stopped and its sockets closed, and the next connection starts it again. A component that ends by itself is not started again for five seconds. A port another program holds leaves the node
+off with its reason as the integration's condition.
+
+**What it must never import.** `main/` of this package, another package, or `electron`. It takes core's node library ([`../../../protocols/local-node/`](../../../protocols/local-node/)) and the node's
+arguments ([`../../../protocols/ipfs-node/`](../../../protocols/ipfs-node/)); core takes nothing of this folder.
+
+**Tied to Electron?** No: the files here are the page's own code, durable DOM and Worker code over the contract.
+
+**Not here yet.** The `secrets` the page asks for are read from `orivonIntegration.secrets` when the host has the member; with none, the node's keys live in memory for the run, as an unsealed start's do.
+The provided groups, the settings and the publishing options belong to the lanes that switch the browser to this node.
