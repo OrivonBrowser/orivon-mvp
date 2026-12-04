@@ -112,10 +112,14 @@ describe('parseRegistry: a publisher stored under its earlier kind', () => {
 
 describe('parseRegistry: a publisher the model does not write', () => {
   it('is read as none, which holds the extension\'s updates back rather than taking them from an unknown publisher', () => {
-    const entry = { ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, updater: { kind: 'site', publisher: { kind: 'owner', owner: 'not an address' } } }
-    const parsed = parseRegistry(JSON.stringify({ extensions: [entry] }))
-    expect(parsed.corrupt).toBe(false)
-    expect(parsed.entries[0]?.updater).toEqual({ kind: 'site' })
+    // An owner is any account as its namespace wrote it, so the publishers below are ones no read writes: not text, empty, too long, or
+    // holding a character that would reorder what a sheet shows.
+    for (const owner of [7, '', 'a'.repeat(91), 'abc\u202edef', 'abc\ndef']) {
+      const entry = { ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, updater: { kind: 'site', publisher: { kind: 'owner', owner } } }
+      const parsed = parseRegistry(JSON.stringify({ extensions: [entry] }))
+      expect(parsed.corrupt).toBe(false)
+      expect(parsed.entries[0]?.updater).toEqual({ kind: 'site' })
+    }
   })
 })
 
