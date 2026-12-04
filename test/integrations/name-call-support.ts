@@ -33,7 +33,7 @@ export const CONTENT_SELECTOR = encodeFunctionData({ abi: parseAbi(['function co
 const held = encodeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4')
 if (!held.ok) throw new Error('the held address is not a contenthash')
 export const CONTENT_HELD_ADDRESS = held.address
-const CONTENT_HELD = `0x${bytesToHex(held.bytes)}`
+const CONTENT_HELD = `0x${bytesToHex(held.bytes)}` as const
 /** The contenthash of an address, as a call to the declared contract carries it. */
 export const contenthashOf = (address: string): string => {
   const encoded = encodeContenthash(address)
