@@ -126,6 +126,82 @@ function decodeCiphertext (value: unknown): Buffer | undefined {
   }
 }
 
+/** What a read of a seed file gives. `reseal` is the keyring's ask for the seed to be sealed anew (`shouldReEncrypt`); `raw` is the text read. */
+type SeedFileRead = { status: 'absent' } | { status: 'unreadable' } | { status: 'ok', seed: Uint8Array, raw: string, reseal: boolean }
+
+/**
+ * `'absent'`: nothing at `path` -- safe to generate a fresh seed AND
+ * persist it. `'unreadable'`: something IS at `path`, but this could not
+ * turn it into a seed (bad JSON, wrong version, a keyring that
+ * refused to decrypt it, a malformed result) -- MUST NOT be treated the
+ * same as absent, because the caller that only checks "did I get a seed
+ * back" cannot otherwise tell a real gap from a file it must leave alone.
+ * `'ok'`: a real seed, read successfully. This function writes nothing, so it is also what a store that only borrows a seed reads with.
+ */
+async function readSeedFile (path: string, storage: SafeStorageLike): Promise<SeedFileRead> {
+  if (!existsSync(path)) return { status: 'absent' }
+
+  let raw: string
+  try {
+    raw = readFileSync(path, 'utf8')
+  } catch (error) {
+    console.error('[keyring] the seed file could not be read', error)
+    return { status: 'unreadable' }
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    console.error('[keyring] the seed file is not valid JSON')
+    return { status: 'unreadable' }
+  }
+  if (typeof parsed !== 'object' || parsed === null) return { status: 'unreadable' }
+  const { version, ciphertext } = parsed as { version?: unknown, ciphertext?: unknown }
+  if (version !== FILE_VERSION) return { status: 'unreadable' }
+  const buffer = decodeCiphertext(ciphertext)
+  if (buffer === undefined) return { status: 'unreadable' }
+
+  let decrypted: { shouldReEncrypt: boolean, result: string }
+  try {
+    decrypted = await storage.decryptStringAsync(buffer)
+  } catch (error) {
+    console.error('[keyring] the seed could not be decrypted', error)
+    return { status: 'unreadable' }
+  }
+  if (!isHexSeed(decrypted.result)) {
+    console.error('[keyring] the decrypted seed is malformed')
+    return { status: 'unreadable' }
+  }
+  return { status: 'ok', seed: Buffer.from(decrypted.result, 'hex'), raw, reseal: decrypted.shouldReEncrypt }
+}
+
+/**
+ * Another profile's identity seed, borrowed: a private session opens what its integrations' principals sealed in the profile that opened it
+ * with this, and seals nothing with it. READ-ONLY BY CONSTRUCTION: no method here writes, creates a directory, generates a seed or re-seals
+ * one, so the file stays byte for byte as the profile left it (a keyring that asks for the seed to be sealed anew is not obeyed here), and a
+ * file this cannot read gives `undefined`, never a seed of its own. Only a success is kept: a locked keyring that is asked again later may answer.
+ */
+export class LentSeed {
+  readonly #path: string
+  readonly #storage: SafeStorageLike
+  #seed: Uint8Array | undefined
+  #pending: Promise<SeedFileRead> | undefined
+
+  constructor (path: string, storage: SafeStorageLike) {
+    this.#path = path
+    this.#storage = storage
+  }
+
+  async read (): Promise<Uint8Array | undefined> {
+    if (this.#seed !== undefined) return this.#seed
+    this.#pending ??= readSeedFile(this.#path, this.#storage).finally(() => { this.#pending = undefined })
+    const found = await this.#pending
+    if (found.status === 'ok') this.#seed = found.seed
+    return this.#seed
+  }
+}
+
 /**
  * One store per process, holding at most one seed for the lifetime of that
  * process: `resolve()` is memoized so every concurrent first caller shares
@@ -203,57 +279,17 @@ export class SeedStore {
     writeFileAtomic(this.#path, `{"version":${String(FILE_VERSION)},"ciphertext":${JSON.stringify(ciphertext.toString('base64'))}${others === '' ? '' : `,${others}`}}`)
   }
 
-  /**
-   * `'absent'`: nothing at `#path` -- safe to generate a fresh seed AND
-   * persist it. `'unreadable'`: something IS at `#path`, but this store
-   * could not turn it into a seed (bad JSON, wrong version, a keyring that
-   * refused to decrypt it, a malformed result) -- MUST NOT be treated the
-   * same as absent, because the caller that only checks "did I get a seed
-   * back" cannot otherwise tell a real gap from a file it must leave alone.
-   * `'ok'`: a real seed, read successfully.
-   */
+  /** `readSeedFile`'s answer; a seed the keyring asks to have sealed anew is sealed anew here, which is the one write a read of the file can cause. */
   async #readExisting (): Promise<{ status: 'absent' } | { status: 'unreadable' } | { status: 'ok', seed: Uint8Array }> {
-    if (!existsSync(this.#path)) return { status: 'absent' }
-
-    let raw: string
-    try {
-      raw = readFileSync(this.#path, 'utf8')
-    } catch (error) {
-      console.error('[keyring] the seed file could not be read', error)
-      return { status: 'unreadable' }
-    }
-
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      console.error('[keyring] the seed file is not valid JSON')
-      return { status: 'unreadable' }
-    }
-    if (typeof parsed !== 'object' || parsed === null) return { status: 'unreadable' }
-    const { version, ciphertext } = parsed as { version?: unknown, ciphertext?: unknown }
-    if (version !== FILE_VERSION) return { status: 'unreadable' }
-    const buffer = decodeCiphertext(ciphertext)
-    if (buffer === undefined) return { status: 'unreadable' }
-
-    let decrypted: { shouldReEncrypt: boolean, result: string }
-    try {
-      decrypted = await this.#safeStorage.decryptStringAsync(buffer)
-    } catch (error) {
-      console.error('[keyring] the seed could not be decrypted', error)
-      return { status: 'unreadable' }
-    }
-    if (!isHexSeed(decrypted.result)) {
-      console.error('[keyring] the decrypted seed is malformed')
-      return { status: 'unreadable' }
-    }
+    const found = await readSeedFile(this.#path, this.#safeStorage)
+    if (found.status !== 'ok') return found
     // Fire-and-forget: the seed already decrypted successfully above, so a
     // failed re-encrypt costs nothing this session, only a repeat of the
     // same rotation prompt next time.
-    if (decrypted.shouldReEncrypt) {
-      this.#writeSeed(Buffer.from(decrypted.result, 'hex'), otherMembers(raw))
+    if (found.reseal) {
+      this.#writeSeed(found.seed, otherMembers(found.raw))
         .catch((error: unknown) => { console.error('[keyring] could not re-encrypt the seed under the rotated key', error) })
     }
-    return { status: 'ok', seed: Buffer.from(decrypted.result, 'hex') }
+    return { status: 'ok', seed: found.seed }
   }
 }

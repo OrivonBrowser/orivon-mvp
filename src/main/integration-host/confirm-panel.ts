@@ -7,6 +7,8 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { INTEGRATION_PANEL_CHANNEL, INTEGRATION_PANEL_URL_ARGUMENT } from '../channels.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { cleanPanelName } from '../shell/confirm-sheet/confirm-spec.js'
+import type { Broker } from '../../broker/broker-contracts.js'
+import type { ControlLimiter } from '../../broker/transport/control-limiter.js'
 import type { ConfirmPanelSource, OpenedPanel, PanelOpening } from '../shell/confirm-sheet/panel-seam.js'
 import { accountPanelOf } from './account-panel.js'
 import type { AccountPanel } from './account-panel.js'
@@ -14,6 +16,7 @@ import type { AcquireResult } from './host-pool.js'
 import type { TunnelOf } from './host-session.js'
 import { holdPanelOpen } from './panel-open.js'
 import { answerPanel } from './panel-channel.js'
+import { secretsDoor } from './secrets-bridge.js'
 import { panelKeyRule } from './panel-keys.js'
 import { createPanelView } from './panel-view.js'
 
@@ -22,6 +25,9 @@ export interface ConfirmPanelDeps {
   /** Starts the host of an installed integration, or finds it live. */
   readonly start: (principal: Principal) => Promise<AcquireResult>
   readonly tunnelOf: TunnelOf
+  /** The broker, read when the panel asks for its secrets: the panel's `secrets` is answered by it, for the Account's principal. */
+  readonly broker: () => Pick<Broker, 'secrets'> | undefined
+  readonly limiter?: ControlLimiter
 }
 
 /** The source over the registry as it is when asked. `deps` is read at each call, because the integration host is published after the sheet exists. */
@@ -57,7 +63,7 @@ async function openPanel (deps: ConfirmPanelDeps, panel: AccountPanel, opening: 
         arguments: [`${INTEGRATION_PANEL_URL_ARGUMENT}${panel.url}`],
         beforeLoad: (webContents) => {
           contents = webContents
-          answerPanel({ ipc: webContents.ipc, mainFrame: () => (webContents.isDestroyed() ? null : webContents.mainFrame) }, panel.url, opening.context, opening.hooks)
+          answerPanel({ ipc: webContents.ipc, mainFrame: () => (webContents.isDestroyed() ? null : webContents.mainFrame) }, panel.url, opening.context, opening.hooks, secretsDoor(panel.principal, deps.broker, deps.limiter))
           // A key typed in the panel restarts the sheet's guard. Tab stays inside the panel and Escape leaves it (panel-keys.ts).
           webContents.on('before-input-event', (event, input) => {
             if (input.type !== 'keyDown') return

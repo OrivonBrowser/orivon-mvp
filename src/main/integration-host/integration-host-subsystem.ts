@@ -12,7 +12,7 @@ import { realPortPair } from '../../broker/transport/ipc-subsystem.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import type { IntegrationHostsReading } from '../diagnostics/diagnostics-facts.js'
 import { setIntegrationHostsReader } from '../diagnostics/integration-hosts-hook.js'
-import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
+import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_SECRETS_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
 import { egressReachKey, holdsEgress, reachEndsHost } from '../integrations/egress-grant.js'
 import { holdsHid } from '../integrations/hid-grant.js'
@@ -46,6 +46,7 @@ import { SHIPPED_INTEGRATIONS } from '../integrations/builtins/shipped.js'
 import { shippedSpecOf } from '../shipped-bundle/shipped.js'
 import { answerEgressAsks, holdsNetKind } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
+import { createHostSecrets, secretsDoor } from './secrets-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
 import { createTunnelBridge } from './tunnel-bridge.js'
 import type { TunnelBridge } from './tunnel-bridge.js'
@@ -164,6 +165,11 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 ...(spec.component === undefined ? {} : { component: spec.component }),
                 beforeLoad: (contents) => {
                   hostContents = contents
+                  // A page host is given `secrets`, answered for the integration it runs for and from its main frame only; a component's document runs no page script and has none.
+                  if (spec.component === undefined) {
+                    const hostSecrets = createHostSecrets({ mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), door: secretsDoor(spec.principal, () => ctx.broker, limiter) })
+                    contents.ipc.handle(INTEGRATION_HOST_SECRETS_CHANNEL, async (event, envelope) => await hostSecrets.handle(event, envelope))
+                  }
                   if (!spec.egress) return
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => holdsEgress(integrations, spec.principal) || await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))

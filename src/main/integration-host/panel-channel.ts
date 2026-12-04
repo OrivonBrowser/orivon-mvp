@@ -1,9 +1,12 @@
 // What an Account's panel may ask of the browser, answered on the panel's own web contents: the operation it is shown for (null when it
-// was opened with no request), a rejection, and a height it would like. It can answer nothing else: Confirm is the sheet's alone. Only
+// was opened with no request), a rejection, a height it would like, and the Account's own secrets (`orivonPanel.secrets`, through the door of
+// the Account's principal, which the browser fixed and no message names). It can answer nothing else: Confirm is the sheet's alone. Only
 // the panel's main frame at the address it was opened at is answered, and what it sends is checked here and never trusted. No Electron
 // import: the web contents are given as the slice used here.
 import { INTEGRATION_PANEL_CHANNEL } from '../channels.js'
+import { toFailureResponse } from '../../broker/transport/response-envelope.js'
 import type { PanelContext, PanelHooks } from '../shell/confirm-sheet/panel-seam.js'
+import type { SecretsDoor } from './secrets-bridge.js'
 
 /** The part of a panel's web contents this file uses. */
 export interface PanelContents {
@@ -18,8 +21,8 @@ const MAX_HEIGHT = 20_000
 
 const recordOf = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null ? value as Record<string, unknown> : undefined
 
-/** Registers the answers on `contents`, for the panel opened at `url`. */
-export function answerPanel (contents: PanelContents, url: string, context: PanelContext | null, hooks: Pick<PanelHooks, 'reject' | 'height'>): void {
+/** Registers the answers on `contents`, for the panel opened at `url`. A panel with no `secrets` door is answered no secrets. */
+export function answerPanel (contents: PanelContents, url: string, context: PanelContext | null, hooks: Pick<PanelHooks, 'reject' | 'height'>, secrets?: SecretsDoor): void {
   contents.ipc.handle(INTEGRATION_PANEL_CHANNEL, (event, message) => {
     const frame = contents.mainFrame()
     if (frame === null || event.senderFrame !== frame || frame.url !== url) return undefined
@@ -37,6 +40,12 @@ export function answerPanel (contents: PanelContents, url: string, context: Pane
         if (typeof px !== 'number' || !Number.isInteger(px) || px < 0 || px > MAX_HEIGHT) return { ok: false }
         hooks.height(px)
         return { ok: true }
+      }
+      case 'secrets': {
+        // The reply is the envelope a host's `secrets` answers in: the result, or the code of the failure and nothing more.
+        if (secrets === undefined) return undefined
+        const { method, payload } = request
+        return secrets(typeof method === 'string' ? method : '', payload).then((result) => ({ id: 'secrets', ok: true as const, result }), (error: unknown) => toFailureResponse('secrets', error))
       }
       default:
         return undefined

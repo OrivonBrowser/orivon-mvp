@@ -272,6 +272,13 @@ export const INTEGRATION_HOST_NET_SERVERS_ARGUMENT = '--orivon-integration-net-s
  */
 export const INTEGRATION_HOST_NET_CHANNEL = 'orivon-integration-host:net'
 
+/**
+ * A sealed integration host's preload -> main, request and reply (`ipcRenderer.invoke`): the `secrets.*` calls of `orivonIntegration.secrets`,
+ * in the envelope of CONTROL_CHANNEL. Registered on the web contents of every page host and answered for the integration that host runs for
+ * and for no other, from its main frame only (src/main/integration-host/secrets-bridge.ts).
+ */
+export const INTEGRATION_HOST_SECRETS_CHANNEL = 'orivon-integration-host:secrets'
+
 /** Main -> a sealed integration host's main frame: one socket's port, tagged with the handle id its `net.connect` reply carries; PORT_CHANNEL's counterpart for a host. */
 export const INTEGRATION_HOST_NET_PORT_CHANNEL = 'orivon-integration-host:net-port'
 

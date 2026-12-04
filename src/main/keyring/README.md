@@ -11,6 +11,8 @@ A test build started with `ORIVON_TEST_PASSWORD_KEYRING=1` seals the seed with t
 [`../passwords/dev-password-storage.ts`](../passwords/dev-password-storage.ts), as it does the node key vaults, so a run with no
 system keyring keeps its identity across a relaunch; `ipc-subsystem.ts` chooses it, and this folder never imports it.
 
+`LentSeed` (in `seed-store.ts`) is the read-only half: a private session is lent the profile's seed file (`--orivon-private-identity=`, a path the launch validates) and `createLentSeedReader` (`electron-keychain.ts`) reads it through the same `safeStorage`, never writing, re-sealing or creating a file. The broker uses it to open, never to seal, what an integration's principal sealed in the profile.
+
 **Tied to Electron.** `electron-keychain.ts` only; `seed-store.ts` takes a `SafeStorageLike` and
 is tested against a real temp directory.
 
