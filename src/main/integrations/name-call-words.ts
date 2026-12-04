@@ -41,7 +41,6 @@ export const DECLARATION_WORDS: Readonly<Record<NameCallRefusal, string>> = {
   'extra-arg': 'a function has more arguments than its signature',
   'role-used-twice': 'two arguments of a function play the same part',
   'role-type': 'an argument has a type that does not fit the part it plays',
-  'namehash-name': 'a name is given only as a hash, which this browser cannot show',
   'unknown-shape': 'a function has a shape this browser does not know',
   'shape-misfit': 'the arguments of a function do not fit its shape',
   'read-missing': 'a function lacks the read its shape needs',
