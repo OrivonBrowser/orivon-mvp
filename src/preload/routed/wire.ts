@@ -72,16 +72,18 @@ export function installRoutedWire (
     return new TextEncoder().encode(lines.join('\r\n'))
   }
 
-  function parseHead (text: string): { status: number, statusText: string, headers: Array<[string, string]> } {
+  function parseHead (text: string): { status: number, statusText: string, headers: Array<[string, string]>, keepAlive: boolean } {
     const lines = text.split(/\r?\n/)
-    const match = /^HTTP\/\d(?:\.\d)? (\d{3})(?: (.*))?$/.exec(lines[0] ?? '')
+    const match = /^HTTP\/(\d(?:\.\d)?) (\d{3})(?: (.*))?$/.exec(lines[0] ?? '')
     if (match === null) throw networkError(`malformed status line ${JSON.stringify(lines[0])}`)
     const headers: Array<[string, string]> = []
     for (const line of lines.slice(1)) {
       const colon = line.indexOf(':')
       if (colon > 0) headers.push([line.slice(0, colon).trim(), line.slice(colon + 1).trim()])
     }
-    return { status: Number(match[1]), statusText: match[2] ?? '', headers }
+    // Persistent by default only from HTTP/1.1; an HTTP/1.0 peer closes, whatever it says.
+    const closes = (headerValue(headers, 'connection') ?? '').toLowerCase().split(',').some((token) => token.trim() === 'close')
+    return { status: Number(match[2]), statusText: match[3] ?? '', headers, keepAlive: match[1] === '1.1' && !closes }
   }
 
   /** The end of the head: the index just past the blank line, or -1. Accepts bare LF line ends, as browsers do. */
@@ -133,12 +135,15 @@ export function installRoutedWire (
 
   function lengthFramer (total: number): Framer {
     let remaining = total
+    let excess = 0
     return {
       get done () { return remaining === 0 },
+      get excess () { return excess },
       endsAtClose: false,
       feed (bytes) {
         const n = Math.min(remaining, bytes.byteLength)
         remaining -= n
+        excess += bytes.byteLength - n
         return n === 0 ? [] : [bytes.subarray(0, n)]
       }
     }
@@ -149,8 +154,10 @@ export function installRoutedWire (
     let state: 'size' | 'data' | 'data-end' | 'trailer' | 'done' = 'size'
     let line = ''
     let remaining = 0
+    let excess = 0
     return {
       get done () { return state === 'done' },
+      get excess () { return excess },
       endsAtClose: false,
       feed (bytes) {
         const out: Uint8Array[] = []
@@ -186,6 +193,7 @@ export function installRoutedWire (
           remaining = parseInt(hex, 16)
           state = remaining === 0 ? 'trailer' : 'data'
         }
+        if (state === 'done') excess += bytes.byteLength - i
         return out
       }
     }
@@ -199,7 +207,7 @@ export function installRoutedWire (
     const lengths = declared === undefined ? [] : [...new Set(declared.split(',').map((v) => v.trim()))]
     if (lengths.length > 1 || (lengths.length === 1 && !/^\d+$/.test(lengths[0] ?? ''))) throw networkError('invalid Content-Length')
     if (lengths.length === 1) return lengthFramer(Number(lengths[0]))
-    return { done: false, endsAtClose: true, feed: (bytes) => [bytes] }
+    return { done: false, excess: 0, endsAtClose: true, feed: (bytes) => [bytes] }
   }
 
   /** Undoes each Content-Encoding in reverse order of application, through the platform's own DecompressionStream. An unknown coding stops decoding there, as a browser passes an unknown coding through. */

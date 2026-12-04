@@ -4,6 +4,13 @@
 // SERIALISED into the main world (see ./wire.ts's header) and
 // publishes `core` on the shared slot; `releaseRoutedSlot` removes that slot
 // once every installer has taken what it needs.
+//
+// A connection that ends an exchange cleanly -- the whole response read, its
+// framing known, no byte past it, the peer willing -- goes back to
+// ./dial.ts's pool; every other ending closes it. A request that fails on a
+// pooled connection before the first byte of its answer, because the peer had
+// ended it, is sent once more on a new connection, which the broker checks
+// against the grant afresh.
 import type { ExtractedBody, FetchRouteTarget, ResponseHead, RoutedRequest, RoutedSlot, RoutedSocket } from './types.js'
 
 /** Mirrors the literals `installRoutedCore` keeps inside its own body; see ./wire.ts's ROUTED_MAX_HEAD_BYTES for why they exist twice. */
@@ -87,7 +94,23 @@ export function installRoutedCore (
     if (!has(out, 'user-agent') && typeof agent === 'string') out.push(['User-Agent', agent])
     if (!has(out, 'accept')) out.push(['Accept', '*/*'])
     if (!has(out, 'accept-encoding')) out.push(['Accept-Encoding', wire.acceptEncoding])
+    if (!has(out, 'connection')) out.push(['Connection', 'keep-alive'])
     return out
+  }
+
+  /** Ends the exchange: the connection goes back to the pool when `clean` and the peer allows another request, else it is closed. */
+  function conclude (socket: RoutedSocket, head: ResponseHead, clean: boolean): void {
+    if (clean && head.keepAlive) socket.release()
+    else void socket.close()
+  }
+
+  /** Whether a response's body, bodiless or not, ended exactly where its head's framing says, with nothing after it. */
+  function bodyEnded (head: ResponseHead): boolean {
+    try {
+      const framer = wire.framer(head)
+      framer.feed(head.rest)
+      return framer.done && framer.excess === 0 && !framer.endsAtClose
+    } catch { return false }
   }
 
   /** Everything `fetch()` accepts as a body, serialised the way the platform does it -- multipart boundary included -- by letting a Response do it. */
@@ -133,7 +156,11 @@ export function installRoutedCore (
     let leftover: Uint8Array | undefined = head.rest.byteLength > 0 ? head.rest : undefined
     let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined
     const { signal } = request
-    const finish = (): void => { lifetime.finished = true; signal?.removeEventListener('abort', onAbort); void socket.close() }
+    const finish = (complete = false): void => {
+      lifetime.finished = true
+      signal?.removeEventListener('abort', onAbort)
+      conclude(socket, head, complete && !framer.endsAtClose && framer.excess === 0)
+    }
     const onAbort = (): void => { try { controllerRef?.error(wire.abortReason(signal)) } catch { /* already settled */ } finish() }
     // The abort is watched for the life of the body, not per read.
     const reading: RoutedRequest = { ...request, signal: undefined }
@@ -145,18 +172,18 @@ export function installRoutedCore (
       async pull (controller) {
         try {
           for (;;) {
-            if (framer.done) { controller.close(); finish(); return }
+            if (framer.done) { controller.close(); finish(true); return }
             const chunk = leftover ?? await read(socket, reading, host)
             leftover = undefined
             if (chunk === undefined) {
-              if (framer.endsAtClose) { controller.close(); finish(); return }
+              if (framer.endsAtClose) { controller.close(); finish(true); return }
               throw wire.networkError(`${host}: the connection closed before the response body completed`)
             }
             // A piece is handed on as its own buffer: a view over the socket's
             // chunk would expose unrelated bytes to code reading `.buffer`.
             const pieces = framer.feed(chunk).filter((p) => p.byteLength > 0)
             for (const piece of pieces) controller.enqueue(piece.byteLength === piece.buffer.byteLength ? piece : piece.slice())
-            if (framer.done) { controller.close(); finish(); return }
+            if (framer.done) { controller.close(); finish(true); return }
             if (pieces.length > 0) return
           }
         } catch (error) {
@@ -177,7 +204,7 @@ export function installRoutedCore (
     }
     let body: ReadableStream<Uint8Array> | null = null
     if (method === 'HEAD' || NULL_BODY_STATUSES.includes(head.status)) {
-      void socket.close()
+      conclude(socket, head, head.status !== 101 && head.rest.byteLength === 0)
     } else {
       body = bodyStream(socket, request, head, url.host)
       const encoding = wire.headerValue(head.headers, 'content-encoding')
@@ -206,38 +233,49 @@ export function installRoutedCore (
     let bodySource = req.body
     let body: ExtractedBody | undefined
     for (let hop = 0; ; hop++) {
-      // The grant is checked again on every hop: a redirect to a host the
-      // app was never granted fails here rather than going native mid-chain.
-      const socket = await dial.open(url, req.signal, hop === 0)
-      if (socket === undefined) return undefined
-      try {
-        if (bodySource !== undefined && bodySource !== null && body === undefined) body = await extract(bodySource)
-        await send(socket, req, wire.requestHead(method, url, headers, body), body, url.host)
-        const head = await wire.readHead(async () => await read(socket, req, url.host), new Uint8Array(0))
-        if (!REDIRECT_STATUSES.includes(head.status)) return respond(socket, req, head, method, url, hop > 0)
-        if (req.redirect === 'error') throw wire.networkError(`${url.host} redirected, and the request said redirect: 'error'`)
-        if (req.redirect === 'manual') { void socket.close(); return opaqueRedirect(url) }
-        const location = wire.headerValue(head.headers, 'location')
-        if (location === undefined) return respond(socket, req, head, method, url, hop > 0)
-        void socket.close()
-        if (hop + 1 > MAX_REDIRECTS) throw wire.networkError(`more than ${MAX_REDIRECTS} redirects`)
-        let next: URL
-        try { next = new URL(location, url) } catch { throw wire.networkError(`${url.host} redirected to an invalid URL`) }
-        if (next.protocol !== 'http:' && next.protocol !== 'https:') throw wire.networkError(`${url.host} redirected to ${next.protocol}`)
-        if (next.hash === '' && url.hash !== '') next.hash = url.hash
-        if ((head.status === 303 && method !== 'GET' && method !== 'HEAD') || ((head.status === 301 || head.status === 302) && method === 'POST')) {
-          method = 'GET'
-          bodySource = undefined
-          body = undefined
-          headers = headers.filter(([k]) => !BODY_HEADERS.includes(k.toLowerCase()))
+      // Only a request the peer was told to keep the connection for may use one, or leave one, in the pool.
+      const keeps = wire.headerValue(headers, 'connection')?.toLowerCase() === 'keep-alive'
+      // A connection the peer had already ended is replaced once, never twice.
+      for (let again = false; ; again = true) {
+        // The grant is checked again on every hop: a redirect to a host the
+        // app was never granted fails here rather than going native mid-chain.
+        // A pooled connection was checked when it was dialled, and the broker
+        // closes it when the grant or the route that allowed it ends.
+        const socket = await dial.open(url, req.signal, hop === 0, keeps && !again)
+        if (socket === undefined) return undefined
+        try {
+          if (bodySource !== undefined && bodySource !== null && body === undefined) body = await extract(bodySource)
+          await send(socket, req, wire.requestHead(method, url, headers, body), body, url.host)
+          const received = await wire.readHead(async () => await read(socket, req, url.host), new Uint8Array(0))
+          const head = { ...received, keepAlive: received.keepAlive && keeps }
+          if (!REDIRECT_STATUSES.includes(head.status)) return respond(socket, req, head, method, url, hop > 0)
+          if (req.redirect === 'error') throw wire.networkError(`${url.host} redirected, and the request said redirect: 'error'`)
+          if (req.redirect === 'manual') { conclude(socket, head, bodyEnded(head)); return opaqueRedirect(url) }
+          const location = wire.headerValue(head.headers, 'location')
+          if (location === undefined) return respond(socket, req, head, method, url, hop > 0)
+          conclude(socket, head, bodyEnded(head))
+          if (hop + 1 > MAX_REDIRECTS) throw wire.networkError(`more than ${MAX_REDIRECTS} redirects`)
+          let next: URL
+          try { next = new URL(location, url) } catch { throw wire.networkError(`${url.host} redirected to an invalid URL`) }
+          if (next.protocol !== 'http:' && next.protocol !== 'https:') throw wire.networkError(`${url.host} redirected to ${next.protocol}`)
+          if (next.hash === '' && url.hash !== '') next.hash = url.hash
+          if ((head.status === 303 && method !== 'GET' && method !== 'HEAD') || ((head.status === 301 || head.status === 302) && method === 'POST')) {
+            method = 'GET'
+            bodySource = undefined
+            body = undefined
+            headers = headers.filter(([k]) => !BODY_HEADERS.includes(k.toLowerCase()))
+          }
+          if (next.origin !== url.origin) headers = headers.filter(([k]) => !ORIGIN_BOUND_HEADERS.includes(k.toLowerCase()))
+          url = next
+          break
+        } catch (error) {
+          const stale = socket.stale
+          void socket.close()
+          if (req.signal?.aborted === true) throw wire.abortReason(req.signal)
+          if (stale && !again) continue
+          if (error instanceof TypeError && error.message === 'Failed to fetch') throw error
+          throw wire.networkError(`${url.host}: ${error instanceof Error ? error.message : String(error)}`)
         }
-        if (next.origin !== url.origin) headers = headers.filter(([k]) => !ORIGIN_BOUND_HEADERS.includes(k.toLowerCase()))
-        url = next
-      } catch (error) {
-        void socket.close()
-        if (req.signal?.aborted === true) throw wire.abortReason(req.signal)
-        if (error instanceof TypeError && error.message === 'Failed to fetch') throw error
-        throw wire.networkError(`${url.host}: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
   }
