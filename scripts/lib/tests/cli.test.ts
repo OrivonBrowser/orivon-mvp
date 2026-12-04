@@ -1,6 +1,51 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { commandLine } from '../cli.mjs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { commandLine, git, gitShow, mergeBaseOf, trackedFiles } from '../cli.mjs'
+
+describe('git helpers', () => {
+  let repo: string
+  let first: string
+
+  beforeAll(() => {
+    repo = mkdtempSync(join(tmpdir(), 'orivon-cli-git-'))
+    git(['init', '-q', '-b', 'main'], { cwd: repo })
+    writeFileSync(join(repo, 'a.txt'), 'one\n')
+    git(['add', 'a.txt'], { cwd: repo })
+    git(['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'one'], { cwd: repo })
+    first = git(['rev-parse', 'HEAD'], { cwd: repo }).trim()
+  })
+
+  afterAll(() => { rmSync(repo, { recursive: true, force: true }) })
+
+  it('returns stdout untrimmed, and feeds stdin when given', () => {
+    expect(git(['ls-files'], { cwd: repo })).toBe('a.txt\n')
+    expect(git(['hash-object', '--stdin'], { cwd: repo, input: 'one\n' }).trim()).toMatch(/^[0-9a-f]{40,64}$/)
+  })
+
+  it('throws with git\'s exit code and stderr', () => {
+    expect(() => git(['rev-parse', '--verify', 'no-such-ref'], { cwd: repo })).toThrow(/fatal/)
+  })
+
+  it('shows a file at a ref, and answers undefined where git cannot', () => {
+    expect(gitShow(first, 'a.txt', { cwd: repo })).toBe('one\n')
+    expect(gitShow(first, 'missing.txt', { cwd: repo })).toBeUndefined()
+    expect(gitShow('no-such-ref', 'a.txt', { cwd: repo })).toBeUndefined()
+  })
+
+  it('names the merge base, and throws where there is none', () => {
+    expect(mergeBaseOf('main', 'HEAD', { cwd: repo })).toBe(first)
+    expect(() => mergeBaseOf('no-such-ref', 'HEAD', { cwd: repo })).toThrow()
+  })
+
+  it('lists tracked files, and throws outside a work tree', () => {
+    expect(trackedFiles(repo)).toEqual(['a.txt'])
+    const outside = mkdtempSync(join(tmpdir(), 'orivon-cli-nogit-'))
+    try { expect(() => trackedFiles(outside)).toThrow() } finally { rmSync(outside, { recursive: true, force: true }) }
+  })
+})
 
 describe('commandLine', () => {
   it('spawns the command directly, with no shell, off Windows', () => {

@@ -22,14 +22,14 @@
  *
  * Plain Node and `fetch`, so it runs on Windows and macOS as it does on Linux (Rule 8).
  */
-import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { get as httpsGet } from 'node:https'
 import { isIPv4 } from 'node:net'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isInvokedDirectly } from '../lib/cli.mjs'
+import { fetchExitCode, holdsPinned, isPinned, isRequired, keepPinned } from './pinned.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const RESOURCES_DIR = join(here, '..', '..', 'resources')
@@ -58,8 +58,6 @@ export function notPublished(name) {
 
 const isNotPublished = (failure) => failure.includes('is not published yet (its manifest has no CID)')
 
-const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
-
 /** The IPFS gateways the verifier asks, read from the one place they are listed. */
 export function gatewaysFrom(endpointsSource) {
   const list = /gateways:\s*\[([^\]]*)\]/.exec(endpointsSource)?.[1]
@@ -83,16 +81,6 @@ function messageOf(error) {
   return reason === undefined ? error.message : `${error.message} (${reason})`
 }
 
-/** Whether `bytes` are the pinned file. */
-function matches(entry, bytes) {
-  return bytes.length === entry.bytes && sha256(bytes) === entry.sha256
-}
-
-/** Whether `path` holds the pinned file. */
-async function isInPlace(path, entry) {
-  return existsSync(path) && matches(entry, await readFile(path))
-}
-
 /**
  * Fetches each missing or altered file. Resolves to the failures, one line each; an empty list means every
  * file is in place.
@@ -114,7 +102,7 @@ export async function fetchLocalNode({ directory, name = basename(directory), lo
   const manifest = JSON.parse(readFileSync(join(directory, `${name}.json`), 'utf8'))
   const failures = []
   const missing = []
-  for (const entry of manifest.files) if (!(await isInPlace(join(directory, entry.name), entry))) missing.push(entry)
+  for (const entry of manifest.files) if (!(await holdsPinned(join(directory, entry.name), entry))) missing.push(entry)
   if (missing.length === 0) {
     await rm(stampPath(directory), { force: true })
     return failures
@@ -135,16 +123,11 @@ export async function fetchLocalNode({ directory, name = basename(directory), lo
   await mkdir(directory, { recursive: true })
   let fetched = 0
   for (const entry of missing) {
-    const target = join(directory, entry.name)
-    const temp = `${target}.download`
+    const read = () => (local_ ? readFile(join(local, entry.name)) : download(entry, manifest.cid, asked, { fetchImpl, addressFetch, addressOf, stallMs }))
     try {
-      const bytes = local_ ? await readFile(join(local, entry.name)) : await download(entry, manifest.cid, asked, { fetchImpl, addressFetch, addressOf, stallMs })
-      if (!matches(entry, bytes)) throw new Error('it does not match its pinned size and sha256')
-      await writeFile(temp, bytes)
-      await rename(temp, target)
+      await keepPinned(join(directory, entry.name), entry, read, 'it does not match its pinned size and sha256')
       fetched += 1
     } catch (error) {
-      await rm(temp, { force: true })
       if (local_) {
         failures.push(`could not get ${entry.name}: ${messageOf(error)}`)
         continue
@@ -281,7 +264,7 @@ async function pinnedBytes(entry, response, touch) {
   }
   touch()
   const bytes = await bodyOf(response, touch)
-  if (!matches(entry, bytes)) throw new Error('not the pinned file')
+  if (!isPinned(bytes, entry)) throw new Error('not the pinned file')
   return bytes
 }
 
@@ -369,12 +352,11 @@ export async function fetchLocalNodes({ resources = RESOURCES_DIR, ...options } 
 
 /** Fails a required fetch for any failure but a node not being published yet, which builds a package without it. */
 export function exitCodeFor(failures, required) {
-  const real = failures.filter((failure) => !isNotPublished(failure))
-  return real.length > 0 && required ? 1 : 0
+  return fetchExitCode(failures.filter((failure) => !isNotPublished(failure)), required)
 }
 
 if (isInvokedDirectly(import.meta.url)) {
-  const required = process.argv.includes('--required')
+  const required = isRequired()
   const failures = await fetchLocalNodes({ retry: required || process.argv.includes('--retry') })
   for (const failure of failures) console.error(`[fetch-local-nodes] ${failure}`)
   if (failures.length > 0) console.error('[fetch-local-nodes] a node stays off until its files are in place; ask again now with: node scripts/build/fetch-local-nodes.mjs --retry')

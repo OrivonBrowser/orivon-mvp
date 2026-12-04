@@ -14,10 +14,11 @@
 // (the dependencies, the lockfile, a tsconfig, the vitest config) runs everything, as does --all.
 //
 //   npm run test:changed [-- --base <ref>] [-- --all] [-- --dry]
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { git, mergeBaseOf } from '../lib/cli.mjs'
 
 const FULL_RUN = [/^package(-lock)?\.json$/, /^tsconfig[^/]*\.json$/, /^vitest\.config\.[cm]?[jt]s$/]
 const CODE = /\.(?:[cm]?[jt]s|tsx|json)$/
@@ -77,8 +78,8 @@ export function planTestRun (changed, named, declared) {
   return files.size === 0 ? { mode: 'none' } : { mode: 'related', files: [...files].sort() }
 }
 
-function git (...args) {
-  return execFileSync('git', args, { encoding: 'utf8' }).split('\n').filter((line) => line !== '')
+function gitLines (...args) {
+  return git(args).split('\n').filter((line) => line !== '')
 }
 
 /** What of package.json a unit test can see: the module type, and the dependencies and overrides (the Node shim's version among them). */
@@ -90,15 +91,15 @@ export function dependencyFingerprint (text) {
 /** Whether that differs from the merge base: a new script alone changes no test. */
 function dependenciesChanged (mergeBase) {
   try {
-    return dependencyFingerprint(execFileSync('git', ['show', `${mergeBase}:package.json`], { encoding: 'utf8' })) !== dependencyFingerprint(readFileSync('package.json', 'utf8'))
+    return dependencyFingerprint(git(['show', `${mergeBase}:package.json`])) !== dependencyFingerprint(readFileSync('package.json', 'utf8'))
   } catch {
     return true
   }
 }
 
 function changedPaths (base) {
-  const [mergeBase] = git('merge-base', base, 'HEAD')
-  const paths = new Set([...git('diff', '--name-only', mergeBase), ...git('ls-files', '--others', '--exclude-standard')])
+  const mergeBase = mergeBaseOf(base)
+  const paths = new Set([...gitLines('diff', '--name-only', mergeBase), ...gitLines('ls-files', '--others', '--exclude-standard')])
   if (paths.has('package.json') && !dependenciesChanged(mergeBase)) paths.delete('package.json')
   // A deleted file has no tests left to run; the tests that imported it changed too, or fail in CI.
   return [...paths].filter((path) => existsSync(path))
@@ -106,7 +107,7 @@ function changedPaths (base) {
 
 function namedBy (name) {
   try {
-    return git('grep', '-l', '-F', name, '--', ...UNIT_TESTS)
+    return gitLines('grep', '-l', '-F', name, '--', ...UNIT_TESTS)
   } catch {
     return [] // git grep exits 1 when nothing matches.
   }
@@ -115,7 +116,7 @@ function namedBy (name) {
 /** The declarations of every unit test, those of an untracked test included. */
 export function declaredReads () {
   try {
-    return parseDeclarations(git('grep', '--untracked', '-I', '-E', '^// test:changed reads ', '--', ...UNIT_TESTS))
+    return parseDeclarations(gitLines('grep', '--untracked', '-I', '-E', '^// test:changed reads ', '--', ...UNIT_TESTS))
   } catch {
     return [] // git grep exits 1 when nothing matches.
   }

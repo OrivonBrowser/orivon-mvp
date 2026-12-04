@@ -2,9 +2,9 @@
 // imports), so scripts/build/build-reuse.mjs can skip a build whose inputs have not changed. Git only, argument
 // arrays and no shell, so it runs the same on Windows and macOS.
 import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { join, posix } from 'node:path'
+import { git } from '../lib/cli.mjs'
 
 export const KINDS = ['e2e', 'ordinary']
 
@@ -114,17 +114,10 @@ const ENV_PREFIXES = ['VITE_', 'MAIN_VITE_', 'PRELOAD_VITE_', 'RENDERER_VITE_']
 
 const KEY_FORMAT = '2'
 
-/** @returns {Buffer} stdout of git run in `root`, with no optional lock taken on the index. */
-function git (root, args, input) {
-  return execFileSync('git', ['--no-optional-locks', ...args], {
-    cwd: root,
-    input,
-    stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
-    maxBuffer: 1024 * 1024 * 1024
-  })
-}
+/** git in `root`, with no optional lock taken on the index. */
+const lockless = (root, args, input) => git(['--no-optional-locks', ...args], { cwd: root, input })
 
-const paths = (output) => output.toString('utf8').split('\0').filter(Boolean)
+const paths = (output) => output.split('\0').filter(Boolean)
 /**
  * The blob id of every file the working tree holds under BUILD_INPUTS and `extra` (the files the configuration
  * imports), by path: the index's id for a file unchanged since it was staged, git's own hash of the file for one
@@ -138,21 +131,21 @@ function workingTreeBlobs (root, extra) {
   const blobs = new Map()
   // A file marked assume-unchanged or skip-worktree hides its edits from `-m`, so its index id could be stale.
   // `-v` puts a status letter and a space before each path.
-  if (paths(git(root, ['ls-files', '-v', '-z', '--', ...inputs])).some((entry) => !entry.startsWith('H ') && kept(entry.slice(2)))) return null
-  for (const entry of paths(git(root, ['ls-files', '-s', '-z', '--', ...inputs]))) {
+  if (paths(lockless(root, ['ls-files', '-v', '-z', '--', ...inputs])).some((entry) => !entry.startsWith('H ') && kept(entry.slice(2)))) return null
+  for (const entry of paths(lockless(root, ['ls-files', '-s', '-z', '--', ...inputs]))) {
     const [, id, stage, path] = /^\d+ ([0-9a-f]+) (\d)\t([^]*)$/.exec(entry) ?? []
     if (id === undefined || stage !== '0' || path === undefined) return null
     if (kept(path)) blobs.set(path, id)
   }
-  const deleted = new Set(paths(git(root, ['ls-files', '-d', '-z', '--', ...inputs])).filter(kept))
+  const deleted = new Set(paths(lockless(root, ['ls-files', '-d', '-z', '--', ...inputs])).filter(kept))
   for (const path of deleted) blobs.delete(path)
   const toHash = [
-    ...paths(git(root, ['ls-files', '-m', '-z', '--', ...inputs])).filter((path) => !deleted.has(path)),
-    ...paths(git(root, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...inputs]))
+    ...paths(lockless(root, ['ls-files', '-m', '-z', '--', ...inputs])).filter((path) => !deleted.has(path)),
+    ...paths(lockless(root, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...inputs]))
   ].filter(kept)
   if (toHash.some((path) => path.includes('\n'))) return null
   if (toHash.length > 0) {
-    const ids = git(root, ['hash-object', '--stdin-paths'], toHash.join('\n') + '\n').toString('utf8').split('\n')
+    const ids = lockless(root, ['hash-object', '--stdin-paths'], toHash.join('\n') + '\n').split('\n')
     if (!toHash.every((_path, index) => /^[0-9a-f]{40,64}$/.test(ids[index] ?? ''))) return null
     toHash.forEach((path, index) => blobs.set(path, ids[index] ?? ''))
   }
@@ -203,7 +196,7 @@ export function buildKey (root, kind, env, runtime = {}) {
   }
   try {
     // An empty prefix says `root` is the top of its work tree: below another project's top, that project's ignore rules decide what is an input.
-    if (git(root, ['rev-parse', '--show-prefix']).toString('utf8').trim() !== '') return null
+    if (lockless(root, ['rev-parse', '--show-prefix']).trim() !== '') return null
     const imports = configImports(root)
     if (imports === null) return null
     const blobs = workingTreeBlobs(root, imports)

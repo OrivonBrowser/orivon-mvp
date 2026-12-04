@@ -11,10 +11,9 @@
  * open-questions and readability logs, the devlog, most of docs/planning) is exempt: it says what was true
  * when it was written (CLAUDE.md Rule 2). So are the files of a pre-installed site, kept as the site published them. Imports `node:*` only.
  */
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
-import { isInvokedDirectly } from '../lib/cli.mjs'
+import { isInvokedDirectly, trackedFiles } from '../lib/cli.mjs'
 
 const TEXT_EXT = /\.(md|ts|tsx|mjs|js|json|yml|yaml)$/
 const SKIPPED_FILES = /(^|\/)(package-lock\.json|[^/]*\.generated\.[^/]*)$/
@@ -118,10 +117,6 @@ export function checkLayout (files, readme) {
     if (!folders.has(row)) problems.push(`the Layout table of test/README.md names ${row}/, which does not exist`)
   }
   return problems
-}
-
-export function trackedFiles (root) {
-  return execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter((file) => file !== '')
 }
 
 if (isInvokedDirectly(import.meta.url)) {

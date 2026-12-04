@@ -8,10 +8,9 @@
  * Reads the contracts as text and imports `node:*` only: a guard that imported them could be switched
  * off by the change it exists to catch.
  */
-import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { isInvokedDirectly } from '../lib/cli.mjs'
+import { gitShow, isInvokedDirectly, mergeBaseOf } from '../lib/cli.mjs'
 import { changedSection } from './app-behaviours.mjs'
 
 export const CONTRACTS_DIR = 'src/contracts'
@@ -102,28 +101,20 @@ export function findUnrecordedSurfaceChanges ({ baseSnapshot, headSnapshot, base
   return unrecorded
 }
 
-function showAt (root, ref, path) {
-  try {
-    return execFileSync('git', ['show', `${ref}:${path}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-  } catch {
-    return null
-  }
-}
-
 /** @returns {{ ok: boolean, unrecorded: { file: string, why: string }[], skipped?: string }} */
 export function checkAgainstBase (root, ref) {
   let base
   try {
-    base = execFileSync('git', ['merge-base', 'HEAD', ref], { cwd: root, encoding: 'utf8' }).trim()
+    base = mergeBaseOf(ref, 'HEAD', { cwd: root })
   } catch {
     return { ok: false, unrecorded: [], skipped: `no merge base between HEAD and ${ref}; fetch the base branch with full history` }
   }
-  const baseSnapshot = showAt(root, base, SNAPSHOT)
-  if (baseSnapshot === null) return { ok: true, unrecorded: [], skipped: `${SNAPSHOT} does not exist at ${ref}: nothing to compare` }
+  const baseSnapshot = gitShow(base, SNAPSHOT, { cwd: root })
+  if (baseSnapshot === undefined) return { ok: true, unrecorded: [], skipped: `${SNAPSHOT} does not exist at ${ref}: nothing to compare` }
   const unrecorded = findUnrecordedSurfaceChanges({
     baseSnapshot,
     headSnapshot: readFileSync(join(root, SNAPSHOT), 'utf8'),
-    baseChangelog: showAt(root, base, CHANGELOG) ?? '',
+    baseChangelog: gitShow(base, CHANGELOG, { cwd: root }) ?? '',
     headChangelog: readFileSync(join(root, CHANGELOG), 'utf8')
   })
   return { ok: unrecorded.length === 0, unrecorded }
