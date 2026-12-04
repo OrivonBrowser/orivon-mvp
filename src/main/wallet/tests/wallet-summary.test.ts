@@ -354,11 +354,11 @@ describe('recent activity', () => {
 })
 
 describe('where a button leads', () => {
-  it('opens the wallet page, the Send view, and the list of accounts for a backup, never a path built from an account id', async () => {
+  it('opens the wallet page, the Send view, and the Accounts list where an Account is set up and backed up, never a path built from an account id', async () => {
     const fixture = await walletFixture()
     const { summary } = await summaryOf(fixture)
     expect(summary.addressOf('wallet')).toBe('orivon://wallet')
     expect(summary.addressOf('send')).toBe('orivon://wallet/send')
-    expect(summary.addressOf('backup')).toBe('orivon://wallet/accounts')
+    expect(summary.addressOf('accounts')).toBe('orivon://integrations/type/account')
   })
 })

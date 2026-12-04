@@ -1,13 +1,13 @@
 // The one table from a payload type to the code that checks it, hashes it and signs it. An Account signs a payload
 // type that has a handler here and refuses every other; `index.ts` lists the same words.
-import type { SignRequest } from '../account.js'
-import { signSchnorr, xOnlyPublicKey } from '../keys/secp256k1.js'
-import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload } from './btc.js'
-import { DIGEST_ECDSA, DIGEST_SCHNORR, signDigestPayload } from './digest.js'
-import { ETH_PAYLOAD_TYPES, ETH_SCHEME } from './eth.js'
-import { signEthPayload } from './eth-sign.js'
-import { NOSTR_EVENT, nostrEventDigest } from './nostr.js'
-import type { HandlerOutcome, PayloadHandler, SigningKeys } from './signing-keys.js'
+import type { SignRequest } from '../../../wallet/account.js'
+import { signSchnorr, xOnlyPublicKey } from '../../../wallet/keys/secp256k1.js'
+import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload } from '../../../wallet/sign-payloads/btc.js'
+import { DIGEST_ECDSA, DIGEST_SCHNORR, signDigestPayload } from '../../../wallet/sign-payloads/digest.js'
+import { ETH_PAYLOAD_TYPES, ETH_SCHEME } from '../../../wallet/sign-payloads/eth.js'
+import { signEthPayload } from '../../../wallet/sign-payloads/eth-sign.js'
+import { NOSTR_EVENT, nostrEventDigest } from '../../../wallet/sign-payloads/nostr.js'
+import type { HandlerOutcome, PayloadHandler, SigningKeys } from '../../../wallet/sign-payloads/signing-keys.js'
 
 const NOSTR_SCHEME = 'secp256k1-schnorr'
 

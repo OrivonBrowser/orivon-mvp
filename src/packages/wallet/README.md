@@ -8,7 +8,7 @@ this package holds is what an installed Account holds.
 |---|---|---|
 | `packet.ts` | The files of the site: the two pages, the sources of their scripts, the manifest | No |
 | `integration/` | The declaration (`declaration.ts`: ids, descriptors, the manifest) and the two documents (`pages.ts`) | No: plain TypeScript, read by the build and by the page scripts |
-| `account/` | What runs in the Account's pages: the signer, the envelope that seals a phrase, the storage of the accounts, the `ACCOUNT_0_1` answers, the first run and the panel | No: plain TypeScript for a Chromium page |
+| `account/` | What runs in the Account's pages: the signer and the payload handlers it signs through (`handlers.ts`), the envelope that seals a phrase, the storage of the accounts, the `ACCOUNT_0_1` answers, the first run and the panel | No: plain TypeScript for a Chromium page |
 | `main/index.ts` | The door: `WALLET_PACKET`, the listing core's list of packets takes | No |
 | `tests/` | The no-privilege test, the import-graph test over the page scripts, the packet's assembly | Plain vitest |
 

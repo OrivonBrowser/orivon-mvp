@@ -147,7 +147,7 @@ function readyNodes (view: Ready, handlers: PopoverHandlers): HTMLElement[] {
   if (view.backup) {
     const banner = element('div', 'backup')
     banner.setAttribute('role', 'status')
-    banner.append(element('span', '', 'Back up your account'), button('back-up', 'Back up', 'back-up', () => { handlers.openWallet('backup') }))
+    banner.append(element('span', '', 'Back up your account'), button('back-up', 'Back up', 'back-up', () => { handlers.openWallet('accounts') }))
     nodes.push(banner)
   }
   const rows = element('ul', 'rows')
@@ -182,7 +182,7 @@ export function viewNodes (view: PopoverView, handlers: PopoverHandlers): HTMLEl
     case 'setting-up':
       return message('Setting up your account...')
     case 'no-account':
-      return message('You do not have an account yet.', { label: 'Open wallet', key: 'open-wallet', press: () => { handlers.openWallet('wallet') } })
+      return message('You do not have an account yet.', { label: 'Set up an account', key: 'set-up', press: () => { handlers.openWallet('accounts') } })
     case 'ready':
       return readyNodes(view, handlers)
     case 'payments':

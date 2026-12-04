@@ -1,5 +1,5 @@
 // Starts the wallet's own stores: the addresses handed out and to whom, how each caller came to be connected, what integrations' sites may use of an Account, the signing log, and
-// the series a person confirmed. The wallet keeps no key and no phrase: an Account is an integration, and the phrases of the one the build lists are its own (`src/packages/wallet/`).
+// the series a person confirmed. The wallet keeps no key and no phrase: an Account is an integration, and the phrases of the one the build lists are its own.
 import { join } from 'node:path'
 import type { Principal } from '../../broker/policy/principal.js'
 import { sleepOrAbort } from '../../protocols/resolution/timing.js'

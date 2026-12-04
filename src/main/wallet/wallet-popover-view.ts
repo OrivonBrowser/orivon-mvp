@@ -47,8 +47,8 @@ export interface NetworkOption {
   readonly label: string
 }
 
-/** Where `Open wallet` and the buttons beside it lead; main builds the address from its own state. */
-export type WalletTarget = 'wallet' | 'backup' | 'send'
+/** Where `Open wallet` and the buttons beside it lead: the wallet page, the Accounts list of the Integrations page (where an Account is set up and backed up) or the Send view; main builds the address from its own state. */
+export type WalletTarget = 'wallet' | 'accounts' | 'send'
 
 export const PRIVATE_NOTICE = 'The Orivon wallet is not available in a private window.'
 export const PRIVATE_HINT = 'To use your account here, turn on Allow in private windows for it on the Integrations page, in a normal window.'

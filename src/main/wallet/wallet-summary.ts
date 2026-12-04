@@ -11,6 +11,7 @@ import { ago } from '../verifier/status-view.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { BalanceChain, BalanceSnapshot, ChainBalance, WalletBalances, WalletNetwork } from './balances.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
+import { ACCOUNTS_ADDRESS } from './wallet-notice.js'
 import { accountName } from './address-views.js'
 import { createDeriver, codesServedBy } from './wallet-addresses.js'
 import type { AccountRef, WalletCode } from './wallet-addresses.js'
@@ -147,7 +148,7 @@ const holdsCoins = (snapshot: BalanceSnapshot): boolean => [snapshot.ethereum, s
 export interface WalletSummary {
   /** `reads` false builds from what is known and starts no read: a push after a balance landed. */
   build: (selection: Selection, reads?: boolean) => Promise<Built>
-  /** Where a button leads: the wallet page, the page of the shown account for its backup, or the import view. */
+  /** Where a button leads: the wallet page, the Accounts list where an Account is set up and backed up, or the Send view. */
   addressOf: (to: WalletTarget) => string
 }
 
@@ -217,10 +218,10 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
 
   return {
     build,
-    // Recovery phrases are made, imported and backed up in each Account's own page, which the wallet page's Accounts view points to.
+    // Recovery phrases are made, imported and backed up in each Account's own page, opened from its row in the Accounts list.
     addressOf (to) {
       if (to === 'send') return 'orivon://wallet/send'
-      return to === 'backup' ? 'orivon://wallet/accounts' : 'orivon://wallet'
+      return to === 'accounts' ? ACCOUNTS_ADDRESS : 'orivon://wallet'
     }
   }
 }

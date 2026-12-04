@@ -14,7 +14,6 @@ export const NO_ACCOUNT_WORDS = 'Your wallet has no account.'
 export const NEEDS_SETUP_WORDS = 'An Account this site asked to use needs setup, so its request was not carried out.'
 const NEEDS_SETUP_HINT = 'Open the Integrations page and read the row of the Account to see why.'
 const PRIVATE_HINT = "To use an Account here, turn on 'Allow in private windows' for it in a normal window."
-export const WALLET_ADDRESS = 'orivon://wallet'
 export const ACCOUNTS_ADDRESS = 'orivon://integrations/type/account'
 
 /** The question for one case. The origin is shown as every other question shows it, computed from the committed address. */
@@ -22,7 +21,7 @@ export function noticeSpec (reason: WalletUnavailable, origin: string): Question
   const shown = formatOriginForDisplay(origin)
   switch (reason) {
     case 'private': return { kind: 'notice', message: PRIVATE_WINDOW_WORDS, detail: PRIVATE_HINT, origin: shown, buttons: ['Close'], cancelId: 0 }
-    case 'no-account': return { kind: 'notice', message: NO_ACCOUNT_WORDS, origin: shown, buttons: ['Open wallet', 'Close'], cancelId: 1 }
+    case 'no-account': return { kind: 'notice', message: NO_ACCOUNT_WORDS, origin: shown, buttons: ['Set up an account', 'Close'], cancelId: 1 }
     case 'needs-setup': return { kind: 'notice', message: NEEDS_SETUP_WORDS, detail: NEEDS_SETUP_HINT, origin: shown, buttons: ['Open Integrations', 'Close'], cancelId: 1 }
   }
 }
@@ -51,8 +50,7 @@ export function createWalletNotice (deps: WalletNoticeDeps): WalletNotice {
     deps.ask(caller, noticeSpec(reason, origin), withdraw.signal).then(
       (result) => {
         if (result.clicked !== true) return
-        if (reason === 'no-account' && result.response === 0) deps.openTab(WALLET_ADDRESS, caller)
-        else if (reason === 'needs-setup' && result.response === 0) deps.openTab(ACCOUNTS_ADDRESS, caller)
+        if ((reason === 'no-account' || reason === 'needs-setup') && result.response === 0) deps.openTab(ACCOUNTS_ADDRESS, caller)
       },
       (error: unknown) => { console.error('[wallet] the notice could not be shown:', error) }
     ).then(ended)

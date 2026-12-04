@@ -186,11 +186,11 @@ describe('the buttons that lead into the wallet page', () => {
   it('opens the address main builds for the target, after the reply', async () => {
     const { ask, actions, addressOf } = setup()
     await ask({ type: 'summary' })
-    expect(await ask({ type: 'openWallet', to: 'backup' })).toBeUndefined()
+    expect(await ask({ type: 'openWallet', to: 'accounts' })).toBeUndefined()
     expect(actions.openPage).not.toHaveBeenCalled()
     await later()
-    expect(addressOf).toHaveBeenCalledWith('backup', builtFor().shown)
-    expect(actions.openPage).toHaveBeenCalledWith('orivon://wallet/backup')
+    expect(addressOf).toHaveBeenCalledWith('accounts')
+    expect(actions.openPage).toHaveBeenCalledWith('orivon://wallet/accounts')
   })
 
   it('opens the Send view for `send`, after the reply, and drops every word next to it', async () => {
@@ -199,7 +199,7 @@ describe('the buttons that lead into the wallet page', () => {
     expect(await ask({ type: 'openWallet', to: 'send' })).toBeUndefined()
     expect(actions.openPage).not.toHaveBeenCalled()
     await later()
-    expect(addressOf).toHaveBeenCalledWith('send', builtFor().shown)
+    expect(addressOf).toHaveBeenCalledWith('send')
     expect(actions.openPage).toHaveBeenCalledExactlyOnceWith('orivon://wallet/send')
     for (const to of ['Send', 'send ', 'sends', 'transfer', 'pay', '/send', 'wallet/send', 'orivon://wallet/send', ['send'], { send: true }, 0, null]) await ask({ type: 'openWallet', to })
     await later()
