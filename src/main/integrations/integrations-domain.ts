@@ -44,7 +44,7 @@ import type { HoldersFacts } from './standard-holders.js'
 import { standardIsOn } from '../standards/standard-switch.js'
 import { defaultHealth, listSettings, pageList } from './page-rows.js'
 import type { BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
-import { withBlockLists, withHostCosts, withVerified } from './row-decorators.js'
+import { withBlockLists, withHostCosts, withKeptKeys, withVerified } from './row-decorators.js'
 import type { BlockListFacts } from './row-decorators.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
@@ -217,7 +217,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
-          const costed = deps.hostCostOf === undefined ? held : withHostCosts(held, entries, deps.hostCostOf)
+          const costed = withKeptKeys(deps.hostCostOf === undefined ? held : withHostCosts(held, entries, deps.hostCostOf), entries)
           const marked = deps.marks === undefined ? costed : withMarks(costed, entries, deps.marks)
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
