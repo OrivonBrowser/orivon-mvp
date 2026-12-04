@@ -56,7 +56,7 @@ import { installModels } from './install-models.js'
 import { installWebFetch } from './install-web-fetch.js'
 import type { ModelInputs } from './install-models.js'
 import { createRegistryProviders } from './registry-providers.js'
-import { answersGroup } from './standard-router.js'
+import { firstAnswering } from './followed-code.js'
 import type { StandardsService } from './standards-service.js'
 
 export interface InstallStandardsInputs {
@@ -149,7 +149,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   for (const node of made) {
     standards.providers.add(node.provider)
     if ('level' in node.rating) standards.connectionLevels.rate(node.provider.id, { ...node.rating, by: RATER })
-    else standards.connectionLevels.follow(node.provider.id, followedProvider(standards, node.rating.follows))
+    else standards.connectionLevels.follow(node.provider.id, firstAnswering(standards, { code: node.rating.follows.code, groups: [node.rating.follows.group] }))
   }
   // The code of the cryptocurrencies this browser supports is answered by the browser and by no provider an integration adds.
   standards.providers.add(createCryptoAccessProvider(() => cryptoCodesOn(ctx, (code) => standards.view.isBrowserOnly(code))), { core: true })
@@ -213,11 +213,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   return hold
 }
 
-/** The provider that answers `group` of `code` for the browser's own calls now: the first of the person's order, as the router asks them. */
-function followedProvider (standards: StandardsService, { code, group }: { readonly code: string, readonly group: string }): () => string | undefined {
-  return () => standards.providers.providersFor(code, 'internal:browser').find((provider) => answersGroup(provider, code, group))?.id
-}
-
 /**
  * An installed provider's level is what the score providers say of the integration that answers, which they file under the identity its row and its install record give
  * (`identityOfEntry`, the one every other row of Integrations is judged under): the provider is named by its row's id or its principal, and its own declaration is never read for a level.
@@ -225,7 +220,8 @@ function followedProvider (standards: StandardsService, { code, group }: { reado
 function connectionSourceOf (ctx: SubsystemContext, scores: InstallStandardsInputs['integrationScores']): ConnectionSource {
   return {
     identityOf: (providerId) => {
-      const row = ctx.integrations?.entries().find((entry) => !entry.builtIn && (entry.id === providerId || entry.principal === providerId))
+      // A row that runs a bundle is filed under it, built in or installed; a built-in row with no principal is the browser's own, and Orivon rated it.
+      const row = ctx.integrations?.entries().find((entry) => (!entry.builtIn || entry.principal !== undefined) && (entry.id === providerId || entry.principal === providerId))
       return row === undefined ? undefined : identityOfEntry(row, (principal) => ctx.integrations?.grants.get(principal))
     },
     ask: async (identity, waitMs) => { await scores.integrationFor(identity, waitMs) },

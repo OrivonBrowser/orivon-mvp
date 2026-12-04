@@ -266,3 +266,105 @@ describe('whether the rating of an installed provider is still being asked for',
     expect(levels.pending('prices')).toBe(false)
   })
 })
+
+describe('a provider that reads through another, never shown better connected than it', () => {
+  const ATTILA: ConnectionRating = { level: 1, by: 'Attila' }
+  const ORIVON: ConnectionRating = { level: 3, by: 'Orivon' }
+
+  /** A source that settles the integration filed as the installed provider `node` at `rating`. */
+  function installed (rating: ConnectionRating | undefined) {
+    const settled = new Map<string, ConnectionRating>()
+    const asked: string[] = []
+    const levels = createConnectionLevels()
+    levels.attach({
+      identityOf: (providerId) => providerId === 'node' ? PINNED : undefined,
+      ask: async (identity) => { asked.push(idOf(identity)); if (rating !== undefined) settled.set(idOf(identity), rating) },
+      known: (identity) => settled.get(idOf(identity))
+    })
+    return { levels, asked }
+  }
+
+  it('shows the lower of its own level and the one of the provider that answers', async () => {
+    const { levels } = installed(ORIVON)
+    levels.rate('helios', ATTILA)
+    levels.bound('node', () => 'helios')
+    expect(levels.levelOf('node')).toBe('not rated')
+    expect(await levels.refresh('node')).toEqual(ATTILA)
+    levels.rate('helios', { level: 4, by: 'Orivon' })
+    expect(levels.levelOf('node')).toEqual(ORIVON)
+  })
+
+  it('is not rated while either is not rated, or while nothing answers', async () => {
+    const { levels } = installed(ORIVON)
+    levels.bound('node', () => 'helios')
+    await levels.refresh('node')
+    expect(levels.levelOf('node')).toBe('not rated')
+    levels.rate('helios', ORIVON)
+    expect(levels.levelOf('node')).toEqual(ORIVON)
+    levels.bound('node', () => undefined)
+    expect(levels.levelOf('node')).toBe('not rated')
+    const unrated = installed(undefined)
+    unrated.levels.rate('helios', ORIVON)
+    unrated.levels.bound('node', () => 'helios')
+    expect(await unrated.levels.refresh('node')).toBe('not rated')
+  })
+
+  it('reads the cap each time, so the provider the person put first is the one that caps it', async () => {
+    const { levels } = installed(ORIVON)
+    levels.rate('helios', ATTILA)
+    levels.rate('light', { level: 4, by: 'Orivon' })
+    let answering = 'helios'
+    levels.bound('node', () => answering)
+    await levels.refresh('node')
+    expect(levels.levelOf('node')).toEqual(ATTILA)
+    answering = 'light'
+    expect(levels.levelOf('node')).toEqual(ORIVON)
+  })
+
+  it('is replaced by a second call, and taken off by unbound and by forget', async () => {
+    const { levels } = installed(ORIVON)
+    levels.rate('helios', ATTILA)
+    levels.rate('light', { level: 4, by: 'Orivon' })
+    levels.bound('node', () => 'helios')
+    levels.bound('node', () => 'light')
+    await levels.refresh('node')
+    expect(levels.levelOf('node')).toEqual(ORIVON)
+    levels.bound('node', () => 'helios')
+    expect(levels.levelOf('node')).toEqual(ATTILA)
+    levels.unbound('node')
+    expect(levels.levelOf('node')).toEqual(ORIVON)
+    levels.bound('node', () => 'helios')
+    levels.forget('node')
+    expect(levels.levelOf('node')).toEqual(ORIVON)
+    levels.unbound('never-capped')
+  })
+
+  it('asks the score providers about the one that answers as well as about itself, and is pending while either is', async () => {
+    const asked: string[] = []
+    const settled = new Map<string, ConnectionRating>()
+    const state = { answered: false }
+    const levels = createConnectionLevels()
+    const OTHER: IntegrationIdentity = { kind: 'pinned', bundleHash: 'sha256:' + 'cd'.repeat(32), declarationId: 'other' }
+    levels.attach({
+      identityOf: (providerId) => providerId === 'node' ? PINNED : providerId === 'other' ? OTHER : undefined,
+      ask: async (identity) => { asked.push(idOf(identity)); settled.set(idOf(identity), ORIVON) },
+      known: (identity) => settled.get(idOf(identity)),
+      pending: () => !state.answered
+    })
+    levels.bound('node', () => 'other')
+    expect(levels.pending('node')).toBe(true)
+    expect(await levels.refresh('node')).toEqual(ORIVON)
+    expect(asked).toEqual([PINNED_ID, idOf(OTHER)])
+    state.answered = true
+    expect(levels.pending('node')).toBe(false)
+  })
+
+  it('is not rated for two that cap each other, as two that follow each other are', async () => {
+    const { levels } = installed(ORIVON)
+    levels.rate('node', ORIVON)
+    levels.rate('helios', ORIVON)
+    levels.bound('node', () => 'helios')
+    levels.bound('helios', () => 'node')
+    expect(levels.levelOf('node')).toBe('not rated')
+  })
+})

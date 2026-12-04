@@ -35,6 +35,13 @@ export interface ConnectionLevels {
    * provider that works through another is as well connected as the one that answers it. `of` names nobody while nothing answers.
    */
   follow (providerId: string, of: () => string | undefined): void
+  /**
+   * Caps the level of `providerId`, a provider that has a level of its own, by the provider `of` names each time it is read: a provider that reads through another is never shown better connected
+   * than the one that answers it. The level is the lower of the two; when either is "not rated", or `of` names nobody, it is "not rated". A second call replaces the first.
+   */
+  bound (providerId: string, of: () => string | undefined): void
+  /** Takes the cap of `bound` off: the provider shows the level it has of its own. */
+  unbound (providerId: string): void
   forget (providerId: string): void
   /** Where the levels of installed providers come from. A second call replaces the first. */
   attach (source: ConnectionSource): void
@@ -59,6 +66,7 @@ const MAX_FOLLOWED = 4
 export function createConnectionLevels (): ConnectionLevels {
   const rated = new Map<string, ConnectionRating>()
   const followed = new Map<string, () => string | undefined>()
+  const bounded = new Map<string, () => string | undefined>()
   let source: ConnectionSource | undefined
 
   /** The provider whose level `providerId` shows, when it has no level of its own. */
@@ -66,15 +74,26 @@ export function createConnectionLevels (): ConnectionLevels {
     return rated.has(providerId) ? undefined : followed.get(providerId)?.()
   }
 
-  function levelOf (providerId: string, hops = 0): ConnectionRating | 'not rated' {
+  /** What the provider earns on its own: Orivon's curated level, else what the score providers settled for its integration. */
+  function ownLevel (providerId: string): ConnectionRating | 'not rated' {
     const curated = rated.get(providerId)
     if (curated !== undefined) return { level: curated.level, by: curated.by }
-    if (followed.has(providerId)) {
+    const identity = source?.identityOf(providerId)
+    return identity === undefined ? 'not rated' : settledFor(identity)
+  }
+
+  function levelOf (providerId: string, hops = 0): ConnectionRating | 'not rated' {
+    if (!rated.has(providerId) && followed.has(providerId)) {
       const target = followedBy(providerId)
       return target === undefined || hops >= MAX_FOLLOWED ? 'not rated' : levelOf(target, hops + 1)
     }
-    const identity = source?.identityOf(providerId)
-    return identity === undefined ? 'not rated' : settledFor(identity)
+    const own = ownLevel(providerId)
+    const cap = bounded.get(providerId)
+    if (cap === undefined) return own
+    const target = cap()
+    if (target === undefined || hops >= MAX_FOLLOWED || own === 'not rated') return 'not rated'
+    const limit = levelOf(target, hops + 1)
+    return limit === 'not rated' ? 'not rated' : limit.level < own.level ? limit : own
   }
 
   function settledFor (identity: IntegrationIdentity): ConnectionRating | 'not rated' {
@@ -89,7 +108,10 @@ export function createConnectionLevels (): ConnectionLevels {
       return target !== undefined && hops < MAX_FOLLOWED && pending(target, hops + 1)
     }
     const identity = source?.identityOf(providerId)
-    return identity !== undefined && settledFor(identity) === 'not rated' && source?.pending?.(identity) === true
+    if (identity !== undefined && settledFor(identity) === 'not rated' && source?.pending?.(identity) === true) return true
+    // A capped provider is not rated while the provider that caps it has yet to answer, too.
+    const target = bounded.get(providerId)?.()
+    return identity !== undefined && target !== undefined && hops < MAX_FOLLOWED && pending(target, hops + 1)
   }
 
   async function ask (identity: IntegrationIdentity, waitMs: number | undefined): Promise<void> {
@@ -107,20 +129,23 @@ export function createConnectionLevels (): ConnectionLevels {
       return levelOf(providerId)
     }
     const identity = rated.has(providerId) ? undefined : source?.identityOf(providerId)
-    if (identity === undefined) return levelOf(providerId)
-    await ask(identity, waitMs)
+    if (identity !== undefined) await ask(identity, waitMs)
+    const cap = bounded.get(providerId)?.()
+    if (cap !== undefined && hops < MAX_FOLLOWED) await refresh(cap, waitMs, hops + 1)
     return levelOf(providerId)
   }
 
   return {
     levelOf: (providerId) => levelOf(providerId),
     follow: (providerId, of) => { followed.set(providerId, of) },
+    bound: (providerId, of) => { bounded.set(providerId, of) },
+    unbound: (providerId) => { bounded.delete(providerId) },
     rate (providerId, rating) {
       if (!isConnectionLevel(rating.level)) throw new Error('connection level must be 1, 2, 3 or 4')
       if (typeof rating.by !== 'string' || rating.by.length === 0) throw new Error('connection rater must be named')
       rated.set(providerId, { level: rating.level, by: rating.by })
     },
-    forget: (providerId) => { rated.delete(providerId); followed.delete(providerId) },
+    forget: (providerId) => { rated.delete(providerId); followed.delete(providerId); bounded.delete(providerId) },
     attach: (next) => { source = next },
     refresh: async (providerId, waitMs) => await refresh(providerId, waitMs),
     pending: (providerId) => pending(providerId),

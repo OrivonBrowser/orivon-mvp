@@ -26,6 +26,30 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return revived
   }
   const invalid = (message: string): Error => revive({ code: 'invalid', message })
+  /** The errors `refusal` made. The set stays in this closure, so a function that throws one declined the call on purpose and nothing else can make an error that says so. */
+  const refusals = new WeakSet<object>()
+  /** `orivonIntegration.refusal(reason)`: the error for a function to throw when it declines a call on purpose. Never throws: a reason that is not text is read as empty. */
+  const refusal = (reason?: unknown): Error => {
+    const made = revive({ code: 'invalid', message: typeof reason === 'string' ? reason.slice(0, 2048) : '' })
+    refusals.add(made)
+    return made
+  }
+  const wasRefusal = (error: unknown): boolean => {
+    try {
+      return typeof error === 'object' && error !== null && refusals.has(error)
+    } catch { /* a proxy that throws made no refusal */ }
+    return false
+  }
+  /**
+   * `orivonIntegration.condition(id, words?)`: hands what it was given to the bridge, which cleans the words and sends them; the browser judges the id and the number of matters. Returns nothing and
+   * never throws, whatever it is given. An id that is no text, and words that are given and are no text, go on as the empty text, which the browser drops and logs; text is cut here to what a message may
+   * carry (64 characters of id, 1,024 of words), so a huge string never crosses.
+   */
+  const condition = (id?: unknown, words?: unknown): void => {
+    try {
+      bridge.condition(typeof id === 'string' ? id.slice(0, 64) : '', words === undefined ? undefined : typeof words === 'string' ? words.slice(0, 1024) : '')
+    } catch { /* a report never fails what the page was doing */ }
+  }
   /**
    * A call's `progress`: hands the text and the fraction to the bridge, which cleans, cuts, paces and sends them. It is the same function whether the browser
    * listens or not, returns nothing and never throws, whatever it is given; only text is passed on, cut here to 1,024 characters (the bridge reads at most
@@ -208,8 +232,9 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
         return mark.proven ? { ok: true, value, proven: true, ...(mark.block === undefined ? {} : { block: mark.block }) } : { ok: true, value }
       } catch (error) {
         const message = messageOf(error)
-        const words = typeof error === 'object' && error !== null ? unavailableWords.get(error) : undefined
-        return { ok: false, code: codeOf(error), ...(message === undefined ? {} : { message }), ...(words === undefined || codeOf(error) !== 'unavailable' ? {} : { words }) }
+        const declined = wasRefusal(error)
+        const words = !declined && typeof error === 'object' && error !== null ? unavailableWords.get(error) : undefined
+        return { ok: false, code: declined ? 'invalid' : codeOf(error), ...(declined ? { refused: true } : {}), ...(message === undefined ? {} : { message }), ...(words === undefined || codeOf(error) !== 'unavailable' ? {} : { words }) }
       } finally {
         mark.over = true
         if (!streaming) running.delete(id)
@@ -224,7 +249,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
         return { ok: true, done: step.done === true, value: step.value }
       } catch (error) {
         release(id)
-        return { ok: false, code: codeOf(error) }
+        return wasRefusal(error) ? { ok: false, code: 'invalid', refused: true } : { ok: false, code: codeOf(error) }
       }
     }
     /** The asker no longer wants the answer: the signal fires, and a stream's iterator is given back (what it yields after is dropped). */
@@ -288,5 +313,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown) => void) | undefined
   Reflect.deleteProperty(target, tunnelKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), unavailable, ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), condition, refusal, unavailable, ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

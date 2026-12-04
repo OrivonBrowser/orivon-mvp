@@ -9,8 +9,14 @@ export const STRIKE_WINDOW_MS = 10 * 60_000
 /** A failing integration is skipped this long after its last strike; then a call is let through to find out whether it recovered. */
 export const RETRY_AFTER_MS = 60_000
 
-/** A deadline missed, a reply that is not what the standard defines, a host that stopped and was started again, operators that named different vaults for a chain, a connection a tunnel's code would not open. */
-export type StrikeKind = 'deadline' | 'malformed' | 'crash' | 'disagreement' | 'refused'
+/** A strike older than the window is forgotten when it is read; a flood of them inside it keeps no more than this many, the newest. */
+const MOST_KEPT = 100
+
+/**
+ * A deadline missed, a reply that is not what the standard defines, a host that stopped and was started again, operators that named different vaults for a chain, a connection a tunnel's
+ * code would not open, or something an integration reported of itself in words of its own (`report`).
+ */
+export type StrikeKind = 'deadline' | 'malformed' | 'crash' | 'disagreement' | 'refused' | 'reported'
 
 export interface Failing {
   /** When the strike that made it failing came (milliseconds since the epoch). */
@@ -19,6 +25,8 @@ export interface Failing {
   readonly strikes: number
   /** The kind of every strike inside the window, or `mixed` when they differ. */
   readonly kind: StrikeKind | 'mixed'
+  /** The words of the latest report, when the strikes are reports. */
+  readonly words?: string
 }
 
 /** What the router saw of each call, by the id of the provider that was asked. */
@@ -37,6 +45,10 @@ export interface Strikes {
    * `askedAt` is not counted when the last deadline strike came after that moment: the calls were in flight together, and one stall is one strike.
    */
   record (id: string, kind: StrikeKind, askedAt?: number): Failing | undefined
+  /** Counts a strike of kind `reported` against `id`, with the words the integration gave: what a person reads when it makes `id` failing. As `record` otherwise. */
+  report (id: string, words: string): Failing | undefined
+  /** How many strikes `id` holds inside the window now, failing or not. */
+  count (id: string): number
   /** An answer in the shape the standard defines: clears every strike. True when the integration was failing. */
   clean (id: string): boolean
   /** Whether `id` is failing now, and since when. */
@@ -58,7 +70,7 @@ export interface StrikesOptions {
 }
 
 interface Tally {
-  strikes: Array<{ readonly at: number, readonly kind: StrikeKind }>
+  strikes: Array<{ readonly at: number, readonly kind: StrikeKind, readonly words?: string }>
   since: number | undefined
   /** When the call that is finding out whether a failing integration recovered was made. */
   trial: number | undefined
@@ -66,18 +78,19 @@ interface Tally {
   lastDeadline: number | undefined
 }
 
-const COUNT_WORDS: Readonly<Record<Failing['kind'], (times: string) => string>> = {
+const COUNT_WORDS: Readonly<Record<Failing['kind'], (times: string, failing: Failing) => string>> = {
   deadline: (times) => `did not answer ${times}`,
   malformed: (times) => `answered in a shape the standard does not allow ${times}`,
   crash: (times) => `stopped ${times}`,
   disagreement: (times) => `the operators differed on the vault ${times}`,
   refused: (times) => `refused a connection ${times}`,
+  reported: (times, failing) => `says ${failing.words ?? 'something is wrong'}, ${times}`,
   mixed: (times) => `failed ${times}`
 }
 
-/** What a person reads after 'Failing:': 'did not answer 3 times'. */
+/** What a person reads after 'Failing:': 'did not answer 3 times', or, for what an integration reported, 'says <its words>, 3 times' (the caller puts the integration's name before it). */
 export function failingWords (failing: Failing): string {
-  return COUNT_WORDS[failing.kind](`${String(failing.strikes)} times`)
+  return COUNT_WORDS[failing.kind](`${String(failing.strikes)} times`, failing)
 }
 
 export function createStrikes (options: StrikesOptions = {}): Strikes {
@@ -112,7 +125,8 @@ export function createStrikes (options: StrikesOptions = {}): Strikes {
     if (record.since === undefined) return undefined
     const kinds = new Set(record.strikes.map((strike) => strike.kind))
     const [only] = kinds
-    return { since: record.since, strikes: record.strikes.length, kind: kinds.size === 1 && only !== undefined ? only : 'mixed' }
+    const words = [...record.strikes].reverse().find((strike) => strike.words !== undefined)?.words
+    return { since: record.since, strikes: record.strikes.length, kind: kinds.size === 1 && only !== undefined ? only : 'mixed', ...(words === undefined ? {} : { words }) }
   }
 
   /** Failing, and either struck or tried within the retry time. */
@@ -123,23 +137,28 @@ export function createStrikes (options: StrikesOptions = {}): Strikes {
     return record.trial !== undefined && now() - record.trial < RETRY_AFTER_MS
   }
 
+  function count (id: string, kind: StrikeKind, askedAt: number | undefined, words: string | undefined): Failing | undefined {
+    const time = now()
+    const record = fresh(id) ?? { strikes: [], since: undefined, trial: undefined, lastDeadline: undefined }
+    if (kind === 'deadline') {
+      if (askedAt !== undefined && record.lastDeadline !== undefined && askedAt <= record.lastDeadline) return stateOf(record)
+      record.lastDeadline = time
+    }
+    record.trial = undefined
+    record.strikes.push(words === undefined ? { at: time, kind } : { at: time, kind, words })
+    if (record.strikes.length > MOST_KEPT) record.strikes.splice(0, record.strikes.length - MOST_KEPT)
+    records.set(id, record)
+    const was = record.since !== undefined
+    if (record.strikes.length >= STRIKE_LIMIT && record.since === undefined) record.since = time
+    const state = stateOf(record)
+    if (!was && state !== undefined) announce(id)
+    return state
+  }
+
   return {
-    record (id, kind, askedAt) {
-      const time = now()
-      const record = fresh(id) ?? { strikes: [], since: undefined, trial: undefined, lastDeadline: undefined }
-      if (kind === 'deadline') {
-        if (askedAt !== undefined && record.lastDeadline !== undefined && askedAt <= record.lastDeadline) return stateOf(record)
-        record.lastDeadline = time
-      }
-      record.trial = undefined
-      record.strikes.push({ at: time, kind })
-      records.set(id, record)
-      const was = record.since !== undefined
-      if (record.strikes.length >= STRIKE_LIMIT && record.since === undefined) record.since = time
-      const state = stateOf(record)
-      if (!was && state !== undefined) announce(id)
-      return state
-    },
+    record: (id, kind, askedAt) => count(id, kind, askedAt, undefined),
+    report: (id, words) => count(id, 'reported', undefined, words),
+    count: (id) => fresh(id)?.strikes.length ?? 0,
     clean (id) {
       const record = fresh(id)
       if (record === undefined) return false

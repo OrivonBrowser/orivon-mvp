@@ -2,7 +2,8 @@
 // it do what a spec needs to watch (hold a call open, ask the browser for another code, say what it was handed, refuse). It
 // refuses what the standard's tests ask it to refuse: an address that is none and a range of logs it will not scan. A site that
 // carries a table of calls (table.js) also answers `call` from it, and follows an offchain lookup the way the standard has a node do;
-// one that carries a map of code (`codes`) answers `getCode` from it, as a node holds the contracts of a chain.
+// one that carries a map of code (`codes`) answers `getCode` from it, as a node holds the contracts of a chain. One address makes it
+// decline the call on purpose (`orivonIntegration.refusal`), and `reportCondition` says how it stands (`orivonIntegration.condition`).
 const CHAIN_ID = 1
 const HEAD = 19_000_000
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/
@@ -19,13 +20,14 @@ const CONTEXT = '0x00000000000000000000000000000000000000f3'
 const REFUSE = '0x00000000000000000000000000000000000000f4'
 const NESTED_SLOW = '0x00000000000000000000000000000000000000f5'
 const OWN = '0x00000000000000000000000000000000000000f6'
+const DECLINE = '0x00000000000000000000000000000000000000f7'
 /** Addresses that make the node ask the browser for a balance of its own, with proof asked or not, and record what came back (`nodeState().asked`). */
-const ASK_WITH = '0x00000000000000000000000000000000000000f7'
-const ASK_ONLY = '0x00000000000000000000000000000000000000f8'
-const ASK_PLAIN = '0x00000000000000000000000000000000000000f9'
+const ASK_WITH = '0x00000000000000000000000000000000000000f8'
+const ASK_ONLY = '0x00000000000000000000000000000000000000f9'
+const ASK_PLAIN = '0x00000000000000000000000000000000000000fa'
 /** Addresses whose reading the node fails with `unavailable` in words: the text of the site's `sentence` option, and a text that is no sentence of the browser's. */
-const SAY_SENTENCE = '0x00000000000000000000000000000000000000fa'
-const SAY_OTHER = '0x00000000000000000000000000000000000000fb'
+const SAY_SENTENCE = '0x00000000000000000000000000000000000000fb'
+const SAY_OTHER = '0x00000000000000000000000000000000000000fc'
 /** The address the nodes ask for, and answer with the balance of `BALANCES`. */
 const ASKED = '0x00000000000000000000000000000000000000a1'
 /** The text of `unavailable` that is no sentence of the browser's. */
@@ -189,6 +191,12 @@ window.tryProvide = ({ code, names }) => {
   }
 }
 
+/** Reports how the node stands under `id`, with `words`, or clears it when it has none, as a service that knows its own state would; what the page sent is what the host's seam reads back. */
+window.reportCondition = ({ id, words }) => {
+  window.orivonIntegration.condition(id, words)
+  return true
+}
+
 /** Names the functions this page leaves out of what it provides from its next start on, as a node built before the standard gained them does. */
 window.leaveOut = (names) => { localStorage.setItem('left-out', JSON.stringify(names)) }
 
@@ -209,6 +217,7 @@ const readonly = {
         state.handed.push(Object.keys(context).sort())
         return told(`depth=${String(context.depth)}`)
       case REFUSE: throw refuse('invalid', 'this address is refused')
+      case DECLINE: throw window.orivonIntegration.refusal('this address is declined')
       case OWN: return await ownScore()
       case ASK_WITH: return await askedBalance(context, 'with', ASKED)
       case ASK_ONLY: return await askedBalance(context, 'only', ASKED)

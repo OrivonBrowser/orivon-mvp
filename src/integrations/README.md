@@ -8,7 +8,7 @@ is read, and how a need is matched and ranked (`catalogue-feed.ts`). The kill sw
 revocation list and what it names (`revocations.ts`), the rows it turns off (`revoked-rows.ts`), and the namespaces and
 codes no integration may claim, and the names the internet's DNS answers, which a resolver's row waits below the engine row for (`reserved.ts`), the address schemes the active, working rows of `protocol` integrations claim by the router's rule (`claimed-schemes.ts`: one active row per scheme, not revoked, no scheme the browser or the internet keeps, and nothing that says whether a row is built in) and the origin names the browser keeps for its own integrations, which no site's bundle installs at (`reserved-origin.ts`). The schemes a site serves for the pages it opens, while it is open, are `protocol-scopes.ts`: one scope for each scheme, the tabs in it, its token and the claim it holds. The messages a hosted integration and the browser exchange over a host's channel, with
 the checks on each, are `host-protocol.ts`. How long a hosted integration's host lives is `lifetime.ts` (its states, the ten idle
-minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. Keeping a component's background instance running, and the wait between restarts, is `background-run.ts`. Design:
+minutes, who starts at launch), and what counts against an integration that answers badly is `strikes.ts`. A component's background run and the wait between restarts: `background-run.ts`. Design:
 [`integrations.md`](../../docs/architecture/integrations.md), sections Registry, The kill switch and Packages.
 A shared library's name is `library-ref.ts`: the grammar of a library's id (`lib.<name>@<semver>`), the `LibraryRef` that names one copy of it (`id`, `version`, `sha256`) and the function that reads one from a declaration. A library is a WebAssembly module with no state and no grants, shared by hash between the Web3sites and integrations that carry it; where the copies are kept and how a page is served from them is [`src/main/libraries/`](../main/libraries/) and [`src/loader/serve/library-route.ts`](../loader/serve/library-route.ts).
 A site's publisher is `publisher.ts`: what stands for it (an account and a key, a fixed address, or none that can be observed), how a read of it is compared with the one recorded at install, and why an integration was stopped. The name of the package an origin offers, who holds it and its verified mark are `package-name.ts`.
@@ -108,9 +108,7 @@ every later list look older.
 **Lifetime and strikes are rules over a clock that comes in.** [`lifetime.ts`](lifetime.ts) steps a host between `idle`, `starting`,
 `running`, `sleeping` and `failed` and says which on-demand host is due to sleep; [`strikes.ts`](strikes.ts) keeps three strikes inside
 ten minutes as the line between working and failing, lets one call through a minute after the last strike and no other while it is out, counts calls in flight together as one miss, and clears the strikes on a
-clean answer. Neither reads a clock, starts a process or keeps a file: `src/main/integration-host/lifetime-manager.ts` supplies the
-clock and acts on the answers. A document that is up is `running` whatever was expected, because a host started while its
-predecessor was leaving finds the state `idle`.
+clean answer; a worded report of the integration (`condition`, `condition-report.ts`) is a `reported` strike under its own id, a declined call (`refusal`) none. Neither reads a clock: `src/main/integration-host/lifetime-manager.ts` supplies the clock and acts. A document that is up is `running` whatever was expected.
 
 **An AI agent runs only while it is the one in use.** [`registry-model.ts`](registry-model.ts)'s `runsHost(row)` is the one place that says
 whether a row lets its integration's host run: any row that is not off, except that an `ai-agent` row must be `on`, not `idle`. An agent

@@ -186,6 +186,15 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   /** Whether the entry declares `code` in `uses`, or declares a code that serves it. */
   const declaresUse = (code: string): boolean => declared.uses.some((used) => satisfiesCode(used, code))
 
+  /** What the integration said of how it stands: the browser's rules judge it, and a flood of them is dropped as a flood of requests is refused. */
+  function onCondition (message: Extract<FromIntegration, { type: 'condition' }>): void {
+    if (!takeToken()) {
+      failures.note('condition', 'limit', 'too many requests, so this report was dropped')
+      return
+    }
+    deps.condition?.(message.id, message.words)
+  }
+
   function onReply (message: Extract<FromIntegration, { type: 'reply' }>): void {
     const held = pending.get(message.id)
     if (held === undefined) {
@@ -199,7 +208,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     }
     if (!message.ok) {
       failures.replied(held.what, message.code, message.detail)
-      held.finish({ ok: false, error: reportedFailure(message.code, message.words) })
+      held.finish({ ok: false, error: reportedFailure(message) })
       return
     }
     if ('stream' in message) {
@@ -389,6 +398,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       case 'cancel': outStreams.cancel(message.id); return
       case 'tunnel-opened': return
       case 'progress': onProgress(message); return
+      case 'condition': onCondition(message); return
       case 'background-ended': deps.backgroundEnded?.(message.failure); return
       case 'use':
       case 'plan':

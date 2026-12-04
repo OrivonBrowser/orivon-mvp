@@ -22,6 +22,7 @@ import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesU
 import { loadRowMode, setLoadRowMode } from '../support/load-order-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
+import { reportedLog } from '../support/report-log-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { launchNode, seam } from './channel-support.js'
 import { launchSites, reaches } from './lifetime-support.js'
@@ -243,6 +244,44 @@ it('offers Report this problem on the card of an installed integration that fail
     expect(label).toContain('(integration,')
     expect(label).not.toContain('Chain node')
     expect(label).not.toContain(new URL(run.nodeOrigin).host)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it('[app:integration-says-how-it-stands] says what an installed node reports of how it stands, after the third report, on its card and on its row, clears it when the node does, and drops a report that breaks a rule with a line in the report', async () => {
+  const run = await launchNode()
+  try {
+    const { app } = run
+    const id = `${run.origin}#node`
+    const report = async (matter: string, words?: string): Promise<unknown> => await seam(app, 'call', run.node, 'reportCondition', { id: matter, ...(words === undefined ? {} : { words }) })
+    const page = await openIntegrations(app, findChrome(app), '/health')
+    await report('vaults', 'the operators   disagree')
+    await report('vaults', 'the operators disagree')
+    // Two reports are no failure, and the row stays among the providers.
+    expect(await cardIds(page)).not.toContain(id)
+    await report('vaults', 'the operators disagree')
+    expect(await waitFor(async () => (await cardIds(page)).includes(id), 15_000)).toBe(true)
+    expect(await card(page, id).locator('.card-words').textContent()).toBe('Failing: Chain node says the operators disagree, 3 times')
+    expect(await card(page, id).locator('.dot.danger').count()).toBe(1)
+    const nodes = await openIntegrations(app, findChrome(app), '/type/network-node?code=ETH_NET_0_1_READONLY')
+    expect(await waitFor(async () => ((await nodes.locator('.irow', { hasText: 'Chain node' }).locator('.row-health').first().textContent().catch(() => null)) ?? '').includes('Chain node says the operators disagree, 3 times'))).toBe(true)
+
+    // Clearing the matter, as the node does when it recovers, takes the card away.
+    await report('vaults')
+    await openHealth(page)
+    expect(await waitFor(async () => !(await cardIds(page)).includes(id))).toBe(true)
+
+    // A report that breaks a rule counts for nothing and is a line in the log a bug report carries.
+    for (const [matter, words] of [['Bad Id', 'words'], ['x'.repeat(33), 'words'], ['vaults', '']] as const) await report(matter, words)
+    for (const matter of ['one', 'two', 'three', 'four', 'five']) await report(matter, 'held')
+    const logged = await reportedLog(app, findChrome(app), (lines) => lines.filter((line) => line.includes('a condition was dropped')).length >= 4)
+    const dropped = logged.filter((line) => line.includes('a condition was dropped'))
+    expect(dropped.some((line) => line.includes('its id is a lower-case letter'))).toBe(true)
+    expect(dropped.some((line) => line.includes('its words are plain text'))).toBe(true)
+    expect(dropped.some((line) => line.includes('4 ids hold reports already'))).toBe(true)
+    expect(dropped.every((line) => line.includes('[integration-host] integration:'))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await run.close()

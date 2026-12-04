@@ -52,6 +52,11 @@ export interface ChannelDeps extends ChannelAgentDeps {
   readonly log?: HostLogSink
   /** The host is the one an install tests the integration with before anything of it is kept: what its functions refuse the install's vectors for is no failure, and is written as the install's check. */
   readonly installCheck?: true
+  /**
+   * What the document says of how the integration stands (`orivonIntegration.condition`): a report under `id` with `words`, or with none the clearing of `id`. The words are cleaned and `id` is only
+   * a text of at most 64 characters: the receiver keeps the rules of an id and of the matters one integration may hold, and drops what breaks them.
+   */
+  readonly condition?: (id: string, words: string | undefined) => void
   /** The component's background instance ended by itself, in this failure or by returning. */
   readonly backgroundEnded?: (failure: OrivonErrorCode | undefined) => void
   /** The document's implementation of a declared code lacks functions the standard defines: the code was refused whole and nothing is routed to it. Told with no functions each time a document provides the code, so a note an earlier host left is taken back. */

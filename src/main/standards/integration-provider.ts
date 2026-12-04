@@ -1,11 +1,13 @@
 // The provider an installed integration that runs as a page or a component in a host of its own answers through: it asks the host's channel, checks what comes back, and
 // collapses every failure to `unavailable`, so the router walks on to the next provider; a write function's failure is `timeout`, since the write may have left. 'invalid', 'timeout' and 'limit' come
-// only from the browser's own checks; a provider can never pass a 'denied' off as the asker's revoked grant. That holds for a function that streams as for one that does not: every read of the
+// only from the browser's own checks, and 'invalid' from a function that declined the call on purpose (`orivonIntegration.refusal`), which ends the router's walk for a read as for a write;
+// a provider can never pass a 'denied' off as the asker's revoked grant. That holds for a function that streams as for one that does not: every read of the
 // integration's stream that fails, before its first item or after, is told to the router as the call path's failure is, and so is an item or a final value that breaks the shape or the
 // bytes the standard sets, which also costs the integration a strike. Plain TypeScript.
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
+import { isDeclined } from '../../integrations/condition-report.js'
 import { streamChecker, type StreamChecker } from '../../standards/call-shape.js'
 import type { FunctionSpec } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -59,6 +61,12 @@ function checkerOf (registry: IntegrationProviderOptions['registry'], code: stri
 const isStream = (value: unknown): value is ProviderStream =>
   typeof value === 'object' && value !== null && typeof (value as Partial<ProviderStream>)[Symbol.asyncIterator] === 'function'
 
+/**
+ * What a call the integration declined on purpose (`orivonIntegration.refusal`) is to the router: `invalid`, whose walk ends there for a read as for a write. It is no strike: the service said no, and nothing
+ * was done, so no later provider is handed the call's bytes by mistake and none is asked.
+ */
+const declinedCall = (): Error => fail('invalid', 'the integration declined the call')
+
 /** What any failure of the integration is to the router: `unavailable`, or for a function that writes `timeout`, since `unavailable` would hand the same bytes to the next provider. */
 function collapsed (registry: IntegrationProviderOptions['registry'], code: string, fn: string): Error {
   return writes(registry, code, fn) ? fail('timeout', 'the call took too long') : unavailable('the integration could not answer')
@@ -76,10 +84,13 @@ function collapsedStream (stream: ProviderStream, failure: () => Error, broken: 
       let inner: AsyncIterator<unknown, unknown, undefined>
       try { inner = stream[Symbol.asyncIterator]() } catch { throw failure() }
       let over = false
+      let started = false
       return {
         next: async () => {
           let step: IteratorResult<unknown, unknown>
-          try { step = await inner.next() } catch { throw failure() }
+          // A refusal before the first item ends the router's walk as it does for a plain call; once an item has gone out no other provider can take over, so it is a failure like any other.
+          try { step = await inner.next() } catch (error) { throw isDeclined(error) && !started ? declinedCall() : failure() }
+          started = true
           if (over) return step
           if (broken(step)) throw failure()
           if (step.done === true) over = true
@@ -141,6 +152,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         }
         return value
       } catch (error) {
+        if (isDeclined(error)) throw declinedCall()
         // Only the words of the closed set `page-words.ts` holds reach the asker, and only for a read: a function that writes answers `timeout`, which carries none.
         const words = pageUnavailableText(reportedWords(error))
         if (words !== undefined && !writes(options.registry, code, fn)) throw unavailable(words)
