@@ -33,7 +33,7 @@ describe('liveNameEvidence, where the bytes came from', () => {
 
   describe('for a contract a name\'s web3 record names', () => {
     const ADDRESS = '0x00000000000000000000000000000000000A1101'
-    const via = { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: ADDRESS.toLowerCase() }
+    const via = { id: 'p0123456789ab', name: 'web3:// on Ethereum', scheme: 'web3', spelling: ADDRESS.toLowerCase() }
     const contract = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => provenance({
       host: 'x.example',
       resolver: 'integration',

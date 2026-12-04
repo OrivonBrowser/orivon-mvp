@@ -7,6 +7,7 @@
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { recordAddressOf } from '../resolution/record-address.js'
+import { recordTypeOf } from '../resolution/walk.js'
 import type { RecordAddress } from '../resolution/record-address.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, RecordType } from '../resolution/records.js'
@@ -35,11 +36,11 @@ interface Addressed {
   readonly address: RecordAddress
 }
 
-/** The first record of `records` that names an address of `scheme`. */
-function addressedBy (records: readonly NameRecord[], scheme: string): Addressed | undefined {
+/** The first record of `records` of the row's type that names an address an integration may be asked to read. */
+function addressedBy (records: readonly NameRecord[], type: string): Addressed | undefined {
   for (const record of records) {
-    const address = recordAddressOf(record)
-    if (address?.scheme === scheme) return { record, address }
+    const address = recordTypeOf(record) === type ? recordAddressOf(record) : undefined
+    if (address !== undefined) return { record, address }
   }
   return undefined
 }
@@ -53,9 +54,9 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
   const via: SchemeClaim = { scheme: source.scheme, followsNames: false, by: { row: source.handle, name: source.name, ...(source.site === undefined ? {} : { site: source.site }) } }
   return {
     id: source.row,
-    supports: (records) => addressedBy(records, source.scheme) !== undefined,
+    supports: (records) => addressedBy(records, source.record) !== undefined,
     async mount (name, records, signal, partition, hints): Promise<MountedSite> {
-      const named = addressedBy(records, source.scheme)
+      const named = addressedBy(records, source.record)
       if (named === undefined) throw new ResolutionError('unsupported', `no record of ${name} names an address of ${source.scheme}://`)
       const { record, address } = named
       const asked = reads()
@@ -64,12 +65,11 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
       // The address goes as the record wrote it: the integration says which it reads, and its refusal is what the person is told, under its name.
       const spelled = await asked.canonical(source.scheme, address.written, signal, undefined, partition, via).catch((error: unknown) => { throw saidBy(error, label) })
       if (!address.spelledAs(spelled)) throw new ResolutionError('unverifiable', `${label} named a ${address.noun} other than the one ${name} names`, true)
-      if (address.refusal !== undefined) throw new ResolutionError('unsupported', address.refusal)
       const site = await asked.mount(source.scheme, spelled, partition, signal, undefined, undefined, via)
       const identity = site.root !== undefined && 'identity' in site.root ? site.root.identity : undefined
       if (identity === undefined) throw new ResolutionError('unverifiable', `${label} did not say which ${address.noun} it read`, true)
       if (!address.identifies(identity)) throw new ResolutionError('unverifiable', `${label} read a ${address.noun} other than the one ${name} names`, true)
-      return { ...site, pointers: [firstStep(name, record)], servedFrom: { via: { ...schemeSourceOf(via.by), spelling: spelled } } }
+      return { ...site, pointers: [firstStep(name, record)], servedFrom: { via: { ...schemeSourceOf(via.by), scheme: source.scheme, spelling: spelled } } }
     }
   }
 }

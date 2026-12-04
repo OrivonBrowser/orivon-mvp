@@ -8,7 +8,7 @@ import { unprovenSourceOf } from './records.js'
 import type { ContentPointer, NameRecord, RecordType } from './records.js'
 
 /** The row-level type of a record: what decides the rows that may load it. A contenthash takes the type of what it points at; undefined when no row could, because this build does not know the codec. */
-export function recordTypeOf (record: NameRecord): RecordType | undefined {
+export function recordTypeOf (record: Pick<NameRecord, 'type' | 'pointer'>): RecordType | undefined {
   if (record.type !== 'contenthash') return record.type
   const pointer = record.pointer
   switch (pointer.kind) {

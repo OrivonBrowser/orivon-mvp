@@ -71,7 +71,7 @@ describe('a row a protocol brought', () => {
     const { reads: made } = reads()
     const mounted = await mountOf(made)
     expect(mounted.pointers).toMatchObject([{ step: 'contenthash', name: 'x.example', record: 'web3', pointer: { kind: 'web3', address: ADDRESS, chain: 'eth' } }])
-    expect(mounted.servedFrom).toEqual({ via: { id: SOURCE.handle, name: SOURCE.name, spelling: ADDRESS } })
+    expect(mounted.servedFrom).toEqual({ via: { id: SOURCE.handle, name: SOURCE.name, scheme: 'web3', spelling: ADDRESS } })
     expect(mounted.root).toEqual({ identity: `eip155:1:0x${'ab'.repeat(20)}@19000000` })
   })
 
@@ -126,11 +126,11 @@ describe('a row a protocol brought', () => {
       await expect(mountOf(made, [record('es-m')], { ...SOURCE, site: 'web3.example' })).rejects.toMatchObject({ message: `web3:// on Ethereum from web3.example says: ${REFUSAL}` })
     })
 
-    it('is refused in this build\'s own words for a chain only Ethereum mainnet is verified on, even when the integration reads it, and mounts nothing', async () => {
+    it('judges no chain itself: a record naming another chain mounts when the integration reads it, the refusal being the integration\'s to give', async () => {
       const { reads: made, seen } = reads({ canonical: async (_scheme, written) => written })
-      const error = await mountOf(made, [record('es-m')]).catch((caught: unknown) => caught)
-      expect(error).toMatchObject({ failure: 'unsupported', message: 'this build verifies contracts on one chain only, and the record names one on es-m' })
-      expect(seen.mounted).toEqual([])
+      const mounted = await mountOf(made, [record('es-m')])
+      expect(mounted.pointers).toMatchObject([{ record: 'web3', pointer: { kind: 'web3', chain: 'es-m' } }])
+      expect(seen.mounted).toHaveLength(1)
     })
   })
 

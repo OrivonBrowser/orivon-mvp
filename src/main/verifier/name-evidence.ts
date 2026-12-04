@@ -204,9 +204,9 @@ function contractEvidence (provenance: SiteProvenance): ContentEvidence | undefi
   const via = provenance.servedFrom?.via
   if (first?.step !== 'contenthash' || first.pointer.kind !== 'web3' || via === undefined) return undefined
   const identity = provenance.root !== undefined && 'identity' in provenance.root ? provenance.root.identity : undefined
-  const named = recordAddressOf(first)
-  if (named === undefined || via.spelling === undefined || !named.spelledAs(via.spelling) || identity === undefined || !named.identifies(identity)) return undefined
-  return { source: 'live', address: `${named.scheme}://${via.spelling}`, integration: via.name, identity }
+  const named = recordAddressOf({ type: first.record ?? 'contenthash', pointer: first.pointer })
+  if (named === undefined || via.scheme === undefined || via.spelling === undefined || !named.spelledAs(via.spelling) || identity === undefined || !named.identifies(identity)) return undefined
+  return { source: 'live', address: `${via.scheme}://${via.spelling}`, integration: via.name, identity }
 }
 
 /**

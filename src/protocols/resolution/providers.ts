@@ -112,7 +112,7 @@ export interface ServedFrom {
    * Set by a row that reads through an integration (the `web3` row asks the one that serves `web3://` addresses): the integration's row handle, the name every screen gives it,
    * and `spelling`, the name it gave the address it read, which is the name its own page of that address is filed under. The bytes are its word, so what it is rated at is a limit on the page too.
    */
-  readonly via?: { readonly id: string, readonly name: string, readonly spelling?: string }
+  readonly via?: { readonly id: string, readonly name: string, readonly scheme?: string, readonly spelling?: string }
 }
 
 /** A name's content, with every pointer to its root already followed and checked. */
