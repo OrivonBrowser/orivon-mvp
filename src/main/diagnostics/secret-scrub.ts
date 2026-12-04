@@ -4,7 +4,7 @@
 // still kept out of a line printed later. A line printed before the key was read is not scrubbed, so the one reader that
 // logs before it (the settings store, which reads the file first) never quotes the file's text. Pure: no I/O.
 
-import { MASK } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { MASK } from '../../protocols/servers/endpoint-mask.js'
 
 /** A shorter string is a word, not a key, and would blank ordinary text. */
 const MIN_SECRET_LENGTH = 4

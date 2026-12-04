@@ -3,7 +3,7 @@
 // the same way, from its own three settings. Pure: the values come in, the servers go out.
 
 import { DEFAULT_ENDPOINTS, GNOSIS_ENDPOINTS } from './endpoints.js'
-import { displayEndpoint, isLocalLiteral, isWholeAddress, MASK, secretParts } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { displayEndpoint, isLocalLiteral, isWholeAddress, MASK, secretParts } from '../../protocols/servers/endpoint-mask.js'
 
 /** The three settings of a chain, as the store holds them. The store has checked each, so a line is an address. */
 export interface EthServerValues {

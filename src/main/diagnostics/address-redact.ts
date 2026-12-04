@@ -2,7 +2,7 @@
 // which name the page a person was on and can hold a token. Pure.
 import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
 import { SHELL_SCHEME } from '../shell/shell-session.js'
-import { MASK } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { MASK } from '../../protocols/servers/endpoint-mask.js'
 import { isUnpackedHost } from '../../integrations/unpacked-origin.js'
 
 /** `scheme://` and what follows it up to a space or a quote. The scheme is at most 32 characters, so a long run of letters and dots cannot make the search quadratic. */

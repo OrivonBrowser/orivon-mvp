@@ -5,8 +5,8 @@
 import { classifyAddress, isPublicUnicast } from '../../../broker/policy/address.js'
 import { isFoundName } from '../../route/found-names.js'
 import type { IsFoundName } from '../../route/found-names.js'
-import { isInternetHost } from '../../../protocols/verifier-host/light-client/server-address.js'
-import { displayEndpoint, isLocalLiteral } from '../../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { isInternetHost } from '../../../protocols/servers/server-address.js'
+import { displayEndpoint, isLocalLiteral } from '../../../protocols/servers/endpoint-mask.js'
 import { ADDRESS_WORDS } from './words.js'
 import type { AddressRefusal } from './words.js'
 

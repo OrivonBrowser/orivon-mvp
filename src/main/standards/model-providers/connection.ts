@@ -1,7 +1,7 @@
 // A connection: one way the person reaches a language model, as the browser describes it. The description holds no secret (the credential
 // vault does) and no vendor's wire format: a kind says which adapter speaks to the service, and everything else is plain words and numbers.
 import { randomBytes } from 'node:crypto'
-import { isLocalLiteral } from '../../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { isLocalLiteral } from '../../../protocols/servers/endpoint-mask.js'
 import { CONNECTION_KINDS, KINDS } from './connection-kinds.js'
 import type { ConnectionKind } from './connection-kinds.js'
 import { storedChoiceOf } from './model-choice.js'

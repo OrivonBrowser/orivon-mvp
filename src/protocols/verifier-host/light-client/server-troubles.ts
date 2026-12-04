@@ -3,7 +3,7 @@
 // server's text, and each server is shown masked as everywhere else in the log.
 
 import { causes } from '../../resolution/eth-call.js'
-import { maskEndpoint } from './endpoint-mask.js'
+import { maskEndpoint } from '../../servers/endpoint-mask.js'
 import { NO_ANSWER } from './rpc-failover.js'
 
 /** What a failed read carries of the servers it asked, as one line. */

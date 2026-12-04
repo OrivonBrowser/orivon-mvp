@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { NAME_ROUTER } from '../../../name-router.js'
-import { HOME_NETWORK_SUFFIXES } from '../../../reserved-names.js'
+import { NAME_ROUTER } from '../../name-router.js'
+import { HOME_NETWORK_SUFFIXES } from '../../reserved-names.js'
 import { isInternetHost, serverAddressProblem } from '../server-address.js'
-import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { routeDomains, routeNothing } from '../../tests/name-router.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -98,7 +98,7 @@ describe('serverAddressProblem: what no address may hold', () => {
 })
 
 describe('serverAddressProblem: a beacon server', () => {
-  it('holds a path and no query, because Helios adds its own paths after it', () => {
+  it('holds a path and no query, because the light client adds its own paths after it', () => {
     expect(beacon('https://beacon.example.com/prefix')).toBeUndefined()
     expect(beacon('http://127.0.0.1:5052')).toBeUndefined()
     expect(beacon('https://beacon.example.com/?key=FAKE')).toMatch(/\?/)

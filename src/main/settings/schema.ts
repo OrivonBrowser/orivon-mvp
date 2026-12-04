@@ -5,7 +5,7 @@
 import { isAddressList, isEmptyOrAddress, MAX_LISTED_ADDRESSES } from './address-checks.js'
 import { isHostList, isIdList, MAX_LISTED_HOSTS, MAX_LISTED_ID_LENGTH, MAX_LISTED_IDS } from './list-checks.js'
 import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from './rpc-checks.js'
-import { MAX_ADDRESS_LENGTH } from '../../protocols/verifier-host/light-client/server-address.js'
+import { MAX_ADDRESS_LENGTH } from '../../protocols/servers/server-address.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
 import { MAX_RELAY_ADDRESS, isEmptyOrRelayAddress } from '../../protocols/ipfs-node/relay.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'

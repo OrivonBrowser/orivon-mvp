@@ -9,7 +9,7 @@ import { Agent as HttpsAgent, request as httpsRequest } from 'node:https'
 import type { RequestOptions } from 'node:https'
 import { collectHeaders, pinnedLookup, sendNodeRequest } from './direct-fetch.js'
 import type { WebFetch } from './egress.js'
-import { isLocalLiteral, maskEndpoint } from './light-client/endpoint-mask.js'
+import { isLocalLiteral, maskEndpoint } from '../servers/endpoint-mask.js'
 
 export interface LocalRpcFetchOptions {
   readonly idleTimeoutMs?: number
