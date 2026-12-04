@@ -2,6 +2,10 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SubsystemContext } from '../../registry.js'
 import { openWebContent } from '../../startup/web-ready.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 // Web pages may load: tab-open-web-ready.test.ts is the one that holds the gate shut.
 openWebContent()
