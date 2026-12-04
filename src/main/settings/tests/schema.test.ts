@@ -203,7 +203,7 @@ describe('the Web3 Score settings', () => {
   it('uses every provider\'s block list until the person names the providers whose list is off', () => {
     const spec = SETTINGS['web3.scoreFilterOff']
     expect(spec).toMatchObject({ kind: 'text', default: '' })
-    expect(validateSetting(spec, 'builtin:attila\nhttps://kann.example#kann')).toBe('builtin:attila\nhttps://kann.example#kann')
+    expect(validateSetting(spec, 'https://first.example#first\nhttps://kann.example#kann')).toBe('https://first.example#first\nhttps://kann.example#kann')
     expect(validateSetting(spec, 'a\n\nb')).toBeUndefined()
   })
 })

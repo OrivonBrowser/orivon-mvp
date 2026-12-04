@@ -3,7 +3,7 @@ import { createMixedScoreClient } from '../mixed-score-client.js'
 import { bucketOf } from '../score-provider-client.js'
 import type { FetchedJson } from '../score-provider-client.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'
-import { ATTILA_DECLARATION, ATTILA_ROW_ID } from '../../../packages/components/integration/declaration.js'
+import { ATTILA_DECLARATION } from '../../../packages/attila/integration/declaration.js'
 import type { ScoreSource } from '../../../trust/score-mix.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 
@@ -11,9 +11,10 @@ const ID = 'sha256:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447f
 const ok = (body: unknown): FetchedJson => ({ kind: 'ok', body })
 /** Where the files of the address `ipfs://attila.orivonstack.eth/score` are asked for. */
 const OWN_BASE = 'https://attila.orivonstack.eth/score'
-const ATTILA_ID = ATTILA_ROW_ID
+/** The row of the package the build lists, as the registry names it. */
+const ATTILA_ID = 'https://listed.example#attila'
 const ATTILA_ADDRESS = ATTILA_DECLARATION.address
-const FIRST: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS, own: true }
+const FIRST: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS, listed: true }
 const SECOND: ScoreSource = { id: 'https://second.example#your-provider', name: 'Your provider', address: 'https://second.example/score' }
 
 /** A provider's files: it names itself `name` and rates `ID` at `level`, or has no score for it. */
@@ -173,11 +174,11 @@ describe('the name a provider gives itself, mixed', () => {
   })
 })
 
-describe('the provider the browser ships, mixed', () => {
+describe('the provider of a package the build lists, mixed', () => {
   const SELF = ' (as it names itself)'
-  /** The name the official provider publishes in its description. */
+  /** The name a listed package's provider publishes in its description. */
   const OFFICIAL = 'Orivon Attila V0.0.1'
-  const OWN: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS, own: true }
+  const OWN: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS, listed: true }
   const INSTALLED: ScoreSource = { id: 'https://third.example#provider', name: 'Third', address: 'https://third.example/score' }
 
   it('shows it by the name it publishes though that name holds Orivon, on the verdict, in the mix and as the first provider', async () => {
@@ -221,7 +222,7 @@ describe('the provider the browser ships, mixed', () => {
     expect(mixed.mix.disagreeing).toEqual([{ by: 'Kann', level: 2 }])
   })
 
-  it('knows it by its source being marked as the browser\'s own and by nothing it says, so a row of the same id, address or name that is not marked is qualified', async () => {
+  it('knows it by its source being marked as listed and by nothing it says, so a row of the same id, address or name that is not marked is qualified', async () => {
     const otherAddress: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: 'https://copy.example/score' }
     const otherId: ScoreSource = { id: 'https://third.example#attila', name: 'Attila', address: ATTILA_ADDRESS }
     const unmarked: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS }

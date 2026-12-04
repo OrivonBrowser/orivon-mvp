@@ -222,7 +222,7 @@ describe('the name calls an operation rating lists', () => {
 })
 
 describe('the operation lookup across several providers', () => {
-  const FIRST: ScoreSource = { id: 'builtin:attila', name: 'Attila', address: 'https://first.example/score' }
+  const FIRST: ScoreSource = { id: 'https://first.example#first', name: 'Attila', address: 'https://first.example/score' }
   const SECOND: ScoreSource = { id: 'https://second.example#your-provider', name: 'Your provider', address: 'https://second.example/score' }
 
   function mixed (files: Record<string, FetchedJson>, state: { sources: ScoreSource[], mix: boolean }) {

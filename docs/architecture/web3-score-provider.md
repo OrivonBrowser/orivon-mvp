@@ -657,7 +657,7 @@ implementation slot go to the light client, which the site's own reads already t
 
 What follows bounds this build of Orivon, not the standard.
 
-- **Orivon's own provider until changed.** The registry of integrations lists the providers (Integrations, under Scores). A profile with none chosen has Attila, whose address is `ipfs://attila.orivonstack.eth/score`, on; a person who turns it off asks nothing of anyone, and one who installs another provider asks that one as well, or alone once Attila is off (`ADR-0056`, [Several providers](#several-providers)).
+- **Orivon's own provider until changed.** The registry of integrations lists the providers (Integrations, under Scores). A profile's first start adds Attila from the package `orivon.attila`, as any integration is added from its site, whose address is `https://attila.orivonstack.eth/score`, on; a person who turns it off asks nothing of anyone, and one who installs another provider asks that one as well, or alone once Attila is off. It is off in private windows until the person allows it there, as any added provider is (`ADR-0056`, [Several providers](#several-providers)).
 - **Only over DDOC.** A site is looked up only when its observed Website level is 2, so the files
   shown are the files the identifier names: an installed app's bundle hash, or the CID a `.eth`
   name or an `ipfs://` address resolved to. On a local origin in developer mode, the bundle hash

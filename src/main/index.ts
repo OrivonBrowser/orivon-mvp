@@ -78,6 +78,7 @@ import { installWalletPayments } from './payments/install-wallet-payments.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { migrateLoadOrder } from './integrations/migrate-load-order.js'
+import { isListedOrigin } from './integrations/listed-origins.js'
 import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
 import { mainNodeSources } from './network-nodes/main-nodes.js'
@@ -323,7 +324,10 @@ export function boot (runtime: Runtime): void {
     foundDomains()?.followProxy(shell.settings)
     // A Web3 Score provider or a load order the settings file still holds is brought into the registry, which keeps both.
     if (ctx.integrations !== undefined) {
-      shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, isDevEthName }).override)
+      // Read once the build's packages are added (the install subsystem awaits them), so the rows of a listed provider are in the registry.
+      const listedNames = ctx.integrationInstall?.packageNames
+      const listed = { holds: (origin: string) => isListedOrigin(listedNames, origin), declarations: ctx.integrationInstall?.listedDeclarations ?? [] }
+      shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, listed, isDevEthName }).override)
       migrateLoadOrder({ service: ctx.integrations, settings: shell.settings })
     }
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.

@@ -4,7 +4,7 @@
 // the load order, the "ask each time" and the "don't open through Orivon" rows of a link scheme), which no package holds, or one of a family a package
 // names by `rowPrefix` (the rows of the standards). A unit test lists every row
 // this build describes and fails for one that no package holds or two do, so a feature that ships a built-in adds its row here with it.
-import { COMPONENTS_PACKAGE, SCORE_PROVIDER_ROWS } from '../../../packages/components/main/index.js'
+import { COMPONENTS_PACKAGE } from '../../../packages/components/main/index.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 import { markOf } from './marks.js'
@@ -69,7 +69,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   {
     ...COMPONENTS_PACKAGE,
     mark: 'orivon',
-    rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:newtab', 'builtin:featured', 'builtin:socks5', ...SCORE_PROVIDER_ROWS.map((each) => each.rowId), 'builtin:orivon-agent'],
+    rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:newtab', 'builtin:featured', 'builtin:socks5', 'builtin:orivon-agent'],
     rowPrefix: STANDARD_ID_PREFIX
   }
 ]

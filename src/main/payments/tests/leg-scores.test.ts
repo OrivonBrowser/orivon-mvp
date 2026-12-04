@@ -226,7 +226,7 @@ describe('over the operation lookup', () => {
   })
 
   it('reads not rated for every leg while the provider publishes no operation bucket', async () => {
-    const source: ScoreSource = { id: 'builtin:attila', name: 'Attila', address: 'https://first.example/score' }
+    const source: ScoreSource = { id: 'https://first.example#first', name: 'Attila', address: 'https://first.example/score' }
     const files: Record<string, FetchedJson> = { [`${source.address}/provider.json`]: { kind: 'ok', body: { standard: SCORE_STANDARD, name: 'Attila', bucketHexChars: 2 } } }
     const asked: string[] = []
     const scores = createMixedScoreClient({

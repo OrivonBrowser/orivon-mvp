@@ -10,7 +10,7 @@ import type { ScoreSource } from '../../../trust/score-mix.js'
 const COPY = '0x4C0A1b6f5d6a8E9bB2f2A57C7E5F0c9b3D5E1a77'
 const ADDRESS_ID = caip10For({ chainId: 1, address: COPY })!
 const CODE_ID = 'evmcode:eip155:1:0xff57f28f656c69868fdeb4be6c6384dcab4ca2063756ff519b823536d862b82b:0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72'
-const FIRST: ScoreSource = { id: 'builtin:attila', name: 'Attila', address: 'https://first.example/score' }
+const FIRST: ScoreSource = { id: 'https://first.example#first', name: 'Attila', address: 'https://first.example/score' }
 const SECOND: ScoreSource = { id: 'https://second.example#your-provider', name: 'Your provider', address: 'https://second.example/score' }
 const ok = (body: unknown): FetchedJson => ({ kind: 'ok', body })
 const COMMIT = { selector: '0xf14fcbc8', signature: 'commit(bytes32)', params: ['commitment'], does: 'Reserve a name for a minute', movesValue: false, grantsPower: false }

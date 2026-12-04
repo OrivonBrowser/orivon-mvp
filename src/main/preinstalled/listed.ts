@@ -6,15 +6,17 @@
 // grant uses is set: scripts/guards/dev-grant-absent.mjs looks for its name in an ordinary build.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Integration } from '../../contracts/index.js'
 import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
+import { listedFiles } from '../shipped-bundle/listed-files.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
 import { embeddedPackets } from './embedded.js'
 import { PREINSTALLED_PACKETS } from './packets.js'
 import { PREINSTALLED_SITES } from './sites.js'
 import type { PreinstalledSite } from './sites.js'
-import { originOf } from './snapshot.js'
+import { checkSnapshot, originOf } from './snapshot.js'
 import { PACKETS_DIR, readPacketFolder, siteStore } from './store.js'
 import type { EmbeddedPacket } from './store.js'
 
@@ -73,6 +75,24 @@ export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAd
       return []
     }
   })
+}
+
+/**
+ * What the packets declare of the integrations their listings name by id, read from their files after the files are checked against the hash the build embedded. A packet
+ * whose files are missing or differ declares nothing here: the run refuses it where it is tried.
+ */
+export async function listedDeclarations (packets: readonly ListedSite[]): Promise<readonly Integration[]> {
+  const declared = await Promise.all(packets.map(async ({ site, read }): Promise<readonly Integration[]> => {
+    if (read === undefined) return []
+    try {
+      const files = await checkSnapshot(site, await read())
+      const found = await listedFiles(originOf(site), files)
+      return found.ok ? (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) : []
+    } catch {
+      return []
+    }
+  }))
+  return declared.flat()
 }
 
 function compiled (): Listed {

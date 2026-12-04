@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import { declarationHashOf } from '../../../loader/manifest/integrations.js'
-import { ATTILA_DECLARATION, ATTILA_ROW_ID, COMPONENTS_ORIGIN } from '../../../packages/components/integration/declaration.js'
-import { scoreSourcesOf, scoresSource } from '../builtins/scores.js'
+import { ATTILA_DECLARATION } from '../../../packages/attila/integration/declaration.js'
+import { SCORE_KEY, scoreSourcesOf } from '../builtins/scores.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { migrateScoreProvider } from '../migrate-score-provider.js'
+import type { ListedPackages } from '../migrate-score-provider.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
-import { profile } from './support.js'
+import { installed, profile } from './support.js'
 
-const ATTILA_ID = ATTILA_ROW_ID
+/** The origin the build's list pairs with a package that offers a provider, the id of the row the first start adds, and what the package declares. */
+const LISTED_ORIGIN = 'https://listed.example'
+const ATTILA_ID = `${LISTED_ORIGIN}#${ATTILA_DECLARATION.id}`
 const ATTILA_ADDRESS = ATTILA_DECLARATION.address
+/** The form of the address a released profile's settings file holds: the same folder, read at the same place. */
+const RELEASED_ADDRESS = 'ipfs://attila.orivonstack.eth/score'
+const LISTED: ListedPackages = { holds: (origin) => origin === LISTED_ORIGIN, declarations: [ATTILA_DECLARATION] }
 
 /** The key the settings file still holds, and what `SettingsStore` does with it. */
 function settingsHolding (value?: unknown): { retiredValue: () => unknown, dropRetired: () => void, dropped: () => boolean } {
@@ -19,14 +24,15 @@ function settingsHolding (value?: unknown): { retiredValue: () => unknown, dropR
   return { retiredValue: () => held, dropRetired: () => { held = undefined; dropped = true }, dropped: () => dropped }
 }
 
-/** A start of the browser over the profile folder `userData`: the registry read from disk, the built-ins seeded. */
-function start (userData: string, privateSession = false): IntegrationsService {
+/** A start of the browser over the profile folder `userData`: the registry read from disk, the built-ins seeded, and the listed package's provider added as the first start of a normal profile adds it. */
+function start (userData: string, privateSession = false, extra: readonly Integration[] = []): IntegrationsService {
   const service = createIntegrationsService({ userData, privateSession, log: () => {} })
   seedBuiltins(service, builtinEnv())
+  if (!privateSession) for (const declaration of [ATTILA_DECLARATION, ...extra]) if (!service.entries().some((row) => row.id === `${LISTED_ORIGIN}#${declaration.id}`)) service.install(installed(declaration, SCORE_KEY, LISTED_ORIGIN))
   return service
 }
 
-const migrateFully = (service: IntegrationsService, settings: ReturnType<typeof settingsHolding>) => migrateScoreProvider({ service, settings, isDevEthName: () => false, now: () => 5, log: () => {} })
+const migrateFully = (service: IntegrationsService, settings: ReturnType<typeof settingsHolding>, listed: ListedPackages = LISTED) => migrateScoreProvider({ service, settings, listed, isDevEthName: () => false, now: () => 5, log: () => {} })
 const migrate = (service: IntegrationsService, settings: ReturnType<typeof settingsHolding>) => migrateFully(service, settings).outcome
 const providers = (service: IntegrationsService): string[] => scoreSourcesOf(service.entries()).map((source) => source.address)
 const attila = (service: IntegrationsService) => service.entries().find((row) => row.id === ATTILA_ID)!
@@ -48,6 +54,15 @@ describe('the Web3 Score provider the settings file held', () => {
     expect(settings.dropped()).toBe(true)
   })
 
+  it('takes the address a released profile holds for the official one, though the declaration spells it as an https address, and drops the key', () => {
+    const service = start(profile())
+    const settings = settingsHolding(RELEASED_ADDRESS)
+    expect(migrate(service, settings)).toBe('default')
+    expect(providers(service)).toEqual([ATTILA_ADDRESS])
+    expect(service.entries().filter((row) => row.type === 'web3-score')).toHaveLength(1)
+    expect(settings.dropped()).toBe(true)
+  })
+
   it('turns the official provider off for a person who asked nobody, so nothing is asked, and drops the key', () => {
     const dir = profile()
     const service = start(dir)
@@ -59,13 +74,24 @@ describe('the Web3 Score provider the settings file held', () => {
     expect(providers(start(dir))).toEqual([])
   })
 
+  it('keeps the key of a person who asked nobody while the registry holds no row of a listed package, and lets their first change end its hold', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    seedBuiltins(service, builtinEnv())
+    let held: unknown = ''
+    const settings = { retiredValue: () => held, dropRetired: () => { held = undefined } }
+    expect(migrateScoreProvider({ service, settings, listed: LISTED, isDevEthName: () => false, now: () => 5, log: () => {} }).outcome).toBe('refused')
+    expect(held).toBe('')
+    service.install(installed(ATTILA_DECLARATION, SCORE_KEY, LISTED_ORIGIN))
+    expect(held).toBeUndefined()
+  })
+
   it('makes a custom provider the installed "Your provider", the only one on, with the official one installed and off, allowed in private windows', () => {
     const dir = profile()
     const service = start(dir)
     const settings = settingsHolding('https://scores.example/score')
     expect(migrate(service, settings)).toBe('custom')
     const rows = service.entries().filter((row) => row.type === 'web3-score')
-    expect(rows.map((row) => [row.name, row.state, row.builtIn])).toEqual([['Attila', 'off', true], ['Your provider', 'on', false]])
+    expect(rows.map((row) => [row.name, row.state, row.builtIn])).toEqual([['Attila', 'off', false], ['Your provider', 'on', false]])
     expect(rows[1]?.privateWindows).toBe(true)
     expect(rows[1]?.origin).toBe('https://scores.example')
     expect(providers(service)).toEqual(['https://scores.example/score'])
@@ -144,48 +170,64 @@ describe('the Web3 Score provider the settings file held', () => {
     const custom = migrateFully(service, settingsHolding('https://scores.example/score'))
     expect(custom.override?.map((source) => [source.name, source.address])).toEqual([['Your provider', 'https://scores.example/score']])
     expect(migrateFully(service, settingsHolding(ATTILA_ADDRESS)).override).toBeUndefined()
+    expect(migrateFully(service, settingsHolding(RELEASED_ADDRESS)).override).toBeUndefined()
     expect(migrateFully(service, settingsHolding()).override).toBeUndefined()
-    expect(providers(service)).toEqual([ATTILA_ADDRESS])
+    expect(providers(service)).toEqual([])
   })
 
-  describe('with a second provider the browser\'s own files serve', () => {
+  describe('with a second provider of the listed package', () => {
     const SECOND_ADDRESS = 'ipfs://second.example/score'
     const SECOND: Integration = { type: 'web3-score', id: 'second', name: 'Second', address: SECOND_ADDRESS }
-
-    /** The rows the browser ships for providers, and one more of its own under another id and address. */
-    function startWithTwo (privateSession = false): IntegrationsService {
-      const service = createIntegrationsService({ userData: profile(), privateSession, log: () => {} })
-      const [first] = scoresSource()
-      if (first === undefined) throw new Error('the browser ships no provider')
-      service.seedBuiltIns([...scoresSource(), { ...first, id: 'builtin:second', name: SECOND.name, hosted: { origin: COMPONENTS_ORIGIN, declaration: SECOND, declarationHash: declarationHashOf(SECOND) } }])
-      return service
-    }
+    const BOTH: ListedPackages = { holds: LISTED.holds, declarations: [ATTILA_DECLARATION, SECOND] }
 
     it('takes the address of any of them for the official provider, by where it is served and not by its id or name', () => {
-      const service = startWithTwo()
+      const service = start(profile(), false, [SECOND])
       const settings = settingsHolding(SECOND_ADDRESS)
-      expect(migrate(service, settings)).toBe('default')
+      expect(migrateFully(service, settings, BOTH).outcome).toBe('default')
       expect(providers(service)).toEqual([ATTILA_ADDRESS, SECOND_ADDRESS])
       expect(settings.dropped()).toBe(true)
     })
 
     it('turns every one of them off for a person who asked nobody', () => {
-      const service = startWithTwo()
-      expect(migrate(service, settingsHolding(''))).toBe('off')
+      const service = start(profile(), false, [SECOND])
+      expect(migrateFully(service, settingsHolding(''), BOTH).outcome).toBe('off')
       expect(providers(service)).toEqual([])
     })
 
-    it('leaves the registry\'s list to a private session whose value is the address of one of them', () => {
-      expect(migrateFully(startWithTwo(true), settingsHolding(SECOND_ADDRESS)).override).toBeUndefined()
+    it('leaves the registry\'s list to a private session whose value is the address of one of them, though its registry holds neither', () => {
+      const dir = profile()
+      start(dir, false, [SECOND])
+      const service = start(dir, true)
+      expect(providers(service)).toEqual([])
+      expect(migrateFully(service, settingsHolding(SECOND_ADDRESS), BOTH).override).toBeUndefined()
+      expect(migrateFully(service, settingsHolding(ATTILA_ADDRESS), BOTH).override).toBeUndefined()
     })
   })
 
-  it('leaves a private session without the official provider when the person kept it out of private windows, though the value names its address', () => {
+  it('takes a provider a site offered for no official one, whatever the site calls it', () => {
+    const service = start(profile())
+    const site: Integration = { type: 'web3-score', id: 'attila', name: 'Attila', address: 'https://site.example/score' }
+    expect(service.install(installed(site, SCORE_KEY, 'https://site.example')).ok).toBe(true)
+    const settings = settingsHolding('')
+    expect(migrate(service, settings)).toBe('off')
+    expect(service.entries().filter((row) => row.type === 'web3-score').map((row) => [row.id, row.state])).toEqual([[ATTILA_ID, 'off'], ['https://site.example#attila', 'on']])
+    const another = start(profile())
+    another.install(installed(site, SCORE_KEY, 'https://site.example'))
+    expect(migrate(another, settingsHolding(site.address))).toBe('custom')
+  })
+
+  it('leaves a private session without the listed provider when it was not let in there, though the value names its address', () => {
     const dir = profile()
-    start(dir).setPrivateWindows(ATTILA_ID, false)
+    start(dir)
     const service = start(dir, true)
     expect(providers(service)).toEqual([])
     expect(migrateFully(service, settingsHolding(ATTILA_ADDRESS)).override).toBeUndefined()
+  })
+
+  it('asks a private session what the value names when the build lists nothing that declares it', () => {
+    const service = start(profile(), true)
+    const { override } = migrateFully(service, settingsHolding(ATTILA_ADDRESS), { holds: () => false, declarations: [] })
+    expect(override?.map((source) => source.address)).toEqual([ATTILA_ADDRESS])
   })
 
   it('does not drop the key in a private session', () => {
@@ -201,12 +243,12 @@ describe('the Web3 Score provider the settings file held', () => {
     let held: unknown = address
     const settings = { retiredValue: () => held, dropRetired: () => { held = undefined } }
     const first = start(dir)
-    migrateScoreProvider({ service: first, settings, isDevEthName: () => false, now: () => 5, log: () => {} })
+    migrateScoreProvider({ service: first, settings, listed: LISTED, isDevEthName: () => false, now: () => 5, log: () => {} })
     expect(held).toBe(address)
     first.change((entries) => ({ ok: true, entries: entries.map((row) => row.id === ATTILA_ID ? { ...row, state: 'on' as const } : row) }))
     expect(held).toBeUndefined()
     const restarted = start(dir)
-    migrateScoreProvider({ service: restarted, settings, isDevEthName: () => false, now: () => 5, log: () => {} })
+    migrateScoreProvider({ service: restarted, settings, listed: LISTED, isDevEthName: () => false, now: () => 5, log: () => {} })
     expect(attila(restarted).state).toBe('on')
   })
 })

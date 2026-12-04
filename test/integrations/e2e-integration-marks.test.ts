@@ -20,6 +20,7 @@ import { seedFixture } from '../support/extensions-fixtures.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { selfSigned } from '../support/self-signed.js'
+import { writeListing } from './preinstalled-support.js'
 import { MARKS_FILE, bucketOf } from '../web3/score-provider-support.js'
 import type { Closable } from './integration-marks-support.js'
 import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, FIRST_OF_TWO, HEALTH_VERDICTS, LOAD_VERDICTS, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
@@ -226,8 +227,9 @@ it('keeps the red "!" of a later provider\'s warning on a row that still reads a
   const tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-marks-')), ['127.0.0.1'])
   const first = await startProvider(firstAsked, FIRST_OF_TWO, undefined, { name: FIRST, tls, hold: { bucket: bucketOf(DESK_KEY), until } })
   const second = await startProvider(secondAsked, SECOND_OF_TWO, undefined, { name: SECOND, tls })
+  const noPackets = writeListing([], [])
   const { app, chrome } = await launchShell({
-    env: { ORIVON_DEV_ORIGINS: '1' },
+    env: { ORIVON_DEV_ORIGINS: '1', ...noPackets.env },
     args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
     seedProfile: seedTwoProvidersProfile(first.address, second.address, [FIRST, SECOND])
   })
@@ -256,6 +258,7 @@ it('keeps the red "!" of a later provider\'s warning on a row that still reads a
   } finally {
     release()
     await closeElectron(app)
+    noPackets.dispose()
     await close(first.server)
     await close(second.server)
   }

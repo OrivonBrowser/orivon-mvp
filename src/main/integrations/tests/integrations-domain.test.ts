@@ -492,7 +492,7 @@ describe('the integrations domain: the rules for each payment type', () => {
 })
 
 describe('the integrations domain: the block list of each Web3 Score provider', () => {
-  const ATTILA = builtIn('attila', 'web3-score', 'web3-score')
+  const ATTILA = builtIn('scorer', 'web3-score', 'web3-score')
   const KANN: Integration = { type: 'web3-score', id: 'kann', name: 'Kann', address: 'https://kann.example/score' }
   const KANN_ID = 'https://site.example#kann'
 
@@ -502,7 +502,7 @@ describe('the integrations domain: the block list of each Web3 Score provider', 
     service.seedBuiltIns([ATTILA])
     expect(service.install(installed(KANN, 'web3-score')).ok).toBe(true)
     const off = new Set<string>()
-    const notes = new Map<string, string>([['builtin:attila', '1,203 rules']])
+    const notes = new Map<string, string>([['builtin:scorer', '1,203 rules']])
     const scoreFilters = {
       isOn: (id: string) => !off.has(id),
       noteOf: (id: string) => notes.get(id),
@@ -516,14 +516,14 @@ describe('the integrations domain: the block list of each Web3 Score provider', 
     const { service, scoreFilters, off } = providers()
     off.add(KANN_ID)
     const list = await listOf(domainOver(service, { scoreFilters }))
-    expect(rowOf(list, 'builtin:attila')).toMatchObject({ blockList: { on: true, note: '1,203 rules' } })
+    expect(rowOf(list, 'builtin:scorer')).toMatchObject({ blockList: { on: true, note: '1,203 rules' } })
     expect(rowOf(list, KANN_ID)?.blockList).toEqual({ on: false })
     expect(list.rows.filter((row) => row.type !== 'web3-score').some((row) => 'blockList' in row)).toBe(false)
   })
 
   it('lists no switch in a build without it', async () => {
     const { service } = providers()
-    const row = rowOf(await listOf(domainOver(service)), 'builtin:attila')
+    const row = rowOf(await listOf(domainOver(service)), 'builtin:scorer')
     expect(row).toBeDefined()
     expect('blockList' in row!).toBe(false)
   })

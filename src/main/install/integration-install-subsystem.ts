@@ -20,7 +20,7 @@ import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { createPackageNames } from '../integrations/package-names.js'
 import { createTurns } from '../integrations/turns.js'
-import { addsOf, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
+import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
 import { startPreinstalls } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
@@ -162,7 +162,7 @@ export const integrationInstallSubsystem: Subsystem = {
     markStartup('packetsStart')
     await preinstall(listed.packets).catch((error: unknown) => { console.error('[preinstalled] the packages this browser carries were not added:', error) })
     markStartup('packetsAdded')
-    publishIntegrationInstall(ctx, install)
+    publishIntegrationInstall(ctx, { ...install, listedDeclarations: await listedDeclarations(listed.packets) })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })

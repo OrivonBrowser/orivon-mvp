@@ -17,7 +17,6 @@ import { networkNodesSource } from './network-nodes.js'
 import { passwordsSource } from './passwords.js'
 import { packagedNodesSource } from './packaged-nodes.js'
 import { paymentsSource } from './payments.js'
-import { scoresSource } from './scores.js'
 import { standardsSource } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
 import { uniswapSource } from './uniswap.js'
@@ -47,7 +46,6 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   dashboardSource,
   catalogueSource,
   standardsSource,
-  scoresSource,
   linkSchemesSource,
   sqliteLibrarySource,
   accountSource,
