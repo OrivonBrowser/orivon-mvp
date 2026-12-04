@@ -7,7 +7,7 @@ import { THORNODE_PAGE } from './integration/pages.js'
 import icon from './icon.png?inline'
 
 /** The page script's source, relative to the repository root. */
-export const THORNODE_HOST_SOURCE = 'src/packages/thorchain/integration/thornode-host.ts'
+const THORNODE_HOST_SOURCE = 'src/packages/thorchain/integration/thornode-host.ts'
 
 /** The bytes of a `data:` URL that carries base64, which is how Vite inlines a PNG. */
 const bytesOfDataUrl = (url: string): Uint8Array => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (char) => char.charCodeAt(0))

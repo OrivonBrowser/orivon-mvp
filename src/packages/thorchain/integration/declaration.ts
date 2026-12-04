@@ -20,8 +20,6 @@ export const THORNODE_DECLARATION_ID = 'thornode'
 export const THORNODE_NAME = 'THORNode (Nine Realms, Liquify)'
 /** The registry row of the node once it is added: the id any added integration has. */
 export const THORNODE_ROW_ID = `${THORCHAIN_ORIGIN}#${THORNODE_DECLARATION_ID}`
-/** The code the row is listed under. */
-export const THORNODE_KEY = THORNODE_CODE
 export const THORNODE_ENTRY = 'thornode.html'
 export const THORNODE_SCRIPT_PATH = '/thornode.js'
 /** The picture the integration and its package are drawn with, a file of the packet. */
