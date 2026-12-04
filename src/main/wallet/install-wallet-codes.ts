@@ -8,10 +8,8 @@ import { createCopyReader } from '../browsing/contract-copy-read.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SubsystemContext } from '../registry.js'
-import { fail } from '../../broker/errors.js'
 import { NAMES_CODE } from '../../protocols/verifier-host/protocol.js'
-import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
-import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
+import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import { hasOpenDocument } from '../shell/tab-origin-liveness.js'
@@ -69,8 +67,6 @@ export interface WalletCodesDeps extends ShellPlaces {
   /** Pays the invoice of a page's `window.webln.sendPayment` through the payment sheet. Read when a page asks, because the payments start after the wallet does. */
   readonly webln?: WeblnHandler
   readonly now?: () => number
-  /** The host request the balance reads make of the built-in light client. Left out, that client answers no read and the balances come from the person's other nodes. */
-  readonly verifier?: Pick<BuiltinVerifier, 'verifierEthRpc'>
 }
 
 /** What the wallet gives the rest of the browser. */
@@ -78,11 +74,6 @@ export interface WalletInstall {
   readonly service: WalletService
   /** Opens a `bitcoin:` link in the payment sheet. */
   readonly bitcoinLinks: BuiltinLinkHandler
-}
-
-/** The light client's read that keeps whether it proved an answer; without a verifier it answers none, so a copy's code is never read. */
-function provenReadOver (verifier: WalletCodesDeps['verifier']): ReturnType<typeof createEthProvenRead> {
-  return verifier === undefined ? async () => { throw fail('unavailable', 'no provider can answer this call now') } : createEthProvenRead(verifier)
 }
 
 /** Counts a lie against the integration behind `principal`, which is only logged when the integration host is not running. */
@@ -119,7 +110,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   publishWallet({ connect: createWalletConnect({ ...connecting, accountsChanged: installedAccountsOf(ctx).follow }), site: createWalletSite(connecting) })
   const flow: SignFlowDeps = {
     decode: createWalletDecoder((code) => standards.view.lookup(code)),
-    scoreOf: createOperationScore({ scores: deps.scores, copyOf: createCopyReader({ provenRead: provenReadOver(deps.verifier), caller: WALLET_PRINCIPAL }) }).scoreOf,
+    scoreOf: createOperationScore({ scores: deps.scores, copyOf: createCopyReader({ provenRead: createRoutedProvenRead(standards.router), caller: WALLET_PRINCIPAL }) }).scoreOf,
     places: deps.places,
     openForContents: openConfirmationForContents,
     askAnchored: askConfirmationAnchored,
@@ -142,7 +133,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     entries: () => integrations.entries(),
     revoked: (entry) => integrations.revocationOf(entry) !== undefined,
     answerer: (namespace, caller) => standards.providers.providersFor(NAMES_CODE, caller).find((provider) => provider.codes.includes(NAMES_CODE) && (provider.keys === undefined || provider.keys.some((key) => key.toLowerCase() === namespace.toLowerCase())))?.id,
-    chain: { provenRead: provenReadOver(deps.verifier) },
+    chain: { provenRead: createRoutedProvenRead(standards.router) },
     // Read at each call, as the services that publish start apart from the wallet.
     published: async (call) => await seatedPublishedAddresses()?.(call) ?? []
   })
@@ -153,7 +144,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const providers = [...createWalletProviders(providerDeps).map((provider) => ({ provider, core: false })), ...createWalletCoreProviders(providerDeps).map((provider) => ({ provider, core: true }))]
   const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 
-  publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
+  publishWalletReaders({ service, balances: balancesOverStandards(standards, now) })
 
   const compat = installCompat(ctx, wallet, { site: { service, triage: wallet.triage }, notes }, deps.webln)
 

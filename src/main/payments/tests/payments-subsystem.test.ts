@@ -315,12 +315,9 @@ describe('what the person holds for a payment, after a refund went to an address
     }) as never
     const balances = createWalletBalances({
       nodesFor: (code) => [{ id: code === 'ETH_NET_0_1' ? 'light' : 'esplora', name: 'node' }],
-      lightClientId: 'light',
       callInternal,
       provenRead: async () => ({ value: '0x0', proven: true, block: 1 }),
       levelOf: () => null,
-      track: () => ({ id: 1, end: () => {} }),
-      waitWords: () => '',
       now: () => 1_800_000_000_000
     })
     const readers = { service: wallet.service, balances }
@@ -367,12 +364,9 @@ describe('what the person holds for a payment, after a refund went to an address
     }) as never
     const balances = createWalletBalances({
       nodesFor: (code) => [{ id: code === 'ETH_NET_0_1' ? 'light' : 'esplora', name: 'node' }],
-      lightClientId: 'light',
       callInternal,
       provenRead: async () => ({ value: '0x0', proven: true, block: 1 }),
       levelOf: () => null,
-      track: () => ({ id: 1, end: () => {} }),
-      waitWords: () => '',
       now: () => 1_800_000_000_000
     })
     const readers = { service: wallet.service, balances }
@@ -428,12 +422,9 @@ describe('what the person holds for a payment, after a refund went to an address
     }) as never
     const balances = createWalletBalances({
       nodesFor: (code) => [{ id: code === 'ETH_NET_0_1' ? 'light' : 'esplora', name: 'node' }],
-      lightClientId: 'light',
       callInternal,
       provenRead: async () => ({ value: '0x0', proven: true, block: 1 }),
       levelOf: () => null,
-      track: () => ({ id: 1, end: () => {} }),
-      waitWords: () => '',
       now: () => 1_800_000_000_000
     })
     const readers = { service: wallet.service, balances }

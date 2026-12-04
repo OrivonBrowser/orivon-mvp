@@ -3,15 +3,14 @@
 // the caller, and it keeps one single-flight and one 30 s cache that nothing resets, so asking again never repeats a burst.
 //
 // Each chain walks the person's order of nodes itself, one provider at a time, and labels from the provider it asked: the router's
-// own failover would let a node lower in the order answer under the label of the first. A balance is 'verified' only when the
-// built-in light client says it checked every answer shown (`ProvenRead.proven`), never from a setting or a connection level.
+// own failover would let a node lower in the order answer under the label of the first. An Ethereum balance is 'verified' only when the
+// node that answered says it checked every answer shown (`ProvenRead.proven`), never from a setting or a connection level.
 import type { TriageState } from '../../wallet/address-groups.js'
 import { MAX_ADDRESSES, ownIndexesOf, separateIndexesOf } from '../../wallet/address-groups.js'
 import { decodeBalancesOf, encodeBalancesOf, MULTICALL3 } from '../../wallet/eth/eth-token-calls.js'
 import type { PinnedToken } from '../../wallet/eth/tokens.js'
 import { MAINNET_CHAIN_ID, pinnedTokensOf, SEPOLIA_CHAIN_ID } from '../../wallet/eth/tokens.js'
-import type { CallTicket, TrackedCallInfo } from '../standards/call-tracker.js'
-import type { ProvenRead, ProvenReadOptions } from '../standards/builtin-providers/eth-net.js'
+import type { ProvenRead, ProvenReadOptions } from '../standards/routed-proven-read.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 
 export type WalletNetwork = 'mainnet' | 'sepolia' | 'hoodi'
@@ -60,18 +59,16 @@ export interface BalanceQuery {
   readonly derive: (code: CryptoCode, index: number) => Promise<string | null>
 }
 
+/** The codes whose nodes answer a chain's reads: a test network has a code of its own, which no site can ask. */
+export type NodeCode = 'ETH_NET_0_1' | 'SEPOLIA_NET_0_1' | 'HOODI_NET_0_1' | 'BTC_NET_0_1'
+
 export interface BalanceDeps {
   /** The nodes of a network code that answer its reads, in the person's order. */
-  readonly nodesFor: (code: 'ETH_NET_0_1' | 'BTC_NET_0_1') => readonly NodeRef[]
-  /** The id of the built-in light client's provider. */
-  readonly lightClientId: string
+  readonly nodesFor: (code: NodeCode) => readonly NodeRef[]
   readonly callInternal: StandardRouter['callInternal']
   readonly provenRead: (fn: string, args: readonly unknown[], options: ProvenReadOptions) => Promise<ProvenRead>
   /** The level Orivon or a score provider gave a node, or null when nobody rated it. */
   readonly levelOf: (providerId: string) => number | null
-  /** Opens an entry for the built-in read on the tracker, which the router does for every call it routes. */
-  readonly track: (info: TrackedCallInfo) => CallTicket
-  readonly waitWords: (code: string) => string
   readonly now: () => number
 }
 
@@ -98,7 +95,7 @@ const MAX_LINES = 256
 interface Chain {
   readonly name: BalanceChain
   readonly crypto: CryptoCode
-  readonly nodeCode: 'ETH_NET_0_1' | 'BTC_NET_0_1'
+  readonly nodeCode: NodeCode
   readonly readCode: 'ETH_NET_0_1_READONLY' | 'BTC_NET_0_1_READONLY'
   readonly priceCode: 'ETH_PRICE_0_1' | 'BTC_PRICE_0_1'
 }
@@ -110,6 +107,9 @@ const CHAINS: readonly Chain[] = [
 
 /** The chain whose pinned tokens a wallet network reads; a network with none reads no token. */
 const CHAIN_OF_NETWORK: Readonly<Record<WalletNetwork, number | undefined>> = { mainnet: MAINNET_CHAIN_ID, sepolia: SEPOLIA_CHAIN_ID, hoodi: undefined }
+
+/** The code of each test network's nodes. */
+const TEST_NODE_CODE: Readonly<Record<'sepolia' | 'hoodi', NodeCode>> = { sepolia: 'SEPOLIA_NET_0_1', hoodi: 'HOODI_NET_0_1' }
 
 const PRICE = /^\d{1,12}(?:\.\d{1,18})?$/
 
@@ -188,10 +188,9 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
     for (const [key, line] of lines) if (!fresh(line)) lines.delete(key)
   }
 
-  /** The nodes a chain on `network` may ask: the person's order on mainnet, the built-in light client alone on a test network, which no module code can name. */
+  /** The nodes a chain on `network` may ask: the person's order of the nodes of the network's own code (a test network's code answers nothing a site can ask). */
   function nodes (chain: Chain, network: WalletNetwork): readonly NodeRef[] {
-    const all = deps.nodesFor(chain.nodeCode)
-    return chain.name === 'ethereum' && network !== 'mainnet' ? all.filter((node) => node.id === deps.lightClientId) : all
+    return deps.nodesFor(chain.name === 'ethereum' && network !== 'mainnet' ? TEST_NODE_CODE[network] : chain.nodeCode)
   }
 
   function peekNodes (list: readonly NodeRef[], keyOf: (providerId: string) => string): ChainBalance {
@@ -229,30 +228,26 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
 
   /** One node's answer for every address, or null when it could not give one. */
   async function askNode (query: BalanceQuery, chain: Chain, node: NodeRef, addresses: readonly string[], signal: AbortSignal): Promise<Extract<ChainBalance, { state: 'ready' }> | null> {
-    const viaClient = chain.name === 'ethereum' && node.id === deps.lightClientId
-    const ticket = viaClient ? deps.track({ caller: query.principal, ...(query.onBehalfOf === undefined ? {} : { onBehalfOf: query.onBehalfOf }), code: chain.readCode, waitWords: deps.waitWords(chain.readCode) }) : undefined
-    let proven = viaClient
+    const onBehalf = query.onBehalfOf === undefined ? {} : { onBehalfOf: query.onBehalfOf }
+    const asked = { caller: query.principal, ...onBehalf, provider: node.id, deadlineMs: READ_MS, ...(query.network === 'mainnet' ? {} : { network: query.network }) }
+    let proven = chain.name === 'ethereum'
     const one = async (address: string): Promise<bigint> => {
-      if (viaClient) {
-        const answer = await deps.provenRead('getBalance', [address, 'latest'], { caller: query.principal, ...(query.onBehalfOf === undefined ? {} : { onBehalfOf: query.onBehalfOf }), signal, deadlineMs: READ_MS, ...(query.network === 'mainnet' ? {} : { network: query.network }) })
+      if (chain.name === 'ethereum') {
+        const answer = await deps.provenRead('getBalance', [address, 'latest'], { ...asked, signal })
         proven &&= answer.proven
         return hexUnits(answer.value)
       }
-      const options = { provider: node.id, signal, ...(query.onBehalfOf === undefined ? {} : { onBehalfOf: query.onBehalfOf }) }
-      if (chain.name === 'ethereum') return hexUnits(await deps.callInternal(query.principal, chain.readCode, 'getBalance', [address, 'latest'], options))
-      return satsOf(await deps.callInternal(query.principal, chain.readCode, 'getUTXOs', [address], options))
+      return satsOf(await deps.callInternal(query.principal, chain.readCode, 'getUTXOs', [address], { provider: node.id, signal, ...onBehalf }))
     }
     try {
       // The first address alone: a node that cannot answer is found out by one read, not by a burst.
       const first = await one(addresses[0] as string)
       const rest = await inPool(addresses.slice(1), READ_WIDTH, one)
       const units = [first, ...rest].reduce((sum, part) => sum + part, 0n)
-      const badge: Badge = viaClient && proven ? { kind: 'verified' } : { kind: 'node', name: node.name, level: deps.levelOf(node.id) }
+      const badge: Badge = proven ? { kind: 'verified' } : { kind: 'node', name: node.name, level: deps.levelOf(node.id) }
       return { state: 'ready', units, badge }
     } catch {
       return null
-    } finally {
-      ticket?.end()
     }
   }
 
@@ -260,30 +255,16 @@ export function createWalletBalances (deps: BalanceDeps): WalletBalances {
   async function askTokenNode (query: BalanceQuery, token: PinnedToken, node: NodeRef, addresses: readonly string[], signal: AbortSignal): Promise<Extract<ChainBalance, { state: 'ready' }> | null> {
     const data = encodeBalancesOf(token.contract, addresses)
     if (data === null) return null
-    const chain = CHAINS[0] as Chain
-    const viaClient = node.id === deps.lightClientId
-    const onBehalf = query.onBehalfOf === undefined ? {} : { onBehalfOf: query.onBehalfOf }
-    const ticket = viaClient ? deps.track({ caller: query.principal, ...onBehalf, code: chain.readCode, waitWords: deps.waitWords(chain.readCode) }) : undefined
     const call = [{ to: MULTICALL3, data }, 'latest', { ccipRead: false }]
     try {
-      let reply: unknown
-      let proven = false
-      if (viaClient) {
-        const answer = await deps.provenRead('call', call, { caller: query.principal, ...onBehalf, signal, deadlineMs: READ_MS, ...(query.network === 'mainnet' ? {} : { network: query.network }) })
-        reply = answer.value
-        proven = answer.proven
-      } else {
-        reply = await deps.callInternal(query.principal, chain.readCode, 'call', call, { provider: node.id, signal, ...onBehalf })
-      }
-      const answered = (reply as { data?: unknown } | null)?.data
+      const answer = await deps.provenRead('call', call, { caller: query.principal, ...(query.onBehalfOf === undefined ? {} : { onBehalfOf: query.onBehalfOf }), provider: node.id, signal, deadlineMs: READ_MS, ...(query.network === 'mainnet' ? {} : { network: query.network }) })
+      const answered = (answer.value as { data?: unknown } | null)?.data
       const balances = answered instanceof Uint8Array ? decodeBalancesOf(answered, addresses.length) : null
       if (balances === null) return null
-      const badge: Badge = viaClient && proven ? { kind: 'verified' } : { kind: 'node', name: node.name, level: deps.levelOf(node.id) }
+      const badge: Badge = answer.proven ? { kind: 'verified' } : { kind: 'node', name: node.name, level: deps.levelOf(node.id) }
       return { state: 'ready', units: balances.reduce((sum, part) => sum + part, 0n), badge }
     } catch {
       return null
-    } finally {
-      ticket?.end()
     }
   }
 

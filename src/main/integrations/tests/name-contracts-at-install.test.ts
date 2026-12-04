@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NameCallContract, NameResolutionIntegration } from '../../../contracts/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import type { ProvenRead, ProvenReadOptions } from '../../standards/builtin-providers/eth-net.js'
+import type { ProvenRead, ProvenReadOptions } from '../../standards/routed-proven-read.js'
 import { checkNameContracts } from '../conformance-at-install.js'
 import type { ConformanceDeps } from '../conformance-at-install.js'
 import { FUNCTIONS, IMPLEMENTATION, NAMESPACE, OTHER, REGISTRY, SIGNATURES, describing, hashOf, nodeOver, plain, resolverOf } from './name-call-world.js'

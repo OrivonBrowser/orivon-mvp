@@ -1,12 +1,12 @@
 // The ports of the executors over the process's standards: every call is the payments principal's, made on behalf of the paying site, so the
 // tracker names who caused it and the router meters it against that site. Reads go through the Ethereum and Bitcoin network codes and the
-// person's nodes; the receipt alone is read through the built-in light client, which says whether it checked the answer.
+// person's nodes; a receipt is read with proof: only a node that says it checked the answer is asked.
 
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { confirmedCoinsOf } from '../../wallet/bitcoin-own-coins.js'
 import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../../wallet/eth/tokens.js'
 import { encodeBalanceOf } from '../../../wallet/eth/eth-token-calls.js'
-import type { ProvenRead, ProvenReadOptions } from '../../standards/builtin-providers/eth-net.js'
+import type { ProvenRead, ProvenReadOptions } from '../../standards/routed-proven-read.js'
 import { isUnreadableAnswer } from '../../standards/standard-router.js'
 import type { StandardRouter } from '../../standards/standard-router.js'
 import type { PaymentPorts } from './direct-transfer.js'
@@ -88,7 +88,7 @@ function receiptOf (value: unknown): EthReceipt | null {
   return { transactionHash: receipt.transactionHash, status, blockNumber: integer(receipt.blockNumber), logs: receipt.logs.map(logOf) }
 }
 
-/** The light client's name for a chain: none for mainnet, which it answers by default; null for a chain it is not asked about. */
+/** The name of a chain's network: none for mainnet, which is read by default; null for a chain no payment reads a node of. */
 function networkOf (chainId: number): ProvenReadOptions['network'] | null {
   if (chainId === MAINNET_CHAIN_ID) return undefined
   return chainId === SEPOLIA_CHAIN_ID ? 'sepolia' : null
@@ -153,14 +153,14 @@ export function createRouterPorts (deps: RouterPortsDeps): (origin: string) => P
       async receipt (txid, chainId, signal) {
         const network = networkOf(chainId)
         if (network === null) throw unavailable()
-        const proven = await deps.provenRead('getTransactionReceipt', [txid], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, ...(network === undefined ? {} : { network }) }).catch(() => { throw readFailed() })
+        const proven = await deps.provenRead('getTransactionReceipt', [txid], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, proof: 'only', ...(network === undefined ? {} : { network }) }).catch(() => { throw readFailed() })
         const receipt = receiptOf(proven.value)
         return receipt === null ? null : { receipt, verified: proven.proven }
       },
       async input (txid, chainId, signal) {
         const network = networkOf(chainId)
         if (network === null) throw unavailable()
-        const proven = await deps.provenRead('getTransaction', [txid], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, ...(network === undefined ? {} : { network }) }).catch(() => { throw readFailed() })
+        const proven = await deps.provenRead('getTransaction', [txid], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: origin, signal, deadlineMs: READ_MS, proof: 'only', ...(network === undefined ? {} : { network }) }).catch(() => { throw readFailed() })
         if (proven.value === null) return null
         const found = proven.value as { hash?: unknown, input?: unknown }
         if (typeof found.hash !== 'string') throw unavailable()

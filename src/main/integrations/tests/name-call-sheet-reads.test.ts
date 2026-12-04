@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ProvenRead, ProvenReadOptions } from '../../standards/builtin-providers/eth-net.js'
+import type { ProvenRead, ProvenReadOptions } from '../../standards/routed-proven-read.js'
 import { callContract, openReading, readContract } from '../name-call-reads.js'
 import type { NameChain } from '../name-call-reads.js'
 import { REGISTRY, describing, nodeOver, plain } from './name-call-world.js'

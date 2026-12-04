@@ -352,8 +352,8 @@ which coins a payment spends. A caller that takes a chain's
 amount from another reader names the chains it wants (`chains`), and the others are neither derived nor asked; a read of some chains is a flight of its
 own that waits for the others of the account and network, so the addresses are never asked twice. It takes the
 principal it reads as from its caller, walks the person's order of nodes with the router's provider option and labels the
-answer with the node that gave it. 'verified' comes only from the built-in light client's own reply for the value shown
-(`createEthProvenRead` in `../standards/builtin-providers/eth-net.ts`); every other node shows its name and level. Reads start
+answer with the node that gave it. 'verified' comes only from the proof the node says it checked for the value shown
+(`createRoutedProvenRead`, `../standards/routed-proven-read.ts`); any other answer shows the node's name and level. Reads start
 when the popover asks for its view, are held to one flight per account and network, and are remembered for 30 seconds, which
 nothing the popover sends resets. A balance on a test network is never priced.
 

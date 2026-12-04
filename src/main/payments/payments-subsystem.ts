@@ -21,8 +21,7 @@ import type { Holding, SupportedAsset } from '../../payments/types.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
 import type { Subsystem } from '../registry.js'
-import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
-import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
+import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { paymentsBitcoinAddresses, paymentsFreshBitcoin, paymentsSpendableBitcoin } from '../wallet/bitcoin-own-coins.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
@@ -107,7 +106,7 @@ export interface PaymentsOptions {
   readonly entries: () => readonly IntegrationEntry[]
   /** The router's internal door, or undefined until the standards have started. */
   readonly callInternal: () => RouterPortsDeps['callInternal'] | undefined
-  /** The light client's proven read, or undefined while it is not wired. */
+  /** The proven read over the router, or undefined until the standards have started. */
   readonly provenRead: () => RouterPortsDeps['provenRead'] | undefined
   readonly readers: () => WalletReaders | undefined
   readonly triage: () => TriageState
@@ -252,14 +251,13 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   }
 }
 
-/** What only the code that starts the shell knows: the person's setting for test networks, and the built-in light client's host. */
+/** What only the code that starts the shell knows: the person's setting for test networks, and whether a mainnet receipt can be proven. */
 export interface PaymentsEnvironment {
   /** Whether the tab with this web contents id is alive and its page is still on `origin`. */
   readonly tabIsLive: (sender: number, origin: string) => boolean
   readonly testNetworks: () => boolean
-  /** Whether the built-in light client is on, which a mainnet receipt needs. */
+  /** Whether a node that proves its answers is on, which a mainnet receipt needs. */
   readonly receiptsProvable: () => boolean
-  readonly verifier: Pick<BuiltinVerifier, 'verifierEthRpc'>
 }
 
 let environment: PaymentsEnvironment | undefined
@@ -317,7 +315,10 @@ export const paymentsSubsystem: Subsystem = {
         const router: StandardRouter | undefined = ctx.standards?.router
         return router === undefined ? undefined : (...call) => router.callInternal(...call)
       },
-      provenRead: () => environment === undefined ? undefined : createEthProvenRead(environment.verifier as BuiltinVerifier),
+      provenRead: () => {
+        const router: StandardRouter | undefined = ctx.standards?.router
+        return router === undefined ? undefined : createRoutedProvenRead(router)
+      },
       readers: walletReaders,
       triage: () => walletServices()?.triage.state() ?? emptyTriageState(),
       testNetworks: () => environment?.testNetworks() ?? false,
