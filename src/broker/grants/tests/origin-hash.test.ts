@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HASHED_PARTITION_KINDS, PARTITION_HASH_LENGTH, hashedPartitionName, originHash, partitionFor, partitionHash, partitionPrefix } from '../origin-hash.js'
+import { HASHED_PARTITION_KINDS, PARTITION_HASH_LENGTH, appDataRoot, hashedPartitionName, originHash, partitionFor, partitionHash, partitionPrefix } from '../origin-hash.js'
 
 // Frozen vectors -- NEVER edit once merged, same discipline as
 // bundle-hash.test.ts's golden vectors. Computed independently, twice: once
@@ -38,6 +38,26 @@ describe('originHash', () => {
   // exactly like nodeFs.rootFor's existing contract.
   it('does NOT canonicalize -- differently-cased origins hash differently', () => {
     expect(originHash('https://Example.com')).not.toBe(originHash('https://example.com'))
+  })
+})
+
+// An integration's principal is a key beside the origins: ":" and "#" go into the hash as they are, so each declaration of one
+// origin, and the origin itself, name a folder and a session of their own.
+describe('originHash of an integration principal', () => {
+  const KEYS = ['https://app.example', 'integration:https://app.example#node', 'integration:https://app.example#btc', 'integration:https://app.example#nod', 'integration:https://app.example:8443#node', 'integration:file:///home/me/page.html#node']
+
+  it('differs for every key, and is the hash of the whole string', () => {
+    expect(new Set(KEYS.map(originHash)).size).toBe(KEYS.length)
+    expect(originHash('integration:https://app.example#node')).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('names a session folder, a files root and a partition apart from the offering site\'s', () => {
+    const site = 'https://app.example'
+    const principal = 'integration:https://app.example#node'
+    expect(partitionHash(principal)).not.toBe(partitionHash(site))
+    expect(appDataRoot('/data', principal)).not.toBe(appDataRoot('/data', site))
+    expect(appDataRoot('/data', principal)).not.toBe(appDataRoot('/data', 'integration:https://app.example#btc'))
+    expect(partitionFor(principal)).not.toBe(partitionFor(site))
   })
 })
 

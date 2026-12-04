@@ -15,7 +15,7 @@
 // the way grants defers would only recreate A158's exact ordering hazard
 // for a value that has no reason to share it.
 
-import { isPersistableOrigin } from '../policy/origin.js'
+import { isPersistableKey } from '../policy/principal.js'
 import { isCapabilityKind } from '../policy/request-grant.js'
 import type { CapabilityKind } from '../../contracts/index.js'
 import type { LedgerStorage } from './ledger-storage.js'
@@ -38,7 +38,7 @@ export interface DeclinedConsentRecord {
  * capability, which is the safe direction.
  */
 export function hydrateDeclinedCapabilities (storage: LedgerStorage | undefined, origin: string, record: DeclinedConsentRecord): void {
-  if (storage === undefined || !isPersistableOrigin(origin)) return
+  if (storage === undefined || !isPersistableKey(origin)) return
   const persisted = storage.readDeclinedCapabilities(origin)
   if (persisted === undefined) return
   const filtered = persisted.filter(isCapabilityKind)
@@ -55,7 +55,7 @@ export function hydrateDeclinedCapabilities (storage: LedgerStorage | undefined,
  */
 export function recordDeclinedConsent (storage: LedgerStorage | undefined, origin: string, record: DeclinedConsentRecord, capabilities: readonly CapabilityKind[]): void {
   record.declinedCapabilities = capabilities
-  if (storage === undefined || !isPersistableOrigin(origin)) return
+  if (storage === undefined || !isPersistableKey(origin)) return
   try {
     storage.writeDeclinedCapabilities(origin, capabilities)
   } catch (error) {
@@ -78,7 +78,7 @@ export function recordDeclinedConsent (storage: LedgerStorage | undefined, origi
  */
 export function clearDeclinedConsent (storage: LedgerStorage | undefined, origin: string, record: DeclinedConsentRecord): void {
   record.declinedCapabilities = undefined
-  if (storage === undefined || !isPersistableOrigin(origin)) return
+  if (storage === undefined || !isPersistableKey(origin)) return
   try {
     storage.deleteDeclinedCapabilities(origin)
   } catch (error) {

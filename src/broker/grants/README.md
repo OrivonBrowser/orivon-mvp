@@ -1,8 +1,8 @@
 # `src/broker/grants/`: what the user actually agreed to
 
-**What lives here.** The per-origin ledger of manifests and grants, its persistence across
-restarts, and the origin hash that names an origin's storage on disk: the whole hash for a directory,
-its first 32 digits for a session folder (`origin-hash.ts`'s `hashedPartitionName`), and the count of what a holder has
+**What lives here.** The ledger of manifests and grants per origin or integration principal, its
+persistence, and the hash that names a holder's storage on disk: the whole hash for a directory,
+its first 32 digits for a session folder (`origin-hash.ts`'s `hashedPartitionName`), and what a holder has
 spent today of a metered group.
 
 **What it depends on.** [`src/contracts/`](../../contracts/), [`../policy/`](../policy/),

@@ -47,7 +47,7 @@ const INTEGRATION_INTERFACES = {
   AccountKey: { arrayName: 'ACCOUNT_KEY_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountDescriptor: { arrayName: 'ACCOUNT_DESCRIPTOR_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
-  AccountIntegration: { arrayName: 'ACCOUNT_INTEGRATION_KEYS' },
+  AccountIntegration: { arrayName: 'ACCOUNT_INTEGRATION_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS' },
   AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS' },
   PaymentIntegration: { arrayName: 'PAYMENT_INTEGRATION_KEYS' },

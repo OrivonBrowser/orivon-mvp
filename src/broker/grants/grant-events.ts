@@ -30,7 +30,10 @@ export function createGrantsChangeEmitter (): GrantsChangeEmitter {
       return () => { listeners.delete(listener) }
     },
     emit (origin, scope = 'capability') {
-      for (const listener of listeners) listener(origin, scope)
+      // A listener keyed on origins never meets a principal string: a change to an integration's grants reads as a change of the site that offers it.
+      const parsed = parsePrincipal(origin)
+      const told = parsed?.kind === 'integration' ? parsed.origin : origin
+      for (const listener of listeners) listener(told, scope)
     }
   }
 }

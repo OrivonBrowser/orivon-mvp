@@ -195,9 +195,8 @@ checked list is dialled: the name is resolved once, so a second answer cannot di
 names, and the `.localhost` namespace with them. The host lists of `connect.ts` are not reused: a site's connect grant
 names the hosts it may reach, and a rule that names none needs no pattern grammar.
 
-**[`principal.ts`](principal.ts)'s `integrationNetKey` is the one place a principal becomes a key, and only the
-network path asks it.** The broker's shared origin key (`isolationKeyFromUrl`) never answers for a principal, so every
-capability that reads it, the net path aside, refuses one with `internal`. Widening that key
-would hand an integration every one of them at once; `integrationNetKey` is read only by the net path
-(`../capabilities/egress-callers.ts`) and by the handle table's key; every other capability derives its key through the
-broker's `canonical` first, which refuses a principal, so the net path is the only place a principal holds anything.
+**[`principal.ts`](principal.ts)'s `principalKey` is the one key a grant, a handle table and a holder's data are filed under:** a
+site's isolation key or an integration's principal as built, and null for an extension's principal, an `internal:` caller and a
+string that only looks like a principal. The broker's `canonical`, the handle table and the ledger readers use it, so a
+capability reads `ledger.currentGrant(principal, kind)` as for a site with no branch on the holder's kind. Only main builds a
+principal; a frame's key that spells one is refused (T3). `isPersistableKey` is the one rule for what may be written to disk.

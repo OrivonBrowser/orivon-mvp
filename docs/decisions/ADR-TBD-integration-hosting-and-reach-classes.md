@@ -1,6 +1,6 @@
 # ADR-TBD: An integration is hosted in a sealed host of its own, one for each declaration
 
-- **Status:** accepted; amends the scope of [ADR-0046](ADR-0046-an-app-s-children-live-until-its-last-page-closes.md) (a hidden host of an origin) for integrations, and adds a third tunnel to [ADR-0089](ADR-0089-each-website-and-app-picks-its-own-tunnel-and-an-installed-apps-tunnel-is-set-as-a-websites-is.md) and [ADR-0084](ADR-0084-the-tunnel-can-carry-the-whole-browser-and-a-website-with-an-entry-lives-in-one-of-two-shared-profiles.md)
+- **Status:** accepted; amends the scope of [ADR-0046](ADR-0046-an-app-s-children-live-until-its-last-page-closes.md) (a hidden host of an origin) for integrations, and adds a third tunnel to [ADR-0089](ADR-0089-each-website-and-app-picks-its-own-tunnel-and-an-installed-apps-tunnel-is-set-as-a-websites-is.md) and [ADR-0084](ADR-0084-the-tunnel-can-carry-the-whole-browser-and-a-website-with-an-entry-lives-in-one-of-two-shared-profiles.md). Superseded in part by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md): its egress bullet and "Components are socketless"
 - **Date:** 2026-10-28
 - **Type:** architecture / security
 - **Decided by:** AI recommendation, from the rule that the type that sees secrets has no network and the type that has the network sees no secrets, and from a site installing a resolver and a node as two integrations in one prompt; the *provisional* parts are named below
@@ -31,11 +31,14 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
 - **A host is told what its page may provide.** Its launch carries each code its declaration provides with the functions the official
   module defines for the groups a page answers (never a group the browser answers itself), and `provide` refuses `invalid` for
   anything else, before anything is recorded.
-- **Components are socketless.** A WebAssembly component runs in a Worker of the host and its world imports no `wasi:sockets`.
+- **A component's world imports no sockets of its own.** A WebAssembly component runs in a Worker of the host and its world imports no `wasi:sockets`.
+  A component of a type that reaches the network is given the browser's broker sockets while its integration holds that grant, and any other
+  has no way out but the codes it uses (`integration-hosting.md`, section Sockets). *Superseded in part by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md):
+  "socketless" was never the whole rule, and a component holding a network kind is given sockets whatever its type, except an Account and a Crypto.*
 - **A component may keep running between calls.** Its world may also export `background.run`. The browser starts that once, only under
   the integration's Background execution grant, in a second instance that shares only the host's files with the instance serving
   calls; nothing else crosses between them. A component without the export runs only inside calls.
-- **Egress is on broker sockets.** A type that has the network (network node, data gathering, tunnel) reaches it only through the
+- **Egress is on broker sockets.** *(Superseded in part by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md): the reach is the integration's granted patterns, checked as a site's are, and the egress path goes.)* A type that has the network (network node, data gathering, tunnel) reaches it only through the
   browser's socket path, under the integration's own route identity, never from the host's session. A host's session never carries a
   proxy that reaches anything. Only the host of a declaration of such a type that holds its network grant is started with a way to ask:
   `orivonIntegration.net` (`connect`, `connectSecure`, `lookup`) and the routed `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket`

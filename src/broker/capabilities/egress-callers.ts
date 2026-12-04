@@ -1,11 +1,11 @@
 // Who the net path serves as an integration: the principal main built for it, the grant its sockets live under, and the
-// revocation that ends them. Net-only: the broker's shared `canonical` refuses a principal, so no other capability can be
-// reached with one (README.md, Design notes).
+// revocation that ends them. Connect and lookup keep this path until the ledger carries an integration's network grants; every
+// other capability reads the ledger for the principal as for a site (README.md, Design notes).
 
 import type { GrantId } from '../../contracts/index.js'
 import { fail } from '../errors.js'
 import type { HandleTable } from '../handles/handles.js'
-import { integrationNetKey } from '../policy/principal.js'
+import { principalKey } from '../policy/principal.js'
 
 const PRINCIPAL_PREFIX = 'integration:'
 
@@ -37,7 +37,7 @@ export function createEgressCallers (handleTable: Pick<HandleTable, 'revoke'>, h
   return {
     callerOf: (origin) => {
       if (typeof origin !== 'string' || !origin.startsWith(PRINCIPAL_PREFIX)) return undefined
-      const key = integrationNetKey(origin)
+      const key = principalKey(origin)
       if (key === null) throw fail('internal', 'broker method called with a string that is not an origin')
       if (!holds(key)) throw fail('denied', 'this integration holds no network grant')
       if (!epochs.has(key)) epochs.set(key, 0)

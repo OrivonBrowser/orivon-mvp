@@ -69,7 +69,6 @@ export type {
   IntegrationHosting,
   IntegrationUse,
   IntegrationBase,
-  AccountIntegration,
   CryptoIntegration,
   AddressListIntegration,
   PaymentIntegration,
@@ -93,13 +92,14 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS } from './integrations.js'
+export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from './integrations.js'
 
 export type {
   AccountAlgorithm,
   AccountKey,
   AccountContext,
-  AccountDescriptor
+  AccountDescriptor,
+  AccountIntegration
 } from './account-descriptors.js'
 
 export type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'

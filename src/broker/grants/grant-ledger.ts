@@ -5,7 +5,7 @@
 
 import type { CapabilityKind, Grant, GrantId, Manifest, Pattern } from '../../contracts/index.js'
 import type { LedgerStorage, PersistedApp, PersistedGrant } from './ledger-storage.js'
-import { isPersistableOrigin } from '../policy/origin.js'
+import { isPersistableKey, principalKind } from '../policy/principal.js'
 import { acknowledgeRollback, hydrateFloor, hydrateRollbackAcknowledgedVersion, raiseFloor } from './update-safety.js'
 import type { ParsedPattern } from '../policy/connect-patterns.js'
 import type { ParsedPatternsCache } from './parsed-patterns-cache.js'
@@ -146,7 +146,7 @@ export class GrantLedger {
    * Persists the raised value afterward via `LedgerStorage` (A57) so it
    * survives a restart -- only when the floor actually moves, so an ordinary
    * page reload that re-declares the same version never touches disk, and
-   * never at all for an origin `isPersistableOrigin` refuses (A23/T13c:
+   * never at all for an origin `isPersistableKey` refuses (A23/T13c:
    * loopback and plain-http origins are session-scoped only).
    *
    * THROWS if that write fails (EACCES, ENOSPC, EROFS), after the raise has
@@ -221,7 +221,7 @@ export class GrantLedger {
 
   /** Shared by both hydration entry points above -- storage/persistability guard plus the actual clear-and-repopulate (A168). Neither touches `grantsHydrated`; that flag is the one thing telling the two callers apart. */
   #hydrateGrants (record: OriginRecord, origin: string, manifest: Manifest): readonly SupersededGrant[] {
-    if (this.#storage === undefined || !isPersistableOrigin(origin)) return []
+    if (this.#storage === undefined || !isPersistableKey(origin)) return []
     return replaceHydratedGrants(this.#storage, origin, manifest, record.grants, newGrantId)
   }
 
@@ -332,11 +332,12 @@ export class GrantLedger {
   }
 
   /** Every origin this ledger has a manifest for -- the apps that ARE loaded
-   * this session. The settings list unions these with `persistedApps`. */
+   * this session. The settings list unions these with `persistedApps`. An integration's principal is a key of this
+   * ledger but never an app of the list, so it is not named here. */
   registeredOrigins (): readonly string[] {
     const found: string[] = []
     for (const [origin, record] of this.#origins) {
-      if (record.manifest !== undefined) found.push(origin)
+      if (record.manifest !== undefined && principalKind(origin) !== 'integration') found.push(origin)
     }
     return found
   }
@@ -356,6 +357,8 @@ export class GrantLedger {
     if (this.#storage === undefined) return []
     const apps: PersistedApp[] = []
     for (const origin of this.#storage.listPersistedOrigins()) {
+      // A principal's record is read by its own key, never listed as a site.
+      if (principalKind(origin) === 'integration') continue
       const app = this.#storage.readPersistedApp(origin)
       if (app !== undefined) apps.push(app)
     }

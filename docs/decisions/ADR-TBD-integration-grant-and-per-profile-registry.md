@@ -1,6 +1,6 @@
 # ADR-TBD: An integration's grant is its own record, and each profile keeps one registry of integrations
 
-- **Status:** accepted; amends [ADR-0042](ADR-0042-each-profile-and-each-private-session-is-a-process-of-its-own.md) on what a private session copies, and applies [ADR-0097](ADR-0097-an-extension-the-person-allows-in-private-windows-runs-there-as-a-copy.md)'s model to every integration
+- **Status:** accepted; amends [ADR-0042](ADR-0042-each-profile-and-each-private-session-is-a-process-of-its-own.md) on what a private session copies, and applies [ADR-0097](ADR-0097-an-extension-the-person-allows-in-private-windows-runs-there-as-a-copy.md)'s model to every integration. Amended by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md): an integration's capability kinds are grants in the one ledger, beside the shell's record
 - **Date:** 2026-10-27
 - **Type:** architecture / security
 - **Decided by:** owner (per profile; an installed integration runs in a private window only on the person's switch; every built-in is an integration that can be turned off and never removed; the Account follows the same switch); AI recommendation for the model below and for every risk number, which are *provisional*
@@ -134,7 +134,8 @@ holds for an Account or a Web3 Score provider.
 ## Alternatives considered
 
 - **A capability kind per integration type.** Rejected: capability grants are per origin and asked at use, and an
-  integration is neither an origin nor asked at use.
+  integration is neither an origin nor asked at use. (Amended by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md): the ledger keys an integration's principal too,
+  and the kinds a declaration lists are asked once, at install.)
 - **One registry per installation.** Rejected: a profile is the unit of what a person has chosen (ADR-0042), and two
   profiles would otherwise share an Account or a node order.
 - **Remove a built-in the person does not want.** Rejected: a person who removed the only resolver or crypto

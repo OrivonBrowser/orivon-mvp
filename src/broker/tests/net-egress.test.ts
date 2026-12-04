@@ -57,10 +57,10 @@ describe('who may use the net path as an integration', () => {
     }
   })
 
-  it('does not open a listener or a datagram socket for an integration in this build', async () => {
+  it('opens a listener or a datagram socket for an integration by the ledger\'s grant alone, as for a site, and its egress reach grants neither', async () => {
     const broker = brokerFor()
-    expect((await rejection(broker.net.listen(PRINCIPAL, { port: 0 }))).code).toBe('internal')
-    expect((await rejection(broker.net.udpBind(PRINCIPAL, { port: 0 }))).code).toBe('internal')
+    expect((await rejection(broker.net.listen(PRINCIPAL, { port: 0 }))).code).toBe('denied')
+    expect((await rejection(broker.net.udpBind(PRINCIPAL, { port: 0 }))).code).toBe('denied')
   })
 })
 

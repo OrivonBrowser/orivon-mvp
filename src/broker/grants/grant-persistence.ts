@@ -7,7 +7,7 @@
 // reasoning this file implements.
 
 import { decideGrantRequest, isCapabilityKind } from '../policy/request-grant.js'
-import { isPersistableOrigin } from '../policy/origin.js'
+import { isPersistableKey } from '../policy/principal.js'
 import { sameOwnPatterns } from '../policy/update.js'
 import type { CapabilityKind, Grant, GrantId, Manifest } from '../../contracts/index.js'
 import type { LedgerStorage, PersistedGrant } from './ledger-storage.js'
@@ -143,6 +143,6 @@ export function persistGrants (
   grants: ReadonlyMap<CapabilityKind, Grant>,
   appName?: string
 ): void {
-  if (storage === undefined || !isPersistableOrigin(origin)) return
+  if (storage === undefined || !isPersistableKey(origin)) return
   storage.writeGrants(origin, grantsToPersist(grants), appName)
 }

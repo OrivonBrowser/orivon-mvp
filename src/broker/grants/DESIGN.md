@@ -15,3 +15,10 @@ the code, so the next ask after an install is a question.
 `Broker.registerApp` without awaiting it, which is safe only because nothing inside it yields;
 an async write would let the next line run before the write landed.
 `loader/cache/node-storage.ts` uses sync `fs` for tiny files for the same reason.
+
+**An integration's principal is a key of the ledger, and never an app of a list.** Its grants, version floor and picks are kept under the hash of the principal
+and read back at its own `registerApp`, against the manifest registered then, so a stored grant is never authority by itself. `isPersistableKey` follows
+the origin that offers the integration, so one offered from a loopback or plain-http origin lives for the session only (T13c). The ledger holds a principal but
+does not list it: `registeredOrigins` and `persistedApps` name sites, because the Settings list and the route and permission readers take each name for a site,
+and a listener of `onGrantsChanged` is told the site that offers the integration, never the principal string. `forgetOrigin` takes a principal's records and
+handles away under its own key and leaves its site's and its siblings'; its code grants are the code ledger's own (`forgetPrincipal`).
