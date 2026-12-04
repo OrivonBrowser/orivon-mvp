@@ -45,6 +45,25 @@ describe('adding the sites a build lists', () => {
     expect(record.outcomeOf(ORIGIN)).toBe('installed')
   })
 
+  it('settles the rows of a site once the install added them, and not when the install refused or the settling fails', async () => {
+    const { base } = setup()
+    const settle = vi.fn()
+    const listed = await listedFrom(rig(), ['trade'])
+    expect(await createPreinstaller({ ...withSites(base, [listed]), settle }).run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(settle).toHaveBeenCalledWith(listed.site, ORIGIN)
+
+    const refused = setup({ outcome: 'refused', refusals: [{ code: 'bundle-unavailable', words: 'Not now.' }] })
+    const settleRefused = vi.fn()
+    await createPreinstaller({ ...withSites(refused.base, [listed]), settle: settleRefused }).run()
+    expect(settleRefused).not.toHaveBeenCalled()
+
+    const failing = setup()
+    const log = vi.fn()
+    const outcome = await createPreinstaller({ ...withSites({ ...failing.base, log }, [listed]), settle: () => { throw new Error('boom') } }).run()
+    expect(outcome).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('boom'))
+  })
+
   it('never tries a site again, so what the person removed stays removed', async () => {
     const { base, requests } = setup()
     const listed = await listedFrom(rig(), ['trade'])
