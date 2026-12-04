@@ -8,6 +8,7 @@ import type { NameCallArg, NameCallContract, NameCallFunction, NameCallRead, Nam
 import { decodeArguments, parseSignature, selectorOf } from '../abi-read.js'
 import type { AbiType, AbiValue } from '../abi-read.js'
 import { readDnsName } from '../dns-name.js'
+import { nodeOf } from '../eth-contenthash.js'
 import { quoted, shortAddress, visible } from '../eth-facts.js'
 import type { EthReading, FactRow } from '../eth-facts.js'
 import { chainName } from '../eth-known.js'
@@ -38,6 +39,17 @@ export interface NameCallContext {
    * among them is the site's own, and any other is a value the person has to be sure they control. Left out, none was published or none could be listed, which reads the same.
    */
   readonly published?: readonly string[]
+  /**
+   * The names the call in progress was made for, as the chain that asked carries them (the name a names function it serves was called with), lower case. A name
+   * given only as its hash (`as: 'namehash'`) is shown as one of these when it is a name of the contract's namespace and hashes to the call's hash; none that does
+   * leaves the call drawn with the hash alone. Never used for a name given in any other form.
+   */
+  readonly names?: readonly string[]
+  /**
+   * What the answering resolver says of the name's other records when a record is set: `inherited`, the name has none of its own and reads a default the change
+   * ends; `unknown`, the resolver does not say. Left out when it says neither. Used only for a call that sets a record.
+   */
+  readonly otherRecords?: 'inherited' | 'unknown'
 }
 
 /** Said, with today's unknown-call sheet, when the contract's code is no longer the code the declaration was checked against. A chip is cut at 64 characters. */
@@ -54,6 +66,13 @@ const MOVED_IN = 'Until it is made a token, the name is held by that contract'
 const NOT_THE_SIGNER = 'That address will be able to change every record of the name'
 const REMOVES_MANAGER = 'This removes the manager'
 const HELD_ELSEWHERE = 'This name already belongs to another address'
+const NAME_NOT_KNOWN = 'The browser cannot tell which name this changes'
+/** Said when a write gives a name a record of its own on a resolver whose default record the name has been reading. A chip is cut at 60 characters. */
+export const INHERITED_WORDS = 'Its inherited address and records stop applying once sent'
+/** Said when the resolver does not say whether the name has a record of its own. */
+export const MAYBE_INHERITED_WORDS = 'Any inherited address and records stop applying once sent'
+/** What the headline calls a name the browser cannot tell. */
+const A_NAME = 'a name'
 
 const UNREAD = 'the browser could not read it'
 const NOT_VERIFIED = ' (not verified)'
@@ -71,6 +90,8 @@ const MAX_TOKEN_DIGITS = 20
 
 type Role = NameCallArg['role']
 type NameAs = Extract<NameCallArg, { role: 'name' }>['as']
+/** The ways of reading a name from what it holds: a hash holds none. */
+type ReadAs = Exclude<NameAs, 'namehash'>
 type ValueAs = Extract<NameCallArg, { role: 'value' }>['as']
 
 /** The arguments each shape takes: `need` always, `may` or not. */
@@ -124,7 +145,7 @@ function labelName (hex: string, namespace: string): string | null {
 /** Why a name is not read: it is not a name of the namespace, or it cannot be read as a name at all. */
 export type NameWhy = 'name-outside' | 'name-unreadable'
 
-function nameFrom (value: AbiValue, as: NameAs, namespace: string): { readonly name: string } | { readonly why: NameWhy } {
+function nameFrom (value: AbiValue, as: ReadAs, namespace: string): { readonly name: string } | { readonly why: NameWhy } {
   const read = (name: string | null, why: NameWhy): { readonly name: string } | { readonly why: NameWhy } => name === null ? { why } : { name }
   switch (as) {
     case 'label-bytes32': return read(value.kind === 'fixed-bytes' && value.value.length === 66 ? labelName(value.value, namespace) : null, 'name-unreadable')
@@ -170,7 +191,7 @@ function valueSeen (value: AbiValue, as: ValueAs, signer: string): Seen | null {
   }
 }
 
-function nameSeen (value: AbiValue, as: NameAs, namespace: string): Seen | null {
+function nameSeen (value: AbiValue, as: ReadAs, namespace: string): Seen | null {
   const empty = (value.kind === 'fixed-bytes' && /^0x0+$/.test(value.value)) || (value.kind === 'bytes' && value.value.length === 0) || (value.kind === 'string' && value.value === '')
   if (empty) return emptySeen
   const read = nameFrom(value, as, namespace)
@@ -191,7 +212,10 @@ function answerSeen (read: NameCallRead | undefined, answer: NameCallAnswer | un
 
 /** What the arguments of the call say, each by the part it plays. */
 interface Parts {
+  /** The name, or null when it was given as a hash that no candidate matches. */
   readonly name: string | null
+  /** The hash of a name that is not known, as `0x` and 64 digits. */
+  readonly node: string | null
   readonly key: string | null
   readonly account: string | null
   readonly token: bigint | null
@@ -199,12 +223,18 @@ interface Parts {
 }
 
 function partsOf (fn: NameCallFunction, values: readonly AbiValue[], context: NameCallContext): Parts | NameCallWhy {
-  let parts: Parts = { name: null, key: null, account: null, token: null, value: null }
+  let parts: Parts = { name: null, node: null, key: null, account: null, token: null, value: null }
   for (const [at, arg] of fn.args.entries()) {
     const value = values[at]
     if (value === undefined) return 'not-canonical'
     switch (arg.role) {
       case 'name': {
+        if (arg.as === 'namehash') {
+          if (value.kind !== 'fixed-bytes' || value.value.length !== 66) return 'name-unreadable'
+          const known = (context.names ?? []).find((candidate) => wholeName(candidate, context.entry.namespace) !== null && `0x${bytesToHex(nodeOf(candidate))}` === value.value)
+          parts = known === undefined ? { ...parts, node: value.value } : { ...parts, name: known }
+          break
+        }
         const read = nameFrom(value, arg.as, context.entry.namespace)
         if ('why' in read) return read.why
         parts = { ...parts, name: read.name }
@@ -287,7 +317,7 @@ export function nameCallCodeChanged (contract: string, chainId: bigint, data: Ui
 
 /** What the browser asks the node about a call a declaration describes: the call data of the declared `now` and `nameOf` reads. */
 export type NameCallPlan =
-  | { readonly ok: true, readonly now?: Uint8Array, readonly nameOf?: Uint8Array }
+  | { readonly ok: true, readonly name?: string, readonly now?: Uint8Array, readonly nameOf?: Uint8Array }
   | { readonly ok: false, readonly why: NameCallWhy }
 
 /**
@@ -301,7 +331,7 @@ export function planNameCall (contract: string, chainId: bigint, data: Uint8Arra
   const parts = { name: at('name'), key: at('key'), token: at('token'), signer: context.signer }
   const now = match.fn.now === undefined ? undefined : readCallData(match.fn.now, parts)
   const nameOf = match.fn.nameOf === undefined ? undefined : readCallData(match.fn.nameOf, parts)
-  return { ok: true, ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }) }
+  return { ok: true, ...(match.parts.name === null ? {} : { name: match.parts.name }), ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }) }
 }
 
 const digits = (token: bigint): string => token.toString()
@@ -331,12 +361,21 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
   /** The rows drawn after the fee: what the browser knows of the call and the bytes do not say. */
   const afterFee: FactRow[] = []
   const warnings: string[] = []
-  const name = parts.name ?? NONE
+  const name = parts.name ?? A_NAME
   const isYou = (address: string | null): boolean => address !== null && sameAddress(address, match.context.signer)
   const who = (address: string): string => `${shortAddress(address)}${isYou(address) ? ' (you)' : ''}`
   const nowRow = (): void => {
     rows.push({ label: NOW_LABEL[fn.shape] ?? 'Now', value: now.text })
     if (now.seen === null) warnings.push(NOW_UNREAD)
+  }
+  /** The `Name` row, or the hash and the caution when the call gave the name as a hash that no candidate matches. */
+  const nameRow = (): void => {
+    if (parts.name !== null) {
+      rows.push({ label: 'Name', value: visible(name) })
+      return
+    }
+    rows.push({ label: 'Node', value: parts.node ?? NONE })
+    warnings.push(NAME_NOT_KNOWN)
   }
   const recordRow = (key: string | null): void => {
     if (key !== null) rows.push({ label: 'Record', value: key })
@@ -346,7 +385,7 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
   switch (fn.shape) {
     case 'claim-name':
       headline = `Register ${shortName(name)}`
-      rows.push({ label: 'Name', value: visible(name) })
+      nameRow()
       nowRow()
       if (now.seen !== null && now.seen.address !== null && !now.seen.empty && !isYou(now.seen.address)) warnings.push(HELD_ELSEWHERE)
       break
@@ -354,7 +393,7 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
       const account = parts.account ?? ZERO_ADDRESS
       const inside = [match.context.entry.address, ...match.context.siblings].some((one) => sameAddress(one, account))
       headline = inside ? `Move ${shortName(name)} into ${shortAddress(account)}, a contract of the same name system` : `Give ${shortName(name)} to ${who(account)}`
-      rows.push({ label: 'Name', value: visible(name) })
+      nameRow()
       nowRow()
       rows.push({ label: 'To', value: `${account}${isYou(account) ? ' (you)' : ''}` })
       if (inside) warnings.push(MOVED_IN)
@@ -364,7 +403,7 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
     case 'set-record': {
       const next = parts.value?.seen ?? emptySeen
       headline = key.named !== null ? `Change the ${key.named} record of ${shortName(name)}` : key.row !== null ? `Change a record of ${shortName(name)}` : parts.value?.as === 'contenthash' ? `Change where ${shortName(name)} points` : parts.value?.as === 'address' ? `Change the address of ${shortName(name)}` : `Change a record of ${shortName(name)}`
-      rows.push({ label: 'Name', value: visible(name) })
+      nameRow()
       recordRow(key.row)
       nowRow()
       rows.push({ label: 'New', value: next.text })
@@ -375,18 +414,20 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
         if ((match.context.published ?? []).some((one) => one.toLowerCase() === next.content?.toLowerCase())) afterFee.push({ label: 'Published here', value: PUBLISHED })
         else warnings.push(NOT_PUBLISHED)
       }
+      if (match.context.otherRecords === 'inherited') warnings.push(INHERITED_WORDS)
+      else if (match.context.otherRecords === 'unknown') warnings.push(MAYBE_INHERITED_WORDS)
       break
     }
     case 'clear-record':
       headline = key.named !== null ? `Remove the ${key.named} record of ${shortName(name)}` : `Remove a record of ${shortName(name)}`
-      rows.push({ label: 'Name', value: visible(name) })
+      nameRow()
       recordRow(key.row)
       nowRow()
       break
     case 'set-manager': {
       const account = parts.account ?? ZERO_ADDRESS
       headline = `Let ${who(account)} change the records of ${shortName(name)}`
-      rows.push({ label: 'Name', value: visible(name) })
+      nameRow()
       nowRow()
       rows.push({ label: 'New manager', value: `${account}${isYou(account) ? ' (you)' : ''}` })
       if (account === ZERO_ADDRESS) warnings.push(REMOVES_MANAGER)
@@ -395,12 +436,12 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
     }
     case 'clear-manager':
       headline = `Stop the manager of ${shortName(name)} changing its records`
-      rows.push({ label: 'Name', value: visible(name) })
+      nameRow()
       nowRow()
       break
     case 'set-primary':
       headline = `Show ${shortName(name)} as your address's name`
-      rows.push({ label: 'Name', value: visible(name) })
+      nameRow()
       nowRow()
       break
     case 'clear-primary':
@@ -409,11 +450,11 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
       break
     case 'prepare-wrap':
       headline = `Get ${shortName(name)} ready to become a token`
-      rows.push({ label: 'Name', value: visible(name) })
+      nameRow()
       break
     case 'wrap':
       headline = `Make ${shortName(name)} a token you hold`
-      rows.push({ label: 'Name', value: visible(name) })
+      nameRow()
       break
     case 'unwrap': {
       const token = parts.token ?? 0n

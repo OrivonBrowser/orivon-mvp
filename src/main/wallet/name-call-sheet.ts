@@ -52,8 +52,8 @@ function readWord (chain: Extract<NameCallChain, { readonly kind: 'read' }>): st
 }
 
 function contextOf (candidate: NameCallCandidate, providers: readonly string[], chain: NameCallChain): NameCallContext {
-  const base = { entry: candidate.entry, siblings: candidate.siblings, integration: candidate.integration, providers, signer: candidate.signer }
-  if (chain.kind === 'read') return { ...base, code: chain.code, ...(chain.now === undefined ? {} : { now: chain.now }), ...(chain.nameOf === undefined ? {} : { nameOf: chain.nameOf }), ...(chain.published === undefined ? {} : { published: chain.published }) }
+  const base = { entry: candidate.entry, siblings: candidate.siblings, integration: candidate.integration, providers, signer: candidate.signer, ...(candidate.names === undefined || candidate.names.length === 0 ? {} : { names: candidate.names }) }
+  if (chain.kind === 'read') return { ...base, code: chain.code, ...(chain.now === undefined ? {} : { now: chain.now }), ...(chain.nameOf === undefined ? {} : { nameOf: chain.nameOf }), ...(chain.published === undefined ? {} : { published: chain.published }), ...(chain.otherRecords === undefined ? {} : { otherRecords: chain.otherRecords }) }
   return { ...base, code: 'changed' }
 }
 

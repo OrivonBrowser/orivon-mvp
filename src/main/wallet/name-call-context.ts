@@ -28,7 +28,7 @@ export type NameCallNotRead =
 
 /** What the node showed of the contract and of what the call changes. */
 export type NameCallChain =
-  | { readonly kind: 'read', readonly code: 'proven' | 'unproven', readonly now?: NameCallAnswer, readonly nameOf?: NameCallAnswer, readonly published?: readonly string[] }
+  | { readonly kind: 'read', readonly code: 'proven' | 'unproven', readonly now?: NameCallAnswer, readonly nameOf?: NameCallAnswer, readonly published?: readonly string[], readonly otherRecords?: 'inherited' | 'unknown' }
   | { readonly kind: 'changed', readonly why: 'code-changed' | 'implementation-changed' }
   | { readonly kind: 'unread' }
 
@@ -57,6 +57,8 @@ export interface NameCallCandidate {
   readonly siblings: readonly string[]
   /** The signer of the call. */
   readonly signer: string
+  /** The names the chain that asked carries, which a name given as its hash is matched against. */
+  readonly names?: readonly string[]
   /** Asks the node for the code and for what the call changes, once, within the deadline. Never throws. */
   read (input: NameCallInput): Promise<NameCallChain>
   /** Whether the reader of the sheet words the call under `context`: it may still refuse a call whose answers it cannot use. */
@@ -76,11 +78,16 @@ export interface NameCallDeps {
   readonly chain: NameChain
   /** The addresses this browser published for a site, asked for a call that sets a contenthash; left out, none is listed. */
   readonly published?: PublishedAddresses
+  /** Asked for a call that sets a record of a name the sheet knows; left out, nothing is said of the name's other records. */
+  readonly otherRecords?: OtherRecordsAsk
 }
+
+/** What the integration that answers for a name's namespace says of the name's other records when a record is set, asked of it within the deadline; undefined when it says nothing or does not answer. */
+export type OtherRecordsAsk = (request: { readonly name: string, readonly provider: string, readonly origin: string | undefined, readonly signal: AbortSignal, readonly deadlineMs: number }) => Promise<'inherited' | 'unknown' | undefined>
 
 export interface NameCalls {
   /** The declared call a payload makes, or undefined for a payload no installed declaration describes. */
-  start (request: { readonly payload: Uint8Array, readonly caller: string, readonly signer: string }): NameCallStart | undefined
+  start (request: { readonly payload: Uint8Array, readonly caller: string, readonly signer: string, readonly names?: readonly string[] }): NameCallStart | undefined
 }
 
 /** What a provider lists to confirm one entry of a declaration's `contracts`: `sha256:` and the digest of its canonical JSON, as a declaration's hash is made. */
@@ -114,7 +121,7 @@ const IMPLEMENTATION_MISMATCH: ReadonlySet<string> = new Set(['mismatch: impleme
 const setsContenthash = (fn: NameCallFunction): boolean => fn.shape === 'set-record' && fn.args.some((arg) => arg.role === 'value' && arg.as === 'contenthash')
 
 /** The chain's reads of one candidate: the code against the declaration, then the views the declaration names, and the addresses published for the site when the call sets one. */
-async function readChain (entry: NameCallContract, fn: NameCallFunction, views: Extract<NameCallPlan, { readonly ok: true }>, chain: NameChain, published: PublishedAddresses | undefined, input: NameCallInput): Promise<NameCallChain> {
+async function readChain (entry: NameCallContract, fn: NameCallFunction, views: Extract<NameCallPlan, { readonly ok: true }>, chain: NameChain, published: PublishedAddresses | undefined, said: ((request: Omit<Parameters<OtherRecordsAsk>[0], 'provider'>) => ReturnType<OtherRecordsAsk>) | undefined, input: NameCallInput): Promise<NameCallChain> {
   const deadlineMs = Math.min(chain.deadlineMs ?? NAME_CALL_SHEET_MS, Math.max(1, input.deadlineMs))
   const { reading, close } = openReading({ ...chain, deadlineMs }, input.origin, { caller: WALLET_PRINCIPAL, signal: input.signal })
   try {
@@ -129,11 +136,16 @@ async function readChain (entry: NameCallContract, fn: NameCallFunction, views: 
       const none: readonly string[] = []
       return await Promise.race([published({ caller: input.root, origin: input.origin, sender: input.sender, ms: deadlineMs, signal: reading.signal }).catch(() => none), reading.expired.then(() => none)])
     }
-    const [code, now, nameOf, known] = await Promise.all([readContract(entry, reading, true), answer(fn.now, views.now), answer(fn.nameOf, views.nameOf), listed()])
+    // Only a call that sets a record of a name the sheet knows asks; a resolver that is slow or does not answer says nothing, which draws as nothing said.
+    const marked = async (): Promise<'inherited' | 'unknown' | undefined> => {
+      if (said === undefined || fn.shape !== 'set-record' || views.name === undefined) return undefined
+      return await Promise.race([said({ name: views.name, origin: input.origin, signal: reading.signal, deadlineMs }).catch(() => undefined), reading.expired.then(() => undefined)])
+    }
+    const [code, now, nameOf, known, other] = await Promise.all([readContract(entry, reading, true), answer(fn.now, views.now), answer(fn.nameOf, views.nameOf), listed(), marked()])
     const verdict = checkCode(entry, code.reads)
     if (verdict === 'unread') return { kind: 'unread' }
     if (verdict !== 'match') return { kind: 'changed', why: IMPLEMENTATION_MISMATCH.has(verdict) ? 'implementation-changed' : 'code-changed' }
-    return { kind: 'read', code: code.proven ? 'proven' : 'unproven', ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }), ...(known === undefined ? {} : { published: known }) }
+    return { kind: 'read', code: code.proven ? 'proven' : 'unproven', ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }), ...(known === undefined ? {} : { published: known }), ...(other === undefined ? {} : { otherRecords: other }) }
   } catch {
     return { kind: 'unread' }
   } finally {
@@ -143,7 +155,7 @@ async function readChain (entry: NameCallContract, fn: NameCallFunction, views: 
 
 export function createNameCalls (deps: NameCallDeps): NameCalls {
   return {
-    start ({ payload, caller, signer }) {
+    start ({ payload, caller, signer, names = [] }) {
       const body = ethBody('eth-transaction', payload)
       const tx = body === null ? null : parseUnsignedTransaction(body)
       if (tx === null || tx.to === null || tx.data.length < 4 || tx.chainId > BigInt(Number.MAX_SAFE_INTEGER)) return undefined
@@ -156,7 +168,9 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
       const { declaration, contract, fn } = answering
       const siblings = (declaration.contracts ?? []).filter((one) => one !== contract && one.chainId === contract.chainId).map((one) => one.address)
       const integration = integrationSourceName(answering.row.name)
-      const shell: NameCallContext = { entry: contract, siblings, integration, providers: [], signer, code: 'unproven' }
+      const shell: NameCallContext = { entry: contract, siblings, integration, providers: [], signer, code: 'unproven', names }
+      const asked = deps.otherRecords
+      const said = asked === undefined || answering.row.principal === undefined ? undefined : async (request: Omit<Parameters<OtherRecordsAsk>[0], 'provider'>) => await asked({ ...request, provider: answering.row.principal as string })
       const plan = planNameCall(to, tx.chainId, tx.data, tx.value, shell)
       if (!plan.ok) return { kind: 'not-read', why: plan.why }
       return {
@@ -169,7 +183,8 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
           hash: nameCallHashOf(contract),
           siblings,
           signer,
-          read: async (input) => await readChain(contract, fn, plan, deps.chain, deps.published, input),
+          names,
+          read: async (input) => await readChain(contract, fn, plan, deps.chain, deps.published, said, input),
           reads: (context) => readNameCall(to, tx.chainId, tx.data, tx.value, NO_FEE, context) !== null
         }
       }
