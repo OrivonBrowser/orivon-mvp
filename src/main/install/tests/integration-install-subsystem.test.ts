@@ -64,14 +64,15 @@ const { slugOf, unpackedOrigin } = await import('../../../integrations/unpacked-
 const folders: string[] = []
 afterEach(() => { built.deps = undefined; built.calls.length = 0; built.listed = { packets: [], sites: [] }; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
 
-function started (privateSession: boolean) {
+// The registry holds no row unless a test gives it some; the broker answers `registerApp` as the real one does, with nothing.
+function started (privateSession: boolean, installed: { rows?: unknown[], registerApp?: unknown } = {}) {
   const userData = mkdtempSync(join(tmpdir(), 'orivon-subsystem-'))
   folders.push(userData)
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, privateSession)
-  publishIntegrations(ctx, { grants: { list: () => [] } } as never)
+  publishIntegrations(ctx, { entries: () => installed.rows ?? [], grants: { list: () => [], get: () => ({ version: '1.2.3' }) } } as never)
   publishLoader(ctx, {} as never)
   publishStandards(ctx, { view: {}, registry: {}, router: { callInternal: built.callInternal } } as never)
-  publishBroker(ctx, {} as never)
+  publishBroker(ctx, { registerApp: installed.registerApp ?? (async () => {}) } as never)
   return { ctx, userData }
 }
 
@@ -87,6 +88,20 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(ctx)
     expect(built.calls).toEqual(['standards restored', 'shipped grants seeded', 'leftovers released'])
     expect(publishedAtRelease).toEqual([true])
+  })
+
+  it('registers each installed principal that declares capabilities with the broker from its row, before the shipped grants are recorded and before anything is added', async () => {
+    const declaration = { id: 'one', name: 'One', capabilities: { net: { allow: [] } } }
+    const registerApp = vi.fn(async () => { built.calls.push('principal registered') })
+    const rows = [
+      { id: 'https://site.example#one', principal: 'https://site.example#one', origin: 'https://site.example', builtIn: false, declaration },
+      { id: 'builtin:two', principal: 'builtin:two', origin: 'https://site.example', builtIn: true, declaration }
+    ]
+    const { ctx } = started(false, { rows, registerApp })
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    expect(registerApp).toHaveBeenCalledTimes(1)
+    expect(registerApp).toHaveBeenCalledWith('https://site.example#one', expect.objectContaining({ id: 'one', version: '1.2.3', capabilities: declaration.capabilities }))
+    expect(built.calls).toEqual(['standards restored', 'principal registered', 'shipped grants seeded', 'leftovers released'])
   })
 
   it('adds the packages the build carries before it publishes the install and waits for them, and adds the vendored sites after, without waiting', async () => {
