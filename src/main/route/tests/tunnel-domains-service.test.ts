@@ -5,9 +5,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { BROWSER_SCOPE } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
-import { createFoundDomains, proxyAddressOf } from '../found-domains-service.js'
-import type { FoundRegistry } from '../found-domains-service.js'
-import { FoundDomainsStore } from '../found-domains-store.js'
+import { createFoundDomains, proxyAddressOf } from '../tunnel-domains-service.js'
+import type { FoundRegistry } from '../tunnel-domains-service.js'
+import { FoundDomainsStore } from '../tunnel-domains-store.js'
 import type { FoundCarrier } from '../../../protocols/found-domains.js'
 
 const PROXY: FoundCarrier = { kind: 'socks5', address: '127.0.0.1:9050' }

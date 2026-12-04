@@ -1,5 +1,5 @@
 // The domains a proxy or a tunnel integration is found to resolve, as the browser holds them: the record (`../../protocols/found-domains.ts`) over its file,
-// the facts that keep a domain from being found read from the registry and the built-in protocols as they stand when one is, and the two ways a carrier ends.
+// the facts that keep a domain from being found read from the registry as it stands when one is, and the two ways a carrier ends.
 // The proxy's address cleared or changed forgets the domains found for the old address; a tunnel integration no longer installed forgets its own. Each record,
 // forget and state change leaves one line in the log that orivon://report carries, naming the domain and the kind of carrier, never a host. Disposable: tied to
 // nothing but Node.
@@ -7,12 +7,11 @@
 import { integrationOf } from './integration-identity.js'
 import { forgetCarrier, forgetFound, foundFor, namespaceOf, recordFound, sameCarrier, setFoundState } from '../../protocols/found-domains.js'
 import type { FoundCarrier, FoundDomain, FoundFacts, FoundState, RecordRefusal } from '../../protocols/found-domains.js'
-import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { isReservedNamespace } from '../../integrations/reserved.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
-import type { FoundDomainsStore } from './found-domains-store.js'
+import type { FoundDomainsStore } from './tunnel-domains-store.js'
 
 const PROXY_KEY = 'network.route.proxy'
 
@@ -64,12 +63,10 @@ export function proxyAddressOf (setting: string): string | undefined {
 
 const carrierWords = (kind: FoundCarrier['kind']): string => kind === 'socks5' ? 'the proxy' : 'a tunnel integration'
 
-/** The facts that keep a domain from being found, read from the built-in protocols and, as they stand at each ask, the rows of the registry. */
+/** The facts that keep a domain from being found, read as they stand at each ask: the rows of the registry, a built-in row's claim as an installed one's. */
 export function foundFactsOf (integrations: Pick<IntegrationsService, 'entries'> | undefined): FoundFacts {
-  const builtIn = new Set(BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.topLevelDomains.map((domain) => `.${domain}`)))
   return {
     reserved: isReservedNamespace,
-    served: (domain) => builtIn.has(domain),
     claimed: (domain) => integrations?.entries().some((entry) => entry.type === 'name-resolution' && entry.key.toLowerCase() === domain) === true
   }
 }

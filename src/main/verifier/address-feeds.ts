@@ -5,7 +5,7 @@
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
-import { foundDomains } from '../route/found-domains-subsystem.js'
+import { foundDomains } from '../route/tunnel-domains-subsystem.js'
 import { hostRoadCarried, onHostRoad } from '../route/host-road.js'
 import type { NamePaths, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { followNamePaths, namePathsOf } from './name-paths.js'

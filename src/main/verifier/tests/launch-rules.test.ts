@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FOUND_DOMAINS_FILE } from '../../route/found-domains-store.js'
+import { FOUND_DOMAINS_FILE } from '../../route/tunnel-domains-store.js'
 import { setLaunchRules } from '../launch-rules.js'
 
 const HERMETIC = 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'

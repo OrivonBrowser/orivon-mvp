@@ -7,7 +7,7 @@ import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { setNameRouterReader } from '../diagnostics/name-router-hook.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
-import { foundDomains } from '../route/found-domains-subsystem.js'
+import { foundDomains } from '../route/tunnel-domains-subsystem.js'
 import { followNamesFrom } from './name-router-feed.js'
 import { nameRouterFeedDelayMs, noteNameRouterFed, startNameRouterProbe } from './name-router-test-seam.js'
 

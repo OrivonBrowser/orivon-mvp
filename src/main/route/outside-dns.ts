@@ -7,7 +7,7 @@ import { domainToASCII } from 'node:url'
 import { NAME_ROUTER, topLevelDomainOf } from '../../protocols/name-router.js'
 import type { NameRouter } from '../../protocols/name-router.js'
 import { rootZoneHolds } from '../../protocols/reserved-names.js'
-import { isFoundHost } from './found-domains-subsystem.js'
+import { isFoundHost } from './tunnel-domains-subsystem.js'
 
 /** What the question reads: the record of found domains, and the router that says which path a name takes. */
 export interface OutsideDnsReads {

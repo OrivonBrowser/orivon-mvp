@@ -36,6 +36,7 @@ import { createFixtureSeam } from './fixture-resolver.js'
 import type { FixtureSeam } from './fixture-resolver.js'
 import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
 import type { EndpointTransport } from './endpoint-fence.js'
+import { namesRows } from './names-rows.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
 import { createGatherAsker } from './gather-asker.js'
 import type { GatherAsker } from './gather-asker.js'
@@ -348,7 +349,7 @@ function startEthfs (nodes: EthNodes, lightClient: LightClient | undefined, tunn
   return ethfsProtocol({ ethNet: nodes.selection(lightClient?.provider), budgetMs: () => paceOn(tunnel).mountTimeoutMs, log: (line) => { console.error(`[verifier] ${line}`) } })
 }
 
-/** `protocol` with the rows of the sources installed integrations brought that run as pages: the names protocol serves them, as it does the rows of a website's own server. */
+/** `protocol` with the rows of the sources installed integrations brought that run as pages: the protocol of the rows every name loads from serves them, as it does the rows of a website's own server. */
 export function withGatherSources (protocol: Protocol, rows: readonly LoadSource[]): Protocol {
   return rows.length === 0 ? protocol : defineProtocol(protocol.descriptor, { resolvers: protocol.resolvers, sources: [...protocol.sources, ...rows] })
 }
@@ -358,7 +359,7 @@ export function recordTransport (config: HostConfig, deps: HostDeps) {
   return { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
-/** The `.eth` protocol with the rows `https` and `http`: a website's own server, dialled at the address the fence checked. Under a proxy or the tunnel an `https` server goes by name and an `http` one only when it is an IP literal. Never outside the tunnel. */
+/** The protocol of the rows every name loads from, with the rows `https` and `http`: a website's own server, dialled at the address the fence checked. Under a proxy or the tunnel an `https` server goes by name and an `http` one only when it is an IP literal. Never outside the tunnel. */
 function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, stores: SharedStores): Protocol {
   const transport = recordTransport(config, deps)
   // A proxy for plain HTTP is its own question: one that applies to `http:` alone is not gone around because none applies to `https:`.
@@ -381,7 +382,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withGatherSources(withRecords(config, deps, names.ens, stores), [web3Row(web3)]), names.og, ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route), startEthfs(ethNodes, names.lightClient, route)],
+    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), [web3Row(web3)]), names.ens, names.og, ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route), startEthfs(ethNodes, names.lightClient, route)],
     ens: names.ens,
     og: names.og,
     lightClient: names.lightClient,

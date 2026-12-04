@@ -7,6 +7,7 @@ import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import { startProtocols } from '../protocols.js'
+import { NAMES } from '../names-rows.js'
 import { NO_WEB3_READS } from '../web3-row.js'
 import type { Web3Reads } from '../web3-row.js'
 import type { NameRecord } from '../../resolution/records.js'
@@ -528,8 +529,16 @@ describe('startHost with the IPFS node, one store for every site', () => {
 })
 
 describe('startProtocols', () => {
-  it('runs exactly the protocols the shell routes and shows, in the same order', () => {
-    expect(startProtocols(config(), deps()).protocols.map((p) => p.descriptor)).toEqual(BUILTIN_PROTOCOLS)
+  it('runs exactly the protocols the shell routes and shows, in the same order, and one more that serves no namespace', () => {
+    const descriptors = startProtocols(config(), deps()).protocols.map((p) => p.descriptor)
+    expect(descriptors.filter((descriptor) => descriptor.rowsOnly !== true)).toEqual(BUILTIN_PROTOCOLS)
+    expect(descriptors.filter((descriptor) => descriptor.rowsOnly === true)).toEqual([NAMES])
+  })
+
+  it('holds the rows every name loads from in that protocol, and none in the protocol of a namespace', () => {
+    const { protocols } = startProtocols(config(), deps())
+    expect(protocols.find((p) => p.descriptor.id === NAMES.id)?.sources.map((source) => source.row)).toEqual(expect.arrayContaining(['https', 'http', 'web3']))
+    expect(protocols.filter((p) => p.descriptor.rowsOnly !== true).flatMap((p) => p.sources.map((source) => source.row))).not.toEqual(expect.arrayContaining(['https']))
   })
 
   it('holds the Web3 row once, and asks for what it reads when a contract is opened, not when the protocols start', async () => {

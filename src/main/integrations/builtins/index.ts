@@ -35,8 +35,8 @@ export interface BuiltinEnv {
   readonly nameKeys?: () => readonly string[]
 }
 
-/** The rows one feature ships. Pure: it reads `env` and nothing else. */
-export type BuiltinSource = (env: BuiltinEnv) => readonly NewBuiltIn[]
+/** The rows one feature ships. Pure: it reads `env` and the rows the sources before it described, and nothing else. */
+export type BuiltinSource = (env: BuiltinEnv, described: readonly NewBuiltIn[]) => readonly NewBuiltIn[]
 
 export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   networkNodesSource,
@@ -67,5 +67,7 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
 
 /** Every row this build ships, in the order the sources are listed, each with the mark it shows (`marks.ts`). */
 export function describeBuiltins (env: BuiltinEnv): NewBuiltIn[] {
-  return withMarks(BUILTIN_SOURCES.flatMap((source) => source(env)))
+  const rows: NewBuiltIn[] = []
+  for (const source of BUILTIN_SOURCES) rows.push(...source(env, rows))
+  return withMarks(rows)
 }

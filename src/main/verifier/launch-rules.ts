@@ -6,7 +6,7 @@
 import { join } from 'node:path'
 import type { App } from 'electron'
 import { devEthNames } from '../dev/eth-resolver.js'
-import { FOUND_DOMAINS_FILE, FoundDomainsStore } from '../route/found-domains-store.js'
+import { FOUND_DOMAINS_FILE, FoundDomainsStore } from '../route/tunnel-domains-store.js'
 import { answerNamesHere } from './resolver-rules.js'
 
 /** The domains the profile's record holds, read by the record's own store before anything else has started; none when the profile cannot be told or the file cannot be read, which the store has said. */

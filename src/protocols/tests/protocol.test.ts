@@ -25,9 +25,20 @@ describe('describeProtocol', () => {
     [{ id: 'p', schemes: [], topLevelDomains: ['orivon'] }, /reserved/],
     [{ id: 'p', schemes: [], topLevelDomains: ['-eth'] }, /not a top-level domain/],
     [{ id: 'p', schemes: [], topLevelDomains: [] }, /serves no scheme/],
-    [{ id: 'p', schemes: ['a', 'a'], topLevelDomains: [] }, /twice/]
+    [{ id: 'p', schemes: ['a', 'a'], topLevelDomains: [] }, /twice/],
+    [{ id: 'p', schemes: ['a'], topLevelDomains: [], rowsOnly: true as const }, /holds only rows/],
+    [{ id: 'p', schemes: [], topLevelDomains: ['eth'], rowsOnly: true as const }, /holds only rows/]
   ])('refuses %o', (descriptor, message) => {
     expect(() => describeProtocol(descriptor)).toThrow(message)
+  })
+
+  it('accepts a protocol that holds only rows and serves no namespace, which no shell routes', () => {
+    const rows = describeProtocol({ id: 'rows', schemes: [], topLevelDomains: [], rowsOnly: true })
+    expect(namespacesOf(rows)).toEqual([])
+    expect(rows.rowsOnly).toBe(true)
+    expect(Object.isFrozen(rows)).toBe(true)
+    const gatherer = { id: 'g', supports: () => true, mount: async () => { throw new Error('not used') } }
+    expect(defineProtocol(rows, { sources: [{ row: 'https', gatherer }] }).sources.map((source) => source.row)).toEqual(['https'])
   })
 
   it('accepts a loading screen, trims it, freezes it and keeps an absent detail absent', () => {

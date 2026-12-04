@@ -63,9 +63,9 @@ export interface PageMarkLookup {
 
 type Content = { readonly cid: string, readonly origin: string }
 
-type Named = { readonly kind: 'cid', readonly scheme: 'ipfs' | 'bzz', readonly cid: string } | { readonly kind: 'eth', readonly host: string }
+type Named = { readonly kind: 'cid', readonly scheme: 'ipfs' | 'bzz', readonly cid: string } | { readonly kind: 'name', readonly host: string }
 
-/** The host of `address` when it names a name under a top-level domain a built-in protocol resolves (`.eth`, `.og`), typed bare or over https. */
+/** The host of `address` when it names a name under a top-level domain a name resolver holds (the address table says which), typed bare or over https. */
 function nameHostOf (address: string): string | undefined {
   const bare = BARE_ADDRESS.exec(address)?.[1]?.toLowerCase()
   const candidate = /^https:\/\//i.test(address) ? address : bare !== undefined && BUILTIN_ADDRESSES.nameOrigin(bare) !== undefined ? `https://${address}` : undefined
@@ -94,7 +94,7 @@ function contentNamedBy (address: string): Named | undefined {
     return reference === undefined ? undefined : { kind: 'cid', scheme: 'bzz', cid: referenceCid(reference) }
   }
   const host = nameHostOf(text)
-  return host === undefined ? undefined : { kind: 'eth', host }
+  return host === undefined ? undefined : { kind: 'name', host }
 }
 
 export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & PageMarkLookup {
@@ -130,7 +130,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
   async function counts (verdict: Extract<ProviderVerdict, { status: 'judged' }>, named: Named | undefined, content: Content | undefined, routed: boolean): Promise<boolean> {
     const names = verdict.evaluation.names
     if (evaluationListsNames(verdict.evaluation)) {
-      const at: ShownAt = named?.kind === 'eth' ? { kind: 'name', name: named.host } : { kind: 'own-address' }
+      const at: ShownAt = named?.kind === 'name' ? { kind: 'name', name: named.host } : { kind: 'own-address' }
       return judgedLevelCountsAt(nameBinding(names, at))
     }
     // An identifier that is not a content id names no place a manifest could bind it to, and no name can borrow it: the verdict is about exactly it.
@@ -148,7 +148,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
     const routed = deps.routedCaller?.(caller) === true
     let content: Content | undefined
     try {
-      content = named === undefined || (routed && named.kind === 'eth') ? undefined : await contentOf(named, caller)
+      content = named === undefined || (routed && named.kind === 'name') ? undefined : await contentOf(named, caller)
     } catch {
       content = undefined
     }
@@ -181,7 +181,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
       return { id, named: undefined, content: cid === undefined || origin === undefined ? undefined : { cid, origin } }
     }
     const named = contentNamedBy(subject)
-    if (named === undefined || (routed && named.kind === 'eth')) return undefined
+    if (named === undefined || (routed && named.kind === 'name')) return undefined
     // A name that does not resolve names nothing.
     const content = await contentOf(named, caller).catch(() => undefined)
     const id = content === undefined ? undefined : scoreIdOf({ kind: 'cid', value: content.cid })

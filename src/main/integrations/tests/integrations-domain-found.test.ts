@@ -4,9 +4,9 @@ import { integrationsDomain } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import type { PageList } from '../page-rows.js'
-import { createFoundDomains } from '../../route/found-domains-service.js'
-import type { FoundDomainsService } from '../../route/found-domains-service.js'
-import { FoundDomainsStore } from '../../route/found-domains-store.js'
+import { createFoundDomains } from '../../route/tunnel-domains-service.js'
+import type { FoundDomainsService } from '../../route/tunnel-domains-service.js'
+import { FoundDomainsStore } from '../../route/tunnel-domains-store.js'
 import { builtIn, profile } from './support.js'
 
 const caller = { page: 'settings' as const, contents: {} as WebContents }

@@ -7,7 +7,7 @@ import type { Subsystem } from '../registry.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { createFoundDiscovery } from './found-discovery.js'
-import { foundDomains } from './found-domains-subsystem.js'
+import { foundDomains } from './tunnel-domains-subsystem.js'
 
 export const foundDiscoverySubsystem: Subsystem = {
   name: 'found-discovery',

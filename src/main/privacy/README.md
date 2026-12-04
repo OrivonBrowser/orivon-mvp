@@ -23,7 +23,7 @@ page may ask about it. The site-info popover uses the first two via
 **What it depends on.** `electron` (types: the sessions cleared; the installer and the runner use it directly);
 [`../sessions/`](../sessions/) (the web-request owner and the site-asker registry, and `network-service-runner.ts`, to which `install-privacy-net.ts` registers secure DNS so a restarted network service gets it again), [`../overlays/`](../overlays/)
 (`tab-slots.ts`, the overlay types), [`../../protocols/`](../../protocols/) (which names the verifier routes) and [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts)
-(this run's developer names); [`../route/found-domains-subsystem.ts`](../route/found-domains-subsystem.ts) (`isFoundHost`: the upgrade skips such a name);
+(this run's developer names); [`../route/tunnel-domains-subsystem.ts`](../route/tunnel-domains-subsystem.ts) (`isFoundHost`: the upgrade skips such a name);
 [`../history/`](../history/) and [`../zoom/`](../zoom/) (what is forgotten through them);
 [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (`local-files-domain.ts` names a file by its hash);
 [`../../broker/errors.ts`](../../broker/errors.ts) and the `Resolver` type of [`../../broker/policy/connect.ts`](../../broker/policy/connect.ts) (`chromium-resolver.ts`);

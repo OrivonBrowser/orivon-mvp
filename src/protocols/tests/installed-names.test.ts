@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { ADDRESS_SUFFIX, describeProtocol, namespacesOf } from '../protocol.js'
-import { BUILTIN_PROTOCOLS } from '../builtin.js'
 import { INSTALLED_NAMES_ID, installedNamesDescriptor } from '../installed-names.js'
 import { HOME_NETWORK_SUFFIXES, RESERVED_TOP_LEVEL_DOMAINS } from '../reserved-names.js'
 
@@ -13,9 +12,8 @@ describe('installedNamesDescriptor', () => {
     expect(Object.isFrozen(descriptor)).toBe(true)
   })
 
-  it('leaves out a namespace a built-in protocol declares, since that built-in serves it', () => {
-    expect(installedNamesDescriptor(['.eth'])).toBeUndefined()
-    expect(namespacesOf(installedNamesDescriptor(['.eth', '.sol']) ?? { id: 'x', schemes: [], topLevelDomains: [] })).toEqual(['.sol'])
+  it('leaves out nothing a built-in protocol declares: the claims of the registry are what hold a namespace', () => {
+    expect(namespacesOf(installedNamesDescriptor(['.eth', '.sol']) ?? { id: 'x', schemes: [], topLevelDomains: [] })).toEqual(['.eth', '.sol'])
   })
 
   it('drops a reserved or malformed entry on its own and keeps the rest', () => {
@@ -30,11 +28,6 @@ describe('installedNamesDescriptor', () => {
   it('is undefined when nothing is left', () => {
     expect(installedNamesDescriptor([])).toBeUndefined()
     expect(installedNamesDescriptor(['.localhost', 'x'])).toBeUndefined()
-  })
-
-  it('reads the built-ins it is given', () => {
-    const own = describeProtocol({ id: 'mine', schemes: [], topLevelDomains: ['sol'] })
-    expect(installedNamesDescriptor(['.sol', '.bonk'], [...BUILTIN_PROTOCOLS, own])?.topLevelDomains).toEqual(['bonk'])
   })
 })
 

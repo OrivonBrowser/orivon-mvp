@@ -5,6 +5,7 @@
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { isVerifiedName } from '../../integrations/package-name.js'
+import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { ProtocolDescriptor } from '../../protocols/protocol.js'
@@ -103,6 +104,9 @@ function protocolWords (descriptor: Pick<ProtocolDescriptor, 'schemes' | 'topLev
   return listed([...descriptor.schemes.map((scheme) => `${scheme}://`), ...descriptor.topLevelDomains.map((domain) => `.${domain} names`)])
 }
 
+/** What a name resolver's row opens, read from the namespace it holds: the names under it. */
+const namesWords = (row: IntegrationEntry): string => `${row.key} names`
+
 /** The integrations of `rows`, one member for each registry id, in the order the rows stand in. */
 function membersOf (rows: readonly IntegrationEntry[], mark: (row: IntegrationEntry) => string | undefined, input: PackagesInput): PackageMember[] {
   const seen = new Set<string>()
@@ -126,7 +130,8 @@ function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], i
   const protocols = input.protocols.filter((descriptor) => each.protocols?.includes(descriptor.id) === true)
   const members = [
     ...membersOf(ordered, (row) => row.icon, input),
-    ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true }))
+    ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true })),
+    ...ordered.filter((row) => row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY).map((row): PackageMember => ({ type: 'protocol', name: namesWords(row), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true }))
   ]
   if (members.length === 0 && each.carries === undefined) return undefined
   const levelMark = markOfRows(ordered, input)

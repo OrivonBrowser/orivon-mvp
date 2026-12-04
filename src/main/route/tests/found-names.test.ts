@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { foundDomainsSubsystem } from '../found-domains-subsystem.js'
+import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
 import { FOUND_NAME_REFUSED, foundRecordOf, isFoundName } from '../found-names.js'
 
 afterEach(async () => { await foundDomainsSubsystem.beforeQuit?.() })

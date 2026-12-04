@@ -16,7 +16,7 @@ may be paid on (Bitcoin, Ethereum and an EVM chain), the coin type of an EVM cha
 normalisation, ABI coding and CCIP-Read), `multiformats` (CIDs), and `@scure/btc-signer` (the addresses and scripts of Bitcoin).
 
 **What it must never import.** `electron`, any `node:*` module, and every other `src/` directory.
-It is given the person's Ethereum nodes ([`eth-net-selection.ts`](eth-net-selection.ts)) and owns none:
+It is given the person's Ethereum nodes ([`../resolution/eth-net-selection.ts`](../resolution/eth-net-selection.ts), with the light client as one of them in [`eth-net-selection.ts`](eth-net-selection.ts)) and owns none:
 the verifier host backs Helios's provider with the light client, so every answer from it is proven. A node
 follows an offchain (CCIP-Read) lookup itself, so the resolver fetches no gateway and holds no function that
 does: the verifier host decides where the light client's lookups may go ([`../verifier-host/lookup-following.ts`](../verifier-host/lookup-following.ts)).
@@ -26,7 +26,7 @@ does: the verifier host decides where the light client's lookups may go ([`../ve
 ## Design notes
 
 **The resolver asks the Ethereum nodes the person chose, in their order, and uses the first that answers.**
-[`eth-net-selection.ts`](eth-net-selection.ts) is a function the resolver calls at each resolution, so a change of
+[`EthNetSelection`](../resolution/eth-net-selection.ts) is a function the resolver calls at each resolution, so a change of
 order applies to the next name: a list of `{ id, name, proven, provider }`. A node that did not answer (unavailable,
 still syncing) passes the name to the next; an answer about the name itself (`not-found`,
 `invalid-name`) and a failed proof (`unverifiable`, a detected lie that the next node's unproven answer would hide)

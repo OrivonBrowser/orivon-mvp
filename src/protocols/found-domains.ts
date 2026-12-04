@@ -1,12 +1,12 @@
 // The top-level domains a proxy or a tunnel integration is found to resolve: what the record holds and the operations over it. Pure: the facts that keep a domain
-// from being found (the root zone, the reserved names, a protocol that serves it, a name resolver that claims it) are handed in, and nothing here knows how a domain
+// from being found (the root zone, the reserved names, a name resolver that claims it) are handed in, and nothing here knows how a domain
 // is found, where the record is kept or who reads it. A domain is the carrier's own: a name under it is looked up by that proxy, and by none other.
 
 import { rootZoneHolds } from './reserved-names.js'
 import { topLevelDomainOf } from './name-router.js'
 import { isDnsLabel } from './resolution/dns-name.js'
 
-/** Who resolves the domain: the person's own SOCKS5 proxy at `address` (`host:port`, as `src/main/route/found-domains-service.ts` writes it), or the tunnel integration `principal`. */
+/** Who resolves the domain: the person's own SOCKS5 proxy at `address` (`host:port`, as `src/main/route/tunnel-domains-service.ts` writes it), or the tunnel integration `principal`. */
 export type FoundCarrier =
   | { readonly kind: 'socks5', readonly address: string }
   | { readonly kind: 'integration', readonly principal: string }
@@ -27,9 +27,7 @@ export interface FoundDomain {
 export interface FoundFacts {
   /** A special-use name, the address suffix or a two-letter label ISO 3166-1 holds (`isReservedNamespace` in `src/integrations/reserved.ts`). */
   readonly reserved: (domain: string) => boolean
-  /** A built-in protocol serves it (the descriptors' `topLevelDomains`): `.eth` is not in the root zone, and its protocol answers it. */
-  readonly served: (domain: string) => boolean
-  /** An installed name resolver has a group for it. */
+  /** A name resolver has a group for it, built in or installed: `.eth` is not in the root zone, and its resolver answers it. */
   readonly claimed: (domain: string) => boolean
 }
 
@@ -44,10 +42,10 @@ export function namespaceOf (text: string): string | undefined {
   return isDnsLabel(label) && /^[a-z]/.test(label) ? `.${label}` : undefined
 }
 
-/** Whether `domain` may be found: a top-level domain no DNS, no reserved name, no protocol and no name resolver already answers. */
+/** Whether `domain` may be found: a top-level domain no DNS, no reserved name and no name resolver already answers. */
 export function mayBeFound (domain: string, facts: FoundFacts): boolean {
   const name = namespaceOf(domain)
-  return name !== undefined && !rootZoneHolds(name) && !facts.reserved(name) && !facts.served(name) && !facts.claimed(name)
+  return name !== undefined && !rootZoneHolds(name) && !facts.reserved(name) && !facts.claimed(name)
 }
 
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_CARRIER_TEXT
