@@ -248,6 +248,12 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'WEB_FETCH_0_1.read': 'Can send what it sees out through the addresses of web pages it reads'
 }
 
+/** The words of every group of `moduleCode` that `CHANNEL_WORDS` lists, each once: what the code can send data out through. */
+export function listedChannels (moduleCode: string, groups: ReadonlyArray<{ readonly id: string }>): readonly string[] {
+  const words = groups.flatMap((group) => CHANNEL_WORDS[`${moduleCode}.${group.id}`] ?? [])
+  return [...new Set(words)]
+}
+
 /**
  * The groups of `CHANNEL_WORDS` that a site's grant question states beside the group, by `CODE.group`. A site's code decides what it asks for and what it does with the
  * answer, so a group whose argument names the party that receives it is a way to send out what the site holds. The other groups of `CHANNEL_WORDS` are stated
