@@ -43,6 +43,7 @@ import { createAccountSpecificSeat } from './account-specific-wiring.js'
 import { createAccountSpecificPrompt } from '../consent/account-specific-prompt.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { softeningLookupFromContext } from '../consent/score-softening.js'
+import { exposeNameChangesForTests } from '../dev/dev-name-changes.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { loadedUnderOrigin, onPlainHttp } from '../verifier/loaded-under-origin.js'
 import { uncheckedSourceNow } from '../verifier/verifier-subsystem.js'
@@ -88,6 +89,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const { wallet } = deps
   if (standards === undefined || integrations === undefined) throw new Error('the standards have not started')
   const now = deps.now ?? Date.now
+  exposeNameChangesForTests()
   const events = createWalletEvents()
   wallet.triage.onChange(events.changed)
   wallet.keystore.onChange(events.changed)

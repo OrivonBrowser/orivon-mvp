@@ -2,6 +2,8 @@
 // providers are asked about the contract, reads the declaration only when every provider the person uses confirms it and the code is the code that
 // was checked, and writes one line of the log for the sheet. A call it does not read is the unknown call it is without a declaration.
 import { shortName } from '../../trust/mix-words.js'
+import { countNameChange, countNameJudgement } from '../diagnostics/name-change-hook.js'
+import type { NameChangeOutcome, NameJudgementWord } from '../diagnostics/name-change-hook.js'
 import { confirmedBy } from '../../trust/operation-mix.js'
 import type { Screening } from '../../wallet/policy/sign-screening.js'
 import { INHERITED_WORDS, MAYBE_INHERITED_WORDS, NAME_CALL_CODE_CHANGED } from '../../wallet/eth/decoders/name-calls.js'
@@ -52,10 +54,15 @@ export interface NamedCallInput {
   readonly now: () => number
 }
 
-const notRead = (say: NamedCallInput['say'], why: NameCallNotRead): void => { say(`${LOG_TAG} not read: ${why}`) }
+/** The log line and the report's counts for a call that is drawn as the unknown call it is: how its reading ended, and why. */
+function notRead (say: NamedCallInput['say'], why: NameCallNotRead, outcome: NameChangeOutcome): void {
+  say(`${LOG_TAG} not read: ${why}`)
+  countNameChange(outcome)
+  countNameJudgement('unread', why)
+}
 
 /** Which words say how the answer to the declared read stands: no read declared, none made, or made and proven or not. */
-function readWord (chain: Extract<NameCallChain, { readonly kind: 'read' }>): string {
+function readWord (chain: Extract<NameCallChain, { readonly kind: 'read' }>): NameJudgementWord<'now'> {
   const answer = chain.now ?? chain.nameOf
   if (answer === undefined) return 'none'
   return answer === 'unread' ? 'unread' : answer.proven && chain.code === 'proven' ? 'proven' : 'unproven'
@@ -75,7 +82,7 @@ function contextOf (candidate: NameCallCandidate, providers: readonly string[], 
 export async function readNamedCall (input: NamedCallInput): Promise<NamedCall | undefined> {
   const { start, say, context } = input
   if (start.kind === 'not-read') {
-    notRead(say, start.why)
+    notRead(say, start.why, 'not-read')
     return undefined
   }
   const { candidate } = start
@@ -90,25 +97,28 @@ export async function readNamedCall (input: NamedCallInput): Promise<NamedCall |
     if (confirmation.kind === 'dormant') {
       control.abort()
       await reading
-      notRead(say, confirmation.why)
+      notRead(say, confirmation.why, 'dormant')
       return { rating, used: false, changed: false, rows: [] }
     }
     const chain = await reading
     if (chain.kind === 'unread') {
-      notRead(say, 'code-unread')
+      notRead(say, 'code-unread', 'unread')
       return { rating, used: false, changed: false, rows: [] }
     }
     const providers = confirmation.by.map((name) => shortName(name, PROVIDER_NAME_CHARS))
     const nameCall = contextOf(candidate, providers, chain)
     if (chain.kind === 'changed') {
-      notRead(say, chain.why)
+      notRead(say, chain.why, 'changed')
       return { rating, nameCall, used: false, changed: true, rows: [] }
     }
     if (!candidate.reads(nameCall)) {
-      notRead(say, 'name-unreadable')
+      notRead(say, 'name-unreadable', 'not-read')
       return { rating, used: false, changed: false, rows: [] }
     }
     say(`${LOG_TAG} ${candidate.shape} by ${candidate.integrationId}: now ${readWord(chain)}, code ${chain.code}`)
+    countNameChange('read')
+    countNameJudgement('now', readWord(chain))
+    if (candidate.shape === 'set-record') countNameJudgement('records', candidate.otherRecords ?? 'unknown')
     const note = otherRecordsNote(candidate)
     return { rating, nameCall, used: true, changed: false, rows: [{ label: DESCRIBED_BY, value: `${candidate.integration}, checked by ${providers.join(', ')}` }], ...(note === undefined ? {} : { notes: [note] }) }
   } finally {
