@@ -134,7 +134,7 @@ describe.each(NODES)('the $name node the browser ships, as a row beside an insta
     it('report the same health, and the same words while the list has turned the row off or the host reports it failing', () => {
       const healthOf = (entry: IntegrationEntry, reason: string | undefined, failing: boolean) => {
         const sources = {
-          settings: { get: () => undefined }, lightClient: { view: () => ({ state: 'synced', summary: '' }), forcedOff: () => false }, ipfs: { state: () => ({ state: 'ready', peers: 1 }) },
+          settings: { get: () => undefined }, lightClient: { view: () => ({ state: 'synced', summary: '' }), forcedOff: () => false },
           swarm: { state: () => ({ state: 'ready', peers: 1 }) }, nym: { state: () => ({ state: 'idle' }) }, entries: () => [entry], revocationOf: () => reason, hasProvider: () => true,
           hosted: () => failing ? { status: 'failing', reason: 'did not answer 3 times', since: 4, strikes: 3 } : undefined, onChange: () => () => {}, now: () => 1000
         } as unknown as HealthSources

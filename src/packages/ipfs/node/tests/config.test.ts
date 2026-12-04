@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DATABASE_FILE, KEYS_FILE, KEYS_LOCK_DIRECTORY, KEY_SECRET, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, nodeArguments, prepareDataDir, publishListenPort, publishPlanOf, routingModeOf } from '../config.js'
-import { IPFS_NODE } from '../../../../protocols/ipfs-node/kind.js'
 import { featureOptions, publishPortOptions, routingOptions } from '../../../../protocols/ipfs-node/protocol.js'
 import { keepAnnouncedOptions, relayOptions } from '../../../../protocols/ipfs-node/relay.js'
 
@@ -244,13 +243,5 @@ describe('prepareDataDir', () => {
     await expect(stat(join(data, LOCK_DIRECTORY))).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await readFile(join(data, KEYS_FILE), 'utf8')).toBe('sealed')
     expect(await readFile(join(data, `${KEYS_FILE}-journal`), 'utf8')).toBe('journal')
-  })
-})
-
-describe('the kind', () => {
-  it('is named for its folder and manifest, and builds its arguments from the config it is handed', () => {
-    expect(IPFS_NODE).toMatchObject({ name: 'ipfs-node', noun: 'IPFS node' })
-    const config = { kind: 'ipfs-node', apiPort: 20_001, dataDir: '/d', componentDir: '/c', componentName: 'ipfs-node', files: [], options: routingOptions(true) }
-    expect(IPFS_NODE.arguments(config)).toEqual(nodeArguments(config))
   })
 })

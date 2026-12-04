@@ -24,7 +24,6 @@ function healthOf (w: World): () => ReturnType<ReturnType<typeof createBuiltinHe
   const sources: HealthSources = {
     settings: { get: () => undefined },
     lightClient: { view: () => ({ state: 'synced', summary: '' }), forcedOff: () => false },
-    ipfs: { state: () => ({ state: 'ready', peers: 1 }) },
     swarm: { state: () => ({ state: 'ready', peers: 1 }) },
     nym: { state: () => ({ state: 'idle' }) },
     entries: () => w.entries,

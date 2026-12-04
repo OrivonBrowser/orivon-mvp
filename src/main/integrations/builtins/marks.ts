@@ -8,7 +8,6 @@ import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 const ORIVON = 'orivon'
 
 const MARK_OF_ROW: Readonly<Record<string, string>> = {
-  'builtin:ipfs-node': 'ipfs',
   'builtin:load-ipfs-node': 'ipfs',
   'builtin:load-ipfs-gateways': 'ipfs',
   'builtin:swarm-node': 'swarm',

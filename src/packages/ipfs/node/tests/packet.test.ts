@@ -7,14 +7,16 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { pageScript } from '../../../../../scripts/build/bundles/page-script.js'
 import { assemblePacket, packetContent } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
-import { PREINSTALLED_PACKETS } from '../../../../main/preinstalled/packets.js'
+import { originOf } from '../../../../main/preinstalled/snapshot.js'
 import type { PacketListing } from '../../../../main/shipped-bundle/packet.js'
 import type { PinnedFile } from '../../../../protocols/local-node/protocol.js'
-import { IPFS_APP_ID, IPFS_NODE_DECLARATION, IPFS_NODE_DECLARATION_ID, NODE_API_PORT, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, ipfsManifest } from '../declaration.js'
+import { IPFS_ADDRESS, IPFS_APP_ID, IPFS_NODE_DECLARATION, IPFS_NODE_DECLARATION_ID, NODE_API_PORT, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, ipfsManifest } from '../declaration.js'
 import { NODE_PINS } from '../pins.js'
 import { createPacket, nodeFiles, nodeFilesDirectory, packet } from '../../packet.js'
+import { IPFS_PACKET } from '../../main/index.js'
+import { PREINSTALLED_PACKETS } from '../../../preinstalled.js'
 
-const listing: PacketListing = { name: 'ipfs', address: 'ipfs.orivon.eth', ids: [IPFS_NODE_DECLARATION_ID], publisher: { kind: 'fixed' } }
+const listing: PacketListing = { ...IPFS_PACKET, publisher: { kind: 'fixed' } }
 const scripts = { [NODE_SCRIPT_PATH]: 'console.log("page")', [STORAGE_WORKER_PATH]: 'console.log("storage")' }
 
 const folders: string[] = []
@@ -34,8 +36,13 @@ function pinned (names: readonly string[]): { directory: string, pins: PinnedFil
 }
 
 describe('the IPFS package as a packet', () => {
-  it('is not listed yet: the build pre-installs none of it', () => {
-    expect(PREINSTALLED_PACKETS.map((each) => each.name)).not.toContain('ipfs')
+  it('is listed for the build to pre-install, before web3://, from the name its site is added from', () => {
+    expect(PREINSTALLED_PACKETS).toContain(IPFS_PACKET)
+    expect(IPFS_PACKET).toMatchObject({ name: 'ipfs', address: IPFS_ADDRESS, ids: [IPFS_NODE_DECLARATION_ID], publisher: { kind: 'owner' } })
+    expect(originOf(IPFS_PACKET)).toBe('https://ipfs.orivon.eth')
+    const names = PREINSTALLED_PACKETS.map((each) => each.name)
+    expect(names.indexOf('ipfs')).toBeGreaterThan(-1)
+    expect(names.indexOf('ipfs')).toBeLessThan(names.indexOf('web3'))
   })
 
   it('is a module the build bundles for the browser and runs with no require: its scripts and manifest read without the node\'s files', async () => {

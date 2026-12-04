@@ -15,7 +15,6 @@ import { claudeCodeSlot } from '../registry-claude-code.js'
 import { modelsSlot } from '../registry-models.js'
 import type { SubsystemContext } from '../registry.js'
 import type { SettingsStore } from '../settings/settings-store.js'
-import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
 import { swarmNode } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
@@ -55,7 +54,6 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
   publishIntegrationHealth(ctx, createBuiltinHealth({
     settings: { get: (key) => settings.get(key) },
     lightClient: { view: verifierView, forcedOff: lightClientForcedOff },
-    ipfs: ipfsNode,
     swarm: swarmNode,
     nym,
     wallet: walletHealth,
@@ -73,7 +71,6 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
       const stops = [
         settings.onChange(({ key }) => { if (HEALTH_SETTINGS.has(key)) listener() }),
         onVerifierChange(listener),
-        ipfsNode.onChange(listener),
         swarmNode.onChange(listener),
         nym.onChange(listener),
         walletHealth.onChange(listener),

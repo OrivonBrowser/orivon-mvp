@@ -8,7 +8,7 @@ import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../../protocols
 import { describeBuiltins } from '../builtins/index.js'
 import type { BuiltinEnv } from '../builtins/index.js'
 import { loadOrderOf } from '../builtins/loading.js'
-import { HELIOS_ID, IPFS_NODE_ID } from '../builtins/network-nodes.js'
+import { HELIOS_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -43,7 +43,7 @@ describe('seeding the built-ins', () => {
     const ids = service.entries().map((row) => row.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(service.entries().every((row) => row.builtIn)).toBe(true)
-    expect(ids).toEqual(expect.arrayContaining([IPFS_NODE_ID, 'builtin:swarm-node', HELIOS_ID, ENS_ID, NYM_ID, SOCKS5_ID, 'builtin:newtab', 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
+    expect(ids).toEqual(expect.arrayContaining([SWARM_NODE_ID, HELIOS_ID, ENS_ID, NYM_ID, SOCKS5_ID, 'builtin:newtab', 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
     expect(ids.filter((id) => id.startsWith('builtin:std-'))).toHaveLength(OFFICIAL_MODULES.length)
     expect(stateOf(service, NYM_ID)).toBe('on')
     expect(stateOf(service, SOCKS5_ID)).toBe('idle')
@@ -59,12 +59,12 @@ describe('seeding the built-ins', () => {
     const userData = profile()
     const first = open(userData)
     seedBuiltins(first, envOf())
-    first.change((rows) => setState(rows, { id: IPFS_NODE_ID, key: 'IPFS_0_1' }, 'off'))
+    first.change((rows) => setState(rows, { id: SWARM_NODE_ID, key: 'SWARM_0_1' }, 'off'))
     first.change((rows) => move(rows, { id: 'builtin:std-SWARM_0_1', key: 'standard' }, 0))
 
     const second = open(userData)
     seedBuiltins(second, envOf())
-    expect(stateOf(second, IPFS_NODE_ID)).toBe('off')
+    expect(stateOf(second, SWARM_NODE_ID)).toBe('off')
     expect(second.entries().find((row) => row.id === 'builtin:std-SWARM_0_1')?.order).toBe(0)
     expect(describeBuiltins(envOf())).toEqual(describeBuiltins(envOf()))
   })

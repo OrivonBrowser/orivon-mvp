@@ -3,7 +3,6 @@
 
 import { describe, expect, it } from 'vitest'
 import { nodeArguments, punchSourcePort } from '../config.js'
-import { IPFS_NODE } from '../../../../protocols/ipfs-node/kind.js'
 import { PUNCH_PORT_OPTION, featureOptions, publishPortOptions, punchModeOptions, punchPortOptions, routingOptions } from '../../../../protocols/ipfs-node/protocol.js'
 import { keepAnnouncedOptions } from '../../../../protocols/ipfs-node/relay.js'
 
@@ -16,7 +15,6 @@ const punching = { ...publishing, ...punchModeOptions(true) }
 describe('the port a publishing node may dial from', () => {
   it('is the option main set, while the node is started to punch and listens on nothing', () => {
     expect(punchSourcePort({ options: punching })).toBe(PUNCH)
-    expect(IPFS_NODE.sourcePort?.({ options: punching } as never)).toBe(PUNCH)
   })
 
   it('is stated as one option, and none for no port', () => {
@@ -37,7 +35,6 @@ describe('the port a publishing node may dial from', () => {
 
   it('is none for a node that follows a tunnel, which cannot choose the port it connects from', () => {
     expect(punchSourcePort({ options: punching, routed: true })).toBeUndefined()
-    expect(IPFS_NODE.sourcePort?.({ options: punching, routed: true } as never)).toBeUndefined()
   })
 
   it('is none when it is the port the router was asked to forward: a port is dialled from or listened on, never both', () => {
