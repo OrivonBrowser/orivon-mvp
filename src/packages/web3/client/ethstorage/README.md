@@ -41,7 +41,7 @@ it goes out with every piece. The checker waits for at most `queued` pieces in a
 refuses the rest as busy: a page cannot keep other tabs' pieces behind a queue of its own. No share is made between pages, because a profile space holds at
 most four calls upstream, so one page cannot hold more than a quarter of it.
 
-**The switch is the integration's, and a file is read only while it is on.** The person turns it on in Settings, as the optional need of the integration that serves `web3://`. `EthStorage.enabled` is read at each file. Off, the file
+**The switch is the package's own, and a file is read only while it is on.** It is the setting `ethstorage`, off by default and set by no page of the package yet (`../../integration/README.md`). `EthStorage.enabled` is read at each file. Off, the file
 answers `ethstorage-off` with what Ethereum says about it and no request goes to any server. The server learns which pieces of which
 directory are read, and from the person's route: that is the cost of turning it on.
 

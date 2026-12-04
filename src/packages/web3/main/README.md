@@ -23,11 +23,11 @@ Nothing else here is the package's: core holds no row, principal or host of it.
 **Nothing here is a privilege.** The row is an installed `protocol` row with a principal and a declaration, and the registry, the router, the answerer that holds each call to the active row of its scheme, the trust code and Settings
 treat it by what it declares. `tests/no-privilege.test.ts` fails when a file of core names the row or branches on a protocol row being built in.
 
-**Its host has a network only while the person holds a server of it.** An installed protocol is started with the browser's sockets (`egress`) when its record holds a server its declaration names and the person switched on, and this host is started the same way,
-from the same record, by the same function (`hostEgress`). It declares one server, EthStorage's, as an optional need, so the record holds it off and the host starts with no sockets: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only
-through `context.use('NAMES_0_2_READONLY')`. A unit test (`tests/packet.test.ts`) checks that the page script names none of the other ways to reach out (`XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `RTCPeerConnection` and the like), has the one `fetch`
-of its EthStorage reader and starts one worker, and that the worker script names no way to reach out at all. A file kept in EthStorage answers that EthStorage files are off, naming where to turn them on, until the person turns the switch on in Settings; the host then starts
-again with that one server and the sockets reach it and nothing else. The worker is a file of the packet, started from the profile's pinned copy and from nowhere else.
+**Its host has no network.** A host is started with the browser's sockets (`net`) only when its declaration declares a socket kind, and this host is started the same way, from the same declaration, by the same function (`hostHasNet`).
+It declares none, so the host starts with no sockets: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`. A unit test (`tests/packet.test.ts`) checks that the page script names none of the
+other ways to reach out (`XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `RTCPeerConnection` and the like), has the one `fetch` of its EthStorage reader and starts one worker, and that the worker script names no way to reach out at all.
+A file kept in EthStorage answers that EthStorage files are turned off in this browser: the package's own setting is off, no page of the package sets it yet, and its page can ask EthStorage's server only once the declaration names that server as an `https.connect` pattern the person granted.
+The worker is a file of the packet, started from the profile's pinned copy and from nowhere else.
 
 **The first start records what an Add of the same files records.** The person is not asked about something the browser adds for them, and the record is what an install accepted as drawn writes (every group on, and each row the install question draws as off, such as
 EthStorage's server, off): `tests/packet.test.ts` installs the packet and an Add of the same files and compares the two. A later version of the packet reaches the profile as an accepted update of an installed copy does.

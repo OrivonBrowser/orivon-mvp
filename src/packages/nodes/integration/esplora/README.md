@@ -3,7 +3,7 @@
 **What lives here.** [`client.ts`](client.ts), a client of the Esplora REST routes that mempool.space and blockstream.info both
 serve, over an injected `fetch`: the coins of an address (`utxos`), a transaction's status and bytes (`tx`, `txHex`), the fee estimates,
 the chain's height (`tip`), an address's history (`addressTxs`, paged, with the net change to the address in each transaction) and
-`broadcast`. [`endpoints.ts`](endpoints.ts) names the servers, in the order they are asked, and `ESPLORA_SERVERS`, the same as the `host:443` the Bitcoin node declares in `net`.
+`broadcast`. [`endpoints.ts`](endpoints.ts) names the servers, in the order they are asked, and `ESPLORA_SERVERS`, the same as the `host:443` patterns the Bitcoin node declares in `capabilities.net.https.connect`.
 
 **Not tied to Electron.** Durable. It makes no request of its own.
 

@@ -32,21 +32,20 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
   module defines for the groups a page answers (never a group the browser answers itself), and `provide` refuses `invalid` for
   anything else, before anything is recorded.
 - **A component's world imports no sockets of its own.** A WebAssembly component runs in a Worker of the host and its world imports no `wasi:sockets`.
-  A component of a type that reaches the network is given the browser's broker sockets while its integration holds that grant, and any other
-  has no way out but the codes it uses (`integration-hosting.md`, section Sockets). *Superseded in part by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md):
-  "socketless" was never the whole rule, and a component holding a network kind is given sockets whatever its type, except an Account and a Crypto.*
+  A component whose declaration declares a socket kind is given the browser's broker sockets while its integration holds a grant of one, and any other
+  has no way out but the codes it uses (`integration-hosting.md`, section Sockets). Amended by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md):
+  any type but an Account and a Crypto may declare a socket kind.
 - **A component may keep running between calls.** Its world may also export `background.run`. The browser starts that once, only under
   the integration's Background execution grant, in a second instance that shares only the host's files with the instance serving
   calls; nothing else crosses between them. A component without the export runs only inside calls.
-- **Egress is on broker sockets.** *(Superseded in part by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md): the reach is the integration's granted patterns, checked as a site's are, and the egress path goes.)* A type that has the network (network node, data gathering, tunnel) reaches it only through the
-  browser's socket path, under the integration's own route identity, never from the host's session. A host's session never carries a
-  proxy that reaches anything. Only the host of a declaration of such a type that holds its network grant is started with a way to ask:
-  `orivonIntegration.net` (`connect`, `connectSecure`, `lookup`) and the routed `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket`
+- **Egress is on broker sockets.** An integration reaches the network only through the browser's socket path, under its own route identity, never from the host's session. A host's session never carries a
+  proxy that reaches anything. Only the host of a declaration that declares a socket kind is started with a way to ask:
+  `orivonIntegration.net` (`connect`, `connectSecure`, `lookup`, and the calls that listen and bind) and the routed `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket`
   over it, which the host's page gets in place of its own. A request arrives on the host's own channel and is answered for the
   principal the pool bound to that host, never one a message names, and only from the host's main frame; each socket is filed
-  under that principal in the broker, so the route, the allowance and the reach rule (public unicast addresses only) apply to it as to
-  a site's own, and its bytes travel on a port of its own that only that frame receives. A datagram socket and a listening server are
-  refused. The broker reads the grant at every call, and a change that takes it away ends the sockets already open.
+  under that principal in the broker, so the route, the allowance and the patterns it was granted apply to it as to a site's own (one connect path, as
+  [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md) says), and its bytes travel on a port of its own that only that frame receives. The broker reads the grants at
+  every call, and a change that takes one away ends the sockets it carried.
 - **A tunnel integration is a third tunnel.** The tunnel integration the person made the active one is a kind of tunnel beside Nym
   and the person's proxy (`integration`). A website or an installed app picks it as it picks either of them
   ([ADR-0089](ADR-0089-each-website-and-app-picks-its-own-tunnel-and-an-installed-apps-tunnel-is-set-as-a-websites-is.md)), the whole
@@ -109,7 +108,7 @@ the grant, the principal and the route identity already use.
 - Removing an integration, and an accepted update that changes a declaration's type, clear that declaration's session.
 - The host's proxy is a dead port, never a tunnel: an integration's traffic that is allowed to leave goes through the browser's
   socket path, which this decision does not change.
-- With the whole browser on a tunnel, an egress integration's connections sign in with a user name of its own, different from its
+- With the whole browser on a tunnel, an integration's connections sign in with a user name of its own, different from its
   site's tabs and from its sibling declarations of the same site, so a tunnel that isolates by credentials keeps them apart.
 - A tunnel integration that is removed, turned off or revoked while sites use it moves those sites, at once and with their picks and
   profiles unchanged, to the built-in tunnel, and the person is told once which tunnel went and where the sites go now. A tunnel

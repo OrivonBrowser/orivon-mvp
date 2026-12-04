@@ -202,8 +202,7 @@ Settings never name it and never ask whether a protocol row is built in: a proto
 the one in use by the same question and the same two presses, and then serves the same pages and is listed the same way
 (`test/integrations/e2e-web3-protocol-parity.test.ts`); the two rows are told apart by their site, which the question,
 the list and the page that says an integration failed show beside a name the two share. Its grant is the install's, with each need the install question draws as off (below) held off until
-the person turns it on, and the install tests the page against the vectors of the scheme file with no server. It declares one optional server, EthStorage's, so the files a `web3://` address keeps there open only while the
-person has turned that switch on, in the packet's row and in a copy a site offers alike. It is off in a private window, as any added integration is.
+the person turns it on, and the install tests the page against the vectors of the scheme file with no server. It declares no network kind, and the files a `web3://` address keeps in EthStorage are read only with the package's own EthStorage setting, which is off and which no page of the package sets yet. It is off in a private window, as any added integration is.
 
 An `ai-agent` also declares a `panel`, a page of its own bundle that the side panel shows beside the page of the tab
 in front, in a view of the host's session (see [`integration-hosting.md`](integration-hosting.md)), under a frame the
@@ -221,7 +220,7 @@ after the scheme opens that name's own site and never asks this integration; and
 characters and an optional `detail` of 1 to 140, shown over a tab while one of its pages loads. A text with a control, format or
 bidirectional character is refused, and an unknown member skips the entry, as for every type. A protocol runs as a page or a component, and
 provides the browser-only code `PROTOCOL_0_1` (`canonical`, `mount` and `read`), which the install tests through its own host with no network.
-Its network is only what it declares (class egress, section Reach in [`integration-hosting.md`](integration-hosting.md)): see the next section.
+Its network is only what it declares in `capabilities.net` (section Reach in [`integration-hosting.md`](integration-hosting.md)): see the next section.
 It is exclusive per scheme: the row added beside the active one for a scheme is idle, and choosing it asks 'Open `<scheme>://`
 addresses with <name>?' first, then makes the old one idle. The offer after an install or an update asks about each scheme alone. A scheme
 whose links an app opens now (the program the system hands them to, an app the person chose) or that the person has the browser ask about each time
@@ -234,7 +233,7 @@ claims its schemes (section Claimed schemes, under Name resolution). A protocol 
 scheme for the pages its site opens, while the site is open (section Running for the site alone, below).
 
 **The servers an integration reaches.** An integration that reaches the network names each server in `capabilities.net`, as a site does: `https.connect` for a secure connection to a `host:port`
-(the name checked against its certificate), `tcp.connect` for a plain socket, and the listen, bind and send kinds for the rest. Every pattern is required.
+(the name checked against its certificate), `tcp.connect` for a plain socket, and the listen, bind and send kinds for the rest. Every pattern is required. A `net` member of a declaration is read nowhere: an entry that carries one is skipped as having an unrecognised field, like any unknown member.
 The install question draws one row for each kind the declaration lists, in a site's words, and the person's yes grants the kind to the integration's principal in
 the broker's one grant ledger, over exactly the patterns the declaration names. **One that declares no network kind reaches nothing**: its host is given no sockets,
 and a call it makes is refused as a site's is. An Account or a Crypto declares no network kind. The broker checks each connection and each name lookup against the
@@ -519,8 +518,8 @@ the others of the same site still are.
 | Defining a code | A `standard` whose code has no definer, one Orivon ships, or one whose definer is not the offering site's own `https` host (no port, no subdomain) |
 | Reach | Below |
 
-**Reach follows the type** (the egress and logic classes are named under Reach in
-[`integration-hosting.md`](integration-hosting.md)). A type that has the network (network node, data
+**Reach follows the type** (the egress and logic classes say which codes a type may use and gate no socket; a socket is the declaration's `capabilities.net` and what the person granted, under Reach in
+[`integration-hosting.md`](integration-hosting.md)). A type of the egress class (network node, data
 gathering, tunnel, protocol) uses no code that reaches keys, addresses, an Account or payments. A type that holds
 keys or addresses (account, crypto, address list) uses only codes Orivon defines, and of those only groups
 whose calls stay with a provider the person ordered: reads of Bitcoin and Ethereum on the read-only
