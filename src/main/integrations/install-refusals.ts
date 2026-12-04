@@ -174,8 +174,8 @@ export const noDashboardPage = (): Refusal =>
 export const cycle = (names: readonly string[]): Refusal =>
   refusal('cycle', `These integrations would need each other, so none of them could start: ${names.join(' needs ')}.`)
 
-export const servedFromItsOwnName = (name: string, host: string): Refusal =>
-  refusal('cycle', `${name} answers Ethereum reads, and its page is served from ${host}, a name that is read through an Ethereum node, so it could not start before a node had answered for it.`)
+export const servedFromItsOwnName = (name: string, host: string, resolver: string): Refusal =>
+  refusal('cycle', `${name} answers what ${resolver} needs to read ${host}, the name its page is served from, so it could not start before it had answered for that name.`)
 
 export const wrongKind = (type: IntegrationType, code: StandardCode, kind: ModuleKind): Refusal =>
   refusal('wrong-kind', `${code} is defined for ${KIND_WORDS(kind)} integrations, not for ${article(TYPE_WORDS[type]).toLowerCase()} ${TYPE_WORDS[type]}.`)

@@ -153,7 +153,7 @@ it('[app:integration-node-tested-at-install] [app:integration-refusal-ends-the-w
       const cyclic = await outcome(app, 3)
       const cause = cyclic.refusals?.[0]
       check(`it is refused as a cycle (${JSON.stringify(cyclic)})`, cyclic.outcome === 'refused' && cause?.code === 'cycle')
-      check(`the words name the node and the name its page is served from (${cause?.words})`, cause?.words === `Chain node answers Ethereum reads, and its page is served from ${CYCLE}, a name that is read through an Ethereum node, so it could not start before a node had answered for it.`)
+      check(`the words name the node and the name its page is served from (${cause?.words})`, cause?.words === `Chain node answers what Orivon's ENS resolver needs to read ${CYCLE}, the name its page is served from, so it could not start before it had answered for that name.`)
       check('nobody was asked', await questionGone(app))
       check(`nothing was written (${JSON.stringify(rowIds(userData))})`, JSON.stringify(rowIds(userData)) === JSON.stringify(kept.rows) && readStoredGrants(userData).length === kept.records && codesHeld(userData, CYCLE_ORIGIN) === 0)
       check('no host was started for it', !(await seam<string[]>(app, 'live')).includes(principalOf(CYCLE_ORIGIN)) && (await seam<unknown[]>(app, 'hosts')).length === 1)
