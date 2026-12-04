@@ -92,7 +92,8 @@ describe('history the light client cannot prove, asked of a caller that asked fo
     const fixture = world(() => false, answerAsServers, { by: 'fixture' })
     expect(failure(await answerEthRpc(transaction({ unprovenHistory: true }), fixture.source))).toBe('unavailable')
     const bare = world(() => false, answerAsServers)
-    expect(failure(await answerEthRpc(transaction({ unprovenHistory: true }), { ...bare.source, servers: undefined }))).toBe('unavailable')
+    const { provider, status, ccipRequest, by } = bare.source
+    expect(failure(await answerEthRpc(transaction({ unprovenHistory: true }), { provider, status, ccipRequest, by }))).toBe('unavailable')
     expect(servers).not.toHaveBeenCalled()
     expect(fixture.servers).not.toHaveBeenCalled()
   })
