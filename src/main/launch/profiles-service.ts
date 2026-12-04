@@ -117,6 +117,12 @@ export class ProfilesService {
     return join(this.runtime.dir, 'wallet', 'keystore.json')
   }
 
+  /** The identity seed file a private session started from here may open its integrations' sealed bytes with: this profile's, or the one this private session was itself lent, or none. */
+  private identityToLend (): string | undefined {
+    if (this.runtime.launch.kind === 'private') return this.runtime.launch.identity
+    return join(this.runtime.dir, 'identity', 'seed.json')
+  }
+
   private startPrivate (url: string | readonly string[] | undefined, tunnel: PrivateTunnel | undefined): boolean {
     if (this.kiosk) return false
     let dir: string | null = null
@@ -127,7 +133,8 @@ export class ProfilesService {
       const address = url === undefined ? [] : urlsFromArgv(typeof url === 'string' ? [url] : url)
       const start = (): void => {
         const keystore = this.keystoreToLend()
-        const child = this.spawn(this.runtime.source, [...this.runtime.inherit, ...flagsFor({ kind: 'private', dir: made, ...(tunnel === undefined ? {} : { tunnel }), ...(keystore === undefined ? {} : { keystore }) }), ...address])
+        const identity = this.identityToLend()
+        const child = this.spawn(this.runtime.source, [...this.runtime.inherit, ...flagsFor({ kind: 'private', dir: made, ...(tunnel === undefined ? {} : { tunnel }), ...(keystore === undefined ? {} : { keystore }), ...(identity === undefined ? {} : { identity }) }), ...address])
         console.log(`[private] started a private session, process ${String(child.pid)}`)
         child.once('exit', (code, signal) => {
           console.log(`[private] a private session ended (code ${String(code)}, signal ${String(signal)})`)
