@@ -278,6 +278,8 @@ export interface InstalledRow {
   readonly integration?: string
   /** The host of the site that offered the integration; absent for one the browser's own files hold. A surface that words the row says it with the name, so the words are never taken for the browser's. */
   readonly site?: string
+  /** Set when the integration reads this row through a program on this computer, a node (`SchemeRowSource.reachesNode`, decided per row). Absent: it reads servers over the network. */
+  readonly reachesNode?: true
 }
 
 /** The rows installed integrations brought, by the row id the table spells (`<origin>#<declarationId>`). */

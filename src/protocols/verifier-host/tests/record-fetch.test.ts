@@ -15,7 +15,8 @@ import type { FromHost, GatherSource, HostConfig, HostReplies } from '../protoco
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
-import { GATEWAYS_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { GATEWAYS_ROW_ID, NODE_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import type { SchemeRowSource } from '../scheme-row-source.js'
 import type { Fetch } from '../../gateways/gateways.js'
 
 const GATEWAY = 'https://a.gateway'
@@ -60,6 +61,9 @@ const isHolding = (held: Holding | Readonly<Record<string, Holding>>): held is H
 
 /** The order of a person who chose the gateways as their IPFS source: the package's node row Off and its gateways row as given. */
 const gatewaysChosen = (mode: 'on' | 'ask' = 'on'): readonly LoadRow[] => withIpfsSource(ipfsOrder('off', mode), 'gateways')
+
+/** Main says per row whether its reader reaches a program on this computer: the package's node row does, its gateways row reads the network alone. */
+const nodeFlagged = (source: SchemeRowSource): SchemeRowSource => source.row === NODE_ROW_ID ? { ...source, reachesNode: true } : source
 
 const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'), ...rows]
 
@@ -138,7 +142,7 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  host = await startHost(config({ ...reader?.config, ...(reader === undefined ? {} : { protocolPartitionSalt: NODE_SALT }), ...over }), deps)
+  host = await startHost(config({ ...(reader === undefined ? {} : { ...reader.config, protocolRows: reader.config.protocolRows?.map(nodeFlagged) }), ...(reader === undefined ? {} : { protocolPartitionSalt: NODE_SALT }), ...over }), deps)
   reader?.attach(host)
   running.push(host)
   return { host, calls, posted, gw, chunks, reached, requests, ...(reader === undefined ? {} : { reader }) }

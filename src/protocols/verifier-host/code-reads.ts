@@ -4,8 +4,6 @@
 // Every block is checked against its CID or chunk address before a byte of it is used, and a file past the limit is refused.
 
 import { CID } from 'multiformats/cid'
-import { ipfsSourceOf, rowTypeOf } from '../resolution/load-order.js'
-import type { InstalledRows, LoadRow } from '../resolution/load-order.js'
 import type { EntryStat, FolderEntries } from '../resolution/folder.js'
 import type { MountedSite } from '../resolution/providers.js'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
@@ -68,23 +66,6 @@ export function codeFailure (error: unknown): CodeReply<never> {
 /** Stops a body nobody will read, so what feeds it stops too. */
 async function release (body: AsyncIterable<Uint8Array>): Promise<void> {
   await body[Symbol.asyncIterator]().return?.()
-}
-
-/**
- * The load order the reads of a principal's code walk. A read for code has no yes of the person's, so it never reaches a server of someone else's
- * choosing it was not meant for: while the person's node is their IPFS source, the gateways and every IPFS source an installed integration brought
- * are Off, whatever the node does and wherever the person placed those rows; a Swarm source an installed integration brought is always Off, since
- * Swarm is read from the node Orivon runs. Otherwise the order is theirs.
- */
-export function codeOrderOf (order: readonly LoadRow[], installed: InstalledRows = {}): readonly LoadRow[] {
-  const nodeIsSource = ipfsSourceOf(order) === 'node'
-  const remote = (id: string): boolean => {
-    if (id === 'ipfs-gateways') return nodeIsSource
-    const type = rowTypeOf(id, installed)
-    return Object.hasOwn(installed, id) && (type === 'bzz' || (type === 'ipfs' && nodeIsSource))
-  }
-  if (!order.some((row) => remote(row.id))) return order
-  return order.map((row) => remote(row.id) ? { id: row.id, mode: 'off' as const } : row)
 }
 
 /** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened. */
