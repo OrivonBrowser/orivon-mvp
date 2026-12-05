@@ -7,18 +7,18 @@ import { answerAddressLookup } from '../address-lookup.js'
 
 describe('answerAddressLookup', () => {
   it('says there is no relay while none runs, and looks nothing up', async () => {
-    expect(await answerAddressLookup(undefined, 4, 'gateway.example')).toEqual({ type: 'address-answer', id: 4, kind: 'none' })
+    expect(await answerAddressLookup(undefined, 4, 'gateway.example')).toEqual({ type: 'address-answer', id: 4, host: 'gateway.example', kind: 'none' })
   })
 
   it('asks the relay about the https address of the name, and answers with every address it found', async () => {
     const lookup = vi.fn(async () => ['93.184.216.40', '2606:2800::1'])
-    expect(await answerAddressLookup(lookup, 5, 'gateway.example')).toEqual({ type: 'address-answer', id: 5, kind: 'addresses', addresses: ['93.184.216.40', '2606:2800::1'] })
+    expect(await answerAddressLookup(lookup, 5, 'gateway.example')).toEqual({ type: 'address-answer', id: 5, host: 'gateway.example', kind: 'addresses', addresses: ['93.184.216.40', '2606:2800::1'] })
     expect(lookup).toHaveBeenCalledExactlyOnceWith('gateway.example', 'https://gateway.example/')
   })
 
   it('refuses when the relay could not look the name up, with an answer that says nothing of why', async () => {
     const answer = await answerAddressLookup(async () => { throw new RelayRefusal('not-found') }, 6, 'gateway.example')
-    expect(answer).toEqual({ type: 'address-answer', id: 6, kind: 'refused' })
+    expect(answer).toEqual({ type: 'address-answer', id: 6, host: 'gateway.example', kind: 'refused' })
     expect(JSON.stringify(answer)).not.toContain('not-found')
   })
 

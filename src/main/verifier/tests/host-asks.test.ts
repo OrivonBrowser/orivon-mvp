@@ -317,3 +317,36 @@ describe('a reader\'s word the host asks for', () => {
     expect(replies).toEqual([])
   })
 })
+
+describe('the addresses of a name the host asks for', () => {
+  it('answers the host that asked, naming the name it answers for', async () => {
+    const asks = createHostAsks({ relayLookup: () => async () => ['93.184.216.40'] })
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).addressLookup(1, 'gateway.example')
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    expect(replies[0]).toEqual({ type: 'address-answer', id: 1, host: 'gateway.example', kind: 'addresses', addresses: ['93.184.216.40'] })
+  })
+
+  it('drops the answer to a host that has been replaced meanwhile, so a lookup of the new host (its ids start from 1 again) never gets the addresses of the old one\'s name', async () => {
+    let found: () => void = () => undefined
+    const waiting = new Promise<void>((resolve) => { found = resolve })
+    const asks = createHostAsks({ relayLookup: () => async () => { await waiting; return ['93.184.216.40'] } })
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).addressLookup(1, 'old-name.example')
+    asks.hostStarting()
+    found()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(replies).toEqual([])
+  })
+
+  it('says there is no relay while none runs', async () => {
+    const asks = createHostAsks()
+    const replies: ToHost[] = []
+    asks.hostStarting()
+    asks.events((reply) => { replies.push(reply) }).addressLookup(2, 'gateway.example')
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    expect(replies[0]).toEqual({ type: 'address-answer', id: 2, host: 'gateway.example', kind: 'none' })
+  })
+})

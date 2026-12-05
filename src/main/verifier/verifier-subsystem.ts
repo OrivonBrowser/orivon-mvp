@@ -46,7 +46,6 @@ import { createLightClientSwitches } from './light-client-switches.js'
 import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
 import { createVerifierView } from './verifier-view.js'
-import { answerAddressLookup } from './address-lookup.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
@@ -108,7 +107,8 @@ const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff()
  */
 const hostAsks = createHostAsks({
   send: (message) => { supervisor?.send(message) },
-  checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : await testnetCheckpoints.fresh(network) }
+  checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : await testnetCheckpoints.fresh(network) },
+  relayLookup
 })
 
 /** The address schemes integrations claim and the paths of the top-level domains, as the host is told them: in its config at each start, and when they change while it runs. */
@@ -458,7 +458,6 @@ export const verifierSubsystem: Subsystem = {
           uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
         },
         relay: (message) => { responder.receive(message) },
-        addressLookup: (id, name) => { void answerAddressLookup(relayLookup(), id, name).then((answer) => host.send(answer)).catch(() => { console.error('[verifier] an address answer could not be sent to the host') }) },
         servesApplied: noteServesApplied,
         abandoned: () => { responder.abortAll() },
         nodeWanted: (name) => { asks.wanted(name) }
