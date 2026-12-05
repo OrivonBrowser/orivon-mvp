@@ -42,6 +42,20 @@ describe('a tell made before anyone listens', () => {
     expect(told(second)).toEqual([])
   })
 
+  it('stays in the file until the first listener says it wrote what it was given, and is given again at the next start when it could not', () => {
+    const path = file()
+    const before = createRetiredSpaces()
+    before.writeAhead(path)
+    before.tell([ONE, TWO])
+    // The sender could not write its ledger, so a quit now would lose them if the file were gone.
+    before.listen(() => false)
+    expect(existsSync(path)).toBe(true)
+    const after = createRetiredSpaces()
+    after.writeAhead(path)
+    expect(told(after)).toEqual([[ONE, TWO]])
+    expect(existsSync(path)).toBe(false)
+  })
+
   it('keeps what an earlier run left ahead of what this run tells, in the order told', () => {
     const path = file()
     const earlier = createRetiredSpaces()

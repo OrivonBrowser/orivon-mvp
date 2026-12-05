@@ -15,6 +15,9 @@ export const MAX_BUFFERED = 65_536
 /** Where the verifier's folder keeps the stamps told before anyone listened, one to a line. */
 export const RETIRED_EARLY_FILE = 'retired-before-listen.txt'
 
+/** Whoever listens gets what is told, and says whether it wrote down what it owes for it: false keeps the early file, which is read again at the next start. */
+type Listener = (spaces: readonly string[]) => boolean | void
+
 /** Whoever listens gets what is told. */
 export interface RetiredSpaces {
   readonly tell: (spaces: readonly string[]) => void
@@ -24,7 +27,7 @@ export interface RetiredSpaces {
    */
   readonly writeAhead: (file: string | undefined) => void
   /** Sets who is told; the last listener replaces the earlier one, and the first one is given at once what was told before any listened. */
-  readonly listen: (listener: ((spaces: readonly string[]) => void) | undefined) => void
+  readonly listen: (listener: Listener | undefined) => void
   /** The integration `principal` was handed `space` in a protocol call's partition, to its instance on `route` when the load is on a tunnel: it is told when the space is retired, as for a space a code call handed it. */
   readonly hand: (principal: string, space: string, route?: TunnelKind) => void
   /** Sets who hears of each space a protocol call handed; the last listener replaces the earlier one, and the first is given at once what was handed before any listened. */
@@ -46,7 +49,7 @@ function stampsIn (file: string): string[] {
 }
 
 export function createRetiredSpaces (): RetiredSpaces {
-  let listener: ((spaces: readonly string[]) => void) | undefined
+  let listener: Listener | undefined
   let handed: ((principal: string, space: string, route?: TunnelKind) => void) | undefined
   let ahead: string | undefined
   const early: string[] = []
@@ -64,11 +67,10 @@ export function createRetiredSpaces (): RetiredSpaces {
       // Told of from memory all the same; a file left is told again at the next start, which does nothing the second time.
     }
   }
-  /** Gives what was told before anyone listened to the listener, and only once it has taken it forgets the file: a quit before then leaves them to be told again. */
+  /** Gives what was told before anyone listened to the listener, and forgets the file only once the listener says it wrote down what it owes for them: a quit before then, or a ledger that could not be written, leaves them to be told again. */
   function give (): void {
     if (listener === undefined || early.length === 0) return
-    listener(early.splice(0))
-    writeDown([], true)
+    if (listener(early.splice(0)) !== false) writeDown([], true)
   }
   return {
     tell: (spaces) => {

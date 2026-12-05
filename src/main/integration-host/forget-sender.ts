@@ -88,8 +88,8 @@ export interface ForgetSender {
    * while another heard is told at its own next start. Returns the call that ends it, for the host that exits.
    */
   readonly attach: (principal: Principal, send: ForgetSend, route?: TunnelKind) => () => void
-  /** The browser retired `spaces`: every integration that was handed one hears of those it was handed. */
-  readonly retired: (spaces: readonly string[]) => void
+  /** The browser retired `spaces`: every integration that was handed one hears of those it was handed. True once what is owed for them is written down (or there is no ledger), false when the ledger could not take it. */
+  readonly retired: (spaces: readonly string[]) => boolean
   /**
    * The browser cleared what it kept about the sites visited, and replaced what every stamp is made with: every space ever handed to any integration is retired, the ones this sender holds
    * a record of told one by one, and each integration that was handed one, or whose host runs, is told that all are, so it drops what it kept under a stamp this sender lost, trimmed or never held.
@@ -157,9 +157,9 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   /** Every host this sender knows: the ones handed a stamp, every instance and the principal it belongs to, the ones that run and the ones owed something. */
   const everyHost = (): string[] => [...handedTo.keys(), ...[...instances].flatMap(([principal, ids]) => [principal, ...ids]), ...live.keys(), ...owed.keys()]
 
-  /** Writes what is held down whole; a ledger that cannot be written leaves the sender as it was, which still tells every host it has. */
-  function write (): void {
-    if (ledger === undefined) return
+  /** Writes what is held down whole, and says whether it was; a ledger that cannot be written leaves the sender as it was, which still tells every host it has. */
+  function write (): boolean {
+    if (ledger === undefined) return true
     sinceWhole = 0
     const handed: Record<string, string[]> = {}
     const kept: Record<string, string[]> = {}
@@ -173,8 +173,10 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     for (const [principal, ids] of instances) hosts[principal] = [...ids]
     try {
       ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: owing, ...(owedAll.size === 0 ? {} : { owedAll: [...owedAll] }), ...(instances.size === 0 ? {} : { instances: hosts }) })
+      return true
     } catch {
       // Told of at this run's retirements all the same.
+      return false
     }
   }
 
@@ -245,7 +247,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     return true
   }
 
-  function retire (spaces: readonly string[]): void {
+  function retire (spaces: readonly string[]): boolean {
     for (const [host, spacesOf] of [...handedTo]) {
       const told = spaces.filter((space) => spacesOf.reads.delete(space) || spacesOf.keeps.delete(space))
       if (told.length === 0) continue
@@ -258,7 +260,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       if (owing !== undefined) tell(host, live.get(host) ?? [], [...owing])
       if (owedAll.has(host)) tell(host, live.get(host) ?? [], [], true)
     }
-    write()
+    return write()
   }
 
   function markClear (): void {
@@ -320,7 +322,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       }
     },
     retired (spaces) {
-      retire(spaces)
+      return retire(spaces)
     },
     markClear,
     retiredAll () {

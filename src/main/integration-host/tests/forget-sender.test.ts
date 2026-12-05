@@ -19,6 +19,18 @@ function heard (): { readonly sent: string[][], readonly send: (spaces: readonly
   return { sent, send: (spaces) => { sent.push([...spaces]); return true } }
 }
 
+describe('whether what the browser retired is written down', () => {
+  const failing = { load: () => ({ handed: {}, owed: {} }), save: () => { throw new Error('the disk refused it') } }
+
+  it('is said by `retired`: true when the ledger took the state or there is none, false when it refused it', () => {
+    for (const [ledger, expected] of [[undefined, true], [failing, false], [{ ...failing, save: () => {} }, true]] as const) {
+      const sender = createForgetSender(ledger)
+      sender.handed(IPFS, 'one')
+      expect(sender.retired(['one'])).toBe(expected)
+    }
+  })
+})
+
 describe('what the browser tells an integration of the spaces it retired', () => {
   it('reaches every provider that was handed the space, and only with the spaces it was handed', () => {
     const sender = createForgetSender()

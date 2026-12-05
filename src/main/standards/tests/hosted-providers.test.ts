@@ -8,6 +8,7 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import { clearMarkOf } from '../../integration-host/forget-ledger.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { forgetEvents } from '../../verifier/forget-events.js'
+import { retiredSpaces } from '../../verifier/retired-spaces.js'
 import { ORIGIN, builtIn, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 
 /** A node that declares a socket kind, so it opens connections of its own and its answers are checked against the website's tunnel. */
@@ -150,6 +151,18 @@ describe('the sender of what the browser retired', () => {
     const { standards } = setup()
     expect(hostedForgetsOf(standards)?.released).toBeTypeOf('function')
     expect(hostedForgetsOf(createStandardsService({ now: Date.now }))).toBeUndefined()
+  })
+})
+
+describe('a space handed and retired before the sender listens', () => {
+  it('is owed to the integration it was handed to: what was handed is recorded before what was retired is told', () => {
+    const stamp = 'h'.repeat(43)
+    retiredSpaces.listen(undefined)
+    retiredSpaces.listenHanded(undefined)
+    retiredSpaces.hand(PRINCIPAL, stamp)
+    retiredSpaces.tell([stamp])
+    const { standards } = setup()
+    expect(hostedForgetsOf(standards)?.owes(stamp)).toBe(true)
   })
 })
 

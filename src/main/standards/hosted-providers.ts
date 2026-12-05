@@ -132,9 +132,10 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   seatAgentFloors({ gate, counts })
   // Where the spaces handed to the hosts are written down, so a space handed in an earlier run is told of when it is retired later; none in a private session, which keeps nothing.
   const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile))
-  retiredSpaces.listen((spaces) => { forgets.retired(spaces) })
-  // A page load through a reader keeps what it reads under the space, so a space it hands is one the reader may hold data under.
+  // What was handed is recorded first, so a space handed and retired before this listened is owed to the integrations it was handed to. A page load through a reader keeps what it reads under the space, so a space
+  // it hands is one the reader may hold data under.
   retiredSpaces.listenHanded((principal, space, route) => { forgets.handed(principal as Principal, space, true, route) })
+  retiredSpaces.listen((spaces) => forgets.retired(spaces))
   // Clearing cached data replaces the salt every stamp is made with: every space ever handed is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.
   // The clear is marked when it begins, before the salt is replaced: a quit between that and the end still owes every host the clear at the next start.
   forgetEvents.onClearing(() => { forgets.markClear() })
