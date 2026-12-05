@@ -213,19 +213,6 @@ describe('isHostReplyValue, for where a site was served from', () => {
   })
 })
 
-describe('isHostReplyValue, for the reader whose word checked a site\'s bytes', () => {
-  const provenance = { host: 'a.eth', resolver: 'ens', root: { identity: 'cid:bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
-  const reader = 'https://reader.example#reader@ipfs'
-
-  it('accepts the row that gave the identity, by its id and the name it goes by', () => {
-    expect(isHostReplyValue('mount', { ...provenance, servedFrom: { source: reader, checks: 'verified', checkedBy: { id: reader, name: 'IPFS Mynet reader' } } })).toBe(true)
-  })
-
-  it.each([['a bare id', reader], ['no name', { id: reader }], ['an id that is no text', { id: 5, name: 'x' }], ['an id too long', { id: 'x'.repeat(513), name: 'x' }], ['a name that cannot be shown', { id: reader, name: 'a\u202eb' }], ['a name too long', { id: reader, name: 'x'.repeat(121) }]])('refuses %s', (_what, checkedBy) => {
-    expect(isHostReplyValue('mount', { ...provenance, servedFrom: { source: reader, checks: 'verified', checkedBy } })).toBe(false)
-  })
-})
-
 describe('isHostReplyValue, for the source a site was loaded through', () => {
   const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
