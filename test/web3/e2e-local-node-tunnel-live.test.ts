@@ -23,7 +23,7 @@ import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../src/protocols/resolut
 import { IPFS_NODE_ORIGIN, NODE_API_PORT, leaving, listensOn, seedOutsideTunnel, socketsOf } from './local-node-route-support.js'
 import type { Socket } from './local-node-route-support.js'
 import { NODE_API, launchOnNetwork, nodeIsReady } from './ipfs-node-page-support.js'
-import { withIpfsSource } from '../../src/protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { withIpfsRows } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const LIVE = process.env['ORIVON_NYM_LIVE'] === '1'
 /** An app the project pins on its VPS (Kubo), about 60 KB: its Kubo advertises QUIC and WebRTC addresses only, which the node cannot dial. And a small block the public network holds widely. */
@@ -224,7 +224,7 @@ describe.skipIf(!LIVE)('the IPFS node through the real Nym tunnel', () => {
   }, 600_000)
 
   it('[tunnel on, gateways] times the same tab load from the gateways through the tunnel', async () => {
-    await launch({ 'network.tunnel.everywhere': true, 'web3.loadOrder': encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')) })
+    await launch({ 'network.tunnel.everywhere': true, 'web3.loadOrder': encodeLoadOrder(withIpfsRows(DEFAULT_LOAD_ORDER, 'gateways')) })
     console.log(`[live] tunnel on, gateways: tab load ${String(await open(SITE))} ms`)
     const toNode = socketsOf(browserPid()).filter((entry) => entry.state !== 'LISTEN' && (entry.local.endsWith(`:${String(NODE_API_PORT)}`) || entry.peer.endsWith(`:${String(NODE_API_PORT)}`)))
     expect(toNode, 'no connection reached the node\'s API port, so the node never ran').toEqual([])

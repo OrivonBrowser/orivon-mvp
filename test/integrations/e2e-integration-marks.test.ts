@@ -24,6 +24,7 @@ import { writeListing } from './preinstalled-support.js'
 import { MARKS_FILE, bucketOf } from '../web3/score-provider-support.js'
 import type { Closable } from './integration-marks-support.js'
 import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, FIRST_OF_TWO, HEALTH_VERDICTS, LOAD_VERDICTS, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
+import { NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -122,8 +123,8 @@ it('draws on each row of the Loading table the mark its provider gave the source
     const wearing = async (id: string): Promise<string> => (await marksIn(row(id))).map((mark) => mark.text).join('|')
 
     // The table opens at once with Web? and the answers land without a reload.
-    expect(await waitFor(async () => (await wearing('ipfs-node')) === 'Web3' && (await wearing('https')) === 'Web2.5' && (await wearing('http')) === 'Web2', 15_000)).toBe(true)
-    expect((await marksIn(row('ipfs-node')))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
+    expect(await waitFor(async () => (await wearing(IPFS_NODE)) === 'Web3' && (await wearing('https')) === 'Web2.5' && (await wearing('http')) === 'Web2', 15_000)).toBe(true)
+    expect((await marksIn(row(IPFS_NODE)))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
     expect((await marksIn(row('http')))[0]).toMatchObject({ warned: true })
     expect((await marksIn(row('http')))[0]?.name).toBe(`Integration level 1 (Web2), judged by ${PROVIDER_NAME} · Warning: malware (${PROVIDER_NAME})`)
 
@@ -194,7 +195,7 @@ it('draws on the card of each integration in the Health view the mark its provid
     await describeBuiltIns(app, BUILT_INS)
     const page = await openIntegrations(app, chrome, '/health')
     const card = (id: string): Locator => page.locator(`.health-card[data-id="${id}"]`)
-    const arranged = await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'arrangeLoading', rows: [{ id: 'ipfs-node', mode: 'off' }] }))
+    const arranged = await page.evaluate(async (id) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'arrangeLoading', rows: [{ id, mode: 'off' }] }), IPFS_NODE)
     expect(arranged).toMatchObject({ ok: true })
     await redraw(page)
     await card(NEEDY_ID).waitFor()

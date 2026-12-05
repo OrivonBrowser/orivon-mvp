@@ -18,7 +18,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { runCommand } from '../support/auth-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
-import { EARLIER_IPFS_WORDS } from '../../src/protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { IPFS_WORDS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const LOAD_TIMEOUT_MS = 45_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS + 6 * LOAD_TIMEOUT_MS
@@ -132,7 +132,7 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
       check(`the block names the Swarm node and /app.js as the source that sent different bytes (${differs.text})`, differs.text === `${ROW_WORDS['swarm-node'].name} sent different bytes for /app.js` && differs.tone === 'danger')
       popup = await openLoaded(running, chrome)
       const block = (await popup.locator('#loaded-from').innerText()).replaceAll('\n', ' | ')
-      check(`and still names the IPFS node as the one that loaded the page (${block})`, block.includes(`${EARLIER_IPFS_WORDS['ipfs-node'].name} · verified`) && await popup.locator('#loaded-from .loaded-cross .icon-warning').count() === 1)
+      check(`and still names the IPFS node as the one that loaded the page (${block})`, block.includes(`${IPFS_WORDS.node.name} · verified`) && await popup.locator('#loaded-from .loaded-cross .icon-warning').count() === 1)
       check('the Swarm node was asked, and the page has not changed', swarm.requests.length > 0 && (await waitForTab(chrome, { address: 'ipfs://two.eth/', title: 'two ipfs' }, 2_000)).ok)
       await closePopover(running, chrome)
 

@@ -33,6 +33,7 @@ import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 /** Settings > Web3's line saying how old the light client's shipped checkpoint is: it reads a day more each day. */
 const CHECKPOINT_AGE: Rect = { x: 700, y: 645, width: 440, height: 30 }
@@ -160,7 +161,7 @@ for (const scheme of SCHEMES) {
           action: 'Pressed the grip of the Arweave No source yet row, moved it up to the top edge of the Web3 row and held the button.'
         })
         await page.mouse.up()
-        check('the Arweave row sits between the gateways and Web3', await waitFor(async () => (await page.locator('.load-order .lo-list > li').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id'] ?? ''))).join() === `owner,ipfs-node,swarm-node,${ETHFS_ROW},ipfs-gateways,builtin:no-source-arw,${WEB3_ROW},builtin:no-source-magnet,https,http`))
+        check('the Arweave row sits between the gateways and Web3', await waitFor(async () => (await page.locator('.load-order .lo-list > li').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id'] ?? ''))).join() === `owner,${IPFS_NODE},swarm-node,${ETHFS_ROW},${IPFS_GATEWAYS},builtin:no-source-arw,${WEB3_ROW},builtin:no-source-magnet,https,http`))
         await showTable(page, 'foot')
         await state(check, app, `integrations-loading-gap-moved-${scheme}`, {
           expected: 'The ladder after the drop, scrolled so the foot of its card stands above the window foot, in the order: "Public gateways" (5), then the quieter "Arweave" step (6) with a dashed number, its tile, "No source yet", "Holds the place of Arweave records" and a small "Find one" button at the right edge, then "Sites on Ethereum" (7), then the "Torrent" "No source yet" step (8) with its "Find one" button, then "The site\'s server" with the chip "HTTPS" (9), and last the dimmed "The site\'s server" with the chip "HTTP" (10): its switch is off and a red "Unprotected" badge stands before its note. Under the steps a dashed rule and the two grey foot paragraphs, with room under the card. Nothing is lifted, no drop line is drawn, no step is hovered, no red line is shown, and "Restore the recommended order" is not shown since the eight sources are in their recommended sequence.',

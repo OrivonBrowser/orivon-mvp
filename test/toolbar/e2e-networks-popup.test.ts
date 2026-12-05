@@ -17,6 +17,7 @@ import { loadRowMode, savedLoadOrder } from '../support/load-order-support.js'
 import { evaluateRetrying, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { seam } from '../integrations/channel-support.js'
 import { integrationCardsOf, launchSites } from '../integrations/lifetime-support.js'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -139,7 +140,7 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     // The switch moves the IPFS rows of the load order: the node Off, the gateways On, the rest as they were.
     expect(await waitFor(async () => {
       const order = await savedLoadOrder(app) ?? ''
-      return order.includes('ipfs-node:off') && order.includes('ipfs-gateways:on')
+      return order.includes(`${IPFS_NODE}:off`) && order.includes(`${IPFS_GATEWAYS}:on`)
     })).toBe(true)
 
     await popup.locator('.card[data-id="swarm"] .switch').click()
@@ -162,8 +163,8 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings/integrations') && !w.isClosed()))).toBe(true)
     const loading = app.windows().find((w) => w.url().startsWith('orivon://settings/integrations') && !w.isClosed()) as Page
     await loading.waitForSelector('.load-order .lo-row')
-    expect(await loadRowMode(loading, 'ipfs-node')).toBe('off')
-    expect(await loadRowMode(loading, 'ipfs-gateways')).toBe('on')
+    expect(await loadRowMode(loading, IPFS_NODE)).toBe('off')
+    expect(await loadRowMode(loading, IPFS_GATEWAYS)).toBe('on')
 
     // Moving it back from the popup is as good as from Settings.
     await chrome.evaluate(() => { document.querySelectorAll<HTMLElement>('.tab')[0]?.click() })

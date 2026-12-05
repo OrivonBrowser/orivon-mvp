@@ -10,6 +10,7 @@ import { LOAD_ORDER_PLACE } from '../../src/protocols/resolution/load-order.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { shoot } from '../support/auth-support.js'
 import type { Page } from 'playwright'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const RETRY_WAIT_MS = 1_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 10 + APP_CLOSE_RACE_MS + 120_000
@@ -72,7 +73,7 @@ it('[ipfs-gateway-consent] refuses to read a gateway until the person presses th
       if (view === undefined) throw new Error('no view shows the refused site')
       await shoot(running, chrome, view, 'ipfs-gateway-offer')
       // A real press: the browser marks a navigation the person started, and the host follows no other.
-      await view.locator('#load-through-gateways').click()
+      await view.locator(`[id="load-through-${IPFS_GATEWAYS}"]`).click()
       const loaded = await waitForTab(chrome, { title: 'consent one' }, 60_000)
       check(`the site loaded through the gateways (${JSON.stringify(loaded.info)})`, loaded.ok)
       check('the gateways were asked', publicGateway.requests.length > 0)

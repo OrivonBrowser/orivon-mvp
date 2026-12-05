@@ -18,6 +18,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -49,7 +50,7 @@ for (const scheme of SCHEMES) {
         await describeBuiltIns(app, ALL_BUILT_INS)
         const page = await openIntegrations(app, chrome, '/health')
         await request(page, 'integrations', { type: 'move', id: NEEDY_ID, key: CODE, toIndex: 0 })
-        await request(page, 'integrations', { type: 'arrangeLoading', rows: [{ id: 'ipfs-node', mode: 'off' }] })
+        await request(page, 'integrations', { type: 'arrangeLoading', rows: [{ id: IPFS_NODE, mode: 'off' }] })
         check('the installed integration and the IPFS node have a card', await waitFor(async () => {
           const ids = await cardIds(page)
           return ids.includes(NEEDY_ID) && ids.includes('builtin:ipfs-node')

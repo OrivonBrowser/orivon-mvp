@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
 import { WEB3_ROW_ID } from '../../src/packages/web3/integration/declaration.js'
 import { encodeLoadOrder, loadEntryId, loadTableOf, BUILTIN_ROW_IDS } from '../../src/protocols/resolution/load-order.js'
@@ -24,10 +25,10 @@ export const WEB3_ROW = `${WEB3_ROW_ID}@web3`
  */
 export const FRESH_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'owner', mode: 'on' },
-  { id: 'ipfs-node', mode: 'on' },
+  { id: IPFS_NODE, mode: 'on' },
   { id: 'swarm-node', mode: 'on' },
   { id: ETHFS_ROW, mode: 'on' },
-  { id: 'ipfs-gateways', mode: 'ask' },
+  { id: IPFS_GATEWAYS, mode: 'ask' },
   { id: WEB3_ROW, mode: 'on' },
   { id: 'https', mode: 'on' },
   { id: 'http', mode: 'off' }

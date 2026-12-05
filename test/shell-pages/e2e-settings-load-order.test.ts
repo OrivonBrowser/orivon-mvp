@@ -15,6 +15,7 @@ import { dragBefore, ETHFS_ROW, FRESH_LOAD_ORDER, FRESH_ROW_IDS, loadRowModes, s
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { BUILTIN_ROW_IDS, LOAD_ORDER_PLACE, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -55,7 +56,7 @@ it('lists the eight rows in the default order, each with its mode, the HTTP row 
     expect(await page.locator(`${ROWS}[data-id="owner"] .lo-ask`).count()).toBe(0)
     expect(await page.locator(`${ROWS}[data-id="https"] .lo-ask`).count()).toBe(1)
     // The first loader that is on answers first, and the count and the path say the same.
-    expect(await page.locator(`${ROWS}.lead`).evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id']))).toEqual(['ipfs-node'])
+    expect(await page.locator(`${ROWS}.lead`).evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id']))).toEqual([IPFS_NODE])
     expect(await page.locator(`${TABLE} .lo-count`).textContent()).toBe('6 of 7 on, in order')
     expect(await page.locator('.loading-rule .path-strip').getAttribute('aria-label')).toBe("Path of a request: You open a name, loaded by Orivon's IPFS node.")
     expect(await page.locator(`${ROWS}[data-id="owner"] .lo-badge`).count()).toBe(0)
@@ -64,7 +65,7 @@ it('lists the eight rows in the default order, each with its mode, the HTTP row 
     expect(await page.locator(`${TABLE} .lo-warning`).isVisible()).toBe(false)
     expect(await page.locator(`${TABLE} .lo-restore`).isVisible()).toBe(false)
     expect(await page.locator(`${ROWS}[data-id="owner"] .drag-grip`).getAttribute('aria-label')).toBe('Move Site Owner Default')
-    expect(await page.locator(`${ROWS}[data-id="ipfs-gateways"] .drag-grip`).getAttribute('aria-label')).toBe('Move IPFS Public gateways')
+    expect(await page.locator(`${ROWS}[data-id="${IPFS_GATEWAYS}"] .drag-grip`).getAttribute('aria-label')).toBe('Move IPFS Public gateways')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -74,7 +75,7 @@ it('lists the eight rows in the default order, each with its mode, the HTTP row 
 it('tells who learns what the IPFS node fetches: the lookup services too while they are asked, the peers alone once the setting is off', async () => {
   const { app, page } = await openTable()
   try {
-    const note = page.locator(`${ROWS}[data-id="ipfs-node"] .lo-note`)
+    const note = page.locator(`${ROWS}[data-id="${IPFS_NODE}"] .lo-note`)
     const withServices = 'Verified. Runs on this computer; the IPFS peers and the lookup services delegated-ipfs.dev and cid.contact see which content you open'
     expect(await note.locator('.lo-note-text').textContent()).toBe(withServices)
     expect(await note.getAttribute('title')).toBe(withServices)
@@ -93,16 +94,16 @@ it('moves a row by a pointer drag of its grip and saves the new order at once, t
   const { app, page } = await openTable()
   try {
     // A mode alone is not a change of order: the link stays hidden until a row has moved.
-    await setLoadRowMode(page, 'ipfs-node', 'ask')
-    expect(await waitFor(async () => (await savedOrder(app))?.includes('ipfs-node:ask') === true)).toBe(true)
+    await setLoadRowMode(page, IPFS_NODE, 'ask')
+    expect(await waitFor(async () => (await savedOrder(app))?.includes(`${IPFS_NODE}:ask`) === true)).toBe(true)
     expect(await page.locator(`${TABLE} .lo-restore`).isVisible()).toBe(false)
     await dragBefore(page, 'https', 'swarm-node')
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     expect(await page.locator(`${TABLE} .drop-line:not([hidden])`).count()).toBe(1)
     await page.mouse.up()
-    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'http']
+    const expected = ['owner', IPFS_NODE, 'https', 'swarm-node', ETHFS_ROW, IPFS_GATEWAYS, WEB3_ROW, 'http']
     await expectOrder(page, expected)
-    const moved = FRESH_LOAD_ORDER.map((row) => row.id === 'ipfs-node' ? { id: row.id, mode: 'ask' as const } : row)
+    const moved = FRESH_LOAD_ORDER.map((row) => row.id === IPFS_NODE ? { id: row.id, mode: 'ask' as const } : row)
     expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(expected.map((id) => moved.find((row) => row.id === id) as typeof moved[number])))).toBe(true)
     expect(await page.locator(`${TABLE} .drag-lifted, ${TABLE} .drop-line`).count()).toBe(0)
     expect(await page.evaluate(() => document.body.classList.contains('dragging'))).toBe(false)
@@ -131,24 +132,24 @@ it('moves a row one place with its arrows, disables the arrow that has nowhere t
     const up = (id: string): Locator => page.locator(`${ROWS}[data-id="${id}"] .lo-move.up`)
     const down = (id: string): Locator => page.locator(`${ROWS}[data-id="${id}"] .lo-move.down`)
     expect(await up('owner').isDisabled()).toBe(true)
-    expect(await up('ipfs-node').isDisabled()).toBe(false)
+    expect(await up(IPFS_NODE).isDisabled()).toBe(false)
     expect(await down('https').isDisabled()).toBe(false)
     expect(await down('http').isDisabled()).toBe(true)
-    await up('ipfs-gateways').click()
-    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', ETHFS_ROW, WEB3_ROW, 'https', 'http']
+    await up(IPFS_GATEWAYS).click()
+    const afterUp = ['owner', IPFS_NODE, 'swarm-node', IPFS_GATEWAYS, ETHFS_ROW, WEB3_ROW, 'https', 'http']
     await expectOrder(page, afterUp)
-    expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ${IPFS_NODE}:on swarm-node:on ${IPFS_GATEWAYS}:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
     // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
     expect(await waitFor(async () => (await page.locator(`${TABLE} > [role="status"]`).textContent()) === "IPFS Public gateways moved to 4 of 10")).toBe(true)
     // The arrow that was pressed keeps the keyboard, though the row moved.
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways up')
-    await down('ipfs-gateways').click()
+    await down(IPFS_GATEWAYS).click()
     await expectOrder(page, FRESH_ROW_IDS)
     // An arrow with nowhere to go is switched off: a step that reaches the top hands the keyboard to the arrow beside it.
-    await up('ipfs-node').click()
-    await expectOrder(page, ['ipfs-node', 'owner', ...FRESH_ROW_IDS.slice(2)])
-    expect(await up('ipfs-node').isDisabled()).toBe(true)
-    expect(await waitFor(async () => await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '') === await down('ipfs-node').getAttribute('aria-label'))).toBe(true)
+    await up(IPFS_NODE).click()
+    await expectOrder(page, [IPFS_NODE, 'owner', ...FRESH_ROW_IDS.slice(2)])
+    expect(await up(IPFS_NODE).isDisabled()).toBe(true)
+    expect(await waitFor(async () => await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '') === await down(IPFS_NODE).getAttribute('aria-label'))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -158,12 +159,12 @@ it('moves a row one place with its arrows, disables the arrow that has nowhere t
 it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its number and says where it went', async () => {
   const { app, page } = await openTable()
   try {
-    const grip = page.locator(`${ROWS}[data-id="ipfs-gateways"] .drag-grip`)
+    const grip = page.locator(`${ROWS}[data-id="${IPFS_GATEWAYS}"] .drag-grip`)
     await grip.focus()
     await page.keyboard.press('Alt+ArrowUp')
-    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', ETHFS_ROW, WEB3_ROW, 'https', 'http']
+    const afterUp = ['owner', IPFS_NODE, 'swarm-node', IPFS_GATEWAYS, ETHFS_ROW, WEB3_ROW, 'https', 'http']
     await expectOrder(page, afterUp)
-    expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ${IPFS_NODE}:on swarm-node:on ${IPFS_GATEWAYS}:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways')
     // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
     expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('IPFS Public gateways moved to 4 of 10')
@@ -210,7 +211,7 @@ it('keeps a drag going when a settings push arrives, and draws the push once the
     expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     await page.mouse.up()
-    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'http']
+    const expected = ['owner', IPFS_NODE, 'https', 'swarm-node', ETHFS_ROW, IPFS_GATEWAYS, WEB3_ROW, 'http']
     await expectOrder(page, expected)
     expect(await waitFor(async () => (await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()) === 'The Swarm node is switched off below, so this row loads nothing')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -222,12 +223,12 @@ it('keeps a drag going when a settings push arrives, and draws the push once the
 it('changes a row\'s mode at once, and asks for a second press before the HTTP row loads anything', async () => {
   const { app, page } = await openTable()
   try {
-    await setLoadRowMode(page, 'ipfs-node', 'ask')
-    expect(await waitFor(async () => (await savedOrder(app))?.includes('ipfs-node:ask') === true)).toBe(true)
-    expect(await waitFor(async () => (await modesOf(page)).includes('ipfs-node:ask'))).toBe(true)
+    await setLoadRowMode(page, IPFS_NODE, 'ask')
+    expect(await waitFor(async () => (await savedOrder(app))?.includes(`${IPFS_NODE}:ask`) === true)).toBe(true)
+    expect(await waitFor(async () => (await modesOf(page)).includes(`${IPFS_NODE}:ask`))).toBe(true)
     // Ask first is a toggle: pressed again, the row is On.
-    await page.locator(`${ROWS}[data-id="ipfs-node"] .lo-ask`).click()
-    expect(await waitFor(async () => (await savedOrder(app))?.includes('ipfs-node:on') === true)).toBe(true)
+    await page.locator(`${ROWS}[data-id="${IPFS_NODE}"] .lo-ask`).click()
+    expect(await waitFor(async () => (await savedOrder(app))?.includes(`${IPFS_NODE}:on`) === true)).toBe(true)
 
     const http = page.locator(`${ROWS}[data-id="http"] .lo-switch`)
     await http.click()
@@ -301,7 +302,7 @@ it('puts a row\'s note under its source name and its controls under the note in 
   try {
     await app.evaluate(({ BaseWindow }) => { for (const w of BaseWindow.getAllWindows()) w.setContentSize(600, 800) })
     expect(await waitFor(async () => await page.evaluate(() => window.innerWidth) <= 600)).toBe(true)
-    const rows = await page.locator(`${ROWS}[data-id="ipfs-node"]`).evaluate((row) => {
+    const rows = await page.locator(`${ROWS}[data-id="${IPFS_NODE}"]`).evaluate((row) => {
       const source = row.querySelector('.lo-source')?.getBoundingClientRect()
       const note = row.querySelector('.lo-note')?.getBoundingClientRect()
       const controls = row.querySelector('.lo-controls')?.getBoundingClientRect()
