@@ -51,7 +51,11 @@ describe('an answer that is the content', () => {
   })
 
   it('writes a scheme\'s address in the scheme, and a name under a top-level domain as it is', () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
+    // `ipfs` is a scheme a package's rows claim, as in a running browser; `fixproto` is one no package serves.
+    BUILTIN_ADDRESSES.claimSchemes([
+      { scheme: 'ipfs', followsNames: true, by: { row: 'ripfs', name: 'IPFS' } },
+      { scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }
+    ])
     expect(readAnswer(head({ url: `https://${CID.slice(0, 20)}.ipfs.orivon/a?b=1` }), 'content')).toMatchObject({ url: `ipfs://${CID.slice(0, 20)}/a?b=1` })
     expect(readAnswer(head({ url: `https://ipfs.orivon/${CID}/a` }), 'content')).toMatchObject({ url: `ipfs://${CID}/a` })
     expect(readAnswer(head({ url: 'https://fixproto.orivon/hello/' }), 'content')).toMatchObject({ url: 'fixproto://hello/' })
