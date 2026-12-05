@@ -48,6 +48,9 @@ describe('a keep refused', () => {
     expect(line?.summary).toContain('cap: site')
     expect(`${line?.summary ?? ''} ${line?.detail ?? ''}`).not.toContain('full.example')
     expect(`${line?.summary ?? ''} ${line?.detail ?? ''}`).not.toContain(stamp(0))
+    // The detail gives the cap and the counts, never the integration, whose id names an origin.
+    expect(line?.detail).toBe(`cap site: ${String(MAX_KEPT)} of at most ${String(MAX_KEPT)}`)
+    expect(`${line?.summary ?? ''} ${line?.detail ?? ''}`).not.toContain(principalOf(0))
     // Another integration meeting the same cap is a line of its own.
     for (let at = 0; at < MAX_KEPT; at++) sender.handed(principalOf(1), stamp(at), { keeping: true, site: 'full.example' })
     expect(() => { sender.handed(principalOf(1), stamp(MAX_KEPT), { keeping: true, site: 'full.example' }) }).toThrow(refused)

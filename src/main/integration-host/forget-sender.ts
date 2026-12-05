@@ -27,11 +27,11 @@ export const MAX_KEPT = 4096
  * heap before, over the 60,000), 163 of ledger text when the state is written whole and 114 as the line appended for it, and the entry it takes in the set of what is owed when it is retired (about 30), rounded up.
  */
 export const KEPT_ENTRY_BYTES = 256
-/** What one integration's keeps may hold in all: provisional, to be settled by the owner. */
+/** What one integration's keeps may hold in all. *Provisional*: the keeps one profile reaches in real use, which the sender's own counts show, settle it. */
 export const MAX_KEPT_BYTES = 16 * 1024 * 1024
 /** The most spaces one integration may hold data under for every site together: past it a new keep is refused, whichever site asks. */
 export const MAX_KEPT_TOTAL = MAX_KEPT_BYTES / KEPT_ENTRY_BYTES
-/** What the keeps of every integration together may hold in all, so the sender and its file stay within it whatever the number of integrations: provisional, to be settled by the owner. */
+/** What the keeps of every integration together may hold in all, so the keeps the sender holds and its file records stay within it whatever the number of integrations (the stamps an integration only read, `MAX_HANDED` each, and the retirements it is owed, `MAX_OWED` each, are bounded for each integration and have no total across them). *Provisional*, as `MAX_KEPT_BYTES` is. */
 export const MAX_LEDGER_BYTES = 64 * 1024 * 1024
 /** The most spaces every integration together may hold data under: past it a new keep is refused, whichever integration and site ask, and nothing is let go of. */
 export const MAX_LEDGER_KEPT = MAX_LEDGER_BYTES / KEPT_ENTRY_BYTES
@@ -179,7 +179,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     const key = `${principal}\0${cap}`
     if (!refused.has(key) && refused.size < MAX_NOTED_REFUSALS) {
       refused.add(key)
-      noteProblem({ area: 'forget-sender', summary: `A keep through an integration was refused: ${words} (${String(held)} of at most ${String(most)}, cap: ${cap}).`, code: `keep-refused-${cap}`, detail: principal })
+      noteProblem({ area: 'forget-sender', summary: `A keep through an integration was refused: ${words} (${String(held)} of at most ${String(most)}, cap: ${cap}).`, code: `keep-refused-${cap}`, detail: `cap ${cap}: ${String(held)} of at most ${String(most)}` })
     }
     throw fail('unavailable', words)
   }
