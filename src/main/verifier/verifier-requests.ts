@@ -13,6 +13,8 @@ import type { LightClientNetwork } from '../../protocols/verifier-host/chain-par
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition } from './code-partitions.js'
+import { randomBytes } from 'node:crypto'
+import { partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -54,11 +56,13 @@ export interface VerifierRequestInputs {
   readonly throughTunnel: () => boolean
   /** Whether the groups main sent the host allow what it said becomes of `host`: a host that lies is not believed when it sends a name to DNS or to an address of its choosing. Absent: only content and a stop are believed. */
   readonly outcomeAdmitted?: (host: string, outcome: NameOutcome) => boolean
+  /** The profile's partition salt, with which the stamp an integration is told of a site's space is made; absent: one for this run, so no stamp outlives it. */
+  readonly partitionSalt?: () => string
   /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
-  /** Records that the principal's code is about to read Swarm content, so that Delete finds the chunks the host keeps for its partition. Throws when it cannot be recorded. */
+  /** Records that the principal's code is about to read Swarm content, so that Delete retires its partitions. Throws when it cannot be recorded. */
   readonly noteRead?: (principal: string) => void
   /** Records that the principal is about to ask the node for a key, so that a Delete finds the keys again after cached data is cleared. Throws when it cannot be recorded, and then no key is made. */
   readonly noteKeyed?: (principal: string) => void
@@ -107,8 +111,6 @@ export interface VerifierRequests {
   verifierIpfsPinsIn: (principal: string, profile: Profile | undefined, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pins']>
   /** Lets go of one pin in the same partition `verifierIpfsPinsIn` lists. */
   verifierIpfsUnpinIn: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
-  /** Has the host delete the Swarm chunk rows kept under these partition keys. It starts nothing: a host that is not listening rejects. */
-  verifierSwarmForget: (sites: readonly string[], deadlineMs: number) => Promise<HostReplies['swarm-forget']>
   /** Has the host drop every mount of the name `host`, so the next load of it proves the name again. It starts nothing: a host that is not listening rejects. */
   verifierNameForget: (host: string, deadlineMs: number) => Promise<HostReplies['name-forget']>
   verifierCodePartition: (principal: string, origin?: string, webContentsId?: number) => string
@@ -132,6 +134,8 @@ export interface VerifierRequests {
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
+  const runSalt = randomBytes(32).toString('hex')
+  const stampOf = (partition: string): string => partitionStoreKey(inputs.partitionSalt?.() ?? runSalt, partition)
   /** The host's supervisor, starting the host if it is not running and waiting until it listens; throws when it never started. */
   async function readySupervisor (): Promise<HostSupervisor> {
     inputs.startHost()
@@ -282,10 +286,13 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return { supervisor, partition, keys: codePartition(principal, 0, profile), route }
   }
 
-  /** The partition the browser keeps `principal`'s code reads and keeps in, in the profile of `origin` (the shared one when none): what an integration is told of the site a call serves. Never throws. */
+  /**
+   * The stamp of the space the browser keeps `principal`'s code reads and keeps in, in the profile of `origin` (the shared one when none), which is all an integration is told of the
+   * site a call serves: the hash of the partition's name with the profile's salt, so it names no origin, differs by profile and by generation (a retirement makes a new one). Never throws.
+   */
   function verifierCodePartition (principal: string, origin?: string, webContentsId?: number): string {
     const profile = origin === undefined ? undefined : profileFor(origin, webContentsId)
-    return codePartition(principal, inputs.generationOf(principal, profile), profile)
+    return stampOf(codePartition(principal, inputs.generationOf(principal, profile), profile))
   }
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
@@ -385,17 +392,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-pin', cid, partition, unpin: true, deadlineMs }, deadlineMs)
   }
 
-  async function verifierSwarmForget (sites: readonly string[], deadlineMs: number): Promise<HostReplies['swarm-forget']> {
-    const supervisor = inputs.supervisor()
-    if (supervisor === undefined) throw new Error('the verifier has not started')
-    return await supervisor.request({ kind: 'swarm-forget', sites }, deadlineMs)
-  }
-
   async function verifierNameForget (host: string, deadlineMs: number): Promise<HostReplies['name-forget']> {
     const supervisor = inputs.supervisor()
     if (supervisor === undefined) throw new Error('the verifier has not started')
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
 }

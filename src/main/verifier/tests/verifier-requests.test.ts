@@ -32,6 +32,31 @@ function setup () {
   return { gate, request, requests, tunnel: () => { tunnelled = true } }
 }
 
+describe('verifierCodePartition', () => {
+  const make = (salt?: string, generation = 0) => createVerifierRequests({ startHost: () => {}, listeningGate: new ListeningGate(10_000), supervisor: () => undefined, choiceOf: () => ({}), profileOf: (origin) => origin.includes('nym') ? 'nym' : undefined, throughTunnel: () => false, generationOf: () => generation, noteKept: () => {}, ...(salt === undefined ? {} : { partitionSalt: () => salt }) })
+  const ORIGIN = 'https://secret-site.example'
+
+  it('is a stamp that names neither the origin nor the principal, the same for the same space', () => {
+    const stamp = make('ab'.repeat(32)).verifierCodePartition(`site:${ORIGIN}`, ORIGIN)
+    expect(stamp).not.toContain('secret-site')
+    expect(stamp).not.toContain('example')
+    expect(stamp).not.toMatch(/^code:/)
+    expect(make('ab'.repeat(32)).verifierCodePartition(`site:${ORIGIN}`, ORIGIN)).toBe(stamp)
+  })
+
+  it('differs by profile, by generation and by salt, so a retirement and a profile each make a new space', () => {
+    const salt = 'ab'.repeat(32)
+    const shared = make(salt).verifierCodePartition(`site:${ORIGIN}`, ORIGIN)
+    expect(make(salt).verifierCodePartition(`site:${ORIGIN}`, 'https://nym.example')).not.toBe(shared)
+    expect(make(salt, 1).verifierCodePartition(`site:${ORIGIN}`, ORIGIN)).not.toBe(shared)
+    expect(make('cd'.repeat(32)).verifierCodePartition(`site:${ORIGIN}`, ORIGIN)).not.toBe(shared)
+  })
+
+  it('is made with a salt of the run when the profile gave none, and never holds the origin', () => {
+    expect(make().verifierCodePartition(`site:${ORIGIN}`, ORIGIN)).not.toContain('secret-site')
+  })
+})
+
 describe('verifierContentAddress', () => {
   it('waits for the tunnel ceiling when the host turns the tunnel on while the request waits for it to listen', async () => {
     const { gate, request, requests, tunnel } = setup()
