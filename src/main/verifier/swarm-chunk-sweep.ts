@@ -1,12 +1,12 @@
-// The Swarm chunk files an earlier build kept in the profile's verifier folder (`protocols/verifier-host/swarm-chunk-files.ts` names them): nothing reads or writes them now, and what
-// they hold are the verified chunks of the sites visited, so a person who deletes a site must not keep them. Every one goes when the verifier starts; a file that cannot be deleted
+// The Swarm files an earlier build kept in the profile's verifier folder (`protocols/verifier-host/swarm-chunk-files.ts` names them): nothing reads or writes them now, and what
+// they hold are the verified chunks of the sites visited and the list of the feeds followed, so a person who deletes a site must not keep them. Every one goes when the verifier starts; a file that cannot be deleted
 // (the system keeps it open) is tried again at the next start. A decision file: no Electron, so a test drives it over a real directory.
 import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { swarmChunkFilesIn } from '../../protocols/verifier-host/swarm-chunk-files.js'
 
 /**
- * Deletes every Swarm chunk file in `dir`, each database with its `-wal`, `-shm` and `-journal`, and nothing else. Every file is tried before a failure is thrown, so one locked
+ * Deletes every Swarm chunk file in `dir`, each database with its `-wal`, `-shm` and `-journal`, and the list of followed feeds with its temporary file, and nothing else. Every file is tried before a failure is thrown, so one locked
  * file does not keep the others.
  */
 export async function removeSwarmChunkFiles (dir: string): Promise<void> {

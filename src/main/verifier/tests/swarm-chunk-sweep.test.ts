@@ -1,4 +1,4 @@
-// A person who deletes a site must not keep its chunks on disk: every Swarm chunk file an earlier build kept in the profile goes, whichever salt named it, and no other file.
+// A person who deletes a site must not keep its chunks, or the list of the feeds it followed, on disk: every Swarm file an earlier build kept in the profile goes, whichever salt named it, and no other file.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,6 +22,12 @@ describe('deleting the Swarm chunk files an earlier build kept', () => {
     for (const name of [old, `${old}-wal`, `${old}-shm`, `${old}-journal`, swarmChunkFile(SALT), 'checkpoint.json', 'ipfs-node-partition-salt.json']) touch(name)
     await removeSwarmChunkFiles(dir)
     expect(readdirSync(dir).sort()).toEqual(['checkpoint.json', 'ipfs-node-partition-salt.json'])
+  })
+
+  it('deletes the list of the feeds an earlier build followed, with its temporary file, which no deletion of a site reached', async () => {
+    for (const name of ['swarm-feed-indexes.json', 'swarm-feed-indexes.json.tmp', 'swarm-feed-indexes.json.77.tmp', 'swarm-feed-indexes.json.bak', 'checkpoint.json']) touch(name)
+    await removeSwarmChunkFiles(dir)
+    expect(readdirSync(dir).sort()).toEqual(['checkpoint.json', 'swarm-feed-indexes.json.bak'])
   })
 
   it('finds nothing to do in a directory that does not exist, or one that holds none', async () => {
