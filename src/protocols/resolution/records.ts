@@ -68,8 +68,21 @@ const readingsOfAll = (names: Iterable<string>): ReadonlySet<string> => new Set(
 
 const readsAs = (name: string, known: ReadonlySet<string>): boolean => comparable(name).some((reading) => known.has(reading))
 
+/** What the browser calls itself, which no installed integration or package may be called. */
+const BROWSER_NAME = 'orivon'
+
+const BROWSER = readingsOfAll([BROWSER_NAME])
+
 /** The names of the sources Orivon itself reads a record from, which no installed resolver may be shown as. */
-const BUILTIN_SOURCES = readingsOfAll(['helios', 'orivon', 'orivonsensresolver', 'ens', 'dns', 'theaddress', 'fixture', 'testfixture'])
+const BUILTIN_SOURCES = readingsOfAll(['helios', BROWSER_NAME, 'orivonsensresolver', 'ens', 'dns', 'theaddress', 'fixture', 'testfixture'])
+
+/**
+ * Whether `name` reads as the browser's own, whatever its case and spelling, or the letters of another script that draw the same (`isBuiltinSourceName`'s reading of a name). An
+ * integration or package so named is refused at its install: its name is drawn in the browser's own rows and sheets.
+ */
+export function readsAsTheBrowser (name: string): boolean {
+  return readsAs(name, BROWSER)
+}
 
 /** Whether `name` would read as one of the sources Orivon itself reads records from, in "As <name> said, not proven". */
 export function isBuiltinSourceName (name: string): boolean {
