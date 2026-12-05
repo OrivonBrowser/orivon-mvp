@@ -1,5 +1,5 @@
-// The loopback port ranges integrations have declared to listen on, as the claims a new declaration may not overlap: a range belongs to the origin whose declaration lists it, and another origin's
-// declaration is refused one that overlaps it. The check an install makes before the person is asked, beside the one for gateways (./gateway-claims.ts). Declarations of one origin may share a range:
+// The loopback port ranges integrations have declared to listen on, as the claims a new declaration may not overlap: a range belongs to the origin whose declaration lists it, and a declaration of another
+// origin that overlaps it is refused, except that an origin this build ships is held to the ranges of the build's own origins alone. The check an install makes before the person is asked, beside the one for gateways (./gateway-claims.ts). Declarations of one origin may share a range:
 // they are the one package's pages, and a port a page declares is held for that origin alone (`../../broker/transport/own-loopback-ports.ts`).
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
@@ -25,7 +25,7 @@ export function listenClaimsOf (declaration: Integration, origin: string): reado
 
 /**
  * What the integrations this build ships declare to listen on, read from the declarations of the packets it carries: the origins those packets are added from, and the ranges they claim. A third party's declaration
- * is held to these ranges whether or not a shipped packet is added yet, and a shipped packet is never held to a range that a declaration from outside the build claims.
+ * is held to these ranges whether or not a shipped packet is added yet, and a declaration from an origin this build ships is never held to a range that a declaration from outside the build claims.
  */
 export interface ShippedListens {
   readonly origins: ReadonlySet<string>

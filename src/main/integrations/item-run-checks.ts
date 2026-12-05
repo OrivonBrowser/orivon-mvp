@@ -96,7 +96,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
   const claims: ClaimedContract[] = [...installedClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
   // The same for the hosts a resolver lists as gateways: the browser's own and the installed ones' are claimed, then each item's for the ones checked after it.
   const gatewayClaims = [...installedGatewayClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
-  // The same for the loopback ports a page declares to listen on: what the registry holds claims its ranges, then each item's for the ones checked after it. Another origin's range is never overlapped.
+  // The same for the loopback ports a page declares to listen on: what the registry holds claims its ranges, then each item's for the ones checked after it. Another origin's range is never overlapped, except that an origin this build ships is held to the ranges of the build's own origins alone.
   const listenClaims = [...installedListenClaims(deps.integrations?.entries() ?? [])]
   let shippedListens: ShippedListens | undefined
   const standardsFirst = [...items.filter((item) => item.declaration.type === 'standard'), ...items.filter((item) => item.declaration.type !== 'standard')]
@@ -114,7 +114,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
       shippedListens = await deps.shippedListens()
       listenClaims.unshift(...shippedListens.claims)
     }
-    // A packet this build ships is held to the ranges of the build's own packets alone: a range that a declaration from outside the build holds never refuses it.
+    // A declaration from an origin this build ships (a packet it carries, or an update of one from the same origin) is held to the ranges of the build's own origins alone: a range that a declaration from outside the build holds never refuses it.
     const inBuild = shippedListens?.origins.has(plan.origin) === true
     const listenRefused = listenRefusalOf(item.declaration, plan.origin, inBuild ? listenClaims.filter((claim) => shippedListens?.origins.has(claim.origin) === true) : listenClaims)
     if (listenRefused !== undefined) return { refusal: listenRefused }
