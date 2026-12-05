@@ -132,17 +132,17 @@ describe('addressProvedByOf', () => {
 
   it('names the node each handle of the answer stands for, and a node this browser no longer holds as one nobody rated, never leaving it out', () => {
     const { deps: d } = deps({ answerOf: () => PROVED, nodeRowOf })
-    expect(addressProvedByOf(d)('https://www.example-web2.test')).toEqual([NODE, { row: 'nlost00000001', name: FORGOTTEN_NODE }])
+    expect(addressProvedByOf(d)('https://www.example-web2.test')).toEqual([NODE, { row: 'node:nlost00000001', name: FORGOTTEN_NODE }])
   })
 
   it('holds every handle as a node nobody rated when the node list is not given', () => {
     const { deps: d } = deps({ answerOf: () => PROVED })
-    expect(addressProvedByOf(d)('https://www.example-web2.test')).toEqual([{ row: 'nadded0000001', name: FORGOTTEN_NODE }, { row: 'nlost00000001', name: FORGOTTEN_NODE }])
+    expect(addressProvedByOf(d)('https://www.example-web2.test')).toEqual([{ row: 'node:nadded0000001', name: FORGOTTEN_NODE }, { row: 'node:nlost00000001', name: FORGOTTEN_NODE }])
   })
 
   it('names the nodes of the answer the document noted when the router holds another since', () => {
     const { deps: d } = deps({ answerOf: () => ({ decision: 'content', rows: [] }), shownAnswer: () => PROVED, nodeRowOf })
-    expect(addressProvedByOf(d)('https://www.example-web2.test', 7)).toEqual([NODE, { row: 'nlost00000001', name: FORGOTTEN_NODE }])
+    expect(addressProvedByOf(d)('https://www.example-web2.test', 7)).toEqual([NODE, { row: 'node:nlost00000001', name: FORGOTTEN_NODE }])
   })
 
   it('names none for an answer that named none, and for a page whose front decides no host or that is no web host', () => {

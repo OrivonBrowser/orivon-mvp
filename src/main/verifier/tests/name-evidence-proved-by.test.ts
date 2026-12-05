@@ -32,8 +32,14 @@ describe('the Ethereum node rows the evidence of a mount names', () => {
   })
 
   it('is a row nobody can name when the handle is none of the nodes main holds, so the page is not let through as if no node answered', () => {
-    expect(liveNameEvidence(provenance([{ id: 'nffffffffffff', provider: 'Gone' }]), NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: 'nffffffffffff', name: FORGOTTEN_NODE }])
-    expect(liveNameEvidence(provenance([{ id: HANDLE, provider: 'Added node' }]), NOW).provedBy).toEqual([{ row: HANDLE, name: FORGOTTEN_NODE }])
+    expect(liveNameEvidence(provenance([{ id: 'nffffffffffff', provider: 'Gone' }]), NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: 'node:nffffffffffff', name: FORGOTTEN_NODE }])
+    expect(liveNameEvidence(provenance([{ id: HANDLE, provider: 'Added node' }]), NOW).provedBy).toEqual([{ row: `node:${HANDLE}`, name: FORGOTTEN_NODE }])
+  })
+
+  it('is never a row of the load order or of the registry for a handle the host sent that spells one: `https`, `http` and `owner` take no rating from the row they spell', () => {
+    for (const handle of ['https', 'http', 'owner', 'ipfs-node', 'builtin:x']) {
+      expect(liveNameEvidence(provenance([{ id: handle, provider: 'Gone' }]), NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: `node:${handle}`, name: FORGOTTEN_NODE }])
+    }
   })
 
   it('is the name main gives the node now, not the one the host recorded', () => {
@@ -74,14 +80,14 @@ describe('the Ethereum node rows a resolver\'s record names', () => {
   })
 
   it('is a row nobody can name for a node main no longer holds, so the page is held as low as to a node nobody rated', () => {
-    expect(liveNameEvidence(throughResolver(resolverStep(['nffffffffffff'])), NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: 'nffffffffffff', name: FORGOTTEN_NODE }])
-    expect(liveNameEvidence(throughResolver(resolverStep(['nunnamed'])), NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: 'nunnamed', name: FORGOTTEN_NODE }])
-    expect(liveNameEvidence(throughResolver(resolverStep([HANDLE])), NOW).provedBy).toEqual([{ row: HANDLE, name: FORGOTTEN_NODE }])
+    expect(liveNameEvidence(throughResolver(resolverStep(['nffffffffffff'])), NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: 'node:nffffffffffff', name: FORGOTTEN_NODE }])
+    expect(liveNameEvidence(throughResolver(resolverStep(['nunnamed'])), NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: 'node:nunnamed', name: FORGOTTEN_NODE }])
+    expect(liveNameEvidence(throughResolver(resolverStep([HANDLE])), NOW).provedBy).toEqual([{ row: `node:${HANDLE}`, name: FORGOTTEN_NODE }])
   })
 
   it('names each node once across the steps of a chain, the chain\'s own reads among them', () => {
     const live = throughResolver(resolverStep([HANDLE, 'nffffffffffff']), resolverStep([HANDLE]), { step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: chain(HANDLE, 'Added node') })
-    expect(liveNameEvidence(live, NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }, { row: 'nffffffffffff', name: FORGOTTEN_NODE }])
+    expect(liveNameEvidence(live, NOW, {}, false, {}, undefined, nodeRowOf).provedBy).toEqual([{ row: ROW, name: 'Added node' }, { row: 'node:nffffffffffff', name: FORGOTTEN_NODE }])
   })
 
   it('is none for a resolver whose record says no node it read through', () => {

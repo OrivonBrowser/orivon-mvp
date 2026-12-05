@@ -81,14 +81,16 @@ export type NodeRowOf = (handle: string) => ResolverRow | undefined
 
 /**
  * The rows of the nodes the handles name, once each. The light client that ran inside the verifier host (`HELIOS`) has no row. A handle main does not hold is a row nobody has rated, so a page
- * whose name it answered is held as low as one a node nobody rated answered, never let through as if no node had.
+ * whose name it answered is held as low as one a node nobody rated answered, never let through as if no node had. Its row is `node:<handle>`, which names no row of the registry and none of the
+ * load order: a handle the host sends that is also the id of one of those (`https`, `owner`) takes no rating from it.
  */
 export function nodeRowsOf (handles: readonly string[], nodeRowOf: NodeRowOf): readonly ResolverRow[] | undefined {
   const rows = new Map<string, ResolverRow>()
   for (const handle of handles) {
     if (handle === HELIOS.id) continue
     const found = nodeRowOf(handle)
-    rows.set(found?.row ?? handle, found ?? { row: handle, name: FORGOTTEN_NODE })
+    const unheld = `node:${handle}`
+    rows.set(found?.row ?? unheld, found ?? { row: unheld, name: FORGOTTEN_NODE })
   }
   return rows.size === 0 ? undefined : [...rows.values()]
 }
