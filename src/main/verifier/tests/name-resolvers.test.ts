@@ -119,6 +119,18 @@ describe('the rows of the groups handed to the verifier host', () => {
     expect([...resolvers.names()]).toEqual(['A'])
   })
 
+  it('hands the host why a namespace is closed, on its engine row, which is off whatever state the router row names, and tells it again when the reason changes', () => {
+    const closed = (reason: string): NameGroup[] => [{ key: '.sol', rows: [{ kind: 'engine', id: 'pending:.sol', state: 'off', closed: reason }] }, { key: '*', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }]
+    const registry: Registry = { entries: seeded(), groups: closed('it is being added now') }
+    const { resolvers, sent } = service(registry)
+    expect(resolvers.entries()).toEqual([{ namespace: '.sol', kind: 'engine', state: 'off', closed: 'it is being added now' }, { namespace: '*', kind: 'engine', state: 'on' }])
+    registry.groups = [{ key: '.sol', rows: [{ kind: 'engine', id: 'pending:.sol', state: 'on', closed: 'it is being added now' }] }]
+    expect(resolvers.entries()[0], 'a row that says it is closed is never sent on').toMatchObject({ state: 'off', closed: 'it is being added now' })
+    registry.groups = closed('its install was refused: node-not-started')
+    resolvers.changed()
+    expect(sent.at(-1)?.[0]).toEqual({ namespace: '.sol', kind: 'engine', state: 'off', closed: 'its install was refused: node-not-started' })
+  })
+
   it('lists the rows of `*` as any other group, asked for any name with a dot', () => {
     const entries = seeded(resolver('a', '.orv'))
     const row = { ...rowNamed(entries, 'A'), key: '*' }

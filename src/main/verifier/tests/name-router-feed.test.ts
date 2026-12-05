@@ -8,6 +8,7 @@ import { builtIn, installed, resolverDeclaration, seeded } from '../../integrati
 import { followNameRouter, nameGroupsOf } from '../name-router-feed.js'
 import type { FoundSource, NameRouterSource } from '../name-router-feed.js'
 import { createPendingResolvers, pendingRowId } from '../pending-resolvers.js'
+import type { PendingPacket } from '../pending-resolvers.js'
 import type { FoundDomain } from '../../../protocols/found-domains.js'
 
 function resolver (id: string, namespace: string, origin?: string): ReturnType<typeof installed> {
@@ -233,6 +234,9 @@ describe('the domains found for a proxy', () => {
   })
 })
 
+/** A listed resolver for `namespace` that is being added now. */
+const waiting = (namespace: string, extra: Partial<PendingPacket> = {}): PendingPacket => ({ namespace, origin: 'https://packet.example', state: 'installing', reason: 'it is being added now', ...extra })
+
 describe('the namespaces of the resolvers a build is still adding', () => {
   it('fall to the engine of every other name when nothing closes them: the lookup a resolver should have answered goes to DNS', () => {
     const router = new NameRouter()
@@ -243,7 +247,7 @@ describe('the namespaces of the resolvers a build is still adding', () => {
   it('are closed until the resolver\'s row is in the registry: no name under one opens, and none reaches DNS', () => {
     const feed = source(seeded(engineRowOf('*')))
     const pending = createPendingResolvers()
-    pending.set(['.eth', '.og'])
+    pending.set([waiting('.eth'), waiting('.og')])
     const router = new NameRouter()
     followNameRouter(feed, router, () => {}, undefined, pending)
     for (const host of ['shop.eth', 'shop.og', 'a.b.eth']) {
@@ -252,20 +256,20 @@ describe('the namespaces of the resolvers a build is still adding', () => {
       expect(router.answeredBy(host, undefined), `${host} asks no row`).toEqual([])
     }
     expect(router.pathOf('shop.example.com'), 'every other name keeps its path').toBe('engine')
-    expect(nameGroupsOf(feed, new Set(), () => {}, [], ['.eth']).find((group) => group.key === '.eth')?.rows).toEqual([{ kind: 'engine', id: pendingRowId('.eth'), state: 'off' }])
+    expect(nameGroupsOf(feed, new Set(), () => {}, [], [waiting('.eth')]).find((group) => group.key === '.eth')?.rows).toEqual([{ kind: 'engine', id: pendingRowId('.eth'), state: 'off', closed: 'it is being added now' }])
   })
 
   it('open as the registry says once the resolver is added, and when the list ends, and `*` is never closed', () => {
     const feed = source(seeded(engineRowOf('*')))
     const pending = createPendingResolvers()
-    pending.set(['.eth', '*'])
+    pending.set([waiting('.eth'), waiting('*')])
     const router = new NameRouter()
     followNameRouter(feed, router, () => {}, undefined, pending)
     expect(router.pathOf('shop.example.com')).toBe('engine')
     expect(router.pathOf('shop.eth')).toBe('integration')
     // The resolver's row arrives while the namespace is still listed: the registry's group answers, with the engine row the install gave it.
     feed.set(seeded(engineRowOf('*'), engineRowOf('.eth'), resolver('names', '.eth')))
-    expect(rowsOf(nameGroupsOf(feed, new Set(), () => {}, [], ['.eth']), '.eth').map(([id]) => id.split('#')[1] ?? id)).toEqual(['names', 'builtin:chromium-eth'])
+    expect(rowsOf(nameGroupsOf(feed, new Set(), () => {}, [], [waiting('.eth')]), '.eth').map(([id]) => id.split('#')[1] ?? id)).toEqual(['names', 'builtin:chromium-eth'])
     expect(router.pathOf('shop.eth')).toBe('integration')
     // The list is the install's, told as each pass ends, so a namespace stays closed only until then.
     feed.set(seeded(engineRowOf('*')))
@@ -275,7 +279,39 @@ describe('the namespaces of the resolvers a build is still adding', () => {
   })
 
   it('are not closed twice when a domain found for a proxy is the same', () => {
-    const groups = nameGroupsOf(source(seeded(engineRowOf('*'))), new Set(), () => {}, [foundRecord('.eth')], ['.eth'])
+    const groups = nameGroupsOf(source(seeded(engineRowOf('*'))), new Set(), () => {}, [foundRecord('.eth')], [waiting('.eth')])
     expect(groups.filter((group) => group.key === '.eth')).toHaveLength(1)
+  })
+
+  it('say why a closed namespace is closed, on its engine row, from the reasons of the resolvers it waits for, each once', () => {
+    const feed = source(seeded(engineRowOf('*')))
+    const rows = nameGroupsOf(feed, new Set(), () => {}, [], [
+      waiting('.eth', { state: 'given-up', reason: 'its install was refused: node-not-started' }),
+      waiting('.eth', { origin: 'https://other.example', state: 'refused', reason: 'its install was refused: node-not-started' }),
+      waiting('.eth', { origin: 'https://third.example', reason: 'it is being added now' })
+    ]).find((group) => group.key === '.eth')?.rows
+    expect(rows).toEqual([{ kind: 'engine', id: pendingRowId('.eth'), state: 'off', closed: 'its install was refused: node-not-started; it is being added now' }])
+  })
+
+  it('cut a reason to what a page line takes, and give one for a resolver that gave none', () => {
+    const feed = source(seeded(engineRowOf('*')))
+    const long = nameGroupsOf(feed, new Set(), () => {}, [], [waiting('.eth', { reason: 'x'.repeat(1000) })]).find((group) => group.key === '.eth')?.rows[0]
+    expect(long?.closed).toHaveLength(300)
+    const none = nameGroupsOf(feed, new Set(), () => {}, [], [waiting('.eth', { reason: '' })]).find((group) => group.key === '.eth')?.rows[0]
+    expect(none?.closed).toBe('it has not been added')
+  })
+
+  it('open a closed namespace to the engine path only when the person placed the engine row above the resolver, and then say nothing of a closure', () => {
+    const feed = source(seeded(engineRowOf('*')))
+    const pending = createPendingResolvers()
+    pending.set([waiting('.eth', { state: 'given-up', reason: 'it could not be installed' })])
+    const router = new NameRouter()
+    followNameRouter(feed, router, () => {}, undefined, pending)
+    expect(router.pathOf('shop.eth'), 'given up and not placed').toBe('integration')
+    pending.set([waiting('.eth', { state: 'given-up', reason: 'it could not be installed', engineFirst: true })])
+    expect(router.pathOf('shop.eth')).toBe('engine')
+    expect(nameGroupsOf(feed, new Set(), () => {}, [], pending.packets()).find((group) => group.key === '.eth')?.rows).toEqual([{ kind: 'engine', id: pendingRowId('.eth'), state: 'on' }])
+    pending.set([waiting('.eth', { state: 'given-up', reason: 'it could not be installed' })])
+    expect(router.pathOf('shop.eth'), 'taken back').toBe('integration')
   })
 })

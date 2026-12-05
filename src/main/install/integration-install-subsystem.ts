@@ -181,7 +181,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // not even once the packet is given up: read now, told again whenever a pass has ended. A packet given up is tried again at this start and named in the report.
     const toldGivenUp = new Set<string>()
     const markPending = async (): Promise<void> => {
-      PENDING_RESOLVERS.set(await resolverPackets.closed().catch(() => []))
+      PENDING_RESOLVERS.set(await resolverPackets.pending().catch(() => []))
       noteGivenUp(await resolverPackets.givenUp().catch(() => []), toldGivenUp)
     }
     await resolverPackets.reopen().catch((error: unknown) => { console.error('[preinstalled] a name resolver this browser carries that was given up was not set to be tried again:', error) })

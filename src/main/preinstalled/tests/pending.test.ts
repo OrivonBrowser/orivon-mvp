@@ -53,7 +53,7 @@ describe('the namespaces of the name resolvers a build lists', () => {
       record.finish(ORIGIN, 'refused-error', true)
     }
     expect(await packets.closed(), 'its tries are spent').toEqual(['.eth'])
-    expect(await packets.givenUp()).toEqual([{ origin: ORIGIN, namespaces: ['.eth'], outcome: 'refused-error' }])
+    expect(await packets.givenUp()).toEqual([{ origin: ORIGIN, namespaces: ['.eth'], outcome: 'refused-error', reason: 'it could not be installed' }])
     record.giveUp(ORIGIN, 'refused-error')
     expect(await packets.closed()).toEqual(['.eth'])
     const cut = profile()
@@ -97,7 +97,7 @@ describe('the namespaces of the name resolvers a build lists', () => {
     writeFileSync(join(userData, 'integrations', PREINSTALLED_FILE), '{"version":999,"origins":[]}')
     const packets = resolverPacketsOf([await listedResolver(['.eth'])], userData, false)
     expect(await packets.closed()).toEqual(['.eth'])
-    expect(await packets.givenUp()).toEqual([{ origin: ORIGIN, namespaces: ['.eth'], outcome: 'unreadable' }])
+    expect(await packets.givenUp()).toEqual([{ origin: ORIGIN, namespaces: ['.eth'], outcome: 'unreadable', reason: 'the record of what this profile added cannot be read' }])
   })
 
   it('leave `*` out, since the engine row always holds it, and name nothing for a packet whose files are not the listed ones', async () => {
@@ -171,17 +171,108 @@ describe('the report of a packet given up', () => {
     setProblemNoter((problem) => { noted.push(problem); return 'id' })
     try {
       const told = new Set<string>()
-      const given = [{ origin: ORIGIN, namespaces: ['.eth', '.og'], outcome: 'refused-error' }]
+      const given = [{ origin: ORIGIN, namespaces: ['.eth', '.og'], outcome: 'refused-error', reason: 'it could not be installed' }]
       noteGivenUp(given, told)
       noteGivenUp(given, told)
       expect(noted).toHaveLength(1)
       expect(noted[0]?.code).toBe('preinstall-resolver-closed')
       expect(noted[0]?.summary).toContain('.eth, .og')
       expect(noted[0]?.detail).toContain('refused-error')
+      expect(noted[0]?.summary, 'the reason the page of a name says').toContain('not added (it could not be installed)')
       noteGivenUp([{ ...given[0]!, outcome: 'refused-no-files' }], told)
       expect(noted).toHaveLength(2)
     } finally {
       setProblemNoter(() => undefined)
     }
+  })
+})
+
+describe('the state and the reason of each listed resolver that is not added', () => {
+  const stateOf = async (userData: string, privateSession = false) => (await resolverPacketsOf([await listedResolver(['.eth'])], userData, privateSession).pending()).map(({ namespace, state, reason }) => [namespace, state, reason])
+
+  it('say it is being added while it was never tried or its last try may be made again, and refused once a refusal is recorded', async () => {
+    const never = profile()
+    expect(await stateOf(never)).toEqual([['.eth', 'installing', 'it is being added now']])
+    const refused = profile()
+    const record = createPreinstallRecord({ userData: refused, log: () => {} })
+    record.start(ORIGIN)
+    record.finish(ORIGIN, 'refused-node-not-started', true)
+    expect(await stateOf(refused)).toEqual([['.eth', 'refused', 'its install was refused: node-not-started']])
+  })
+
+  it('say it is given up, with the words for how its last try ended, once its tries are spent', async () => {
+    const userData = profile()
+    createPreinstallRecord({ userData, log: () => {} }).giveUp(ORIGIN, 'refused-interrupted')
+    expect(await stateOf(userData)).toEqual([['.eth', 'given-up', 'the browser stopped while adding it']])
+  })
+
+  it('give no row for a packet the record says was added', async () => {
+    const userData = profile()
+    const record = createPreinstallRecord({ userData, log: () => {} })
+    record.start(ORIGIN)
+    record.finish(ORIGIN, 'installed', true)
+    expect(await stateOf(userData)).toEqual([])
+  })
+
+  it('say only a code the browser wrote: a record edited to hold other text gives none of it', async () => {
+    const userData = profile()
+    createPreinstallRecord({ userData, log: () => {} }).giveUp(ORIGIN, 'refused-Bearer/ABC123=')
+    const [row] = await stateOf(userData)
+    expect(row?.[2]).not.toContain('ABC123')
+    expect(row?.[2]).toBe('it has not been added')
+  })
+
+  it('are all private in a private session, which reads no record, with no reason to say but that it adds nothing', async () => {
+    const userData = profile()
+    createPreinstallRecord({ userData, log: () => {} }).giveUp(ORIGIN, 'refused-error')
+    expect(await stateOf(userData, true)).toEqual([['.eth', 'private', 'a private window adds nothing']])
+  })
+})
+
+describe('placing the engine row above a resolver that is not added', () => {
+  it('marks the namespace\'s packets engine first, until the person takes it back, and remembers it for the next start', async () => {
+    const userData = profile()
+    const listed = await listedResolver(['.eth'])
+    createPreinstallRecord({ userData, log: () => {} }).giveUp(ORIGIN, 'refused-error')
+    const packets = resolverPacketsOf([listed], userData, false)
+    expect((await packets.pending())[0]?.engineFirst).toBeUndefined()
+    expect(await packets.place('.eth', true)).toBe(true)
+    expect((await packets.pending())[0]?.engineFirst).toBe(true)
+    expect((await resolverPacketsOf([listed], userData, false).pending())[0]?.engineFirst, 'a later start reads it').toBe(true)
+    expect(await packets.place('.eth', false)).toBe(true)
+    expect((await packets.pending())[0]?.engineFirst).toBeUndefined()
+  })
+
+  it('refuses a namespace no packet declares, and writes nothing in a private session', async () => {
+    const userData = profile()
+    const listed = await listedResolver(['.eth'])
+    expect(await resolverPacketsOf([listed], userData, false).place('.com', true)).toBe(false)
+    const privately = resolverPacketsOf([listed], userData, true)
+    expect(await privately.place('.eth', true)).toBe(false)
+    expect((await resolverPacketsOf([listed], userData, false).pending())[0]?.engineFirst).toBeUndefined()
+  })
+})
+
+describe('whether the person may ask a packet to be added again', () => {
+  it('is yes for a listed packet that is not added, and no for an added one, an unknown origin and a private session', async () => {
+    const userData = profile()
+    const listed = await listedResolver(['.eth'])
+    expect(await resolverPacketsOf([listed], userData, false).canTryAgain(ORIGIN)).toBe(true)
+    expect(await resolverPacketsOf([listed], userData, false).canTryAgain('https://other.example')).toBe(false)
+    expect(await resolverPacketsOf([listed], userData, true).canTryAgain(ORIGIN)).toBe(false)
+    const record = createPreinstallRecord({ userData, log: () => {} })
+    record.start(ORIGIN)
+    record.finish(ORIGIN, 'installed', true)
+    expect(await resolverPacketsOf([listed], userData, false).canTryAgain(ORIGIN)).toBe(false)
+  })
+
+  it('reopens only the packet named, when one is', async () => {
+    const userData = profile()
+    createPreinstallRecord({ userData, log: () => {} }).giveUp(ORIGIN, 'refused-error')
+    const packets = resolverPacketsOf([await listedResolver(['.eth'])], userData, false)
+    expect(await packets.reopen('https://other.example')).toEqual([])
+    expect(createPreinstallRecord({ userData, log: () => {} }).mayTry(ORIGIN)).toBe(false)
+    expect(await packets.reopen(ORIGIN)).toEqual([ORIGIN])
+    expect(createPreinstallRecord({ userData, log: () => {} }).mayTry(ORIGIN)).toBe(true)
   })
 })

@@ -1,25 +1,50 @@
-// The namespaces of the name resolvers this build lists that the profile's record does not say were added: not tried yet, under way, refused, or given up. Until a resolver's row is
-// in the registry its namespace has no group, and a name under it would fall to the group of every other name, whose engine row looks it up in DNS: a `.eth` lookup asked of the
+// The name resolvers this build lists that the profile's record does not say were added: not tried yet, under way, refused, or given up. Until a resolver's row is
+// in the registry its namespace has no group, and a name under it would fall to the group of every other name, whose engine row looks it up in DNS: a lookup asked of the
 // computer's resolver. The name router (`name-router-feed.ts`) therefore closes each of these namespaces, so a name under it opens nowhere until the resolver's row arrives; a resolver
-// given up keeps its namespace closed, and only an added one the person removed hands it to DNS. Written by the install subsystem as the pre-install passes end, read by the router's
-// feed. No Electron.
+// given up keeps its namespace closed, and only an added one the person removed hands it to DNS, or the person's own placing of the engine row above the resolver's row. Each is
+// told with its state and its reason, which the page of a name under the namespace and the row in Name resolution say. Written by the install subsystem as the pre-install passes end,
+// read by the router's feed and by the Integrations page. No Electron.
+
+/** Where a listed name resolver stands: being added, refused (tried again), given up (tried again at each start), or not tried in a private window, which adds nothing. */
+export type PendingState = 'installing' | 'refused' | 'given-up' | 'private'
+
+/** One listed name resolver that is not added, for one namespace it declares. */
+export interface PendingPacket {
+  /** The namespace, in namespace form (`.eth`, lower case); never `*`. */
+  readonly namespace: string
+  /** The origin the build lists the resolver under: what the person's Try again names. */
+  readonly origin: string
+  readonly state: PendingState
+  /** Why it is not added, in words that follow "not added (" and end it: made from the record's last outcome by the install subsystem, so it is a code the browser wrote and never a record's own text. */
+  readonly reason: string
+  /** The person placed the engine row above the resolver's row in Name resolution, so the namespace is open to the engine path. */
+  readonly engineFirst?: true
+}
 
 export interface PendingResolvers {
   /** The namespaces, in namespace form (`.eth`, lower case); never `*`. */
   readonly list: () => readonly string[]
+  /** Each resolver not added, one for each namespace it declares, sorted by namespace and origin. */
+  readonly packets: () => readonly PendingPacket[]
   /** Replaces the list; the listeners are told when it differs. */
-  readonly set: (namespaces: readonly string[]) => void
+  readonly set: (packets: readonly PendingPacket[]) => void
   readonly onChange: (listener: () => void) => () => void
 }
 
 export function createPendingResolvers (): PendingResolvers {
-  let current: readonly string[] = []
+  let current: readonly PendingPacket[] = []
   const listeners = new Set<() => void>()
   return {
-    list: () => current,
-    set: (namespaces) => {
-      const next = [...new Set(namespaces.map((namespace) => namespace.toLowerCase()))].sort()
-      if (next.join(' ') === current.join(' ')) return
+    list: () => [...new Set(current.map(({ namespace }) => namespace))],
+    packets: () => current,
+    set: (packets) => {
+      const kept = new Map<string, PendingPacket>()
+      for (const packet of packets) {
+        const namespace = packet.namespace.toLowerCase()
+        kept.set(`${namespace}\n${packet.origin}`, { ...packet, namespace })
+      }
+      const next = [...kept.values()].sort((a, b) => a.namespace < b.namespace ? -1 : a.namespace > b.namespace ? 1 : a.origin < b.origin ? -1 : a.origin > b.origin ? 1 : 0)
+      if (JSON.stringify(next) === JSON.stringify(current)) return
       current = next
       for (const listener of [...listeners]) listener()
     },
@@ -35,3 +60,6 @@ export const PENDING_RESOLVERS: PendingResolvers = createPendingResolvers()
 
 /** The id of the closed row a pending namespace's group holds. */
 export const pendingRowId = (namespace: string): string => `pending:${namespace}`
+
+/** The id of the row the Name resolution page shows for a listed resolver that is not added. */
+export const pendingPacketRowId = (origin: string): string => `pending-resolver:${origin}`

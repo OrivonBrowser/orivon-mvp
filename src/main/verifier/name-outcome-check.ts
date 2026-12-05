@@ -40,7 +40,8 @@ function walked (group: readonly NameChainEntry[]): { readonly rows: readonly Ex
   const rows: Array<Extract<NameChainEntry, { readonly handle: string }>> = []
   for (const entry of group) {
     if (isEngineEntry(entry)) {
-      if (entry.state === 'off') continue
+      // A closed row is off whatever state it names: a name under a namespace whose resolver is not added is never the engine's.
+      if (entry.state === 'off' || entry.closed !== undefined) continue
       return { rows, engine: true }
     }
     if (entry.state === 'off') continue

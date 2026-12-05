@@ -2,31 +2,62 @@
 // resolver is added (`../verifier/pending-resolvers.ts`): a name under it opens nowhere and never reaches DNS. It is closed for every packet the record does not say was added
 // (`PreinstallRecord.added`): one never tried, one a quit or a crash cut short, one refused, and one given up, whose tries are spent or whose starts were cut short five times in a row.
 // Only an added packet opens its namespace, and the person's removal of it then hands the namespace to the engine row of `*`: the record keeps saying added, so a removal stays removed.
-// A packet given up is tried again at the next start (`reopen`) and the report names it. A private session adds nothing and reads no record of the profile, so it cannot tell a packet
+// A packet given up is tried again at the next start (`reopen`) and the report names it; each is told to the page with its state and its reason (`pending`), and the person may place the engine row
+// above it in Name resolution (`place`), the one way to open the namespace before the packet is added. A private session adds nothing and reads no record of the profile, so it cannot tell a packet
 // the person removed from one not added: it keeps every namespace closed, and the namespaces the registry names open as it says. What a packet declares is read once, from its checked
 // files, and a packet whose files cannot be read declares nothing.
+import { join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import { INTEGRATIONS_DIR } from '../integrations/stored-file.js'
+import { createOwedList } from '../integrations/releases-owed.js'
+import type { PendingPacket, PendingState } from '../verifier/pending-resolvers.js'
 import type { ListedSite } from './listed.js'
 import { createPreinstallRecord } from './record.js'
 import { checkSnapshot, originOf } from './snapshot.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 
-/** A packet the record gives up: not added, and no try left. `outcome` is how its last try ended (`unreadable` when the record cannot be read). */
+/** A packet the record gives up: not added, and no try left. `outcome` is how its last try ended (`unreadable` when the record cannot be read), and `reason` says it in words. */
 export interface GivenUp {
   readonly origin: string
   readonly namespaces: readonly string[]
   readonly outcome: string
+  readonly reason: string
+}
+
+/** The file of the namespaces whose engine row the person placed above the resolver's row (`place`), beside the registry. */
+export const ENGINE_PLACED_FILE = 'engine-placed-namespaces.json'
+const PLACED_WORDS = { store: 'engine-placed-namespaces', what: 'The namespaces the engine row was placed above a name resolver for', file: ENGINE_PLACED_FILE, maxEntry: 64 }
+
+/** A code the record holds for a refusal, as the browser wrote it: letters, digits and a few separators, so a file edited by hand never puts other text on a page. */
+const CODE = /^[a-z0-9:_.-]{1,64}$/
+
+/** How a packet that is not added stands, from the record's last outcome (`undefined` when none can be read), in the words that follow "not added (". Never more than a code the browser wrote. */
+export function reasonOf (outcome: string | undefined): string {
+  if (outcome === undefined) return 'the record of what this profile added cannot be read'
+  if (outcome === 'cancelled') return 'adding it was cancelled'
+  if (outcome === 'started' || outcome.startsWith('started-') || outcome === 'refused-interrupted') return 'the browser stopped while adding it'
+  if (outcome === 'refused-no-files') return 'this build carries none of its files'
+  if (outcome === 'refused-other-files') return 'its files are not the ones this build lists'
+  if (outcome === 'refused-error') return 'it could not be installed'
+  const code = outcome.startsWith('refused-') ? outcome.slice('refused-'.length) : ''
+  return CODE.test(code) ? `its install was refused: ${code}` : 'it has not been added'
 }
 
 export interface ResolverPackets {
   /** The namespaces kept closed now: those of every listed packet the record does not say was added, and in a private session those of every listed packet. */
   readonly closed: () => Promise<readonly string[]>
+  /** Every packet that declares a namespace and that the record does not say was added, one for each namespace, with where it stands and why: the rows Name resolution shows. In a private session each is `private`. */
+  readonly pending: () => Promise<readonly PendingPacket[]>
   /** The packets that declare a namespace and that the record gives up; none in a private session, which reads no record. */
   readonly givenUp: () => Promise<readonly GivenUp[]>
+  /** Whether `origin` is a packet the person may ask to add again: it declares a namespace, the record does not say it was added, and the session adds packets. */
+  readonly canTryAgain: (origin: string) => Promise<boolean>
+  /** Records that the person placed the engine row above the resolver's row of `namespace` (`first`) or took it back. False when `namespace` is none a packet declares, in a private session (which writes nothing), or when the file could not be written. */
+  readonly place: (namespace: string, first: boolean) => Promise<boolean>
   /** Whether a packet given up is tried again at each start: true for a packet that declares a namespace, in a session that adds packets. */
   readonly retriedAtStart: (origin: string) => Promise<boolean>
-  /** Gives each packet that declares a namespace and that the record gives up a fresh run of tries; the origins it did so for. It reads no file when no packet is given up, and writes nothing in a private session. */
-  readonly reopen: () => Promise<readonly string[]>
+  /** Gives each packet that declares a namespace and that the record gives up (only `only`, when given) a fresh run of tries; the origins it did so for. It reads no file when no packet is given up, and writes nothing in a private session. */
+  readonly reopen: (only?: string) => Promise<readonly string[]>
 }
 
 /** The namespaces `site` declares for the integrations its listing names, `*` left out: it is the group of every other name, which the engine row always holds. */
@@ -53,25 +84,44 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
   }))
   const standing = async () => (await declared).flat().filter(({ namespaces }) => namespaces.length > 0)
   const recordNow = () => createPreinstallRecord({ userData, log: () => {} })
+  // A private session keeps the list in memory and never places: it reads no profile file, so the namespace stays closed there.
+  const placed = createOwedList(privateSession ? undefined : join(userData, INTEGRATIONS_DIR, ENGINE_PLACED_FILE), PLACED_WORDS, () => {})
   return {
     closed: async () => {
       if (privateSession) return (await standing()).flatMap(({ namespaces }) => namespaces)
       const record = recordNow()
       return (await standing()).filter(({ origin }) => !record.added(origin)).flatMap(({ namespaces }) => namespaces)
     },
+    pending: async () => {
+      const packets = await standing()
+      if (privateSession) return packets.flatMap(({ origin, namespaces }) => namespaces.map((namespace): PendingPacket => ({ namespace, origin, state: 'private', reason: 'a private window adds nothing' })))
+      const record = recordNow()
+      const first = new Set(placed.list())
+      return packets.filter(({ origin }) => !record.added(origin)).flatMap(({ origin, namespaces }) => {
+        const outcome = record.outcomeOf(origin)
+        const state: PendingState = !record.mayTry(origin) ? 'given-up' : outcome?.startsWith('refused-') === true ? 'refused' : 'installing'
+        const reason = state === 'installing' ? 'it is being added now' : reasonOf(outcome)
+        return namespaces.map((namespace): PendingPacket => ({ namespace, origin, state, reason, ...first.has(namespace) ? { engineFirst: true as const } : {} }))
+      })
+    },
     givenUp: async () => {
       if (privateSession) return []
       const record = recordNow()
-      return (await standing()).filter(({ origin }) => !record.added(origin) && !record.mayTry(origin)).map(({ origin, namespaces }) => ({ origin, namespaces, outcome: record.outcomeOf(origin) ?? 'unreadable' }))
+      return (await standing()).filter(({ origin }) => !record.added(origin) && !record.mayTry(origin)).map(({ origin, namespaces }) => ({ origin, namespaces, outcome: record.outcomeOf(origin) ?? 'unreadable', reason: reasonOf(record.outcomeOf(origin)) }))
+    },
+    canTryAgain: async (origin) => !privateSession && (await standing()).some((packet) => packet.origin === origin) && !recordNow().added(origin),
+    place: async (namespace, first) => {
+      if (privateSession || !(await standing()).some((packet) => packet.namespaces.includes(namespace))) return false
+      return first ? placed.add(namespace) : placed.drop(namespace)
     },
     retriedAtStart: async (origin) => !privateSession && (await standing()).some((packet) => packet.origin === origin),
-    reopen: async () => {
+    reopen: async (only) => {
       if (privateSession) return []
       const record = recordNow()
       const spent = new Set(packets.flatMap((packet) => {
         try {
           const origin = originOf(packet.site)
-          return !record.added(origin) && !record.mayTry(origin) && record.outcomeOf(origin) !== undefined ? [origin] : []
+          return (only === undefined || origin === only) && !record.added(origin) && !record.mayTry(origin) && record.outcomeOf(origin) !== undefined ? [origin] : []
         } catch {
           return []
         }
@@ -84,15 +134,15 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
 
 /** Notes in a report, once for each packet and outcome in `told`, that the names under a packet's namespaces cannot be opened until the packet is added. */
 export function noteGivenUp (given: readonly GivenUp[], told: Set<string>): void {
-  for (const { origin, namespaces, outcome } of given) {
+  for (const { origin, namespaces, outcome, reason } of given) {
     const line = `${origin} ${outcome}`
     if (told.has(line)) continue
     told.add(line)
     noteProblem({
       area: 'integration',
       code: 'preinstall-resolver-closed',
-      summary: `Names under ${namespaces.join(', ')} cannot be opened yet: the name resolver this browser carries for them, from ${new URL(origin).host}, was not added.`,
-      detail: `${origin}: ${outcome}. No name under these domains is looked up in DNS or anywhere else meanwhile. A name resolver the browser carries is tried again each time it starts, whatever an earlier report says of its tries.`
+      summary: `Names under ${namespaces.join(', ')} cannot be opened yet: the name resolver this browser carries for them, from ${new URL(origin).host}, is not added (${reason}).`,
+      detail: `${origin}: ${outcome}. No name under these domains is looked up in DNS or anywhere else meanwhile, unless the person places the engine row above the resolver's row in Name resolution. A name resolver the browser carries is tried again each time it starts, whatever an earlier report says of its tries.`
     })
   }
 }

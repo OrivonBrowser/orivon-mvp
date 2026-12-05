@@ -55,7 +55,7 @@ async function routerFor (userData: string, entries: readonly IntegrationEntry[]
   const feed = registry(entries)
   const pending = createPendingResolvers()
   const packets = resolverPacketsOf([await packetFor(['.eth'])], userData, privateSession)
-  pending.set(await packets.closed())
+  pending.set(await packets.pending())
   const router = new NameRouter()
   followNameRouter(feed, router, () => {}, undefined, pending)
   return { feed, router, packets, pending }
@@ -170,7 +170,7 @@ describe('a name under the namespace of a resolver packet the build lists', () =
     expect(pending.list()).toEqual(['.eth'])
     expect(await packets.reopen()).toEqual([ORIGIN])
     expect(recordOf(userData).mayTry(ORIGIN)).toBe(true)
-    pending.set(await packets.closed())
+    pending.set(await packets.pending())
     expect(pending.list(), 'reopened is not added').toEqual(['.eth'])
   })
 })
