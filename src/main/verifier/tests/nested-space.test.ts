@@ -201,6 +201,24 @@ describe('a call a site makes itself', () => {
   })
 })
 
+describe('the pair of a site with a long origin', () => {
+  const originOf = (length: number): string => `https://${'a'.repeat(length - 'https://'.length - '.com'.length)}.com`
+
+  it('is named for an origin of 150 characters, and for the longest the host\'s bound of 200 characters leaves room for, and no longer', () => {
+    const { space, partitions } = setup()
+    expect(originOf(150)).toHaveLength(150)
+    expect(space({ principal: originOf(150), through: X })).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(space({ principal: originOf(159), through: X })).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(() => space({ principal: originOf(160), through: X })).toThrow()
+    expect(partitions.principalsOf(originOf(150))).toHaveLength(2)
+  })
+
+  it('has a declaration id of 28 characters: the prefix and 128 bits in base32', () => {
+    const parsed = parsePrincipal(nestedSpacePrincipal(SITE, X, 0, 0))
+    expect(parsed?.kind === 'integration' ? parsed.declarationId : '').toMatch(/^p_[a-z2-7]{26}$/)
+  })
+})
+
 describe('a pair the browser cannot name', () => {
   it('throws, so the call it serves is refused, for a root that runs for no origin and for one whose name is past what the host admits', () => {
     const { space } = setup()
@@ -211,7 +229,7 @@ describe('a pair the browser cannot name', () => {
 
 describe('the declaration id of a pair', () => {
   const pairIds = (): string[] => [[SITE, X, 0], [SITE, Y, 0], [SITE, X, 7], [OTHER_SITE, X, 0], [X, Y, 3]].map(([owner, through, generation]) => {
-    const parsed = parsePrincipal(nestedSpacePrincipal(owner as string, through as string, generation as number))
+    const parsed = parsePrincipal(nestedSpacePrincipal(owner as string, through as string, generation as number, 0))
     return parsed?.kind === 'integration' ? parsed.declarationId : ''
   })
 
@@ -221,11 +239,11 @@ describe('the declaration id of a pair', () => {
       expect(integrationPrincipal('https://app.example', id)).not.toBeNull()
       // Whatever the id length limit is: every prefix that still holds the underscore is refused by the character alone.
       for (let length = 2; length <= id.length; length++) expect(() => { checkId(id.slice(0, length), 'integrations[0].id') }).toThrow()
-      for (const pinned of [false, true]) {
-        const read = readIntegrations({ integrations: [{ ...SAMPLES.crypto, id }] }, pinned)
-        expect(read.integrations ?? []).toEqual([])
-        expect(read.ignored).toHaveLength(1)
-      }
+      // An install refuses the manifest that declares it; a manifest an earlier build pinned is read again leniently, and the entry is skipped.
+      expect(() => readIntegrations({ integrations: [{ ...SAMPLES.crypto, id }] })).toThrow(/lower-case letters, digits and hyphens/)
+      const pinned = readIntegrations({ integrations: [{ ...SAMPLES.crypto, id }] }, true)
+      expect(pinned.integrations ?? []).toEqual([])
+      expect(pinned.ignored).toHaveLength(1)
     }
   })
 })
