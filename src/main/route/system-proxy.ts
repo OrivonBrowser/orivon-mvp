@@ -32,6 +32,8 @@ const TIMED_OUT = Symbol('timed out')
 let unanswered = false
 let snapshot: Snapshot = UNKNOWN
 let asking = false
+/** The settings changed while a question was on its way: it may have been asked of the old ones, so another follows it. */
+let askAgain = false
 const moved = new Set<() => void>()
 
 /** Keeps `next` as the answer, and tells the listeners when what it says is not what the last one said: every route that read the old answer has moved. */
@@ -119,31 +121,48 @@ export async function systemProxyForApp (url: string): Promise<string> {
  * one is told to `onSystemProxyAppliesChanged`.
  */
 export function systemProxyAppliesNow (now: () => number = Date.now): boolean {
-  if (!asking && now() - snapshot.at >= SNAPSHOT_TTL_MS) {
-    asking = true
-    const ask = async (): Promise<boolean> => {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      try {
-        const answer = await Promise.race([
-          systemProxyFor(SNAPSHOT_URL),
-          new Promise<typeof TIMED_OUT>((resolve) => { timer = setTimeout(() => { resolve(TIMED_OUT) }, SNAPSHOT_ASK_TIMEOUT_MS) })
-        ])
-        if (answer === TIMED_OUT) {
-          // Closed: a question that never settles would otherwise keep the answer it had, and never ask again.
-          if (!unanswered) console.error(`[route] the question whether a proxy of the system applies did not answer within ${String(SNAPSHOT_ASK_TIMEOUT_MS / 1000)} s: a proxy is taken to apply until it does (T20)`)
-          unanswered = true
-          return true
-        }
-        unanswered = false
-        return answer.trim() !== 'DIRECT'
-      } catch {
-        unanswered = false
-        return true
-      } finally {
-        clearTimeout(timer)
-      }
-    }
-    void ask().then((applies) => { keep({ applies, at: now() }) }).finally(() => { asking = false })
-  }
+  if (!asking && now() - snapshot.at >= SNAPSHOT_TTL_MS) ask(now)
   return snapshot.applies
+}
+
+/**
+ * The computer's own proxy settings changed, as the proxy mirror saw: the question is asked again now, whatever the age of the last answer, and a new answer that differs is told to `onSystemProxyAppliesChanged`. A reader
+ * that opens nothing new (a network node's host on steady sockets) reads nothing, so the answer would otherwise wait for the next one that does. A question already on its way is followed by another.
+ */
+export function systemProxyChanged (now: () => number = Date.now): void {
+  if (asking) askAgain = true
+  else ask(now)
+}
+
+/** Asks the question in the background and keeps the answer. */
+function ask (now: () => number): void {
+  asking = true
+  const question = async (): Promise<boolean> => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const answer = await Promise.race([
+        systemProxyFor(SNAPSHOT_URL),
+        new Promise<typeof TIMED_OUT>((resolve) => { timer = setTimeout(() => { resolve(TIMED_OUT) }, SNAPSHOT_ASK_TIMEOUT_MS) })
+      ])
+      if (answer === TIMED_OUT) {
+        // Closed: a question that never settles would otherwise keep the answer it had, and never ask again.
+        if (!unanswered) console.error(`[route] the question whether a proxy of the system applies did not answer within ${String(SNAPSHOT_ASK_TIMEOUT_MS / 1000)} s: a proxy is taken to apply until it does (T20)`)
+        unanswered = true
+        return true
+      }
+      unanswered = false
+      return answer.trim() !== 'DIRECT'
+    } catch {
+      unanswered = false
+      return true
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  void question().then((applies) => { keep({ applies, at: now() }) }).finally(() => {
+    asking = false
+    if (!askAgain) return
+    askAgain = false
+    ask(now)
+  })
 }
