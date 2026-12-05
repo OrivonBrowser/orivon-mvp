@@ -63,6 +63,11 @@ export interface SiteTrustSources {
    */
   readonly addressAnswerersFor?: (origin: string, webContentsId?: number) => readonly { readonly row: string, readonly name: string }[]
   /**
+   * The nodes an address answer for the host of `origin` was proven through, as rows: the nodes the answering integration's own reads went through, which hold the page to what they are
+   * rated at beside the integration's own row. Empty for a host that was not answered so or whose answer names none, and without it no page is held by one.
+   */
+  readonly addressProvedByFor?: (origin: string, webContentsId?: number) => readonly { readonly row: string, readonly name: string }[]
+  /**
    * Whether the page at `origin` rests on an answer no integration is named for (`UnprovenAnswer`): an address answer with no row to name, or no decision at all for a name the
    * person's integrations take. The page is then held to the cap of a source nobody has rated, `undecided` only while the verifier knows nothing of what the origin serves. Without it no page is.
    */
@@ -167,6 +172,7 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       // that chose the record as much as on the source that fetched its files, and is held to the lower of the two; a name a node answered rests on that node too, so the
       // node's rating holds the page as well, whichever node the person put above the others.
       const answerers = trustSources.addressAnswerersFor?.(origin, webContentsId) ?? []
+      const addressProvedBy = trustSources.addressProvedByFor?.(origin, webContentsId) ?? []
       const resolver = answerers.length === 0 ? name?.resolvedBy : undefined
       const unproven = answerers.length === 0 ? trustSources.unprovenAnswerFor?.(origin, webContentsId) : undefined
       const unheld = unproven === 'address' || (unproven === 'undecided' && name?.content === undefined)
@@ -176,7 +182,7 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const loadedFrom = name?.loadedFrom
       const bytesFrom = loadedFrom?.via
       const loadRow = loadedFrom !== undefined && (answerers.length === 0 || bytesFrom !== undefined) ? [loadedFrom] : []
-      const capping = [...answerers, ...(resolver === undefined ? [] : [resolver]), ...(name?.provedBy ?? []), ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom])]
+      const capping = [...answerers, ...addressProvedBy, ...(resolver === undefined ? [] : [resolver]), ...(name?.provedBy ?? []), ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom])]
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),

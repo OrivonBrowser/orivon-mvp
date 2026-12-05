@@ -42,10 +42,11 @@ export type NameDecision = 'content' | 'address' | 'engine'
  */
 export type DecisionRoute = TunnelRoute | undefined
 
-/** What the router holds of the answer to a host on a route: the decision, and the rows that could have given it when it was an address. */
+/** What the router holds of the answer to a host on a route: the decision, the rows that could have given it when it was an address, and `provedBy`, the handles main gave the providers that resolver's own reads went through (absent when it named none). */
 export interface HostAnswer {
   readonly decision: NameDecision | undefined
   readonly rows: readonly string[]
+  readonly provedBy?: readonly string[]
 }
 
 /**
@@ -104,6 +105,8 @@ interface Held {
   readonly spelling: Spelling
   /** For an `address` decision: the integration rows that could have answered, as the group stood when the front decided. */
   readonly answerers: readonly string[]
+  /** For an `address` decision: the handles of the providers the answering resolver's reads went through, as the host said. */
+  readonly provedBy: readonly string[]
 }
 
 /**
@@ -370,13 +373,13 @@ export class NameRouter {
     return () => { this.#recordedListeners.delete(listener) }
   }
 
-  /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. `route` is always stated: `undefined` is the host's own road, a front's own choice and never a default. */
-  record (host: string, decision: NameDecision, route: DecisionRoute): void {
+  /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. `route` is always stated: `undefined` is the host's own road, a front's own choice and never a default. `provedBy` is held for an `address` decision only. */
+  record (host: string, decision: NameDecision, route: DecisionRoute, provedBy: readonly string[] = []): void {
     const spelling = spell(host)
     if (spelling.kind !== 'name' && spelling.kind !== 'single') return
     const key = decisionKey(spelling, route)
     this.#decisions.delete(key)
-    this.#decisions.set(key, { decision, at: this.#now(), spelling, answerers: decision === 'address' ? this.#answerersOf(spelling) : [] })
+    this.#decisions.set(key, { decision, at: this.#now(), spelling, answerers: decision === 'address' ? this.#answerersOf(spelling) : [], provedBy: decision === 'address' ? [...provedBy] : [] })
     while (this.#decisions.size > MAX_DECISIONS) {
       const oldest = this.#decisions.keys().next()
       if (oldest.done === true) break
@@ -465,9 +468,18 @@ export class NameRouter {
     return [...held.answerers]
   }
 
-  /** The decision a front on `route` holds for `host` and the rows it names, read together and without renewing the decision. */
+  /** The providers the answering resolver's reads went through, for an address answer that stands: none for any other decision, a host never decided and one whose decision expired. */
+  provedByOf (host: string, route: DecisionRoute): readonly string[] {
+    const spelling = spell(host)
+    if (spelling.kind !== 'name' && spelling.kind !== 'single') return []
+    const held = this.#decisions.get(decisionKey(spelling, route))
+    return held === undefined || held.decision !== 'address' || this.#now() - held.at >= DECISION_TTL_MS ? [] : [...held.provedBy]
+  }
+
+  /** The decision a front on `route` holds for `host`, the rows it names and the providers its resolver read through, read together and without renewing the decision. */
   answerOf (host: string, route: DecisionRoute): HostAnswer {
-    return { decision: this.decisionOf(host, route), rows: this.answeredBy(host, route) }
+    const provedBy = this.provedByOf(host, route)
+    return { decision: this.decisionOf(host, route), rows: this.answeredBy(host, route), ...(provedBy.length === 0 ? {} : { provedBy }) }
   }
 
   /** The rows asked that can answer an address; when the group holds none that can by now, every row asked, so that an address answer is never attributed to no one. */

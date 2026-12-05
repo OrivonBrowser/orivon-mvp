@@ -157,7 +157,7 @@ async function answerOfReply (reply: unknown, entry: NameResolverEntry, allowLoo
     if (addresses.length > 0) mixed()
     return { kind: 'records', records, answeredBy: INSTALLED_RESOLVER_ID }
   }
-  if (addresses.length > 0) return { kind: 'addresses', addresses, answeredBy: INSTALLED_RESOLVER_ID }
+  if (addresses.length > 0) return { kind: 'addresses', addresses, answeredBy: INSTALLED_RESOLVER_ID, ...(provedBy.length === 0 ? {} : { provedBy }) }
   if ((ownerDefault !== null && ownerDefault !== undefined) || given.length > 0) throw unusable(entry)
   return { kind: 'nothing' }
 }

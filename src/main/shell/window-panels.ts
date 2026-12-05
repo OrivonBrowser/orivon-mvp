@@ -8,9 +8,9 @@ import { documentAnswerShown, documentLoads, uncheckedHttpsIn } from '../verifie
 import { installedSources } from '../verifier/installed-sources.js'
 import { protocolRowsOfContext } from '../verifier/protocol-trust.js'
 import { sourceLevelOf } from '../verifier/source-level.js'
-import { loadChoices, loadOrderInUse, siteWorkersDropped, verifierNameEvidence } from '../verifier/verifier-subsystem.js'
+import { loadChoices, loadOrderInUse, provingNodeRowOf, siteWorkersDropped, verifierNameEvidence } from '../verifier/verifier-subsystem.js'
 import { hasOwnPartition } from './app-session.js'
-import { addressAnswerersFor, unprovenAnswerFor } from '../permissions/address-answerers.js'
+import { addressAnswerersFor, addressProvedByFor, unprovenAnswerFor } from '../permissions/address-answerers.js'
 import { createSiteInfoController } from '../permissions/site-info-controller.js'
 import type { SiteInfoController } from '../permissions/site-info-controller.js'
 import { deliveryLevelOverrideFor, scoreLevelOverrideFor } from '../dev/score-levels.js'
@@ -84,7 +84,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   // `scoreLevelOverrideFor`/`deliveryLevelOverrideFor` (`../dev/score-levels.ts`)
   // and `localDdocHashFor` (`../dev/local-ddoc.ts`) are developer-only: no-ops
   // outside developer mode.
-  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, hasOwnPartition, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, marksFor: services.scoreMarks.lookup, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), refusalOf: (origin) => loadChoices().refusalOf(origin), order: loadOrderInUse, installedRows: installedSources.rows, workersDropped: siteWorkersDropped }, sourceLevelFor: sourceLevelOf(ctx, services.scoreProvider, protocolRowsOfContext(ctx)), addressAnswerersFor: addressAnswerersFor(ctx, documentAnswerShown), unprovenAnswerFor: unprovenAnswerFor(ctx, documentAnswerShown), documentServedUnprotected, documentServedUnchecked },
+  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, hasOwnPartition, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, marksFor: services.scoreMarks.lookup, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), refusalOf: (origin) => loadChoices().refusalOf(origin), order: loadOrderInUse, installedRows: installedSources.rows, workersDropped: siteWorkersDropped }, sourceLevelFor: sourceLevelOf(ctx, services.scoreProvider, protocolRowsOfContext(ctx)), addressAnswerersFor: addressAnswerersFor(ctx, documentAnswerShown), addressProvedByFor: addressProvedByFor(ctx, documentAnswerShown, provingNodeRowOf), unprovenAnswerFor: unprovenAnswerFor(ctx, documentAnswerShown), documentServedUnprotected, documentServedUnchecked },
     async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
     // The first visit is built after the windows, so it is read at the moment of use.
     { notLetIn: (origin) => firstVisitNow()?.notLetIn(origin), declaredBy: (origin) => firstVisitNow()?.declaredBy(origin), askAgain: async (origin) => await firstVisitNow()?.askAgain(origin) ?? false, changed: announceEntryChange },

@@ -92,6 +92,12 @@ describe('the rows of a chain', () => {
     expect(end).toMatchObject({ kind: 'records', answeredBy: 'b' })
   })
 
+  it('carries the providers an address answer was proven through to the outcome a front is told', async () => {
+    const end = await run([row('A', { kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'a', provedBy: ['na', 'nb'] }, [])])
+    expect(end).toEqual({ kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'a', provedBy: ['na', 'nb'] })
+    expect(outcomeOf(end)).toEqual({ kind: 'address', addresses: ['93.184.216.34'], provedBy: ['na', 'nb'] })
+  })
+
   it('takes addresses as the first answer too', async () => {
     const end = await run([row('A', { kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'a' }, [])])
     expect(end).toEqual({ kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'a' })

@@ -74,7 +74,7 @@ const boltzNode = (): NewInstalled => installed(nodeDeclaration('boltz-node', ['
 
 function world (): World {
   return {
-    settings: { 'web3.lightClient': true, 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
+    settings: { 'web3.nodeLightClient': true, 'network.nym.enabled': true, 'network.route.kind': 'nym', 'network.route.proxy': '' },
     light: { state: 'synced', summary: '' },
     forcedOff: false,
     nym: { state: 'idle' },
@@ -232,7 +232,7 @@ describe('the health of Gnosis Chain\'s light client', () => {
     w.forcedOff = true
     expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off for this run' })
     w.forcedOff = false
-    w.settings['web3.lightClient'] = false
+    w.settings['web3.nodeLightClient'] = false
     expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
   })
 })

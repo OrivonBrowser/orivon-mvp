@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { addressAnswerersFor, addressAnswerersOf, unprovenAnswerFor, unprovenAnswerOf } from '../address-answerers.js'
+import { addressAnswerersFor, addressAnswerersOf, addressProvedByOf, unprovenAnswerFor, unprovenAnswerOf } from '../address-answerers.js'
+import { FORGOTTEN_NODE } from '../../verifier/name-evidence.js'
 import type { AddressAnswererDeps } from '../address-answerers.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import type { DecisionRoute } from '../../../protocols/name-router.js'
@@ -121,6 +122,34 @@ describe('addressAnswerersOf, for a page that stays open', () => {
   it('names nothing noted for an installed app', () => {
     const { deps: d } = deps({ isApp: () => true, shownAnswer: () => ({ decision: 'address', rows: [ROW] }) })
     expect(addressAnswerersOf(d)('https://www.example-web2.test', 7)).toEqual([])
+  })
+})
+
+describe('addressProvedByOf', () => {
+  const NODE = { row: 'https://node.example#node', name: 'Added node' }
+  const PROVED = { decision: 'address', rows: [ROW], provedBy: ['nadded0000001', 'nlost00000001'] } as const
+  const nodeRowOf = (handle: string) => handle === 'nadded0000001' ? NODE : undefined
+
+  it('names the node each handle of the answer stands for, and a node this browser no longer holds as one nobody rated, never leaving it out', () => {
+    const { deps: d } = deps({ answerOf: () => PROVED, nodeRowOf })
+    expect(addressProvedByOf(d)('https://www.example-web2.test')).toEqual([NODE, { row: 'nlost00000001', name: FORGOTTEN_NODE }])
+  })
+
+  it('holds every handle as a node nobody rated when the node list is not given', () => {
+    const { deps: d } = deps({ answerOf: () => PROVED })
+    expect(addressProvedByOf(d)('https://www.example-web2.test')).toEqual([{ row: 'nadded0000001', name: FORGOTTEN_NODE }, { row: 'nlost00000001', name: FORGOTTEN_NODE }])
+  })
+
+  it('names the nodes of the answer the document noted when the router holds another since', () => {
+    const { deps: d } = deps({ answerOf: () => ({ decision: 'content', rows: [] }), shownAnswer: () => PROVED, nodeRowOf })
+    expect(addressProvedByOf(d)('https://www.example-web2.test', 7)).toEqual([NODE, { row: 'nlost00000001', name: FORGOTTEN_NODE }])
+  })
+
+  it('names none for an answer that named none, and for a page whose front decides no host or that is no web host', () => {
+    expect(addressProvedByOf(deps({ nodeRowOf }).deps)('https://www.example-web2.test')).toEqual([])
+    expect(addressProvedByOf(deps({ answerOf: () => PROVED, nodeRowOf, askRouteOf: () => undefined }).deps)('https://www.example-web2.test')).toEqual([])
+    expect(addressProvedByOf(deps({ answerOf: () => PROVED, nodeRowOf, isApp: () => true }).deps)('https://www.example-web2.test')).toEqual([])
+    expect(addressProvedByOf(deps({ answerOf: () => PROVED, nodeRowOf }).deps)('orivon://settings')).toEqual([])
   })
 })
 

@@ -1,7 +1,8 @@
 // Registers the built-ins at each start, and keeps the rows that mirror something else level with it: the tunnel is chosen in
 // Settings, and the registry only reads it. The default search engine is chosen in either place: Settings, which the registry
 // follows, or the registry, which writes Settings. The light client is switched in either place too, with no Settings control left:
-// its row is the switch a person has, and the setting every reader of the client follows is written from it.
+// its row is the switch a person has, and the setting every reader of the client follows is written from it. An earlier version's "off"
+// is taken into the row once, and never written back: the row's own setting is the only one a change of the row writes.
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { isEngineRow } from '../../integrations/registry-model.js'
@@ -10,6 +11,7 @@ import { describeBuiltins } from './builtins/index.js'
 import type { BuiltinEnv } from './builtins/index.js'
 import { chosenInRegistry, defaultRowId, followSearch, migratedEngineChoices, settingsFor } from './builtins/search.js'
 import { NODE_SWITCH_SETTING, followNodeSwitch, nodeRowsOn } from './builtins/network-nodes.js'
+import type { NodeSwitch } from './builtins/network-nodes.js'
 import { followTunnel } from './builtins/tunnels.js'
 import type { IntegrationsService } from './integrations-service.js'
 import type { PreinstalledAdd } from './preinstalled-adds.js'
@@ -25,12 +27,8 @@ export interface MirrorSources {
     readonly set?: (key: SearchKey, value: string) => void
     readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void
   }
-  /** The light client: the setting every reader of the client follows. Absent, its row is left as it is. */
-  readonly lightClient?: {
-    readonly on: () => boolean
-    /** Writes the setting from a change the person made to the row. */
-    readonly set: (on: boolean) => void
-  }
+  /** The light client: the setting every reader of the client follows, and an earlier version's "off" the row takes once. Absent, its row is left as it is. */
+  readonly lightClient?: NodeSwitch
   /** The sites the build adds at a profile's first start: a short engine id an older profile holds is read against them, so it holds before their rows are there. Absent, the short ids are left as they are. */
   readonly preinstalled?: readonly PreinstalledAdd[]
 }
@@ -108,7 +106,8 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
   let writingLight = false
   /**
    * The row of the light client and its setting are one switch. At a start the one that is off wins, so a row the person turned off, or a setting they switched off, is never
-   * turned on by a start. After that a move of the row is the person's, written to the setting, and a move of the setting is followed by the row.
+   * turned on by a start; an earlier version's "off" that the row has not taken is taken then, once. After that a move of the row is the person's, written to the setting, and a
+   * move of the setting is followed by the row.
    */
   const syncLightClient = (): void => {
     const { lightClient } = sources
@@ -126,8 +125,11 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
     }
     let agreed = setting
     if (seenLight === undefined) {
-      agreed = row && setting
+      const earlierOff = lightClient.earlierOff()
+      agreed = row && setting && !earlierOff
       if (setting !== agreed) put(agreed)
+      // Recorded after the write: a start that stops between the two takes the earlier "off" again, and never leaves it untaken.
+      if (earlierOff) lightClient.carried()
     } else if (row !== seenLight && setting === seenLight) {
       agreed = row
       put(agreed)
@@ -140,6 +142,9 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
       } finally {
         writingLight = false
       }
+      // A registry that refused the change (a file of it cannot be used) holds the row where it was, so the two did not agree: the next look is a start look again, where the one that is off wins,
+      // and a refused follow is never read as the person moving the row.
+      if (lightRowOn(service) !== agreed) seenLight = undefined
     }
   }
   const sync = (): void => {
