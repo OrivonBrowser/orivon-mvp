@@ -412,10 +412,9 @@ export async function launchElectron ({
   // waitForShellWindow never throws (its own header) -- a plain sandboxed
   // launch that fails to open a window would otherwise come back here
   // silently, indistinguishable from a slow-but-healthy one, and a caller's
-  // very next window-dependent call would hang instead. The first window follows
-  // the packages the build carries (about 20 s of a fresh profile's start), so the
-  // check waits as long for it as the chrome wait below does for any other launch,
-  // CHROME_READY_TIMEOUT_MS in all; a window that exists ends the wait at once.
+  // very next window-dependent call would hang instead. The first window follows the
+  // packages the build carries (about 20 s of a fresh profile's start), so the check waits
+  // CHROME_READY_TIMEOUT_MS in all, as the chrome wait below does; a window ends it at once.
   if (sandbox) {
     await waitForShellWindow(app, CHROME_READY_TIMEOUT_MS - SHELL_WINDOW_WAIT_MS)
     const hasWindow = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().length > 0).catch(() => false)

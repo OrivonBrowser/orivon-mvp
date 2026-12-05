@@ -58,8 +58,7 @@ import { endStart, startTail } from './startup/window-first.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
-import { configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, idleHost, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, followNameResolvers, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierIpfsStat, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
-import { installedSources } from './verifier/installed-sources.js'
+import { configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, followNameResolvers, swarmSettingChanged, settleInstalledSources, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierIpfsStat, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { portHolderOf } from './verifier/page-node.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
@@ -376,10 +375,9 @@ export function boot (runtime: Runtime): void {
     if (!ctx.privateSession) payKeyDebtsWhenReady(ipfsPublishingNode, lastingAddresses)
     // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
     installHeldSources(ctx, shell)
-    // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
+    // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice. The watch tells of changes made after it, so a host built before the registry held its rows is settled here.
     const watched = ctx.integrations
-    // The watch tells of changes made after it, so a host built before the registry held its rows is put to sleep here when its sources are not those there are now.
-    if (watched !== undefined) { watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle)); installedSources.settle(idleHost) }
+    if (watched !== undefined) { watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle)); settleInstalledSources() }
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
       else if (key === 'web3.ipfsPublishRelay') { publishing?.settingsChanged(); ipfsSettingsChanged('relay') }

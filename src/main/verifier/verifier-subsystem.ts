@@ -137,8 +137,9 @@ let ipfsLookupServiceChoice: () => boolean = () => true
 let nodeRowWasOff = false
 /** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
 const ethServers = new EthServersSource()
-/** Puts the host to sleep so that its next request rebuilds its config; does nothing before the host exists. */
+/** Puts the host to sleep so that its next request rebuilds its config; does nothing before the host exists. `settleInstalledSources` does so only when the sources the host was built from are not those there are now. */
 export function idleHost (): void { supervisor?.idle() }
+export const settleInstalledSources = (): void => { installedSources.settle(idleHost) }
 /** The routes, published after this subsystem starts: read when the host's config is built. */
 let routesOf: () => RouteService | undefined = () => undefined
 
