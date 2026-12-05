@@ -12,7 +12,8 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { RESOLVER, V2_RESOLVER, startEnsChain } from '../support/ens-chain-fixture.js'
 import type { RunningEnsChain } from '../support/ens-chain-fixture.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
+import { packetRowIds } from '../support/preinstalled-packets.js'
 import { openPackagePage } from '../support/package-gui-support.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -63,6 +64,7 @@ beforeAll(async () => {
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
+  console.log('LAUNCH', JSON.stringify(await app.evaluate(() => ({ node: process.env['ORIVON_TEST_NODE_RPC'], rpc: process.env['ORIVON_TEST_ETH_RPC'], fixtures: process.env['ORIVON_TEST_ETH_FIXTURES'] }))), JSON.stringify(packetRowIds(profileDirOf(app) ?? '').filter((id) => /wallet|ens|helios/.test(id))))
   expect(await verifierListening(app)).toBe(true)
   for (const { code, groups } of GRANTS) await grantCode(app, ENS_ORIGIN, code, groups)
 }, 120_000)
