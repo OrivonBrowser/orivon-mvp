@@ -44,7 +44,7 @@ describe('what a start says of the integrations it held to the rules', () => {
     })
     expect(notedWhenChanged).toBe(0)
     expect(noted).toHaveLength(1)
-    expect(noted[0]?.detail.split('\n')).toContain('turned off')
+    expect((noted[0]?.detail ?? '').split('\n')).toContain('turned off')
   })
 
   it('says the row could not be turned off, with the reason, when the change failed, and not that it was', () => {
@@ -52,7 +52,7 @@ describe('what a start says of the integrations it held to the rules', () => {
     const { refusals } = run(() => ({ ok: false, reason: 'not-saved' }))
     expect(refusals[0]).toMatchObject({ turnedOff: false, turnOffFailed: 'not-saved' })
     expect(noted).toHaveLength(1)
-    expect(noted[0]?.detail.split('\n')).not.toContain('turned off')
+    expect((noted[0]?.detail ?? '').split('\n')).not.toContain('turned off')
     expect(noted[0]?.detail).toContain('could not be turned off: not-saved')
     expect(logged.join('\n')).not.toContain('It is turned off')
     expect(logged.join('\n')).toContain('could not be turned off')

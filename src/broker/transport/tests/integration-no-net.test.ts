@@ -14,7 +14,7 @@ function rig (net: Parameters<typeof manifestWith>[0]['net']) {
   const dialled: string[] = []
   const resolved: string[] = []
   const broker = createBroker(baseDeps({
-    resolve: async (host) => { resolved.push(host); return { endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } },
+    resolve: async (host) => { resolved.push(host); return ['93.184.216.34'] },
     dial: async (addresses) => { dialled.push(...addresses); return okSocket() },
     dialSecure: async (target) => { dialled.push(...(target.addresses ?? [])); return okSecureSocket() }
   }))
