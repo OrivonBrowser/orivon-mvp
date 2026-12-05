@@ -14,6 +14,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
+import { rowFaultsOfId } from '../support/preinstalled-packets.js'
 import { openIntegrations, rowNamed } from '../support/integrations-page-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -228,7 +229,7 @@ it('a pre-installed row follows its name to a new version as an added copy does,
   })
 }, TEST_TIMEOUT_MS)
 
-it('the packets and sites the build lists are added at a first start, one row for every id each lists (the packets before the first window), and a second start adds nothing again', async () => {
+it('the packets and sites the build lists are added at a first start, the rows for every id each lists, one for each key (the packets before the first window), and a second start adds nothing again', async () => {
   await runPhase('preinstalled-listed', async (check) => {
     check('the build lists at least one site', PREINSTALLED_SITES.length > 0)
     check('the build lists the .og package', PREINSTALLED_PACKETS.some((packet) => packet.name === 'og' && packet.address === 'og.orivon.eth'))
@@ -251,7 +252,8 @@ it('the packets and sites the build lists are added at a first start, one row fo
         }
         check(`${packet.name}: the packet is added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const rows = siteRows(userData, origin)
-        for (const id of packet.ids) check(`${packet.name}: one row for ${id}, its own, not a built-in's`, rows.filter((row) => row.id === `${origin}#${id}`).length === 1 && rows.every((row) => row.builtIn !== true), JSON.stringify(rows.map((row) => row.id)))
+        // A row for each key the id's own declaration lists, none twice: a node that answers two codes is two rows under one id, one for each code.
+        for (const id of packet.ids) check(`${packet.name}: one row for each key ${id} lists, its own, not a built-in's`, rowFaultsOfId(rows, `${origin}#${id}`).length === 0 && rows.every((row) => row.builtIn !== true), JSON.stringify([rowFaultsOfId(rows, `${origin}#${id}`), rows.map((row) => `${row.id} ${row.key}`)]))
         check(`${packet.name}: it holds the package name its listing pairs with its origin`, packageNameOf(userData, origin) === `orivon.${packet.name}`, String(packageNameOf(userData, origin)))
         const records = readStoredGrants(userData).filter((record) => record.origin === origin)
         check(`${packet.name}: each id has the record an add writes, with the publisher the listing names`, packet.ids.every((id) => records.some((record) => record.declarationId === id)) && records.every((record) => JSON.stringify(record.publisher) === JSON.stringify(packet.publisher)), JSON.stringify(records.map((record) => record.declarationId)))
