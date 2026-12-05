@@ -1,6 +1,6 @@
 // What the browser retiring a site's space does to a component's background instance: the instance shares the component's files, so an erasure stops it and a fresh one starts after, and that is
 // no ending of the component's own. The browser is told no ending, so no strike counts against the host; no instance starts while an erasure runs or waits.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createStrikes } from '../../integrations/strikes.js'
 import type { ComponentLaunch } from '../../main/integration-host/component-launch.js'
 import type { ComponentWorker } from '@orivon/shim/worker/integration-component-host.js'
@@ -15,14 +15,14 @@ const LAUNCH: ComponentLaunch = { glue: 'https://calc.example/logic/calc.p2/calc
 /** What every Worker of the document has seen, in the order it happened: the starts of instances and the erasures posted. */
 type Event = { readonly at: 'start', readonly role: 'provider' | 'background' } | { readonly at: 'erasure', readonly type: 'component-forget' | 'component-clear', readonly background: number }
 
-/** A component that exports `forgetting`, `clearing` unless `clearing` is false, and something to run in the background: every Worker is ready, an erasure returns at once, and a background run never ends by itself. */
+/** A component that exports `forgetting`, `clearing` unless `clearing` is false, and something to run in the background: every Worker is ready, an erasure returns after `eachMs` (at once by default), and a background run never ends by itself. */
 class Instance implements ComponentWorker {
   onmessage: ComponentWorker['onmessage'] = null
   onerror: ComponentWorker['onerror'] = null
   onmessageerror: ComponentWorker['onmessageerror'] = null
   role: 'provider' | 'background' | undefined
   terminated = false
-  constructor (private readonly events: Event[], private readonly alive: () => number, private readonly clearing: boolean) {}
+  constructor (private readonly events: Event[], private readonly alive: () => number, private readonly clearing: boolean, private readonly eachMs: number) {}
   postMessage (message: ToComponent): void {
     if (message.type === 'integration-component') {
       this.role = message.role
@@ -30,7 +30,9 @@ class Instance implements ComponentWorker {
       queueMicrotask(() => { this.emit({ type: 'component-ready', background: true }) })
     } else if (message.type === 'component-forget' || message.type === 'component-clear') {
       this.events.push({ at: 'erasure', type: message.type, background: this.alive() })
-      queueMicrotask(() => { this.emit({ type: 'component-erased', id: message.id, outcome: message.type === 'component-clear' && !this.clearing ? 'unsupported' : 'done' }) })
+      const erased = (): void => { this.emit({ type: 'component-erased', id: message.id, outcome: message.type === 'component-clear' && !this.clearing ? 'unsupported' : 'done' }) }
+      if (this.eachMs === 0) queueMicrotask(erased)
+      else setTimeout(erased, this.eachMs)
     } else if (message.type === 'component-call') {
       queueMicrotask(() => { this.emit({ type: 'component-result', id: message.id, outcome: { ok: true, value: { nodes: [{ tag: 'integer', val: 1n }], root: 0 } } }) })
     }
@@ -49,7 +51,7 @@ const end = (): FakeEnd => {
 const settle = async (): Promise<void> => { for (let turn = 0; turn < 80; turn += 1) await Promise.resolve() }
 
 /** A component's host document on a fake channel with Background execution on: the browser's side sends `forget` messages, and `handed` makes a call that serves the site of a stamp. */
-function document (clearing = true): { port: FakeEnd, workers: Instance[], events: Event[], retire: (id: number, ...stamps: string[]) => void, clear: (id: number) => void, handed: (stamp: string) => Promise<unknown>, backgroundRunning: () => number } {
+function document (clearing = true, eachMs = 0): { port: FakeEnd, workers: Instance[], events: Event[], retire: (id: number, ...stamps: string[]) => void, clear: (id: number) => void, handed: (stamp: string) => Promise<unknown>, backgroundRunning: () => number } {
   const runtime = createHostRuntime(LAUNCH.codes)
   const port = end()
   runtime.accept(port)
@@ -59,7 +61,7 @@ function document (clearing = true): { port: FakeEnd, workers: Instance[], event
   const events: Event[] = []
   const backgroundRunning = (): number => workers.filter((worker) => worker.role === 'background' && !worker.terminated).length
   provideComponent({ bridge, backgroundEnded: runtime.backgroundEnded }, LAUNCH, () => {
-    const worker = new Instance(events, backgroundRunning, clearing)
+    const worker = new Instance(events, backgroundRunning, clearing, eachMs)
     workers.push(worker)
     return worker
   })
@@ -79,6 +81,8 @@ const endings = (port: FakeEnd): unknown[] => port.sent.filter((message) => (mes
 const forgot = (port: FakeEnd): number[] => port.sent.filter((message) => (message as { type?: string }).type === 'forgot').map((message) => (message as { id: number }).id)
 
 describe('a component\'s background instance when the browser retires stamps', () => {
+  afterEach(() => { vi.useRealTimers() })
+
   it('is no ending of the component\'s own: three Deletes in ten minutes tell the browser no ending, so no strike counts and the host stays awake', async () => {
     const { port, workers, retire, backgroundRunning } = document()
     const strikes = createStrikes()
@@ -137,5 +141,16 @@ describe('a component\'s background instance when the browser retires stamps', (
     // Afterwards the instance is running again.
     expect(backgroundRunning()).toBe(1)
     expect(endings(port)).toEqual([])
+  })
+
+  it('acknowledges every message of a Clear when the component takes a second for each batch, though the 64 Deletes and the clear together outlast the minute a page\'s handler is given', async () => {
+    vi.useFakeTimers()
+    const { port, retire, clear } = document(true, 1_000)
+    await vi.advanceTimersByTimeAsync(0)
+    for (let id = 1; id <= 64; id += 1) retire(id, `stamp-${String(id)}`)
+    clear(65)
+    // 64 batches one after the other, then the clear: 65 seconds, past the 60 s from the arrival of each message that a page's handler is given.
+    await vi.advanceTimersByTimeAsync(70_000)
+    expect([...forgot(port)].sort((a, b) => a - b)).toEqual(Array.from({ length: 65 }, (_, at) => at + 1))
   })
 })

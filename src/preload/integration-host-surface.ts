@@ -107,8 +107,12 @@ export interface HostBridge {
    * characters, and the browser judges the id itself.
    */
   readonly condition: (id: unknown, words: unknown) => void
-  /** Registers the function the browser calls with the partitions it retired (`IntegrationCallContext.partition`). Once: a second registration is refused `invalid`. What the function throws is dropped. */
-  readonly onForget: (handler: (partitions: readonly string[], cleared: boolean) => void | Promise<void>) => void
+  /**
+   * Registers the function the browser calls with the partitions it retired (`IntegrationCallContext.partition`). Once: a second registration is refused `invalid`. What the function throws is dropped.
+   * The browser waits `FORGET_SETTLE_MS` for the promise the function returns; with `unbounded` it waits for as long as the promise takes, which only a document whose function ends itself in time (a component's host, whose
+   * erasures the component host bounds) may ask for. A page reaches this through `orivonIntegration.onForget`, which never passes it.
+   */
+  readonly onForget: (handler: (partitions: readonly string[], cleared: boolean) => void | Promise<void>, options?: { readonly unbounded?: true }) => void
 }
 
 export interface HostRuntime {
@@ -361,6 +365,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
   }
 
   let forgetting: ((partitions: readonly string[], cleared: boolean) => unknown) | undefined
+  let forgettingBounded = true
   /** The forgets that arrived before the page registered its handler, in order, held up to `MAX_HELD_FORGET_PARTITIONS` partitions; the oldest past it is let go of unanswered, which leaves it owed by the browser. */
   const heldForgets: Array<Extract<ToIntegration, { type: 'forget' }>> = []
   const hearForget = (message: Extract<ToIntegration, { type: 'forget' }>): void => {
@@ -369,13 +374,14 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       while (heldForgets.reduce((sum, held) => sum + Math.max(1, held.partitions.length), 0) > MAX_HELD_FORGET_PARTITIONS) heldForgets.shift()
       return
     }
-    acknowledgeWhenSettled(() => forgetting?.(Object.freeze([...message.partitions]), message.all === true), () => { try { post({ type: 'forgot', id: message.id }) } catch { /* the port is gone */ } })
+    acknowledgeWhenSettled(() => forgetting?.(Object.freeze([...message.partitions]), message.all === true), () => { try { post({ type: 'forgot', id: message.id }) } catch { /* the port is gone */ } }, forgettingBounded)
   }
   const bridge: HostBridge = {
-    onForget: (handler) => {
+    onForget: (handler, options) => {
       if (typeof handler !== 'function') throw refusal('invalid', 'onForget takes a function')
       if (forgetting !== undefined) throw refusal('invalid', 'onForget was called already')
       forgetting = handler
+      forgettingBounded = options?.unbounded !== true
       for (const held of heldForgets.splice(0)) hearForget(held)
     },
     provide: (code, names, dispatch, abort, pull) => {

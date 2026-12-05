@@ -7,8 +7,10 @@ export const FORGET_SETTLE_MS = 60_000
 /**
  * Runs `handle`, the page's handler, and calls `acknowledge` once what it returned says the stamps are handled: at once for a value that is no promise (a handler that returns nothing, or throws, as before),
  * and when a promise fulfils within `FORGET_SETTLE_MS`. A promise that rejects, or that has not settled in time, is never acknowledged. Never throws.
+ * With `bounded` false the promise is waited for as long as it takes: only for a handler that answers for a bound of its own (a component's erasures are each ended by the component host), since the 60 s here run from
+ * the arrival of each message, and the messages of a Clear all arrive together while their handler works through them one after the other.
  */
-export function acknowledgeWhenSettled (handle: () => unknown, acknowledge: () => void): void {
+export function acknowledgeWhenSettled (handle: () => unknown, acknowledge: () => void, bounded: boolean = true): void {
   let result: unknown
   try { result = handle() } catch { /* the page's own */ }
   let isPromise = false
@@ -20,7 +22,7 @@ export function acknowledgeWhenSettled (handle: () => unknown, acknowledge: () =
   }
   if (!isPromise) { acknowledge(); return }
   let waiting = true
-  const timer = setTimeout(() => { waiting = false }, FORGET_SETTLE_MS)
+  const timer = bounded ? setTimeout(() => { waiting = false }, FORGET_SETTLE_MS) : undefined
   const settled = (heard: boolean): void => {
     clearTimeout(timer)
     const wasWaiting = waiting

@@ -51,11 +51,12 @@ export interface ProvidedComponent {
 export function provideComponent (runtime: Pick<HostRuntime, 'bridge' | 'backgroundEnded'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker, network?: ComponentNetwork): ProvidedComponent {
   const held: { orivonIntegration?: unknown } = {}
   installHostApi(runtime.bridge, held)
-  const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown, unavailable: (words: unknown) => Error, onForget: (handler: (partitions: readonly string[], cleared: boolean) => Promise<void>) => void }
+  const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown, unavailable: (words: unknown) => Error }
   const use = surface.use as OrivonUse
   const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base, ...(launch.libraries === undefined ? {} : { libraries: launch.libraries }) }, use, ...(launch.offline === true ? { offline: true } : {}), ...(network === undefined ? {} : { egress: network.holds, net: () => createNetSession(network.bridge) }) })
   const forgetting = createComponentForgetting(host, (line) => { console.warn(line) })
-  surface.onForget(forgetting.hear)
+  // The component host ends each erasure itself (`ERASE_MS`), so the browser waits for the handler for as long as the batches of a Clear take one after the other, never for the 60 s a page's handler is given from each message's arrival.
+  runtime.bridge.onForget(forgetting.hear, { unbounded: true })
   const implementations = new Map<string, Record<string, ProvidedFunction>>()
   for (const [code, names] of Object.entries(launch.codes)) {
     const implementation: Record<string, ProvidedFunction> = Object.fromEntries(names.map((name) => [name, async (context: ProvidedCallContext, ...args: unknown[]) => {

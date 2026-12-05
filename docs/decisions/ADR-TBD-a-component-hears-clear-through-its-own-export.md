@@ -55,7 +55,8 @@ exporting it. The component is the only party that knows which of its data is pe
   background instance is stopped for the erasure and started again after it) and `src/preload/component-forgetting.ts` (it
   registers `onForget` and settles the browser's ack on the call's return). A failure acknowledges nothing, so the stamps stay owed. The
   stop of the background instance for an erasure is told to its supervisor as no ending of the component's own, so no strike counts against the host, and no
-  instance starts while an erasure runs or waits.
+  instance starts while an erasure runs or waits. The browser waits for the document's handler without the minute a page's handler is given: the
+  component host ends each erasure itself, and the messages of a Clear all arrive together while their erasures run one after the other.
 - A call that carries a stamp and waits in main (behind the window of calls the integration is handed at once, or for a host that is
   starting) is ended `unavailable` when the stamp is retired before the call is posted, by the channel in main, for a page host and a
   component alike: the integration is never told a retired stamp again, so a call posted after it would write what nothing erases. A call

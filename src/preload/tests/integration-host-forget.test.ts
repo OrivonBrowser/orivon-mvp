@@ -142,6 +142,31 @@ describe('a handler that returns a promise: the delete of what the page kept com
     expect(acknowledged(port)).toEqual([])
   })
 
+  it('is acknowledged when the promise of a handler that answers for a bound of its own fulfils after the minute a page\'s handler is given', async () => {
+    vi.useFakeTimers()
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    let commit: () => void = () => {}
+    runtime.bridge.onForget(async () => await new Promise<void>((resolve) => { commit = resolve }), { unbounded: true })
+    port.arrive(forget(1, 'a'))
+    await vi.advanceTimersByTimeAsync(FORGET_SETTLE_MS + 1)
+    expect(acknowledged(port)).toEqual([])
+    commit()
+    await settle()
+    expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 1 }])
+  })
+
+  it('is never acknowledged when the promise of a handler that answers for a bound of its own rejects', async () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    runtime.bridge.onForget(async () => { throw new Error('the component did not forget') }, { unbounded: true })
+    port.arrive(forget(1, 'a'))
+    await settle()
+    expect(acknowledged(port)).toEqual([])
+  })
+
   it('is held with the retirements before the handler registers, and acknowledged when what it returned fulfils', async () => {
     const runtime = createHostRuntime({})
     const port = end()
