@@ -244,9 +244,9 @@ describe('the panel of the Account that signs the series', () => {
     expect(bodyOf(await sheetOf(fixture, seriesOf([transfer()]))).panel).toEqual({ origin: 'https://keys.eth', path: '/ui/panel.html' })
   })
 
-  it('is not named for an Account that declares none, nor for the wallet\'s own Account: the sheet is the one it always was', async () => {
+  it('is named for the wallet package\'s own Account, which declares its panel as any installed Account does, and not for an Account that declares none: the sheet is the one it always was', async () => {
     const own = await walletFixture()
-    expect(bodyOf(await sheetOf(own, seriesOf([transfer()])))).not.toHaveProperty('panel')
+    expect(bodyOf(await sheetOf(own, seriesOf([transfer()]))).panel).toEqual({ origin: 'https://accounts.example', path: '/panel.html' })
     const bare = await walletFixture()
     withPanel(bare, undefined)
     expect(bodyOf(await sheetOf(bare, seriesOf([transfer()])))).not.toHaveProperty('panel')
