@@ -32,7 +32,7 @@ describe('the settings core reads of the node', () => {
     const seen: string[] = []
     const reset: string[] = []
     const calls: string[] = []
-    watchNodeSettings({ get: (key) => { seen.push(key); return 'held' }, reset: (key) => { reset.push(key) } } as never, { publishingChanged: () => calls.push('publishing'), portChanged: () => calls.push('port'), nodeChanged: (setting) => calls.push(setting) })
+    watchNodeSettings({ get: (key: string) => { seen.push(key); return 'held' }, reset: (key: string) => { reset.push(key) } } as never, { publishingChanged: () => calls.push('publishing'), portChanged: () => calls.push('port'), nodeChanged: (setting) => calls.push(setting) })
     expect(seen).toEqual(['earlier.key'])
     expect(carried).toEqual(['held'])
     expect(reset).toEqual(['earlier.key'])

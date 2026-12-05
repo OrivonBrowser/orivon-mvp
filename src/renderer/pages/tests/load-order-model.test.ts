@@ -81,7 +81,8 @@ describe('loadOrderRowsOf', () => {
   it('carries the words the integration\'s declaration gave an installed row, as the row\'s note', () => {
     const source = { id: 'https://ipfs.orivon.eth#ipfs@ipfs.node', key: 'ipfs', type: 'data-gathering', state: 'on', order: 4, builtIn: false, name: 'IPFS', site: 'ipfs.orivon.eth', rowNote: 'verified; peers see it' }
     expect(loadOrderRowsOf([source])[0]?.note).toBe('verified; peers see it')
-    expect('note' in (loadOrderRowsOf([{ ...source, rowNote: undefined }])[0] ?? {})).toBe(false)
+    const { id, key, type, state, order, builtIn, name, site } = source
+    expect('note' in (loadOrderRowsOf([{ id, key, type, state, order, builtIn, name, site }])[0] ?? {})).toBe(false)
   })
 })
 
@@ -126,7 +127,7 @@ describe('what a step of the ladder says', () => {
 
   // The words under the IPFS package's rows are the package's own, as its declaration gives them: the page quotes them and names who brought the row, and writes no word of IPFS itself.
   it('says under the IPFS package\'s node row that the IPFS peers and the lookup services see which content is opened, and under its gateways row that the gateways see which sites are', () => {
-    const declared = (id: string): string | undefined => IPFS_DECLARATION.loadRows?.find((each) => each.id === id)?.note
+    const declared = (id: string): string => IPFS_DECLARATION.loadRows?.find((each) => each.id === id)?.note ?? ''
     const node = noteOf(packageRow({ note: declared('node') }), settings)
     expect(node).toMatch(/^Brought by ipfs\.orivon\.eth, which says: "verified; /)
     expect(node).toMatch(/IPFS peers/)
