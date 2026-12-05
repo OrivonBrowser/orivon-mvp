@@ -236,16 +236,16 @@ const MARK_STEMS: readonly string[] = Object.keys(BUILTIN_MARK_FILES).map((file)
 
 /**
  * The services a bundled mark stands for that the build itself ships: the stem of each bundled mark's file (`ledger` of `ledger.png`) that a name of `shippedNames` holds as a word
- * ("Ledger Live path"), whichever letters draw it. They are read as the marks core draws beside its own rows are (`builtInNamesOf`'s `markIds`): a name that holds one as a word does
+ * ("Ledger Live path") or a run of words ("Acme Pay" holds `acmepay`), whichever letters draw it. They are read as the marks core draws beside its own rows are (`builtInNamesOf`'s `markIds`): a name that holds one as a word does
  * not draw its own icon. A bundled mark that no name the build ships holds stands for nothing the build ships, so an integration of that service keeps its own icon.
  */
 export function shippedMarkWords (shippedNames: readonly string[]): string[] {
   return heldStems(shippedNames, MARK_STEMS)
 }
 
-/** The ones of `stems` that a name of `names` holds as a word, whichever letters draw it. */
+/** The ones of `stems` that a name of `names` holds as a word or as a run of words ("AcmePay" and "Acme Pay" hold `acmepay`), whichever letters draw it. */
 function heldStems (names: readonly string[], stems: readonly string[]): string[] {
-  const held = new Set(names.flatMap((name) => readingsOf(name).flat()).map(asciiLookalikeFold))
+  const held = new Set(names.flatMap((name) => [...namesWithin(name)]).map(asciiLookalikeFold))
   return stems.filter((stem) => held.has(asciiLookalikeFold(stem)))
 }
 

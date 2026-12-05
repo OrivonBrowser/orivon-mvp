@@ -349,6 +349,13 @@ describe('shippedMarkWords', () => {
     expect(shippedMarkWords(['Bitcoins', 'Ledgerlike', 'Lens'])).toEqual([])
   })
 
+  it('reads a run of words as one word: a name holds a stem across a space or a change of case, and no stem a run only contains', () => {
+    expect(shippedMarkWords(['OpenRouter', 'Bit Torrent']).sort()).toEqual(['bittorrent', 'openrouter'])
+    expect(shippedMarkWords(['Open Router models']).sort()).toEqual(['openrouter'])
+    expect(shippedMarkWords(['Orivon Wallet'])).toEqual(['orivon'])
+    expect(shippedMarkWords(['Bit Torrents', 'Open Routers'])).toEqual([])
+  })
+
   it('has no word for a service with no bundled mark, and gives each stem of the bundled list when the build names them all', () => {
     expect(shippedMarkWords(['Helios'])).toEqual([])
     const stems = Object.keys(BUILTIN_MARK_FILES).map((file) => file.replace(/\.[^.]+$/, '')).sort()
@@ -361,6 +368,8 @@ describe('ownMarkWords', () => {
     expect(ownMarkWords('Acme', ['acme.png'])).toEqual(['acme'])
     expect(ownMarkWords('Acme Pay', ['icons/ACME.svg', undefined])).toEqual(['acme'])
     expect(ownMarkWords('Acm\u0435', ['icons/acme.webp'])).toEqual(['acme'])
+    expect(ownMarkWords('AcmePay', ['acmepay.png'])).toEqual(['acmepay'])
+    expect(ownMarkWords('Acme Pay', ['acmepay.png'])).toEqual(['acmepay'])
   })
 
   it('is nothing for a file named for one integration of the package, for nothing, or for another word the name only starts with', () => {
