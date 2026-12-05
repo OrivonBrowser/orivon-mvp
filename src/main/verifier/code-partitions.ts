@@ -319,7 +319,7 @@ export class CodePartitions {
 
   /**
    * Names the principal's partition in `profile` (undefined: the shared one) anew, so what the node cached under the old name is out of
-   * reach. Retiring the shared partition also forgets that the principal kept anything, so a forget of every partition retires the shared one last.
+   * reach. Retiring the shared partition also forgets that the principal kept anything, so a forget of every partition retires the shared one last. Retiring a site's own origin's principal (a Delete of the site) takes the site's digest from every record that carries it: each stays, the principal of the origin that made it, counted for that origin's own site.
    * Throws when that cannot be written.
    */
   retire (principal: string, profile?: Profile): void {
@@ -337,9 +337,11 @@ export class CodePartitions {
       kept.delete(principal)
       announced.delete(principal)
       read.delete(principal)
-      for (const container of ['kept', 'announced', 'read'] as const) this.shares[container].delete(principal)
-      // The Delete of a site (which retires its own origin's principal) takes the site's digest from the records that carry it. Those records stay, each the principal of the origin that made it, counted for that origin's own site from then on.
-      if (originOfKeeper(principal) === principal) this.dropDigestOf(siteOfKeeper(principal))
+      const site = originOfKeeper(principal) === principal ? this.digestOf(siteOfKeeper(principal)) : undefined
+      for (const container of ['kept', 'announced', 'read'] as const) {
+        this.shares[container].delete(principal)
+        for (const [each, tag] of this.shares[container]) if (tag === site) this.shares[container].delete(each)
+      }
       const { layouts } = this.unread
       this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), announced: withoutNamed(layouts.announced, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
     }
@@ -373,7 +375,6 @@ export class CodePartitions {
     const shares = this.shares[container]
     for (const each of items) if ((shares.get(each) ?? this.shareOf(each)) === share) own += 1
     const room = SHARE_OF[container]
-    // The site's own share first: a site past it fails whether or not other sites have filled the list, and only one with room is refused for the total.
     const cap = own >= room ? 'site' : items.size >= MAX_KEEPING_TOTAL ? 'total' : undefined
     if (cap !== undefined) {
       const words = cap === 'site' ? `${String(own)} for the site (at most ${String(room)})` : `${String(items.size)} for every site (at most ${String(MAX_KEEPING_TOTAL)})`
@@ -391,15 +392,6 @@ export class CodePartitions {
   private digestOf (site: string): string {
     this.salted ??= this.salt()
     return createHash('sha256').update(`orivon-code-share\0${this.salted}\0${site}`).digest('base64url').slice(0, 16)
-  }
-
-  /** Takes the digest of `site` from every record that carries it, in each list: each is counted for the site of its own origin again, and written without a digest. */
-  private dropDigestOf (site: string): void {
-    const digest = this.digestOf(site)
-    for (const container of ['kept', 'announced', 'read'] as const) {
-      const shares = this.shares[container]
-      for (const [principal, tag] of shares) if (tag === digest) shares.delete(principal)
-    }
   }
 
   /** The share a principal's record counts in when its record names none: the digest of the registrable domain of the origin it runs for. */
