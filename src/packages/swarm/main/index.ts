@@ -2,7 +2,7 @@
 // It passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/swarm/ is imported from outside it but that listing, which the build's list of packets
 // reads in plain Node. Tied to Electron through the question the purchase is asked in.
 import type { Broker } from '../../../broker/broker-contracts.js'
-import { originOf } from '../../../main/preinstalled/snapshot.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
 import type { InternalDomain } from '../../../main/pages/internal-ipc.js'
 import type { InternalPageId } from '../../../main/pages/internal-pages.js'
 import { askQuestion } from '../../../main/shell/question/ask-question.js'

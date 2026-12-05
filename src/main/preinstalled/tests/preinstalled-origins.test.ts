@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
-import { originOf } from '../snapshot.js'
+import { originOf } from '../../integrations/install-entry-points.js'
 import { preinstalledOrigins } from '../listed.js'
 
 describe('the origins the build adds its packets from', () => {

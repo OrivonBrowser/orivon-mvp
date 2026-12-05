@@ -2,7 +2,7 @@
 // internal domain the package's page asks, and passes on the package's packet listing (`../listing.ts`). Nothing else under src/packages/ipfs/ is imported from
 // outside it but that listing, which the build's list of packets reads in plain Node. Tied to Electron through the service it starts.
 import { setServiceRelease } from '../../../main/announce/release-hook.js'
-import { originOf } from '../../../main/preinstalled/snapshot.js'
+import { originOf } from '../../../main/integrations/install-entry-points.js'
 import type { InternalDomain } from '../../../main/pages/internal-ipc.js'
 import type { InternalPageId } from '../../../main/pages/internal-pages.js'
 import { publishPinning } from '../../../main/registry-pinning.js'

@@ -10,7 +10,7 @@ import { ipfsSourceOf, parseLoadOrder } from '../../../protocols/resolution/load
 import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { rowSourcesOf } from '../../verifier/scheme-claims.js'
 import { ipfsNodeRowUsed } from '../../verifier/host-config.js'
-import { originOf } from '../../preinstalled/snapshot.js'
+import { originOf } from '../install-entry-points.js'
 import { asEarlierRows, loadOrderOf, useIpfsSource } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'

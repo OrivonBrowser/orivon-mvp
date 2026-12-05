@@ -5,7 +5,7 @@ import { declaredRowsOf } from '../../../integrations/load-rows.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
-import { originOf } from '../../preinstalled/snapshot.js'
+import { originOf } from '../install-entry-points.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { installed } from './support.js'
 
