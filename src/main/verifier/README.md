@@ -355,10 +355,10 @@ the person accepts for one load, and the page then says which served it; Setting
 `ipfsNode` view and the site-info popover's "Loaded from" row repeat it. With the person's standing choice of gateways, no node
 is built at all. The lookup service does not restart the
 host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS record only while it is allowed.
-`forgetNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
-exited, replaces the partition salt (`verifier-store.ts`), puts the verifier host to sleep and waits for its process to exit (ten
-seconds at most), which takes what it held in memory with it (`forget-node-data.ts`). Every step is tried even when an earlier one failed, and the first failure is reported at the end. It then tells `forgetEvents` that cached
-data was cleared, which the announcer side answers by forgetting the answers it kept.
+`forgetNodeData` (cached data, all history) stops the node, deletes its database once the process has
+exited, replaces the partition salt (`verifier-store.ts`) and tells `forgetEvents` so in that turn, puts the verifier host to sleep and waits for its process to exit (ten
+seconds at most), taking what it held in memory (`forget-node-data.ts`). Every step is tried even when an earlier one failed, and the first failure is reported last. It tells `forgetEvents` that cached
+data was cleared, which the announcer side answers by forgetting what it kept.
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
 generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierRecordFetch`,

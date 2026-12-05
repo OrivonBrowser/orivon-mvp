@@ -140,9 +140,11 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   // it hands is one the reader may hold data under.
   retiredSpaces.listenHanded((principal, space, route) => { forgets.handed(principal as Principal, space, true, route) })
   retiredSpaces.listen((spaces) => forgets.retired(spaces))
-  // Clearing cached data replaces the salt every stamp is made with: every space ever handed is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.
+  // Clearing cached data replaces the salt every stamp is made with: every space handed before it did is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.
   // The clear is marked when it begins, before the salt is replaced: a quit between that and the end still owes every host the clear at the next start.
   forgetEvents.onClearing(() => { forgets.markClear() })
+  // The stamps the clear retires are the ones named before its salt was replaced, told in the turn it was and not after the wait for the verifier host to exit, so a call named in that wait keeps its stamp.
+  forgetEvents.onSaltReplaced(() => { forgets.saltReplaced() })
   forgetEvents.onCleared(() => { forgets.retiredAll() })
   const hub = createChannelHub({
     forgets,

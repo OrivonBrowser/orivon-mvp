@@ -75,6 +75,43 @@ describe('forgetting what the nodes and the host kept', () => {
     expect(events).toContain('salt replaced')
   })
 
+  it('tells the sender the salt was replaced in the same turn, before the host is put to sleep and before anything is awaited, so a stamp named after it is not one the clear retires', async () => {
+    const events: string[] = []
+    await forgetNodeData({
+      ...deps(events),
+      replaceSalt: () => { events.push('salt replaced'); queueMicrotask(() => { events.push('a turn later') }) },
+      saltReplaced: () => { events.push('sender told') }
+    })
+    expect(events).toEqual(['ipfs node forgotten', 'salt replaced', 'sender told', 'host asleep', 'host exited', 'a turn later'])
+  })
+
+  it('tells the sender nothing when the salt could not be replaced: every stamp is still the one a site is named with', async () => {
+    const events: string[] = []
+    const failing = { ...deps(events), replaceSalt: () => { throw new Error('the salt file is read-only') }, saltReplaced: () => { events.push('sender told') } }
+    await expect(forgetNodeData(failing)).rejects.toThrow('the salt file is read-only')
+    expect(events).not.toContain('sender told')
+  })
+
+  it('ends the clear when the host could not be put to sleep, and then reports it', async () => {
+    const events: string[] = []
+    const failing = { ...deps(events), sleepHost: () => { throw new Error('no host to stop') }, cleared: () => { events.push('cleared') } }
+    await expect(forgetNodeData(failing)).rejects.toThrow('no host to stop')
+    expect(events.at(-1)).toBe('cleared')
+  })
+
+  it('ends the clear when waiting for the host fails, whether it rejects or throws, and then reports it', async () => {
+    for (const hostGone of [async () => { throw new Error('the supervisor failed') }, () => { throw new Error('the supervisor failed') }]) {
+      const events: string[] = []
+      await expect(forgetNodeData({ ...deps(events, hostGone), cleared: () => { events.push('cleared') } })).rejects.toThrow('the supervisor failed')
+      expect(events.at(-1)).toBe('cleared')
+    }
+  })
+
+  it('reports the first failure when the host could not be put to sleep and the clear\'s end also fails', async () => {
+    const failing = { ...deps([]), sleepHost: () => { throw new Error('no host to stop') }, cleared: () => { throw new Error('a listener failed') } }
+    await expect(forgetNodeData(failing)).rejects.toThrow('no host to stop')
+  })
+
   it('tells that cached data was cleared, and also when a step failed, so what remembers what was published forgets it too', async () => {
     const events: string[] = []
     await forgetNodeData({ ...deps(events), cleared: () => { events.push('cleared') } })

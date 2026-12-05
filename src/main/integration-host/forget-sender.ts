@@ -98,7 +98,7 @@ export interface ForgetSender {
   /** The browser retired `spaces`: every integration that was handed one hears of those it was handed. True once what is owed for them is written down (or there is no ledger), false when the ledger could not take it. */
   readonly retired: (spaces: readonly string[]) => boolean
   /**
-   * The browser cleared what it kept about the sites visited, and replaced what every stamp is made with: every space ever handed to any integration is retired, the ones this sender holds
+   * The browser cleared what it kept about the sites visited, and replaced what every stamp is made with: every space handed to any integration before it did (`saltReplaced`) is retired, the ones this sender holds
    * a record of told one by one, and each integration that was handed one, or whose host runs, is told that all are, so it drops what it kept under a stamp this sender lost, trimmed or never held.
    * That is owed to each of them, asleep or not running, until its host's page received it.
    */
@@ -109,6 +109,12 @@ export interface ForgetSender {
    * is one clear begun and each `retiredAll` one ended, since nothing makes the clears of two Settings pages wait for each other: the mark ends only when every clear that began has ended.
    */
   readonly markClear: () => void
+  /**
+   * The browser replaced the salt every stamp is made with, for a clear in progress, in the turn it did and not after the host that held the old salt has exited: the stamps handed so far are the ones that clear
+   * retires when it ends, since they are the ones named under the old salt, and a stamp handed after it is made with the new salt, which no clear retires, so it is neither owed nor refused and its site is served
+   * as before. A clear whose salt was not replaced retires every stamp handed.
+   */
+  readonly saltReplaced: () => void
   /** Whether some integration has still to be told `space` is retired: a space that is, is not handed to a site again. */
   readonly owes: (space: string) => boolean
   /**
@@ -171,6 +177,11 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
    * while one is in progress names the hosts, so the ledger keeps the mark and a quit still owes each of them the clear.
    */
   let clears = 0
+  /**
+   * The stamps named under the salts the clears in progress replaced, taken in the turn each salt was: what a clear that ends retires. None while no clear in progress replaced its salt (one that could not,
+   * or that was never announced), which retires every stamp handed.
+   */
+  let replacedStamps: Set<string> | undefined
   /** Whether a clear that ended, or one a start could not finish, is not yet written down as owed: every whole write keeps the mark until the ending write has succeeded. */
   let unwritten = false
   /** Every host this sender knows: the ones handed a stamp, every instance and the principal it belongs to, the ones that run and the ones owed something. */
@@ -293,6 +304,9 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
   /** Every stamp some host was handed. */
   const everyStamp = (): string[] => [...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps]))]
 
+  /** The stamps the clear that ends retires: the ones named under the old salt when its salt was replaced, else every one handed. */
+  const clearRetires = (): string[] => replacedStamps === undefined ? everyStamp() : everyStamp().filter((space) => replacedStamps?.has(space) === true)
+
   /** Writes the mark apart from the whole state, naming every host this sender knows. */
   function writeMark (): void {
     const hosts = [...new Set(everyHost())]
@@ -385,6 +399,9 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
       return retire(spaces)
     },
     markClear,
+    saltReplaced () {
+      replacedStamps = new Set([...(replacedStamps ?? []), ...everyStamp()])
+    },
     retiredAll () {
       // Every host of whoever was handed a stamp, whose host runs or who is still owed one, is owed the clear; it is written down with the stamps `retire` owes, before anything is sent.
       // A clear that was never announced is the one clear this ends; the mark is written again, in case the one written when it began could not be.
@@ -393,7 +410,9 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
       clears -= 1
       unwritten = true
       for (const host of everyHost()) oweClear(host)
-      retire(everyStamp())
+      const stamps = clearRetires()
+      if (clears === 0) replacedStamps = undefined
+      retire(stamps)
       for (const host of [...owedAll]) tell(host, live.get(host) ?? [], [], true)
       write(true)
     },

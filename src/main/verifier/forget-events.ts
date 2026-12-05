@@ -7,6 +7,7 @@ type Listener = () => void
 export class ForgetEvents {
   readonly #changed = new Set<Listener>()
   readonly #clearing = new Set<Listener>()
+  readonly #saltReplaced = new Set<Listener>()
   readonly #cleared = new Set<Listener>()
 
   /** Announces or lasting addresses were removed from the node. Returns the unsubscribe. */
@@ -21,6 +22,12 @@ export class ForgetEvents {
     return () => { this.#clearing.delete(listener) }
   }
 
+  /** The salt every stamp is made with was replaced by a clear in progress, before the clear is over: what the clear retires is every stamp named until now. Returns the unsubscribe. */
+  onSaltReplaced (listener: Listener): () => void {
+    this.#saltReplaced.add(listener)
+    return () => { this.#saltReplaced.delete(listener) }
+  }
+
   /** Cached data was cleared: the node's database is gone, and with it every announce. Returns the unsubscribe. */
   onCleared (listener: Listener): () => void {
     this.#cleared.add(listener)
@@ -33,6 +40,10 @@ export class ForgetEvents {
 
   clearing (): void {
     tell(this.#clearing)
+  }
+
+  saltReplaced (): void {
+    tell(this.#saltReplaced)
   }
 
   cleared (): void {

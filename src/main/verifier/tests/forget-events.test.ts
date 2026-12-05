@@ -18,6 +18,18 @@ describe('what is told after a forget', () => {
     expect(changed).toHaveBeenCalledTimes(1)
   })
 
+  it('tells the salt a clear replaced to the ones that asked for it, between the clear beginning and its end', () => {
+    const events = new ForgetEvents()
+    const told: string[] = []
+    events.onClearing(() => { told.push('clearing') })
+    events.onSaltReplaced(() => { told.push('salt replaced') })
+    events.onCleared(() => { told.push('cleared') })
+    events.clearing()
+    events.saltReplaced()
+    events.cleared()
+    expect(told).toEqual(['clearing', 'salt replaced', 'cleared'])
+  })
+
   it('tells a clear that has begun to the ones that asked for it, before it is over', () => {
     const events = new ForgetEvents()
     const clearing = vi.fn()

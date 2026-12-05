@@ -8,6 +8,7 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import { clearMarkOf, fileLedger } from '../../integration-host/forget-ledger.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { forgetEvents } from '../../verifier/forget-events.js'
+import { forgetNodeData } from '../../verifier/forget-node-data.js'
 import { VerifierStore } from '../../verifier/verifier-store.js'
 import { unowedPartitionOf } from '../hosted-partition.js'
 import { retiredSpaces } from '../../verifier/retired-spaces.js'
@@ -202,6 +203,39 @@ describe('a clear of cached data that has begun', () => {
     expect(owes?.(stamp)).toBe(false)
     const served = unowedPartitionOf(() => stamp, owes ?? (() => true), () => {})
     expect(served({} as never, { code: 'IPFS_0_1', writes: false })).toBe(stamp)
+  })
+})
+
+describe('a clear of cached data whose salt is replaced before the verifier host has exited', () => {
+  it('retires the stamps named before the salt was replaced and not one a call is named in the wait: the site\'s next naming is served', async () => {
+    const before = 'b'.repeat(43)
+    const inTheWait = 'w'.repeat(43)
+    retiredSpaces.listen(undefined)
+    retiredSpaces.listenHanded(undefined)
+    const { standards } = setup()
+    retiredSpaces.hand(PRINCIPAL, before)
+    let exit!: () => void
+    const exited = new Promise<void>((resolve) => { exit = resolve })
+    let waiting = false
+    // The deps `forgetNodeData` of the verifier subsystem is given.
+    const clear = forgetNodeData({
+      clearing: () => { forgetEvents.clearing() },
+      forgetIpfsNode: async () => {},
+      replaceSalt: () => {},
+      saltReplaced: () => { forgetEvents.saltReplaced() },
+      sleepHost: () => {},
+      hostGone: async () => { waiting = true; await exited },
+      cleared: () => { forgetEvents.cleared() }
+    })
+    await vi.waitFor(() => { expect(waiting).toBe(true) })
+    retiredSpaces.hand(PRINCIPAL, inTheWait)
+    exit()
+    await clear
+    const owes = hostedForgetsOf(standards)?.owes ?? (() => true)
+    expect(owes(before)).toBe(true)
+    expect(owes(inTheWait)).toBe(false)
+    const served = unowedPartitionOf(() => inTheWait, owes, () => {})
+    expect(served({} as never, { code: 'IPFS_0_1', writes: false })).toBe(inTheWait)
   })
 })
 
