@@ -1,4 +1,4 @@
-// What the person is told when a name cannot be judged, in the sentences the ENS provider of this browser says under `unavailable` (`src/main/standards/failure-words.ts`).
+// What the person is told when a name cannot be judged for a change, in the sentences the record page shows.
 
 export const CANNOT_JUDGE_RESOLVER = "this name's resolver did not accept the change when it was tried, so nothing was sent"
 export const CANNOT_READ_RESOLVER = "this name's resolver did not give the contenthash it holds now, so nothing was sent"

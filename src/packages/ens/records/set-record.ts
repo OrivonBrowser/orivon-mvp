@@ -1,15 +1,16 @@
-// `setRecord` of `NAMES_0_2` for a `.eth` name, as this resolver does it: it reads who controls the name and whether the person's account may change it (`manager.ts`), builds the
-// resolver's `setContenthash` in the form that resolver takes, asks the person's wallet to sign it as an ordinary call of a contract this declaration lists (`declaration.ts`
-// `contracts`), sends what was signed through the person's nodes, and reads the name again once a block the nodes verified holds the transaction. It says, with the call it asks
-// the wallet to sign, what the name's other records are (`UseOptions.otherRecords`), which the sheet draws as this resolver's own word. It holds no key and no node.
+// The change of where a `.eth` name points, as the record page makes it: it reads who controls the name and whether the person's account may change it (`manager.ts`), builds the
+// resolver's `setContenthash` in the form that resolver takes, asks the person's wallet to sign it as an ordinary call of a contract the resolver's declaration lists (`../integration/declaration.ts`
+// `contracts`, which is how the sheet words it), sends what was signed through the person's nodes, and reads the name again once a block the nodes verified holds the transaction. It says, with
+// the call it asks the wallet to sign, what the name's other records are (`UseOptions.otherRecords`): an integration's own `use` honours it, a site's ignores it, and the sheet then draws the
+// cautious words as the browser's own. It holds no key and no node.
 import { keccak256, parseTransaction } from 'viem'
 import type { Hex } from 'viem'
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { contenthashAddress } from '../../../protocols/ens/contenthash-encode.js'
-import { ensNameFromHost } from './name.js'
+import { ensNameFromHost } from '../integration/name.js'
 import { readContenthash, readManagement } from './manager.js'
 import { chainReadOf } from './use-chain-read.js'
-import type { Handle } from './use-nodes.js'
+import type { Handle } from '../integration/use-nodes.js'
 
 const MAINNET = 1
 /** How often it asks for the receipt, and how long before the call's end it stops, so the answer still arrives. */
@@ -52,14 +53,14 @@ const wait = async (ms: number, signal: AbortSignal): Promise<void> => await new
 })
 
 /** One function of a code the person granted this integration, or the failure that says it is not available. */
-async function functionOf (context: IntegrationCallContext, deps: SetRecordDeps, code: string, name: string, options?: Parameters<Use>[1]): Promise<(...args: unknown[]) => Promise<unknown>> {
+async function functionOf (context: Pick<IntegrationCallContext, 'use'>, deps: SetRecordDeps, code: string, name: string, options?: Parameters<Use>[1]): Promise<(...args: unknown[]) => Promise<unknown>> {
   const handle = await (context.use as unknown as Use)(code, options)
   const fn = handle?.[name]
   if (fn === undefined) throw deps.unavailable('no account or node is set to change a name')
   return fn
 }
 
-export async function setRecord (context: IntegrationCallContext, deps: SetRecordDeps, rawName: string, hash: Hex, valueAddress: string): Promise<SetRecordAnswer> {
+export async function setRecord (context: Pick<IntegrationCallContext, 'use' | 'signal' | 'deadlineAt'>, deps: SetRecordDeps, rawName: string, hash: Hex, valueAddress: string): Promise<SetRecordAnswer> {
   const name = ensNameFromHost(rawName)
   const now = deps.now ?? Date.now
   const sleep = deps.wait ?? wait

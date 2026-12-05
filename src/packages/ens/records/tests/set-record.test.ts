@@ -5,8 +5,8 @@ import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { setContenthashCall } from '../manager.js'
 import { setRecord } from '../set-record.js'
 import type { SetRecordDeps } from '../set-record.js'
-import { LEGACY, ME, MIRROR, OTHER, chainRead, ethEntries, labelOf } from './ens-chain-model.test-helpers.js'
-import type { World } from './ens-chain-model.test-helpers.js'
+import { LEGACY, ME, MIRROR, OTHER, chainRead, ethEntries, labelOf } from '../../integration/tests/ens-chain-model.test-helpers.js'
+import type { World } from '../../integration/tests/ens-chain-model.test-helpers.js'
 
 // A change of a record through the person's wallet: who may change the name is judged from the chain, the call is signed as an ordinary call of a declared contract with the resolver's own
 // word on the name's other records, and what was signed must be what was asked for before it is sent.
@@ -69,7 +69,7 @@ function rig (over: { readonly account?: string, readonly signs?: (tx: { to: str
   return { context, deps, seen }
 }
 
-describe('the ENS resolver changing where a name points', () => {
+describe('the ENS record page changing where a name points', () => {
   it('asks the wallet to sign the resolver\'s own call with its word on the other records, sends what was signed, and answers sent while the name still reads the old value', async () => {
     const { context, deps, seen } = rig()
     const answer = await setRecord(context, deps, NAME, NEW_HASH, NEW_ADDRESS)
