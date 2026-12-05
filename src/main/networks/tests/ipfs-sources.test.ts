@@ -59,7 +59,7 @@ describe('the IPFS card, over a registry that holds the package', () => {
     const quiet = (): (() => void) => () => {}
     return {
       now: () => 5_000_000,
-      loadOrder: { rows: () => [], nodeSources: () => nodeCardSourcesOf(service), useIpfsSource: () => true, onChange: (listener) => service.onChange(listener) },
+      loadOrder: { rows: () => [], nodeSources: () => nodeCardSourcesOf(service), useIpfsSource: () => true, useRowMode: () => false, onChange: (listener) => service.onChange(listener) },
       settings: { get: () => true as never, set: () => ({ ok: true }), onChange: quiet },
       lightClient: { view: () => ({ state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] }), forcedOff: () => false, process: () => undefined, onChange: quiet },
       ipfs: { state: () => ({ state: 'off' }), processInfo: () => undefined, onChange: quiet },

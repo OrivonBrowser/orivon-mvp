@@ -6,7 +6,7 @@ import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD } from '../../../packages/swar
 import { SWARM_PACKET } from '../../../packages/swarm/listing.js'
 import { parseLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
-import { originOf } from '../../preinstalled/snapshot.js'
+import { originOf } from '../install-entry-points.js'
 import { loadOrderOf, modeOfEarlier, useModeOfEarlier } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
@@ -67,13 +67,13 @@ describe('the Swarm row a packet took over from an earlier build', () => {
     expect(modeOf(now)).toBe('ask')
   })
 
-  it('carries nothing before the packet\'s row is there, and carries when it is', () => {
+  it('carries nothing before the packet\'s row is there, and gives the row the mode as it arrives', () => {
     const now = open(earlierProfile('off'))
     now.seedBuiltIns(NOW)
     expect(now.carryModes(CARRIES), 'the packet has not been added').toBe(0)
     addPacket(now)
-    expect(now.carryModes(CARRIES)).toBe(1)
-    expect(modeOf(now)).toBe('off')
+    expect(modeOf(now), 'the row arrived with the mode the person kept').toBe('off')
+    expect(now.carryModes(CARRIES), 'nothing is left to carry').toBe(0)
   })
 
   it('carries nothing in a private window, and leaves a row the person never changed On', () => {

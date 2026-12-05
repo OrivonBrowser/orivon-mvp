@@ -8,7 +8,7 @@ import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
 import { ipfsSourceOf } from '../../../protocols/resolution/load-order.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
-import { originOf } from '../../preinstalled/snapshot.js'
+import { originOf } from '../install-entry-points.js'
 import { asEarlierRows, loadOrderOf } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'

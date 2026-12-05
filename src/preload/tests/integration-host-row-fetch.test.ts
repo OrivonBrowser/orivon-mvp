@@ -22,6 +22,7 @@ function standing (rowFetch?: HostBridge['rowFetch']) {
   let dispatch: HostDispatch | undefined
   const bridge: HostBridge = {
     provide: (_code, _names, handed) => { dispatch = handed },
+    onForget: () => {},
     use: async () => await Promise.resolve([]),
     callCode: async () => await Promise.resolve(null),
     callStream: () => ({ next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} }),

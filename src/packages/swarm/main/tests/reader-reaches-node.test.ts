@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { ownLoopbackPortCheck } from '../../../../broker/transport/own-loopback-ports.js'
 import { declaredListens } from '../../../../main/verifier/page-node.js'
-import { originOf } from '../../../../main/preinstalled/snapshot.js'
+import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { SWARM_PACKET } from '../../listing.js'
 import { SWARM_API_PORT, SWARM_NODE_DECLARATION, SWARM_P2P_PORT, SWARM_PROTOCOL_DECLARATION } from '../../integration/declaration.js'
 
