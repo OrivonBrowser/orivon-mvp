@@ -246,6 +246,39 @@ describe('the verifier subsystem', () => {
       expect(slept).not.toHaveBeenCalled()
     })
 
+    it('puts a running host to sleep when "Use tunnel to run network nodes" flips or the browser-wide tunnel moves, so its next start says what a tunnelled website may read now', async () => {
+      let follow = true
+      let everywhere = true
+      const launched = await launchWith(() => 'node')
+      const { setOwnRequests } = await import('../../route/own-requests.js')
+      const own = (): Parameters<typeof setOwnRequests>[0] => ({ everywhere: () => everywhere, isRouted: () => everywhere, tunnel: async () => new Response(), direct: async () => new Response(), directSession: () => ({}) })
+      setOwnRequests(own())
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => follow })
+      const readsNodes = (index: number): unknown => (forks()[index]?.sent as Array<{ type: string, config?: { tunnelSitesReadNodes?: unknown } }>).find((message) => message.type === 'start')?.config?.tunnelSitesReadNodes
+      const up = async (index: number): Promise<void> => {
+        void launched.request()
+        for (let tick = 0; tick < 50 && !(forks()[index]?.sent ?? []).some((message) => (message as { type: string }).type === 'start'); tick++) await vi.advanceTimersByTimeAsync(20)
+        forks()[index]?.listens()
+      }
+      await up(0)
+      expect(readsNodes(0), 'nodes on the tunnel the browser is on').toEqual({ nym: true, socks5: false, integration: false })
+      follow = false
+      launched.tunnelDefaultChanged()
+      expect(forks()[0]?.killed, 'the running host is not kept with the value it started with').toBe(true)
+      forks()[0]?.emit('exit', 0)
+      await up(1)
+      expect(readsNodes(1), 'a node left direct serves no tunnelled website').toEqual({ nym: false, socks5: false, integration: false })
+      follow = true
+      launched.tunnelDefaultChanged()
+      expect(forks()[1]?.killed).toBe(true)
+      forks()[1]?.emit('exit', 0)
+      everywhere = false
+      launched.tunnelDefaultChanged()
+      await up(2)
+      expect(readsNodes(2), 'a browser off the tunnel runs its nodes direct').toEqual({ nym: false, socks5: false, integration: false })
+      setOwnRequests(undefined)
+    })
+
     it('stops only the IPFS node when the lookup service changes, tells the running host, and leaves it and the light client running', async () => {
       let allowed = true
       const launched = await launchWith(() => 'node')
