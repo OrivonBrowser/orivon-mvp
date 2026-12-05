@@ -11,9 +11,6 @@ import { btcPath, KIND_OF_PURPOSE, parseBtcPath } from './btc-paths.js'
 import type { BtcPath } from './btc-paths.js'
 import { derivationsOf, pathSegments, readPsbt } from './psbt-inspect.js'
 
-/** The payload type a refund is asked of an Account with. */
-export const BTC_SWAP_REFUND = 'btc-swap-refund'
-
 /** The sequence of a refund input: below the final value, so the transaction's time lock counts, and not the highest below it, so it can be replaced. */
 export const REFUND_SEQUENCE = 0xfffffffd
 /** The highest fee rate a refund is built or signed at, in satoshis per virtual byte. */

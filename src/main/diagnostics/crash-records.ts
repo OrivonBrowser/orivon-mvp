@@ -115,6 +115,8 @@ export interface RunMarker {
   readonly endedBy?: 'window-system'
   /** The main process's stalls up to that moment, with `endedBy`. */
   readonly stalls?: StallCounts
+  /** When integration hosts ended with no crash record to name it (the newest ones, milliseconds since the epoch): a dump written about then is a host's and is deleted at the next start, however late it came. */
+  readonly hostEnds?: readonly number[]
 }
 
 /** The `reason` of an unclean-exit record whose run the window system ended. */
@@ -130,10 +132,12 @@ export function parseMarker (text: string): RunMarker | undefined {
   try {
     const value = JSON.parse(text) as Partial<RunMarker> | null
     if (typeof value !== 'object' || value === null) return undefined
-    const { sessionId, pid, startedAt, endedBy, stalls } = value
+    const { sessionId, pid, startedAt, endedBy, stalls, hostEnds } = value
     if (typeof sessionId !== 'string' || sessionId === '' || typeof pid !== 'number' || typeof startedAt !== 'number') return undefined
-    if (endedBy !== 'window-system') return { sessionId, pid, startedAt }
-    return { sessionId, pid, startedAt, endedBy, ...(isStallCounts(stalls) ? { stalls: { over1s: stalls.over1s, over5s: stalls.over5s, longestMs: stalls.longestMs } } : {}) }
+    const ends = Array.isArray(hostEnds) ? hostEnds.filter((at): at is number => typeof at === 'number' && Number.isFinite(at)) : []
+    const base = { sessionId, pid, startedAt, ...(ends.length === 0 ? {} : { hostEnds: ends }) }
+    if (endedBy !== 'window-system') return base
+    return { ...base, endedBy, ...(isStallCounts(stalls) ? { stalls: { over1s: stalls.over1s, over5s: stalls.over5s, longestMs: stalls.longestMs } } : {}) }
   } catch {
     return undefined
   }

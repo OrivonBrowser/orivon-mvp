@@ -136,6 +136,35 @@ describe('cautions the shell adds', () => {
     expect(withCautions(crypto, ['said']).chips).toEqual([chip('caution', 'said'), theirs('only theirs')])
   })
 
+  it('take a drawn caution out of the rows too: a row that said only those words is dropped, and a row that said more keeps the rest', () => {
+    const row = (value: string) => ({ label: 'Details', value, payload: true })
+    const facts = { headline: 'h', rows: [row('It lets another key sign for this key.'), row('Text: "hi". It lets another key sign for this key. Tags: delegation x 1.'), row('It proves it. It lets another key sign for this key.'), row('Tags: one.')], chips: [] }
+    const out = withCautions(facts, ['It lets another key sign for this key'])
+    expect(out.chips).toEqual([chip('caution', 'It lets another key sign for this key')])
+    expect(out.rows).toEqual([row('Text: "hi". Tags: delegation x 1.'), row('It proves it.'), row('Tags: one.')])
+  })
+
+  it('take out only a whole sentence of the same words, never a part of a longer one', () => {
+    const row = (value: string) => ({ label: 'Details', value, payload: true })
+    const facts = { headline: 'h', rows: [row('It lets another key sign for this key and more.'), row('Does It lets another key sign for this key.'), row('It lets another key sign for this keys.')], chips: [] }
+    expect(withCautions(facts, ['It lets another key sign for this key']).rows).toEqual(facts.rows)
+  })
+
+  it('leave the rows as they were when the caution is not drawn because the strip is full, or when no row says it', () => {
+    const rows = [{ label: 'Details', value: 'It lets another key sign for this key.' }]
+    const full = { headline: 'h', rows, chips: [] }
+    expect(withCautions(full, ['a', 'b', 'c', 'd', 'It lets another key sign for this key']).rows).toEqual(rows)
+    const none = { headline: 'h', rows: [{ label: 'Details', value: 'Text: "hi".' }], chips: [] }
+    expect(withCautions(none, ['It lets another key sign for this key']).rows).toBe(none.rows)
+  })
+
+  it('take the rows of a caution a chip of the browser already says out as well, drawing the chip once', () => {
+    const facts = { headline: 'h', rows: [{ label: 'Details', value: 'said.' }, { label: 'Details', value: 'kept.' }], chips: [chip('caution', 'said')] }
+    const out = withCautions(facts, ['said'])
+    expect(out.chips).toEqual([chip('caution', 'said')])
+    expect(out.rows).toEqual([{ label: 'Details', value: 'kept.' }])
+  })
+
   it('count a chip cut short with three dots as the words it was cut from, whoever cut it, and no other chip that begins the same', () => {
     const long = 'This token is not one the browser knows: the amount is in its smallest unit'
     const theirs = (text: string) => ({ ...chip('caution', text), quoted: true as const })

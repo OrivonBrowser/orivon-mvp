@@ -10,6 +10,7 @@ import { knownToken, PERMIT2 } from '../eth/eth-known.js'
 import { parseSignIn, signInUriIsOnDomain } from '../eth/eth-siwe.js'
 import type { SignIn } from '../eth/eth-siwe.js'
 import { nostrTonePayload } from '../nostr/nostr-decoder.js'
+import { readingWarningsOf } from '../reading-warnings.js'
 import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { ethBody, isEthPayloadType } from '../sign-payloads/eth.js'
 import { NOSTR_EVENT } from '../sign-payloads/nostr.js'
@@ -142,6 +143,9 @@ function screenEth (input: ScreeningInput): Screening {
   return { risk: ETH_RISK[reading.kind], warnings: [], ...named }
 }
 
+/** The warnings of the browser's own reading, from the table the decoders declare theirs in. */
+const readingWarningsFor = (input: ScreeningInput): readonly string[] => readingWarningsOf(input.payloadType, input.payload, input.btc === undefined ? {} : { btc: input.btc })
+
 const isBtcMessage = (payloadType: string): boolean => payloadType === BTC_BIP322 || payloadType === BTC_BIP137
 
 /** The risk of one signing request. A payload the browser cannot read is severe, and so is a payload type it has no table for. */
@@ -153,10 +157,12 @@ export function screenPayload (input: ScreeningInput): Screening {
     case BTC_SWAP_REFUND:
     case BTC_BIP322:
     case BTC_BIP137:
-      return hasPsbtMagic(input.payload) === !isBtcMessage(input.payloadType) ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [] } : UNREADABLE
+      return hasPsbtMagic(input.payload) === !isBtcMessage(input.payloadType)
+        ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [], readingWarnings: readingWarningsFor(input) }
+        : UNREADABLE
     case NOSTR_EVENT: {
       const tone = nostrTonePayload(input.payload)
-      return tone === null ? UNREADABLE : { risk: tone, warnings: [] }
+      return tone === null ? UNREADABLE : { risk: tone, warnings: [], readingWarnings: readingWarningsFor(input) }
     }
     default:
       return UNREADABLE

@@ -23,8 +23,8 @@ export type LinkRefusal = 'unreadable' | 'busy' | 'declined' | 'failed'
 /** What opening the sheet came to. The payment itself is the sheet's and the payments': a link is done once the sheet is up. */
 export type LinkPaid = { readonly kind: 'begun' } | { readonly kind: 'refused', readonly why: LinkRefusal }
 
-/** Opens the payment sheet on the tab that held the link for the request the link made. */
-export type LinkPayer = (from: { readonly tab: unknown, readonly origin: string }, request: PaymentRequest) => Promise<LinkPaid>
+/** Opens the payment sheet on the tab that held the link for the request the link made, as the integration named `readBy` read it. */
+export type LinkPayer = (from: { readonly tab: unknown, readonly origin: string }, request: PaymentRequest, readBy: string) => Promise<LinkPaid>
 
 export interface LinkPayerDeps {
   readonly requests: Pick<PayRequests, 'beginInternal'>
@@ -44,7 +44,7 @@ function refusalOf (error: unknown): LinkRefusal {
 
 export function createLinkPayer (deps: LinkPayerDeps): LinkPayer {
   const log = deps.log ?? ((message: string) => { console.warn(message) })
-  return async (from, request) => {
+  return async (from, request, readBy) => {
     const read = readOffer(request, deps.now())
     if (!read.ok) {
       log(`[pay] a link's request was not read: ${read.message}`)
@@ -56,7 +56,7 @@ export function createLinkPayer (deps: LinkPayerDeps): LinkPayer {
       await deps.requests.beginInternal({
         origin: from.origin,
         sender: from.tab,
-        offer: read.offer,
+        offer: { ...read.offer, amountBy: readBy },
         ask: read.ask,
         stillOn: () => deps.stillOn(from.tab, from.origin),
         grant: async () => await Promise.resolve({ signal: never, release: () => {} }),
@@ -135,7 +135,7 @@ export function createPaymentLinks (deps: PaymentLinksDeps): PaymentLinks {
       await tell(`${asked.name} says: ${reading.words}`)
       return
     }
-    const opened = await deps.pay(from, reading.request)
+    const opened = await deps.pay(from, reading.request, asked.name)
     if (opened.kind === 'begun') return
     log(`[pay] a payment link was not paid: ${opened.why}`)
     // A sheet already up on the tab, or the person's own no, needs no word; a link the browser could not use, or a payment it could not start, does.

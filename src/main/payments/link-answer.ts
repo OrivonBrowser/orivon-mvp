@@ -1,8 +1,8 @@
 // What a link scheme that opens payments answers when the browser asks it what a link asks to be paid (`LINK_PAYMENT_0_1`'s `read`), checked before anything is shown or used.
 // The row's answer is its word and nothing more: the module's shape has already been held, so this file holds what the shape cannot say. Exactly one of the request and the words is set; the words are
 // plain and bounded, as the row spoke them; and every destination the request names (an address, an invoice) is written in the link itself, so a row can read a link its own way but can never
-// send the person's money somewhere the link did not name. The amount is held to the link as well: it is a number the link writes, or the amount of an invoice the link carries, so a row can never ask for
-// more than the link does (the sheet shows it beside the page that held the link, as that page's ask). Pure.
+// send the person's money somewhere the link did not name. The amount is held to the link as far as the link allows: it is a number the link writes, or the amount of an invoice the link carries. A link scheme declares
+// no parameter that is its amount, so which number of the link is the amount is the row's reading, and the sheet says so (`PayOffer.amountBy`). Pure.
 import type { PaymentAccept, PaymentRequest } from '../../contracts/index.js'
 import { decodeBolt11 } from '../../payments/bolt11.js'
 import { parseUnits } from '../../payments/units.js'

@@ -21,7 +21,7 @@ code, so the two share their rows. The event payload an Account signs is
 [`nostr-0-1.json`](../../standards/official/nostr-0-1.json), registered with its decoder in
 [`builtin-decoders.ts`](../../main/standards/builtin-decoders.ts).
 
-**What it depends on.** [`../`](../README.md) (the Account, Crypto and address list types, the key layer in
+**What it depends on.** [`../`](../README.md) (the Account, Crypto and address list types, the table its decoder declares its warnings into, the key layer in
 [`../keys/`](../keys/README.md)), [`../../contracts/`](../../contracts/) for the error codes, the types of
 [`../../standards/`](../../standards/README.md) (`BuiltinDecoder`, `ConformanceInvoke`), and the pinned noble and
 scure packages. `nostr-decoder.ts` and the files it imports are read by `src/main/standards/builtin-decoders.ts`.

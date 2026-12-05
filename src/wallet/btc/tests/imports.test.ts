@@ -22,8 +22,8 @@ describe('what the Bitcoin folder imports', () => {
     expect(sources(BTC).length).toBeGreaterThanOrEqual(10)
   })
 
-  it('is its own files, the pinned noble and scure packages, the wallet types it implements, the one spelling of hidden characters, and for the conformance file alone the type its run calls it through and the key layer that derives the published vector\'s key', () => {
-    const allowed = /^(?:@noble\/(?:curves|hashes)(?:\/[\w./-]+)?|@scure\/(?:base|btc-signer)|\.\/[\w-]+\.js|\.\.\/(?:crypto|account|address-list|key-list|answer-verdict)\.js|\.\.\/sign-payloads\/btc\.js|\.\.\/\.\.\/standards\/decoders\/hidden-characters\.js)$/
+  it('is its own files, the pinned noble and scure packages, the wallet types it implements and the table its decoder declares its warnings into, the one spelling of hidden characters, and for the conformance file alone the type its run calls it through and the key layer that derives the published vector\'s key', () => {
+    const allowed = /^(?:@noble\/(?:curves|hashes)(?:\/[\w./-]+)?|@scure\/(?:base|btc-signer)|\.\/[\w-]+\.js|\.\.\/(?:crypto|account|address-list|key-list|answer-verdict|reading-warnings)\.js|\.\.\/sign-payloads\/btc\.js|\.\.\/\.\.\/standards\/decoders\/hidden-characters\.js)$/
     // The file that presents the Crypto to the conformance run derives the key of the published vector, so it alone may reach the key layer and the run's own type.
     const conformanceOnly = /^(?:\.\.\/\.\.\/standards\/conformance\.js|\.\.\/keys\/(?:hd|mnemonic)\.js)$/
     for (const file of sources(BTC)) {

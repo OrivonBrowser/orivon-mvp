@@ -64,7 +64,7 @@ export class DiagnosticsService {
   private running: RunMarker | undefined
   private ended = false
   private windowEnd = false
-  /** When integration hosts ended with no record to name it (the newest `HOST_ENDS_KEPT`), so a dump written about then is still taken for a host's. */
+  /** When integration hosts ended with no record to name it (the newest `HOST_ENDS_KEPT`), so a dump written about then is still taken for a host's. The run marker holds them too, for the next start. */
   private readonly hostEnds: number[] = []
 
   constructor (private readonly env: ServiceEnv) {
@@ -99,8 +99,8 @@ export class DiagnosticsService {
   /** Reads what the last run left, records an unclean exit, marks this run as running and clears old dumps. */
   begin (): void {
     const now = this.env.now()
-    this.dropHostDumps()
     const previous = this.marker.read()
+    this.dropHostDumps(previous?.hostEnds)
     const dumpAt = previous === undefined ? undefined : uncleanExitDump(previous, this.store.list(), listDumps(this.env.crashDumpsDir))
     const unclean = uncleanExitRecord(previous, this.store.list(), idFromBytes(this.env.randomBytes(8)), dumpAt)
     if (unclean !== undefined) this.store.add(unclean, now)
@@ -164,10 +164,11 @@ export class DiagnosticsService {
   }
 
   /** Deletes the dumps of an integration host's crashes, which may hold the seeds of an Account: the record stays, with no dump to offer. Crashpad writes a dump before the process is reported gone, but a late one is found at the next ask or start. */
-  private dropHostDumps (): void {
+  private dropHostDumps (earlier: readonly number[] = []): void {
     const records = this.store.list()
-    if (this.hostEnds.length === 0 && !records.some(isHostCrash)) return
-    removeDumps(hostDumps(records, listDumps(this.env.crashDumpsDir), this.hostEnds))
+    const ends = [...earlier, ...this.hostEnds]
+    if (ends.length === 0 && !records.some(isHostCrash)) return
+    removeDumps(hostDumps(records, listDumps(this.env.crashDumpsDir), ends))
   }
 
   /** An integration host ended and no crash record names it (Orivon ended it, or its page was already gone): the dumps written about now are deleted as a host's, since nothing else would class them. */
@@ -175,6 +176,11 @@ export class DiagnosticsService {
     this.hostEnds.push(this.env.now())
     if (this.hostEnds.length > HOST_ENDS_KEPT) this.hostEnds.shift()
     this.dropHostDumps()
+    // On disk beside the marker before this returns: a run that ends before a late dump is swept leaves the next start the times to sweep it by, and never a dump to attach to the run's end.
+    if (this.running !== undefined && !this.ended) {
+      this.running = { ...this.running, hostEnds: [...this.hostEnds] }
+      this.marker.write(this.running)
+    }
   }
 
   /** An error that ends the process. Written synchronously, because nothing runs after it; only the first of a run is kept. */

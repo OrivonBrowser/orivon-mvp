@@ -125,10 +125,9 @@ describe('the warnings of the browser\'s own reading', () => {
     expect(elsewhere.readingWarnings).toEqual([])
   })
 
-  it('are empty for a request that warns of nothing, and absent for a request of another code', () => {
+  it('are empty for a request that warns of nothing, and absent for a request the browser cannot read', () => {
     expect(eth(transaction({ to: SPENDER, value: 10n ** 18n }), 'eth-transaction').readingWarnings).toEqual([])
-    const note = encodeNostrEvent({ created_at: 1_700_000_000, kind: 1, tags: [], content: 'x' }) ?? new Uint8Array()
-    expect(screenPayload({ payloadType: 'nostr-event', payload: note, origin: SITE })).not.toHaveProperty('readingWarnings')
+    expect(screenPayload({ payloadType: 'unheard-of', payload: text('x'), origin: SITE })).not.toHaveProperty('readingWarnings')
   })
 })
 
@@ -276,6 +275,28 @@ describe('a Nostr event', () => {
   it('is severe for bytes that are not an event', () => {
     expect(nostr(text('{"kind":1}')).risk).toBe('severe')
   })
+
+  describe('the warnings of the browser\'s own reading', () => {
+    const DELEGATION = ['delegation', 'a'.repeat(64), 'kind=1', 'b'.repeat(128)]
+
+    it('say what a delegation and each kind of login let another do, as fixed sentences with no full stop', () => {
+      expect(nostr(event(1, [DELEGATION]))).toMatchObject({ warnings: [], readingWarnings: ['It lets another key sign for this key'] })
+      expect(nostr(event(22_242, [['relay', 'wss://relay.example/']])).readingWarnings).toEqual(['It proves to a relay that this key is yours'])
+      expect(nostr(event(27_235, [['u', 'https://api.example/x'], ['method', 'GET']])).readingWarnings).toEqual(['It lets whoever receives it act as this key for the web request named next'])
+      expect(nostr(event(22_242, [['relay', 'wss://relay.example/'], DELEGATION])).readingWarnings).toEqual(['It proves to a relay that this key is yours', 'It lets another key sign for this key'])
+    })
+
+    it('hold none of the page\'s words: a login\'s address stays a row of the reading', () => {
+      const login = nostr(event(27_235, [['u', 'https://api.example/secret-path'], ['method', 'POST']]))
+      expect(JSON.stringify(login.readingWarnings)).not.toMatch(/api\.example|secret-path|POST/)
+    })
+
+    it('are empty for an event that warns of nothing, and absent for bytes that are not an event', () => {
+      expect(nostr(event(1)).readingWarnings).toEqual([])
+      expect(nostr(event(0)).readingWarnings).toEqual([])
+      expect(nostr(text('{"kind":1}'))).not.toHaveProperty('readingWarnings')
+    })
+  })
 })
 
 describe('a Bitcoin request', () => {
@@ -298,6 +319,37 @@ describe('a Bitcoin request', () => {
     const frame = messagePayload(ownAddress(BIP84(0), 'p2wpkh'), text('prove it'))
     expect(btc(frame, 'btc-bip322').risk).toBe('medium')
     expect(btc(frame, 'btc-bip137').risk).toBe('medium')
+  })
+
+  describe('the warnings of the browser\'s own reading', () => {
+    const noteOutput = (text: string): Uint8Array => Uint8Array.from([0x6a, text.length, ...new TextEncoder().encode(text)])
+
+    it('are the decoder\'s lines, as their words, apart from the screening\'s own warnings', () => {
+      const burn = btc(psbt([spend(1_000_000n)], [{ script: stranger, amount: 898_000n }, { script: noteOutput('burn'), amount: 100_000n }]))
+      expect(burn).toMatchObject({ warnings: [], readingWarnings: ['0.001 BTC is destroyed by a data output'] })
+      const expensive = btc(psbt([spend(1_000_000n)], [{ script: stranger, amount: 300_000n }]))
+      expect(expensive).toMatchObject({ warnings: [], readingWarnings: ['the fee is very high'] })
+    })
+
+    it('name inputs that contradict themselves, and say a fee that two of the decoder\'s lines flag only once', () => {
+      const contradicting = psbt([spend(1_000_000n, { txid: 'ab'.repeat(32) })], [{ script: stranger, amount: 900_000n }])
+      expect(btc(contradicting).readingWarnings).toEqual(['the inputs contradict themselves, so nothing here can be trusted'])
+      const toTheFee = psbt([spend(1_000_000n)], [{ script: noteOutput('hi'), amount: 0n }])
+      expect(btc(toTheFee).readingWarnings).toEqual(['the fee is very high'])
+    })
+
+    it('are empty for a payment that warns of nothing, for a swap refund of such a PSBT and for a message', () => {
+      const plain = psbt([spend(1_000_000n)], [{ script: stranger, amount: 300_000n }, { script: change, amount: 699_000n }])
+      expect(btc(plain).readingWarnings).toEqual([])
+      expect(btc(plain, 'btc-swap-refund').readingWarnings).toEqual([])
+      expect(btc(messagePayload(ownAddress(BIP84(0), 'p2wpkh'), text('prove it')), 'btc-bip322').readingWarnings).toEqual([])
+    })
+
+    it('are the same whatever the wallet knows of the outputs, and are absent from a request the browser cannot read', () => {
+      const expensive = psbt([spend(1_000_000n)], [{ script: stranger, amount: 300_000n }])
+      expect(screenPayload({ payloadType: 'btc-psbt', payload: expensive, origin: SITE }).readingWarnings).toEqual(['the fee is very high'])
+      expect(btc(messagePayload(ownAddress(BIP84(0), 'p2wpkh'), text('prove it')), 'btc-psbt')).not.toHaveProperty('readingWarnings')
+    })
   })
 
   it('does not rate a message as a transaction or a transaction as a message', () => {
