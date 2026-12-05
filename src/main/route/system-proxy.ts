@@ -24,7 +24,7 @@ const UNKNOWN: Snapshot = { applies: true, at: Number.NEGATIVE_INFINITY }
 /** An ordinary host stands for this computer's own connections. */
 const SNAPSHOT_URL = 'https://example.com/'
 /** As long as the broker keeps its own answer for one URL (`broker/transport/proxy-probe.ts`). */
-const SNAPSHOT_TTL_MS = 5_000
+export const SNAPSHOT_TTL_MS = 5_000
 /** How long the question may take: a probe that never settles counts as a question that failed, so a proxy applies (`systemProxyAppliesNow`). */
 export const SNAPSHOT_ASK_TIMEOUT_MS = 10_000
 const TIMED_OUT = Symbol('timed out')
@@ -34,6 +34,13 @@ let snapshot: Snapshot = UNKNOWN
 let asking = false
 /** The settings changed while a question was on its way: it may have been asked of the old ones, so another follows it. */
 let askAgain = false
+/** That follow-up is the question for a change the mirror saw (`systemProxyChanged`), not one an old answer asked for. */
+let askAgainForChange = false
+/**
+ * The one more question owed for every change the mirror saw, whatever its first answer says: Chromium's own session may not have read the change yet, or only an earlier one of two changes close together,
+ * and a copy of the settings it did not check is applied at once, so the answer is asked for again after the time it is kept. Never more than one for a change, and a newer change or a new probe takes it back.
+ */
+let recheck: ReturnType<typeof setTimeout> | undefined
 /** Who is told of a change, and for the first answer after the unknown one, whether the route it decides is decided by the answer at all (`onSystemProxyAppliesChanged`). */
 const moved = new Map<() => void, (() => boolean) | undefined>()
 
@@ -67,6 +74,8 @@ export function onSystemProxyAppliesChanged (listener: () => void, decides?: () 
 export function setSystemProxyProbe (next: SystemProxyProbe | undefined): void {
   probe = next
   unanswered = false
+  clearTimeout(recheck)
+  recheck = undefined
   keep(UNKNOWN)
 }
 
@@ -131,15 +140,33 @@ export function systemProxyAppliesNow (now: () => number = Date.now): boolean {
 
 /**
  * The computer's own proxy settings changed, as the proxy mirror saw: the question is asked again now, whatever the age of the last answer, and a new answer that differs is told to `onSystemProxyAppliesChanged`. A reader
- * that opens nothing new (a network node's host on steady sockets) reads nothing, so the answer would otherwise wait for the next one that does. A question already on its way is followed by another.
+ * that opens nothing new (a network node's host on steady sockets) reads nothing, so the answer would otherwise wait for the next one that does. A question already on its way is followed by another. The session
+ * the question goes to is Chromium's own and may not have read the change yet, so whatever the answer says it is asked for once more after `SNAPSHOT_TTL_MS`, and no more than once for the change.
  */
 export function systemProxyChanged (now: () => number = Date.now): void {
-  if (asking) askAgain = true
-  else ask(now)
+  clearTimeout(recheck)
+  recheck = undefined
+  if (asking) {
+    askAgain = true
+    askAgainForChange = true
+  } else {
+    ask(now, true)
+  }
 }
 
-/** Asks the question in the background and keeps the answer. */
-function ask (now: () => number): void {
+/** Asks the question once more after the answer's age, for a change whose first answer may have been the old one. */
+function recheckLater (now: () => number): void {
+  clearTimeout(recheck)
+  recheck = setTimeout(() => {
+    recheck = undefined
+    if (asking) askAgain = true
+    else ask(now, false)
+  }, SNAPSHOT_TTL_MS)
+  recheck.unref()
+}
+
+/** Asks the question in the background and keeps the answer. `forChange`: the mirror saw the settings change, so the question is asked again once, whatever the answer says (`recheck`). */
+function ask (now: () => number, forChange = false): void {
   asking = true
   const question = async (): Promise<boolean> => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -163,10 +190,15 @@ function ask (now: () => number): void {
       clearTimeout(timer)
     }
   }
-  void question().then((applies) => { keep({ applies, at: now() }) }).finally(() => {
+  void question().then((applies) => {
+    keep({ applies, at: now() })
+    if (forChange) recheckLater(now)
+  }).finally(() => {
     asking = false
     if (!askAgain) return
+    const again = askAgainForChange
     askAgain = false
-    ask(now)
+    askAgainForChange = false
+    ask(now, again)
   })
 }

@@ -496,6 +496,29 @@ describe('a request the integration makes while it answers', () => {
     expect(r.seen[2]?.parties).toEqual({ caller: NODE, onBehalfOf: 'load of bisq.eth', tunnel: 'nym' })
   })
 
+  it('puts the route of the nodes setting on a call a network node makes on its own behalf, read at each call, and leaves an instance\'s own route and a call inside a chain as they are', async () => {
+    let setting: 'nym' | 'socks5' | undefined = 'nym'
+    const node = rig({ nodeRoute: () => setting })
+    await request(node, {})
+    expect(node.seen[0]?.parties, 'the setting puts the node on nym').toEqual({ caller: NODE, tunnel: 'nym' })
+    setting = 'socks5'
+    await request(node, { id: 2 })
+    expect(node.seen[1]?.parties, 'the setting is read at each call').toEqual({ caller: NODE, tunnel: 'socks5' })
+    setting = undefined
+    await request(node, { id: 3 })
+    expect(node.seen[2]?.parties, 'a node the setting leaves direct asks on no tunnel').toEqual({ caller: NODE })
+    setting = 'nym'
+    const site = await ask(node, { serves: { caller: SITE } })
+    await request(node, { id: 4, serving: site.id })
+    expect(node.seen[3]?.parties, 'a call inside a chain serves the chain, which carries no tunnel here').toEqual({ caller: NODE, onBehalfOf: SITE })
+    const instance = rig({ route: 'socks5', nodeRoute: () => 'nym' })
+    await request(instance, {})
+    expect(instance.seen[0]?.parties, 'an instance asks on the route it runs on').toEqual({ caller: NODE, tunnel: 'socks5' })
+    const other = rig()
+    await request(other, {})
+    expect(other.seen[0]?.parties, 'a host that is no node has no setting for nodes').toEqual({ caller: NODE })
+  })
+
   it('keeps the root of the chain at every depth, and refuses the fifth level as limit without reaching the router', async () => {
     const r = rig()
     const root = await ask(r, { depth: 3, serves: { caller: SITE, onBehalfOf: SITE, depth: 3 } })

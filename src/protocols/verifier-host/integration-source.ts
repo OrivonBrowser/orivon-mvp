@@ -179,11 +179,11 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
   const record = (records: readonly NameRecord[]): NameRecord | undefined =>
     records.find((candidate) => recordTypeOf(candidate) === source.record && gatherValueOf(source.record, candidate.pointer) !== undefined)
 
-  /** `report`, when given, is the step the source's lines of what it is doing for this call are shown on. */
+  /** `report`, when given, is the step the source's lines of what it is doing for this call are shown on. Every call names the tunnel the source's profile uses, so main asks the source on that tunnel and no call leaves by another. */
   const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport): Promise<unknown> => {
     return await turn(async () => {
       try {
-        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(report === undefined ? {} : { report }) }, signal)
+        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(route === 'direct' ? {} : { route }), ...(report === undefined ? {} : { report }) }, signal)
       } catch (error) {
         if (error instanceof GatherCallFailed) throw unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
         throw error

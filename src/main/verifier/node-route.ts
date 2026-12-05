@@ -64,8 +64,10 @@ export function nodesMayServeTunnelSites (tunnel: TunnelKind): boolean {
 }
 
 /**
- * Whether the sources that run as pages may serve a website whose profile is the tunnel `tunnel`: their requests leave by the route of the whole browser,
- * so only while the whole browser is on that same tunnel. A website on a tunnel of its own is otherwise read through a source whose network sees what the tunnel hides.
+ * Whether the sources that run as pages may serve a website whose profile is the tunnel `tunnel`: only while the whole browser is on that same tunnel, a second layer under the
+ * instance. Each call of the load names that tunnel (`route` of `gather-call`), so the source's instance on it answers, its requests stay in it, and a node it reads through is the one on it,
+ * never its own host's route. The gate keeps a source's own requests to the route of the whole browser as well, since a website on a tunnel of its own is otherwise read through a source
+ * whose network sees what the tunnel hides.
  */
 export function integrationsMayServeTunnelSites (tunnel: TunnelKind): boolean {
   return ownRequestsTunnelled() && nodesTunnel() === tunnel

@@ -23,8 +23,11 @@ const later = async (): Promise<void> => { await new Promise<void>((resolve) => 
 
 afterEach(() => { TUNNEL_HOLDS.clear(HOST) })
 
-/** A site on nym by an entry of its own, an integration it offers whose host answers a call that serves it, and the integration host ending hosts when the route moves. */
-function world (entry: 'nym' | 'none' = 'nym') {
+/**
+ * A site on nym by an entry of its own, an integration it offers whose host answers a call that serves it, and the integration host ending hosts when the route moves. `asleep`: no host runs, and a call
+ * waits in the pool's turn for one until `start` is called; the host that comes answers whatever it is handed.
+ */
+function world (entry: 'nym' | 'none' = 'nym', options: { readonly asleep?: true } = {}) {
   const store = new RouteStore(null)
   if (entry === 'nym') store.setEntry(SITE, 'nym')
   const routes = createRouteService({
@@ -35,22 +38,25 @@ function world (entry: 'nym' | 'none' = 'nym') {
   const slept: string[] = []
   const restarted: string[] = []
   const calls: Array<{ readonly end: (error: Error) => void }> = []
-  const channel = { call: async () => await new Promise<unknown>((_resolve, reject) => { calls.push({ end: reject }) }) } as unknown as IntegrationChannel
+  const asked: string[] = []
+  let start: () => void = () => {}
+  const started = new Promise<void>((resolve) => { start = resolve })
+  const channel = { call: async () => { asked.push('call'); return options.asleep === true ? 'answered' : await new Promise<unknown>((_resolve, reject) => { calls.push({ end: reject }) }) } } as unknown as IntegrationChannel
   endHostsOnMove({
-    pool: { reading: () => ({ hosts: [{ principal: HOST, kind: 'page', background: false, source: 'on-the-fly', state: 'live' }] }), sleepAtOnce: async (principal) => { slept.push(principal); for (const call of calls.splice(0)) call.end(fail('unavailable', 'the host is gone')) } },
+    pool: { reading: () => ({ hosts: options.asleep === true ? [] : [{ principal: HOST, kind: 'page', background: false, source: 'on-the-fly', state: 'live' }] }), sleepAtOnce: async (principal) => { slept.push(principal); for (const call of calls.splice(0)) call.end(fail('unavailable', 'the host is gone')) } },
     holds: TUNNEL_HOLDS, onMoved: routes.onHostsMoved, restart: async (principal) => { restarted.push(principal) }, log: () => {}
   })
   const ctx = { routes } as unknown as SubsystemContext
   const provider = createIntegrationProvider({
     principal: HOST, name: 'EGRESS', where: 'a hidden page of egress.example', codes: ['NAMES_0_1'],
-    channelFor: async () => channel,
+    channelFor: async () => { if (options.asleep === true) await started; return channel },
     partiesOf: () => ({ caller: HOST }),
     registry: { checkResult: () => ({ ok: true }), lookup: () => null } as never,
     strike: () => {},
     ...ownRouteOnly(ctx, HOST, () => {})
   })
   const call = async (): Promise<unknown> => await provider.call('NAMES_0_1', 'resolve', ['x'], { depth: 1, deadlineAt: Number.MAX_SAFE_INTEGER, signal: never } as never)
-  return { routes, store, slept, restarted, call }
+  return { routes, store, slept, restarted, call, asked, start }
 }
 
 describe('a site\'s own host that answers a call in the tunnel its site\'s entry names', () => {
@@ -73,6 +79,31 @@ describe('a site\'s own host that answers a call in the tunnel its site\'s entry
     expect(routes.hub.routeFor(HOST), 'once the host has left, the route is the entry\'s').toBeUndefined()
     expect(restarted).toEqual([HOST])
     expect(TUNNEL_HOLDS.holding(HOST)).toBe(false)
+  })
+
+  it('ends a call that still waits for its host to start, when the entry is set to off: the host that comes up is not handed it, and nothing is sent', async () => {
+    const { store, slept, call, asked, start } = world('nym', { asleep: true })
+    const answering = call().then(() => 'answered', (error: { code?: string }) => error.code ?? 'failed')
+    await later()
+    expect(TUNNEL_HOLDS.holding(HOST), 'the call is held while it waits for the host').toBe(true)
+
+    store.setEntry(SITE, 'off')
+    start()
+
+    expect(await answering).toBe('unavailable')
+    expect(asked, 'the host was not asked').toEqual([])
+    expect(slept, 'no host ran, so none was put to sleep').toEqual([])
+    expect(TUNNEL_HOLDS.holding(HOST), 'and the call no longer counts').toBe(false)
+  })
+
+  it('does not end a call that waits for its host when the move names another site\'s host', async () => {
+    const { store, call, asked, start } = world('nym', { asleep: true })
+    const answering = call().then(() => 'answered', (error: { code?: string }) => error.code ?? 'failed')
+    await later()
+    store.setEntry('https://other.example', 'off')
+    start()
+    expect(await answering).toBe('answered')
+    expect(asked).toEqual(['call'])
   })
 
   it('keeps running when its call has ended: nothing it opens next is a call\'s, and its sockets are the broker\'s to end', async () => {

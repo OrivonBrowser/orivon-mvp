@@ -83,16 +83,25 @@ export function servedByRoutes (ctx: Pick<SubsystemContext, 'routes'>): Pick<Ser
   }
 }
 
+/** What the checks of a call read: the route hub, and the registry's rows to tell a network node's host from any other. */
+type RouteReads = Pick<SubsystemContext, 'routes'> & Partial<Pick<SubsystemContext, 'integrations'>>
+
 /** The checks of a call that serves `parties`: a tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so they follow the tab the call serves. */
-function callChecks (ctx: Pick<SubsystemContext, 'routes'>, ownTunnel: ServeCheckDeps['ownTunnel'], parties: ServedParties): ServeCheckDeps {
+function callChecks (ctx: RouteReads, ownTunnel: ServeCheckDeps['ownTunnel'], parties: ServedParties): ServeCheckDeps {
   const choice = parties.sender === undefined ? undefined : allowedTabChoice(tabChoiceOfContents(parties.sender))
-  return { ...servedByRoutes(ctx), ownTunnel, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }
+  return { ...servedByRoutes(ctx), ownTunnel, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)), nodeRoute: (principal) => nodeRouteOf(ctx, principal) }
+}
+
+/** The route of the nodes setting for `principal`, when it is the host of a network node: what its own-behalf calls, and the calls made inside them, are served on (`ServeCheckDeps.nodeRoute`); undefined for any other principal. */
+function nodeRouteOf (ctx: RouteReads, principal: string): { readonly tunnel: TunnelKind | undefined } | undefined {
+  const isNode = (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'network-node')
+  return isNode ? { tunnel: ctx.routes?.hub.hostKindBySetting(principal) } : undefined
 }
 
 /**
  * The tunnel whose instance must answer a call that serves `parties`, or undefined for the host whose own requests leave by `ownTunnel`. Throws `unavailable` when no host can (`serveRoute`).
  */
-function routeOfCall (ctx: Pick<SubsystemContext, 'routes'>, ownTunnel: ServeCheckDeps['ownTunnel'], parties: ServedParties): TunnelKind | undefined {
+function routeOfCall (ctx: RouteReads, ownTunnel: ServeCheckDeps['ownTunnel'], parties: ServedParties): TunnelKind | undefined {
   return serveRoute(callChecks(ctx, ownTunnel, parties), parties)
 }
 
@@ -112,15 +121,15 @@ function ownTunnelOf (ctx: Pick<SubsystemContext, 'routes'>, principal: string, 
  * What an own host that answers a call is held to once the call serves a tunnel (`IntegrationProviderOptions.holding`): the call is a hold on the host for as long as it lasts, and a move of the host's route ends the host.
  * Asked only for a call `serves` left to the own host, whose route is then the one the call serves.
  */
-function holdsCall (ctx: Pick<SubsystemContext, 'routes'>, principal: Principal): NonNullable<IntegrationProviderOptions['holding']> {
-  return (parties) => servedTunnel(callChecks(ctx, () => undefined, parties), parties) === undefined ? undefined : TUNNEL_HOLDS.begin(principal)
+function holdsCall (ctx: RouteReads, principal: Principal): NonNullable<IntegrationProviderOptions['holding']> {
+  return (parties, moved) => servedTunnel(callChecks(ctx, () => undefined, parties), parties) === undefined ? undefined : TUNNEL_HOLDS.begin(principal, moved)
 }
 
 /**
  * What a site's own integration (`onTheFly`) is held to: it runs for its site alone, on the route its site leaves by, and has no instance on another. A call that serves a website on a tunnel that route is not
  * (the website's own, or a tab's choice) is refused `unavailable` before the host is asked, so the router's walk goes on to a provider that has an instance, and nothing it opens leaves from this computer.
  */
-export function ownRouteOnly (ctx: Pick<SubsystemContext, 'routes'>, principal: Principal, say: (line: string) => void): Pick<IntegrationProviderOptions, 'serves' | 'holding'> {
+export function ownRouteOnly (ctx: RouteReads, principal: Principal, say: (line: string) => void): Pick<IntegrationProviderOptions, 'serves' | 'holding'> {
   const serves = (parties: ServedParties): TunnelKind | undefined => {
     let route: TunnelKind | undefined
     try {
@@ -138,22 +147,23 @@ export function ownRouteOnly (ctx: Pick<SubsystemContext, 'routes'>, principal: 
 
 /**
  * Which host of a hosted integration answers a call, and whom it may answer. Every row that opens a connection of its own is looked at, whatever its type: the sockets it opens leave by its own host's route
- * (`RouteHub.hostKindOf`, which follows a proxy of the system for a node), but the check counts only on the person's setting (`RouteHub.hostKindBySetting`), since a proxy may go before the call ends and the host would then
- * leave directly. So a website on a tunnel of its own, or in a tab with a tunnel choice, is answered by an instance of the host on that tunnel's route when the setting puts the host elsewhere, and a routed app is not served at all. An integration that opens no connection of its own (`opensConnection`) has no socket to route: what it reads it reads through the
+ * (`RouteHub.hostKindOf`, which follows a proxy of the system for a node), but the check counts only on the person's setting (`RouteHub.hostKindBySetting`) and, for a row that is not a node, on its site's own entry agreeing
+ * with it (`ownTunnelOf`), since a proxy may go before the call ends and the host would then leave directly. So a website on a tunnel of its own, or in a tab with a tunnel choice, is answered by an instance of the host on that tunnel's route when the setting puts the host elsewhere, and a routed app is not served at all. An integration that opens no connection of its own (`opensConnection`) has no socket to route: what it reads it reads through the
  * providers of the codes it uses, and each nested call it makes while serving a call carries that call's parties, tab and tunnel (`nested` in `standards/call-context.ts`, which the channel and the hosted provider
  * keep), so each of those providers checks the same website. It is served whoever asks, as is one that sends nothing out and calls no other code.
- * A type whose call carries what a website's person looked up (`ANSWERS_ON_CALL_ROUTE`: a name resolver, a protocol) is looked at as soon as it calls a code, and its own host never answers a call in a tunnel: a
+ * A type whose call carries what a website's person looked up (`ANSWERS_ON_CALL_ROUTE`: a name resolver, a protocol, a data-gathering source) is looked at as soon as it calls a code, and its own host never answers a call in a tunnel: a
  * call it makes on its own behalf is not nested and carries no tunnel, and the callee picks the route of that call from the caller's own site, which is not the tunnel's. Its instance on the tunnel answers, whose own calls carry the tunnel.
+ * A call a network node's host makes on its own behalf, or inside a call another node asked on its own behalf, is routed by the callee on the person's setting for nodes (`nodeRouteOf`) of the node that asked first, not by an entry of its site.
  * What the route decided is said once in the log (Rule 19): the instance that answered, or why no host could.
  */
-function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntry, declaration: Integration, say: (line: string) => void): Pick<IntegrationProviderOptions, 'serves' | 'holding'> {
+function checkFor (ctx: RouteReads, entry: IntegrationEntry, declaration: Integration, say: (line: string) => void): Pick<IntegrationProviderOptions, 'serves' | 'holding'> {
   const opens = opensConnection({ type: entry.type, declaration })
   const onCallRoute = ANSWERS_ON_CALL_ROUTE.has(entry.type)
   // Any type that opens a connection of its own is looked at, whichever kind it is: what it opens leaves by its host's route. A type whose call carries what a website's person looked up is looked at as soon as it calls a code too.
   if (!opens && !(onCallRoute && usesOf(declaration).length > 0)) return {}
   // A host that answers names is never counted as leaving by a tunnel, whatever its route: a request it makes on its own behalf carries no tunnel, and a node it calls takes the route of the resolver's own
   // site, which is not the route the host leaves by when that is the whole browser's tunnel. Every call that serves a tunnel goes to its instance, whose own requests carry the tunnel (`ChannelDeps.route`).
-  // The setting alone: a host on the tunnel only because a proxy applies would leave directly when the proxy goes, in the middle of a call that serves a website on that tunnel.
+  // The setting, and for a row that is not a node its site's own entry agreeing with it: a host on the tunnel only because a proxy applies would leave directly when the proxy goes, in the middle of a call that serves a website on that tunnel.
   const ownTunnel = (): TunnelKind | undefined => entry.principal === undefined || onCallRoute ? undefined : ownTunnelOf(ctx, entry.principal, entry.type === 'network-node')
   const who = entry.principal ?? entry.id
   // A node (a page that declares a port to listen on) has one route and no instance on another: a call that needs one is refused here, before the node is asked.
@@ -214,6 +224,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     broker: () => ctx.broker?.use,
     router: () => standards.useRouter,
     answersOnCallRoute: (principal) => rows(principal).some((entry) => ANSWERS_ON_CALL_ROUTE.has(entry.type)),
+    nodeRoute: (principal) => nodeRouteOf(ctx, principal)?.tunnel,
     declared: (principal) => {
       const declaration = rows(principal)[0]?.declaration
       // An integration its site runs for itself has no row: what it declares is what the site's files held when its host started.

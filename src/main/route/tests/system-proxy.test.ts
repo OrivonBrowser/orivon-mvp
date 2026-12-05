@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
-import { SNAPSHOT_ASK_TIMEOUT_MS, onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
+import { SNAPSHOT_ASK_TIMEOUT_MS, SNAPSHOT_TTL_MS, onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
 
 afterEach(() => { setSystemProxyProbe(undefined) })
 
@@ -458,5 +458,133 @@ describe('a change the proxy mirror saw in the system\'s settings', () => {
     systemProxyChanged(() => 1_100)
     await later()
     expect(heard).not.toHaveBeenCalled()
+  })
+
+  // Chromium's own session answers from the settings it last read, which may be the ones before the change the mirror saw.
+  describe('whose first answer is the old one', () => {
+    /** The answer is `DIRECT` until `proxied` is called, as Chromium's session answers until it has read the change. */
+    async function stale () {
+      vi.useFakeTimers()
+      const clock = 1_000
+      let answer = 'DIRECT'
+      const asked = vi.fn(async () => answer)
+      setSystemProxyProbe(asked)
+      systemProxyAppliesNow(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(systemProxyAppliesNow(() => clock)).toBe(false)
+      const heard = vi.fn()
+      stops.push(onSystemProxyAppliesChanged(heard))
+      return { clock, asked, heard, proxied: () => { answer = 'PROXY corp.example:3128' } }
+    }
+    afterEach(() => { vi.useRealTimers() })
+
+    it('asks once more after the time an answer is kept, and a proxy set meanwhile is applied by the second answer', async () => {
+      const { clock, asked, heard, proxied } = await stale()
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(asked, 'the question the mirror started').toHaveBeenCalledTimes(2)
+      expect(heard, 'it said what the last one said').not.toHaveBeenCalled()
+      expect(systemProxyAppliesNow(() => clock)).toBe(false)
+
+      proxied()
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS - 1)
+      expect(asked, 'not before the answer is that old').toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(asked).toHaveBeenCalledTimes(3)
+      expect(heard).toHaveBeenCalledTimes(1)
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    })
+
+    it('asks no more than once for a change, whatever the answers say, and never loops', async () => {
+      const { clock, asked, heard } = await stale()
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(10 * SNAPSHOT_TTL_MS)
+
+      expect(asked, 'the first question and the one more').toHaveBeenCalledTimes(3)
+      expect(heard).not.toHaveBeenCalled()
+    })
+
+    it('asks once more when the first answer is new too, since it may be the answer to an earlier change, and no more than that', async () => {
+      const { clock, asked, heard, proxied } = await stale()
+      proxied()
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(10 * SNAPSHOT_TTL_MS)
+
+      expect(asked, 'the first question and the one more').toHaveBeenCalledTimes(3)
+      expect(heard, 'the second answer says what the first did').toHaveBeenCalledTimes(1)
+    })
+
+    it('applies the proxy of a change that follows another within the time the session takes to read it: the first answer is the old one, the second the one before the last, and the one more is the last', async () => {
+      vi.useFakeTimers()
+      const clock = 1_000
+      // The session reads one change late: it answers "a proxy" for the removal, "none" once it has read the removal, and "a proxy" once it has read the setting again.
+      const replies = ['PROXY corp.example:3128', 'PROXY corp.example:3128', 'DIRECT', 'PROXY corp.example:3128']
+      const asked = vi.fn(async () => replies.shift() ?? 'PROXY corp.example:3128')
+      setSystemProxyProbe(asked)
+      systemProxyAppliesNow(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(asked).toHaveBeenCalledTimes(3)
+      expect(systemProxyAppliesNow(() => clock), 'the answer the session gave before it read the last change').toBe(false)
+
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS)
+
+      expect(asked, 'one more for the last change, though the answer to it differed from the one before').toHaveBeenCalledTimes(4)
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    })
+
+    it('owes the one more question for the last change only: a newer change takes back the one for the one before, and a new probe takes back every one', async () => {
+      const { clock, asked } = await stale()
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS / 2)
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(asked, 'each change is asked at once').toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS / 2)
+      expect(asked, 'the one for the first change was taken back').toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS / 2)
+      expect(asked, 'the one for the last change came').toHaveBeenCalledTimes(4)
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      setSystemProxyProbe(undefined)
+      await vi.advanceTimersByTimeAsync(10 * SNAPSHOT_TTL_MS)
+      expect(asked, 'a probe that is gone is asked nothing').toHaveBeenCalledTimes(5)
+    })
+
+    it('is owed for the question that follows one already on its way, when the change came while it was', async () => {
+      vi.useFakeTimers()
+      const clock = 1_000
+      let answer = 'DIRECT'
+      const releases: Array<() => void> = []
+      const asked = vi.fn(async () => await new Promise<string>((resolve) => { releases.push(() => { resolve(answer) }) }))
+      setSystemProxyProbe(asked)
+      systemProxyAppliesNow(() => clock)
+      systemProxyChanged(() => clock)
+      expect(asked, 'one question is already being asked').toHaveBeenCalledTimes(1)
+
+      releases[0]?.()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(asked, 'the one that follows it').toHaveBeenCalledTimes(2)
+      releases[1]?.()
+      await vi.advanceTimersByTimeAsync(0)
+      answer = 'PROXY corp.example:3128'
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS)
+      expect(asked, 'and the one more, which says what the first answers did not').toHaveBeenCalledTimes(3)
+      releases[2]?.()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    })
   })
 })

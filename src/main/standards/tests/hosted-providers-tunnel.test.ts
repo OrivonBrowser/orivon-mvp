@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import type { Principal } from '../../../broker/policy/principal.js'
-import { ORIGIN, OTHER_ORIGIN, installed, profile, resolverDeclaration } from '../../integrations/tests/support.js'
+import { ORIGIN, OTHER_ORIGIN, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
+import { createGatherAnswerer } from '../../verifier/gather-answerer.js'
+import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
+import { createIpfsProvider } from '../builtin-providers/ipfs.js'
 import { ownRouteOnly } from '../hosted-providers.js'
 import { createIntegrationProvider } from '../integration-provider.js'
 import type { IntegrationChannel } from '../../integration-host/channel.js'
@@ -15,6 +18,7 @@ import { withNet, withListen, READ, document, setup } from './hosted-fakes.js'
 import type { Document, HostDocument, Routes } from './hosted-fakes.js'
 
 describe('a call the tunnel of its party cannot carry', () => {
+  const THIRD_ORIGIN = 'https://third.example'
   const SHOP = 'https://shop.example'
   const APP = 'https://app.example'
   const OPEN = 'https://open.example'
@@ -93,7 +97,7 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(made.startedRoutes).toEqual([undefined])
   })
 
-  /** A node answering ETH_NET and a resolver that reads through it, each with a document for its own host and for its instance on the tunnels asked for. */
+  /** A node answering ETH_NET and a resolver (or a gather source, when `resolver` gives one) that reads through it, each with a document for its own host and for its instance on the tunnels asked for. */
   function resolverRig (tunnels: readonly TunnelKind[], options: { routes?: Routes, resolver?: (declaration: Integration) => Integration, resolverOrigin?: string } = {}) {
     const resolverOrigin = options.resolverOrigin ?? ORIGIN
     const nodeP = integrationPrincipal(ORIGIN, 'mine') ?? ''
@@ -107,7 +111,8 @@ describe('a call the tunnel of its party cannot carry', () => {
     ]
     const made = setup({ routes: options.routes ?? {}, authorized: true, ownerOfPort: nodeP, hosts })
     const resolver = (options.resolver ?? ((declaration) => declaration))({ ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as Integration)
-    expect(made.service.install(installed(resolver, '.sol', resolverOrigin)).ok).toBe(true)
+    const gathers = resolver.type === 'data-gathering'
+    expect(made.service.install(installed(resolver, gathers ? 'arw' : '.sol', resolverOrigin)).ok).toBe(true)
     const nodeEntry = made.row('mine')
     const resolverEntry = made.service.entries().find((entry) => entry.id === `${resolverOrigin}#res`)
     const nodeProvider = nodeEntry === undefined ? undefined : made.hosted.providerFor(nodeEntry)
@@ -120,10 +125,11 @@ describe('a call the tunnel of its party cannot carry', () => {
       host.deliver({ type: 'ready', provides })
     }
     up(nodes.own, nodeP, [READ])
-    up(resolvers.own, resolverP, ['NAMES_0_1'])
+    const provided = gathers ? 'DATA_GATHERING_0_1' : 'NAMES_0_1'
+    up(resolvers.own, resolverP, [provided])
     for (const tunnel of tunnels) {
       up(nodes.on[tunnel] as Document, nodeP, [READ], tunnel)
-      up(resolvers.on[tunnel] as Document, resolverP, ['NAMES_0_1'], tunnel)
+      up(resolvers.on[tunnel] as Document, resolverP, [provided], tunnel)
     }
     const calls = (host: Document): Array<{ id: number }> => host.sent.filter((message) => (message as { type?: string }).type === 'call') as Array<{ id: number }>
     const answers = (host: Document): unknown[] => host.sent.filter((message) => (message as { type?: string }).type === 'answer')
@@ -152,6 +158,29 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(r.calls(r.nodes.own)).toHaveLength(0)
     expect(r.routesOf(r.resolverP)).toEqual(['nym'])
     expect(r.routesOf(r.nodeP)).toEqual(['nym', 'nym'])
+  })
+
+  it('answers a gather call of a tunnelled load end to end by the instances on that tunnel: the source, and the node it reads through when asked inside the call, are never asked by their own hosts, which leave directly', async () => {
+    const KEY = 'k'.repeat(43)
+    const reads = { type: 'data-gathering', id: 'res', name: 'ROWS', records: ['arw'], entry: 'source.html', uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as unknown as Integration
+    const r = resolverRig(['nym'], { resolver: () => reads })
+    const answerer = createGatherAnswerer({
+      call: async (principal, code, fn, args, options) => await r.made.standards.router.callInternal(principal, code, fn, args, options),
+      sourceOf: () => ({ provider: r.resolverP, record: 'arw', state: 'on' })
+    })
+    const asking = answerer.answer({ type: 'gather-call', id: 1, row: `${ORIGIN}#res`, onBehalfOf: 'load of bisq.eth', partition: KEY, deadlineMs: 5_000, route: 'nym', call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: KEY } }, 1)
+    asking.catch(() => {})
+    await r.settle()
+    const instance = r.resolvers.on.nym as Document
+    expect(r.calls(r.resolvers.own), 'the source\'s own host, which leaves directly, is not asked').toHaveLength(0)
+    const answering = r.calls(instance)
+    expect(answering).toHaveLength(1)
+    instance.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [], serving: answering[0]?.id })
+    await r.settle()
+    expect(r.calls(r.nodes.on.nym as Document), 'the node is asked on the tunnel').toHaveLength(1)
+    expect(r.calls(r.nodes.own), 'and its own host is not').toHaveLength(0)
+    expect(r.routesOf(r.resolverP)).toEqual(['nym'])
+    expect(r.routesOf(r.nodeP)).toEqual(['nym'])
   })
 
   it('answers the name of an untunnelled website by the resolver\'s own host, as before', async () => {
@@ -294,6 +323,90 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(routeAsked, 'the setting itself puts the own host on that tunnel').toBeUndefined()
   })
 
+  /** A node from another site makes a call on its own behalf, to the node of `ORIGIN` that answers `ETH_NET_0_1`: the route of the host that answered it. */
+  async function askedByNode (routes: Routes): Promise<{ readonly route: TunnelKind | undefined, readonly reached: boolean }> {
+    const made = setup({ routes, authorized: true, ownerOfPort: integrationPrincipal(ORIGIN, 'mine') ?? '' })
+    expect(made.service.install(installed(withNet(nodeDeclaration('asker', [READ])), READ, OTHER_ORIGIN)).ok).toBe(true)
+    const entry = made.row('mine')
+    const provider = entry === undefined ? undefined : made.hosted.providerFor(entry)
+    if (provider === undefined) throw new Error('no provider')
+    made.standards.providers.add(provider)
+    made.observers[0]?.(provider.id, made.doc.adapter)
+    made.doc.deliver({ type: 'ready', provides: [READ] })
+    const walk = made.standards.router.forBroker.call({ caller: integrationPrincipal(OTHER_ORIGIN, 'asker') ?? '', depth: 1, deadlineAt: Date.now() + 5_000, code: 'ETH_NET_0_1', fn: 'chainId', args: [] }, never)
+    walk.catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return { route: made.startedRoutes.at(-1), reached: made.doc.sent.some((message) => (message as { type?: string }).type === 'call') }
+  }
+
+  /** Node `first` of `THIRD_ORIGIN` asks node `second` of `OTHER_ORIGIN`, whose host answers; the call `second` makes inside that one, on `first`'s behalf, reaches the node of `ORIGIN`: the route of the host that answered it. */
+  async function askedInsideNode (routes: Routes): Promise<{ readonly route: TunnelKind | undefined, readonly reached: boolean }> {
+    const made = setup({ routes, authorized: true, ownerOfPort: integrationPrincipal(ORIGIN, 'mine') ?? '' })
+    expect(made.service.install(installed(withNet(nodeDeclaration('first', [READ])), READ, THIRD_ORIGIN)).ok).toBe(true)
+    expect(made.service.install(installed(withNet(nodeDeclaration('second', [READ])), READ, OTHER_ORIGIN)).ok).toBe(true)
+    const entry = made.row('mine')
+    const provider = entry === undefined ? undefined : made.hosted.providerFor(entry)
+    if (provider === undefined) throw new Error('no provider')
+    made.standards.providers.add(provider)
+    made.observers[0]?.(provider.id, made.doc.adapter)
+    made.doc.deliver({ type: 'ready', provides: [READ] })
+    const walk = made.standards.router.forBroker.call({ caller: integrationPrincipal(OTHER_ORIGIN, 'second') ?? '', onBehalfOf: integrationPrincipal(THIRD_ORIGIN, 'first') ?? '', depth: 2, deadlineAt: Date.now() + 5_000, code: 'ETH_NET_0_1', fn: 'chainId', args: [] }, never)
+    walk.catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return { route: made.startedRoutes.at(-1), reached: made.doc.sent.some((message) => (message as { type?: string }).type === 'call') }
+  }
+
+  it('keeps the route of the nodes setting for a call a node makes inside another node\'s call: the node that asked first decides it, whatever entry the callee\'s site has', async () => {
+    expect(await askedInsideNode({ bySetting: { [THIRD_ORIGIN]: 'nym', [OTHER_ORIGIN]: 'nym' }, profiles: { [ORIGIN]: 'direct' } }), 'the callee\'s site is off nym').toEqual({ route: 'nym', reached: true })
+    expect(await askedInsideNode({ bySetting: { [THIRD_ORIGIN]: 'nym', [OTHER_ORIGIN]: 'nym', [ORIGIN]: 'socks5' } }), 'the callee leaves by another tunnel').toEqual({ route: 'nym', reached: true })
+    expect(await askedInsideNode({ bySetting: { [THIRD_ORIGIN]: 'nym', [OTHER_ORIGIN]: 'nym', [ORIGIN]: 'nym' } }), 'the callee leaves by nym too: its own host answers').toEqual({ route: undefined, reached: true })
+    expect(await askedInsideNode({ bySetting: { [ORIGIN]: 'socks5' } }), 'nodes the setting leaves direct serve no tunnel').toEqual({ route: undefined, reached: true })
+  })
+
+  /**
+   * A network node of `OTHER_ORIGIN` that uses `code` makes a call on its own behalf, which the browser's own provider of the code answers through a verifier host that records what it is asked:
+   * each read's origin and tunnel, and how the node was answered. Its host leaves by the route `routes` gives it.
+   */
+  async function askedOfBuiltin (routes: Routes, code: string, fn: string, args: readonly unknown[]): Promise<{ readonly reads: Array<{ readonly origin: unknown, readonly tunnel: unknown }>, readonly answer: unknown }> {
+    const made = setup({ routes, authorized: true })
+    const declaration = { ...withNet(nodeDeclaration('asker', [READ])), uses: [{ code, why: 'reads the chain' }] } as Integration
+    expect(made.service.install(installed(declaration, READ, OTHER_ORIGIN)).ok).toBe(true)
+    const reads: Array<{ readonly origin: unknown, readonly tunnel: unknown }> = []
+    const verifier = {
+      verifierEthRpc: async (...ask: unknown[]) => { reads.push({ origin: ask[0], tunnel: ask[8] }); return { ok: true, result: '0x64', answeredBy: { provider: 'helios', proven: true } } },
+      verifierIpfsGet: async (...ask: unknown[]) => { reads.push({ origin: ask[5], tunnel: undefined }); return { ok: true, bytes: new Uint8Array([1]) } }
+    }
+    const env = { now: Date.now, partiesOf: made.standards.router.partiesOf, routedApp: () => false }
+    made.standards.providers.add(createGnosisNetProvider(verifier as never, env))
+    made.standards.providers.add(createIpfsProvider(verifier as never, env))
+    const host = document()
+    made.observers[0]?.(integrationPrincipal(OTHER_ORIGIN, 'asker') ?? '', host.adapter)
+    host.deliver({ type: 'ready', provides: [] })
+    host.deliver({ type: 'call-code', id: 5, code, fn, args })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return { reads, answer: host.sent.find((message) => (message as { type?: string }).type === 'answer') }
+  }
+
+  it('reads what a node asks of the browser\'s own provider on its own behalf on the route of the nodes setting, whatever profile its site has: a read is never made directly for a node the setting puts on a tunnel', async () => {
+    const onNym: Routes = { bySetting: { [OTHER_ORIGIN]: 'nym' }, profiles: { [OTHER_ORIGIN]: 'direct' } }
+    const chain = await askedOfBuiltin(onNym, 'GNOSIS_NET_0_1', 'chainId', [])
+    expect(chain.reads, 'the Gnosis Chain read names the tunnel').toEqual([{ origin: OTHER_ORIGIN, tunnel: 'nym' }])
+    expect(chain.answer).toMatchObject({ ok: true })
+    const files = await askedOfBuiltin(onNym, 'IPFS_0_1', 'get', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'])
+    expect(files.reads, 'a provider that cannot hold the call to the tunnel is not asked, so nothing is read from this computer').toEqual([])
+    expect(files.answer).toMatchObject({ ok: false, code: 'unavailable' })
+    const direct = await askedOfBuiltin({ bySetting: {}, profiles: { [OTHER_ORIGIN]: 'direct' } }, 'IPFS_0_1', 'get', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'])
+    expect(direct.reads, 'a node the setting leaves direct is answered as ever').toEqual([{ origin: OTHER_ORIGIN, tunnel: undefined }])
+  })
+
+  it('answers what a network node asks on its own behalf on the route of the nodes setting, never on its site\'s entry: a node the setting puts on nym reaches a node that leaves elsewhere through its instance on nym', async () => {
+    expect(await askedByNode({ bySetting: { [OTHER_ORIGIN]: 'nym' } }), 'the callee leaves directly').toEqual({ route: 'nym', reached: true })
+    expect(await askedByNode({ bySetting: { [OTHER_ORIGIN]: 'nym', [ORIGIN]: 'socks5' } }), 'the callee leaves by another tunnel').toEqual({ route: 'nym', reached: true })
+    expect(await askedByNode({ bySetting: { [OTHER_ORIGIN]: 'nym' }, profiles: { [OTHER_ORIGIN]: 'socks5' } }), 'the asking node\'s site has an entry of its own, which its sockets do not follow').toEqual({ route: 'nym', reached: true })
+    expect(await askedByNode({ bySetting: { [OTHER_ORIGIN]: 'nym', [ORIGIN]: 'nym' } }), 'the callee leaves by nym too: its own host answers').toEqual({ route: undefined, reached: true })
+    expect(await askedByNode({ bySetting: { [ORIGIN]: 'socks5' } }), 'a node the setting leaves direct serves no tunnel').toEqual({ route: undefined, reached: true })
+  })
+
   it('is answered by an instance on the tunnel of a tab\'s choice for a website that has no tunnel of its own, and by the own host for a tab with no choice', async () => {
     setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
     try {
@@ -346,7 +459,7 @@ describe('a call the tunnel of its party cannot carry', () => {
   /** A hosted row of a type that is no node and no resolver, asked one call that serves the load of a website: the route of the host it went to, and whether any host was asked. */
   async function askedRow (declaration: Integration, call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }, tunnel: TunnelKind | undefined, routes: Routes = {}): Promise<{ readonly route: TunnelKind | undefined, readonly reached: boolean }> {
     const made = setup({ routes, ownerOfPort: integrationPrincipal(ORIGIN, declaration.id) ?? '' })
-    const installedRow = made.service.install(installed(declaration, declaration.type === 'protocol' ? 'x' : declaration.type))
+    const installedRow = made.service.install(installed(declaration, declaration.type === 'protocol' ? 'x' : declaration.type === 'data-gathering' ? 'arw' : declaration.type))
     expect(installedRow.ok, JSON.stringify(installedRow)).toBe(true)
     const entry = made.service.entries().find((each) => each.id === `${ORIGIN}#${declaration.id}`)
     const provider = entry === undefined ? undefined : made.hosted.providerFor(entry)
@@ -378,6 +491,23 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(await askedRow(uses, PROTOCOL, 'nym')).toEqual({ route: 'nym', reached: true })
     expect(await askedRow(scheme, PROTOCOL, 'nym'), 'one that calls no code and declares no socket sends nothing out').toEqual({ route: undefined, reached: true })
     expect(await askedRow(withNet(scheme), PROTOCOL, 'nym')).toEqual({ route: 'nym', reached: true })
+  })
+
+  const GATHER = { code: 'DATA_GATHERING_0_1', fn: 'mount', args: ['arw', 'A'.repeat(43), 'k'.repeat(43)] } as const
+  const gatherer: Integration = { type: 'data-gathering', id: 'rows', name: 'ROWS', records: ['arw'], entry: 'source.html' }
+  const readsNode: Integration = { ...gatherer, uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] }
+
+  it('answers a gather call in a tunnel by the source\'s instance on that tunnel, never by its own host, with the whole browser on that tunnel too: the record it carries is what a tunnelled website\'s person looked up', async () => {
+    const browserOnNym: Routes = { kinds: { [ORIGIN]: 'nym' } }
+    expect(await askedRow(readsNode, GATHER, 'nym', browserOnNym), 'a source that reads through a node and declares no socket').toEqual({ route: 'nym', reached: true })
+    expect(await askedRow(readsNode, GATHER, 'nym', { ...browserOnNym, profiles: { [ORIGIN]: 'nym' } }), 'its site\'s own entry says nym as well: a request it makes on its own behalf carries no tunnel').toEqual({ route: 'nym', reached: true })
+    expect(await askedRow(withNet(gatherer), GATHER, 'nym', browserOnNym), 'a source that declares a socket').toEqual({ route: 'nym', reached: true })
+    expect(await askedRow(readsNode, GATHER, 'socks5', browserOnNym), 'a call in another tunnel').toEqual({ route: 'socks5', reached: true })
+  })
+
+  it('answers a gather call that serves no tunnel by the source\'s own host, and a source that sends nothing out and calls no code in any case', async () => {
+    expect(await askedRow(readsNode, GATHER, undefined, { kinds: { [ORIGIN]: 'nym' } })).toEqual({ route: undefined, reached: true })
+    expect(await askedRow(gatherer, GATHER, 'nym', { kinds: { [ORIGIN]: 'nym' } }), 'it has no request of its own to route').toEqual({ route: undefined, reached: true })
   })
 
   it('counts the own host of a row that opens a socket as on a tunnel only while its setting and its site\'s own entry agree: a host on nym because the whole browser is, its site having no entry, does not answer a call in nym', async () => {

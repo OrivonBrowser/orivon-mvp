@@ -312,6 +312,8 @@ function isGatherAsk (message: Record<string, unknown>): boolean {
   if (!isShortString(message['partition'], MAX_GATHER_PARTITION) || !PARTITION_KEY.test(message['partition'])) return false
   if (!isCount(message['deadlineMs']) || message['deadlineMs'] < 1 || message['deadlineMs'] > MAX_GATHER_MS || !isGatherCall(message['call'])) return false
   const call = message['call'] as { readonly fn: string, readonly partition?: string }
+  // The tunnel the load is made in is on every call, in one of the forms a website can have.
+  if (!isCallRoute(message['route'])) return false
   // A mount names the space in its own arguments too, and the two are the one key.
   return isProgressAsk(message['progress']) && (call.fn !== 'mount' || call.partition === message['partition'])
 }
