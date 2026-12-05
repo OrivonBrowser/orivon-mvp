@@ -146,6 +146,21 @@ describe('a standard installed while Orivon runs', () => {
     expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
   })
 
+  it('gives back a group it took at once that the settled verdict no longer refuses, and says so, so a restart keeps no split between the ledger and the record', () => {
+    const { made, live, settle, logged } = world()
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+    // The definition goes before the change settles: a use of a code nothing defines is not judged, so what the change passed through took nothing for good.
+    expect(live.uninstall(LIST, BISQ)).toBe(true)
+    settle()
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(true)
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: ['main'] }])
+    expect(logged.join('\n')).toContain(`the group main of ${LIST} was given back to ${PRINCIPAL}`)
+    expect(noted.filter((problem) => problem.code === 'rule-recheck')).toEqual([])
+  })
+
   it('judges a running integration whose provided code lost its definition as one that answers others, so a use that gets its definition later is judged', () => {
     const { made, live, settle } = world(['QUOTE_0_1@bisq.eth'])
     // It was started while its code was defined, and holds a grant of a code nothing defines yet.

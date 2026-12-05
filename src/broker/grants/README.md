@@ -89,7 +89,7 @@ stay.
   (`src/main/integrations/on-the-fly-subsystem.ts`); an integration that is not on the fly keeps them until it is removed or
   the browser restarts. One group of an integration goes with `revoke` (`revokePrincipal` through `use.ts`) when the person turns it off in the
   integration's entry, and comes back with a `grant` of that group alone: neither touches the integration's other rows, the budgets on them, or
-  what it has used today, which `forgetPrincipal` drops with the rows. An internal principal is never stored: `grant`
+  what it has used today, which `forgetPrincipal` drops with the rows. A group main's own pass took for a moment, while a standard was installed or removed, comes back through `restorePrincipal` (a `grant` as remembered and asked at install), which needs no definition of the code: a use of an undefined code is never judged. An internal principal is never stored: `grant`
   does nothing for one.
 - **A daily budget.** A grant of a metered group (a group whose standard declares a `meter`) carries `dailyBudget`, a whole
   number of the meter's unit in `1..MAX_DAILY_BUDGET`, or `NO_DAILY_LIMIT` (the words `no limit`): a value of its own, so no limit is never a missing

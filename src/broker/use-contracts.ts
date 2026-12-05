@@ -366,6 +366,13 @@ export interface BrokerUseMethods {
    */
   revokePrincipal (principal: Principal, code: string, group: string): boolean
   /**
+   * Puts back groups of one code that `revokePrincipal` took from an integration a moment before, as the remembered grants they were, asked at install, whether or not the browser
+   * defines the code now: a use of an undefined code is never judged, so a group taken while a standard was there is not a group a rule refuses once it is gone. The caller holds the record
+   * that lists them. A budget the person had set on a group is not kept by the taking. Main's alone; throws `internal` for any other principal, and when the file cannot be written
+   * (the groups are held in memory all the same), and the errors of the ledger's `grant` for a name or a count it refuses. No transport calls it.
+   */
+  restorePrincipal (principal: Principal, code: string, groups: readonly string[]): void
+  /**
    * The end of an integration's run for its site (the site's last page closed): the grants it was given only this time and its Not now
    * answers go, the ones remembered stay. Main's alone; throws `internal` for any other principal. No transport calls it.
    */

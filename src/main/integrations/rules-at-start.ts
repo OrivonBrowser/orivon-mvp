@@ -9,7 +9,7 @@
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
-import type { GrantedUse } from '../../integrations/grant-record.js'
+import type { GrantedUse, IntegrationGrant } from '../../integrations/grant-record.js'
 import { turnOffWhere } from '../../integrations/revoked-rows.js'
 import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
 import { ruleOfThisVersion, typeWords } from './install-refusals.js'
@@ -23,7 +23,7 @@ import { withUseGroups } from './use-groups.js'
 export interface RulesAtStart {
   readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'change' | 'privateSession'>
   readonly standards: StandardsRead
-  readonly use: Pick<BrokerUseMethods, 'revokePrincipal'>
+  readonly use: Pick<BrokerUseMethods, 'revokePrincipal' | 'restorePrincipal'>
   /** Nothing starts the host of this principal, or the server of its tunnel, for the rest of the run: given for each principal left unregistered, with the words its row and its report say. */
   readonly refuseStarts: (principal: string, why: string) => void
   /**
@@ -41,9 +41,17 @@ export interface RulesAtStart {
    * so a call that comes before the pass that follows is not allowed a grant the rules refuse. A principal that provides a code with no definition is left to the pass that follows.
    */
   readonly ledgerOnly?: true
-  /** What the ledger-only pass took, by principal, code and group: the pass that follows counts it as taken, reports it, and does not revoke it again. */
-  readonly atOnce?: Map<string, 'revoked' | 'unrevoked'>
+  /** What the ledger-only pass took, by principal, code and group: the pass that follows reports it, and puts back each group it no longer refuses. */
+  readonly atOnce?: Map<string, TakenAtOnce>
   readonly log?: (message: string) => void
+}
+
+/** A group the ledger-only pass took, and whether the broker's save of it threw. */
+export interface TakenAtOnce {
+  readonly principal: string
+  readonly code: StandardCode
+  readonly group: string
+  readonly how: 'revoked' | 'unrevoked'
 }
 
 /** One use a rule of this version refused to an installed integration, and what was done about it. */
@@ -87,13 +95,35 @@ function takeAtOnce (principal: string, refused: ReadonlyMap<StandardCode, Plann
     for (const group of groupsOf(planOf, held.find((each) => each.code === code)?.groups ?? [])) {
       try {
         if (use.revokePrincipal(principal, code, group)) {
-          atOnce?.set(keyOf(principal, code, group), 'revoked')
+          atOnce?.set(keyOf(principal, code, group), { principal, code, group, how: 'revoked' })
           log(`[integrations] the group ${group} of ${code} was taken from ${principal} at once: a rule of this version refuses it now that a standard changed`)
         }
       } catch (error) {
-        atOnce?.set(keyOf(principal, code, group), 'unrevoked')
+        atOnce?.set(keyOf(principal, code, group), { principal, code, group, how: 'unrevoked' })
         log(`[integrations] the group ${group} of ${code} was taken from ${principal} for this run but not saved: ${String(error)}`)
       }
+    }
+  }
+}
+
+/**
+ * Puts back each group the pass at once took that the judgment of the settled change no longer refuses and the record still lists: the change passed through a state that refused it, and
+ * taking it for good would leave the record listing what the ledger lacks, for every start after this one. A code the browser holds no definition of is not judged, so its groups come back too.
+ * A group the person's record does not list was not the integration's to keep.
+ */
+function giveBack (principal: string, record: IntegrationGrant, refused: ReadonlyMap<StandardCode, PlannedUse>, use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], log: (message: string) => void): void {
+  if (atOnce === undefined) return
+  const back = new Map<StandardCode, string[]>()
+  for (const taken of atOnce.values()) {
+    if (taken.principal !== principal || refused.has(taken.code) || record.uses.find((each) => each.code === taken.code)?.groups.includes(taken.group) !== true) continue
+    back.set(taken.code, [...(back.get(taken.code) ?? []), taken.group])
+  }
+  for (const [code, groups] of back) {
+    try {
+      use.restorePrincipal(principal, code, groups)
+      for (const group of groups) log(`[integrations] the group ${group} of ${code} was given back to ${principal}: no rule of this version refuses it once the standards settled`)
+    } catch (error) {
+      log(`[integrations] the groups ${groups.join(', ')} of ${code} could not be given back to ${principal}, whose record still lists them: ${String(error)}`)
     }
   }
 }
@@ -144,6 +174,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         takeAtOnce(principal, refused, record.uses, use, atOnce, log)
         continue
       }
+      giveBack(principal, record, refused, use, atOnce, log)
       let uses = record.uses
       let needed = false
       let unremoved = false
@@ -154,7 +185,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         const unrevoked: string[] = []
         for (const group of groupsOf(planOf, kept)) {
           // Taken before this pass, when the standard changed: counted and reported here, not revoked again.
-          const before = atOnce?.get(keyOf(principal, code, group))
+          const before = atOnce?.get(keyOf(principal, code, group))?.how
           if (before !== undefined) {
             (before === 'revoked' ? revoked : unrevoked).push(group)
             continue

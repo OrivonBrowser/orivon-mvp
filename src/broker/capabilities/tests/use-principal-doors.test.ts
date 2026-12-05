@@ -76,6 +76,21 @@ describe('the doors that take the principal of an integration', () => {
     expect(ledger.has(SITE, NET, 'read')).toBe(true)
   })
 
+  it('puts back a group that revokePrincipal took, also of a code nothing defines now, as a remembered grant asked at install, and no other row', () => {
+    const { use, ledger } = build()
+    use.grantPrincipal(INTEGRATION, use.plan(SITE, [NET]), { decision: 'remembered', groups: [{ code: NET, groups: ['read', 'broadcast'] }] })
+    expect(use.revokePrincipal(INTEGRATION, NET, 'read')).toBe(true)
+    expect(ledger.has(INTEGRATION, NET, 'read')).toBe(false)
+    use.restorePrincipal(INTEGRATION, NET, ['read'])
+    expect(ledger.has(INTEGRATION, NET, 'read')).toBe(true)
+    expect(ledger.get(INTEGRATION, NET, 'read')).toMatchObject({ duration: 'remembered', askedAtInstall: true })
+    // A code the registry holds no definition of cannot be granted through the plan, and can be put back.
+    expect(ledger.has(INTEGRATION, 'XMR_0_1', 'read')).toBe(false)
+    use.restorePrincipal(INTEGRATION, 'XMR_0_1', ['read'])
+    expect(ledger.has(INTEGRATION, 'XMR_0_1', 'read')).toBe(true)
+    expect(ledger.has(SITE, NET, 'read')).toBe(false)
+  })
+
   it('ends the grants of an integration given only this time at the end of its visit, and not its site\'s or the remembered ones', () => {
     const { use, ledger } = build()
     use.grant(SITE, use.plan(SITE, [NET]), { decision: 'this-time', groups: [{ code: NET, groups: ['read'] }] })
@@ -101,10 +116,11 @@ describe('the doors that take the principal of an integration', () => {
     expect(use.integrationPrincipals()).toEqual([other])
   })
 
-  it.each([SITE, 'internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j, in both doors', (principal) => {
+  it.each([SITE, 'internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j, in every door', (principal) => {
     const { use } = build()
     const plan = use.plan(SITE, [NET])
     expect(() => { use.grantPrincipal(principal, plan, allowRead) }).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => { use.restorePrincipal(principal, NET, ['read']) }).toThrow(expect.objectContaining({ code: 'internal' }))
     expect(() => { use.forgetPrincipal(principal) }).toThrow(expect.objectContaining({ code: 'internal' }))
     expect(() => { use.endIntegrationVisit(principal) }).toThrow(expect.objectContaining({ code: 'internal' }))
   })
@@ -234,7 +250,7 @@ describe('who may open them', () => {
     const transport = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'transport')
     const files = sources(transport)
     expect(files.length).toBeGreaterThan(5)
-    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|revokePrincipal|endIntegrationVisit|forgetCodeEverywhere|holders|integrationPrincipals|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
+    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|revokePrincipal|restorePrincipal|endIntegrationVisit|forgetCodeEverywhere|holders|integrationPrincipals|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
     expect(offenders).toEqual([])
   })
 })

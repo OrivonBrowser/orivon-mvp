@@ -391,6 +391,8 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
 
     revokePrincipal: (principal, code, group) => ledger.revoke(integrationOnly(principal), code, group),
 
+    restorePrincipal: (principal, code, groups) => { ledger.grant(integrationOnly(principal), code, groups, { duration: 'remembered', askedAtInstall: true }) },
+
     endIntegrationVisit: (principal) => { ledger.dropPrincipal(integrationOnly(principal)) },
 
     forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },
