@@ -11,5 +11,7 @@ export const ENS_PACKET: PacketListing = {
   name: 'ens',
   address: ENS_ADDRESS,
   ids: [ENS_DECLARATION_ID, ENS_RECORDS_ID],
+  // A refusal of the record page never keeps the resolver, which every `.eth` name needs, from being added.
+  optional: [ENS_RECORDS_ID],
   publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
 }

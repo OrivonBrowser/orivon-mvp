@@ -4,7 +4,7 @@
 // A try counts when it ended in an answer about the site; one refused for a passing reason (`isPassingRefusal`) or cancelled does not, so it is tried again whenever the browser starts, and `again` tries it
 // once more in the same run.
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import type { InstallRunner } from '../integrations/install-runner.js'
+import type { InstallRunResult, InstallRunner } from '../integrations/install-runner.js'
 import { isPassingRefusal } from '../integrations/run-refusals.js'
 import { manifestOf } from '../shipped-bundle/listed-files.js'
 import type { Holds } from './holds.js'
@@ -108,6 +108,21 @@ function idsToAdd (deps: PreinstallDeps, site: PreinstalledSite, files: Readonly
   return site.ids.filter((id) => !extensions.has(id))
 }
 
+/**
+ * The install of `ids` from `origin`. One that is refused while it holds ids the site may do without (`PreinstalledSite.optional`) is followed by one without them, which writes nothing more than the first
+ * did (a refused install asked nothing and wrote nothing): what the optional ones were refused for is told in a notice, and a refusal of the rest is the answer.
+ */
+async function installWithOptional (runner: InstallRunner, origin: string, ids: readonly string[], optional: readonly string[], notices: string[]): Promise<InstallRunResult> {
+  const hintedUrl = `${origin}/`
+  const first = await runner.install({ hintedUrl, ids })
+  if (first.outcome !== 'refused' || first.refusals.every((refusal) => refusal.code === 'already-added')) return first
+  const required = ids.filter((id) => !optional.includes(id))
+  if (required.length === 0 || required.length === ids.length) return first
+  const second = await runner.install({ hintedUrl, ids: required })
+  if (second.outcome === 'installed') notices.push(`it was added without what it may do without: ${first.refusals.map((refusal) => refusal.words).join(' ')}`)
+  return second
+}
+
 async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string, tries: number, ahead?: Loaded): Promise<PreinstallOutcome> {
   const { site } = listed
   const loaded = ahead ?? await load(listed, origin)
@@ -120,7 +135,7 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
   }
   const notices: string[] = []
   try {
-    const result = await deps.runnerFor(site, origin, loaded.files, notices).install({ hintedUrl: `${origin}/`, ids: idsToAdd(deps, site, loaded.files) })
+    const result = await installWithOptional(deps.runnerFor(site, origin, loaded.files, notices), origin, idsToAdd(deps, site, loaded.files), site.optional ?? [], notices)
     for (const words of notices) noteRefused(origin, 'notice', words)
     if (result.outcome === 'installed') {
       try {

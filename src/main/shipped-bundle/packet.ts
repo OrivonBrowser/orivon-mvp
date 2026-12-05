@@ -21,6 +21,11 @@ export interface PacketListing {
   readonly address: string
   /** The declaration ids to add; the packet's other integrations are left for the person to add. */
   readonly ids: readonly string[]
+  /**
+   * The ids among `ids` the packet may do without: an install of the packet that is refused is tried once more without them, so an integration that cannot be added never keeps the others from
+   * being. What is refused is told in a notice, and it is not added again at a later start: the person adds it from the packet's site.
+   */
+  readonly optional?: readonly string[]
   /** How the rows of some of those declarations start, by declaration id; a declaration left out starts as any added row does. */
   readonly starts?: Readonly<Record<string, PacketRowStart>>
   /** Who publishes the site, as `publisher-reader.ts` reads it for `address`: the baseline each added integration records. */
