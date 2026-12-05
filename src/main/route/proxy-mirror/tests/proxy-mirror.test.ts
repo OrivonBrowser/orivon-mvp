@@ -635,7 +635,7 @@ describe('the probe: whether Chromium answers DIRECT for ordinary addresses wher
     }
   })
 
-  it('is told once for each distinct answer of Chromium that moves while everything a pass reads stays the same: none to detect, the answer going from DIRECT to a proxy and on to another', async () => {
+  it('is told once each time the answer of Chromium moves while everything a pass reads stays the same: none to detect, the answer going from DIRECT to a proxy, on to another, and back to the first', async () => {
     const changed = vi.fn()
     const { mirror, world } = setup({ settings: { kind: 'none' }, changed })
     await mirror.start()
@@ -654,6 +654,12 @@ describe('the probe: whether Chromium answers DIRECT for ordinary addresses wher
     expect(changed, 'another answer is told once more').toHaveBeenCalledTimes(told + 2)
     await vi.advanceTimersByTimeAsync(ANSWERS_QUIET_MS)
     expect(changed).toHaveBeenCalledTimes(told + 2)
+
+    world.systemSays = () => 'PROXY wpad.test:3128'
+    await vi.advanceTimersByTimeAsync(ANSWERS_QUIET_MS)
+    expect(changed, 'an answer that comes back to an earlier one moved again: told once more').toHaveBeenCalledTimes(told + 3)
+    await vi.advanceTimersByTimeAsync(ANSWERS_QUIET_MS)
+    expect(changed).toHaveBeenCalledTimes(told + 3)
     expect(world.applied, 'the sessions stay on the system\'s config throughout').toBe(applied)
     mirror.stop()
   })

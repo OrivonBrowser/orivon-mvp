@@ -412,7 +412,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       // A sign-in moved the sessions meanwhile and said so.
       if (applied !== outcome.config) return answers
     } else if (inputsMoved || answersMoved) {
-      // What Chromium answers moved even where nothing the pass reads did (a script whose answer follows the network, a change it read late): the same answer is told once, as `lastAnswers` takes it above.
+      // What Chromium answers moved even where nothing the pass reads did (a script whose answer follows the network, a change it read late): it is told once each time the answer moves, as `lastAnswers` takes the one it has now above.
       deps.changed?.()
     }
     publish()
