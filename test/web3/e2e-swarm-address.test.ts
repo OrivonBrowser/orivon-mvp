@@ -15,7 +15,7 @@ import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_
 import { overlayShown, waitOverlay } from '../support/auth-support.js'
 import { QA_ROOT } from '../support/qa-evidence.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
+import { keptChunks, listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 
 const BLOCK_DELAY_MS = 800
@@ -67,7 +67,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// address, follows a bzz:// link, opens a .eth name through a feed at its newest update shown as bzz://, keeps a .eth name on IPFS shown as ipfs://, never names the wrong network on a first visit, reads the leaves of a long script together, and refuses a tampered chunk', async () => {
+it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// address, follows a bzz:// link, opens a .eth name through a feed at its newest update shown as bzz://, keeps a .eth name on IPFS shown as ipfs://, never names the wrong network on a first visit, reads the leaves of a long script together, reopens a visited address from the chunks its reader kept while the node answers nothing, and refuses a tampered chunk', async () => {
   await runPhase('swarm-address', async (check) => {
     const node = await startSwarmNode()
     const listing = await listSwarmNode()
@@ -121,10 +121,26 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
       check(`it is a secure context, and its verified script ran (${JSON.stringify(loaded)})`, loaded.secure && loaded.ran === 'ran')
       check(`the node was asked for chunks (${String(node.requests.length)} requests)`, node.requests.some((r) => r.startsWith('/chunks/')))
       check('the script\'s leaves were asked for together', node.requests.some((r) => r.startsWith('/bytes/')))
-      // The package's reader checks the chunks in its own page, which keeps nothing on disk: the host writes no Swarm chunk file for what it served.
+      // The package's reader checks the chunks in its own page, and keeps the ones it verified in that page's storage, not in a file of the host: the host writes no Swarm chunk file for what it served.
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
       check(`the host kept no Swarm chunk file (${JSON.stringify(chunkFilesIn(join(userData, 'verifier')))})`, chunkFilesIn(join(userData, 'verifier')).length === 0)
       expect(chunkFilesIn(join(userData, 'verifier'))).toEqual([])
+      const keptInPage = await waitFor(async () => await keptChunks(running) > 0, 20_000)
+      check(`the reader's page kept the verified chunks of the page in its own storage (${String(await keptChunks(running))} rows)`, keptInPage)
+      expect(keptInPage).toBe(true)
+      // What it kept answers a load again while the node answers nothing, each chunk checked again on the way out.
+      const answeredKept = node.answeredChunks()
+      node.hold()
+      await clickAddressBarRetrying(chrome, `bzz://${cid}/`)
+      const again = await waitForTab(chrome, { address: `bzz://${cid}/`, title: 'swarm fixture' }, 30_000)
+      node.releaseChunks()
+      check(`the same address opens again from the kept chunks while the node answers no chunk (${String(node.answeredChunks() - answeredKept)} answered; ${JSON.stringify(again.info)})`, again.ok && node.answeredChunks() === answeredKept)
+      expect(again.ok && node.answeredChunks() === answeredKept).toBe(true)
+      const againView = findViewShowing(app, chrome, `https://${cid}.bzz.orivon/`)
+      if (againView === undefined) throw new Error('no view shows the served origin after the second load')
+      const ranAgain = await waitFor(async () => await evaluateRetrying(againView, () => document.body.dataset['app'] ?? null) === 'ran', 20_000)
+      check('the script of the reopened page ran from the kept chunks', ranAgain)
+      expect(ranAgain).toBe(true)
 
       await view.click('#next')
       const followed = await waitForTab(chrome, { address: `bzz://${referenceCid(linked)}/`, title: 'linked swarm fixture' })

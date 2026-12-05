@@ -260,6 +260,16 @@ describe('the Swarm reader keeping what it verified', () => {
     expect(held).not.toContain(address(99))
   })
 
+  it('makes its object stores again when the database was made by something else without them', async () => {
+    const name = freshName()
+    await asRequest(indexedDB.open(name)).then((database) => { database.close() })
+    const { root, swarm } = site()
+    const first = readerOver(swarm.fetch, name)
+    expect(await readText(first.reader, root, 'space-one')).toBe('<h1>home</h1>')
+    await first.kept.settled()
+    expect((await rowsIn(name)).chunks.length).toBeGreaterThan(0)
+  })
+
   it('keeps nothing and still reads when the page cannot open its storage', async () => {
     const { root, swarm } = site()
     const factory = { open: () => { throw new Error('no storage here') } } as unknown as IDBFactory

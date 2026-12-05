@@ -80,21 +80,33 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
   let chain: Promise<unknown> = Promise.resolve()
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const open = (): Promise<IDBDatabase | undefined> => {
-    opened ??= new Promise<IDBDatabase | undefined>((resolve) => {
-      try {
-        const opening = factory.open(name, 1)
-        opening.onupgradeneeded = () => {
-          opening.result.createObjectStore(CHUNKS).createIndex('at', 'at')
-          opening.result.createObjectStore(UPDATES).createIndex('at', 'at')
-        }
-        opening.onsuccess = () => { resolve(opening.result) }
-        opening.onerror = () => { resolve(undefined) }
-        opening.onblocked = () => { resolve(undefined) }
-      } catch {
-        resolve(undefined)
+  /** The database, made as this store shapes it: one that exists without its object stores (made by anything else) is deleted and made again. */
+  const connect = (remake: boolean): Promise<IDBDatabase | undefined> => new Promise<IDBDatabase | undefined>((resolve) => {
+    try {
+      const opening = factory.open(name, 1)
+      opening.onupgradeneeded = () => {
+        opening.result.createObjectStore(CHUNKS).createIndex('at', 'at')
+        opening.result.createObjectStore(UPDATES).createIndex('at', 'at')
       }
-    }).then(async (database) => {
+      opening.onsuccess = () => {
+        const database = opening.result
+        if (database.objectStoreNames.contains(CHUNKS) && database.objectStoreNames.contains(UPDATES)) { resolve(database); return }
+        database.close()
+        if (!remake) { resolve(undefined); return }
+        const deleting = factory.deleteDatabase(name)
+        deleting.onsuccess = () => { void connect(false).then(resolve) }
+        deleting.onerror = () => { resolve(undefined) }
+        deleting.onblocked = () => { resolve(undefined) }
+      }
+      opening.onerror = () => { resolve(undefined) }
+      opening.onblocked = () => { resolve(undefined) }
+    } catch {
+      resolve(undefined)
+    }
+  })
+
+  const open = (): Promise<IDBDatabase | undefined> => {
+    opened ??= connect(true).then(async (database) => {
       if (database === undefined) return undefined
       // The logical clock continues from the newest row, so what is written is always newer than what is kept.
       for (const store of [CHUNKS, UPDATES]) {

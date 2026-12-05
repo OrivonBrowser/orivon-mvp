@@ -2,6 +2,7 @@
 // there and lists a fixture packet in place of the package. The fixture packet is the package as the build makes it, the declaration, the reader's page and its script included, with one difference: its
 // node page runs no node (`swarm-fixture-node-host.ts`: the package's own verifying `get`, ready at once). Every chunk the reader checks is the real one's check, over the fixture's bytes.
 import { fileURLToPath } from 'node:url'
+import type { ElectronApplication } from 'playwright'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { assemblePacket } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import type { BuiltPacket } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
@@ -42,4 +43,20 @@ function fixturePacket (): Promise<BuiltPacket> {
 export async function listSwarmNode (): Promise<Listing> {
   const { site, files } = await fixturePacket()
   return writeListing([], undefined, [{ site, files }])
+}
+
+/** How many chunks the Swarm reader's page has kept in its own storage; 0 while the page or its database is not there. */
+export async function keptChunks (running: ElectronApplication): Promise<number> {
+  return await running.evaluate(async ({ webContents }, entry) => {
+    const reader = webContents.getAllWebContents().find((contents) => contents.getURL().includes(`/${entry}`))
+    if (reader === undefined) return 0
+    return await reader.executeJavaScript(`(async () => {
+      if (!(await indexedDB.databases()).some((database) => database.name === 'swarm-kept')) return 0
+      const database = await new Promise((resolve, reject) => { const opening = indexedDB.open('swarm-kept'); opening.onsuccess = () => resolve(opening.result); opening.onerror = () => reject(opening.error) })
+      try {
+        if (!database.objectStoreNames.contains('chunks')) return 0
+        return await new Promise((resolve, reject) => { const counting = database.transaction('chunks').objectStore('chunks').count(); counting.onsuccess = () => resolve(counting.result); counting.onerror = () => reject(counting.error) })
+      } finally { database.close() }
+    })()`) as number
+  }, SWARM_READER_ENTRY).catch(() => 0)
 }
