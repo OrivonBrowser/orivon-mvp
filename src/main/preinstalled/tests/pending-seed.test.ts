@@ -17,12 +17,12 @@ import type { ClaimSource } from '../../verifier/claim-source.js'
 import { nameGroupsOf } from '../../verifier/name-router-feed.js'
 import type { NameRouterSource } from '../../verifier/name-router-feed.js'
 import { nameRouterSubsystem } from '../../verifier/name-router-subsystem.js'
-import { PENDING_RESOLVERS } from '../../verifier/pending-resolvers.js'
+import { PENDING_RESOLVERS, createPendingResolvers } from '../../verifier/pending-resolvers.js'
 import type { PendingPacket } from '../../verifier/pending-resolvers.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { ListedSite } from '../listed.js'
-import { pendingOrKept, pendingSeedSubsystem, seedPendingResolvers } from '../pending-seed.js'
+import { pendingNow, pendingOrKept, pendingSeedSubsystem, seedPendingResolvers } from '../pending-seed.js'
 import { createPreinstallRecord } from '../record.js'
 
 // The test seam of the name router's subsystem makes requests through Electron's modules, which a unit run has none of.
@@ -31,8 +31,8 @@ vi.mock('electron', () => ({ app: {}, net: {}, session: {}, utilityProcess: {} }
 const ORIGIN = 'https://packet.example'
 const packet = (namespaces: readonly string[]): ListedSite => ({ site: { address: 'packet.example', folder: 'ens', ids: ['ens'], bundleHash: `sha256:${'a'.repeat(64)}`, publisher: { kind: 'fixed' } }, read: undefined, namespaces })
 
-function registry (entries: readonly IntegrationEntry[], blocked: readonly string[] = []): ClaimSource & NameRouterSource & { readonly blockedFiles: () => readonly string[], readonly holdsUnreadable: (origin: string) => boolean } {
-  return { entries: () => entries, revocationOf: () => undefined, grants: { stopped: () => new Set(), get: () => undefined, onChange: () => () => {} }, onChange: () => () => {}, blockedFiles: () => blocked, holdsUnreadable: () => false }
+function registry (entries: readonly IntegrationEntry[], blocked: readonly string[] = []): ClaimSource & NameRouterSource & { readonly blockedFiles: () => readonly string[], readonly unusableFiles: () => readonly string[], readonly holdsUnreadable: (origin: string) => boolean } {
+  return { entries: () => entries, revocationOf: () => undefined, grants: { stopped: () => new Set(), get: () => undefined, onChange: () => () => {} }, onChange: () => () => {}, blockedFiles: () => blocked, unusableFiles: () => blocked, holdsUnreadable: () => false }
 }
 
 let userData = ''
@@ -170,6 +170,16 @@ describe('a private window, which reads no record', () => {
     expect(PENDING_RESOLVERS.packets().map(({ namespace, state }) => [namespace, state]), 'the row is kept out of private windows').toEqual([['.eth', 'private']])
   })
 
+  it('keeps it closed while builtins.json cannot be used, which the profile reads as the person\'s switches lost: this run sees the file as the profile does', async () => {
+    privateOver(true)
+    writeFileSync(join(userData, 'integrations', 'builtins.json'), '{"version":2,"entries":[]}')
+    const service = createIntegrationsService({ userData, privateSession: true, log: () => {} })
+    expect(service.blockedFiles(), 'a private run changes nothing, so it lists none as blocked').toEqual([])
+    expect(service.unusableFiles()).toEqual(['builtins.json'])
+    await seedPendingResolvers(ctxOf(service, true), [packet(['.eth'])])
+    expect(PENDING_RESOLVERS.packets().map(({ namespace, state }) => [namespace, state])).toEqual([['.eth', 'private']])
+  })
+
   it('keeps it closed while a row this build keeps unread may be the packet\'s', async () => {
     const service = privateOver(true)
     const withUnread = { ...service, holdsUnreadable: () => true }
@@ -179,7 +189,7 @@ describe('a private window, which reads no record', () => {
 })
 
 describe('a list of the resolvers not added that cannot be made', () => {
-  const unreadable = { ...registry(seeded(engineRowOf('*'))), blockedFiles: () => { throw new Error('the registry threw') } }
+  const unreadable = { ...registry(seeded(engineRowOf('*'))), unusableFiles: () => { throw new Error('the registry threw') } }
   const noted: NewProblem[] = []
   // The record says the packet was added, so the list asks the registry, which throws.
   beforeEach(() => {
@@ -225,5 +235,19 @@ describe('a list of the resolvers not added that cannot be made', () => {
     const made: readonly PendingPacket[] = [{ namespace: '.eth', origin: ORIGIN, state: 'refused', reason: 'it could not be installed' }]
     expect(await pendingOrKept(async () => made, [packet(['.eth', '.og'])], false, undefined)).toBe(made)
     expect(noted).toEqual([])
+  })
+})
+
+describe('the list of the resolvers not added, before any list was told', () => {
+  const failing = async (): Promise<readonly PendingPacket[]> => { throw new Error('no list') }
+
+  it('closes every embedded namespace when it cannot be made at the first start, where the list in force is empty only because nothing was said', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const resolvers = createPendingResolvers()
+    expect(resolvers.listed()).toBe(false)
+    expect((await pendingNow(resolvers, failing, [packet(['*', '.eth'])], false)).map(({ namespace, state }) => [namespace, state])).toEqual([['.eth', 'installing']])
+    resolvers.set([])
+    expect(resolvers.listed()).toBe(true)
+    expect(await pendingNow(resolvers, failing, [packet(['.eth'])], false), 'once a list was told, it stands').toEqual([])
   })
 })

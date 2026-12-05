@@ -6,15 +6,15 @@
 import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { PENDING_RESOLVERS } from '../verifier/pending-resolvers.js'
-import type { PendingPacket } from '../verifier/pending-resolvers.js'
+import type { PendingPacket, PendingResolvers } from '../verifier/pending-resolvers.js'
 import { listedSites } from './listed.js'
 import type { ListedSite } from './listed.js'
 import { closedByBuild, resolverPacketsOf } from './pending.js'
 import type { PacketsRegistry } from './pending.js'
 
-/** The registry as the pre-install reads it: it cannot show a packet's row when a file is blocked, when a row it keeps unread or past the cap may be the packet's, and when there is no registry at all. */
+/** The registry as the pre-install reads it: it cannot show a packet's row when a file cannot be used (a private run included, which reads the same files), when a row it keeps unread or past the cap may be the packet's, and when there is no registry at all. */
 export const registryOf = (integrations: SubsystemContext['integrations']): PacketsRegistry => ({
-  blocked: (origin) => integrations === undefined || integrations.blockedFiles().length > 0 || integrations.holdsUnreadable(origin),
+  blocked: (origin) => integrations === undefined || integrations.unusableFiles().length > 0 || integrations.holdsUnreadable(origin),
   holds: (origin, namespace) => integrations?.entries().some((entry) => entry.type === 'name-resolution' && !entry.builtIn && entry.origin === origin && entry.key.toLowerCase() === namespace) === true
 })
 
@@ -38,6 +38,11 @@ export async function pendingOrKept (read: () => Promise<readonly PendingPacket[
     })
     return kept ?? closedByBuild(packets, privateSession)
   }
+}
+
+/** `pendingOrKept` for the list of `resolvers`: its own list stands only once one was set; before then an empty list means nothing was said, so a failed read closes every embedded namespace. */
+export async function pendingNow (resolvers: PendingResolvers, read: () => Promise<readonly PendingPacket[]>, packets: readonly ListedSite[], privateSession: boolean): Promise<readonly PendingPacket[]> {
+  return await pendingOrKept(read, packets, privateSession, resolvers.listed() ? resolvers.packets() : undefined)
 }
 
 /** Tells `PENDING_RESOLVERS` which listed resolvers the record does not say were added, with each one's state, before any pass has run; a list that cannot be made closes every embedded namespace (`pendingOrKept`). */

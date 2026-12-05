@@ -29,6 +29,8 @@ export interface PendingResolvers {
   readonly list: () => readonly string[]
   /** Each resolver not added, one for each namespace it declares, sorted by namespace and origin. */
   readonly packets: () => readonly PendingPacket[]
+  /** Whether a list was ever set: before the first, `packets` is empty because nothing was said, not because every resolver was added. */
+  readonly listed: () => boolean
   /** Replaces the list; the listeners are told when it differs. */
   readonly set: (packets: readonly PendingPacket[]) => void
   readonly onChange: (listener: () => void) => () => void
@@ -36,11 +38,14 @@ export interface PendingResolvers {
 
 export function createPendingResolvers (): PendingResolvers {
   let current: readonly PendingPacket[] = []
+  let told = false
   const listeners = new Set<() => void>()
   return {
     list: () => [...new Set(current.map(({ namespace }) => namespace))],
     packets: () => current,
+    listed: () => told,
     set: (packets) => {
+      told = true
       const kept = new Map<string, PendingPacket>()
       for (const packet of packets) {
         const namespace = packet.namespace.toLowerCase()
