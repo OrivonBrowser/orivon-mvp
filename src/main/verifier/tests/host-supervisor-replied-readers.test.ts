@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { UNNAMED_READER, UNREPLIED_ROW } from '../../../protocols/verifier-host/protocol.js'
 import type { HostConfig, SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
+import { createCodeCallAnswerer } from '../code-call-answerer.js'
 import { HostSupervisor } from '../host-supervisor.js'
 import { MAX_REPLIED_NAMES, createRepliedReaders } from '../reader-claims.js'
 import type { HostProcess, SupervisorEvents } from '../host-supervisor.js'
@@ -149,6 +150,34 @@ describe('the row a mount says chose its records', () => {
     for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, 'r1', [REAL])
     readers.note(HOST, 'r1', [REAL])
     expect((await mountOf(harness(readers), mount([REAL], 'r1'))).nameRow).toBe('r1')
+  })
+
+  it('reaches the bound through the loads of other names too, so an open page whose name was dropped is shown at Level 1 at its next check, whatever row it names', async () => {
+    const readers = createRepliedReaders()
+    const answerer = createCodeCallAnswerer({
+      router: () => ({ callInternal: async () => ({ ownerDefault: null, records: [] }) }) as never,
+      providerOf: () => undefined,
+      resolverOf: (handle) => handle === 'r1' ? { provider: 'integration:https://names.example#names', namespace: '.eth', code: 'NAMES_0_2' } : undefined,
+      handleOf: (provider) => provider,
+      hasGroup: () => true,
+      reply: () => {},
+      replied: readers.note
+    })
+    const load = async (name: string, id: number): Promise<void> => {
+      answerer.answer({ id, code: 'NAMES_0_2', fn: 'resolve', args: [name], deadlineMs: 20_000, onBehalfOf: `load of ${name}`, provider: 'r1' })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+    }
+    await load(HOST, 1)
+    expect(readers.bounded()).toBe(false)
+    expect((await mountOf(harness(readers), mount([REAL], 'r1'))).nameRow).toBe('r1')
+    for (let at = 1; at < MAX_REPLIED_NAMES; at++) await load(`other${String(at)}.eth`, at + 1)
+    expect(readers.bounded()).toBe(false)
+    expect((await mountOf(harness(readers), mount([REAL], 'r1'))).nameRow).toBe('r1')
+    await load('one-more.eth', MAX_REPLIED_NAMES + 1)
+    expect(readers.bounded()).toBe(true)
+    const held = await mountOf(harness(readers), mount([REAL], 'r1'))
+    expect(held.nameRow).toBe(UNREPLIED_ROW)
+    expect(provedByOf(held)).toEqual([UNNAMED_READER])
   })
 
   it('says, once the bound of names main keeps was reached, that it was and that main cannot tell a host that lied from a name it forgot, and never that the host did not lie', async () => {

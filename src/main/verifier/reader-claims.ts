@@ -9,8 +9,9 @@
 // real row and readers of its resolver loses nothing while main keeps its name; past `MAX_REPLIED_NAMES` names the oldest is forgotten, and a mount that names a row for a name main holds no
 // reply for may then be for a forgotten name, so it is held instead of refused: its providers as `UNNAMED_READER`, and its row replaced by `UNREPLIED_ROW`, which shows the page at Level 1 at
 // most. The row it named is checked for its form only, so a host that made it up, or named the best-rated row there is, would otherwise lift the page above the row that answered. The bound is
-// a residual a host can reach on its own: it chooses the names its calls are made on behalf of, so after it has had 1,025 of them noted, a name it asked about earlier and main then forgot
-// is held at Level 1, not refused, whichever row it names, and so is any name main never noted. The bound trades that for a page that still loads, lower, after a long run.
+// a residual that a host or a page can reach on its own: the host chooses the names its calls are made on behalf of, and a page that loads about 1,025 names has each of them noted as the
+// name of its load. After that, a name main forgot is held at Level 1, not refused, whichever row it names, and so is any name main never noted: an open tab whose name was dropped shows Level 1
+// at its next check, even over a row rated Level 4, though only the level shown drops. The bound trades that for a page that still loads, lower, after a long run.
 
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import { UNNAMED_READER, UNREPLIED_ROW } from '../../protocols/verifier-host/protocol.js'
