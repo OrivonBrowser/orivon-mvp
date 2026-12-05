@@ -180,8 +180,7 @@ const hostLoadOrder = (): readonly LoadRow[] => effectiveLoadOrder(loadOrderChoi
 
 /** The order the host loads by now, for the site-info page that offers the rows. */
 export const loadOrderInUse = hostLoadOrder
-
-/** Whether IPFS may be read from the node Orivon runs: no row that reads through a node is Off, or one is not (`ipfsNodeRowUsed`). */
+/** Whether IPFS may be read from the node Orivon runs (`ipfsNodeRowUsed`). */
 const nodeRowUsed = (): boolean => ipfsNodeRowUsed(loadOrderChoice(), protocolRowsChoice())
 
 /**
