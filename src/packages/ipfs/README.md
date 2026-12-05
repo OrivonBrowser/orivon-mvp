@@ -5,7 +5,7 @@
 
 | Folder | What it is | Tied to Electron? |
 |---|---|---|
-| `main/index.ts` | The door: `installIpfsPackage` starts the service when the standards install, and `ipfsPackageDomains` gives the internal domain the page asks | Yes, through the service it starts |
+| `main/index.ts` | The door: `installIpfsPackage` starts the service when the standards install and keeps the node's rows in step with the person's node row (`main/node-follows-row.ts`: they are Off while that row is Off or not in the registry, so the node's page never starts against the person's choice), and `ipfsPackageDomains` gives the internal domain the page asks | Yes, through the service it starts |
 | `listing.ts` | The packet's `PacketListing`, apart from the door so the build's list of packets reads it in plain Node | No |
 | `main/pinning/` | The service, its connection, its setup and its domain ([`README.md`](main/pinning/README.md)) | Only `install-pinning.ts` |
 | `main/pinning-slot.ts` | The slot the page's domain reads the connection through | Yes, through the context type |

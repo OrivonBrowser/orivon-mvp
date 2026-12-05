@@ -11,7 +11,7 @@ utility process puts on the node (sockets, listeners, accepted connections, answ
 broker's, since a grant of `*` means public addresses only. Its files are the origin's private file system, in a Worker that holds them with synchronous access handles (`storage/`), because a database
 that writes in pages cannot go through a file stream. The glue and the core modules are served by the bundle and checked against the pins before they run ([`packed.ts`](packed.ts)).
 
-**When it runs.** The page holds the API port from its start and runs the component at the first connection it accepts, handing it that connection; after ten minutes with none open the
+**When it runs.** The browser starts the page with itself while a row of the node is not Off, and the package switches those rows Off while the person's node row is Off or absent (`../main/node-follows-row.ts`), so no page holds the port for a person who chose public gateways. The page holds the API port from its start and runs the component at the first connection it accepts, handing it that connection; after ten minutes with none open the
 component is stopped and its sockets closed, and the next connection starts it again. A component that ends by itself is not started again for five seconds. A port another program holds leaves the node
 off with its reason as the integration's condition.
 
