@@ -199,7 +199,8 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
           siblings,
           signer,
           names,
-          changes: [...new Set([...names, ...(plan.name === undefined ? [] : [plan.name])])],
+          // The name the call's arguments spell is first: the browser keeps only the first few of a chain's names, so a long chain never drops the one that changed.
+          changes: [...new Set([...(plan.name === undefined ? [] : [plan.name]), ...names])],
           ...(said === undefined ? {} : { otherRecords: said }),
           read: async (input) => await readChain(contract, fn, plan, deps.chain, deps.published, input),
           ...(landing === undefined ? {} : { landed: landing }),
