@@ -35,8 +35,8 @@ export const MAX_INDEXED_FLOORS = 131_072
 
 /** What is said, once for the run, when the floors database fails: no space, feed or floor is named. */
 const TROUBLE = {
-  opened: 'the database could not be opened, so a feed whose floor is not held in memory is not read (unavailable) until it can be',
-  newer: 'the database was made by a newer build of Orivon and is kept as it is, with its floors, so a feed whose floor is not held in memory is not read (unavailable) until a build that reads it runs',
+  opened: 'the database could not be opened, so every feed read in a space is unavailable until it can be',
+  newer: 'the database was made by a newer build of Orivon and is kept as it is, with its floors, so every feed read in a space is unavailable until a build that reads it runs',
   read: 'a row could not be read, so a feed of that space is not read (unavailable) until it can be',
   written: 'a row could not be written, so the floors raised for it are kept in memory, its space is held open, and they are written again with the next floor raised for the space',
   removed: 'a delete of rows did not commit, so the rows stay until a later delete reaches them',
