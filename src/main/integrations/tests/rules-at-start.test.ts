@@ -20,7 +20,7 @@ interface Rig {
   readonly revoked: string[]
   readonly logged: string[]
   readonly noted: NewProblem[]
-  readonly run: (privateSession?: boolean) => readonly RuleRefusal[]
+  readonly run: () => readonly RuleRefusal[]
   /** The start with a registry that refuses every change, and the principals it refused starts of. */
   readonly runUnchangeable: () => readonly string[]
 }
@@ -38,8 +38,8 @@ function rig (declaration: Integration, uses: readonly GrantedUse[], revoking: '
   setProblemNoter((problem) => { noted.push(problem); return undefined })
   noters.push(() => { setProblemNoter(() => undefined) })
   const use = { revokePrincipal: (principal: string, code: string, group: string): boolean => { if (revoking === 'throws') throw new Error('the ledger refused'); revoked.push(`${principal} ${code} ${group}`); return true } }
-  const run = (privateSession = false): readonly RuleRefusal[] =>
-    recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: service.change, privateSession }, standards, use: use as never, refuseStarts: () => {}, log: (message) => logged.push(message) }).refusals
+  const run = (): readonly RuleRefusal[] =>
+    recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: service.change, privateSession: false }, standards, use: use as never, refuseStarts: () => {}, log: (message) => logged.push(message) }).refusals
   const runUnchangeable = (): readonly string[] => {
     const refused: string[] = []
     recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: () => ({ ok: false, reason: 'unsupported' } as never), privateSession: false }, standards, use: use as never, refuseStarts: (principal) => refused.push(principal), log: (message) => logged.push(message) })
@@ -125,12 +125,6 @@ describe('an installed integration held to the rules of this version at start', 
     const declaration = withUses(nodeDeclaration('price', ['ETH_PRICE_0_1', 'UNHEARD_0_1@bisq.eth']), { code: 'OTHER_0_1@bisq.eth', optional: true })
     const made = rig(declaration, [{ code: 'OTHER_0_1@bisq.eth', groups: ['read'] }])
     expect(made.run()).toEqual([])
-    expect(made.revoked).toEqual([])
-  })
-
-  it('judges nothing in a private window, which writes neither the record nor the broker\'s grants', () => {
-    const made = rig(priceNode('ETH_0_1'), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
-    expect(made.run(true)).toEqual([])
     expect(made.revoked).toEqual([])
   })
 })

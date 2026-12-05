@@ -7,6 +7,7 @@ import { createRig } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
 import { MODULES, standardsWith } from '../../integrations/tests/plan-support.js'
 import { recheckInstalledRules } from '../../integrations/rules-at-start.js'
+import { setPrivateWindows } from '../../../integrations/registry-edit.js'
 import { ORIGIN, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
 import { createIntegrationProvider } from '../../standards/integration-provider.js'
 import { createChannelHub } from '../channel-hub.js'
@@ -23,17 +24,24 @@ const BUNDLES = {} as unknown as LoaderStorage
 const PRICE = 'ETH_PRICE_0_1'
 const declaration = { ...nodeDeclaration('price', ['QUOTE_0_1@bisq.eth', PRICE]), entry: 'node.html', capabilities: {} }
 
-/** A start over the installed node: the rules of a start with the codes `defined` adds to the browser's own, a hold the start refuses into, and the pool, hub and provider a call goes through. */
-function start (defined: Parameters<typeof standardsWith>[0]) {
-  const made = createRig()
-  rigs.push(made)
-  expect(made.integrations.install(installed(declaration, 'QUOTE_0_1@bisq.eth')).ok).toBe(true)
-  made.integrations.grants.put(grantFor(declaration, ORIGIN, { bundleHash: 'b'.repeat(64), uses: [] }))
+/**
+ * A start over the installed node: the rules of a start with the codes `defined` adds to the browser's own, a hold the start refuses into, and the pool, hub and provider a call goes through.
+ * In a private window the node is one the person allowed there, and the window is opened over the profile that holds it.
+ */
+function start (defined: Parameters<typeof standardsWith>[0], privateSession = false) {
+  const profile = createRig()
+  rigs.push(profile)
+  expect(profile.integrations.install(installed(declaration, 'QUOTE_0_1@bisq.eth')).ok).toBe(true)
+  profile.integrations.grants.put(grantFor(declaration, ORIGIN, { bundleHash: 'b'.repeat(64), uses: [] }))
+  const rowId = profile.integrations.entries().find((entry) => entry.principal === PRINCIPAL)?.id ?? ''
+  expect(profile.integrations.change((entries) => setPrivateWindows(entries, rowId, true)).ok).toBe(true)
+  const made = privateSession ? createRig({ privateSession: true, userData: profile.userData }) : profile
+  if (privateSession) rigs.push(made)
   const hold = createRemovalHold()
   const specOf = hold.except((principal: string) => installedHostSpec(made.integrations, BUNDLES, principal, () => [], true))
   const forks = forkRig()
   const attached: { hub?: ReturnType<typeof createChannelHub> } = {}
-  const pool = createHostPool({ privateSession: false, fork: (spec) => attached.hub!.attach(spec.principal, forks.fork(spec)), clearStorage: async () => {}, exitWaitMs: 50 })
+  const pool = createHostPool({ privateSession, fork: (spec) => attached.hub!.attach(spec.principal, forks.fork(spec)), clearStorage: async () => {}, exitWaitMs: 50 })
   const hub = createChannelHub({
     start: async (principal) => await pool.acquire(principal, () => specOf(principal)),
     principalOfPort: pool.principalOfPort,
@@ -73,5 +81,14 @@ describe('an integration whose provided code is not defined at start', () => {
     const next = start(Object.values(MODULES))
     expect(next.recheck().notRegistered.size).toBe(0)
     expect(next.spec()).not.toBeNull()
+  })
+
+  it('starts no host in a private window either, whatever the profile holds', async () => {
+    const window = start([], true)
+    expect(window.spec(), 'the premise: the node is one the person allowed in private windows').not.toBeNull()
+    expect([...window.recheck().notRegistered]).toEqual([PRINCIPAL])
+    expect(window.spec()).toBeNull()
+    await expect(window.call()).rejects.toMatchObject({ code: 'unavailable' })
+    expect(window.forks.fork).not.toHaveBeenCalled()
   })
 })

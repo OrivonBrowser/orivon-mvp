@@ -68,12 +68,12 @@ function note (principal: string, type: Integration['type'], refusal: RuleRefusa
  * for the run and never revoked. A declaration that provides such a code is not judged, is left unregistered and its starts are refused (`refuseStarts`) for the run: it
  * cannot serve the code and what it reaches is not known, so no host of it runs to answer a site with what it holds; its grants, record and rows stay as they are for a
  * start that holds the definition.
- * Nothing is judged in a private session, which writes neither the record nor the broker's grants.
+ * A private session is judged the same way and writes nothing: its stores keep a change in memory over the copy of the profile it was given, so the grants a rule refuses are not live in
+ * the window, and no start is allowed of an integration that has a refusal there whatever its row says.
  */
 export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, leftAlone, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
   const found: RuleRefusal[] = []
   const notRegistered = new Set<string>()
-  if (integrations.privateSession) return { refusals: found, notRegistered }
   const seen = new Set<string>()
   for (const row of integrations.entries()) {
     const { principal, declaration } = row
@@ -128,6 +128,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         log(`[integrations] the record of ${principal} was not changed, so the next start takes the groups away again: ${String(error)}`)
       }
     }
+    if (integrations.privateSession && refused.size > 0) refuseStarts(principal)
     if (needed) {
       const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal) }))
       if (!off.ok) {

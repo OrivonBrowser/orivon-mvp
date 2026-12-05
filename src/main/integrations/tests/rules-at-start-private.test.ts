@@ -1,0 +1,79 @@
+// A private window holds an installed integration the person allowed there to the rules a start holds it to, and writes nothing: the stores of a private session keep a change in memory,
+// so a grant a rule refuses is not live in it, a provider of a code with no definition is not started in it, and the profile's files stay as they were.
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { Integration } from '../../../contracts/index.js'
+import { setPrivateWindows } from '../../../integrations/registry-edit.js'
+import { createIntegrationsService } from '../integrations-service.js'
+import { recheckInstalledRules } from '../rules-at-start.js'
+import { withUses } from './plan-support.js'
+import { createRig } from './install-rig.js'
+import type { Rig } from './install-rig.js'
+import { ORIGIN, grantFor, installed, nodeDeclaration } from './support.js'
+
+const rigs: Rig[] = []
+afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+
+const ADDRESS_GROUPS = ['addresses', 'sign', 'series', 'plan']
+const PRINCIPAL = integrationPrincipal(ORIGIN, 'price') ?? ''
+
+const filesOf = (dir: string): Record<string, string> =>
+  Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => [join(entry.parentPath, entry.name), readFileSync(join(entry.parentPath, entry.name), 'utf8')]))
+
+/** The profile of a person who installed `declaration`, accepted `uses` for it and allowed it in private windows, and a private session opened over a copy of what that profile holds. */
+function privateWindow (declaration: Integration, key: string, uses: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>) {
+  const profile = createRig()
+  rigs.push(profile)
+  expect(profile.integrations.install(installed(declaration, key)).ok).toBe(true)
+  const id = profile.integrations.entries().find((entry) => entry.principal === PRINCIPAL)?.id ?? ''
+  expect(profile.integrations.change((entries) => setPrivateWindows(entries, id, true)).ok).toBe(true)
+  profile.integrations.grants.put(grantFor(declaration, ORIGIN, { uses }))
+  const before = JSON.stringify(filesOf(profile.userData))
+  const made = createRig({ privateSession: true, userData: profile.userData })
+  rigs.push(made)
+  for (const { code, groups } of uses) made.ledger.grant(PRINCIPAL, code, groups, { duration: 'remembered', askedAtInstall: true })
+  const refused: string[] = []
+  const logged: string[] = []
+  const run = (): ReturnType<typeof recheckInstalledRules> =>
+    recheckInstalledRules({ integrations: made.integrations, standards: { view: made.registry.view }, use: made.use, refuseStarts: (principal) => refused.push(principal), log: (message) => logged.push(message) })
+  return { profile, made, before, refused, logged, run }
+}
+
+describe('a private window holds an installed integration to the rules of this version', () => {
+  const declaration = { ...withUses(nodeDeclaration('price', ['ETH_PRICE_0_1']), 'ETH_0_1'), capabilities: {} }
+
+  it('has a grant a rule refuses taken from the broker, and the row turned off, in the window', () => {
+    const { made, refused, run } = privateWindow(declaration, 'ETH_PRICE_0_1', [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
+    expect(made.integrations.entries().find((entry) => entry.principal === PRINCIPAL)?.state).toBe('on')
+    expect(ADDRESS_GROUPS.every((group) => made.ledger.has(PRINCIPAL, 'ETH_0_1', group))).toBe(true)
+    const { refusals } = run()
+    expect(refusals).toHaveLength(1)
+    expect(refusals[0]).toMatchObject({ principal: PRINCIPAL, code: 'ETH_0_1', turnedOff: true })
+    expect(ADDRESS_GROUPS.some((group) => made.ledger.has(PRINCIPAL, 'ETH_0_1', group))).toBe(false)
+    expect(made.integrations.entries().find((entry) => entry.principal === PRINCIPAL)?.state).toBe('off')
+    // Nothing of it starts in the window, whatever the row says.
+    expect(refused).toEqual([PRINCIPAL])
+  })
+
+  it('writes nothing of it to the profile: its files, and the grants a normal session reads from them, are as they were', () => {
+    const { profile, made, before, run } = privateWindow(declaration, 'ETH_PRICE_0_1', [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
+    run()
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: 'ETH_0_1', groups: [] }])
+    expect(JSON.stringify(filesOf(profile.userData))).toBe(before)
+    const normal = createIntegrationsService({ userData: profile.userData, privateSession: false, log: () => {} })
+    expect(normal.grants.get(PRINCIPAL)?.uses).toEqual([{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
+    expect(normal.entries().find((entry) => entry.principal === PRINCIPAL)?.state).toBe('on')
+  })
+
+  it('leaves a provider of a code with no definition unregistered and refuses its starts, and keeps what it holds as it was', () => {
+    const provider = { ...withUses(nodeDeclaration('price', ['QUOTE_0_1@bisq.eth']), 'ETH_0_1'), capabilities: {} }
+    const { made, before, profile, refused, run } = privateWindow(provider, 'QUOTE_0_1@bisq.eth', [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
+    const { notRegistered } = run()
+    expect([...notRegistered]).toEqual([PRINCIPAL])
+    expect(refused).toEqual([PRINCIPAL])
+    expect(ADDRESS_GROUPS.every((group) => made.ledger.has(PRINCIPAL, 'ETH_0_1', group))).toBe(true)
+    expect(JSON.stringify(filesOf(profile.userData))).toBe(before)
+  })
+})
