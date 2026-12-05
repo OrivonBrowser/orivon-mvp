@@ -2,6 +2,7 @@
 // once the component's export has returned. A failure acknowledges nothing, so the browser keeps owing the stamps.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentLaunch } from '../../main/integration-host/component-launch.js'
+import { ERASE_MS } from '@orivon/shim/worker/integration-component-host.js'
 import type { ComponentWorker } from '@orivon/shim/worker/integration-component-host.js'
 import type { ComponentErasure, FromComponent, ToComponent } from '@orivon/shim/worker/integration-component-protocol.js'
 import { MAX_HANDED_STAMPS, clearUnsupportedLine, forgetUnsupportedLine } from '../component-forgetting.js'
@@ -63,13 +64,22 @@ const settle = async (): Promise<void> => { for (let turn = 0; turn < 30; turn +
 const forgot = (port: FakeEnd): number[] => port.sent.filter((message) => (message as { type?: string }).type === 'forgot').map((message) => (message as { id: number }).id)
 const conditions = (port: FakeEnd): unknown[] => port.sent.filter((message) => (message as { type?: string }).type === 'condition')
 
-/** The lines the host document wrote of what the component could not be told, which the browser relays to its log for the report; the component host's own lines about a failed export are not among them. */
+/**
+ * The lines the host document wrote of what the component could not be told (`lines`) and of the erasures it did not finish (`unfinished`), which the browser relays to its log for the report; the component host's own
+ * lines about a failed export are not among them.
+ */
 let lines: string[] = []
+let unfinished: string[] = []
 beforeEach(() => {
   lines = []
-  vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { if (String(line).startsWith('[orivon] the component has no ')) lines.push(String(line)) })
+  unfinished = []
+  vi.spyOn(console, 'warn').mockImplementation((line: unknown) => {
+    const text = String(line)
+    if (text.startsWith('[orivon] the component has no ')) lines.push(text)
+    else if (text.startsWith('[orivon] the component did not finish ')) unfinished.push(text)
+  })
 })
-afterEach(() => { vi.restoreAllMocks() })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 /** A component's host document on a fake channel: the browser's side sends `forget` messages, and the dispatchers are what a call reaches a function through. */
 function document (worker: ErasingWorker): { port: FakeEnd, dispatch: HostDispatch, retire: (id: number, ...stamps: string[]) => void, clear: (id: number) => void, handed: (stamp: string) => Promise<unknown> } {
@@ -243,7 +253,7 @@ describe('a Clear that reaches a component\'s host', () => {
     expect(lines).toEqual([clearUnsupportedLine(130, 130)])
   })
 
-  it('acknowledges nothing, and says nothing, when a batch of the stamps failed', async () => {
+  it('acknowledges nothing, and writes no line of counts, when a batch of the stamps failed: the one line it writes says the erasure was not finished', async () => {
     const worker = new ErasingWorker({ forgetting: true, clearing: false }, false)
     worker.script = ['unsupported', 'failed']
     const { port, clear, handed } = document(worker)
@@ -253,6 +263,9 @@ describe('a Clear that reaches a component\'s host', () => {
     expect(worker.erasures.map((erasure) => erasure.type)).toEqual(['component-clear', 'component-forget'])
     expect(forgot(port)).toEqual([])
     expect(lines).toEqual([])
+    expect(unfinished).toHaveLength(1)
+    expect(unfinished[0]).toContain('1 of the retirements')
+    expect(unfinished[0]).not.toContain('stamp-a')
   })
 
   it('forgets a stamp that was told, so a later Clear does not tell it again', async () => {
@@ -353,5 +366,60 @@ describe('the lines the document writes while several retirements are being told
     worker.release()
     await settle()
     expect(lines).toEqual([forgetUnsupportedLine(2)])
+  })
+})
+
+describe('an erasure the component did not finish', () => {
+  it('writes one line for a Delete the component trapped on, which says nothing of a stamp', async () => {
+    const worker = new ErasingWorker({ forgetting: true, clearing: true }, false, 'failed')
+    const { port, retire, handed } = document(worker)
+    await handed('stamp-a')
+    retire(1, 'stamp-a')
+    await settle()
+    expect(forgot(port)).toEqual([])
+    expect(unfinished).toHaveLength(1)
+    expect(unfinished[0]).toContain('failed')
+    expect(unfinished[0]).not.toContain('stamp-a')
+    expect(lines).toEqual([])
+  })
+
+  it('writes one line for an erasure that ran out of time, and the browser still owes what it did not finish', async () => {
+    vi.useFakeTimers()
+    const worker = new ErasingWorker({ forgetting: true, clearing: true })
+    const { port, retire, handed } = document(worker)
+    await handed('stamp-a')
+    retire(1, 'stamp-a')
+    await vi.advanceTimersByTimeAsync(ERASE_MS + 1)
+    expect(forgot(port)).toEqual([])
+    expect(unfinished).toHaveLength(1)
+    expect(unfinished[0]).toContain('ran out of time')
+    expect(unfinished[0]).not.toContain('stamp-a')
+  })
+
+  it('writes one line for the retirements told together that ran out of time, however many they were, and counts them', async () => {
+    vi.useFakeTimers()
+    const worker = new ErasingWorker({ forgetting: true, clearing: true })
+    const { port, retire } = document(worker)
+    for (let id = 1; id <= 3; id += 1) retire(id, `stamp-${String(id)}`)
+    await vi.advanceTimersByTimeAsync(3 * ERASE_MS + 1)
+    expect(forgot(port)).toEqual([])
+    expect(unfinished).toHaveLength(1)
+    expect(unfinished[0]).toContain('3 of the retirements')
+    expect(unfinished[0]).toContain('ran out of time')
+  })
+
+  it('keeps the Deletes told with a Clear that failed in its one line: how many stamps the component could not be told stays in it', async () => {
+    const worker = new ErasingWorker({ forgetting: false, clearing: false }, false)
+    worker.script = ['unsupported', 'failed']
+    const { port, retire, clear } = document(worker)
+    retire(1, 'stamp-a', 'stamp-b')
+    clear(2)
+    await settle()
+    expect(forgot(port)).toEqual([1])
+    expect(lines).toEqual([])
+    expect(unfinished).toHaveLength(1)
+    expect(unfinished[0]).toContain('1 of the retirements')
+    expect(unfinished[0]).toContain(forgetUnsupportedLine(2).replace('[orivon] ', ''))
+    expect(unfinished[0]).not.toContain('stamp-a')
   })
 })
