@@ -366,7 +366,31 @@ describe('the follower puts back only the rows it switched Off itself, each to t
     expect(nodeStates(service)).toEqual(['ask', 'on'])
   })
 
-  it('keeps the record of a row that is not in the registry yet, with the state it was in, and reads a file that holds anything else as nothing', () => {
+  it('forgets the mark of a row that is gone, so a row that comes back is the person\'s and is never turned on on a mark from before', () => {
+    // Premise: a mark says "this follower switched this row Off and it is still Off". A row that is not in the registry says nothing of that: it may come back from another install, Off by the person's choice.
+    const dir = profile()
+    const service = restart(dir)
+    addNode(service)
+    installIpfsPacket(service)
+    setPersonsRow(service, 'off')
+    expect(nodeStates(service)).toEqual(['off', 'off'])
+    expect(JSON.parse(readFileSync(join(dir, OWNED_OFFS_FILE), 'utf8')).rows, 'both rows are marked').toHaveLength(2)
+    expect(service.uninstall(`${IPFS_PACKET_ORIGIN}#${IPFS_NODE_DECLARATION.id}`).ok, 'the node\'s integration is removed, or an update drops its rows').toBe(true)
+    expect(nodeStates(service)).toEqual([])
+    expect(JSON.parse(readFileSync(join(dir, OWNED_OFFS_FILE), 'utf8')).rows, 'the marks went with the rows').toEqual([])
+    setPersonsRow(service, 'on')
+    addNode(service)
+    personSwitchesNodeOff(service)
+    expect(nodeStates(service), 'the person\'s Off stands: no mark of an earlier row turns it on').toEqual(['off', 'off'])
+    expect(hostOf(service)).toBeNull()
+    setPersonsRow(service, 'off')
+    setPersonsRow(service, 'on')
+    expect(nodeStates(service)).toEqual(['off', 'off'])
+  })
+
+  it('reads the record as it was written, with the state each row was in, and a file that holds anything else as nothing', () => {
+    // Premise: the file keeps what it is handed and judges no row; which marks stand is the follower's rule (a mark of a row that is gone is dropped, above).
+
     const dir = profile()
     const warned: string[] = []
     const owned = fileOwnedOffs(dir, (message) => { warned.push(message) })

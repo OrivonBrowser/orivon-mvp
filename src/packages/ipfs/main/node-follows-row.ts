@@ -109,9 +109,10 @@ export function followNodeRow (registry: NodeRowRegistry, origin: string, owned:
     // integration that holds ipfs://, leaves the node row's own state as it was and reads nothing from the node.
     const on = row !== undefined && row.state !== 'off' && claimedRows(entries, registry.revocationOf).some((claimed) => claimed.row === row.id)
     const nodes = entries.filter(isNodeRow)
-    // What the follower switched Off and is still Off. A row the person turned on since is theirs now and leaves the record; one not in the registry (yet) stays in it.
+    // What the follower switched Off and is still Off. A row the person turned on since is theirs now and leaves the record, and so does one that is gone from the registry (removed,
+    // or dropped by an update): it may come back Off by the person's choice, and a mark of the row it was would turn it on.
     const stateOf = new Map(nodes.map((node) => [nameOf(node), node.state] as const))
-    const standing = record.filter((mark) => (stateOf.get(mark.name) ?? 'off') === 'off')
+    const standing = record.filter((mark) => stateOf.get(mark.name) === 'off')
     const markOf = (node: IntegrationEntry): OwnedOff | undefined => standing.find((mark) => mark.name === nameOf(node))
     // A node row of the same code that is On is the person's own choice of a node, which this never makes idle: the mark of a row beside it is let go, and the row stays Off.
     const runBySomeoneElse = (node: IntegrationEntry): boolean => entries.some((other) => other.type === 'network-node' && other.key === node.key && other.id !== node.id && other.state === 'on')
