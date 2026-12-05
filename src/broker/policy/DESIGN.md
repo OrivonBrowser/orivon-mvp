@@ -6,3 +6,5 @@ Why the code here has its shape. Read it only when changing one of these decisio
 pick outside what the person read ("ports 6881-6889"). Returning the granted ranges means the
 caller binds inside them by the shape of the result, as `ConnectAllowed.addresses` does for
 connect. Provisional: A88.
+
+**A datagram and a UDP bind are held to the own-loopback-port rule a connection is.** A loopback `udp.send` grant never reaches a listener Orivon runs (the verifier's ports, a held node's, a route front's) nor a port an installed integration's declaration lists for its page, and a UDP bind of a port held for another principal is refused, so a socket never takes the place of the listener it was declared for; the rule is per datagram, as the send check is, and read live. TCP `listen` has no such refusal. The ports held for nodes are their HTTP API ports, and no held port is a UDP listener of Orivon's own: a node binds its UDP sockets through `orivon.net.udpBind` inside the ranges its declaration lists, which the rule also holds for the declaring principal alone.
