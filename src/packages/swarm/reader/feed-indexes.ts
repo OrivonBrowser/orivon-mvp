@@ -254,15 +254,21 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       })
   }
 
-  /** Takes the floors `row` holds into `floors`, each at the higher index: what a read answers is then never below the row as it was read, and a floor this page raised is never lowered by an older row. */
+  /**
+   * Takes the floors `row` holds into `floors`, each at the higher index: what a read answers is then never below the row as it was read, and a floor this page raised is never lowered by an older row. The row's floors go first,
+   * the floors only this page holds (the row lacks them, or holds a lower index) after them, so what is let go of past the feeds a space keeps is the row's oldest and a floor no write committed is let go of last, as `changes.write` does.
+   */
   const takeIn = (floors: Map<string, bigint>, row: ReadonlyMap<string, bigint>): void => {
-    for (const [feed, index] of row) {
-      const current = floors.get(feed)
-      if (current !== undefined && index <= current) continue
-      floors.delete(feed)
-      floors.set(feed, index)
+    const merged = new Map(row)
+    for (const [feed, index] of floors) {
+      const saved = merged.get(feed)
+      if (saved !== undefined && saved >= index) continue
+      merged.delete(feed)
+      merged.set(feed, index)
     }
-    while (floors.size > MAX_FEEDS_PER_SPACE) floors.delete(floors.keys().next().value as string)
+    while (merged.size > MAX_FEEDS_PER_SPACE) merged.delete(merged.keys().next().value as string)
+    floors.clear()
+    for (const [feed, index] of merged) floors.set(feed, index)
   }
 
   /**
