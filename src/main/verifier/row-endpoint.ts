@@ -9,8 +9,11 @@ import { EgressRefused } from '../../protocols/verifier-host/egress.js'
 import { endpointOrigin, fencedEndpoint } from '../../protocols/verifier-host/endpoint-fence.js'
 import type { EndpointTransport } from '../../protocols/verifier-host/endpoint-fence.js'
 
-/** The headers a reader may send to the server of a row: what names the bytes wanted, never who asks or what the person holds. Any other is dropped. */
-const ALLOWED_HEADERS: readonly string[] = ['accept', 'range', 'if-none-match']
+/**
+ * The headers a reader may send to the server of a row: what names the bytes wanted, never who asks or what the person holds. Any other is dropped. A validator (`if-none-match`) is not
+ * one: the answer it asks for is a 304, a 3xx, which the fence refuses as it does a redirect, and the reader holds no copy to be told is current.
+ */
+const ALLOWED_HEADERS: readonly string[] = ['accept', 'range']
 /** A path the server of a row is asked for: from the root, printable, no control or white space, and no fragment. */
 const PATH = /^\/[\x21-\x7e]{0,2047}$/
 

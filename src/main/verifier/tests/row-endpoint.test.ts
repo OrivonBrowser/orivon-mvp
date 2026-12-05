@@ -62,6 +62,12 @@ describe('the endpoint a reader is given for a row another integration brought',
     expect(world.sent[0]?.headers).toEqual({ range: 'bytes=0-9', accept: '*/*' })
   })
 
+  it('sends no validator: an if-none-match could only be answered by a 304, which is refused as the redirect it reads as', async () => {
+    const world = rig()
+    await endpointOf(world).fetch('/x', { headers: { 'If-None-Match': '"v1"', 'if-modified-since': 'Wed, 21 Oct 2015 07:28:00 GMT', Accept: '*/*' } })
+    expect(world.sent[0]?.headers).toEqual({ accept: '*/*' })
+  })
+
   it('is held to the fence: a server whose name leads to a private address is never asked', async () => {
     const inside = rig({ 'gateway.example': ['10.0.0.5'] })
     await expect(endpointOf(inside).fetch('/x')).rejects.toThrow()
