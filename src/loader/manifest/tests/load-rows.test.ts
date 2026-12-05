@@ -66,6 +66,19 @@ describe('manifest.integrations: the rows a protocol brings to Load sites from',
   })
 })
 
+describe('manifest.integrations: a row that reads only the network', () => {
+  it('reads networkOnly back as true, on a row of a protocol and on a row of a data-gathering declaration', () => {
+    const protocol = protocolWith({ loadRows: [ROW, { record: 'ipfs', id: 'gateways', note: 'verified', networkOnly: true }] })
+    expect(read([protocol])).toEqual({ integrations: [protocol], ignored: [] })
+    const gathering = gatheringWith({ records: ['arw'], loadRows: [{ record: 'arw', note: 'verified', networkOnly: true }] })
+    expect(read([gathering])).toEqual({ integrations: [gathering], ignored: [] })
+  })
+
+  it('refuses every value but true', () => {
+    for (const value of [false, 'true', 1, null, {}]) expect(rejection([protocolWith({ loadRows: [{ ...ROW, networkOnly: value }] })]), String(value)).toContain('loadRows[0].networkOnly')
+  })
+})
+
 describe('manifest.integrations: the rows a data-gathering integration brings', () => {
   it('reads a row of one of its records back unchanged and refuses a row of another', () => {
     const entry = gatheringWith({ records: ['arw'], loadRows: [{ record: 'arw', place: 'early', note: 'verified' }] })
