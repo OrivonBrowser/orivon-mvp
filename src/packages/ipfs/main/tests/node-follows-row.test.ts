@@ -147,7 +147,7 @@ describe('the IPFS node runs only while the person\'s node row is on', () => {
     setPersonsRow(service, 'off')
     const listeners: Array<() => void> = []
     const messages: string[] = []
-    const refusing: NodeRowRegistry = { entries: () => service.entries(), revocationOf: () => undefined, blockedFiles: () => [], loadedWholeFor: () => true, change: () => ({ ok: false, reason: 'not-saved' }), onChange: (listener) => { listeners.push(listener); return () => {} } }
+    const refusing: NodeRowRegistry = { entries: () => service.entries(), revocationOf: () => undefined, blockedFiles: () => [], holdsUnreadableId: () => false, change: () => ({ ok: false, reason: 'not-saved' }), onChange: (listener) => { listeners.push(listener); return () => {} } }
     followNodeRow(refusing, IPFS_PACKET_ORIGIN, memoryOwnedOffs(), (message) => { messages.push(message) })
     for (const listener of listeners) listener()
     expect(messages).toHaveLength(1)
@@ -426,7 +426,7 @@ describe('the follower puts back only the rows it switched Off itself, each to t
     writeFileSync(list, JSON.stringify(file), 'utf8')
     const unreadable = restart(dir)
     expect(unreadable.blockedFiles(), 'the premise: no file is blocked').toEqual([])
-    expect(unreadable.loadedWholeFor(IPFS_PACKET_ORIGIN), 'the premise: the site\'s rows were not read whole').toBe(false)
+    expect(unreadable.holdsUnreadableId(`${IPFS_PACKET_ORIGIN}#${IPFS_NODE_DECLARATION.id}`), 'the premise: the registry keeps the node\'s row unread').toBe(true)
     expect(nodeStates(unreadable), 'the premise: the node\'s rows are not in the registry').toEqual([])
     expect(JSON.parse(readFileSync(join(dir, OWNED_OFFS_FILE), 'utf8')).rows, 'both marks stand').toHaveLength(2)
     writeFileSync(list, readable, 'utf8')
@@ -434,6 +434,34 @@ describe('the follower puts back only the rows it switched Off itself, each to t
     expect(nodeStates(next)).toEqual(['off', 'off'])
     setPersonsRow(next, 'on')
     expect(nodeStates(next), 'the rows it switched Off go back').toEqual(['on', 'on'])
+  })
+
+  it('lets the marks of rows that are gone go while only an unrelated row of the site is unread, so rows added again and switched Off by the person stay Off', () => {
+    // Premise: a row that is not in the registry is known to be gone unless a file is blocked or the row itself is held unread; an unrelated unread row of the same site says nothing of it.
+    const dir = profile()
+    const first = restart(dir)
+    addNode(first)
+    installIpfsPacket(first)
+    setPersonsRow(first, 'off')
+    expect(nodeStates(first)).toEqual(['off', 'off'])
+    const list = join(dir, INTEGRATIONS_DIR, INSTALLED_FILE)
+    const file = JSON.parse(readFileSync(list, 'utf8')) as { entries: unknown[] }
+    file.entries.push({ id: `${IPFS_PACKET_ORIGIN}#future`, origin: IPFS_PACKET_ORIGIN, type: 'teleport' })
+    writeFileSync(list, JSON.stringify(file), 'utf8')
+    const service = restart(dir)
+    expect(service.blockedFiles(), 'the premise: no file is blocked').toEqual([])
+    expect(service.loadedWholeFor(IPFS_PACKET_ORIGIN), 'the premise: the site holds a row this build cannot read').toBe(false)
+    expect(service.holdsUnreadableId(`${IPFS_PACKET_ORIGIN}#${IPFS_NODE_DECLARATION.id}`), 'the premise: it is not the node\'s').toBe(false)
+    expect(service.uninstall(`${IPFS_PACKET_ORIGIN}#${IPFS_NODE_DECLARATION.id}`).ok).toBe(true)
+    expect(nodeStates(service)).toEqual([])
+    expect(JSON.parse(readFileSync(join(dir, OWNED_OFFS_FILE), 'utf8')).rows, 'the marks went with the rows').toEqual([])
+    setPersonsRow(service, 'on')
+    addNode(service)
+    personSwitchesNodeOff(service)
+    setPersonsRow(service, 'off')
+    setPersonsRow(service, 'on')
+    expect(nodeStates(service), 'the person\'s Off stands').toEqual(['off', 'off'])
+    expect(hostOf(service)).toBeNull()
   })
 
   it('reads the record as it was written, with the state each row was in, and a file that holds anything else as nothing', () => {
