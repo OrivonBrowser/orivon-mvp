@@ -4,9 +4,6 @@ import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import { COIN_FILES } from '../../standards/coins/index.js'
 import type { CryptoRequires } from '../../wallet/crypto.js'
 
-export const NOSTR_CRYPTO_ID = 'builtin:orivon-nostr'
-/** The name of the browser's own Crypto's row, which the sheet gives as the reader of a request the browser's own code read. */
-export const NOSTR_CRYPTO_NAME = 'Orivon Nostr'
 /** The providers that answer for the browser's own Cryptos' rows (`../standards/builtin-providers/builtin-connection.ts`). */
 export const ETH_WALLET_PROVIDER_ID = 'builtin-eth-wallet'
 export const BTC_WALLET_PROVIDER_ID = 'builtin-btc-wallet'
@@ -17,9 +14,8 @@ export const ETH_SERIES_WALLET_PROVIDER_ID = 'builtin-eth-series-wallet'
 /** What a Crypto of each coin with a file needs, by code, as its coin file says: any Crypto of the code, installed or the browser's own, asks for the same keys. */
 export const CRYPTO_REQUIRES: Readonly<Record<string, CryptoRequires>> = Object.fromEntries(COIN_FILES.map((file) => [file.code, file.requires]))
 
-export const cryptoSource = (): readonly NewBuiltIn[] => [
-  { builtIn: true, id: NOSTR_CRYPTO_ID, type: 'crypto', key: 'NOSTR_0_1', name: NOSTR_CRYPTO_NAME, provides: ['NOSTR_0_1'], installedAt: 0 }
-]
+/** The Cryptos the build keeps as rows of its own: none, since every Crypto of a coin is an installed row of the wallet package. */
+export const cryptoSource = (): readonly NewBuiltIn[] => []
 
 /** The row of the build's own Crypto of a coin, by the id and name the sheet gives as the reader of a request the browser's own code read. */
 export function builtinCryptoBy (code: string): { readonly id: string, readonly name: string } {

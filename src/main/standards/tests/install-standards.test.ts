@@ -13,7 +13,7 @@ import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
-import { ETH_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
+import { ETH_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
 import { ORIGIN, grantFor, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 import { markDashboardSession } from '../../newtab/dashboard-sessions.js'
 import type { DashboardService } from '../../newtab/dashboard-service.js'
@@ -30,7 +30,7 @@ import { createStandardsService } from '../standards-service.js'
 
 const SITE = 'https://bisq.eth'
 const never = new AbortController().signal
-/** The cryptocurrencies whose rows are on in every profile, by code: the browser's own Bitcoin and Nostr and the wallet package's Ethereum. */
+/** The cryptocurrencies whose rows are on in every profile, by code: the browser's own Bitcoin and the wallet package's Ethereum and Nostr. */
 const BUILT_IN_CRYPTOS = ['BTC_0_1', 'ETH_0_1', 'NOSTR_0_1']
 const unavailable = { ok: false as const, failure: 'unavailable' as const, reason: 'this node does not keep files' }
 
@@ -66,8 +66,9 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
   if (withRegistry) {
     publishIntegrations(ctx, integrations)
     seedBuiltins(integrations, { modules: [] })
-    // The Ethereum Crypto is the wallet package's row, added at a first start as an installed one.
+    // The Ethereum and Nostr Cryptos are the wallet package's rows, added at a first start as installed ones.
     expect(integrations.install(installed(ETH_CRYPTO_DECLARATION, 'ETH_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
+    expect(integrations.install(installed(NOSTR_CRYPTO_DECLARATION, 'NOSTR_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
   }
   const verifier: BuiltinVerifier = {
     verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),

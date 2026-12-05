@@ -6,7 +6,7 @@ import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
 import type { CoreCrypto } from '../../wallet/crypto.js'
 import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
 import { pathForIndex } from '../../wallet/key-list.js'
-import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
+import { NOSTR_SPELLING } from '../../wallet/nostr/nostr-code.js'
 import { compatibleAccounts, listVerdicts } from '../../wallet/triage.js'
 import type { TriageSources } from '../../wallet/triage.js'
 
@@ -18,7 +18,7 @@ const unused = async (): Promise<never> => { throw new Error('this Crypto only s
 const SPELLERS: Readonly<Record<WalletCode, Pick<CoreCrypto, 'addressFromKey'>>> = {
   ETH_0_1: ETH_SPELLING,
   BTC_0_1: BTC_SPELLING,
-  NOSTR_0_1: createNostrCrypto()
+  NOSTR_0_1: NOSTR_SPELLING
 }
 
 export interface AccountRef {

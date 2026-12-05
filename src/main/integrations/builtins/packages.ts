@@ -46,7 +46,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     title: 'Orivon Wallet',
     summary: 'Your keys, your addresses and the ways you pay.',
     mark: 'orivon',
-    rows: ['builtin:saved-passwords', 'builtin:orivon-nostr', 'builtin:passwords', 'builtin:direct-transfer'],
+    rows: ['builtin:saved-passwords', 'builtin:passwords', 'builtin:direct-transfer'],
     gui: true
   },
   single('builtin:nym', 'orivon.nym', 'Nym'),

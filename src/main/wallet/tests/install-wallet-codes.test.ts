@@ -28,9 +28,10 @@ async function setup (options: { privateSession?: boolean, phrase?: boolean } = 
   const userData = profile()
   const integrations = createIntegrationsService({ userData, privateSession: options.privateSession ?? false, log: () => {} })
   integrations.seedBuiltIns(describeBuiltins({ modules: OFFICIAL_MODULES }))
-  // The build lists no Ethereum or Bitcoin Crypto of its own: the ones the person installed answer for ETH_0_1 and BTC_0_1.
+  // The build lists no Ethereum, Bitcoin or Nostr Crypto of its own: the ones the person installed answer for ETH_0_1, BTC_0_1 and NOSTR_0_1.
   integrations.install(installed({ type: 'crypto', id: 'test-ethereum', name: 'Test Ethereum', codes: ['ETH_0_1'] }, 'ETH_0_1'))
   integrations.install(installed({ type: 'crypto', id: 'test-bitcoin', name: 'Test Bitcoin', codes: ['BTC_0_1'] }, 'BTC_0_1'))
+  integrations.install(installed({ type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes: ['NOSTR_0_1'] }, 'NOSTR_0_1'))
   const ctx: SubsystemContext = createSubsystemContext({ getPath: () => userData } as unknown as App)
   const standards = createStandardsService()
   publishStandards(ctx, standards)

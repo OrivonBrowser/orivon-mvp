@@ -6,12 +6,10 @@ import type { AccountDescriptor } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { choiceFor, counterOf, ensureIndex, MAIN_GROUP_ID, spendableOwnIndexesOf, takeUnusedIndex } from '../../wallet/address-groups.js'
-import { NOSTR_REQUIRES } from '../../wallet/nostr/nostr-crypto.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
 import { pathForIndex } from '../../wallet/key-list.js'
 import { compatibleAccounts, listsFor, listVerdicts, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddress, type SiteAddressRefusal, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
 import type { ModuleKind } from '../../standards/module-format.js'
-import { NOSTR_CRYPTO_ID } from './builtins.js'
 import type { TriageStore } from './triage-store.js'
 import type { WalletEvents } from './wallet-events.js'
 
@@ -33,9 +31,8 @@ export interface WalletServiceDeps {
   readonly log?: (message: string) => void
 }
 
-const CRYPTOS: readonly CryptoOffer[] = [
-  { id: NOSTR_CRYPTO_ID, code: 'NOSTR_0_1', requires: NOSTR_REQUIRES }
-]
+/** The Cryptos the build ships as rows of its own: none, every Crypto of a coin is an installed row of the wallet package. */
+const CRYPTOS: readonly CryptoOffer[] = []
 
 /**
  * Why no fresh address was given, beyond the reasons a site's address is refused for: the code has taken as many as the balance reads, has none

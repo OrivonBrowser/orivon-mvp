@@ -7,7 +7,7 @@ import type { AccountSummary } from '../../wallet/account.js'
 import type { CoreCrypto } from '../../wallet/crypto.js'
 import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
 import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
-import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
+import { NOSTR_SPELLING } from '../../wallet/nostr/nostr-code.js'
 import { compatibleAccounts, listsFor, siteAddressFor } from '../../wallet/triage.js'
 import type { SiteAddress, TriageSources } from '../../wallet/triage.js'
 import type { TriageStore } from './triage-store.js'
@@ -22,7 +22,7 @@ export interface AddressDeps {
 function spellerFor (code: string): Pick<CoreCrypto, 'addressFromKey'> | undefined {
   if (code === 'ETH_0_1') return ETH_SPELLING
   if (code === 'BTC_0_1') return BTC_SPELLING
-  if (code === 'NOSTR_0_1') return createNostrCrypto()
+  if (code === 'NOSTR_0_1') return NOSTR_SPELLING
   return undefined
 }
 

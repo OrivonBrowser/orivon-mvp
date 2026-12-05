@@ -361,7 +361,6 @@
     "src/main/wallet/wallet-popover-source.ts": 3,
     "src/main/wallet/wallet-popover-view.ts": 8,
     "src/main/wallet/wallet-send-domain.ts": 10,
-    "src/main/wallet/wallet-service.ts": 7,
     "src/main/wallet/wallet-session.ts": 4,
     "src/main/wallet/wallet-summary.ts": 25,
     "src/main/web3site-data/address-steps.ts": 8,

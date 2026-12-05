@@ -55,10 +55,10 @@ describe('the Address lists of the wallet package', () => {
       const list = WALLET_LISTS[at] as WalletList
       expect(declaration).toEqual({ type: 'address-list', id: list.id, name: list.name, hosting: 'page', entry: `lists/${list.id}.html`, codes: [list.code] })
     }
-    const paths = ['index.html', 'panel.html', 'eth.html', 'btc.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'links.js', 'lists.js', ...WALLET_LISTS.map((list) => listEntry(list.id))]
+    const paths = ['index.html', 'panel.html', 'eth.html', 'btc.html', 'nostr.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'btc-host.js', 'nostr-host.js', 'links.js', 'lists.js', ...WALLET_LISTS.map((list) => listEntry(list.id))]
     const read = parseManifest(walletManifest(paths))
     expect(read.ok).toBe(true)
-    expect(read.ok ? read.manifest.integrations?.map((declaration) => declaration.id) : []).toEqual(['account', 'crypto-eth', 'crypto-btc', 'bitcoin-links', ...LIST_IDS])
+    expect(read.ok ? read.manifest.integrations?.map((declaration) => declaration.id) : []).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS])
   })
 
   it('serve a page each from the packet, all loading the one script that finds its list from its own path', () => {
@@ -73,7 +73,7 @@ describe('the Address lists of the wallet package', () => {
   })
 
   it('are listed in the build with the Account, the Ethereum Crypto and the links row, in the one listing of the packet', () => {
-    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', 'crypto-btc', 'bitcoin-links', ...LIST_IDS])
+    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', 'crypto-btc', 'crypto-nostr', 'bitcoin-links', ...LIST_IDS])
   })
 
   it('start off for the four networks that hold no value, and as any added row starts otherwise: no list is allowed in a private window from the start', () => {

@@ -6,7 +6,7 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { CoreCrypto } from '../../crypto.js'
 import { computeEventId } from '../nip01.js'
 import { CONFORMANCE_ACCOUNT_ID, createConformanceAccount, NOSTR_CONFORMANCE, nostrConformanceInvoke } from '../conformance.js'
-import { createNostrCrypto } from '../nostr-crypto.js'
+import { createNostrCrypto } from '../../../packages/wallet/nostr/crypto.js'
 import table from '../../../standards/coins/nostr-0-1.vectors.json'
 
 const module = OFFICIAL_MODULES.find((entry) => entry.code === 'NOSTR_0_1')

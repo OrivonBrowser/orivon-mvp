@@ -79,6 +79,22 @@ export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
   uses: [{ code: BTC_READ_CODE, optional: true, why: 'Reads the transactions a payment you are asked to sign spends from, so the fee is known, from your Bitcoin nodes.' }]
 }
 
+/** The declaration id of the Nostr Crypto, and what the person reads of it. */
+export const NOSTR_CRYPTO_DECLARATION_ID = 'crypto-nostr'
+export const NOSTR_CRYPTO_NAME = 'Orivon Nostr'
+export const NOSTR_HOST_ENTRY = 'nostr.html'
+export const NOSTR_HOST_SCRIPT_PATH = '/nostr-host.js'
+
+/** The Nostr Crypto: a page host that builds the requests an Account signs for NOSTR_0_1 and reads them for the person. It declares no network and no grant: it reads nothing but the request it is given. */
+export const NOSTR_CRYPTO_DECLARATION: CryptoIntegration = {
+  type: 'crypto',
+  id: NOSTR_CRYPTO_DECLARATION_ID,
+  name: NOSTR_CRYPTO_NAME,
+  hosting: 'page',
+  entry: NOSTR_HOST_ENTRY,
+  codes: ['NOSTR_0_1']
+}
+
 /** The declaration id of the row that reads `bitcoin:` links as payments, its page and the script of its page. */
 export const LINKS_DECLARATION_ID = 'bitcoin-links'
 export const LINKS_NAME = 'Orivon Bitcoin payment links'
@@ -106,7 +122,7 @@ export function walletManifest (paths: readonly string[]): string {
     entry: HOST_ENTRY,
     assets: paths.filter((path) => path !== HOST_ENTRY),
     capabilities: {},
-    package: { summary: 'Keeps your recovery phrases here, signs when you confirm, builds Ethereum and Bitcoin requests, reads bitcoin: links.' },
-    integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION, LINKS_DECLARATION, ...LIST_DECLARATIONS]
+    package: { summary: 'Keeps your recovery phrases here, signs when you confirm, builds Ethereum, Bitcoin and Nostr requests, reads bitcoin: links.' },
+    integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, LINKS_DECLARATION, ...LIST_DECLARATIONS]
   }, null, 2)
 }

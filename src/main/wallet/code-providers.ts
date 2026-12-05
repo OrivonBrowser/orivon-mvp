@@ -13,7 +13,8 @@ import { namedOwnIndexes, namesUnsignedHashType } from '../../wallet/btc/own-inp
 import { HASH_TYPE_REFUSAL_WORDS } from '../../wallet/btc/psbt-inspect.js'
 import { refundPayScript } from '../../wallet/btc/swap-refund.js'
 import { createSwapRefundCrypto } from '../../wallet/btc/swap-refund-call.js'
-import { createNostrCrypto, finishNostrCipher, nostrKeyAnswer, prepareNostrCipher } from '../../wallet/nostr/nostr-crypto.js'
+import { finishNostrCipher, prepareNostrCipher } from '../../wallet/nostr/nostr-cipher.js'
+import { nostrKeyAnswer } from '../../wallet/nostr/nostr-code.js'
 import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
 import type { NameChangeContext } from '../../wallet/eth/decoders/ens-resolver.js'
 import { failedSaying } from '../standards/failure-words.js'
@@ -52,7 +53,7 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly nonces?: SiteNonces
   /** Where the wallet writes a line the report can show, with no address or amount in it; the console's warning when left out. */
   readonly log?: (message: string) => void
-  /** The Crypto the person installed in place of the build's (Nostr), or the one that answers for a coin the build ships none of, when the registry's active Crypto of the code is one. Left out, the build's answers, or none does. */
+  /** The Crypto the person installed in place of the build's, or the one that answers for a coin the build ships none of, when the registry's active Crypto of the code is one. Left out, the build's answers, or none does. */
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
   /** The name changes the browser is making, for the one transaction each builds. Left out, the names caller signs nothing. */
   readonly nameChanges?: NameChangeBook
@@ -263,12 +264,11 @@ const NOSTR_KEY_USES: ReadonlySet<string> = new Set(['signEvent', 'nip44Encrypt'
 
 function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'NOSTR_0_1'
-  const builtin = adaptCoreCrypto(createNostrCrypto(), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'sentences' })
   return {
     ...PROVIDER_FIELDS(NOSTR_WALLET_PROVIDER_ID, 'Orivon Nostr', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
-      const crypto = deps.cryptos?.cryptoFor(code, builtin, context) ?? builtin
+      const crypto = activeCrypto(deps.cryptos, code, context)
       const session = await openSession(deps, crypto, code, context, NOSTR_KEY_USES.has(fn) ? 'key' : 'address')
       if (fn === 'getPublicKey') return nostrKeyAnswer(session.publicKey) ?? refused('failed')
       if (fn === 'signEvent') {

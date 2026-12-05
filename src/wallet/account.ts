@@ -57,6 +57,10 @@ export const MAX_BATCH_REQUESTS = 8
 export const SIGN_MANY = 'sign-many'
 
 export const CIPHER_SCHEME = 'nip44-v2'
+/** The limits of a cipher call of `CIPHER_SCHEME`, which every Account that offers it keeps: a plaintext runs from 1 to 65535 bytes (the length every published vector assumes), and a payload is 132 to 87472 characters of base64. */
+export const MAX_PLAINTEXT_BYTES = 65_535
+export const MIN_PAYLOAD_CHARS = 132
+export const MAX_PAYLOAD_CHARS = 87_472
 export const CIPHER_DIRECTIONS = ['encrypt', 'decrypt'] as const
 export type CipherDirection = typeof CIPHER_DIRECTIONS[number]
 
