@@ -26,10 +26,10 @@ const refused = (reason: string): Error => new Error(`a package preference canno
 /**
  * Copies the files `names` lists out of the preference folder of the profile directory `from` into `into`: each is a regular file directly in the folder, within the bound on size. A name
  * with no file, or a profile with no such folder, gives none. Throws, so the private session is refused, when the folder is a link, when more names are listed than the bound or one is not a plain
- * file name, when a listed entry is not a regular file, has more than one name or is over the size bound, and when a file cannot be copied, or the session already holds the folder to copy into. Two listed names that differ only in case are one file on a disk that does not tell them
+ * file name, when a listed entry is not a regular file or is over the size bound, and when a file cannot be copied, or the session already holds the folder to copy into. Two listed names that differ only in case are one file on a disk that does not tell them
  * apart, and are copied once there. Where the system has `O_NOFOLLOW` (Linux and macOS) each file is opened without following a link and checked by the descriptor it was opened as, so a file swapped for a link, or grown, after it was looked at is refused as well; on Windows a link swapped in between the check and the open is followed.
  */
-export function copyPackagePreferences (from: string, into: string, names: readonly string[]): void {
+export function copyPackagePreferences (from: string, into: string, names: readonly string[], log: (line: string) => void = (line) => { console.warn(line) }): void {
   if (names.length > MAX_PREFERENCE_FILES) throw refused(`more than ${String(MAX_PREFERENCE_FILES)} files are listed`)
   for (const name of names) if (!PLAIN_NAME.test(name)) throw refused(`${name} is not a plain file name`)
   const source = join(from, PACKAGE_PREFERENCES_DIR)
@@ -44,9 +44,12 @@ export function copyPackagePreferences (from: string, into: string, names: reado
   // and not by its name, so a file that was not made here is never taken for one that was.
   const made = new Set<string>()
   let folderMade = false
+  let linked = 0
   for (const name of names) {
-    const bytes = readPreference(join(source, name), name)
-    if (bytes === undefined) continue
+    const read = readPreference(join(source, name), name)
+    if (read === undefined) continue
+    const { bytes } = read
+    if (read.linked) linked += 1
     // Made once, and not recursively: a session's directory is fresh and holds no such folder, and one that exists (a link to somewhere else included) refuses the window rather than receive the files.
     if (!folderMade) mkdirSync(target, { mode: 0o700 })
     folderMade = true
@@ -57,6 +60,8 @@ export function copyPackagePreferences (from: string, into: string, names: reado
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !isOneMade(path, made)) throw error
     }
   }
+  // A file with a second name (a hard link, which a tool that removes duplicates or keeps backups makes) is copied as any other: its bytes go into the same user's own folder, within the bound, and cross no boundary. Only how many is said, never which.
+  if (linked > 0) log(`[private] ${String(linked)} package preference file${linked === 1 ? ' has' : 's have'} another name on this computer (a hard link) and ${linked === 1 ? 'was' : 'were'} copied as ${linked === 1 ? 'it is' : 'they are'}`)
 }
 
 /** Creates `path` new, never over a file or through a link, and writes `bytes` into it. Which file it made is returned as its device and inode. */
@@ -83,8 +88,8 @@ function isOneMade (path: string, made: ReadonlySet<string>): boolean {
   }
 }
 
-/** The file's bytes, or nothing when there is no such file. */
-function readPreference (path: string, name: string): Buffer | undefined {
+/** The file's bytes, and whether it has another name, or nothing when there is no such file. */
+function readPreference (path: string, name: string): { readonly bytes: Buffer, readonly linked: boolean } | undefined {
   try {
     if (!lstatSync(path).isFile()) throw refused(`${name} is not a regular file`)
   } catch (error) {
@@ -103,8 +108,6 @@ function readPreference (path: string, name: string): Buffer | undefined {
   try {
     const opened = fstatSync(fd)
     if (!opened.isFile()) throw refused(`${name} is not a regular file`)
-    // A second name for the bytes (a hard link) may be a file the person never put here, as a link would be: it is no preference of the package's.
-    if (opened.nlink > 1) throw refused(`${name} has more than one name`)
     if (opened.size > MAX_PREFERENCE_BYTES) throw refused(`${name} is over ${String(MAX_PREFERENCE_BYTES)} bytes`)
     // One byte past the bound is read, so a file that grew since the check is seen to.
     const buffer = Buffer.alloc(MAX_PREFERENCE_BYTES + 1)
@@ -115,7 +118,7 @@ function readPreference (path: string, name: string): Buffer | undefined {
       length += read
     }
     if (length > MAX_PREFERENCE_BYTES) throw refused(`${name} is over ${String(MAX_PREFERENCE_BYTES)} bytes`)
-    return buffer.subarray(0, length)
+    return { bytes: buffer.subarray(0, length), linked: opened.nlink > 1 }
   } finally {
     closeSync(fd)
   }

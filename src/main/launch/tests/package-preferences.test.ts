@@ -95,12 +95,24 @@ describe('copying the packages\' preference files', () => {
     expect(() => readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'))).toThrow()
   })
 
-  it('refuses a file that has another name, which is the same bytes as a file elsewhere', () => {
+  it('copies a file that has another name as any other, and says once, with a count and no path, that it did', () => {
     const file = join(from, PACKAGE_PREFERENCES_DIR, 'a.json')
     writeFileSync(file, '{"values":{}}')
     linkSync(file, join(root, 'elsewhere.json'))
-    expect(() => { copyPackagePreferences(from, into, ['a.json']) }).toThrow(/a\.json has more than one name/)
-    expect(() => readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'))).toThrow()
+    const said: string[] = []
+    copyPackagePreferences(from, into, ['a.json'], (line) => { said.push(line) })
+    expect(readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'), 'utf8')).toBe('{"values":{}}')
+    expect(said).toHaveLength(1)
+    expect(said[0]).toContain('1')
+    expect(said[0]).not.toContain('a.json')
+    expect(said[0]).not.toContain(root)
+  })
+
+  it('says nothing when no file has another name', () => {
+    writeFileSync(join(from, PACKAGE_PREFERENCES_DIR, 'a.json'), '{"values":{}}')
+    const said: string[] = []
+    copyPackagePreferences(from, into, ['a.json'], (line) => { said.push(line) })
+    expect(said).toEqual([])
   })
 
   it('copies two listed names that differ only in case once, on a disk that does not tell them apart: the second is the file the first made', () => {
