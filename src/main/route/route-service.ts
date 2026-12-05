@@ -59,8 +59,8 @@ export interface RouteService {
   /**
    * Called when the route some hosts leave by moves (an entry, the tunnel the whole browser is on, the nodes setting, the answer about a proxy of the system's own): `match` says which principals it moved. A socket keeps the
    * route it was opened on and a call that goes on opens its next one on the new route, so the listener ends the hosts that hold a call for a tunnel (`ends` is `holding`) and answers once they have left; until every answer
-   * is in, the hub refuses everything those hosts open (`RouteHub.holdHosts`). A move that puts the nodes' hosts on a tunnel from direct (the nodes setting, or the whole browser going onto the tunnel the nodes follow) ends every running node host
-   * (`running`), since a call it began on the old route carries the tunnel it was handed then, which was none when the node left directly, and a read inside it would follow the profile of the node's site. Returns the removal.
+   * is in, the hub refuses everything those hosts open (`RouteHub.holdHosts`). A move of the nodes setting (on or off), the whole browser going onto the tunnel the nodes follow, or that tunnel going to another while the nodes follow it ends every running node host
+   * (`running`), since a call it began on the old route carries the tunnel it was handed then, which the move made untrue: none when the node left directly, so a read inside it would follow the profile of the node's site, or the tunnel the person left. Returns the removal.
    */
   onHostsMoved: (listener: (match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>) => () => void
   /** The Nym tunnel: asked for by every route that leaves through it. */
@@ -221,6 +221,8 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   const isNodeHost = (principal: string): boolean => options.nodeHost?.(principal) === true
   /** Whether the nodes' hosts leave by the shared identity's route now: the nodes were asked to follow it, or a proxy of the system applies (`RouteHub.hostKindOf`). */
   const nodesLeaveBySharedRoute = (): boolean => nodesFollow() || options.systemProxyApplies?.() === true
+  /** Set while the hub is told that the tunnel the whole browser is on went to another one and the nodes follow it (`tellTunnelSwitch`), so its listener ends the node hosts that run, not only those that hold a call. */
+  let tunnelSwitching = false
   hub.onChange((origin, routed, cause) => {
     const follows = (offering: string): boolean => options.store.unreadable() || options.store.stateOf(offering) === undefined
     const affected = (principal: string): boolean => {
@@ -231,8 +233,9 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     }
     options.integrationBroker?.()?.revokeIntegrations(affected).catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
     // The whole browser going onto a tunnel puts the nodes' hosts on it too, when they follow the shared identity: a call one began while it left directly carries no tunnel (`nodesSettingMoved`), so it ends with every
-    // other running node host, not only if it holds a call handed for a tunnel. Any other move of the shared identity leaves a node on a tunnel it was on, and every call it holds was handed that one.
-    if (origin === SHARED_ORIGIN && cause === 'switch' && routed && nodesLeaveBySharedRoute()) {
+    // other running node host, not only if it holds a call handed for a tunnel. The same when the tunnel the nodes follow goes to another one: a call a node's host began keeps the tunnel it was handed, which the person
+    // has left, and a call it makes on its own behalf holds nothing. Any other move of the shared identity (an address of the tunnel, read for each connection) leaves a node where it was.
+    if (origin === SHARED_ORIGIN && ((cause === 'switch' && routed && nodesLeaveBySharedRoute()) || (cause === 'proxy' && tunnelSwitching))) {
       endHosts((principal) => affected(principal) && !isNodeHost(principal))
       endHosts((principal) => affected(principal) && isNodeHost(principal), 'running')
       return
@@ -263,6 +266,18 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   const nodesSettingMoved = (): void => {
     if (everywhere()) endHosts(isNodeHost, 'running')
     endNodeSockets()
+  }
+  /**
+   * Tells the hub of a move that took the tunnel the whole browser is on from one to another (`previous` is the tunnel it was on). While the nodes follow that tunnel, a call a node's host began carries the one
+   * it was handed then, so every running node host ends with the move, as it does when the nodes setting moves; `told` is the call to the hub, whose listener reads this.
+   */
+  const tellTunnelSwitch = (previous: TunnelKind, told: () => void): void => {
+    tunnelSwitching = defaultKind() !== previous && everywhere() && nodesFollow()
+    try {
+      told()
+    } finally {
+      tunnelSwitching = false
+    }
   }
   // A node host's route reads whether a proxy of the system applies, and nothing else tells it that moved.
   options.onSystemProxyChange?.(nodeRouteMoved)
@@ -304,7 +319,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         const previousDefault = defaultKind()
         const used = chosenThirdParty()
         active = next
-        hub.integrationChanged(previousDefault)
+        tellTunnelSwitch(previousDefault, () => { hub.integrationChanged(previousDefault) })
         // A server a node was given belongs to the integration that was active; the node asks again.
         if (handedOutIntegration !== undefined) {
           handedOutIntegration = undefined
@@ -339,7 +354,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         current = address
         kind = chosen
         // A choice of the third-party tunnel with none active reads as Nym, so the choice may move without the default moving.
-        if (defaultKind() !== previous) hub.defaultKindChanged(previous)
+        if (defaultKind() !== previous) tellTunnelSwitch(previous, () => { hub.defaultKindChanged(previous) })
         // Only what goes through the proxy hears of its address; an address typed while Nym is the only choice in use changes no route.
         if (addressMoved) hub.addressChanged()
       }

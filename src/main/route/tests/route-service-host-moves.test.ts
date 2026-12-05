@@ -25,6 +25,8 @@ afterEach(() => { vi.restoreAllMocks(); setSystemProxyProbe(undefined) })
 function world (options: { readonly nodes?: boolean, readonly proxied?: boolean } = {}) {
   let everywhere = true
   let nodes = options.nodes ?? true
+  let kind: 'socks5' | 'nym' | 'integration' = 'socks5'
+  let address = '127.0.0.1:9050'
   const settings = new Set<(change: { readonly key: string }) => void>()
   const proxy = new Set<() => void>()
   const told: Array<(principal: string) => boolean> = []
@@ -32,7 +34,7 @@ function world (options: { readonly nodes?: boolean, readonly proxied?: boolean 
   const leave: Array<() => void> = []
   const store = new RouteStore(null)
   const read: ProxySettings = {
-    get: ((key: string) => key === 'network.route.kind' ? 'socks5' : key === 'network.route.proxy' ? '127.0.0.1:9050' : key === 'network.nym.enabled' ? true : key === 'network.nym.privacy' ? 'balanced' : key === 'network.tunnel.everywhere' ? everywhere : nodes) as ProxySettings['get'],
+    get: ((key: string) => key === 'network.route.kind' ? kind : key === 'network.route.proxy' ? address : key === 'network.nym.enabled' ? true : key === 'network.nym.privacy' ? 'balanced' : key === 'network.tunnel.everywhere' ? everywhere : nodes) as ProxySettings['get'],
     onChange: (listener) => { settings.add(listener); return () => { settings.delete(listener) } }
   }
   const routes = createRouteService({
@@ -50,6 +52,8 @@ function world (options: { readonly nodes?: boolean, readonly proxied?: boolean 
     hostsListen: (): void => { routes.onHostsMoved(async (match, ends) => { told.push(match); toldEnds.push(ends); await new Promise<void>((resolve) => { leave.push(resolve) }) }) },
     setNodes: (next: boolean) => { nodes = next; tell('network.tunnel.nodes') },
     setEverywhere: (next: boolean) => { everywhere = next; tell('network.tunnel.everywhere') },
+    setKind: (next: typeof kind) => { kind = next; tell('network.route.kind') },
+    setAddress: (next: string) => { address = next; tell('network.route.proxy') },
     flip: () => { for (const listener of [...proxy]) listener() }
   }
 }
@@ -150,14 +154,66 @@ describe('the hosts end when the route they leave by moves', () => {
     expect(alone.toldEnds, 'the nodes setting is off and no proxy applies: the node leaves directly either way').not.toContain('running')
   })
 
-  it('does not end the running node hosts for a move of the tunnel the whole browser is on: every call they hold was handed it', async () => {
-    const { routes, toldEnds, hostsListen } = world()
+  it('ends every running node host, and only the node hosts, when the whole browser goes from one tunnel to another while the nodes follow it: a call such a host began carries the tunnel it was handed, which the person has left', async () => {
+    const { toldEnds, told, hostsListen, setKind } = world()
+    hostsListen()
+    toldEnds.length = 0
+    told.length = 0
+
+    setKind('nym')
+
+    const ended = (principal: string): string[] => told.flatMap((match, index) => match(principal) ? [toldEnds[index] ?? ''] : [])
+    expect(ended(NODE_HOST), 'every running node host, whether it holds a call for a tunnel or not, and once').toEqual(['running'])
+    expect(ended(NOT_A_NODE), 'a host that is not a node is ended only if it holds a call for a tunnel').toEqual(['holding'])
+    expect([SITE, 'internal:browser'].flatMap(ended)).toEqual([])
+  })
+
+  it('ends no running node host for a move that leaves the tunnel the nodes are on where it is: another address of the same tunnel is read for each connection, and a whole browser off the tunnel moves no node', async () => {
+    const { toldEnds, hostsListen, setAddress, setKind, setEverywhere, leave } = world()
+    hostsListen()
+    toldEnds.length = 0
+    setAddress('127.0.0.1:9150')
+    expect(toldEnds, 'an address moves no call\'s tunnel').not.toContain('running')
+
+    setEverywhere(false)
+    for (const done of leave.splice(0)) done()
+    await later()
+    toldEnds.length = 0
+    setKind('nym')
+    expect(toldEnds, 'the whole browser is off the tunnel: the nodes leave directly and carry none').not.toContain('running')
+  })
+
+  it('ends no running node host for a move of the tunnel the whole browser is on when no setting puts the nodes on it: a proxy of the system may carry them, but the call they began carries no tunnel either way', async () => {
+    const { toldEnds, hostsListen, setKind } = world({ nodes: false, proxied: true })
     hostsListen()
     toldEnds.length = 0
 
-    routes.hub.defaultKindChanged('nym')
+    setKind('nym')
 
-    expect(toldEnds, 'the move was seen, and ended only the hosts that hold a call').toEqual(['holding'])
+    expect(toldEnds, 'the move was seen, and ended only the hosts that hold a call').not.toContain('running')
+  })
+
+  it('ends every running node host when a tunnel integration becomes active under a choice of the third-party tunnel the nodes follow: the call they began carries the built-in tunnel that stood for it', async () => {
+    const { routes, toldEnds, told, hostsListen, setKind } = world()
+    let active: { principal: string, name: string } | undefined
+    const listeners = new Set<() => void>()
+    routes.followThirdPartyTunnels({ active: () => active, endpoint: async () => { throw new Error('no server') }, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } })
+    setKind('integration')
+    hostsListen()
+    toldEnds.length = 0
+    told.length = 0
+
+    active = { principal: 'integration:https://tor.example#tunnel', name: 'Tor' }
+    for (const listener of [...listeners]) listener()
+
+    const ended = (principal: string): string[] => told.flatMap((match, index) => match(principal) ? [toldEnds[index] ?? ''] : [])
+    expect(ended(NODE_HOST), 'the browser now goes through the tunnel integration; the call began on Nym').toEqual(['running'])
+
+    toldEnds.length = 0
+    told.length = 0
+    active = { principal: 'integration:https://other.example#tunnel', name: 'Other' }
+    for (const listener of [...listeners]) listener()
+    expect(ended(NODE_HOST), 'another integration of the same tunnel is read for each connection').not.toContain('running')
   })
 
   it('is told when the whole browser goes off the tunnel', async () => {
