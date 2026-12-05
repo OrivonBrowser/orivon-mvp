@@ -117,7 +117,7 @@ export interface HostPool {
    * Makes sure the host of `principal` runs. A start is never refused for room, whatever the number of hosts that run. `resolve` runs
    * once the pool's turn comes, so it reads what is true then and never what was true when the call was made; null answers `unknown`, and
    * `whyNone` says why it read none when the caller knows (a start the browser holds back, a removal under way). Every refusal, a host that did not open
-   * included, leaves its cause in the log whoever asked: the first of a host for a reason is one line with the principal and the cause the pool decided on, and the
+   * included (it is told as it fails, for a restart nobody awaited too), leaves its cause in the log whoever asked: the first of a host for a reason is one line with the principal and the cause the pool decided on, and the
    * `REFUSAL_LINES_UP_TO`th one line that says how many there have been, after which that reason for that host writes no more for the run. In a private session the
    * principal is written as its kind and a hash of the run (`host-label.ts`), never the site that offered it.
    * Resolves when the document is up and holds its channel.
@@ -169,6 +169,8 @@ interface Entry {
   stopping: boolean
   /** The code the last host of this entry exited with, read by the supervisor's own exit line, which comes after it. */
   exitCode: number | undefined
+  /** Why the last host of this entry did not open, when it did not: its exit is the open's failing, and the line that says the start failed is the only one it gets. */
+  openFailure: string | undefined
   readonly exitWaiters: Array<() => void>
 }
 
@@ -184,6 +186,7 @@ function absentHost (): HostProcessAdapter {
     port: undefined,
     exited: true,
     opened: Promise.resolve({ ok: false, reason: 'the integration is no longer installed' }),
+    openFailure: undefined,
     pid: undefined,
     postMessage: () => {},
     on: ((event: 'message' | 'exit', listener: (code: number) => void): void => {
@@ -219,13 +222,16 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
    * for a reason is one line with its cause; the line at the `REFUSAL_LINES_UP_TO`th says how many there have been and that no more are written, because a page that asks again and again of a
    * host that stays refused would otherwise write a line for each call, with no bound.
    */
-  const refuse = (principal: Principal, reason: Refusal | 'failed', cause: string, detail?: string): AcquireResult => {
+  const tellNotStarted = (principal: Principal, reason: Refusal | 'failed', cause: string): void => {
     const key = `${principal}\n${reason}`
     const count = (refusals.get(key) ?? 0) + 1
     refusals.set(key, count)
     if (count === 1) deps.log?.(`[integration-host] ${named(principal)}: its host was not started (${reason}): ${cause}`)
     else if (count === REFUSAL_LINES_UP_TO) deps.log?.(`[integration-host] ${named(principal)}: its host was not started (${reason}) ${String(count)} times in this run; no more lines of it are written`)
-    return detail === undefined ? { ok: false, reason } : { ok: false, reason, detail }
+  }
+  const refuse = (principal: Principal, reason: Refusal, cause: string): AcquireResult => {
+    tellNotStarted(principal, reason, cause)
+    return { ok: false, reason }
   }
   /** The cause of a spec that read as none: the check that gave no answer, and why when the caller says. */
   const noSpec = (when: string, whyNone: (() => string | undefined) | undefined): string => {
@@ -265,6 +271,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
       lastUsed: now(),
       stopping: false,
       exitCode: undefined,
+      openFailure: undefined,
       exitWaiters: [],
       supervisor: new HostSupervisor({
         fork: () => {
@@ -276,16 +283,22 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
             return absentHost()
           }
           entry.spec = fresh
+          entry.openFailure = undefined
           const adapter = deps.fork(fresh)
           entry.adapter = adapter
           // Registered before the supervisor's own, so the supervisor restarting a host finds this entry already without its old process.
           adapter.on('exit', (code: number) => {
             entry.exitCode = code
+            entry.openFailure = adapter.openFailure
             if (entry.adapter === adapter) entry.adapter = undefined
             for (const wake of entry.exitWaiters.splice(0)) wake()
             deps.onEvent?.(entry.spec.principal, { kind: 'exit' })
           })
-          adapter.opened.then((opened) => { if (opened.ok) deps.onEvent?.(entry.spec.principal, { kind: 'up' }) }).catch((error: unknown) => { deps.log?.(`[integration-host] ${named(entry.spec.principal)}: a listener of its start failed: ${String(error)}`) })
+          // A start that fails is told here, for the acquire that awaited it and for the restart nobody awaited: the supervisor's backoff would otherwise write a line for each.
+          adapter.opened.then((opened) => {
+            if (opened.ok) deps.onEvent?.(entry.spec.principal, { kind: 'up' })
+            else tellNotStarted(entry.spec.principal, 'failed', `its host did not open: ${opened.reason}`)
+          }).catch((error: unknown) => { deps.log?.(`[integration-host] ${named(entry.spec.principal)}: a listener of its start failed: ${String(error)}`) })
           return adapter
         },
         config: () => ({}),
@@ -293,7 +306,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           down: (reason, restarting) => {
             // A test host the pool ended once the install's check was done leaves with code 0: that is the check finishing, not a host that stopped. One that crashed still says so.
             const checkDone = entry.spec.kind === 'install-check' && entry.stopping && entry.exitCode === 0
-            if (!checkDone) deps.log?.(`[integration-host] ${named(entry.spec.principal)}: ${reason}${restarting ? '; it will be started again' : ''}`)
+            if (!checkDone && entry.openFailure === undefined) deps.log?.(`[integration-host] ${named(entry.spec.principal)}: ${reason}${restarting ? '; it will be started again' : ''}`)
             deps.onEvent?.(entry.spec.principal, { kind: 'down', reason, restarting })
           },
           message: (message) => { deps.onMessage?.(entry.spec.principal, message) }
@@ -370,7 +383,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     if (opened.ok) return { ok: true, adapter }
     // A host that could not open is not restarted on its backoff unless someone asks for it again.
     entry.supervisor.idle()
-    return refuse(principal, 'failed', `its host did not open: ${opened.reason}`, opened.reason)
+    return { ok: false, reason: 'failed', detail: opened.reason }
   }
 
   const sleepNow = async (principal: Principal): Promise<void> => {

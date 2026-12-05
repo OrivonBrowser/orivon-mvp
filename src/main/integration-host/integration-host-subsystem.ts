@@ -196,8 +196,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
               return openedHostOf(host)
             },
             channel: () => new MessageChannelMain() as unknown as HostChannel,
-            hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession),
-            log: warn
+            // A host that does not open is told by the pool, once and counted, with this `hide` applied to its reason.
+            hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession)
           })
           if (spec.tunnel) {
             const bridge = createTunnelBridge({

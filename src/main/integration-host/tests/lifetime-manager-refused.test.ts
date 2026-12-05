@@ -45,6 +45,15 @@ describe('a refusal the pool has said', () => {
     expect(logs.filter((line) => line.includes('was not started'))).toHaveLength(2)
   })
 
+  it('is two lines in all for a hundred calls, the exit of each host that never opened saying nothing of its own', async () => {
+    const logs: string[] = []
+    const manager = failing(logs)
+    for (let call = 0; call < 100; call += 1) expect(await manager.start(principalOf('bg'))).toMatchObject({ ok: false, reason: 'failed' })
+    expect(logs).toHaveLength(2)
+    expect(logs[0]).toBe(`[integration-host] ${principalOf('bg')}: its host was not started (failed): its host did not open: no session`)
+    expect(logs[1]).toContain('10 times in this run')
+  })
+
   it('still leaves a line when the start itself threw, which no pool line says', async () => {
     const logs: string[] = []
     const manager = createLifetimeManager({
