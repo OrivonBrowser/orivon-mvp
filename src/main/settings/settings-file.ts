@@ -70,7 +70,7 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
   return { overrides, dropped }
 }
 
-/** The order, in the words an earlier build spelled it in, that the choice of the public gateways over the node meant, with no word for a row the choice said nothing about (a word for the Swarm node row would give that row a mode the person never chose): the packet's rows take the words over (`parseLoadOrder`'s second argument). */
+/** The order, in the words an earlier build spelled it in, that the choice of the public gateways over the node meant, with no word for a row the choice said nothing about (a word for it would give that row a mode the person never chose): the packet's rows take the words over (`parseLoadOrder`'s second argument). */
 const GATEWAYS_CHOSEN_ORDER = 'owner:on ipfs-node:off ipfs-gateways:on https:on http:off'
 
 /**
