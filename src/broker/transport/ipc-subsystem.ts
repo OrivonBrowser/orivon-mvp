@@ -125,7 +125,7 @@ export const brokerIpcSubsystem: Subsystem = {
       // question for every net capability, not an app-scoped one.
       proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url)),
       // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12). So are the ports an installed integration's declaration lists for its page's listeners,
-      // held for that integration alone: another principal's `localhost:*` never reaches them. The rows are read at every ask, and a registry that is not up holds none.
+      // held for that integration and the others of its package (same origin): another principal's `localhost:*` never reaches them. The rows are read at every ask, and a registry that is not up holds none.
       ownLoopbackPort: ownLoopbackPortCheck({
         verifier: verifierPorts,
         nodes: heldNodePorts,

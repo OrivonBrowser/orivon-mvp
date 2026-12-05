@@ -121,3 +121,48 @@ describe('a port an integration declares is reached by that integration alone', 
     expect(dial).toHaveBeenCalledTimes(4)
   })
 })
+
+// The integrations an origin offers are one package: its reader dials the port its node page declares. The grant it holds for that is the broker's own check, as
+// for any caller, and a pattern that names the port is never a reason to be let through.
+describe('a port an integration declares is reached by the integrations of its own package', () => {
+  const NODE = 'integration:https://nodes.example#node'
+  const READER = 'integration:https://nodes.example#reader'
+  const STRANGER = 'integration:https://other.example#reader'
+  const DECLARED = 1_633
+  const pattern = [`localhost:${String(DECLARED)}`]
+  const ownLoopbackPortOf = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: DECLARED, hi: DECLARED }], routeFront: () => false })
+
+  async function holders (deps: Partial<CreateBrokerOptions>, granted: readonly string[]): Promise<Broker> {
+    const broker = createBroker(baseDeps({ ownLoopbackPort: ownLoopbackPortOf, ...deps }))
+    for (const holder of [NODE, READER, STRANGER]) {
+      if (!granted.includes(holder)) continue
+      broker.registerApp(holder, manifestWith({ net: { tcp: { connect: pattern } } }))
+      await broker.grant(holder, 'tcp.connect', pattern)
+    }
+    return broker
+  }
+
+  it('lets the reader of the package dial the node\'s port with the pattern its declaration lists', async () => {
+    const dial = vi.fn(async () => okSocket())
+    const broker = await holders({ dial }, [NODE, READER])
+
+    expect((await broker.net.connect(READER, { host: 'localhost', port: DECLARED })).id).toEqual(expect.any(String))
+    expect(dial).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses an integration of another origin whose own pattern names the port, and dials nothing', async () => {
+    const dial = vi.fn(async () => okSocket())
+    const broker = await holders({ dial }, [NODE, READER, STRANGER])
+
+    expect((await rejection(broker.net.connect(STRANGER, { host: 'localhost', port: DECLARED }))).code).toBe('denied')
+    expect(dial).not.toHaveBeenCalled()
+  })
+
+  it('still asks the reader for a grant: a sibling that holds no pattern for the port is refused as any caller is', async () => {
+    const dial = vi.fn(async () => okSocket())
+    const broker = await holders({ dial }, [NODE])
+
+    expect((await rejection(broker.net.connect(READER, { host: 'localhost', port: DECLARED }))).code).toBe('denied')
+    expect(dial).not.toHaveBeenCalled()
+  })
+})
