@@ -9,10 +9,12 @@ import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
+import type { CheckNetworks } from '../integrations/node-hosting.js'
 import { createChannel } from './channel.js'
 import { functionGroups } from './channel-groups.js'
 import type { ChannelAgentDoor } from './channel-agent.js'
-import type { ChannelDeps, HostLogSink, IntegrationChannel } from './channel.js'
+import { withCheckNetworks } from './check-networks.js'
+import type { ChannelDeps, ChannelDoors, HostLogSink, IntegrationChannel } from './channel.js'
 import type { AcquireResult, HostPool } from './host-pool.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { HostProcessAdapter } from './host-process.js'
@@ -59,14 +61,16 @@ export interface ChannelHub {
   /**
    * What the declaration of `principal` provides and uses, for a host started before any row of it exists (an install testing a
    * node); read when the pool forks the host, so it is given first. `functionsOf` names the functions of a code where the browser's
-   * own standards do not hold it yet: a code the node's site defines in the same install. Returns the withdrawal.
+   * own standards do not hold it yet: a code the node's site defines in the same install. `networks` answers the codes the host uses
+   * in place of the router and the broker's doors (`check-networks.ts`), which give a host with no row and no grant nothing. Returns the withdrawal.
    */
-  expecting: (principal: Principal, declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>, functionsOf?: (code: string) => readonly string[]) => () => void
+  expecting: (principal: Principal, declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>, functionsOf?: (code: string) => readonly string[], networks?: CheckNetworks) => () => void
 }
 
 interface Expected {
   readonly declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>
   readonly functionsOf: ((code: string) => readonly string[]) | undefined
+  readonly networks: CheckNetworks | undefined
 }
 
 /**
@@ -101,24 +105,28 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     const agent: ChannelAgentDoor | undefined = door === undefined
       ? undefined
       : { ...door, declare: async (steps, declaresUse, signal) => { mustBeOn(); await door.declare(steps, declaresUse, signal) }, mode: () => { mustBeOn(); return door.mode() } }
+    const brokerDoors: ChannelDoors = {
+      handleFor: (code, options) => { mustBeOn(); return broker.handleForPrincipal(principal, code, options) },
+      authorize: (code, fn, args, chainRoot) => { mustBeOn(); return broker.authorizePrincipal(principal, code, fn, args, chainRoot) },
+      checkResult: (code, fn, value) => broker.checkResult(code, fn, value),
+      standardOff: (code) => broker.standardOff(code),
+      requireStandardOn: (code) => { broker.requireStandardOn(code) }
+    }
+    const deadlineMsOf = (code: string, fn: string): number | undefined => declaredDeadlineMs(deps.registry, code, fn)
+    // A host an install tests is answered by the networks the test brought for the codes it uses; any other host, and any other code, by the router and the broker's doors.
+    const seats = awaited?.networks === undefined ? { router, doors: brokerDoors } : withCheckNetworks(awaited.networks, { principal, router, doors: brokerDoors, functionsOf, deadlineMsOf, now: Date.now })
     const channel = createChannel({
       principal,
       // The pool says which route the host it forked is on: the channel of an instance puts that route on every call the instance makes for itself.
       ...(route === undefined ? {} : { route }),
       ...(deps.answersOnCallRoute?.(principal) === true ? { answersOnCallRoute: true as const } : {}),
       send: (message) => { adapter.postMessage(message) },
-      router,
-      doors: {
-        handleFor: (code, options) => { mustBeOn(); return broker.handleForPrincipal(principal, code, options) },
-        authorize: (code, fn, args, chainRoot) => { mustBeOn(); return broker.authorizePrincipal(principal, code, fn, args, chainRoot) },
-        checkResult: (code, fn, value) => broker.checkResult(code, fn, value),
-        standardOff: (code) => broker.standardOff(code),
-        requireStandardOn: (code) => { broker.requireStandardOn(code) }
-      },
+      router: seats.router,
+      doors: seats.doors,
       declared,
       functionsOf,
       functionGroupsOf: (code) => functionGroups(functionsOf, deps.registry, code),
-      deadlineMsOf: (code, fn) => declaredDeadlineMs(deps.registry, code, fn),
+      deadlineMsOf,
       moduleOf: moduleCodeOf,
       strike: (reason) => { deps.strike(principal, reason) },
       ...(deps.log === undefined ? {} : { log: deps.log }),
@@ -148,8 +156,8 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
 
   return {
     attach,
-    expecting (principal, declared, functionsOf) {
-      const held: Expected = { declared, functionsOf }
+    expecting (principal, declared, functionsOf, networks) {
+      const held: Expected = { declared, functionsOf, networks }
       expected.set(principal, held)
       return () => { if (expected.get(principal) === held) expected.delete(principal) }
     },
