@@ -172,17 +172,17 @@ function giveBack (principal: string, type: Integration['type'], record: Integra
 }
 
 /**
- * The groups of `uses` the ledger lacks, by code, with what to say of each principal that has any. The rules have taken what they refuse out of `uses` by now, so a group still listed that the ledger lacks is one a run lost (a quit
- * inside the hold on the registry, which keeps the pass that gives back what a taken-back change took from running): a call of it is refused as not granted while the entry shows it on. Nothing here gives it back:
- * the ledger lost the daily limit the person set, and a group that comes back with none is worse than one that has to be given again.
+ * The groups of `uses` the ledger lacks, by code. The rules have taken what they refuse out of `uses` by now, so a group still listed that the ledger lacks is one a run lost (a quit
+ * inside the hold on the registry, which keeps the pass that gives back what a taken-back change took from running): a call of it is refused as not granted while the entry shows it on. The ledger
+ * lost the daily limit the person set with it, and a group that comes back with none is worse than one that has to be given again, so the caller takes each out of the record, which the entry reads.
  */
-function notInLedger (principal: string, uses: readonly GrantedUse[], use: RulesAtStart['use'], privateSession: boolean, log: (message: string) => void): ReadonlyMap<string, number> {
-  const lacking = new Map<string, number>()
+function notInLedger (principal: string, uses: readonly GrantedUse[], use: RulesAtStart['use'], privateSession: boolean, log: (message: string) => void): ReadonlyMap<string, readonly string[]> {
+  const lacking = new Map<string, readonly string[]>()
   try {
     const rows = use.grantedPrincipal(principal)
     for (const each of uses) {
       const missing = each.groups.filter((group) => !rows.some((row) => row.code === each.code && row.group === group))
-      if (missing.length > 0) lacking.set(each.code, missing.length)
+      if (missing.length > 0) lacking.set(each.code, missing)
     }
   } catch (error) {
     log(`[integrations] the permissions of ${hostLabel(principal as Principal, privateSession)} could not be read, so what its record lists that the browser lacks is not known: ${String(error)}`)
@@ -209,8 +209,8 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
   const found: RuleRefusal[] = []
   const notRegistered = new Set<string>()
   const seen = new Set<string>()
-  // What a start finds the record lists and the ledger lacks, by principal and code: said once the pass has judged every integration.
-  const lacking = new Map<string, ReadonlyMap<string, number>>()
+  // What a start finds the record lists and the ledger lacks, by principal and code, and whether the record was changed to say so: said once the pass has judged every integration.
+  const lacking = new Map<string, Lacking>()
   for (const row of integrations.entries()) {
     const { principal, declaration } = row
     if (row.builtIn || principal === undefined || declaration === undefined || seen.has(principal) || leftAlone?.has(principal) === true) continue
@@ -269,17 +269,19 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         unremoved = unremoved || unrevoked.length > 0
         taken.push({ principal, code, words: ruleOfThisVersion(declaration.type, code), held: kept, revoked, unrevoked })
       }
+      // At a start a group the record lists and the ledger lacks is taken out of the record too, so that the entry shows it off and never on with the limit the person set gone.
+      const lost = leftAlone === undefined ? notInLedger(principal, uses, use, integrations.privateSession, log) : new Map<string, readonly string[]>()
+      if (lost.size > 0) uses = uses.map((each) => lost.has(each.code) ? { ...each, groups: each.groups.filter((group) => lost.get(each.code)?.includes(group) !== true) } : each)
+      let saved = true
       if (uses !== record.uses) {
         try {
           integrations.grants.put({ ...record, uses })
         } catch (error) {
+          saved = false
           log(`[integrations] the record of ${principal} was not changed, so the next start takes the groups away again: ${String(error)}`)
         }
       }
-      if (leftAlone === undefined) {
-        const missing = notInLedger(principal, uses, use, integrations.privateSession, log)
-        if (missing.size > 0) lacking.set(principal, missing)
-      }
+      if (lost.size > 0) lacking.set(principal, { codes: new Map([...lost].map(([code, groups]) => [code, groups.length])), saved })
       // A private window runs what a normal window runs: an integration whose refused use is optional starts without it, and one that cannot do without it is not started.
       if (integrations.privateSession && needed) {
         refuseStarts(principal, NOT_TAKEN)
@@ -322,16 +324,27 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
   return { refusals: found, notRegistered }
 }
 
-/** The log and the report hear, by integration, of each code whose groups its record lists and the ledger lacks, with how many: nothing of the site, whose address a principal holds. */
-function tellLacking (lacking: ReadonlyMap<string, ReadonlyMap<string, number>>, privateSession: boolean, log: (message: string) => void): void {
-  const lines: string[] = []
-  for (const [principal, codes] of lacking) {
+/** What a start found the record lists and the ledger lacks, for one integration: the groups lost for each code, and whether the record was changed to drop them. */
+interface Lacking {
+  readonly codes: ReadonlyMap<string, number>
+  readonly saved: boolean
+}
+
+/**
+ * The log and the report hear, by integration, of each code whose groups its record listed and the ledger lacked, with how many: nothing of the site, whose address a principal holds.
+ * A group the record could be changed for is now switched off in its entry, which gives it no limit until the person sets one; one it could not be changed for is still listed, and refused as not granted.
+ */
+function tellLacking (lacking: ReadonlyMap<string, Lacking>, privateSession: boolean, log: (message: string) => void): void {
+  const lines = { off: [] as string[], listed: [] as string[] }
+  for (const [principal, { codes, saved }] of lacking) {
     const said = [...codes].map(([code, count]) => `${code} (${String(count)})`).join(', ')
     const label = hostLabel(principal as Principal, privateSession)
-    log(`[integrations] ${label}: its record lists groups the browser does not hold, so a call needing one is refused as not granted until it is given again: ${said}`)
-    lines.push(`principal ${label}`, said)
+    if (saved) log(`[integrations] ${label}: its record listed groups the browser does not hold, and the daily limit set for each is gone, so each is now switched off and has to be switched on again: ${said}`)
+    else log(`[integrations] ${label}: its record lists groups the browser does not hold and could not be changed, so a call needing one is refused as not granted until it is given again: ${said}`)
+    lines[saved ? 'off' : 'listed'].push(`principal ${label}`, said)
   }
-  noteProblem({ area: 'integration', summary: 'An integration you installed lists permissions that the browser no longer holds, so a call that needs one is refused as not granted until you give it again.', code: 'listed-groups-not-held', detail: lines.join('\n') })
+  if (lines.off.length > 0) noteProblem({ area: 'integration', summary: 'An integration you installed held permissions that the browser no longer holds, with the daily limit you set for each. They are switched off: switch one on again in the integration\'s page, and set its daily limit.', code: 'listed-groups-not-held', detail: lines.off.join('\n') })
+  if (lines.listed.length > 0) noteProblem({ area: 'integration', summary: 'An integration you installed lists permissions that the browser no longer holds, and its record could not be changed, so a call that needs one is refused as not granted until you give it again.', code: 'listed-groups-not-held', detail: lines.listed.join('\n') })
 }
 
 /**

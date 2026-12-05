@@ -1,6 +1,6 @@
 // A standard that refuses a use takes the group from the ledger at once, and the give-back waits for the hold on the registry to end. A quit inside the hold loses that pass: what the next start
-// finds is a ledger that lacks a group the record still lists. These pin a known gap: that start does not give the group back, since the ledger lost the daily limit the person set and a group that comes
-// back with none is worse than one that has to be given again; it says so in the log and the report, by code and count, and a call of the group is refused as not granted until the person gives it again.
+// finds is a ledger that lacks a group the record still lists. That start does not give the group back, since the ledger lost the daily limit the person set and a group that comes back with none is worse
+// than one that has to be given again: it takes the group out of the record, so the entry shows it off, and says so in the log and the report, by code and count. A call of it is refused as not granted.
 // Giving back what the lost pass took would need the pass to save each group and its limit, and the next start to read them.
 import { afterEach, describe, expect, it } from 'vitest'
 import { createUseCapability } from '../../../broker/capabilities/use.js'
@@ -55,10 +55,10 @@ describe('a quit inside the hold on the registry', () => {
     expect(() => { calling.authorizePrincipal(PRINCIPAL, LIST, 'act', []).release() }).toThrow(/not granted/)
   })
 
-  it('does not take the record into line with the ledger at that start: the record still lists the group, which the person grants again', () => {
+  it('takes the group out of the record at that start, so the entry shows it off and not on with the limit gone', () => {
     const { made, rules } = quitInsideTheHold()
     recheckInstalledRules({ ...rules })
-    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: ['main'] }])
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: [] }])
   })
 
   it('says in the log and the report, by code and count, which group the record lists and the ledger lacks, and the report names the integration as its row does', () => {
@@ -67,7 +67,7 @@ describe('a quit inside the hold on the registry', () => {
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return undefined })
     recheckInstalledRules({ ...rules, log: (line) => { lines.push(line) } })
-    expect(lines.filter((line) => line.includes('its record lists groups the browser does not hold'))).toEqual([`[integrations] ${PRINCIPAL}: its record lists groups the browser does not hold, so a call needing one is refused as not granted until it is given again: ${LIST} (1)`])
+    expect(lines.filter((line) => line.includes('its record listed groups the browser does not hold'))).toEqual([`[integrations] ${PRINCIPAL}: its record listed groups the browser does not hold, and the daily limit set for each is gone, so each is now switched off and has to be switched on again: ${LIST} (1)`])
     expect(noted).toHaveLength(1)
     expect(noted[0]).toMatchObject({ area: 'integration', code: 'listed-groups-not-held', detail: `principal ${PRINCIPAL}\n${LIST} (1)` })
   })
@@ -78,7 +78,7 @@ describe('a quit inside the hold on the registry', () => {
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return undefined })
     recheckInstalledRules({ ...rules, integrations: { ...rules.integrations, privateSession: true }, log: (line) => { lines.push(line) } })
-    expect(lines.filter((line) => line.includes('its record lists groups'))).toHaveLength(1)
+    expect(lines.filter((line) => line.includes('its record listed groups'))).toHaveLength(1)
     expect(JSON.stringify([lines, noted])).not.toContain('site.example')
     expect(noted[0]?.detail).toMatch(/^principal integration [0-9a-f]{8}\n/)
   })
@@ -90,7 +90,7 @@ describe('a quit inside the hold on the registry', () => {
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return undefined })
     recheckInstalledRules({ ...rules, log: (line) => { lines.push(line) } })
-    expect(lines.filter((line) => line.includes('its record lists groups'))).toEqual([])
+    expect(lines.filter((line) => line.includes('its record listed groups'))).toEqual([])
     expect(noted.filter((problem) => problem.code === 'listed-groups-not-held')).toEqual([])
   })
 
@@ -98,6 +98,6 @@ describe('a quit inside the hold on the registry', () => {
     const { rules } = quitInsideTheHold()
     const lines: string[] = []
     recheckInstalledRules({ ...rules, leftAlone: new Set(), log: (line) => { lines.push(line) } })
-    expect(lines.filter((line) => line.includes('its record lists groups'))).toEqual([])
+    expect(lines.filter((line) => line.includes('its record listed groups'))).toEqual([])
   })
 })
