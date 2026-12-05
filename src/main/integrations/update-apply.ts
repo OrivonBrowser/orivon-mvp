@@ -238,7 +238,7 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
     try {
       deps.integrations.grants.putAll(before)
     } catch (error) {
-      console.warn(`[integrations] the records of ${origin} were not put back: ${String(error)}`)
+      console.warn(`[integrations] the records of ${origin} were not put back (${String(before.length)} of them): ${String(error)}; the broker may hold groups the entries read as off, and taking one away there reaches it`)
     }
   }
   const unsaved = (): ApplyResult => failed('Orivon could not save the change, so the integrations were not updated.')
