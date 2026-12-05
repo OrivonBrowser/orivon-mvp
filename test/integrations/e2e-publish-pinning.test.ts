@@ -13,6 +13,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startFixturePinningService } from '../apps/pinning-service/service.mjs'
 import { runCommand } from '../support/auth-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
@@ -42,15 +43,15 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   const network = createFixtureNetwork()
-  node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns', network })
-  publicGateway = await startFixtureGateway({})
+  node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network })
+  publicGateway = await startNamedGateway({})
   service = await startFixturePinningService({ network })
   const launched = await launchShell({
     seedProfile: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.ipfsPublishRelay': RELAY } })) },
     env: {
       ORIVON_TEST_PASSWORD_KEYRING: '1',
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-      ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+      ...ipfsGatewayEnv(publicGateway),
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'

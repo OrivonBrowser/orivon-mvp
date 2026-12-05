@@ -9,7 +9,7 @@ import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, gatewayEnv, grantRequest, keepOffline, keptSiteFiles, manifestOf, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import type { Grant } from '../../src/contracts/index.js'
 
@@ -158,7 +158,7 @@ it('lists the sites kept offline with their version, a site that never held a pe
   await runPhase('settings-web3sites-kept-offline', async (check) => {
     const longVersion = `1.4.0-beta.2.${'20261026.'.repeat(10)}abcdef`
     const longName = `Kept long ${'name with many words '.repeat(7)}`.trim()
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       alpha: await withDeclaredTree(keptSiteFiles('web3sites.e2e.alpha', 'Kept alpha site', '1.0.0+build.7')),
       bare: await withDeclaredTree(keptSiteFiles('web3sites.e2e.bare', 'Kept bare site', '2.1.0')),
       long: await withDeclaredTree(keptSiteFiles('web3sites.e2e.long', longName, longVersion)),

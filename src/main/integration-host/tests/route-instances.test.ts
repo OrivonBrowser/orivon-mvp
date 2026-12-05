@@ -160,6 +160,41 @@ describe('an instance on a route', () => {
   })
 })
 
+describe('the loopback rule on a tunnel the nodes do not run through', () => {
+  /** The nodes serve a website of `nym` only: the rule is the browser's own, asked at each call. */
+  const onlyNym = (tunnel: string): boolean => tunnel === 'nym'
+
+  it('refuses every local port to a host on a route the nodes may not serve, though no host holds it yet, and serves the route they may', () => {
+    const rule = createLoopbackRule(onlyNym)
+    for (const port of [5001, 24451, 65_535]) {
+      expect(rule.gateFor('socks5')(port), `socks5 reaches ${String(port)}`).toBe(false)
+      expect(rule.gateFor('integration')(port), `integration reaches ${String(port)}`).toBe(false)
+      expect(rule.gateFor('nym')(port), `nym reaches ${String(port)}`).toBe(true)
+      expect(rule.gateFor('own')(port), `own reaches ${String(port)}`).toBe(true)
+    }
+  })
+
+  it('refuses a listener on that route alone, and reads the nodes\' rule at each call', () => {
+    let nodes = new Set<string>(['nym'])
+    const rule = createLoopbackRule((tunnel) => nodes.has(tunnel))
+    expect(rule.mayListen('own')).toBe(true)
+    expect(rule.mayListen('nym')).toBe(true)
+    expect(rule.mayListen('socks5')).toBe(false)
+    const gate = rule.gateFor('nym')
+    expect(gate(5001)).toBe(true)
+    nodes = new Set()
+    expect(gate(5001)).toBe(false)
+    expect(rule.mayListen('nym')).toBe(false)
+  })
+
+  it('keeps a route the nodes may serve as before: a port another route holds is refused, the rest is served', () => {
+    const rule = createLoopbackRule(onlyNym)
+    rule.hold('own', 5001)
+    expect(rule.gateFor('nym')(5001)).toBe(false)
+    expect(rule.gateFor('nym')(5002)).toBe(true)
+  })
+})
+
 describe('the loopback rule', () => {
   it('lets a host reach a local port nobody listens on, and one its own route holds', () => {
     const rule = createLoopbackRule()

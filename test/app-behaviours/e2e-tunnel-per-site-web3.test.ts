@@ -14,6 +14,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { READER_HOST, ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
 import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
@@ -48,21 +49,21 @@ beforeAll(async () => {
   mkdirSync(moduleDir)
   writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
   writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
-  decoy = await startFixtureGateway({ tunnelled: SITE, pictures: PICTURES })
-  viaNym = await startFixtureGateway({ tunnelled: SITE, pictures: PICTURES })
-  viaProxy = await startFixtureGateway({ tunnelled: SITE, pictures: PICTURES })
+  decoy = await startNamedGateway({ tunnelled: SITE, pictures: PICTURES })
+  viaNym = await startNamedGateway({ tunnelled: SITE, pictures: PICTURES })
+  viaProxy = await startNamedGateway({ tunnelled: SITE, pictures: PICTURES })
   const decoyPort = new URL(decoy.url).port
   const logFile = join(dir, 'fake.log')
   writeFileSync(logFile, '')
   const configFile = join(dir, 'fake.json')
-  writeFileSync(configFile, JSON.stringify({ log: logFile, targets: { [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(viaNym.url).port) } } }))
-  socks = await startSocks5Fixture({ preferAuth: true, names: { [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(viaProxy.url).port) } } })
+  writeFileSync(configFile, JSON.stringify({ log: logFile, targets: { ...tunnelGatewayNames(viaNym), [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(viaNym.url).port) } } }))
+  socks = await startSocks5Fixture({ preferAuth: true, names: { ...tunnelGatewayNames(viaProxy), [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(viaProxy.url).port) } } })
   const launched = await launchShell({
     env: {
       ORIVON_TEST_NYM_MODULE: moduleDir,
       ORIVON_TEST_NYM_FAKE: configFile,
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'nymsite.eth': `ipfs://${viaNym.roots['tunnelled']}`, 'proxysite.eth': `ipfs://${viaNym.roots['tunnelled']}`, 'second.eth': `ipfs://${viaNym.roots['pictures']}`, 'third.eth': `ipfs://${viaNym.roots['pictures']}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${decoyPort}`,
+      ...ipfsGatewayEnv(decoy),
       ORIVON_TEST_DOH: `http://${GATEWAY}:${decoyPort}/dns-query`
     },
     args: [`--host-resolver-rules=MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
@@ -95,7 +96,7 @@ it('[app:tunnel-per-site] a .eth name on Nym and a .eth name on the proxy are ea
 
   await navigateToFixture(app, 'https://proxysite.eth/', 'eth fixture')
   expect(blocksAsked(viaProxy), 'the proxy site was read through the proxy').toBeGreaterThan(0)
-  expect(socks.requests.find((request) => request.destination === GATEWAY)?.userId, 'signed in to the proxy with credentials of its own').toBeDefined()
+  expect(socks.requests.find((request) => request.destination === READER_HOST)?.userId, 'signed in to the proxy with credentials of its own').toBeDefined()
 
   await delay(1000)
   expect(blocksAsked(decoy), 'neither was ever read directly').toBe(0)

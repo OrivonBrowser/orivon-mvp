@@ -11,7 +11,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { answerEveryQuestion, stubNativeDialogs } from '../support/question-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 const OTHER_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64')
@@ -27,7 +27,7 @@ const hasIcon = async (chrome: import('playwright').Page, bytes: Buffer = PNG): 
 
 it('shows the icon an ipfs:// page declares in its tab', async () => {
   await runPhase('ipfs-favicon', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       site: {
         'index.html': '<!doctype html><meta charset="utf-8"><title>icon fixture</title><link rel="icon" href="assets/icon.png"><body>icon</body>',
         'assets/icon.png': PNG
@@ -39,7 +39,7 @@ it('shows the icon an ipfs:// page declares in its tab', async () => {
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
       })
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
@@ -67,7 +67,7 @@ const MANIFEST = { orivonApiVersion: 0, id: 'ipfs.orivon.icons', name: 'Ipfs ico
 
 it('shows the icon a page of an installed ipfs:// app declares, with the gateway gone', async () => {
   await runPhase('ipfs-favicon-installed', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       site: {
         'index.html': '<!doctype html><meta charset="utf-8"><title>icon app</title><link rel="icon" href="assets/icon.png"><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>icon</body>',
         'other.html': '<!doctype html><meta charset="utf-8"><title>other page</title><link rel="icon" href="assets/other.png"><body>other</body>',
@@ -83,7 +83,7 @@ it('shows the icon a page of an installed ipfs:// app declares, with the gateway
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
       })
       const running = app
       await stubNativeDialogs(running)
@@ -121,7 +121,7 @@ it('shows the icon a page of an installed ipfs:// app declares, with the gateway
 
 it('shows the icon of an ipfs:// page when the gateway answers slowly', async () => {
   await runPhase('ipfs-favicon-slow', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       site: {
         'index.html': '<!doctype html><meta charset="utf-8"><title>slow icon fixture</title><link rel="icon" href="a/b/icon.png"><body>icon</body>',
         'a/b/icon.png': PNG
@@ -133,7 +133,7 @@ it('shows the icon of an ipfs:// page when the gateway answers slowly', async ()
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
       })
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
@@ -165,14 +165,14 @@ it('shows the icon of an ipfs:// page while the page itself is loading large fil
       'install/public/favicon.ico': PNG
     }
     for (let i = 0; i < CONCURRENT_FILES; i++) files[`big${String(i)}.bin`] = randomBytes(2 * 1024 * 1024)
-    const gateway = await startFixtureGateway({ site: files }, { blockDelayMs: 800 })
+    const gateway = await startNamedGateway({ site: files }, { blockDelayMs: 800 })
     const site = gateway.roots['site']!
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
       })
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
@@ -196,7 +196,7 @@ it('shows the icon of an ipfs:// page while the page itself is loading large fil
 
 it('shows the icon of an installed .eth app from its pin after a restart, with its name and the gateway gone', async () => {
   await runPhase('ipfs-favicon-installed-restart', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       site: {
         'index.html': '<!doctype html><meta charset="utf-8"><title>icon app</title><link rel="icon" href="assets/icon.png"><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>icon</body>',
         'other.html': '<!doctype html><meta charset="utf-8"><title>other page</title><link rel="icon" href="assets/other.png"><body>other</body>',
@@ -206,7 +206,7 @@ it('shows the icon of an installed .eth app from its pin after a restart, with i
       }
     })
     const site = gateway.roots['site']!
-    const env = (names: Record<string, string>): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify(names), ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query` })
+    const env = (names: Record<string, string>): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify(names), ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: `${gateway.url}/dns-query` })
     const startVerifier = async (running: Awaited<ReturnType<typeof launchElectron>>): Promise<void> => {
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')

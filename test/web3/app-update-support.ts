@@ -15,6 +15,7 @@ import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers
 import { waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 
 export const PROVIDER_NAME = 'E2E update provider'
@@ -52,7 +53,7 @@ async function listen (server: Server): Promise<number> {
  */
 export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}, tls?: { cert: string, key: string }): Promise<Rig> {
   const dnslinks: Record<string, string> = {}
-  const gateway = await startFixtureGateway(sites, { dnslinks, ...(tls === undefined ? {} : { tls }) })
+  const gateway = await startNamedGateway(sites, { dnslinks, ...(tls === undefined ? {} : { tls }) })
   const byBucket = new Map<string, Array<Record<string, unknown>>>()
   for (const [site, level] of Object.entries(judged)) {
     const id = `cid:${gateway.roots[site]!}`
@@ -119,7 +120,7 @@ export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = 
       await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': rig.providerAddress } }))
       await seed?.(dir)
     },
-    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ORIVON_TEST_IPFS_GATEWAYS: rig.gateway.url, ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...env }
+    env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures), ...ipfsGatewayEnv(rig.gateway), ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`, ...env }
   })
   const running = launched.get(rig)
   running?.push(app)

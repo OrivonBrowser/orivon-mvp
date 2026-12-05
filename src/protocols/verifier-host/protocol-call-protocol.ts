@@ -2,6 +2,7 @@
 // under, the shape of a call and of its answer. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
 
 import type { GatherFailure } from './gather-protocol.js'
+import type { TunnelRoute } from './protocol.js'
 
 /** The code the host's calls to the active row of a scheme are made under. */
 export const PROTOCOL_CODE = 'PROTOCOL_0_1'
@@ -43,6 +44,11 @@ export interface ProtocolCallMessage {
   readonly call: ProtocolCall
   /** The scope the load was stamped with, when it was: a call to a row a site serves for its own pages is answered only with the live token of that site's scope. */
   readonly scope?: string
+  /**
+   * The tunnel the website of the load has on by itself, when it has one: main asks the integration's instance on that tunnel's route, whose own requests leave by it, and no
+   * other. Left out for a load on no tunnel of its own. Every call of one load carries the same, `read` included, since the mount a `mount` made lives in that instance.
+   */
+  readonly route?: TunnelRoute
   readonly progress?: true
 }
 

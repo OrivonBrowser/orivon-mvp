@@ -5,7 +5,7 @@ import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig, TunnelRoute } from '../protocol.js'
-import { startHost } from '../service.js'
+import { startHostOverIpfs } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
@@ -16,7 +16,8 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 const config = (overrides: Partial<HostConfig> = {}): HostConfig => ({
-  port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},   fixtures: { 'first.eth': `ipfs://${dag.root.toString()}`, 'second.eth': `ipfs://${dag.root.toString()}` }, ...overrides
+  port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},
+  tunnelSitesReadIntegrations: { nym: true, socks5: true }, fixtures: { 'first.eth': `ipfs://${dag.root.toString()}`, 'second.eth': `ipfs://${dag.root.toString()}` }, ...overrides
 })
 
 /** A host whose fetches serve the gateway; `posted` holds what it told main. */
@@ -56,7 +57,7 @@ function endedSteps (posted: readonly FromHost[], host: string) {
 describe('the wait for a tunnel, listed by the loads that leave through it', () => {
   it('lists it first for the first load of a tunnel-profile website, and for no load after', async () => {
     const spied = deps()
-    const host = await startHost(config(), spied)
+    const host = await startHostOverIpfs(config(), spied)
     running.push(host)
     expect(await load(host, 'first.eth', 'nym')).toBe(200)
     expect(await load(host, 'second.eth', 'nym')).toBe(200)
@@ -66,7 +67,7 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
 
   it('tells main the route each load travels, so one name opened direct and through a tunnel is two loads', async () => {
     const spied = deps()
-    const host = await startHost(config(), spied)
+    const host = await startHostOverIpfs(config(), spied)
     running.push(host)
     expect(await load(host, 'first.eth', undefined)).toBe(200)
     expect(await load(host, 'first.eth', 'nym')).toBe(200)
@@ -83,7 +84,7 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
 
   it('lists it for the first load while the whole browser is on the tunnel, and for no load after', async () => {
     const spied = deps()
-    const host = await startHost(config({ front: { port: 1 } }), spied)
+    const host = await startHostOverIpfs(config({ front: { port: 1 } }), spied)
     running.push(host)
     expect(await load(host, 'first.eth', undefined)).toBe(200)
     expect(await load(host, 'second.eth', undefined)).toBe(200)
@@ -93,7 +94,7 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
 
   it('lists it for no load of a browser that is on no tunnel', async () => {
     const spied = deps()
-    const host = await startHost(config(), spied)
+    const host = await startHostOverIpfs(config(), spied)
     running.push(host)
     expect(await load(host, 'first.eth', undefined)).toBe(200)
     expect(endedSteps(spied.posted, 'first.eth')?.map((step) => step.stage)).toEqual(['name', 'content', 'page'])

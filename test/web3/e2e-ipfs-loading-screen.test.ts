@@ -9,7 +9,7 @@ import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitF
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { overlayShown, setScheme, waitOverlay } from '../support/auth-support.js'
 import { QA_ROOT } from '../support/qa-evidence.mjs'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 /** Each block answers this late, so the fetch of the page's bytes lasts long enough to read, to tick through and to photograph. */
 const BLOCK_DELAY_MS = 5_000
@@ -21,7 +21,7 @@ afterAll(async () => {
 
 it('covers the tab with the IPFS loading screen while the page loads, and takes it away when the page is ready', async () => {
   await runPhase('ipfs-loading-screen', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>loading screen fixture</title><body>the page</body>' }
     }, { blockDelayMs: BLOCK_DELAY_MS })
     const site = gateway.roots['site']!
@@ -30,7 +30,7 @@ it('covers the tab with the IPFS loading screen while the page loads, and takes 
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ...ipfsGatewayEnv(gateway), ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
       })
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)

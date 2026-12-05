@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig } from '../protocol.js'
-import { startHost } from '../service.js'
+import { startHostOverIpfs } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
@@ -68,7 +68,7 @@ async function endedFor (posted: FromHost[], host: string, partition: string): P
 describe('the steps a mount asked for by the shell records', () => {
   it('posts nothing for a mount nobody claims, whichever partition it is in', async () => {
     const posted: FromHost[] = []
-    const host = await startHost(config(), deps(posted))
+    const host = await startHostOverIpfs(config(), deps(posted))
     running.push(host)
     expect(await host.answer({ kind: 'mount', host: 'tab.eth', partition: TAB })).toMatchObject({ host: 'tab.eth' })
     expect(await host.answer({ kind: 'mount', host: 'tab.eth', partition: 'https://caller.example' })).toMatchObject({ host: 'tab.eth' })
@@ -77,7 +77,7 @@ describe('the steps a mount asked for by the shell records', () => {
 
   it('posts nothing for a host that is no served name, such as the address the shell first loads', async () => {
     const posted: FromHost[] = []
-    const host = await startHost(config(), deps(posted))
+    const host = await startHostOverIpfs(config(), deps(posted))
     running.push(host)
     await expect(host.answer({ kind: 'mount', host: 'ipfs.orivon', partition: 'https://ipfs.orivon' })).rejects.toThrow()
     expect(posted.filter((message) => message.type === 'load-progress')).toEqual([])
@@ -85,7 +85,7 @@ describe('the steps a mount asked for by the shell records', () => {
 
   it('lists the name, the content and then the page, when the tab\'s document joins the mount the shell asked for', async () => {
     const posted: FromHost[] = []
-    const host = await startHost(config(), deps(posted))
+    const host = await startHostOverIpfs(config(), deps(posted))
     running.push(host)
     const asked = host.answer({ kind: 'mount', host: 'tab.eth', partition: TAB })
     expect(await documentOf(host, 'tab.eth')).toBe(200)
@@ -96,7 +96,7 @@ describe('the steps a mount asked for by the shell records', () => {
 
   it('lists the page only when the tab\'s document is served from a mount that was kept', async () => {
     const posted: FromHost[] = []
-    const host = await startHost(config(), deps(posted))
+    const host = await startHostOverIpfs(config(), deps(posted))
     running.push(host)
     expect(await documentOf(host, 'tab.eth')).toBe(200)
     await endedFor(posted, 'tab.eth', TAB)

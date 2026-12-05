@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import { pageAt, pageLog, pinPath, pressSheet, savedGrants, sheetGone, waitSheet, watchPages, withDeclaredTree } from './first-visit-support.js'
@@ -30,7 +30,7 @@ it('[app:first-visit-blocks-a-file-that-differs-from-the-declaration] [app:first
   await runPhase('first-visit-refusals', async (check) => {
     const script = files('Script app', 'first.visit.script', { 'app.js': 'console.log("BAD-SCRIPT-RAN"); document.body.dataset.app = "ran"' })
     const html = files('Html app', 'first.visit.html')
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       script: await withDeclaredTree(script, { ...script, 'app.js': 'document.body.dataset.app = "ran"' }),
       html: await withDeclaredTree(html, { ...html, 'index.html': '<!doctype html><title>what was declared</title>' }),
       flaky: await withDeclaredTree(files('Flaky app', 'first.visit.flaky'))
@@ -43,7 +43,7 @@ it('[app:first-visit-blocks-a-file-that-differs-from-the-declaration] [app:first
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)

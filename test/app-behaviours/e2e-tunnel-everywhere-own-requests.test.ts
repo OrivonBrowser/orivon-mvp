@@ -15,6 +15,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { READER_HOST, gatewayEnvOf, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { shoot } from '../support/auth-support.js'
 import { navigateToFixture } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
@@ -58,7 +59,7 @@ const findPopup = (): Page | undefined => app.windows().find((w) => w.url().incl
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-tunnel-everywhere-own-e2e-'))
-  gateway = await startFixtureGateway({ tunnelled: SITE })
+  gateway = await startNamedGateway({ tunnelled: SITE })
   gatewayDecoy = await counted()
   providerDecoy = await counted()
   providerReal = await counted((url) => {
@@ -73,6 +74,7 @@ beforeAll(async () => {
   socks = await startSocks5Fixture({
     preferAuth: true,
     names: {
+      ...tunnelGatewayNames(gateway),
       [`${GATEWAY}:${String(gatewayDecoy.port)}`]: { host: '127.0.0.1', port: Number(new URL(gateway.url).port) },
       [`${PROVIDER}:${String(providerDecoy.port)}`]: { host: '127.0.0.1', port: providerReal.port }
     }
@@ -88,7 +90,7 @@ beforeAll(async () => {
     env: {
       ORIVON_DEV_ORIGINS: '1',
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'tunnelled.eth': `ipfs://${gateway.roots['tunnelled']}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${String(gatewayDecoy.port)}`
+      ...gatewayEnvOf([gatewayDecoy.port])
     },
     args: [`--host-resolver-rules=MAP ${GATEWAY} 127.0.0.1, MAP ${PROVIDER} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => {
@@ -117,9 +119,9 @@ afterAll(async () => {
 it('[app:tunnel-everywhere-carries-orivons-own-requests] the verifier host fetches a .eth name\'s files from the gateway through the tunnel, and the site is shown as fully tunnelled', async () => {
   await navigateToFixture(app, 'https://tunnelled.eth/', 'eth fixture')
 
-  expect(requestsTo(GATEWAY), 'the verifier host asked the gateway through the tunnel').toBeGreaterThan(0)
+  expect(requestsTo(READER_HOST), 'the IPFS reader asked the gateway through the tunnel').toBeGreaterThan(0)
   expect(gatewayDecoy.hits(), 'and never directly').toBe(0)
-  expect(socks.requests.find((request) => request.destination === GATEWAY)?.userId, 'it signed in to the tunnel').toBeDefined()
+  expect(socks.requests.find((request) => request.destination === READER_HOST)?.userId, 'it signed in to the tunnel').toBeDefined()
   expect(socks.requests.map((request) => request.destination).filter((name) => name.endsWith('.eth')), 'the name itself never went to the tunnel').toEqual([])
 
   expect(await waitFor(async () => await chrome.getAttribute('#tunnel-btn', 'data-tunnel') === 'on'), 'the tunnel button is purple').toBe(true)

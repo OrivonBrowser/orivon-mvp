@@ -127,6 +127,17 @@ describe('the loopback rule of a host instance', () => {
     expect(route.connects).toEqual([{ host: 'carried.example', port: 8080 }])
   })
 
+  it('refuses a connection to a port nobody listens on yet, on a gate that refuses every port, and dials nothing: a program that starts at its first connection is never started', async () => {
+    const deps = dialing()
+    const broker = routedBroker(undefined, deps)
+    await registerAndGrant(broker, { net: { tcp: { connect: ['localhost:24451', '127.0.0.1:24451'] } } }, [['tcp.connect', ['localhost:24451', '127.0.0.1:24451']]])
+    const instance = broker.netOn({ loopbackGate: () => false })
+
+    expect((await rejection(instance.connect(APP, { host: 'localhost', port: 24451 }))).code).toBe('denied')
+    expect((await rejection(instance.connect(APP, { host: '127.0.0.1', port: 24451 }))).code).toBe('denied')
+    expect(deps.dial).not.toHaveBeenCalled()
+  })
+
   it('leaves the broker\'s own net without the gate', async () => {
     const deps = dialing()
     const broker = routedBroker(undefined, deps)

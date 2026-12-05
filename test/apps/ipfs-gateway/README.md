@@ -19,7 +19,9 @@ root, and `setFeatures` changes what `/health` advertises while the node runs. W
 `GET /orivon/publishing` counts what it holds, `reachable` and `setReachable` say whether `GET /orivon/provided` finds the node dialled, `punch` and `setPunch` give it the word a node that punches gives there (`checking`, `ready`, `symmetric-nat` or `no-public-relay`) with the counts of hole punching in `GET /orivon/publishing`, and `keysLocked` makes every key route answer `503 {"error":"keys-locked"}` as a node whose key file the secret does not open does;
 `calls` lists the method, path and the two headers of every request, for a test of what a kind of request sends. Given a `tls` certificate and key it serves
 HTTPS instead (`url` starts with `https://`), for a gateway an installed integration names, which must be an `https:` address;
-the test tells Chromium to trust the certificate's key (`test/support/self-signed.ts`).
+the test tells Chromium to trust the certificate's key (`test/support/self-signed.ts`). Given `named` (a certificate and key) it also answers the same requests over HTTPS on a second
+port (`tlsPort`) while `url` stays plain, for the names an integration declares: `test/support/ipfs-gateway-names.ts` maps the IPFS reader's declared gateway names to it
+(`ORIVON_TEST_INTEGRATION_SERVERS`). `port` names the loopback port to listen on when a spec needs a fixed one, as a stand-in for the node on its declared port.
 
 A test build of the shell reaches it through the verifier's test seam: fixture `.eth` names mapped
 to the roots it built, and the gateways a test lists, in order (`src/main/verifier/test-seam.ts`). It

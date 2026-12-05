@@ -11,6 +11,7 @@ import { answerQuestion, waitQuestion } from './question-support.js'
 import { waitFor } from './smoke-helpers.mjs'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
+import { ipfsGatewayEnv } from './ipfs-gateway-names.js'
 
 /** The files of a Web3site with this name and version. By default it asks for a folder of its own, so a first visit asks and, once allowed, keeps it offline; a site that declares `{}` asks for nothing and is kept at once. */
 export function keptSiteFiles (id: string, name: string, version: string, capabilities: Record<string, unknown> = { fs: { quotaBytes: 1_048_576 } }): Record<string, string> {
@@ -37,8 +38,8 @@ export async function keepOffline (app: ElectronApplication, chrome: Page, userD
   if (!asks) expect(app.windows().filter((page) => page.url().includes('overlay=question') && !page.isClosed())).toEqual([])
 }
 
-/** The environment of a launch that reaches the fixture gateway through the verifier's test seam. */
-export const gatewayEnv = (gatewayUrl: string): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gatewayUrl })
+/** The environment of a launch that reaches the fixture gateway (started with `startNamedGateway`) as the reader does, under the names its declaration lists. */
+export const gatewayEnv = (gatewayUrl: string): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gatewayUrl) })
 
 /** Starts the verifier host the gateway's names are answered by, and returns the profile folder. */
 export async function startVerifierHost (app: ElectronApplication): Promise<string> {

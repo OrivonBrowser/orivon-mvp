@@ -8,7 +8,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { cardSamples, coverTitle, endsSoFar, looksSoFar, pagesOfOrigin, savedGrants, timelineSoFar, watchEnds, windowsOf, withDeclaredTree } from './first-visit-support.js'
@@ -32,7 +32,7 @@ const showsApp = (page: OriginPage): boolean => !page.crashed && page.facts?.ran
 
 it('[app:first-visit-leaves-no-page-of-the-website-running] ends the website\'s renderer in a second tab before the app is served and shows the app there, and never leaves the tab it sends in without a renderer', async () => {
   await runPhase('first-visit-other-tab', async (check) => {
-    const gateway = await startFixtureGateway({ allowed: await withDeclaredTree(files('Allowed app', 'first.visit.other.tab')) })
+    const gateway = await startNamedGateway({ allowed: await withDeclaredTree(files('Allowed app', 'first.visit.other.tab')) })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       const root = gateway.roots['allowed']!
@@ -40,7 +40,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] ends the website\'s 
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)
@@ -90,7 +90,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] ends the website\'s 
 
 it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab card in another window whose front tab is on the site while the shell ends its renderer, and that tab ends on the app', async () => {
   await runPhase('first-visit-other-window', async (check) => {
-    const gateway = await startFixtureGateway({ allowed: await withDeclaredTree(files('Allowed app', 'first.visit.other.window')) })
+    const gateway = await startNamedGateway({ allowed: await withDeclaredTree(files('Allowed app', 'first.visit.other.window')) })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       const root = gateway.roots['allowed']!
@@ -98,7 +98,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab car
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)

@@ -2,9 +2,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { SETTINGS } from '../schema.js'
 import { everywhereBeforeReady, readSettingBeforeReady, retiredFromFile, settingsFileProblem, settingsFromFile } from '../settings-file.js'
+import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 let dir: string
 let file: string

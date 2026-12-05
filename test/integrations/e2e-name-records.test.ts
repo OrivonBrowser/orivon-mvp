@@ -17,6 +17,7 @@ import { CANNOT_JUDGE_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../src/prot
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { INHERITED_WORDS } from '../../src/wallet/eth/decoders/ens-resolver.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { PUBLIC_V2_RESOLVER, RESOLVER, V2_RESOLVER, ZERO, startEnsChain } from '../support/ens-chain-fixture.js'
 import type { RunningEnsChain } from '../support/ens-chain-fixture.js'
@@ -62,9 +63,9 @@ const hashOf = (address: string): string => {
 
 beforeAll(async () => {
   const network = createFixtureNetwork()
-  node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns', network })
-  peer = await startFixtureGateway({}, { network })
-  publicGateway = await startFixtureGateway({})
+  node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network })
+  peer = await startNamedGateway({}, { network })
+  publicGateway = await startNamedGateway({})
   swarm = await startPublishNode()
   swarm.batches = [ROOMY]
   const held = OLD_HEX
@@ -86,7 +87,7 @@ beforeAll(async () => {
       ORIVON_TEST_WALLET_MNEMONIC: PHRASE,
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
       ORIVON_TEST_ETH_RPC: chain.url,
-      ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+      ...ipfsGatewayEnv(publicGateway),
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',

@@ -31,7 +31,7 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { ETHFS_ROW, showRows, WEB3_ROW } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { SWARM_ROW } from '../support/load-order-support.js'
 
@@ -274,8 +274,8 @@ async function closePopover (app: ElectronApplication, chrome: Page): Promise<vo
 for (const scheme of SCHEMES) {
   it(`the site info popover shows where a name's page loaded from, what failed first, and the Load from page (${scheme})`, async () => {
     const sites = { pick: { 'index.html': page('pick ipfs') } }
-    const node = await startFixtureGateway(sites)
-    const publicGateway = await startFixtureGateway(sites)
+    const node = await startNamedGateway(sites)
+    const publicGateway = await startNamedGateway(sites)
     const swarm = await startSwarmFixture()
     const pickSwarm = swarm.addSite({ 'index.html': page('pick swarm') })
     const brokenSwarm = swarm.addSite({ 'index.html': page('broken swarm') })
@@ -288,7 +288,7 @@ for (const scheme of SCHEMES) {
           'pick.eth': { contenthash: `ipfs://${node.roots['pick']!}`, 'content.bzz': `bzz://${pickSwarm}`, 'content.https': 'https://pick.example/' },
           'broken.eth': { contenthash: `ipfs://${unreadableCid()}`, 'content.bzz': `bzz://${brokenSwarm}` }
         }),
-        ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+        ...ipfsGatewayEnv(publicGateway),
         ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
         ORIVON_TEST_IPFS_NODE: node.url,
         ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
@@ -352,7 +352,7 @@ async function openWhenCompared (app: ElectronApplication, chrome: Page): Promis
 
 for (const scheme of SCHEMES) {
   it(`the site info popover names the source that sent different bytes when the cross-check is on (${scheme})`, async () => {
-    const node = await startFixtureGateway({ twin: { 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin ipfs'" } })
+    const node = await startNamedGateway({ twin: { 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin ipfs'" } })
     const swarm = await startSwarmFixture()
     const twinSwarm = swarm.addSite({ 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin swarm'" })
     const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))

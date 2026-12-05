@@ -23,6 +23,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { pageValue, pinPath, withDeclaredTree } from './first-visit-support.js'
 
@@ -97,7 +98,7 @@ async function openFixtureApp (gateway: Awaited<ReturnType<typeof startFixtureGa
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
-    env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' },
+    env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' },
     ...(reuseProfile === undefined ? {} : { reuseProfile })
   })
   await stubNativeDialogs(app)
@@ -112,7 +113,7 @@ async function openFixtureApp (gateway: Awaited<ReturnType<typeof startFixtureGa
 
 it('[app:allowed-app-worker-keeps-grants] keeps the grants of an allowed site on a page its own service worker answers, on a reload, with the gateway gone and after a restart', async () => {
   await runPhase('allowed app worker keeps grants', async (check) => {
-    const gateway = await startFixtureGateway({ worker: await withDeclaredTree(files('Worker app', 'allowed.app.worker')) })
+    const gateway = await startNamedGateway({ worker: await withDeclaredTree(files('Worker app', 'allowed.app.worker')) })
     let app: Running | undefined
     let gatewayOpen = true
     let profile: string | undefined
@@ -179,7 +180,7 @@ it('[app:allowed-app-worker-keeps-grants] keeps the grants of an allowed site on
 
 it('[app:allowed-app-unchecked-worker-never-installs] refuses a service worker script the shell did not answer, so a page the host answered holds no grants through it', async () => {
   await runPhase('allowed app unchecked worker', async (check) => {
-    const gateway = await startFixtureGateway({ held: await withDeclaredTree(files('Held worker app', 'allowed.app.held.worker')) })
+    const gateway = await startNamedGateway({ held: await withDeclaredTree(files('Held worker app', 'allowed.app.held.worker')) })
     let app: Running | undefined
     try {
       const opened = await openFixtureApp(gateway)

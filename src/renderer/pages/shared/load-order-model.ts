@@ -61,8 +61,6 @@ export function loadOrderRowsOf<T extends LoadOrderSource> (sources: readonly T[
 /** What each built-in row says about itself beside its source; the badge and the source come from ROW_WORDS. */
 const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
   owner: "The record the name's owner set as its content, loaded through the rows of its type below",
-  'ipfs-node': ipfsNodeNote(true),
-  'ipfs-gateways': 'Verified. The gateways see which sites you open',
   https: 'Checked file by file when the name has a DDOC record; otherwise the server is trusted and the page is marked Web2',
   http: 'Anyone on the network can change what it sends'
 }
@@ -91,7 +89,6 @@ export interface NoteSettings {
 
 /** The note under a row: a built-in's own words (the IPFS node's follows its setting), or what an installed row's site says. */
 export function noteOf (row: LoadOrderRow, settings: NoteSettings): string {
-  if (row.id === 'ipfs-node') return ipfsNodeNote(settings.lookupOn)
   return rowWordsOf(row.id) === undefined ? installedNote(row) : NOTES[row.id as typeof BUILTIN_ROW_IDS[number]]
 }
 
@@ -137,5 +134,5 @@ export function loadOrderSummary (rows: readonly SummaryRow[]): string {
     .join(', then ')
 }
 
-/** Whether the node Orivon runs is in use: its row is not Off, whether On or Ask. */
-export const ipfsNodeInUse = (rows: readonly LoadRow[]): boolean => rows.find((row) => row.id === 'ipfs-node')?.mode !== 'off'
+/** Whether the settings of the node Orivon runs are shown: always, since its row is the IPFS package's and this page names no integration's row. */
+export const ipfsNodeInUse = (_rows: readonly LoadRow[]): boolean => true

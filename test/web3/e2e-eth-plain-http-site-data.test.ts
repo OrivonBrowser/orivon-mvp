@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, ROW_WORDS, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, launchElectron, profileDirOf, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -36,7 +36,7 @@ afterAll(async () => {
 it('[app:plain-http-offered-for-a-site-that-keeps-data] offers the plain-HTTP server of a site that keeps data, fetches nothing from it first, and loads a site that keeps nothing', async () => {
   await runPhase('eth-plain-http-site-data', async (record) => {
     const check = tracing(record)
-    const gateway = await startFixtureGateway({ kept: ipfsSite('kept from ipfs'), fresh: ipfsSite('fresh from ipfs') })
+    const gateway = await startNamedGateway({ kept: ipfsSite('kept from ipfs'), fresh: ipfsSite('fresh from ipfs') })
     const keptServer = await startRecordServer({ files: { '/': page('kept from http'), '/more.html': page('kept more from http') } })
     const freshServer = await startRecordServer({ files: { '/': page('fresh from http') } })
     const fixtures = JSON.stringify({
@@ -58,7 +58,7 @@ it('[app:plain-http-offered-for-a-site-that-keeps-data] offers the plain-HTTP se
         env: {
           ORIVON_TEST_ETH_FIXTURES: fixturesJson,
           ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1',
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+          ...ipfsGatewayEnv(gateway),
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
           ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000'
         }

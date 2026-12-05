@@ -19,10 +19,11 @@ import { launchShell } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
 import { activeTabInfo, delay, evaluateRetrying, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { referenceCid } from '../../src/protocols/swarm/reference.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, withIpfsSource } from '../../src/protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
 import { IPFS_NODE_ORIGIN, NODE_API_PORT, leaving, listensOn, seedOutsideTunnel, socketsOf } from './local-node-route-support.js'
 import type { Socket } from './local-node-route-support.js'
 import { NODE_API, launchOnNetwork, nodeIsReady } from './ipfs-node-page-support.js'
+import { withIpfsSource } from '../../src/protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 const LIVE = process.env['ORIVON_NYM_LIVE'] === '1'
 /** An app the project pins on its VPS (Kubo), about 60 KB: its Kubo advertises QUIC and WebRTC addresses only, which the node cannot dial. And a small block the public network holds widely. */

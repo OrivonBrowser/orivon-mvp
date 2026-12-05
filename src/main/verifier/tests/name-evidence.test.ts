@@ -5,6 +5,7 @@ import type { RecordType, SourceFailure } from '../../../protocols/resolution/re
 import { buildSiteTrust } from '../../browsing/site-trust.js'
 import { protocolNameEvidence } from '../protocol-evidence.js'
 import { chooseNameEvidence, liveNameEvidence, loadedUnder, pinnedNameEvidence } from '../name-evidence.js'
+import { EARLIER_IPFS_WORDS } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
@@ -373,22 +374,22 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
 
   it("names Orivon's IPFS node and what it proves", () => {
     const { loadedFrom } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
-    expect(loadedFrom).toEqual({ row: 'ipfs-node', name: ROW_WORDS['ipfs-node'].name, text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [] })
+    expect(loadedFrom).toEqual({ row: 'ipfs-node', name: EARLIER_IPFS_WORDS['ipfs-node'].name, text: `${EARLIER_IPFS_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [] })
   })
 
   it('says the person chose the gateways, why, and what failed first', () => {
     const { loadedFrom, rows } = liveNameEvidence(ipfs({
-      servedFrom: { reason: ROW_WORDS['ipfs-gateways'].yes, source: 'ipfs-gateways', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-node', { message: 'no peer had it' })] }
+      servedFrom: { reason: EARLIER_IPFS_WORDS['ipfs-gateways'].yes, source: 'ipfs-gateways', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-node', { message: 'no peer had it' })] }
     }), NOW)
     expect(loadedFrom).toMatchObject({
-      text: `${ROW_WORDS['ipfs-gateways'].name} · verified, because ${ROW_WORDS['ipfs-gateways'].yes}`,
+      text: `${EARLIER_IPFS_WORDS['ipfs-gateways'].name} · verified, because ${EARLIER_IPFS_WORDS['ipfs-gateways'].yes}`,
       tone: 'ok',
       choice: 'chosen',
-      failed: [`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`],
+      failed: [`${EARLIER_IPFS_WORDS['ipfs-node'].name} could not load it: no peer had it`],
       faulty: []
     })
     expect(rows.map((row) => row.term)).toEqual(expect.arrayContaining(['Loaded from', 'Record', 'Tried first']))
-    expect(rows.find((row) => row.term === 'Tried first')?.value).toBe(`${ROW_WORDS['ipfs-node'].name} could not load it: no peer had it`)
+    expect(rows.find((row) => row.term === 'Tried first')?.value).toBe(`${EARLIER_IPFS_WORDS['ipfs-node'].name} could not load it: no peer had it`)
   })
 
   it('names a source an installed integration brought by the name its declaration gave, in the page it loaded and in the sources tried first', () => {
@@ -399,7 +400,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
       crossCheck: { with: 'ipfs-gateways', compared: 0, differed: [] }
     }), NOW, {}, false, installed)
     expect(loadedFrom).toMatchObject({ row: MIRROR, text: 'IPFS Example mirror · verified', tone: 'ok' })
-    expect(rows.find((row) => row.term === 'Tried first')?.value).toBe(`${ROW_WORDS['ipfs-gateways'].name} could not load it: no gateway had it`)
+    expect(rows.find((row) => row.term === 'Tried first')?.value).toBe(`${EARLIER_IPFS_WORDS['ipfs-gateways'].name} could not load it: no gateway had it`)
     const failed = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-gateways', record: 'ipfs', checks: 'verified', failed: [fail(MIRROR, { failure: 'unverifiable', sourceFault: true, message: 'sent a block that failed its hash' })] }, crossCheck: { with: MIRROR, compared: 3, differed: [] } }), NOW, {}, false, installed)
     expect(failed.loadedFrom?.failed).toEqual(['IPFS Example mirror sent data that failed its check'])
     expect(failed.loadedFrom?.crossCheck?.text).toBe('Checked against IPFS Example mirror: 3 files the same')
@@ -414,7 +415,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
     const { loadedFrom } = liveNameEvidence(ipfs({
       servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [fail('ipfs-gateways', { failure: 'unverifiable', sourceFault: true, message: 'a.gateway sent bytes that failed their hash' })] }
     }), NOW)
-    expect(loadedFrom?.failed).toEqual([`${ROW_WORDS['ipfs-gateways'].name} sent data that failed its check`])
+    expect(loadedFrom?.failed).toEqual([`${EARLIER_IPFS_WORDS['ipfs-gateways'].name} sent data that failed its check`])
     expect(loadedFrom?.faulty).toEqual(loadedFrom?.failed)
   })
 

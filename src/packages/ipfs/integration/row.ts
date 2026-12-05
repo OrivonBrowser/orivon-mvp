@@ -2,7 +2,8 @@
 // reads and `read` answers a slice of a path. The reader is the verifying gatherer (`../../../protocols/ipfs/gatherer.ts`): every block is hashed against its address and every
 // IPNS record's signature is checked here, so the bytes a read answers are the ones the address names whichever source sent them. A call served for the row `node` reads
 // from the node on this computer, its root block read before the mount is taken so that a node that cannot serve it hands the walk on to the next row; one for the row `gateways` reads from the public gateways; one that serves no row (a typed address) reads from the node only, since nothing
-// is asked of a gateway the person has not allowed. A DNS name is never looked up here: the browser reads a name's DNSLink and hands over the record it resolves to.
+// is asked of a gateway the person has not allowed. A call served for a row another integration brought with a server of its own (`context.row.endpoint`) reads that server alone,
+// through the fetch the browser gives for it, the only way the reader reaches it; a row that names neither is answered `unavailable` and nothing is read. A DNS name is never looked up here: the browser reads a name's DNSLink and hands over the record it resolves to.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
@@ -17,7 +18,7 @@ import type { NameRecord } from '../../../protocols/resolution/records.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { addressPointer, addressSpelling, addressTarget } from '../reader/address-resolver.js'
 import type { AddressScheme } from '../reader/address-resolver.js'
-import { GATEWAYS, GATEWAYS_ROW, NAME_SERVICES, NODE_ENDPOINT } from './declaration.js'
+import { GATEWAYS, GATEWAYS_ROW, NAME_SERVICES, NODE_ENDPOINT, NODE_ROW } from './declaration.js'
 
 /** The mounts remembered at once: the bound the browser keeps on the ids it has been given. */
 export const MAX_MOUNTS = 2048
@@ -85,6 +86,13 @@ interface Mounted {
   readonly sizes: Map<string, number>
 }
 
+/** The path and query a url names on `origin`, or a refusal when it names any other server: a row's server is the one it declared, whatever the url a gatherer builds. */
+function pathOn (origin: string, url: string): string {
+  const parsed = URL.canParse(url) ? new URL(url) : undefined
+  if (parsed === undefined || parsed.origin !== origin) throw refuse(`${url.slice(0, 80)} is not on the server of this row`)
+  return `${parsed.pathname}${parsed.search}`
+}
+
 export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const fetch: Fetch = options.fetch ?? (async (url, init) => await globalThis.fetch(url, { headers: init.headers, signal: init.signal }))
   const ipnsSequences = options.sequences ?? memorySequenceStore()
@@ -95,6 +103,25 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const node: DataGatherer = createIpfsGatherer({ ...common, gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
   const gateways: DataGatherer = createIpfsGatherer({ ...common, gateways: options.gateways ?? GATEWAYS })
   const mounts = new Map<string, Mounted>()
+
+  /**
+   * The gatherer a call reads with, by the row it serves: the node's for a typed address (no row) and for the node's row, the gateways' for the gateways' row, and for a row
+   * another integration brought a gatherer over the fetch its context gives, made for this call alone since that fetch is bound to the call's route. Any other row is refused.
+   */
+  const gathererFor = (context: IntegrationCallContext): DataGatherer => {
+    const row = context.row
+    if (row === undefined) return node
+    if (row.endpoint !== undefined) {
+      const { origin, fetch: reach } = row.endpoint
+      // The gatherer asks for blocks by their address on the server, only for paths of that one server; an IPNS record is asked of the same server and no name service.
+      const through: Fetch = async (url, init) => await reach(pathOn(origin, url), { method: 'GET', headers: init.headers })
+      return createIpfsGatherer({ fetch: through, resolveTxt: noDns, ipnsSequences, ipnsNameServices: [], gateways: [origin], ...(options.limits !== undefined && { limits: options.limits }) })
+    }
+    if (row.own === GATEWAYS_ROW) return gateways
+    if (row.own === NODE_ROW) return node
+    // A row that is neither this reader's own nor one with a server it was told of: it reads nothing for it, and the walk goes on to the next row.
+    throw new ResolutionError('unavailable', 'this reader has no way to the server of this row')
+  }
 
   /** The words of a node that cannot serve, as the error page shows them: only that failure is cured by another row. */
   const nodeFailure = (error: unknown, signal: AbortSignal): unknown => {
@@ -119,9 +146,8 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
     mount: async (context, scheme, name, partition) => {
       if (!isScheme(scheme)) throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
       const written = String(name)
-      const own = context.row?.own
-      const gatherer = own === GATEWAYS_ROW ? gateways : node
       try {
+        const gatherer = gathererFor(context)
         const target = targetOf(context, scheme, written)
         if (target.kind === 'dnslink' || addressSpelling(target) !== written) return { mountId: null, identity: null, problem: 'refused', detail: clip(`${scheme}://${written.slice(0, 80)} is not in canonical form`) }
         const record: NameRecord = { type: 'contenthash', pointer: addressPointer(target), provenance: { via: 'address' } }

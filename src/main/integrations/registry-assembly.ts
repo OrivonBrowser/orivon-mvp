@@ -3,12 +3,13 @@
 // groups hold again, as if it had been reached by valid edits.
 import { DEFAULTED_TYPES, ONE_LIST_TYPES, STATES_BY_GROUP, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { add } from '../../integrations/registry-edit.js'
+import { add, setState } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_ROWS, choiceOf } from './entry-codec.js'
 import type { BuiltInChoice, GroupRef } from './entry-codec.js'
 import type { Log } from './stored-file.js'
+import { loadEntryId } from '../../protocols/resolution/load-order.js'
 
 export const choiceKey = (ref: { readonly id: string, readonly key: string }): string => `${ref.id}\n${ref.key}`
 
@@ -36,6 +37,34 @@ function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly New
     if (index >= 0) return { ...description, position: index + 1 }
   }
   return { ...description, position: 0 }
+}
+
+/** A row an earlier build kept under a plain id and the id of the row that took over from it: the id the earlier row had, and the registry's id for the row that holds its place now. */
+export interface CarriedRow {
+  readonly from: string
+  readonly to: string
+}
+
+/**
+ * `rows` with the mode the person kept for each earlier row given to the row that took over from it, and `remembered` without the choices that were given: the
+ * carry happens once, and what the person sets afterwards is never overwritten. A row that took over and is not in `rows` yet, a choice that is not there, and a mode the
+ * row does not allow leave both as they are. Only the mode is carried: the earlier place is not, since the row that took over lands where its declaration says.
+ */
+export function carriedModes (rows: readonly IntegrationEntry[], remembered: ReadonlyMap<string, BuiltInChoice>, carries: readonly CarriedRow[]): { readonly rows: readonly IntegrationEntry[], readonly remembered: ReadonlyMap<string, BuiltInChoice>, readonly carried: number } {
+  let next = rows
+  let kept = remembered
+  let carried = 0
+  for (const { from, to } of carries) {
+    const choice = [...kept.values()].find((each) => each.id === loadEntryId(from))
+    const target = next.find((entry) => entry.id === to && !entry.builtIn && entry.type === 'data-gathering')
+    if (choice === undefined || target === undefined) continue
+    const set = setState(next, target, choice.state)
+    if (!set.ok) continue
+    next = set.entries
+    kept = new Map([...kept].filter(([, each]) => each !== choice))
+    carried += 1
+  }
+  return { rows: next, remembered: kept, carried }
 }
 
 const withoutPlace = ({ position: _, ...rest }: NewBuiltIn): NewBuiltIn => rest

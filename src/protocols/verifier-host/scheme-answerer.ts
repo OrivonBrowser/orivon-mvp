@@ -63,9 +63,10 @@ export interface SchemeAnswerer {
   /**
    * The one spelling the row gives `written`, as the host label of its origin will be made from. `partition` is the page the request was stamped for: the call
    * is counted in that profile space, so a page that asks for many spellings fills its own queue and no other page's; the row is told a key that is new each time.
-   * Without one the call is counted in the space shared by every request no page was stamped on. `via` names the integration to ask in place of the scheme's own claim: the one that declared the load row the call is made for. Throws a `ResolutionError`: `invalid-name` carrying the row's refusal.
+   * Without one the call is counted in the space shared by every request no page was stamped on. `via` names the integration to ask in place of the scheme's own claim: the one that declared the load row the call is made for.
+   * `route` is the tunnel the page's profile has on by itself (absent: none): the integration is asked on that route. Throws a `ResolutionError`: `invalid-name` carrying the row's refusal.
    */
-  canonical: (scheme: string, written: string, signal?: AbortSignal, scope?: string, partition?: string, via?: SchemeClaim) => Promise<string>
+  canonical: (scheme: string, written: string, signal?: AbortSignal, scope?: string, partition?: string, via?: SchemeClaim, route?: FetchRoute) => Promise<string>
   /**
    * What the row reads for the address `name`, which is a label host's name, as a site: the name is first held to the row's own spelling of it, so one
    * site has one origin. `progress` lists the two steps on the loading screen, under the integration's name. `scope` is the token the shell stamped on the load, for a scheme
@@ -83,6 +84,8 @@ interface Load {
   readonly space: string
   readonly key: string
   readonly scope: string | undefined
+  /** The route of the page's profile: every call of one load, the reads of its mount among them, is made on it. */
+  readonly route: FetchRoute
 }
 
 /** The share of every load that has no profile space, and the one of the spellings asked for a request no page was stamped on. */
@@ -110,7 +113,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       const turn = turns.run(claim.by.row, load.space, async () => {
         expired.signal.throwIfAborted()
         const left = queued ? deadlineMs - (Date.now() - asked) : deadlineMs
-        return await asker.ask({ row: claim.by.row, scheme: claim.scheme, call, onBehalfOf: party, partition: load.key, deadlineMs: Math.max(1, left), ...(load.scope === undefined ? {} : { scope: load.scope }), ...(report === undefined ? {} : { report }) }, signal)
+        return await asker.ask({ row: claim.by.row, scheme: claim.scheme, call, onBehalfOf: party, partition: load.key, deadlineMs: Math.max(1, left), ...(load.scope === undefined ? {} : { scope: load.scope }), ...(load.route === 'direct' ? {} : { route: load.route }), ...(report === undefined ? {} : { report }) }, signal)
       }, signal === undefined ? expired.signal : AbortSignal.any([signal, expired.signal]))
       queued = true
       return await turn
@@ -150,18 +153,18 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
   }
 
   return {
-    async canonical (scheme, written, signal, scope, partition, via) {
+    async canonical (scheme, written, signal, scope, partition, via, route = 'direct') {
       const claim = via ?? claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
       // A name that is asked only to find its spelling keeps nothing: it is counted in its page's space, and told a key no other call has.
-      return await canonicalFor(claim, written, { space: partition === undefined ? SPELLINGS : partitionStoreKey(salt, partition), key: randomBytes(32).toString('base64url'), scope }, signal)
+      return await canonicalFor(claim, written, { space: partition === undefined ? SPELLINGS : partitionStoreKey(salt, partition), key: randomBytes(32).toString('base64url'), scope, route }, signal)
     },
     async mount (scheme, name, partition, signal, progress, scope, route = 'direct', via) {
       const claim = via ?? claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
       // A load with no profile space keeps nothing: a key that is new every time lets the row file nothing under one it has seen.
       const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partitionOnRoute(route, partition))
-      const load: Load = { space: partition === undefined ? NO_SPACE : key, key, scope }
+      const load: Load = { space: partition === undefined ? NO_SPACE : key, key, scope, route }
       if (!PROTOCOL_CANONICAL_NAME.test(name)) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name.slice(0, 80)} is not an address ${nameOf(claim)} can be asked about`))
       const party = loadOf(scheme, name)
       const checking = openStep(progress, { stage: 'name', by: stepNameOf(claim), label: 'Checking the address' })

@@ -19,7 +19,7 @@ import type { OwnListenerMediaResult } from './own-listener-media-entry.js'
 import { closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerAccepting, stubNativeDialogs } from '../support/question-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchElectron } from '../support/launch-electron.mjs'
@@ -130,7 +130,7 @@ it('[app:page-media-from-own-listener] an app opened from an ipfs:// address, in
     ...appManifest('own-listener-media-ipfs', { net: { tcp: { listen: { local: [String(port)] } } } }),
     assets: ['app.js']
   }
-  const gateway = await startFixtureGateway({
+  const gateway = await startNamedGateway({
     app: {
       'index.html': '<!doctype html><meta charset="utf-8"><title>own listener media ipfs</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body><script src="app.js"></script></body>',
       'app.js': script,
@@ -140,7 +140,7 @@ it('[app:page-media-from-own-listener] an app opened from an ipfs:// address, in
   const app = await launchElectron({
     appPath: '.',
     args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'],
-    env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+    env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)}
   })
   try {
     await stubNativeDialogs(app)

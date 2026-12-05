@@ -14,7 +14,7 @@ import { SqliteHistoryStore } from '../../src/main/history/sqlite-history-store.
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const SITE = {
   'index.html': '<!doctype html><meta charset="utf-8"><title>og fixture</title><body>og<script src="app.js"></script></body>',
@@ -30,7 +30,7 @@ afterAll(async () => {
 
 it('opens a .og name from verified IPFS content, shows it as its name, fails an unmapped one closed, and keeps it in history with its mark', async () => {
   await runPhase('og-domains', async (check) => {
-    const gateway = await startFixtureGateway({ site: SITE })
+    const gateway = await startNamedGateway({ site: SITE })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       app = await launchElectron({
@@ -44,7 +44,7 @@ it('opens a .og name from verified IPFS content, shows it as its name, fails an 
         },
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'fixture.og': `ipfs://${gateway.roots['site']!}` }),
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+          ...ipfsGatewayEnv(gateway)
         }
       })
       const running = app

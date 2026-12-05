@@ -15,7 +15,7 @@ import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
 
 const SITE = {
@@ -96,7 +96,7 @@ async function typeAddress (app: ElectronApplication, url: string): Promise<void
 
 it('keeps a name Orivon serves out of reach of an extension that takes a tab elsewhere when the load fails, and still tells it of every other host', async () => {
   await runPhase('webrequest served names', async (check) => {
-    const gateway = await startFixtureGateway({ site: SITE })
+    const gateway = await startNamedGateway({ site: SITE })
     const plainServer = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>plain fixture</title><body>plain</body>') })
     plain = plainServer
     await new Promise<void>((resolve) => { plainServer.listen(0, '127.0.0.1', resolve) })
@@ -113,7 +113,7 @@ it('keeps a name Orivon serves out of reach of an extension that takes a tab els
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'fixture.eth': `ipfs://${gateway.roots['site']!}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url },
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'fixture.eth': `ipfs://${gateway.roots['site']!}` }), ...ipfsGatewayEnv(gateway)},
         seedProfile: async (dir) => { extensionId = seedFixture(dir, 'webrequest-served-names') },
         sandbox: true
       })

@@ -14,7 +14,7 @@ export interface LoadRow {
 }
 
 /** The rows every build has, in the order a new profile starts with. */
-export const BUILTIN_ROW_IDS = ['owner', 'ipfs-node', 'ipfs-gateways', 'https', 'http'] as const
+export const BUILTIN_ROW_IDS = ['owner', 'https', 'http'] as const
 
 /** What a built-in row is: the type of record it loads, and the modes a person may give it. */
 export interface BuiltinRow {
@@ -27,16 +27,12 @@ export interface BuiltinRow {
 
 export const BUILTIN_ROWS: readonly BuiltinRow[] = [
   { id: 'owner', type: 'contenthash', modes: ['on', 'off'] },
-  { id: 'ipfs-node', type: 'ipfs', modes: ['on', 'ask', 'off'], place: 'early' },
-  { id: 'ipfs-gateways', type: 'ipfs', modes: ['on', 'ask', 'off'], place: 'late' },
   { id: 'https', type: 'https', modes: ['on', 'ask', 'off'] },
   { id: 'http', type: 'http', modes: ['on', 'ask', 'off'] }
 ]
 
 export const DEFAULT_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'owner', mode: 'on' },
-  { id: 'ipfs-node', mode: 'on' },
-  { id: 'ipfs-gateways', mode: 'ask' },
   { id: 'https', mode: 'on' },
   { id: 'http', mode: 'off' }
 ]
@@ -66,16 +62,21 @@ const PLAIN_ROW_WORD = /^[a-z][a-z0-9-]*$/
 
 /**
  * The rows `text` spells, or undefined unless it names every built-in row exactly once with a mode that row allows, and names no installed row twice.
- * A plain word that no built-in row has is a row a build retired: it is left out and the rows around it keep their places.
+ * A plain word that no built-in row has is a row a build retired: it is left out and the rows around it keep their places, unless `taken` says which row took over
+ * from it, which then stands in its place in the text with its mode.
  */
-export function parseLoadOrder (text: string): LoadRow[] | undefined {
+export function parseLoadOrder (text: string, taken: ReadonlyMap<string, string> = new Map()): LoadRow[] | undefined {
   if (text.length === 0 || text.length > MAX_LOAD_ORDER_TEXT) return undefined
   const rows: LoadRow[] = []
   for (const part of text.split(' ')) {
     const colon = part.lastIndexOf(':')
     const id = part.slice(0, colon)
     const mode = part.slice(colon + 1)
-    if (colon >= 1 && PLAIN_ROW_WORD.test(id) && !(BUILTIN_ROW_IDS as readonly string[]).includes(id) && (mode === 'on' || mode === 'ask' || mode === 'off')) continue
+    if (colon >= 1 && PLAIN_ROW_WORD.test(id) && !(BUILTIN_ROW_IDS as readonly string[]).includes(id) && (mode === 'on' || mode === 'ask' || mode === 'off')) {
+      const successor = taken.get(id)
+      if (successor !== undefined && isRowId(successor) && !rows.some((row) => row.id === successor)) rows.push({ id: successor, mode })
+      continue
+    }
     if (colon < 1 || (mode !== 'on' && mode !== 'ask' && mode !== 'off') || !isRowId(id) || rows.some((row) => row.id === id)) return undefined
     const builtin = BUILTIN_ROWS.find((row) => row.id === id)
     if (builtin !== undefined && !builtin.modes.includes(mode)) return undefined
@@ -86,12 +87,6 @@ export function parseLoadOrder (text: string): LoadRow[] | undefined {
 
 export function isLoadOrderText (text: unknown): text is string {
   return typeof text === 'string' && parseLoadOrder(text) !== undefined
-}
-
-/** `rows` with the IPFS rows set as the one-choice IPFS source setting means them: `node` asks the gateways before using them, `gateways` skips the node. */
-export function withIpfsSource (rows: readonly LoadRow[], source: 'node' | 'gateways'): LoadRow[] {
-  const modes = source === 'node' ? { 'ipfs-node': 'on', 'ipfs-gateways': 'ask' } as const : { 'ipfs-node': 'off', 'ipfs-gateways': 'on' } as const
-  return rows.map((row) => row.id === 'ipfs-node' || row.id === 'ipfs-gateways' ? { id: row.id, mode: modes[row.id] } : row)
 }
 
 /** The IPFS source `rows` amount to: the node while its row is On, the gateways when only their row is On, else none loads IPFS. */
@@ -242,8 +237,6 @@ const rowWords = (badge: string, source: string, note: string, offer: string, ye
 
 export const ROW_WORDS: Readonly<Record<typeof BUILTIN_ROW_IDS[number], RowWords>> = {
   owner: rowWords('Site Owner Default', 'Site Owner Default', 'tried through the rows of its type', "Load the owner's record once"),
-  'ipfs-node': rowWords('IPFS', "Orivon's IPFS node", 'verified', "Load from Orivon's IPFS node once"),
-  'ipfs-gateways': rowWords('IPFS', 'Public gateways', 'verified; gateways see what you read', 'Load through public gateways once', 'you loaded this page through public gateways after your node could not serve it'),
   https: rowWords('HTTPS', "The site's server", 'server-trusted, or checked with a DDOC record', 'Load from its server once'),
   http: rowWords('HTTP', "The site's server", 'unprotected', 'Load from its server over HTTP once')
 }

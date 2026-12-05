@@ -8,7 +8,7 @@
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { closeSiteInfo, openSiteInfo } from '../integrations/use-support.js'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -36,13 +36,13 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 
 for (const scheme of SCHEMES) {
   it(`the key popup of an app that was never let in lists the codes it declares under its review card (${scheme})`, async () => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       refused: await withDeclaredTree({
         'index.html': '<!doctype html><meta charset="utf-8"><title>Refused app</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>Refused app</body>',
         '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: 'review.card.codes', name: 'Refused app', version: '1.0.0', entry: 'index.html', capabilities: { fs: { quotaBytes: 1_048_576 } }, standards: ['ETH_NET_0_1', 'WEB3_SCORE_0_1'] })
       })
     })
-    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
+    const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
     try {
       await stubNativeDialogs(app)
       await runPhase('visual state of the review card of an app that was never let in', async (check) => {

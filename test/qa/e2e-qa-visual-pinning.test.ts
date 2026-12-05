@@ -12,7 +12,8 @@ import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { yesSheet } from '../../src/main/announce/yes-sheet.js'
-import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { createFixtureNetwork } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startFixturePinningService } from '../apps/pinning-service/service.mjs'
 import { openSite, runCode, verifierListening } from '../integrations/code-support.js'
 import type { AppServer, StepOutcome } from '../integrations/code-support.js'
@@ -167,8 +168,8 @@ const call = async (site: AppServer, view: Page, fn: string, args: unknown[] = [
 for (const scheme of SCHEMES) {
   it(`a site's row in Settings shows each folder it published and what the pinning service holds of it: failed, queued, fetching and kept (${scheme})`, async () => {
     const network = createFixtureNetwork()
-    const node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns', network })
-    const publicGateway = await startFixtureGateway({})
+    const node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network })
+    const publicGateway = await startNamedGateway({})
     const service = await startFixturePinningService({ network })
     const { app, chrome } = await launchShell({
       scheme,
@@ -176,7 +177,7 @@ for (const scheme of SCHEMES) {
       env: {
         ORIVON_TEST_PASSWORD_KEYRING: '1',
         ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-        ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+        ...ipfsGatewayEnv(publicGateway),
         ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
         ORIVON_TEST_IPFS_NODE: node.url,
         ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'

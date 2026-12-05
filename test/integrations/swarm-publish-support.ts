@@ -10,7 +10,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
-import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { createFixtureNetwork } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { BATCH, NODE_ADDRESS } from '../support/swarm-storage-support.js'
 import { bytesOf, runCode } from './code-support.js'
@@ -135,13 +136,13 @@ export interface World {
 
 export async function startWorld (): Promise<World> {
   const node = await startPublishNode()
-  const ipfs = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns', network: createFixtureNetwork() })
-  const gateway = await startFixtureGateway({})
+  const ipfs = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network: createFixtureNetwork() })
+  const gateway = await startNamedGateway({})
   return {
     node,
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-      ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+      ...ipfsGatewayEnv(gateway),
       ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: ipfs.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',

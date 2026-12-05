@@ -12,6 +12,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { bucketOf, readScore, startSite } from './score-provider-support.js'
 
 const SCORED = 'sha256:' + '1a'.repeat(32)
@@ -49,8 +50,8 @@ type FixtureGateway = Awaited<ReturnType<typeof startFixtureGateway>>
 /** `deadFirst` lists a gateway that never answers ahead of the one holding the provider, as a public gateway that went down stays listed. */
 async function judgedThrough (address: (gateway: FixtureGateway) => string, phase: string, { deadFirst = false } = {}): Promise<void> {
   await runPhase(phase, async (check) => {
-    const gateway = await startFixtureGateway({ provider: PROVIDER_TREE }, { dnslinks: { [DNSLINK_NAME]: 'provider' }, ipnsKeys: ['provider'] })
-    const dead = deadFirst ? await startFixtureGateway({}, { hang: true }) : undefined
+    const gateway = await startNamedGateway({ provider: PROVIDER_TREE }, { dnslinks: { [DNSLINK_NAME]: 'provider' }, ipnsKeys: ['provider'] })
+    const dead = deadFirst ? await startNamedGateway({}, { hang: true }) : undefined
     const providerAddress = address(gateway)
     const scored = await startSite('scored fixture', SCORED)
     const unscored = await startSite('unscored fixture', UNSCORED)
@@ -61,7 +62,7 @@ async function judgedThrough (address: (gateway: FixtureGateway) => string, phas
         env: {
           ORIVON_DEV_ORIGINS: '1',
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-          ORIVON_TEST_IPFS_GATEWAYS: [...(dead === undefined ? [] : [dead.url]), gateway.url].join(','),
+          ...ipfsGatewayEnv(...(dead === undefined ? [] : [dead]), gateway),
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`
         },
         seedProfile: async (dir: string) => {

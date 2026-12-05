@@ -7,7 +7,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { LOAD_ORDER_PLACE } from '../../src/protocols/resolution/load-order.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { shoot } from '../support/auth-support.js'
 import type { Page } from 'playwright'
 
@@ -25,11 +25,11 @@ afterAll(async () => {
 it('[ipfs-gateway-consent] refuses to read a gateway until the person presses the button, then loads that site through them and no other', async () => {
   await runPhase('ipfs-gateway-consent', async (check) => {
     // The node: a fixture that holds both sites and answers 503, as the real node does for a lookup it remembers as empty, for their roots.
-    const node = await startFixtureGateway(SITES)
+    const node = await startNamedGateway(SITES)
     node.failRoot('one', 503, 100_000)
     node.failRoot('two', 503, 100_000)
     const nodeUrl = node.url
-    const publicGateway = await startFixtureGateway(SITES)
+    const publicGateway = await startNamedGateway(SITES)
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       app = await launchElectron({
@@ -37,7 +37,7 @@ it('[ipfs-gateway-consent] refuses to read a gateway until the person presses th
         args: [HERMETIC_RESOLVER],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-          ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+          ...ipfsGatewayEnv(publicGateway),
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: nodeUrl,
           ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: String(RETRY_WAIT_MS)

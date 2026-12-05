@@ -5,6 +5,7 @@
 import { parseLoadOrder } from '../../protocols/resolution/load-order.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import type { IntegrationsService } from './integrations-service.js'
+import type { CarriedRow } from './registry-assembly.js'
 
 /** What the settings store offers for a key it no longer owns. */
 export interface RetiredLoadOrder {
@@ -15,6 +16,8 @@ export interface RetiredLoadOrder {
 export interface LoadOrderMigrationDeps {
   readonly service: IntegrationsService
   readonly settings: RetiredLoadOrder
+  /** The rows the build's packets took over from earlier built-in rows: a word of the text for an earlier row stands as the row that took over, in the mode the text gives it. */
+  readonly carries?: readonly CarriedRow[]
   readonly log?: (message: string) => void
 }
 
@@ -31,7 +34,7 @@ export function migrateLoadOrder (deps: LoadOrderMigrationDeps): LoadOrderMigrat
   if (service.privateSession) return 'private-session'
   const value = settings.retiredValue('web3.loadOrder')
   if (value === undefined) return 'none'
-  const rows = typeof value === 'string' ? parseLoadOrder(value) : undefined
+  const rows = typeof value === 'string' ? parseLoadOrder(value, new Map((deps.carries ?? []).map((carry) => [carry.from, carry.to]))) : undefined
   if (rows === undefined) {
     // What the file holds is not an order this build reads, so the registry's order stands.
     log('[integrations] the load order the settings file holds is not one this build reads and was left out')

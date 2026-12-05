@@ -13,7 +13,7 @@ import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const SITE = {
   'index.html': '<!doctype html><meta charset="utf-8"><title>shared fixture</title><body>shared</body>',
@@ -28,7 +28,7 @@ afterAll(async () => {
 
 it("keeps a .eth name one site opened cold for every other site's pages", async () => {
   await runPhase('eth-partition', async (check) => {
-    const gateway = await startFixtureGateway({ shared: SITE })
+    const gateway = await startNamedGateway({ shared: SITE })
     const root = gateway.roots['shared']!
     const rootAsks = (): number => gateway.requests.filter((r) => r.includes(root)).length
     const other = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>other site</title><body>other</body>') })
@@ -39,7 +39,7 @@ it("keeps a .eth name one site opened cold for every other site's pages", async 
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'shared.eth': `ipfs://${root}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'shared.eth': `ipfs://${root}` }), ...ipfsGatewayEnv(gateway)}
       })
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)

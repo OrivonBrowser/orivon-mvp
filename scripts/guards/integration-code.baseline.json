@@ -423,7 +423,7 @@
     "src/protocols/resolution/providers.ts": 8,
     "src/protocols/resolution/record-keys.ts": 12,
     "src/protocols/resolution/record-type-words.ts": 6,
-    "src/protocols/resolution/records.ts": 56,
+    "src/protocols/resolution/records.ts": 53,
     "src/protocols/resolution/text-records.ts": 35,
     "src/protocols/resolution/walk.ts": 20,
     "src/protocols/resolution/web3-target.ts": 4,

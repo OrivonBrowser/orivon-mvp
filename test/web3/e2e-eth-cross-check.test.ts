@@ -17,8 +17,9 @@ import { findChrome, HERMETIC_RESOLVER, popoverShown, waitFor, waitForTab } from
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
 import { SWARM_WORDS } from '../support/load-order-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { EARLIER_IPFS_WORDS } from '../../src/protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 const LOAD_TIMEOUT_MS = 45_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS + 6 * LOAD_TIMEOUT_MS
@@ -79,8 +80,8 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
       two: { 'index.html': index('two'), 'app.js': app('two ipfs') },
       same: { 'index.html': index('same'), 'app.js': app('same both') }
     }
-    const node = await startFixtureGateway(sites)
-    const publicGateway = await startFixtureGateway(sites)
+    const node = await startNamedGateway(sites)
+    const publicGateway = await startNamedGateway(sites)
     const swarm = await startSwarmFixture()
     const twoSwarm = swarm.addSite({ 'index.html': index('two'), 'app.js': app('two swarm') })
     const sameSwarm = swarm.addSite({ 'index.html': index('same'), 'app.js': app('same both') })
@@ -96,7 +97,7 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
             'two.eth': { contenthash: `ipfs://${node.roots['two']!}`, 'content.bzz': `bzz://${twoSwarm}` },
             'same.eth': { contenthash: `ipfs://${node.roots['same']!}`, 'content.bzz': `bzz://${sameSwarm}` }
           }),
-          ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+          ...ipfsGatewayEnv(publicGateway),
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: node.url,
           ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
@@ -132,7 +133,7 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
       check(`the block names the Swarm node and /app.js as the source that sent different bytes (${differs.text})`, differs.text === `${SWARM_WORDS.name} sent different bytes for /app.js` && differs.tone === 'danger')
       popup = await openLoaded(running, chrome)
       const block = (await popup.locator('#loaded-from').innerText()).replaceAll('\n', ' | ')
-      check(`and still names the IPFS node as the one that loaded the page (${block})`, block.includes(`${ROW_WORDS['ipfs-node'].name} · verified`) && await popup.locator('#loaded-from .loaded-cross .icon-warning').count() === 1)
+      check(`and still names the IPFS node as the one that loaded the page (${block})`, block.includes(`${EARLIER_IPFS_WORDS['ipfs-node'].name} · verified`) && await popup.locator('#loaded-from .loaded-cross .icon-warning').count() === 1)
       check('the Swarm node was asked, and the page has not changed', swarm.requests.length > 0 && (await waitForTab(chrome, { address: 'ipfs://two.eth/', title: 'two ipfs' }, 2_000)).ok)
       await closePopover(running, chrome)
 

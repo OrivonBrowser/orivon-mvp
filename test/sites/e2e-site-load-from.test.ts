@@ -17,7 +17,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { runCommand } from '../support/auth-support.js'
 import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { SWARM_ROW } from '../support/load-order-support.js'
 
@@ -85,12 +85,12 @@ async function openPick (chrome: Page, address: string, title: string): Promise<
 
 it('loads a site from the source the person chose for it, which a page cannot choose, which survives a relaunch, and which Clear browsing data and Delete forget', async () => {
   await runPhase('site-load-from', async (check) => {
-    const ipfsGateway = await startFixtureGateway({ pick: { 'index.html': page('pick ipfs') } })
+    const ipfsGateway = await startNamedGateway({ pick: { 'index.html': page('pick ipfs') } })
     const node = await startSwarmFixture()
     const swarmSite = node.addSite({ 'index.html': page('pick swarm') })
     const env = {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pick.eth': { contenthash: `ipfs://${ipfsGateway.roots['pick']!}`, 'content.bzz': `bzz://${swarmSite}` } }),
-      ORIVON_TEST_IPFS_GATEWAYS: ipfsGateway.url,
+      ...ipfsGatewayEnv(ipfsGateway),
       ORIVON_TEST_SWARM_ENDPOINTS: node.url
     }
     let app: ElectronApplication | undefined
@@ -171,12 +171,12 @@ async function workerSiteTitles (app: ElectronApplication): Promise<string[]> {
 
 it('takes the service workers a site registered off when the person chooses another source, and reloads every tab of the site from it', async () => {
   await runPhase('site-load-from-workers', async (check) => {
-    const ipfsGateway = await startFixtureGateway({ worker: WORKER_FILES })
+    const ipfsGateway = await startNamedGateway({ worker: WORKER_FILES })
     const node = await startSwarmFixture()
     const swarmSite = node.addSite({ 'index.html': page('worker swarm') })
     const env = {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'worker.eth': { contenthash: `ipfs://${ipfsGateway.roots['worker']!}`, 'content.bzz': `bzz://${swarmSite}` } }),
-      ORIVON_TEST_IPFS_GATEWAYS: ipfsGateway.url,
+      ...ipfsGatewayEnv(ipfsGateway),
       ORIVON_TEST_SWARM_ENDPOINTS: node.url
     }
     let app: ElectronApplication | undefined

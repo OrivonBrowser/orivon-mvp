@@ -1,3 +1,4 @@
+import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
 import { describe, expect, it } from 'vitest'
 import { ROW_WORDS } from '../../../protocols/resolution/load-order.js'
 import { checkpointProblem, ipfsNodeView, lightClientLog, lightClientView } from '../status-view.js'
@@ -209,7 +210,7 @@ describe('ipfsNodeView', () => {
   })
 
   it('says why the node is not in use, and that no gateway is used unless the person chooses one', () => {
-    const none = `IPFS pages do not load meanwhile, unless you press "${ROW_WORDS['ipfs-gateways'].offer}" on a page's error or ${ROW_WORDS['ipfs-gateways'].hint}`
+    const none = `IPFS pages do not load meanwhile, unless you say yes to another source on a page's error or turn one on in ${LOAD_ORDER_PLACE.words}`
     expect(ipfsNodeView({ state: 'off', reason: 'a proxy is configured' }, true).summary).toBe(`Not in use: a proxy is configured. ${none}.`)
     expect(ipfsNodeView({ state: 'failed', reason: 'it trapped' }, true).summary).toBe(`Not running: it trapped. ${none}. The node tries again shortly.`)
   })
