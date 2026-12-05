@@ -5,6 +5,7 @@ import { concat } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { Principal } from '../../../../broker/policy/principal.js'
 import { createForgetSender } from '../../../../main/integration-host/forget-sender.js'
+import type { Fetch } from '../../../../protocols/gateways/gateways.js'
 import { MAX_CHUNK_BYTES } from '../../../../protocols/swarm/chunk.js'
 import type { ChunkChecker } from '../../../../protocols/swarm/chunk-check.js'
 import { checkHere } from '../../../../protocols/swarm/chunk-check.js'
@@ -82,7 +83,7 @@ function site () {
 /** A node that answers nothing is given up on within a moment, not at the waits a real one gets. */
 const QUICK = { chunkTimeoutMs: 150, feedGuessTimeoutMs: 20, hedgeDelayMs: 10, feedCheckTimeoutMs: 150 }
 
-const readerOver = (fetch: Parameters<typeof createReader>[0]['fetch'], name: string, feeds: FeedIndexStore = memoryFeeds()) => {
+const readerOver = (fetch: Fetch, name: string, feeds: FeedIndexStore = memoryFeeds()) => {
   const kept = createKeptStore(name)
   return { kept, reader: createReader({ fetch, feedIndexes: feeds, endpoint: A, kept, limits: QUICK }) }
 }
