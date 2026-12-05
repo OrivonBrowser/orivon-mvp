@@ -129,6 +129,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   /** The person's setting for nodes: the saved one until the settings are followed (the file's own, read before the store, as `everywhereNow` is), and off when none was given, so a node's host is put on a tunnel only if the person said so. */
   let nodesNow = options.savedNodes ?? false
   const everywhere = options.everywhere ?? (() => everywhereNow)
+  const nodesFollow = options.nodesFollow ?? (() => nodesNow)
   /** The tunnel integrations, once the registry is up; until then it is not known whether one is active. */
   let thirdParty: ThirdPartyTunnels | undefined
   /** The active tunnel integration as the routes read it: changed only together with the hub being told, so the two always agree. */
@@ -188,7 +189,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     })
     return () => { stopNym(); movedListeners.delete(listener) }
   }
-  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow: options.nodesFollow ?? (() => nodesNow), ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
+  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow, ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
   const hostListeners = new Set<(match: (principal: string) => boolean) => Promise<void>>()
   const onHostsMoved = (listener: (match: (principal: string) => boolean) => Promise<void>): (() => void) => {
@@ -225,9 +226,17 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     endHosts(affected)
   })
   const isNodeHost = (principal: string): boolean => options.nodeHost?.(principal) === true
-  /** The route of the nodes' hosts moved without the shared identity's: their sockets end, each holds the route it was opened on, and so do the hosts that hold a call for a tunnel. */
+  /**
+   * Whether the answer about a proxy of the system decides the route of the nodes' hosts now (`RouteHub.hostKindOf`): the whole browser is on a tunnel and the nodes were not asked to follow it, so only a proxy puts
+   * them on it. Otherwise a change of the answer moves none of them: with the setting on they stay on the tunnel it names, and with the whole browser off the tunnel they leave directly either way.
+   */
+  const proxyDecidesNodes = (): boolean => everywhere() && !nodesFollow()
+  /**
+   * The route of the nodes' hosts moved without the shared identity's: their sockets end, each holds the route it was opened on, and so do the hosts that hold a call for a tunnel, when the move is one of the route
+   * the call was handed for (a proxy of the system that decides the nodes' route came or went).
+   */
   const nodeRouteMoved = (): void => {
-    endHosts(isNodeHost)
+    if (proxyDecidesNodes()) endHosts(isNodeHost)
     options.integrationBroker?.()?.revokeIntegrations(isNodeHost).catch((error: unknown) => { console.error('[route] could not end the sockets of the nodes on a moved route:', error) })
   }
   // A node host's route reads whether a proxy of the system applies, and nothing else tells it that moved.

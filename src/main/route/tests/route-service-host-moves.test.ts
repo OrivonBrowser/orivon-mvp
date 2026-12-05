@@ -18,10 +18,13 @@ const later = async (): Promise<void> => { await new Promise<void>((resolve) => 
 
 afterEach(() => { vi.restoreAllMocks(); setSystemProxyProbe(undefined) })
 
-/** A route service whose settings put the whole browser and the nodes on the proxy, and one listener standing for the integration host: each time it is told, it answers when `leave` is called. */
-function world () {
+/**
+ * A route service whose settings put the whole browser and the nodes on the proxy (`nodes: false`: the nodes setting off, so only a proxy of the system puts them on it), and one listener standing for the
+ * integration host: each time it is told, it answers when `leave` is called.
+ */
+function world (options: { readonly nodes?: boolean } = {}) {
   let everywhere = true
-  let nodes = true
+  let nodes = options.nodes ?? true
   const settings = new Set<(change: { readonly key: string }) => void>()
   const proxy = new Set<() => void>()
   const told: Array<(principal: string) => boolean> = []
@@ -32,7 +35,7 @@ function world () {
     onChange: (listener) => { settings.add(listener); return () => { settings.delete(listener) } }
   }
   const routes = createRouteService({
-    store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: true, nym: FAKE_NYM,
+    store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: true, savedNodes: options.nodes ?? true, nym: FAKE_NYM,
     integrationBroker: () => ({ revokeIntegrations: async () => {} }),
     nodeHost: (principal) => principal === NODE_HOST,
     onSystemProxyChange: (listener) => { proxy.add(listener); return () => { proxy.delete(listener) } },
@@ -68,8 +71,8 @@ describe('the hosts end when the route they leave by moves', () => {
     expect(routes.hub.routeFor(NODE_HOST), 'once they have left, the route is the one the setting gives').toBeUndefined()
   })
 
-  it('is told when the whole browser goes off the tunnel, and for a move of the answer about a proxy', async () => {
-    const { routes, told, leave, hostsListen, setEverywhere, flip } = world()
+  it('is told when the whole browser goes off the tunnel', async () => {
+    const { routes, told, leave, hostsListen, setEverywhere } = world()
     hostsListen()
 
     setEverywhere(false)
@@ -78,13 +81,34 @@ describe('the hosts end when the route they leave by moves', () => {
     leave[0]?.()
     await later()
     expect(routes.hub.routeFor(NODE_HOST)).toBeUndefined()
+  })
+
+  it('is told for a move of the answer about a proxy when that answer decides the nodes\' route: the whole browser is on the tunnel and the nodes setting is off', async () => {
+    const { routes, told, leave, hostsListen, flip } = world({ nodes: false })
+    hostsListen()
 
     flip()
-    expect(told, 'the answer about the system\'s proxy moved').toHaveLength(2)
+    expect(told, 'the answer about the system\'s proxy moved').toHaveLength(1)
+    expect([NODE_HOST, NOT_A_NODE, SITE].filter((principal) => told[0]?.(principal) === true)).toEqual([NODE_HOST])
     await expect(routes.hub.routeFor(NODE_HOST)?.provider.connect('x.test', 443, never)).rejects.toThrow(/being ended/)
-    leave[1]?.()
+    leave[0]?.()
     await later()
     expect(routes.hub.routeFor(NODE_HOST)).toBeUndefined()
+  })
+
+  it('is not told for a move of the answer about a proxy that moves no node: the setting keeps them on the tunnel, or the whole browser is off it and they leave directly either way', async () => {
+    const kept = world()
+    kept.hostsListen()
+    kept.flip()
+    expect(kept.told, 'the nodes setting puts them on the tunnel whatever the proxy says').toEqual([])
+    expect(kept.routes.hub.hostKindOf(NODE_HOST), 'and they stay where they were').toBe('socks5')
+
+    const off = world({ nodes: false })
+    off.hostsListen()
+    off.setEverywhere(false)
+    const toldBefore = off.told.length
+    off.flip()
+    expect(off.told.length, 'the whole browser is off the tunnel: no proxy puts a node on it').toBe(toldBefore)
   })
 
   it('is told of a website\'s own entry for the hosts of the integrations it offers, and not for a network node\'s, whose route is the setting\'s', () => {
