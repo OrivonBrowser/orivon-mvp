@@ -21,6 +21,7 @@ import { fetchThroughRoute } from '../route/routed-fetch.js'
 import { namesVerifierHost, refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { readCapped } from './favicon-fetch.js'
 import { parseOmniboxInput } from './omnibox.js'
+import type { OmniboxResult } from './omnibox.js'
 
 export type FetchedJson =
   | { readonly kind: 'ok', readonly body: unknown }
@@ -92,9 +93,9 @@ const SKIPS_KEPT = 64
 const PUBLISHED_FOLDER = 'score'
 
 /** The provider's base address with any trailing `/`, query and fragment removed, or undefined
- * when the text names nothing the address bar would open over http(s). */
-export function providerBase (address: string, isDevEthName: (host: string) => boolean): string | undefined {
-  const parsed = parseOmniboxInput(address, isDevEthName)
+ * when the text names nothing the address bar would open over http(s). `read` is how the text is read when it is not the address bar's own reading (a caller that knows more schemes than the bar does yet). */
+export function providerBase (address: string, isDevEthName: (host: string) => boolean, read: (address: string) => OmniboxResult = (text) => parseOmniboxInput(text, isDevEthName)): string | undefined {
+  const parsed = read(address)
   if (parsed.kind !== 'url') return undefined
   const url = new URL(parsed.url)
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined

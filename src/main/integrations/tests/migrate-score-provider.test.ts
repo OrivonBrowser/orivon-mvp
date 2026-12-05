@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { ATTILA_DECLARATION } from '../../../packages/attila/integration/declaration.js'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 import { SCORE_KEY, scoreSourcesOf } from '../builtins/scores.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
@@ -15,7 +18,8 @@ const ATTILA_ID = `${LISTED_ORIGIN}#${ATTILA_DECLARATION.id}`
 const ATTILA_ADDRESS = ATTILA_DECLARATION.address
 /** The form of the address a released profile's settings file holds: the same folder, read at the same place. */
 const RELEASED_ADDRESS = 'ipfs://attila.orivonstack.eth/score'
-const LISTED: ListedPackages = { holds: (origin) => origin === LISTED_ORIGIN, declarations: [ATTILA_DECLARATION] }
+/** The build lists the provider's package and the package that serves the scheme the released address is written in: what each declares is read from its files, whether or not its rows are in the registry yet. */
+const LISTED: ListedPackages = { holds: (origin) => origin === LISTED_ORIGIN, declarations: [ATTILA_DECLARATION, IPFS_DECLARATION] }
 
 /** The key the settings file still holds, and what `SettingsStore` does with it. */
 function settingsHolding (value?: unknown): { retiredValue: () => unknown, dropRetired: () => void, dropped: () => boolean } {
@@ -250,5 +254,76 @@ describe('the Web3 Score provider the settings file held', () => {
     const restarted = start(dir)
     migrateScoreProvider({ service: restarted, settings, listed: LISTED, isDevEthName: () => false, now: () => 5, log: () => {} })
     expect(attila(restarted).state).toBe('on')
+  })
+})
+
+describe('the Web3 Score provider the settings file held, when the claim of its address scheme is not in the address bar yet', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+
+  /** What a start leaves of the providers: each row of the registry's list, and whether the settings file still holds the key. */
+  const left = (service: IntegrationsService, settings: ReturnType<typeof settingsHolding>) => ({ rows: service.entries().filter((row) => row.type === 'web3-score').map((row) => [row.id, row.state]), dropped: settings.dropped() })
+
+  it('reads the address a released profile holds as the official one before the claim, as it does after', () => {
+    const before = start(profile())
+    const beforeSettings = settingsHolding(RELEASED_ADDRESS)
+    expect(BUILTIN_ADDRESSES.servesScheme('ipfs')).toBe(false)
+    expect(migrate(before, beforeSettings)).toBe('default')
+    const release = claimPackageSchemes(IPFS_DECLARATION)
+    const after = start(profile())
+    const afterSettings = settingsHolding(RELEASED_ADDRESS)
+    expect(migrate(after, afterSettings)).toBe('default')
+    release()
+    expect(left(before, beforeSettings)).toEqual(left(after, afterSettings))
+  })
+
+  it('brings a custom address of that scheme in as "Your provider" before the claim, and the claim arriving later changes nothing', () => {
+    const address = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/score'
+    const service = start(profile())
+    expect(migrate(service, settingsHolding(address))).toBe('custom')
+    const rows = JSON.stringify(service.entries())
+    const release = claimPackageSchemes(IPFS_DECLARATION)
+    expect(migrate(service, settingsHolding(address))).toBe('custom')
+    release()
+    expect(JSON.stringify(service.entries())).toBe(rows)
+    expect(providers(service)).toEqual([address])
+  })
+
+  it('reads the same address the same when the claim registers while the migration runs', () => {
+    let release: (() => void) | undefined
+    const service = start(profile())
+    const settings = { retiredValue: () => { release = claimPackageSchemes(IPFS_DECLARATION); return RELEASED_ADDRESS }, dropRetired: () => {} }
+    expect(migrateScoreProvider({ service, settings, listed: LISTED, isDevEthName: () => false, now: () => 5, log: () => {} }).outcome).toBe('default')
+    release?.()
+    expect(providers(service)).toEqual([ATTILA_ADDRESS])
+  })
+
+  it('refuses an address of a scheme no listed package declares and no row claims, and keeps the key', () => {
+    const service = start(profile())
+    const settings = settingsHolding('unlisted://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/score')
+    expect(migrate(service, settings)).toBe('refused')
+    expect(providers(service)).toEqual([ATTILA_ADDRESS])
+    expect(settings.dropped()).toBe(false)
+  })
+
+  it('never reads a scheme the browser keeps as an address, whatever a listed package declares', () => {
+    const keeps: Integration = { type: 'protocol', id: 'keeps', name: 'Keeps', schemes: ['javascript', 'data', 'file', 'about'] }
+    const listed: ListedPackages = { holds: LISTED.holds, declarations: [ATTILA_DECLARATION, keeps] }
+    for (const address of ['javascript://scores.example/score', 'data://scores.example/score', 'file://scores.example/score', 'about://scores.example/score']) {
+      const service = start(profile())
+      const settings = settingsHolding(address)
+      expect(migrateFully(service, settings, listed).outcome).toBe('refused')
+      expect(providers(service)).toEqual([ATTILA_ADDRESS])
+      expect(settings.dropped()).toBe(false)
+    }
+  })
+
+  it('leaves a private session\'s registry alone for the official address in the released form, whether or not the claim is registered', () => {
+    const dir = profile()
+    start(dir)
+    const service = start(dir, true)
+    expect(migrateFully(service, settingsHolding(RELEASED_ADDRESS)).override).toBeUndefined()
+    const release = claimPackageSchemes(IPFS_DECLARATION)
+    expect(migrateFully(service, settingsHolding(RELEASED_ADDRESS)).override).toBeUndefined()
+    release()
   })
 })
