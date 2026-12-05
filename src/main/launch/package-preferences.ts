@@ -17,6 +17,8 @@ const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
 /** Where the system has it, a link in place of the file is refused by the open itself; without it (Windows) the check before the open is all there is. */
 const NO_FOLLOW: number = (constants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0
+/** The open of a pipe swapped in for the file returns at once, to be refused by what it is, instead of waiting for a writer that never comes. Windows has no such flag, and no pipe in a folder. */
+const NO_BLOCK: number = (constants as { O_NONBLOCK?: number }).O_NONBLOCK ?? 0
 
 /** The private window is not opened: what is said names the bound or the file, never what a file holds. */
 const refused = (reason: string): Error => new Error(`a package preference cannot be carried into a private window (${reason}), so the private window is not opened`)
@@ -56,7 +58,7 @@ function readPreference (path: string, name: string): Buffer | undefined {
   }
   let fd: number
   try {
-    fd = openSync(path, constants.O_RDONLY | NO_FOLLOW)
+    fd = openSync(path, constants.O_RDONLY | NO_FOLLOW | NO_BLOCK)
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
     if (code === 'ELOOP') throw refused(`${name} is not a regular file`)
