@@ -1,7 +1,7 @@
 // In Auto the browser asks the person nothing about a call the AI agent that comes with it makes, except the Account's and the payment's own sheets,
 // in the real shell over the scripted models and the fixtures of the site journey (the IPFS node and a peer behind its relay, the Swarm node, a chain
 // that holds the person's name) and fixture websites. In Auto the agent reads a website, announces a folder to IPFS, uploads it to Swarm and points a Swarm
-// feed at a reference it did not upload with no question and no sheet; the wallet's sheet for changing the name still asks. A folder with a token in it is
+// feed at a reference it did not upload with no question and no sheet; a change of the name, which the ENS resolver answers unavailable, ends as a failed call with no sheet. A folder with a token in it is
 // not published: the check sends it back to the agent, which is told what kind of thing it found, and nobody is asked and the card does not say the
 // person said no. None of those answers is kept: switched to Manual, the same website, the same folder and the same check ask again, and a website the
 // person refused stays refused in Auto. The bug report counts what Auto answered by five fixed words and says nothing of the site, the address or the folder.
@@ -21,7 +21,7 @@ import { AGENT_PRINCIPAL } from './builtin-agent-support.js'
 import { callStep } from './builtin-agent-codes-support.js'
 import { finalStep, startAgent } from './builtin-agent-task-support.js'
 import {
-  CONFIG, CONFIG_PATH, FOLDER, IPFS_WHY, NAME, builtFiles, describedSite, keepStep, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, reportPreview, sendTask
+  BEFORE_HEX, CONFIG, CONFIG_PATH, FOLDER, IPFS_WHY, NAME, builtFiles, describedSite, keepStep, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, reportPreview, sendTask
 } from './builtin-agent-journey-support.js'
 import type { Journey, Sheet } from './builtin-agent-journey-support.js'
 import { BATCH, filesOfTar } from './swarm-publish-support.js'
@@ -41,17 +41,13 @@ const questionOf = (sheet: Sheet | undefined): Extract<Sheet, { kind: 'question'
   return sheet.said
 }
 
-const confirmOf = (sheet: Sheet | undefined): Extract<Sheet, { kind: 'confirm' }>['said'] => {
-  if (sheet?.kind !== 'confirm') throw new Error('this sheet was to be a confirmation')
-  return sheet.said
-}
-
 /** The calls of a task's card, one to a step, as the person reads them. */
 const callsOf = (card: { readonly steps: ReadonlyArray<{ readonly calls: readonly string[] }> } | undefined): string[] => (card?.steps.map((step) => step.calls[0] ?? '') ?? []).filter((call) => call !== '')
 
 interface Asks { readonly autoAnswers?: Record<string, number>, readonly byMode?: Record<string, { went: Record<string, number> }> }
 
-it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [app:ai-agent-auto-answers-reach-the-report-as-fixed-words-and-counts] in Auto the agent reads a website, announces a folder, uploads it to Swarm and points a feed with no question, a folder with a token is sent back to the agent and never published, none of it is kept so Manual asks again, a refused website stays refused, the wallet still asks, and the report counts it by five fixed words', async () => {
+// provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
+it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [app:ai-agent-auto-answers-reach-the-report-as-fixed-words-and-counts] in Auto the agent reads a website, announces a folder, uploads it to Swarm and points a feed with no question, a folder with a token is sent back to the agent and never published, none of it is kept so Manual asks again, a refused website stays refused, a change of the name fails with no sheet, and the report counts it by five fixed words', async () => {
   await runPhase('builtin-ai-agent-auto-answers', async (record) => {
     const check = printing(record)
     let pages: PageServer | undefined
@@ -101,7 +97,7 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
       check(`Edit automatically asks about the third website and Not now sends nothing to it (${JSON.stringify([questionOf(edits.sheets[0]).title, hits(HOST_C)])})`, questionOf(edits.sheets[0]).title === 'Read a web page?' && hits(HOST_C).length === 0)
       check('the person puts the agent back in Auto', await setMode('auto') === 'auto')
 
-      // ---- 4. Auto builds, keeps and publishes a site: no plan card, no sheet for the calls, no browser question; only the wallet's sheet for the name ----
+      // ---- 4. Auto builds, keeps and publishes a site: no plan card, no sheet for the calls, no browser question; the change of the name fails, nothing having answered it ----
       const built = await sendTask(journey, panel, describedSite(), 'Make me a small site about my garden')
       check(`the site is built with nothing asked (${built.card?.heading ?? ''})`, built.card?.heading === 'Done in 5 steps' && await nobodyAsked())
       const keeping = await sendTask(journey, panel, [keepStep(), finalStep('The site is kept here.')], 'Keep the site on this computer')
@@ -111,18 +107,16 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
         callStep('i1', 'IPFS_0_2__provide', { cid: kept.cid }, 'Announcing it.'),
         callStep('s1', 'SWARM_0_2__upload', { cid: kept.cid }, 'Uploading it to Swarm.'),
         callStep('x1', 'NAMES_0_2__setRecord', { name: NAME, recordType: 'contenthash', value: `ipfs://${kept.cid}` }, 'Pointing the name.'),
-        finalStep('The site is published and the name points at it.')
-      ], 'Publish it and point site.eth at it', [
-        { kind: 'confirm', press: 'Confirm', meanwhile: async () => {
-          check('the only sheet is the wallet\'s: the folder is already announced to the peer and uploaded to Swarm, and nothing is signed yet', await peerHas(journey!, kept.cid) && provides(kept.cid) === 1 && swarm.posts('/bzz').length === 1 && chain.mined.length === 0)
-        } }
-      ])
-      check(`that sheet is the name's change, the Account's own (${confirmOf(published.sheets[0]).headline})`, confirmOf(published.sheets[0]).headline === `Change where ${NAME} points`)
-      check(`the three writes are done (${JSON.stringify(callsOf(published.card))})`, callsOf(published.card).join('|') === 'IPFS_0_2 provide: done|SWARM_0_2 upload: done|NAMES_0_2 setRecord: done')
+        finalStep('The site is published, but the name could not be changed from here.')
+      ], 'Publish it and point site.eth at it')
+      check('nobody was asked: the folder is announced to the peer and uploaded to Swarm, and nothing is signed', await nobodyAsked() && await peerHas(journey, kept.cid) && provides(kept.cid) === 1 && swarm.posts('/bzz').length === 1 && chain.mined.length === 0)
+      const writes = callsOf(published.card)
+      check(`the announce and the upload are done and the change of the name failed, with no sheet (${JSON.stringify(writes)})`,
+        published.sheets.length === 0 && writes.slice(0, 2).join('|') === 'IPFS_0_2 provide: done|SWARM_0_2 upload: done' && writes[2]?.startsWith('NAMES_0_2 setRecord: failed') === true && chain.contenthashOf(NAME) === BEFORE_HEX)
       const sent = swarm.posts('/bzz')
       const uploaded = sent[0] === undefined ? {} : filesOfTar(sent[0].body)
       check(`Swarm was sent the files of the build under the person's batch, which is the content id that was announced (${JSON.stringify(Object.keys(uploaded))})`,
-        sent.length === 1 && sent[0]?.headers['swarm-postage-batch-id'] === BATCH && JSON.stringify(uploaded) === JSON.stringify(files) && (await buildDag(uploaded)).root.toString() === kept.cid && chain.mined.length === 1)
+        sent.length === 1 && sent[0]?.headers['swarm-postage-batch-id'] === BATCH && JSON.stringify(uploaded) === JSON.stringify(files) && (await buildDag(uploaded)).root.toString() === kept.cid && chain.mined.length === 0)
 
       // ---- 5. Auto points a Swarm feed at a reference it did not upload, with no question ----
       const feed = await sendTask(journey, panel, [
@@ -148,7 +142,7 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
         (await lastRequestOf(journey, 5)).includes('{"verdict":"ask-agent","kinds":["secret"]}') && told.includes('{"verdict":"ask-agent","kinds":["secret"]}') && !told.includes(TOKEN))
       check(`the card says the folder was not published and not that the person said no (${JSON.stringify([callsOf(sentBack.card).slice(-2), sentBack.card?.heading])})`,
         callsOf(sentBack.card).slice(-2).join('|') === 'IPFS_0_2 provide: failed not published: the check found something|SWARM_0_2 upload: failed not published: the check found something' && !(sentBack.card?.heading ?? '').includes('you said no'))
-      check('nobody was asked and nothing was announced, uploaded or named for that folder', await nobodyAsked() && !(await peerHas(journey, keptS.cid)) && provides(keptS.cid) === 0 && swarm.posts('/bzz').length === 1 && chain.mined.length === 1)
+      check('nobody was asked and nothing was announced, uploaded or named for that folder', await nobodyAsked() && !(await peerHas(journey, keptS.cid)) && provides(keptS.cid) === 0 && swarm.posts('/bzz').length === 1 && chain.mined.length === 0)
 
       // ---- 7. Manual asks about the same folder and the same check again: Auto remembered neither ----
       check('the person puts the agent back in Manual', await setMode('manual') === 'manual')
