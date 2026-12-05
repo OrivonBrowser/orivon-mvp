@@ -89,6 +89,21 @@ describe('serveRoute, for a call a network node\'s host makes on its own behalf'
     expect(serveRoute(withNode('nym', 'nym'), { caller: NODE }), 'a callee on that route answers by its own host').toBeUndefined()
   })
 
+  it('keeps the route of the nodes setting at every hop: a call a node makes inside a call another node asked on its own behalf serves the node that asked first, and its site\'s entry is not read', () => {
+    const SECOND = 'integration:https://second.example#eth'
+    const nodes = (routes: Readonly<Record<string, Tunnel | undefined>>, own: Tunnel | undefined, on: Readonly<Record<string, Tunnel>> = {}): ServeCheckDeps => ({
+      ...deps(own, on),
+      nodeRoute: (caller) => caller in routes ? { tunnel: routes[caller] } : undefined
+    })
+    const inside = { caller: SECOND, onBehalfOf: NODE }
+    expect(serveRoute(nodes({ [NODE]: 'nym', [SECOND]: 'nym' }, undefined), inside), 'the callee leaves directly').toBe('nym')
+    expect(serveRoute(nodes({ [NODE]: 'nym', [SECOND]: 'nym' }, 'socks5'), inside), 'the callee leaves by another tunnel').toBe('nym')
+    expect(serveRoute(nodes({ [NODE]: 'nym', [SECOND]: 'nym' }, undefined, { [NODES]: 'socks5' }), inside), 'the first node\'s site has an entry, which its sockets do not follow').toBe('nym')
+    expect(serveRoute(nodes({ [NODE]: 'nym', [SECOND]: 'nym' }, 'nym'), inside), 'a callee on that route answers by its own host').toBeUndefined()
+    expect(serveRoute(nodes({ [NODE]: undefined, [SECOND]: 'nym' }, 'socks5'), inside), 'the setting leaves the first node direct').toBeUndefined()
+    expect(serveRoute(nodes({ [NODE]: 'nym' }, undefined), { ...inside, tunnel: 'socks5' }), 'a call that carries its tunnel is held to that one').toBe('socks5')
+  })
+
   it('serves no tunnel while the setting leaves the node direct, whatever its site\'s entry says', () => {
     expect(serveRoute(withNode(undefined, undefined), { caller: NODE })).toBeUndefined()
     expect(serveRoute(withNode(undefined, undefined, { [NODES]: 'nym' }), { caller: NODE })).toBeUndefined()

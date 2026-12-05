@@ -89,13 +89,13 @@ type RouteReads = Pick<SubsystemContext, 'routes'> & Partial<Pick<SubsystemConte
 /** The checks of a call that serves `parties`: a tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so they follow the tab the call serves. */
 function callChecks (ctx: RouteReads, ownTunnel: ServeCheckDeps['ownTunnel'], parties: ServedParties): ServeCheckDeps {
   const choice = parties.sender === undefined ? undefined : allowedTabChoice(tabChoiceOfContents(parties.sender))
-  return { ...servedByRoutes(ctx), ownTunnel, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)), nodeRoute: (caller) => nodeRouteOf(ctx, caller) }
+  return { ...servedByRoutes(ctx), ownTunnel, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)), nodeRoute: (principal) => nodeRouteOf(ctx, principal) }
 }
 
-/** The route of the nodes setting for `caller`, when it is the host of a network node: what its own-behalf calls are served on (`ServeCheckDeps.nodeRoute`); undefined for any other caller. */
-function nodeRouteOf (ctx: RouteReads, caller: string): { readonly tunnel: TunnelKind | undefined } | undefined {
-  const isNode = (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === caller && entry.type === 'network-node')
-  return isNode ? { tunnel: ctx.routes?.hub.hostKindBySetting(caller) } : undefined
+/** The route of the nodes setting for `principal`, when it is the host of a network node: what its own-behalf calls, and the calls made inside them, are served on (`ServeCheckDeps.nodeRoute`); undefined for any other principal. */
+function nodeRouteOf (ctx: RouteReads, principal: string): { readonly tunnel: TunnelKind | undefined } | undefined {
+  const isNode = (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'network-node')
+  return isNode ? { tunnel: ctx.routes?.hub.hostKindBySetting(principal) } : undefined
 }
 
 /**
@@ -153,7 +153,7 @@ export function ownRouteOnly (ctx: RouteReads, principal: Principal, say: (line:
  * keep), so each of those providers checks the same website. It is served whoever asks, as is one that sends nothing out and calls no other code.
  * A type whose call carries what a website's person looked up (`ANSWERS_ON_CALL_ROUTE`: a name resolver, a protocol, a data-gathering source) is looked at as soon as it calls a code, and its own host never answers a call in a tunnel: a
  * call it makes on its own behalf is not nested and carries no tunnel, and the callee picks the route of that call from the caller's own site, which is not the tunnel's. Its instance on the tunnel answers, whose own calls carry the tunnel.
- * A call a network node's host makes on its own behalf is routed by the callee on the person's setting for nodes (`nodeRouteOf`), not by an entry of the node's site.
+ * A call a network node's host makes on its own behalf, or inside a call another node asked on its own behalf, is routed by the callee on the person's setting for nodes (`nodeRouteOf`) of the node that asked first, not by an entry of its site.
  * What the route decided is said once in the log (Rule 19): the instance that answered, or why no host could.
  */
 function checkFor (ctx: RouteReads, entry: IntegrationEntry, declaration: Integration, say: (line: string) => void): Pick<IntegrationProviderOptions, 'serves' | 'holding'> {

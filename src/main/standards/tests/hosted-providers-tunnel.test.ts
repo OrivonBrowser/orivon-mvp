@@ -15,6 +15,7 @@ import { withNet, withListen, READ, document, setup } from './hosted-fakes.js'
 import type { Document, HostDocument, Routes } from './hosted-fakes.js'
 
 describe('a call the tunnel of its party cannot carry', () => {
+  const THIRD_ORIGIN = 'https://third.example'
   const SHOP = 'https://shop.example'
   const APP = 'https://app.example'
   const OPEN = 'https://open.example'
@@ -309,6 +310,30 @@ describe('a call the tunnel of its party cannot carry', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     return { route: made.startedRoutes.at(-1), reached: made.doc.sent.some((message) => (message as { type?: string }).type === 'call') }
   }
+
+  /** Node `first` of `THIRD_ORIGIN` asks node `second` of `OTHER_ORIGIN`, whose host answers; the call `second` makes inside that one, on `first`'s behalf, reaches the node of `ORIGIN`: the route of the host that answered it. */
+  async function askedInsideNode (routes: Routes): Promise<{ readonly route: TunnelKind | undefined, readonly reached: boolean }> {
+    const made = setup({ routes, authorized: true, ownerOfPort: integrationPrincipal(ORIGIN, 'mine') ?? '' })
+    expect(made.service.install(installed(withNet(nodeDeclaration('first', [READ])), READ, THIRD_ORIGIN)).ok).toBe(true)
+    expect(made.service.install(installed(withNet(nodeDeclaration('second', [READ])), READ, OTHER_ORIGIN)).ok).toBe(true)
+    const entry = made.row('mine')
+    const provider = entry === undefined ? undefined : made.hosted.providerFor(entry)
+    if (provider === undefined) throw new Error('no provider')
+    made.standards.providers.add(provider)
+    made.observers[0]?.(provider.id, made.doc.adapter)
+    made.doc.deliver({ type: 'ready', provides: [READ] })
+    const walk = made.standards.router.forBroker.call({ caller: integrationPrincipal(OTHER_ORIGIN, 'second') ?? '', onBehalfOf: integrationPrincipal(THIRD_ORIGIN, 'first') ?? '', depth: 2, deadlineAt: Date.now() + 5_000, code: 'ETH_NET_0_1', fn: 'chainId', args: [] }, never)
+    walk.catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return { route: made.startedRoutes.at(-1), reached: made.doc.sent.some((message) => (message as { type?: string }).type === 'call') }
+  }
+
+  it('keeps the route of the nodes setting for a call a node makes inside another node\'s call: the node that asked first decides it, whatever entry the callee\'s site has', async () => {
+    expect(await askedInsideNode({ bySetting: { [THIRD_ORIGIN]: 'nym', [OTHER_ORIGIN]: 'nym' }, profiles: { [ORIGIN]: 'direct' } }), 'the callee\'s site is off nym').toEqual({ route: 'nym', reached: true })
+    expect(await askedInsideNode({ bySetting: { [THIRD_ORIGIN]: 'nym', [OTHER_ORIGIN]: 'nym', [ORIGIN]: 'socks5' } }), 'the callee leaves by another tunnel').toEqual({ route: 'nym', reached: true })
+    expect(await askedInsideNode({ bySetting: { [THIRD_ORIGIN]: 'nym', [OTHER_ORIGIN]: 'nym', [ORIGIN]: 'nym' } }), 'the callee leaves by nym too: its own host answers').toEqual({ route: undefined, reached: true })
+    expect(await askedInsideNode({ bySetting: { [ORIGIN]: 'socks5' } }), 'nodes the setting leaves direct serve no tunnel').toEqual({ route: undefined, reached: true })
+  })
 
   it('answers what a network node asks on its own behalf on the route of the nodes setting, never on its site\'s entry: a node the setting puts on nym reaches a node that leaves elsewhere through its instance on nym', async () => {
     expect(await askedByNode({ bySetting: { [OTHER_ORIGIN]: 'nym' } }), 'the callee leaves directly').toEqual({ route: 'nym', reached: true })
