@@ -61,11 +61,11 @@ export interface KeptStore {
 }
 
 const feedKey = (feed: FeedId): string => `${feed.owner}/${feed.topic}`
-const request = <T>(made: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => {
+export const request = <T>(made: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => {
   made.onsuccess = () => { resolve(made.result) }
   made.onerror = () => { reject(made.error ?? new Error('the kept chunks could not be read')) }
 })
-const finished = (transaction: IDBTransaction): Promise<void> => new Promise((resolve, reject) => {
+export const finished = (transaction: IDBTransaction): Promise<void> => new Promise((resolve, reject) => {
   transaction.oncomplete = () => { resolve() }
   transaction.onerror = () => { reject(transaction.error ?? new Error('the kept chunks could not be written')) }
   transaction.onabort = () => { reject(transaction.error ?? new Error('the kept chunks could not be written')) }

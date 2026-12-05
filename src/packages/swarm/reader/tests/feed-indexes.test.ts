@@ -1,111 +1,229 @@
-// The newest index seen of each feed in each space: kept under the space's own key, dropped with the space, and aged out when a space is never retired, so the storage of the page holds a bounded
-// number of spaces however many a page frames.
+// The newest index seen of each feed in each space: kept as the space's own row in the page's IndexedDB, dropped with the space, and aged out when a space is never retired, so the storage of the page holds a
+// bounded number of rows and floors however many spaces a page frames, and one page that frames many spaces leaves the floors of the others in place until it passes a bound of tens of thousands.
+import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { partitionedFeedIndexes } from '../feed-indexes.js'
+import { request } from '../kept-chunks.js'
 import { pageStorage } from './page-storage.test-helpers.js'
 
 const OWNER = 'a'.repeat(40)
 const TOPIC = 'b'.repeat(64)
-const LIST = 'feed-indexes-spaces'
-const keysOf = (page: { readonly items: Map<string, string> }): string[] => [...page.items.keys()].sort()
-const listed = (page: { readonly items: Map<string, string> }): unknown => JSON.parse(page.items.get(LIST) ?? 'null')
+
+let made = 0
+const freshName = (): string => `swarm-floors-test-${String(++made)}`
+
+/** The rows of the database `name`, the one written longest ago first. */
+async function rowsIn (name: string): Promise<Array<{ readonly space: string, readonly feeds: Record<string, string> }>> {
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = indexedDB.open(name)
+    opening.onsuccess = () => { resolve(opening.result) }
+    opening.onerror = () => { reject(opening.error ?? new Error('no database')) }
+  })
+  const store = database.transaction('spaces', 'readonly').objectStore('spaces')
+  const keys = await request(store.getAllKeys())
+  const values = await request(store.getAll()) as Array<{ feeds: Record<string, string>, at: number }>
+  database.close()
+  return keys.map((key, at) => ({ space: String(key), feeds: values[at]!.feeds, at: values[at]!.at })).sort((a, b) => a.at - b.at).map(({ space, feeds }) => ({ space, feeds }))
+}
+const spacesIn = async (name: string): Promise<string[]> => (await rowsIn(name)).map((row) => row.space)
 
 describe('the feed indexes the Swarm reader keeps for each space', () => {
-  it('keeps the newest index of a feed for its space alone, across a restart', () => {
-    const page = pageStorage()
-    const first = partitionedFeedIndexes(page)
+  it('keeps the newest index of a feed for its space alone, across a restart', async () => {
+    const name = freshName()
+    const first = partitionedFeedIndexes(pageStorage(), { name })
     first.of('space-one').record(OWNER, TOPIC, 3n)
     first.of('space-one').record(OWNER, TOPIC, 2n)
-    expect(first.of('space-one').highest(OWNER, TOPIC)).toBe(3n)
-    expect(first.of('space-two').highest(OWNER, TOPIC)).toBeUndefined()
-    expect(partitionedFeedIndexes(page).of('space-one').highest(OWNER, TOPIC)).toBe(3n)
+    expect(await first.of('space-one').highest(OWNER, TOPIC)).toBe(3n)
+    expect(await first.of('space-two').highest(OWNER, TOPIC)).toBeUndefined()
+    await first.settled()
+    const restarted = partitionedFeedIndexes(pageStorage(), { name })
+    expect(await restarted.of('space-one').highest(OWNER, TOPIC)).toBe(3n)
+    expect(await restarted.of('space-two').highest(OWNER, TOPIC)).toBeUndefined()
   })
 
-  it('lets go of the space written longest ago when more spaces than its bound hold an index', () => {
-    const page = pageStorage()
-    const indexes = partitionedFeedIndexes(page, { spaces: 3 })
+  it('answers a floor it has not read yet with a promise, so a floor is never taken for none', async () => {
+    const name = freshName()
+    const first = partitionedFeedIndexes(pageStorage(), { name })
+    first.of('space-one').record(OWNER, TOPIC, 9n)
+    await first.settled()
+    const answer = partitionedFeedIndexes(pageStorage(), { name }).of('space-one').highest(OWNER, TOPIC)
+    expect(answer).toBeInstanceOf(Promise)
+    expect(await answer).toBe(9n)
+  })
+
+  it('leaves the floor of another space in place when one page frames more spaces than the first bound held', async () => {
+    const name = freshName()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
+    indexes.of('another-site').record(OWNER, TOPIC, 5n)
+    for (let n = 0; n < 129; n++) indexes.of(`framed-${String(n)}`).record(OWNER, TOPIC, 1n)
+    await indexes.settled()
+    expect((await spacesIn(name)).length).toBe(130)
+    const restarted = partitionedFeedIndexes(pageStorage(), { name })
+    expect(await restarted.of('another-site').highest(OWNER, TOPIC)).toBe(5n)
+    expect(await restarted.of('framed-0').highest(OWNER, TOPIC)).toBe(1n)
+    expect(lines).toEqual([])
+  })
+
+  it('lets go of the space written longest ago when more spaces than its bound hold an index', async () => {
+    const name = freshName()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, bounds: { spaces: 3 } })
     for (const space of ['space-1', 'space-2', 'space-3', 'space-4', 'space-5']) indexes.of(space).record(OWNER, TOPIC, 1n)
-    expect(keysOf(page)).toEqual([LIST, 'feed-indexes/space-3', 'feed-indexes/space-4', 'feed-indexes/space-5'])
-    expect(listed(page)).toEqual(['space-3', 'space-4', 'space-5'])
-    expect(indexes.of('space-1').highest(OWNER, TOPIC)).toBeUndefined()
-    expect(indexes.of('space-5').highest(OWNER, TOPIC)).toBe(1n)
-    expect(partitionedFeedIndexes(page, { spaces: 3 }).of('space-2').highest(OWNER, TOPIC)).toBeUndefined()
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['space-3', 'space-4', 'space-5'])
+    expect(await indexes.of('space-1').highest(OWNER, TOPIC)).toBeUndefined()
+    expect(await indexes.of('space-5').highest(OWNER, TOPIC)).toBe(1n)
+    expect(await partitionedFeedIndexes(pageStorage(), { name, bounds: { spaces: 3 } }).of('space-2').highest(OWNER, TOPIC)).toBeUndefined()
   })
 
-  it('counts a write as the newest, and a record that changes nothing as no write', () => {
-    const page = pageStorage()
-    const indexes = partitionedFeedIndexes(page, { spaces: 3 })
+  it('says once, in counts alone, that it let go of floors past its bound', async () => {
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name: freshName(), bounds: { spaces: 3 }, log: (line) => { lines.push(line) } })
+    for (const space of ['space-1', 'space-2', 'space-3', 'space-4', 'space-5', 'space-6']) indexes.of(space).record(OWNER, TOPIC, 1n)
+    await indexes.settled()
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/past the bound of 3 spaces and 131072 floors, 1 spaces written longest ago were let go with 1 floors; 3 spaces and 3 floors are held/)
+    expect(lines[0]).not.toContain('space-')
+    expect(lines[0]).not.toContain(OWNER)
+    expect(lines[0]).not.toContain(TOPIC)
+  })
+
+  it('holds the floors in all rows to a bound as well, and never lets go of the row it has just written', async () => {
+    const name = freshName()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, bounds: { floors: 4 }, log: (line) => { lines.push(line) } })
+    for (const n of [1, 2, 3]) indexes.of('space-1').record(OWNER, n.toString(16).padStart(64, '0'), 1n)
+    for (const n of [4, 5, 6]) indexes.of('space-2').record(OWNER, n.toString(16).padStart(64, '0'), 1n)
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['space-2'])
+    expect(lines).toHaveLength(1)
+    const alone = freshName()
+    const only = partitionedFeedIndexes(pageStorage(), { name: alone, bounds: { floors: 2 } })
+    for (const n of [1, 2, 3]) only.of('space-1').record(OWNER, n.toString(16).padStart(64, '0'), 1n)
+    await only.settled()
+    expect(Object.keys((await rowsIn(alone))[0]!.feeds)).toHaveLength(3)
+  })
+
+  it('counts a write as the newest, and a record that changes nothing as no write', async () => {
+    const name = freshName()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, bounds: { spaces: 3 } })
     for (const space of ['space-1', 'space-2', 'space-3']) indexes.of(space).record(OWNER, TOPIC, 1n)
     indexes.of('space-1').record(OWNER, TOPIC, 2n)
     indexes.of('space-3').record(OWNER, TOPIC, 1n)
-    expect(listed(page)).toEqual(['space-2', 'space-3', 'space-1'])
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['space-2', 'space-3', 'space-1'])
     indexes.of('space-4').record(OWNER, TOPIC, 1n)
-    expect(listed(page)).toEqual(['space-3', 'space-1', 'space-4'])
-    expect(page.items.has('feed-indexes/space-2')).toBe(false)
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['space-3', 'space-1', 'space-4'])
   })
 
-  it('writes again under a space that was let go of, and lets go of another in its place', () => {
-    const page = pageStorage()
-    const indexes = partitionedFeedIndexes(page, { spaces: 2 })
+  it('writes again under a space that was let go of, and lets go of another in its place', async () => {
+    const name = freshName()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, bounds: { spaces: 2 } })
     const first = indexes.of('space-1')
     first.record(OWNER, TOPIC, 1n)
     indexes.of('space-2').record(OWNER, TOPIC, 1n)
     indexes.of('space-3').record(OWNER, TOPIC, 1n)
-    expect(page.items.has('feed-indexes/space-1')).toBe(false)
-    // A mount that still holds the store of the space it lost reads on and writes: the space is listed again, so the bound holds.
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['space-2', 'space-3'])
+    // A mount that still holds the store of the space it lost reads on and writes: the row is made again, so the bound holds.
     first.record(OWNER, TOPIC, 2n)
-    expect(keysOf(page)).toEqual([LIST, 'feed-indexes/space-1', 'feed-indexes/space-3'])
-    expect(listed(page)).toEqual(['space-3', 'space-1'])
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['space-3', 'space-1'])
   })
 
-  it('finds the list again after a restart, and takes a key the list lacks as the oldest', () => {
-    const page = pageStorage()
-    const before = partitionedFeedIndexes(page, { spaces: 4 })
-    before.of('space-1').record(OWNER, TOPIC, 1n)
-    before.of('space-2').record(OWNER, TOPIC, 1n)
-    // Keys an earlier run wrote with no list, and a list that names a space whose key is gone.
-    page.setItem('feed-indexes/stray-1', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '4' }))
-    page.setItem('feed-indexes/stray-2', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '4' }))
-    page.setItem(LIST, JSON.stringify(['gone', 'space-1', 'space-2']))
-    const after = partitionedFeedIndexes(page, { spaces: 3 })
-    expect(listed(page)).toEqual(['stray-2', 'space-1', 'space-2'])
-    expect(keysOf(page)).toEqual([LIST, 'feed-indexes/space-1', 'feed-indexes/space-2', 'feed-indexes/stray-2'])
-    expect(after.of('space-1').highest(OWNER, TOPIC)).toBe(1n)
-    expect(after.of('stray-1').highest(OWNER, TOPIC)).toBeUndefined()
+  it('keeps the higher index when another page of the same origin wrote a higher one', async () => {
+    const name = freshName()
+    const slow = partitionedFeedIndexes(pageStorage(), { name })
+    expect(await slow.of('space-1').highest(OWNER, TOPIC)).toBeUndefined()
+    const quick = partitionedFeedIndexes(pageStorage(), { name })
+    quick.of('space-1').record(OWNER, TOPIC, 8n)
+    await quick.settled()
+    slow.of('space-1').record(OWNER, TOPIC, 3n)
+    await slow.settled()
+    expect((await rowsIn(name))[0]!.feeds).toEqual({ [`${OWNER}/${TOPIC}`]: '8' })
   })
 
-  it('leaves no key, the list included, when every space is retired, and a space retired takes no more', () => {
+  it('takes in the indexes the old store kept in the page\'s localStorage, once, and removes them', async () => {
+    const name = freshName()
     const page = pageStorage()
-    const indexes = partitionedFeedIndexes(page)
+    page.setItem('feed-indexes', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '1' }))
+    page.setItem('feed-indexes/space-1', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '4' }))
+    page.setItem('feed-indexes-spaces', JSON.stringify(['gone', 'space-1']))
+    const indexes = partitionedFeedIndexes(page, { name })
+    expect(await indexes.of('space-1').highest(OWNER, TOPIC)).toBe(4n)
+    await indexes.settled()
+    expect([...page.items.keys()]).toEqual([])
+    expect(await spacesIn(name)).toEqual(['space-1'])
+    expect(await partitionedFeedIndexes(page, { name }).of('space-1').highest(OWNER, TOPIC)).toBe(4n)
+  })
+
+  it('takes in a space the old list lacks as the oldest, and lets go of the oldest when the old store held more than the bound', async () => {
+    const name = freshName()
+    const page = pageStorage()
+    for (const space of ['stray-1', 'stray-2', 'space-1', 'space-2']) page.setItem(`feed-indexes/${space}`, JSON.stringify({ [`${OWNER}/${TOPIC}`]: '4' }))
+    page.setItem('feed-indexes-spaces', JSON.stringify(['gone', 'space-1', 'space-2']))
+    const indexes = partitionedFeedIndexes(page, { name, bounds: { spaces: 3 } })
+    await indexes.of('space-1').highest(OWNER, TOPIC)
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['stray-2', 'space-1', 'space-2'])
+    expect(await indexes.of('stray-1').highest(OWNER, TOPIC)).toBeUndefined()
+    expect([...page.items.keys()]).toEqual([])
+  })
+
+  it('leaves the old store as it was when the page has no IndexedDB, so the next run takes it in', async () => {
+    const page = pageStorage()
+    page.setItem('feed-indexes/space-1', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '4' }))
+    const refusing = { open: () => { throw new Error('no storage here') } } as unknown as IDBFactory
+    const indexes = partitionedFeedIndexes(page, { factory: refusing })
+    await indexes.of('space-1').highest(OWNER, TOPIC)
+    await indexes.settled()
+    expect([...page.items.keys()]).toEqual(['feed-indexes/space-1'])
+  })
+
+  it('leaves no row when every space is retired, and a space retired takes no more', async () => {
+    const name = freshName()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name })
     const spaces = Array.from({ length: 10 }, (_, n) => `space-${String(n)}`)
     const stores = spaces.map((space) => indexes.of(space))
     for (const store of stores) store.record(OWNER, TOPIC, 1n)
-    expect(page.items.size).toBe(spaces.length + 1)
+    await indexes.settled()
+    expect((await rowsIn(name)).length).toBe(spaces.length)
     indexes.forget(spaces)
-    expect([...page.items.keys()]).toEqual([])
+    await indexes.settled()
+    expect(await rowsIn(name)).toEqual([])
     for (const store of stores) {
       store.record(OWNER, TOPIC, 2n)
-      expect(store.highest(OWNER, TOPIC)).toBeUndefined()
+      expect(await store.highest(OWNER, TOPIC)).toBeUndefined()
     }
-    expect([...page.items.keys()]).toEqual([])
+    await indexes.settled()
+    expect(await rowsIn(name)).toEqual([])
   })
 
-  it('drops the retired space from the list and keeps the others', () => {
-    const page = pageStorage()
-    const indexes = partitionedFeedIndexes(page)
+  it('drops the retired space and keeps the others, and counts what it holds again after the retirement', async () => {
+    const name = freshName()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, bounds: { spaces: 3 }, log: (line) => { lines.push(line) } })
     for (const space of ['space-1', 'space-2', 'space-3']) indexes.of(space).record(OWNER, TOPIC, 1n)
+    await indexes.settled()
     indexes.forget(['space-2'])
-    expect(listed(page)).toEqual(['space-1', 'space-3'])
-    expect(keysOf(page)).toEqual([LIST, 'feed-indexes/space-1', 'feed-indexes/space-3'])
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['space-1', 'space-3'])
+    // Two rows are held, so one more makes three: nothing is let go of.
+    indexes.of('space-4').record(OWNER, TOPIC, 1n)
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['space-1', 'space-3', 'space-4'])
+    expect(lines).toEqual([])
   })
 
-  it('keeps an index for the run when the storage refuses a write, and does not throw', () => {
-    const page = pageStorage()
-    const refusing = { ...page, setItem: () => { throw new Error('the quota is full') } }
-    const indexes = partitionedFeedIndexes(refusing, { spaces: 2 })
+  it('keeps an index for the run when the storage cannot be opened, and does not throw', async () => {
+    const refusing = { open: () => { throw new Error('the quota is full') } } as unknown as IDBFactory
+    const indexes = partitionedFeedIndexes(pageStorage(), { factory: refusing, bounds: { spaces: 2 } })
     const store = indexes.of('space-1')
     expect(() => { store.record(OWNER, TOPIC, 5n) }).not.toThrow()
-    expect(store.highest(OWNER, TOPIC)).toBe(5n)
+    expect(await store.highest(OWNER, TOPIC)).toBe(5n)
     expect(() => { indexes.forget(['space-1']) }).not.toThrow()
+    await indexes.settled()
+    expect(await store.highest(OWNER, TOPIC)).toBeUndefined()
   })
 })

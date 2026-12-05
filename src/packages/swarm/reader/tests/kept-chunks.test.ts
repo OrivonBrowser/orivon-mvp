@@ -80,7 +80,20 @@ const QUICK = { chunkTimeoutMs: 150, feedGuessTimeoutMs: 20, hedgeDelayMs: 10, f
 /** A reader made as the page makes it: indexes in the page's storage, one set for each space, and what it verified kept in the database `name`. */
 const readerOver = (fetch: Fetch, name: string, page: IndexStorage = pageStorage()) => {
   const kept = createKeptStore(name)
-  return { kept, reader: createReader({ fetch, feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(page), endpoint: A, kept, limits: QUICK }) }
+  const floors = partitionedFeedIndexes(page, { name: `${name}-floors` })
+  return { kept, floors, reader: createReader({ fetch, feedIndexes: memoryFeedIndexes(), partitioned: floors, endpoint: A, kept, limits: QUICK }) }
+}
+
+/** The spaces that hold a row of feed floors in the database `readerOver` made for `name`, in order of their key. */
+async function floorSpacesIn (name: string): Promise<string[]> {
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = indexedDB.open(`${name}-floors`)
+    opening.onsuccess = () => { resolve(opening.result) }
+    opening.onerror = () => { reject(opening.error ?? new Error('no database')) }
+  })
+  const keys = database.objectStoreNames.contains('spaces') ? await asRequest(database.transaction('spaces', 'readonly').objectStore('spaces').getAllKeys()) : []
+  database.close()
+  return keys.map(String).sort()
 }
 
 describe('the Swarm reader keeping what it verified', () => {
@@ -210,9 +223,10 @@ describe('the Swarm reader keeping what it verified', () => {
     expect(await readText(first.reader, feedRoot, 'space-one')).toBe('feed page')
     expect(await readText(first.reader, feedRoot, 'space-two')).toBe('feed page')
     await first.kept.settled()
+    await first.floors.settled()
     expect((await rowsIn(name)).chunks.length).toBeGreaterThan(0)
     expect((await rowsIn(name)).updates).toHaveLength(2)
-    expect([...page.items.keys()].sort()).toEqual(['feed-indexes-spaces', 'feed-indexes/space-one', 'feed-indexes/space-two'])
+    expect(await floorSpacesIn(name)).toEqual(['space-one', 'space-two'])
 
     // What the browser does when cached data is cleared: the sender retires every space it ever handed this host.
     const sender = createForgetSender()
@@ -221,8 +235,9 @@ describe('the Swarm reader keeping what it verified', () => {
     sender.handed('integration:orivon.swarm' as Principal, 'space-two')
     sender.retiredAll()
     await first.kept.settled()
+    await first.floors.settled()
     expect(await rowsIn(name)).toEqual({ chunks: [], updates: [] })
-    expect([...page.items.keys()]).toEqual([])
+    expect(await floorSpacesIn(name)).toEqual([])
 
     const node = silentNode()
     const cleared = readerOver(node.fetch, name, page)
@@ -248,21 +263,22 @@ describe('the Swarm reader keeping what it verified', () => {
 
     first.reader.forget(['space-one'])
     await first.kept.settled()
-    expect([...page.items.keys()].sort()).toEqual(['feed-indexes-spaces', 'feed-indexes/space-two'])
-    expect(JSON.parse(page.items.get('feed-indexes-spaces')!)).toEqual(['space-two'])
+    await first.floors.settled()
+    expect(await floorSpacesIn(name)).toEqual(['space-two'])
     expect((await rowsIn(name)).updates).toEqual([['space-two', `${owner}/${TOPIC}`]])
 
     // A read that was still running for the retired space reaches the store after the Delete: it holds nothing and writes nothing.
-    const partitioned = partitionedFeedIndexes(page)
+    const partitioned = partitionedFeedIndexes(page, { name: `${name}-floors` })
     const late = partitioned.of('space-three')
     late.record(owner, TOPIC, 5n)
-    expect(page.items.has('feed-indexes/space-three')).toBe(true)
+    await partitioned.settled()
+    expect(await floorSpacesIn(name)).toEqual(['space-three', 'space-two'])
     partitioned.forget(['space-three'])
     late.record(owner, TOPIC, 6n)
     partitioned.of('space-three').record(owner, TOPIC, 7n)
-    expect(page.items.has('feed-indexes/space-three')).toBe(false)
-    expect(JSON.parse(page.items.get('feed-indexes-spaces')!)).toEqual(['space-two'])
-    expect(late.highest(owner, TOPIC)).toBeUndefined()
+    await partitioned.settled()
+    expect(await floorSpacesIn(name)).toEqual(['space-two'])
+    expect(await late.highest(owner, TOPIC)).toBeUndefined()
 
     const restarted = readerOver(silentNode().fetch, name, page)
     expect(await readText(restarted.reader, feedRoot, 'space-two')).toBe('feed page')

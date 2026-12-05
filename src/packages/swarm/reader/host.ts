@@ -27,6 +27,6 @@ const wake = async (): Promise<void> => {
 
 // A warning of the page is what the browser writes to the log a bug report carries, tagged with this host, so what a mount and a large file read came to is in a report.
 const log = (line: string): void => { console.warn(line) }
-const row = createSwarmRow({ feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage), wake, kept: createKeptStore('swarm-kept'), log })
+const row = createSwarmRow({ feedIndexes: memoryFeedIndexes(), partitioned: partitionedFeedIndexes(window.localStorage, { log }), wake, kept: createKeptStore('swarm-kept'), log })
 surface.provide(PROTOCOL_CODE, { canonical: row.canonical, mount: row.mount, read: row.read })
 surface.onForget(row.forget)
