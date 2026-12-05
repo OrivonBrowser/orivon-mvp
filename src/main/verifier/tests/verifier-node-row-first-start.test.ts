@@ -9,7 +9,7 @@ import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE } from '../../../protocols/resolut
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
-import type { SchemeRowSource } from '../../../protocols/verifier-host/protocol.js'
+import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
 const FRESH_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000 + 24 * 60 * 60 * 1000
