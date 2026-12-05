@@ -186,7 +186,7 @@ describe('addressProvedByOf, for an address answer that names no node', () => {
 
 describe('usesChainNode', () => {
   const view = createStandardRegistry(OFFICIAL_MODULES).asView()
-  const reading = (...codes: string[]): Parameters<typeof usesChainNode>[0] => ({ uses: codes.map((code) => ({ code })) })
+  const reading = (...codes: string[]): Parameters<typeof usesChainNode>[0] => ({ uses: codes.map((code) => ({ code })) }) as never
 
   it('is true for a row that uses a code of a node of a chain, whichever profile of it', () => {
     expect(usesChainNode(reading('ETH_NET_0_1_READONLY'), view)).toBe(true)
@@ -199,7 +199,7 @@ describe('usesChainNode', () => {
 
   it('is false for a row that uses no code, a code that is no node\'s, a node that proves nothing, or a code nothing defines', () => {
     expect(usesChainNode(reading(), view)).toBe(false)
-    expect(usesChainNode({}, view)).toBe(false)
+    expect(usesChainNode({} as never, view)).toBe(false)
     expect(usesChainNode(reading('NAMES_0_3'), view)).toBe(false)
     expect(usesChainNode(reading('IPFS_0_1', 'ETH_PRICE_0_1'), view)).toBe(false)
     expect(usesChainNode(reading('NOPE_0_1'), view)).toBe(false)

@@ -43,7 +43,7 @@ export const UNNAMED_NODES = 'the nodes the name resolver read through, which it
  * Whether the row's declaration uses a code of a node of a chain, the kind of node whose answers a resolver's reads are proved through (`provedBy`): decided from the codes it declares, never
  * from who the row is. With no registry of standards to say which codes are nodes', a row that uses any code may be one.
  */
-export function usesChainNode (entry: Pick<IntegrationEntry, 'declaration' | 'uses'>, view: Pick<StandardRegistryView, 'lookup'> | undefined): boolean {
+export function usesChainNode (entry: IntegrationEntry, view: Pick<StandardRegistryView, 'lookup'> | undefined): boolean {
   return entryUses(entry).some(({ code }) => view === undefined || view.lookup(code)?.nodeKind === 'chain')
 }
 
