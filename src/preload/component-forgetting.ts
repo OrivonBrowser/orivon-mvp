@@ -92,6 +92,8 @@ export function createComponentForgetting (host: Pick<ComponentHost, 'forget' | 
         clearing = true
         // The stamps handed while the component is cleared are not the ones it was told, and stay.
         const before = [...stamps]
+        // The clear is asked on its own first: a component with a `clearing` export is wiped whole and is told nothing more, where its stamps one batch at a time would be a minute of work wasted.
+        // So the stamps are asked only once it said it has none, and an instance may start in that gap: the first batch stops it again before it enters the component, and nothing was erased in between.
         if (await host.clear() === 'unsupported') {
           const unsupported = await forget(before)
           clearLine = clearUnsupportedLine(before.length, before.length - unsupported)

@@ -117,8 +117,8 @@ describe('a component\'s background instance when the browser retires stamps', (
     expect(endings(port)).toEqual([{ type: 'background-ended', failure: 'limit' }])
   })
 
-  it('starts no instance between the batches of stamps a Clear tells a component with no clearing export, which are asked together and run one after the other', async () => {
-    const { port, events, clear, handed, backgroundRunning } = document(false)
+  it('starts no instance between the batches of stamps a Clear tells a component with no clearing export, which are asked together and run one after the other, and at most the one that the clear\'s own return lets start before them', async () => {
+    const { port, workers, events, clear, handed, backgroundRunning } = document(false)
     await settle()
     for (let at = 0; at < 130; at += 1) await handed(`stamp-${String(at)}`)
     clear(9)
@@ -130,6 +130,10 @@ describe('a component\'s background instance when the browser retires stamps', (
     expect(erasures.every((event) => event.at === 'erasure' && event.background === 0)).toBe(true)
     const between = events.slice(events.indexOf(erasures[1]!), events.indexOf(erasures[3]!))
     expect(between.filter((event) => event.at === 'start')).toEqual([])
+    // The stamps are asked only once the clear said the component has none, so an instance may start in that one gap; the first batch stops it again before it enters the component.
+    const gap = events.slice(events.indexOf(erasures[0]!), events.indexOf(erasures[1]!))
+    expect(gap.filter((event) => event.at === 'start')).toEqual([{ at: 'start', role: 'background' }])
+    expect(workers.filter((worker) => worker.role === 'background' && worker.terminated)).toHaveLength(2)
     // Afterwards the instance is running again.
     expect(backgroundRunning()).toBe(1)
     expect(endings(port)).toEqual([])
