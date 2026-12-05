@@ -88,23 +88,60 @@ describe('the space a page load is handed', () => {
 })
 
 type Message = Extract<FromHost, { type: 'protocol-call' }>
-const mount = (over: Partial<Message> = {}): Message => ({
-  type: 'protocol-call', id: 1, row: HANDLE, scheme: 'fixproto', onBehalfOf: 'load of fixproto://hello', partition: 'host-key', deadlineMs: 1000,
-  call: { fn: 'mount', name: 'hello', partition: 'host-key' }, origin: PAGE,
-  ...over
-})
+/** The key the host holds the mount of `origin` on `route` to, as the answerer is told to expect it. */
+const keyFor = (origin: string, route: string): string => `key(${origin},${route})`
+const mount = (over: Partial<Message> = {}): Message => {
+  const key = keyFor(over.origin ?? PAGE, over.route ?? 'direct')
+  return {
+    type: 'protocol-call', id: 1, row: HANDLE, scheme: 'fixproto', onBehalfOf: 'load of fixproto://hello', partition: key, deadlineMs: 1000,
+    call: { fn: 'mount', name: 'hello', partition: key }, origin: PAGE,
+    ...over
+  }
+}
 
 describe('a mount that names a page\'s origin', () => {
-  function answering (spaceOf: (origin: string, route: string) => { space: string, site?: string }, handed: (provider: string, space: string, site?: string) => void) {
+  function answering (spaceOf: (origin: string, route: string) => { space: string, site?: string }, handed: (provider: string, space: string, site?: string) => void, keyOf: ((origin: string, route: string) => string) | null = keyFor, log?: (line: string) => void) {
     const args: unknown[][] = []
     const answerer = createProtocolAnswerer({
       call: async (_principal, _code, _fn, given) => { args.push([...given]); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
       providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
       spaceOf: (origin, route) => spaceOf(origin, route),
+      ...(keyOf === null ? {} : { keyOf }),
+      ...(log === undefined ? {} : { log }),
       handed
     })
     return { answerer, args }
   }
+
+  it('is stamped only when the call\'s partition is the key the host holds that origin to: another site\'s origin under this key is denied, and nothing is stamped, handed or asked', async () => {
+    const told: string[] = []
+    const stamped: string[] = []
+    const { answerer, args } = answering((origin) => { stamped.push(origin); return { space: `stamp(${origin})`, site: 'victim.example' } }, (_provider, space) => { told.push(space) })
+    const victim = 'https://victim.example'
+    // The host's key is the page's own, and the origin named is another site's: the call proves only the page's.
+    expect(await answerer.answer(mount({ origin: victim, partition: keyFor(PAGE, 'direct'), call: { fn: 'mount', name: 'hello', partition: keyFor(PAGE, 'direct') } }), 1)).toEqual({ ok: false, code: 'denied' })
+    // A route the key was not made on.
+    expect(await answerer.answer(mount({ route: 'nym', partition: keyFor(PAGE, 'direct'), call: { fn: 'mount', name: 'hello', partition: keyFor(PAGE, 'direct') } }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(stamped).toEqual([])
+    expect(told).toEqual([])
+    expect(args).toEqual([])
+  })
+
+  it('is denied, and stamps nothing, when nothing says what key the origin has', async () => {
+    const told: string[] = []
+    const { answerer, args } = answering((origin) => ({ space: `stamp(${origin})` }), (_provider, space) => { told.push(space) }, null)
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(told).toEqual([])
+    expect(args).toEqual([])
+  })
+
+  it('is answered `unavailable`, and stamps nothing, when the key of the origin cannot be made', async () => {
+    const told: string[] = []
+    const { answerer, args } = answering((origin) => ({ space: `stamp(${origin})` }), (_provider, space) => { told.push(space) }, () => { throw new Error('the salt cannot be read') })
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'unavailable' })
+    expect(told).toEqual([])
+    expect(args).toEqual([])
+  })
 
   it('hands the row the stamp of the page and its site, never the host\'s key, and tells the sender the same', async () => {
     const told: string[] = []
@@ -122,18 +159,43 @@ describe('a mount that names a page\'s origin', () => {
     expect(args).toEqual([])
   })
 
-  it('is answered `unavailable`, and the row is not asked, when the browser cannot name the site\'s space', async () => {
+  it('is served with nothing kept, under a key made for the load alone, when the browser cannot name the site\'s space, and one line says so', async () => {
     const told: string[] = []
-    const { answerer, args } = answering(() => { throw new Error('code storage is stopped') }, (_provider, space) => { told.push(space) })
-    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'unavailable' })
-    expect(args).toEqual([])
+    const lines: string[] = []
+    const { answerer, args } = answering(() => { throw new Error('code storage is stopped') }, (_provider, space) => { told.push(space) }, keyFor, (line) => { lines.push(line) })
+    expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(mount({ id: 2 }), 1)).toMatchObject({ ok: true })
+    // The row is asked, with a key that is neither the host's nor the same twice, and no sender is told of either.
+    expect(args).toHaveLength(2)
+    const [first, second] = args.map((given) => given[2])
+    expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(second).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(new Set([first, second, keyFor(PAGE, 'direct')]).size).toBe(3)
     expect(told).toEqual([])
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('code storage is stopped')
+  })
+
+  it('says so once more when the space can be named again, with the loads that went without, and hands that load\'s stamp', async () => {
+    const told: string[] = []
+    const lines: string[] = []
+    let stopped = true
+    const { answerer } = answering((origin) => { if (stopped) throw new Error('code storage is stopped'); return { space: `stamp(${origin})`, site: 'bzz.orivon' } }, (_provider, space) => { told.push(space) }, keyFor, (line) => { lines.push(line) })
+    await answerer.answer(mount(), 1)
+    await answerer.answer(mount({ id: 2 }), 1)
+    await answerer.answer(mount({ id: 3 }), 1)
+    stopped = false
+    await answerer.answer(mount({ id: 4 }), 1)
+    await answerer.answer(mount({ id: 5 }), 1)
+    expect(told).toEqual([`stamp(${PAGE})`, `stamp(${PAGE})`])
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toContain('3 loads')
   })
 
   it('leaves the host\'s key as the space for a partition that names no origin: a code read\'s, which carries its own generation', async () => {
     const told: string[] = []
     const { answerer, args } = answering(() => { throw new Error('never asked') }, (_provider, space) => { told.push(space) })
-    const { origin: _origin, ...plain } = mount()
+    const { origin: _origin, ...plain } = mount({ partition: 'host-key', call: { fn: 'mount', name: 'hello', partition: 'host-key' } })
     expect(await answerer.answer(plain, 1)).toMatchObject({ ok: true })
     expect(args).toEqual([['fixproto', 'hello', 'host-key']])
     expect(told).toEqual(['host-key'])

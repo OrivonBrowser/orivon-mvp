@@ -110,6 +110,7 @@ const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff()
 const hostAsks = createHostAsks({
   send: (message) => { supervisor?.send(message) },
   mountSpace: (origin, route) => verifierMountSpace(origin, route),
+  partitionSalt: () => verifierStore().partitionSalt(),
   checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : await testnetCheckpoints.fresh(network) }
 })
 
