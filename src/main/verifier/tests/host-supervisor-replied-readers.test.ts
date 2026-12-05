@@ -4,6 +4,7 @@ import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { UNNAMED_READER } from '../../../protocols/verifier-host/protocol.js'
 import type { HostConfig, SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { HostSupervisor } from '../host-supervisor.js'
+import { MAX_REPLIED_NAMES, createRepliedReaders } from '../reader-claims.js'
 import type { HostProcess, SupervisorEvents } from '../host-supervisor.js'
 
 // The verifier host's word of the providers a name was proved through is held to what main replied with, on the way into main: the supervisor is where every reply of the host arrives.
@@ -103,10 +104,32 @@ describe('the row a mount says chose its records', () => {
     expect(line).not.toContain(HOST)
   })
 
-  it('holds, once the bound of names main keeps was reached, a mount that names no row as proved by a provider nobody rated, since the name may be one main forgot', async () => {
+  it('refuses a mount that names no row even once the bound of names main keeps was reached: an honest host always names the row, so the bound lifts nothing for it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const setup = harness({ of: () => undefined, bounded: () => true })
-    expect(provedByOf(await mountOf(setup, mount([REAL])))).toEqual([UNNAMED_READER])
+    await expect(mountOf(setup, mount([REAL]))).rejects.toThrow('main did not ask')
+  })
+
+  it('refuses a mount that names no row after the host chose 1,025 names of its own to be noted, which is how it reaches the bound without browsing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const readers = createRepliedReaders()
+    for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, 'r1', [REAL])
+    expect(readers.bounded()).toBe(true)
+    const setup = harness(readers)
+    await expect(mountOf(setup, mount([REAL]))).rejects.toThrow('main did not ask')
+  })
+
+  it('refuses a mount that names a row main gave no reply for on a name main still holds, past the bound, and holds one on a name main forgot', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const readers = createRepliedReaders()
+    for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, 'r1', [REAL])
+    readers.note(HOST, 'r1', [REAL])
+    expect(readers.bounded()).toBe(true)
+    const held = harness(readers)
+    await expect(mountOf(held, mount([REAL], 'r2'))).rejects.toThrow('main did not ask')
+    const forgotten = createRepliedReaders()
+    for (let at = 0; at <= MAX_REPLIED_NAMES; at++) forgotten.note(`n${String(at)}.eth`, 'r1', [REAL])
+    expect(provedByOf(await mountOf(harness(forgotten), mount([REAL], 'r2')))).toEqual([UNNAMED_READER])
   })
 
   it('says, once the bound of names main keeps was reached, that it was and that main cannot tell a host that lied from a name it forgot, and never that the host did not lie', async () => {

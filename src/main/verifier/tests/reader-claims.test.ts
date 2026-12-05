@@ -17,6 +17,7 @@ const outcomeRequest = { kind: 'name-outcome', host: HOST } as HostRequest
 const ROW = 'r1'
 const repliedWith = (...handles: string[]): RepliedClaims => ({ of: (name, row) => name === HOST && (row === undefined || row === ROW) ? new Set(handles) : undefined, bounded: () => false })
 const NONE: RepliedClaims = { of: () => undefined, bounded: () => false }
+const NONE_BOUNDED: RepliedClaims = { of: () => undefined, bounded: () => true }
 
 const outcome = (provedBy?: readonly string[]): NameOutcome => ({ kind: 'address', addresses: ['93.184.216.34'], ...(provedBy === undefined ? {} : { provedBy }) })
 const mount = (provedBy: readonly string[] | undefined, via: 'integration' | 'chain' = 'integration'): SiteProvenance => ({
@@ -248,10 +249,28 @@ describe('a mount whose row main did not ask about the name, while main holds ev
     expect(creditsUnaskedRow(mountRequest, { ...mount(undefined), nameRow: 'rowB' }, quiet)).toBe(false)
   })
 
-  it('is not refused once main has forgotten names, since the name may be one it replied for: the mount is held lower instead', () => {
+  it('is refused when it names no row whatever main has forgotten, since an honest host always names the row and the host can make main forget names on its own', () => {
     const readers = createRepliedReaders()
     for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, ROW, [REAL])
-    expect(creditsUnaskedRow(mountRequest, noRow(), readers)).toBe(false)
+    expect(readers.bounded()).toBe(true)
+    expect(creditsUnaskedRow(mountRequest, noRow(), readers)).toBe(true)
+    expect(creditsUnaskedRow(mountRequest, noRow(), NONE_BOUNDED)).toBe(true)
+  })
+
+  it('is refused, once main has forgotten names, when it names a row main gave no reply for on a name main still holds: eviction drops a whole name, so that name was not forgotten', () => {
+    const readers = createRepliedReaders()
+    for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, ROW, [REAL])
+    readers.note(HOST, 'rowA', [REAL])
+    expect(readers.bounded()).toBe(true)
+    expect(readers.of(HOST)).toBeDefined()
+    expect(creditsUnaskedRow(mountRequest, { ...mount([REAL]), nameRow: 'rowC' }, readers)).toBe(true)
+    expect(creditsUnaskedRow(mountRequest, { ...mount([REAL]), nameRow: 'rowA' }, readers)).toBe(false)
+  })
+
+  it('is not refused, once main has forgotten names, when it names a row for a name main holds nothing for: the name may be one it forgot, and the mount is held lower instead', () => {
+    const readers = createRepliedReaders()
+    for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, ROW, [REAL])
+    expect(readers.of(HOST)).toBeUndefined()
     expect(creditsUnaskedRow(mountRequest, { ...mount([REAL]), nameRow: 'rowC' }, readers)).toBe(false)
   })
 

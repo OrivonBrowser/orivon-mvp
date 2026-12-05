@@ -1,13 +1,15 @@
 // What main believes of the providers the verifier host says a name was proved through, and of the row that gave the name's records. The host is a process main treats as one that may lie, and
 // `provedBy` on a record or an address answer is its word of which providers a name resolver's own reads went through: it is how those providers' ratings reach a page's level (a chain step's
 // `answeredBy` is the host's word of a node it read itself, and is checked for form only). Main holds the word it gave the host itself, at each reply to a resolver's call
-// (`createRepliedReaders`), per name and per row of the person's order that answered it. The row alone says whose rating a page is held to, so while main holds the reply it gave for every name
-// asked, a mount whose records an integration gave and that names no row, or a row main gave no reply for on that name, is refused whole (`creditsUnaskedRow`): an honest host never sends one,
-// and holding it as proved by a provider nobody rated would show the page at Level 2 above a row rated Level 1. A `provedBy` that names a provider main gave no reply for, on the name it was
-// asked about, is held as the provider nobody can name (`UNNAMED_READER`), which is rated as no provider is. A host that names the real row and readers of its resolver loses nothing while main
-// keeps its name; past `MAX_REPLIED_NAMES` names the oldest is forgotten, and a name main has no reply for may then be a forgotten one, so a mount that names no row, or a row main has no reply
-// for, is held as proved by a provider nobody rated instead of refused. That page is held at the level of an unrated provider, which may be above the rating of a reader a truthful host named:
-// the bound trades that for a page that still loads.
+// (`createRepliedReaders`), per name and per row of the person's order that answered it. The row alone says whose rating a page is held to, so a mount whose records an integration
+// gave and that names no row is refused whole (`creditsUnaskedRow`), whatever main has forgotten: an honest host always names the row, and holding such a record as proved by a provider nobody
+// rated would show the page at Level 2 above a row rated Level 1. So is a mount that names a row main gave no reply for on that name, while main holds the reply it gave for every name and,
+// past the bound, while main still holds some reply for that name, since an eviction drops a whole name and a name main holds was not forgotten. A `provedBy` that
+// names a provider main gave no reply for, on the name it was asked about, is held as the provider nobody can name (`UNNAMED_READER`), which is rated as no provider is. A host that names the
+// real row and readers of its resolver loses nothing while main keeps its name; past `MAX_REPLIED_NAMES` names the oldest is forgotten, and a mount that names a row for a name main holds no
+// reply for may then be for a forgotten name, so it is held as proved by a provider nobody rated instead of refused. That page is held at the level of an unrated provider, which may be above the
+// rating of the row's reader. The bound is a residual a host can reach on its own: it chooses the names its calls are made on behalf of, so after it has had 1,025 of them noted, a name it
+// asked about earlier and main then forgot is held lower, not refused, whichever row it names. The bound trades that for a page that still loads after a long run.
 
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import { UNNAMED_READER } from '../../protocols/verifier-host/protocol.js'
@@ -67,15 +69,19 @@ export function createRepliedReaders (): RepliedReaders {
 }
 
 /**
- * Whether the host's reply to `request` credits a record an integration gave to no row, or to one main gave no reply for on the name asked, while main still holds the reply it gave for every
- * name (`bounded` is false): the row is what a page's rating is borrowed from, and an honest host names the row whose reply it read. Refused whole, never held, since a page held to no row
- * would be rated as an unrated provider is, which is above a row rated lower. A record no integration gave names no row, and a name main may have forgotten is held lower instead.
+ * Whether the host's reply to `request` credits a record an integration gave to no row, or to a row main gave no reply for on the name asked, where main would hold the reply: the row is what
+ * a page's rating is borrowed from, and an honest host names the row whose reply it read. Refused whole, never held, since a page held to no row would be rated as an unrated provider is,
+ * which is above a row rated lower. A mount that names no row is refused whether or not main has forgotten names, since the host can make main forget them. A named row main gave no reply
+ * for is refused while main holds every reply, and past the bound while main still holds the name (an eviction drops a whole name); for a name main holds nothing for, past the bound, it
+ * may be a forgotten one and the mount is held lower instead. A record no integration gave names no row.
  */
 export function creditsUnaskedRow (request: HostRequest, value: unknown, claims: RepliedClaims): boolean {
-  if ((request.kind !== 'mount' && request.kind !== 'provenance') || claims.bounded() || typeof value !== 'object' || value === null) return false
+  if ((request.kind !== 'mount' && request.kind !== 'provenance') || typeof value !== 'object' || value === null) return false
   const mount = value as SiteProvenance
   if (!mount.pointers.some((step) => step.step === 'contenthash' && step.provenance.via === 'integration')) return false
-  return mount.nameRow === undefined || claims.of(request.host, mount.nameRow) === undefined
+  if (mount.nameRow === undefined) return true
+  if (claims.of(request.host, mount.nameRow) !== undefined) return false
+  return !claims.bounded() || claims.of(request.host) !== undefined
 }
 
 /** The name a request asks the host about, when its reply may carry a `provedBy`: a mount, the provenance of one, and the outcome of a host. */
