@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 // What the two tests ask is the tab's own answer, so the fakes stand where the browser's records would: one developer name, and the names under `.alt` outside DNS.
 vi.mock('../../dev/eth-resolver.js', () => ({ isDevEthName: (host: string) => host === 'dev.eth' }))
@@ -13,6 +14,9 @@ const { useEngineSource } = await import('../search-engines.js')
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const search = (query: string): string => `https://search.example/?q=${encodeURIComponent(query)}`
 const gateway = (url: string): string | undefined => (url.startsWith('https://site.eth.limo/') ? url.replace('site.eth.limo', 'site.eth') : undefined)
+// A `.eth` name is its own origin while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('typedAddress', () => {
   // The package that serves ipfs:// has its rows in the registry, as in a running browser.

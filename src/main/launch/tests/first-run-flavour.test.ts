@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { flavourOfCommandLine, offerFirstRunFlavour } from '../first-run-flavour.js'
+
+// A link to a `.eth` name is read only while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const PACKAGED = ['/opt/Orivon/orivon']
 

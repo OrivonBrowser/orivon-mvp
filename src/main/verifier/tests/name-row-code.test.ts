@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
-import { nameResolutionSource } from '../../integrations/builtins/name-resolution.js'
+import { nameResolutionSource } from '../../integrations/tests/ens-row.test-helpers.js'
 import { builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { codeOf, mayAnswerAddress } from '../name-row-code.js'
 

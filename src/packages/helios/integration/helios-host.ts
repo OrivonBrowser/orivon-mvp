@@ -1,0 +1,44 @@
+// The Helios package's hidden page, as the browser serves it from the files it ships: it provides the Ethereum read codes from the light client it runs, like any network
+// node a site offers. Nothing starts at load: a client starts at the first call of a code and is given back when it has been idle for a while. Ethereum's client asks the servers
+// the person set on the package's page, once the carry of the earlier settings has ended; the test networks' clients ask Orivon's.
+import type { OrivonIntegrationHost } from '../../../contracts/index.js'
+import { DEFAULT_ENDPOINTS } from '../../../main/verifier/endpoints.js'
+import { carryGate, importOffered } from './carry.js'
+import { createChainImplementation } from './chain-implementation.js'
+import { createChainSource } from './chain-source.js'
+import { storedCheckpoints } from './checkpoints.js'
+import { ETHEREUM_CODE, HOODI_CODE, SEPOLIA_CODE } from './declaration.js'
+import { SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
+
+const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
+if (surface === undefined) throw new Error('this page is run by the browser as an integration')
+
+// The page's own `fetch`, taken before a light client puts its own in front of it: the requests of every client leave through it.
+const routed = globalThis.fetch.bind(globalThis)
+const fetch = async (url: string, init?: RequestInit): Promise<Response> => await routed(url, init)
+const storage = window.localStorage
+const store = storedCheckpoints(storage)
+
+// What an earlier version kept as the server settings, when the browser lends it, is kept here before any client can start on the person's choice.
+const carry = carryGate(importOffered({
+  fetch: async (input, init) => await routed(input, init),
+  storage,
+  sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
+  condition: (id, words) => { surface.condition(id, words) }
+}))
+
+const ethereum = createChainSource({
+  network: 'mainnet',
+  fetch,
+  store,
+  servers: async () => {
+    if (await carry.settled() === 'held') throw new ServersWaiting('the carry of your earlier servers did not finish: restart Orivon to try again')
+    return effectiveServers(readSettings(storage), DEFAULT_ENDPOINTS)
+  }
+})
+// The package's own page saves the person's choice in the storage this page shares: the next read starts a client on the new servers.
+window.addEventListener('storage', (event) => { if (event.key === SETTINGS_KEY || event.key === null) ethereum.release() })
+
+surface.provide(ETHEREUM_CODE, createChainImplementation({ host: surface, source: ethereum }))
+surface.provide(SEPOLIA_CODE, createChainImplementation({ host: surface, network: 'sepolia', source: createChainSource({ network: 'sepolia', fetch, store }) }))
+surface.provide(HOODI_CODE, createChainImplementation({ host: surface, network: 'hoodi', source: createChainSource({ network: 'hoodi', fetch, store }) }))

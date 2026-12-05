@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../../contracts/index.js'
 import { BUILTIN_MARK_FILES } from '../builtins/mark-digests.js'
 import { MARK_IDS } from '../builtins/marks.js'
-import { MAX_FRAGMENT_REFERENCES, builtInNamesOf, digestOf, takesBuiltInPlace, vetIcon } from '../icon-vetting.js'
+import { MAX_FRAGMENT_REFERENCES, builtInNamesOf, digestOf, ownMarkWords, shippedMarkWords, takesBuiltInPlace, vetIcon } from '../icon-vetting.js'
 import { icoOf, pngOf, svgOf, text, webpOf } from './icon-fixtures.js'
 
 const refusal = (bytes: Uint8Array): string | undefined => {
@@ -218,7 +218,8 @@ describe('the marks the build bundles', () => {
 })
 
 describe('takesBuiltInPlace', () => {
-  const builtIns = builtInNamesOf([{ name: 'Helios' }, { name: 'Boltz swaps' }, { name: "Orivon's ENS resolver" }], MARK_IDS)
+  // The reading is of whatever names it is given. The marks core lists are the ones it draws itself; Bitcoin and Ledger are marks a package carries, named here as a list that holds them would.
+  const builtIns = builtInNamesOf([{ name: 'Helios' }, { name: 'Boltz swaps' }, { name: "Orivon's ENS resolver" }], [...MARK_IDS, 'bitcoin', 'ledger'])
   const own = digestOf(pngOf(16, 16))
 
   it('lets a name and an icon of its own be drawn', () => {
@@ -297,5 +298,84 @@ describe('takesBuiltInPlace', () => {
     expect(name.length).toBeLessThanOrEqual(INTEGRATION_LIMITS.nameLength)
     expect(takesBuiltInPlace(name, own, builtIns)).toBe(false)
     expect(takesBuiltInPlace(`${name.slice(0, 40)} E N S`, own, builtIns)).toBe(true)
+  })
+})
+
+describe('takesBuiltInPlace against the packages the build ships', () => {
+  const marked = digestOf(pngOf(24, 24, [200, 40, 40]))
+  const own = digestOf(pngOf(16, 16))
+  const shipped = builtInNamesOf([], MARK_IDS, { names: ['Bitcoin', 'Ledger', 'Nostr', 'Wallet account'], marks: [marked] })
+
+  it('refuses the whole name of a shipped package, as it draws, beside any icon', () => {
+    for (const name of ['Bitcoin', 'BITCOIN', ' B i t c o i n ', 'Ledg\u0435r', 'Bitco\u0456n', 'L\u0435dger\u2122', 'Wallet account', 'W\u0430llet Account']) expect(takesBuiltInPlace(name, own, shipped), name).toBe(true)
+  })
+
+  it('refuses a whole name in the ASCII lookalikes of a shipped one, and of the browser\'s own: l, i and 1, 0 and o, rn and m, vv and w', () => {
+    for (const name of ['N0str', 'Bltcoin', 'B1tcoin', 'Vvallet account', 'Orlvon', 'ORIVON', 'Or1von']) expect(takesBuiltInPlace(name, own, shipped), name).toBe(true)
+    expect(takesBuiltInPlace('rnaker', own, builtInNamesOf([], [], { names: ['Maker'], marks: [] }))).toBe(true)
+  })
+
+  it('never refuses a name that only holds a shipped name or its lookalike', () => {
+    for (const name of ['N0str Relay Picker', 'Bltcoin Price Feed', 'Wallet accounts']) expect(takesBuiltInPlace(name, own, shipped), name).toBe(false)
+  })
+
+  it('never refuses a name that only holds a shipped package\'s, or one that is another word', () => {
+    for (const name of ['Bitcoin Price Feed', 'Nostr Relay Picker', 'Ledger Connect', 'Bitcoins', 'Acme wallet']) expect(takesBuiltInPlace(name, own, shipped), name).toBe(false)
+  })
+
+  it('refuses the mark of a shipped package byte for byte, beside any name, and only that file', () => {
+    expect(takesBuiltInPlace('Acme feed', marked, shipped)).toBe(true)
+    expect(takesBuiltInPlace('Acme feed', digestOf(new Uint8Array([...pngOf(24, 24, [200, 40, 40]), 0])), shipped)).toBe(false)
+  })
+
+  it('reads nothing of a package when none is shipped', () => {
+    const none = builtInNamesOf([], MARK_IDS)
+    expect(takesBuiltInPlace('Ledg\u0435r', own, none)).toBe(false)
+    expect(takesBuiltInPlace('Acme feed', marked, none)).toBe(false)
+  })
+})
+
+describe('shippedMarkWords', () => {
+  const names = ['Orivon Wallet', 'Orivon Bitcoin', 'Ledger Live path', 'Nostr (NIP-06)', 'ENS', 'Helios', 'Lens', 'Default search']
+
+  it('is the stem of each bundled mark that a name the build ships holds as a word, and nothing for a service no name holds', () => {
+    expect(shippedMarkWords(names).sort()).toEqual(['bitcoin', 'ens', 'ledger', 'nostr', 'orivon'])
+    expect(shippedMarkWords(['Default search'])).toEqual([])
+    expect(shippedMarkWords([])).toEqual([])
+  })
+
+  it('reads a name by the words it draws: lookalike letters, a cut by case or a mark, and no word that only holds a stem', () => {
+    expect(shippedMarkWords(['L\u0435dger Live', 'BitcoinPay', 'Nostr\u2122'])).toEqual(['bitcoin', 'ledger', 'nostr'])
+    expect(shippedMarkWords(['Bitcoins', 'Ledgerlike', 'Lens'])).toEqual([])
+  })
+
+  it('reads a run of words as one word: a name holds a stem across a space or a change of case, and no stem a run only contains', () => {
+    expect(shippedMarkWords(['OpenRouter', 'Bit Torrent']).sort()).toEqual(['bittorrent', 'openrouter'])
+    expect(shippedMarkWords(['Open Router models']).sort()).toEqual(['openrouter'])
+    expect(shippedMarkWords(['Orivon Wallet'])).toEqual(['orivon'])
+    expect(shippedMarkWords(['Bit Torrents', 'Open Routers'])).toEqual([])
+  })
+
+  it('has no word for a service with no bundled mark, and gives each stem of the bundled list when the build names them all', () => {
+    expect(shippedMarkWords(['Helios'])).toEqual([])
+    const stems = Object.keys(BUILTIN_MARK_FILES).map((file) => file.replace(/\.[^.]+$/, '')).sort()
+    expect(shippedMarkWords(stems.map((stem) => `${stem.toUpperCase()} service`)).sort()).toEqual(stems)
+  })
+})
+
+describe('ownMarkWords', () => {
+  it('is the stem of an icon or picture file the package ships that the package\'s own name holds as a word', () => {
+    expect(ownMarkWords('Acme', ['acme.png'])).toEqual(['acme'])
+    expect(ownMarkWords('Acme Pay', ['icons/ACME.svg', undefined])).toEqual(['acme'])
+    expect(ownMarkWords('Acm\u0435', ['icons/acme.webp'])).toEqual(['acme'])
+    expect(ownMarkWords('AcmePay', ['acmepay.png'])).toEqual(['acmepay'])
+    expect(ownMarkWords('Acme Pay', ['acmepay.png'])).toEqual(['acmepay'])
+  })
+
+  it('is nothing for a file named for one integration of the package, for nothing, or for another word the name only starts with', () => {
+    expect(ownMarkWords('Default feeds', ['icons/beta.png', 'icons/gamma.svg'])).toEqual([])
+    expect(ownMarkWords('Acme', ['icon.svg', 'picture.png', '', 'icons/'])).toEqual([])
+    expect(ownMarkWords('Acmeville', ['acme.png'])).toEqual([])
+    expect(ownMarkWords('Acme', [])).toEqual([])
   })
 })

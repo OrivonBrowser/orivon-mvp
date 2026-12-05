@@ -6,13 +6,17 @@ import type { NameRowState } from '../name-router.js'
 import { lineOf } from '../resolution/progress.js'
 import type { StepReport } from '../resolution/progress.js'
 import type { ResolveOptions } from '../resolution/providers.js'
+import { closedNamespaceWords } from '../closed-namespace.js'
 import { ResolutionError, installedResolverTitle } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 
-/** What one row said of a name. `unproven`: nothing was found by the word of a source that proves nothing, so no other row may take the name; `failure` is what it said, when it said something. */
+/**
+ * What one row said of a name. `unproven`: nothing was found by the word of a source that proves nothing, so no other row may take the name; `failure` is what it said, when it said something.
+ * `provedBy` of addresses: the handles main gave the providers the resolver's own reads went through (records carry them in their provenance).
+ */
 export type RowAnswer =
   | { readonly kind: 'records', readonly records: readonly NameRecord[], readonly answeredBy: string }
-  | { readonly kind: 'addresses', readonly addresses: readonly string[], readonly answeredBy: string }
+  | { readonly kind: 'addresses', readonly addresses: readonly string[], readonly answeredBy: string, readonly provedBy?: readonly string[] }
   | { readonly kind: 'nothing', readonly unproven?: true, readonly failure?: ResolutionError }
 
 /** Asks one row for a name. Throws a `ResolutionError`: `not-found` is a nothing, any other failure ends the chain. */
@@ -24,12 +28,12 @@ export type AskRow = (name: string, signal: AbortSignal, report: StepReport | un
  */
 export type ChainRow =
   | { readonly kind: 'integration', readonly state: NameRowState, readonly name: string, readonly ask: AskRow, readonly own?: true, readonly handle?: string }
-  | { readonly kind: 'engine', readonly state: 'on' | 'off' }
+  | { readonly kind: 'engine', readonly state: 'on' | 'off', readonly closed?: string }
 
 /** Where a chain ended. `stop` carries the error a page is made from. `row`: the handle of the row whose records ended it. */
 export type ChainEnd =
   | { readonly kind: 'records', readonly records: readonly NameRecord[], readonly answeredBy: string, readonly row?: string }
-  | { readonly kind: 'addresses', readonly addresses: readonly string[], readonly answeredBy: string }
+  | { readonly kind: 'addresses', readonly addresses: readonly string[], readonly answeredBy: string, readonly provedBy?: readonly string[] }
   | { readonly kind: 'engine' }
   | { readonly kind: 'stop', readonly reason: NameStop, readonly error: ResolutionError }
 
@@ -64,6 +68,18 @@ function stopOf (error: ResolutionError, reason: NameStop = error.failure): Chai
   return { kind: 'stop', reason, error }
 }
 
+/** Why the group is closed, when its engine row says so (a name resolver the build lists for the namespace is not added yet). */
+function closedWhyOf (rows: readonly ChainRow[]): string | undefined {
+  for (const row of rows) if (row.kind === 'engine' && row.closed !== undefined) return row.closed
+  return undefined
+}
+
+/** The end of a name under a closed namespace: not "nothing found", since no row was asked, but that the resolver for the namespace is not added yet. */
+function closedStop (name: string, why: string): ChainEnd {
+  const words = closedNamespaceWords(name, why)
+  return stopOf(new ResolutionError('unavailable', words, false, words))
+}
+
 /** The rows that end the chain on a page of their own, or that are asked: the rows up to and including the first that is stopped or revoked, and none after the engine. */
 function reachable (rows: readonly ChainRow[]): readonly ChainRow[] {
   const reached: ChainRow[] = []
@@ -78,6 +94,9 @@ function reachable (rows: readonly ChainRow[]): readonly ChainRow[] {
 
 /** Whether any row is asked, or ends the chain with a page about it: false when every integration row is off. */
 export const isChainAvailable = (rows: readonly ChainRow[]): boolean => reachable(rows).length > 0
+
+/** Why the group's names are held while no row of it is available, when the cause is that a name resolver the build lists for the namespace is not added yet. */
+export const chainClosedWhy = (rows: readonly ChainRow[]): string | undefined => isChainAvailable(rows) ? undefined : closedWhyOf(rows)
 
 /**
  * What the loading screen calls the step that walks the rows: each row that is asked by its name, consecutive installed ones by one name (the kind, when
@@ -109,6 +128,7 @@ export async function walkChain (rows: readonly ChainRow[], name: string, { sign
   const asking = reachable(rows).filter((row) => row.kind === 'integration' && row.state === 'on').length
   let asked = 0
   let reason: ResolutionError | undefined
+  const closed = closedWhyOf(rows)
   for (const row of rows) {
     signal.throwIfAborted()
     if (row.state === 'off') continue
@@ -125,7 +145,7 @@ export async function walkChain (rows: readonly ChainRow[], name: string, { sign
     try {
       const answer = await row.ask(name, signal, said, options)
       if (answer.kind === 'records') return { kind: 'records', records: answer.records, answeredBy: answer.answeredBy, ...(row.handle === undefined ? {} : { row: row.handle }) }
-      if (answer.kind === 'addresses') return { kind: 'addresses', addresses: answer.addresses, answeredBy: answer.answeredBy }
+      if (answer.kind === 'addresses') return { kind: 'addresses', addresses: answer.addresses, answeredBy: answer.answeredBy, ...(answer.provedBy === undefined ? {} : { provedBy: answer.provedBy }) }
       if (answer.unproven === true) return stopOf(answer.failure ?? new ResolutionError('not-found', `${row.name} found nothing, and does not prove its answers`), 'not-found')
       reason = answer.failure ?? reason
     } catch (error) {
@@ -135,14 +155,15 @@ export async function walkChain (rows: readonly ChainRow[], name: string, { sign
       reason = failure
     }
   }
-  return stopOf(reason ?? new ResolutionError('not-found', 'no usable record'))
+  if (reason !== undefined) return stopOf(reason)
+  return closed === undefined ? stopOf(new ResolutionError('not-found', 'no usable record')) : closedStop(name, closed)
 }
 
 /** What a front is told of where a chain ended: never a record, only the kind of answer and, for a stop, the reason. */
 export function outcomeOf (end: ChainEnd): NameOutcome {
   switch (end.kind) {
     case 'records': return { kind: 'content' }
-    case 'addresses': return { kind: 'address', addresses: end.addresses }
+    case 'addresses': return { kind: 'address', addresses: end.addresses, ...(end.provedBy === undefined ? {} : { provedBy: end.provedBy }) }
     case 'engine': return { kind: 'engine' }
     case 'stop': return { kind: 'stop', reason: end.reason }
   }

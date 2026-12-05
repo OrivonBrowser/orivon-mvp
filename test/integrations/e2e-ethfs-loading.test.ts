@@ -18,7 +18,7 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import { encodeUpload } from '../../src/protocols/ethfs/encoding.js'
 import { formatEthUrl } from '../../src/protocols/ethfs/eth-url.js'
 import { FakeChain } from '../../src/protocols/ethfs/tests/chain.test-helpers.js'
-import { ETHFS_DECLARATION, ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
+import { ETHFS_DECLARATION, ETHFS_NAME, ETHFS_ROW_ID } from '../../src/packages/ethfs/integration/declaration.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, evaluateRetrying, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
@@ -145,19 +145,22 @@ it('[app:eth-address-loads-a-file-from-ethereum] loads a file stored on Ethereum
       for (const view of running.windows().filter((each) => each.url() === `https://${chain.plain}.eth.orivon/`)) served.push(await evaluateRetrying(view, () => document.body?.dataset['chain']))
       check(`and serves it at the origin of its pointer (${JSON.stringify(served)})`, served.includes('on chain'))
       const typedInfo = await siteInfoText(running, chrome)
-      check(`the site info names the EthFS row as the source (${typedInfo.slice(0, 300).replaceAll('\n', ' | ')})`, typedInfo.includes('Loaded from') && typedInfo.includes(ETHFS_SOURCE))
+      // A typed address is a page the integration serves for the scheme it claims: the site info says "Served by" that integration, with the address and what the mount reads, and no load row (docs/architecture/integrations.md, "The trust of a page a claimed scheme serves").
+      const servedWords = typedInfo.replaceAll('\n', ' | ')
+      check(`the site info says the eth:// integration served it, with the address and what the mount reads, and names no load row (${servedWords.slice(0, 1800)})`, servedWords.includes('Served by') && servedWords.includes(ETHFS_NAME) && servedWords.includes(url(chain.plain)) && servedWords.includes(`ethfs:${chain.plain.slice(2)}`) && !servedWords.includes('Loaded from'))
 
       // A name loads it from its `content.ethfs` record, and a file gzipped as the web uploader writes it from an `eth://` contenthash.
       await clickAddressBarRetrying(chrome, 'record.eth')
       check('a name loads the file its content.ethfs record names', (await waitForTab(chrome, { title: 'on chain' }, LOAD_TIMEOUT_MS)).ok)
       await clickAddressBarRetrying(chrome, 'hash.eth')
-      check('a name loads a gzipped file from its eth:// contenthash', (await waitForTab(chrome, { title: 'on chain gzipped' }, LOAD_TIMEOUT_MS)).ok)
+      const gz = await waitForTab(chrome, { title: 'on chain gzipped' }, LOAD_TIMEOUT_MS)
+      check(`a name loads a gzipped file from its eth:// contenthash (${JSON.stringify(gz)})`, gz.ok)
 
       // A chunk the node changed is refused, and the name's next record loads.
       await clickAddressBarRetrying(chrome, 'twin.eth')
       check('a chunk the node changed is not shown, and the next record of the name loads', (await waitForTab(chrome, { title: 'twin fallback' }, LOAD_TIMEOUT_MS)).ok)
       const fallbackInfo = await siteInfoText(running, chrome)
-      check(`the site info names the EthFS row as tried first, for data that failed its check (${fallbackInfo.slice(0, 400).replaceAll('\n', ' | ')})`, fallbackInfo.includes('Tried first') && fallbackInfo.includes(`${ETHFS_SOURCE} sent data that failed its check`))
+      check(`the site info names the EthFS row as tried first, for data that failed its check (${fallbackInfo.slice(0, 1800).replaceAll('\n', ' | ')})`, fallbackInfo.includes('Tried first') && fallbackInfo.includes(`${ETHFS_SOURCE} sent data that failed its check`))
 
       // An address no file is stored at.
       await clickAddressBarRetrying(chrome, url('0x00000000000000000000000000000000000000e1'))

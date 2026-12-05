@@ -279,11 +279,11 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(report.browser.logReads)).not.toContain('0xe91d')
   })
 
-  it('states how the changes of where a name points ended as one count for each outcome, and nothing else', () => {
-    expect(diagnostics.browser.nameChanges).toEqual({ sent: 1, seen: 2, declined: 1, 'not-manager': 1, 'no-resolver': 0, failed: 0, invalid: 0, unjudged: 1, unreachable: 0, wallet: 0, stopped: 0 })
+  it('states how the reading of each declared name call ended as one count for each outcome, and nothing else', () => {
+    expect(diagnostics.browser.nameChanges).toEqual({ read: 3, changed: 1, unread: 0, dormant: 2, 'not-read': 1 })
     const wider = { ...FACTS.browser.nameChanges, name: 'site.eth', value: 'ipns://k51qzi5', transaction: '0x00' }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameChanges: wider } })
-    expect(Object.keys(report.browser.nameChanges)).toEqual(['sent', 'seen', 'declined', 'not-manager', 'no-resolver', 'failed', 'invalid', 'unjudged', 'unreachable', 'wallet', 'stopped'])
+    expect(Object.keys(report.browser.nameChanges)).toEqual(['read', 'changed', 'unread', 'dormant', 'not-read'])
     expect(JSON.stringify(report.browser.nameChanges)).not.toContain('site.eth')
   })
 
@@ -296,13 +296,15 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(report.browser.nameRouter)).not.toContain('secret')
   })
 
-  it('states what the judgement of a name found as a count for each fixed word of each group, and nothing else', () => {
-    expect(diagnostics.browser.nameJudgements).toEqual({ registry: { v1: 3, v2: 2 }, entry: { own: 4, ancestor: 1 }, setter: { name: 2, node: 3 }, resolver: { direct: 4, mirrored: 1 }, records: { inherited: 1, unknown: 0 }, unjudged: { owner: 0, 'resolver-not-found': 1, 'resolver-not-judged': 0, 'resolver-not-read': 0, 'v2-refuses': 1 } })
-    const wider = { ...FACTS.browser.nameJudgements, name: 'site.eth', registry: { ...FACTS.browser.nameJudgements.registry, '0x2553c09b': 7 }, resolver: { direct: 1, mirrored: 'site.eth' } }
+  it('states what the reading of a name call found as a count for each fixed word of each group, and nothing else', () => {
+    expect(diagnostics.browser.nameJudgements).toEqual(FACTS.browser.nameJudgements)
+    expect(diagnostics.browser.nameJudgements).toMatchObject({ now: { proven: 2, unproven: 1, unread: 0, none: 0 }, records: { inherited: 1, set: 1, unknown: 1 } })
+    const wider = { ...FACTS.browser.nameJudgements, name: 'site.eth', now: { ...FACTS.browser.nameJudgements.now, '0x2553c09b': 7 }, records: { inherited: 1, set: 'site.eth', unknown: 0 } }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameJudgements: wider as never } })
-    expect(Object.keys(report.browser.nameJudgements)).toEqual(['registry', 'entry', 'setter', 'resolver', 'records', 'unjudged'])
-    expect(Object.keys(report.browser.nameJudgements.registry)).toEqual(['v1', 'v2'])
-    expect(report.browser.nameJudgements.resolver).toEqual({ direct: 1, mirrored: 0 })
+    expect(Object.keys(report.browser.nameJudgements)).toEqual(['now', 'records', 'landed', 'unread'])
+    expect(Object.keys(report.browser.nameJudgements.now)).toEqual(['proven', 'unproven', 'unread', 'none'])
+    expect(report.browser.nameJudgements.records).toEqual({ inherited: 1, set: 0, unknown: 0 })
+    expect(report.browser.nameJudgements.landed).toEqual({ seen: 2, 'not-seen-yet': 1 })
     expect(JSON.stringify(report.browser.nameJudgements)).not.toMatch(/site\.eth|0x2553/)
   })
 

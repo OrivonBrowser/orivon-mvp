@@ -9,7 +9,7 @@ import { nodeDeclaration, resolverDeclaration } from './support.js'
 const read = standardsWith()
 const optional = { code: 'ETH_0_1', optional: true }
 const rowsOf = (declaration: Integration): ReadonlyArray<{ readonly id: string, readonly switchable: boolean }> =>
-  groupRowsOf(declaration, plannedUses(declaration, read), [], read.view).get('ETH_0_1') ?? []
+  groupRowsOf(declaration, plannedUses(declaration, read), [], false, read.view).get('ETH_0_1') ?? []
 
 describe('the switches of a key code an integration uses', () => {
   it('are offered to one that passes no data on: a tunnel provides nothing', () => {
@@ -39,7 +39,7 @@ describe('the switches of a key code an integration uses', () => {
 
   it('are offered, for the plan group, to the storage node a tab loads: it pays from the calling site\'s address', () => {
     const writer = withUses(nodeDeclaration('n', ['ETHFS_0_1']), { code: 'ETH_0_1_PLAN', optional: true })
-    const rows = groupRowsOf(writer, plannedUses(writer, read), [], read.view).get('ETH_0_1_PLAN') ?? []
+    const rows = groupRowsOf(writer, plannedUses(writer, read), [], false, read.view).get('ETH_0_1_PLAN') ?? []
     expect(rows.map((row) => row.id)).toEqual(['plan'])
     expect(rows.every((row) => row.switchable)).toBe(true)
   })

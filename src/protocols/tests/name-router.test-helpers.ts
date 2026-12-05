@@ -19,3 +19,5 @@ export function routeFound (...domains: readonly string[]): void {
 export const ETH_PATHS = { integration: ['eth'], engine: [], other: 'engine', found: [] } as const
 /** `.eth` and `.og` on the integration path, as the rows Orivon ships put them. */
 export const ETH_OG_PATHS = { integration: ['eth', 'og'], engine: [], other: 'engine', found: [] } as const
+/** The row `.eth` has in the host's config once the ENS package is installed: a group of one integration row. A test build's fixture names are answered ahead of it, so a unit that serves one needs the group, never an answer from the row. */
+export const ETH_ROWS = [{ namespace: '.eth', handle: 'ens', name: 'ENS', reaches: false }] as const

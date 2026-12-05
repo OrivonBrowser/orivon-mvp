@@ -2,10 +2,10 @@
 // preload is declared to run in is `integration-host-launch.ts`). Everything the page can call is a closure over state that stays in the isolated
 // world (T17); nothing here keeps a reference the page could reach. The page-facing half is integration-host-world.ts.
 import { AGENT_MODES, AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.js'
-import type { AgentMode, AgentPlanStep } from '../contracts/index.js'
+import type { AgentMode, AgentPlanStep, OtherRecordsWord } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import { MAX_CONDITION_ID_CHARS, conditionWordsOf } from '../integrations/condition-report.js'
-import { MAX_FAILURE_DETAIL, failureDetailOf, isProofAsk, isProvenBlock, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
+import { MAX_FAILURE_DETAIL, failureDetailOf, isOtherRecordsWord, isProofAsk, isProvenBlock, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ProofAsk, RowAsk, ToIntegration } from '../integrations/host-protocol.js'
 import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
 import { MAX_STEP_DETAIL, fractionOf, lineOf } from '../protocols/resolution/progress.js'
@@ -52,7 +52,7 @@ export interface HostBridge {
   readonly provide: (code: string, names: readonly string[], dispatch: HostDispatch, abort: (id: number) => void, pull: HostPull) => void
   readonly use: (codes: readonly string[], groups: readonly string[] | undefined) => Promise<ReadonlyArray<HostCodeSpec | null>>
   /** With `proof`, resolves to `{ value, proven, block? }` as the browser answered it, for a call that asked for the proof beside the answer. */
-  readonly callCode: (code: string, fn: string, args: readonly unknown[], serving: number | undefined, proof?: ProofAsk) => Promise<unknown>
+  readonly callCode: (code: string, fn: string, args: readonly unknown[], serving: number | undefined, proof?: ProofAsk, otherRecords?: OtherRecordsWord) => Promise<unknown>
   /** A call of a function that streams its result, as the closures a `CodeStream` is made from in the main world; the browser opens the stream and sends an item only when a read asks. */
   readonly callStream: (code: string, fn: string, args: readonly unknown[], serving: number | undefined) => StreamSource
   /** An AI agent's plan, as the browser asks the person about it. Present only in the host of an AI agent. */
@@ -367,9 +367,10 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       post({ type: 'ready', provides: [...provided.keys()] })
     },
     use: async (codes, groups) => await request((id) => groups === undefined ? { type: 'use', id, codes: [...codes] } : { type: 'use', id, codes: [...codes], groups: [...groups] }) as ReadonlyArray<HostCodeSpec | null>,
-    callCode: async (code, fn, args, serving, proof) => {
+    callCode: async (code, fn, args, serving, proof, otherRecords) => {
       if (proof !== undefined && !isProofAsk(proof)) throw refusal('invalid', 'proof is with or only')
-      return await request((id) => ({ type: 'call-code', id, code, fn, args: [...args], ...(serving === undefined ? {} : { serving }), ...(proof === undefined ? {} : { proof }) }), proof === undefined ? undefined : true)
+      if (otherRecords !== undefined && !isOtherRecordsWord(otherRecords)) throw refusal('invalid', 'otherRecords is inherited, set or unknown')
+      return await request((id) => ({ type: 'call-code', id, code, fn, args: [...args], ...(serving === undefined ? {} : { serving }), ...(proof === undefined ? {} : { proof }), ...(otherRecords === undefined ? {} : { otherRecords }) }), proof === undefined ? undefined : true)
     },
     callStream: (code, fn, args, serving) => {
       const id = nextId++

@@ -42,6 +42,18 @@ describe('the host\'s asker of an Ethereum node main reaches', () => {
     expect(said).toEqual([{ proven: true, block: 12 }, { proven: false }])
   })
 
+  it('tells the call the nodes the resolver it asked read through, beside what it said of its proof, and nothing of them when main named none', async () => {
+    const { asker } = setup()
+    const said: Array<{ proven: boolean, block?: number, provedBy?: readonly string[] }> = []
+    const first = asker.ask({ ...ask, proof: (proof) => { said.push(proof) } })
+    const second = asker.ask({ ...ask, proof: (proof) => { said.push(proof) } })
+    asker.reply({ type: 'code-reply', id: 1, ok: true, value: 1, provedBy: ['na', 'nb'] })
+    asker.reply({ type: 'code-reply', id: 2, ok: true, value: 2, proven: true, block: 3 })
+    await first
+    await second
+    expect(said).toEqual([{ proven: false, provedBy: ['na', 'nb'] }, { proven: true, block: 3 }])
+  })
+
   it('numbers every call, and pairs each reply with its call alone', async () => {
     const { asker, calls } = setup()
     const first = asker.ask(ask)

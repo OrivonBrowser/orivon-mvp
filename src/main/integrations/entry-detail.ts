@@ -16,7 +16,7 @@ import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, hidAccessRow, integrationGrantRow, nameResolutionRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, integrationGrantRow, nameResolutionRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
 import { useGroupWords } from '../consent/use-group-words.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
@@ -226,7 +226,6 @@ const COPY_WORDS = 'It runs there as a copy. What changes there is forgotten whe
 const LATER = 'A private window that is already open is not changed.'
 const ACCOUNT_COPY = 'It starts there with a copy of its own storage, so the same keys sign there. The copy is deleted when the private window ends, and a key created there is lost with it.'
 const BUILT_IN_WORDS = 'Orivon runs it there too. What changes there is forgotten when the window closes.'
-const BUILT_IN_ACCOUNT = 'It signs there from the same keys. Creating or importing an account stays unavailable in a private window.'
 const EXTENSION_WORDS = 'Whether an extension runs in a private window is set on the extensions page, in its details.'
 const VAULT_WORDS = 'Saved passwords are not offered in a private window.'
 const PAYMENT_WORDS = 'Payments are not available in a private window.'
@@ -238,7 +237,7 @@ export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | '
   if (entry.origin !== undefined && isUnpackedOrigin(entry.origin)) return UNPACKED_WORDS
   if (entry.type === 'extension') return EXTENSION_WORDS
   if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
-  if (entry.builtIn && entry.type !== 'ai-agent') return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
+  if (entry.builtIn && entry.type !== 'ai-agent') return `${BUILT_IN_WORDS} ${LATER}`
   return `${entry.type === 'account' ? `${COPY_WORDS} ${ACCOUNT_COPY}` : COPY_WORDS} ${LATER}`
 }
 
@@ -275,7 +274,7 @@ function useWords (title: string | undefined, code: string, groups: readonly str
 
 function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], grant: IntegrationGrant | undefined, facts: DetailFacts): DetailUse[] {
   const declared = first.declaration?.uses ?? []
-  const rows = first.declaration === undefined || grant === undefined || facts.useGroups === undefined ? undefined : groupRowsOf(first.declaration, facts.useGroups.plan(first.declaration), grant.uses, facts.useGroups.view)
+  const rows = first.declaration === undefined || grant === undefined || facts.useGroups === undefined ? undefined : groupRowsOf(first.declaration, facts.useGroups.plan(first.declaration), grant.uses, first.builtIn, facts.useGroups.view)
   return usesFactsOf(first, all, grant, facts).map((fact): DetailUse => {
     const groups = grant?.uses.find((granted) => granted.code === fact.code)?.groups ?? []
     const listed = rows?.get(fact.code)
@@ -318,24 +317,31 @@ function nameCallsWordsOf (entry: IntegrationEntry): string {
 /** A stored item that is a server of an earlier shape or a kind row: the ledger holds the kinds, and the page lists them from it. */
 const LEDGER_OR_EARLIER = /^(net|capability):/
 
-/** Each kind of the declaration the broker's ledger holds for the principal now, in the words the install question drew it, read-only. */
-function heldKindRows (first: IntegrationEntry, facts: DetailFacts): DetailGrant[] {
-  const principal = first.principal
-  const held = facts.heldKind
-  if (principal === undefined || first.declaration === undefined || held === undefined) return []
-  return capabilityRowsOf(first.declaration).flatMap((row): DetailGrant[] => row.capability !== undefined && held(principal, row.capability) ? [{ id: row.id, words: row.words, icon: row.capability, risk: row.risk, optional: false, on: true }] : [])
-}
+/** The kinds a USB device or the camera is held by: the page lists them even when the ledger no longer holds them, shown off. */
+const LISTED_WHEN_NOT_HELD: readonly CapabilityKind[] = ['devices.hid', 'media.camera']
 
+/**
+ * The rows of the kinds the declaration lists in `capabilities` that the broker's ledger holds for the principal now, in the words the install question drew them, read-only.
+ * A USB or camera kind the ledger no longer holds is shown off, and the devices the person approved are named under the USB row.
+ */
+function heldKindRows (first: IntegrationEntry, facts: DetailFacts): DetailGrant[] {
+  const { declaration, principal } = first
+  if (principal === undefined || declaration === undefined) return []
+  return capabilityRowsOf(declaration).flatMap((row): DetailGrant[] => {
+    const kind = row.capability
+    if (kind === undefined) return []
+    const on = facts.heldKind?.(principal, kind) === true
+    if (!on && !LISTED_WHEN_NOT_HELD.includes(kind)) return []
+    const devices = kind === 'devices.hid' ? facts.approvedDevices?.(principal) ?? [] : []
+    return [{ id: row.id, words: row.words, ...(devices.length === 0 ? {} : { detail: `${devices.join(', ')} (approved)` }), icon: kind, risk: row.risk, optional: false, on }]
+  })
+}
 function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined, facts: DetailFacts): DetailGrant[] {
   const recorded = (grant?.grants ?? []).filter((item) => !LEDGER_OR_EARLIER.test(item.id)).map((item) => {
-    const hid = item.id === HID_GRANT_ID && first.declaration?.type === 'account' ? first.declaration.hid : undefined
-    const devices = hid === undefined || first.principal === undefined ? [] : facts.approvedDevices?.(first.principal) ?? []
-    const camera = item.id === CAMERA_GRANT_ID && first.declaration?.type === 'account' && first.declaration.camera === true
-    const answers = item.id === BROWSER_CALLS_GRANT_ID && first.declaration !== undefined ? facts.browserCallsDetail?.(first.declaration) : undefined
-    const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : answers
+    const detail = item.id === BROWSER_CALLS_GRANT_ID && first.declaration !== undefined ? facts.browserCallsDetail?.(first.declaration) : undefined
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === BROWSER_CALLS_GRANT_ID ? BROWSER_CALLS_WORDS : item.id === first.type ? typeWordsOf(first) : hid !== undefined ? hidAccessRow(hid).words : camera ? cameraAccessRow().words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === BROWSER_CALLS_GRANT_ID ? BROWSER_CALLS_WORDS : item.id === first.type ? typeWordsOf(first) : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
       ...(detail === undefined ? {} : { detail }),
       icon: grantIconOf(item.id, first.type),
       risk: item.risk,

@@ -1,16 +1,20 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PLAIN_ORIGIN, ProtocolAddresses, isShownScheme, labelFor } from '../address.js'
-import { ENS } from '../ens/descriptor.js'
 import { SWARM } from '../../packages/swarm/reader/tests/swarm-protocol.test-helpers.js'
 import { IPFS } from '../../packages/ipfs/reader/tests/ipfs-protocol.test-helpers.js'
 import { NameRouter } from '../name-router.js'
 import type { NameGroup } from '../name-router.js'
 import { describeProtocol } from '../protocol.js'
 import type { SchemeClaim } from '../scheme-claims.js'
+import { routeDomains, routeNothing } from './name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-/** The protocols a build with the IPFS package has: the table is the browser's, the descriptor the package's. */
-const PROTOCOLS = [ENS, IPFS, SWARM]
+/** The protocols a build with the IPFS and Swarm packages has: the table is the browser's, the descriptors the packages'. `.eth` is no protocol's: the router serves it. */
+const PROTOCOLS = [IPFS, SWARM]
 const addresses = new ProtocolAddresses(PROTOCOLS)
 const integrationGroup = (key: string): NameGroup => ({ key, rows: [{ kind: 'integration', id: `resolver${key}`, state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] })
 const engineGroup = (key: string): NameGroup => ({ key, rows: [{ kind: 'engine', id: 'builtin:engine', state: 'on' }, { kind: 'integration', id: `resolver${key}`, state: 'on' }] })
@@ -55,6 +59,9 @@ describe('ProtocolAddresses', () => {
     for (const host of ['example.com', 'fixturens', 'site.fixturens.', 'a..fixturens', 'id.orv']) expect(live.servedName(host), host).toBeUndefined()
     router.setGroups([engineGroup('.fixturens')])
     expect(live.servedName('site.fixturens')).toBeUndefined()
+    // `.eth` is no name of the build's own: it is served while the router holds a resolver of it above the engine, and not otherwise.
+    expect(live.servedName('vitalik.eth')).toBeUndefined()
+    router.setGroups([integrationGroup('.eth'), engineGroup('.fixturens')])
     expect(live.servedName('vitalik.eth')).toEqual({ namespace: '.eth', name: 'vitalik.eth' })
   })
 

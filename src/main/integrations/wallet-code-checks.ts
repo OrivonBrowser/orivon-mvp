@@ -1,21 +1,25 @@
 // What an install holds a Crypto and an Address list to. The wallet asks an installed Crypto through `CRYPTO_RULES_0_1` and an Address
 // list through `ADDRESS_LIST_0_1`, so the tests of the coin's own module (`ETH_0_1`, `NOSTR_0_1`) run through the proxy the wallet would use,
 // over a test Account that holds a published key and a test network that answers the chain only; the person's Account is never reached.
-// A list is asked what it describes and held to the coin's keys and to the lists the build offers. Nothing here writes.
+// A list is asked what it describes and held to the coin's keys and to the lists the wallet offers already. Nothing here writes.
 import { parseStandardCode, moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { AddressListIntegration, CryptoIntegration, Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
 import { ACCOUNT_CODE, INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
 import { runConformance } from '../../standards/conformance.js'
-import { ethConformanceInvoke } from '../../wallet/eth/conformance.js'
-import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
+import { btcConformanceFor, conformanceNet as btcNet } from '../../wallet/btc/conformance.js'
+import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
+import { conformanceNet as ethNet, ethConformanceInvoke } from '../../wallet/eth/conformance.js'
+import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
 import { pinOfList } from '../../wallet/address-list.js'
 import { listFits } from '../../wallet/compatibility.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import { createConformanceAccount, nostrConformanceInvoke } from '../../wallet/nostr/conformance.js'
-import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
+import { NOSTR_SPELLING } from '../../wallet/nostr/nostr-code.js'
 import { payloadTypesFor } from '../../wallet/sign-payloads/by-code.js'
-import { CRYPTO_REQUIRES, WALLET_LISTS, listStartsOff } from '../wallet/builtins.js'
+import { formatsOf } from '../../standards/coins/index.js'
+import { CRYPTO_REQUIRES } from '../wallet/builtins.js'
+import { BTC_READ_CODE, ETH_READ_CODE } from '../wallet/net-reads.js'
 import { createIntegrationAddressList, ADDRESS_LIST_CODE } from '../wallet/integration-address-list.js'
 import { createIntegrationCrypto, CRYPTO_RULES_CODE } from '../wallet/integration-crypto.js'
 import { conformanceFailed, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
@@ -23,6 +27,7 @@ import type { RunRefusal } from './run-refusals.js'
 import { accountOnTheFly, keysOnTheFly, ownCoinOnTheFly, walletCoin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
+import type { CheckNetworks } from './node-hosting.js'
 
 /** The refusal of a declaration that lists a coin the build cannot hold an installed Crypto or Address list to. */
 export function walletCodeRefusals (declaration: { readonly type: string, readonly codes?: readonly StandardCode[] }): readonly Refusal[] {
@@ -63,8 +68,26 @@ type MakeCrypto = (builtin: Parameters<typeof createIntegrationCrypto>[0]['built
 
 /** How the vectors of each coin the build can test an installed Crypto for reach it, through the proxy the wallet uses, signed by the test Account. A coin with a coin file and no entry here has no test yet. */
 const CONFORMANCE_DRIVERS: Readonly<Record<string, (make: MakeCrypto) => ConformanceInvoke>> = {
-  NOSTR_0_1: (make) => nostrConformanceInvoke(make(createNostrCrypto()), createConformanceAccount()),
-  ETH_0_1: (make) => ethConformanceInvoke((net) => make(createEthCrypto({ net })))
+  NOSTR_0_1: (make) => nostrConformanceInvoke(make(NOSTR_SPELLING), createConformanceAccount()),
+  ETH_0_1: (make) => ethConformanceInvoke(() => make(ETH_SPELLING)),
+  BTC_0_1: (make) => btcConformanceFor(make(BTC_SPELLING))
+}
+
+/**
+ * What answers the codes an installed Crypto uses while its vectors run, for each coin it can be held to. The host has no network and no grant, and the vectors sign over a test chain
+ * (the vectors' own network: it answers what the coin's vectors need and refuses every other read), so a Crypto that reads the chain through its host is answered by that chain and
+ * never by the person's nodes.
+ */
+const CHECK_NETWORKS: Readonly<Record<string, CheckNetworks>> = {
+  ETH_0_1: { [ETH_READ_CODE]: ethNet },
+  BTC_0_1: { [BTC_READ_CODE]: btcNet }
+}
+
+/** The networks the host of `declaration` is tested with: those of the coins it lists, none for an Address list, which reads no chain. */
+function checkNetworksOf (declaration: CryptoIntegration | AddressListIntegration): CheckNetworks | undefined {
+  if (declaration.type !== 'crypto') return undefined
+  const of = declaration.codes.flatMap((code) => Object.hasOwn(CHECK_NETWORKS, code) ? [CHECK_NETWORKS[code] as CheckNetworks] : [])
+  return of.length === 0 ? undefined : Object.assign({}, ...of) as CheckNetworks
 }
 
 function cryptoInvoke (code: StandardCode, call: ConformanceInvoke): ConformanceInvoke | undefined {
@@ -107,7 +130,7 @@ async function checkList (declaration: AddressListIntegration, invoke: (code: st
   for (const code of declaration.codes) {
     const list = createIntegrationAddressList({
       id: declaration.id, code, label: declaration.name,
-      formats: WALLET_LISTS.filter((own) => own.code === code).flatMap((own) => own.format ?? []),
+      formats: formatsOf(code),
       call: invoke(ADDRESS_LIST_CODE), strike: () => undefined
     })
     const described = await list.describe()
@@ -117,8 +140,7 @@ async function checkList (declaration: AddressListIntegration, invoke: (code: st
     pins[code] = pinOfList(described)
     const fit = listFits(described, CRYPTO_REQUIRES[code])
     if (!fit.ok) return { refusal: listUnusable(declaration.name, code, fit.reason === 'outside-crypto' ? 'is outside the keys of the coin' : 'is not a path with exactly one {i}') }
-    const own = WALLET_LISTS.filter((offered) => offered.code === code && !listStartsOff(offered))
-    const clash = own.find((offered) => {
+    const clash = (deps.offeredLists?.(code) ?? []).find((offered) => {
       const other = parseTemplate(offered.pathTemplate)
       return other !== null && templatesCollide(fit.template, other)
     })
@@ -136,7 +158,7 @@ async function checkList (declaration: AddressListIntegration, invoke: (code: st
 export async function checkWalletCode (declaration: CryptoIntegration | AddressListIntegration, deps: ConformanceDeps): Promise<Outcome> {
   const { name } = declaration
   if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
-  const started = await deps.startNode(declaration)
+  const started = await deps.startNode(declaration, checkNetworksOf(declaration))
   if (!started.ok) return { refusal: nodeNotStarted(name, started.reason) }
   let checked: Outcome
   try {

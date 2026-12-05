@@ -290,34 +290,6 @@ describe('verifierNameRecords', () => {
   })
 })
 
-describe('verifierNamePayTo', () => {
-  function up (profileOf: (origin: string) => Profile | undefined = () => undefined) {
-    const gate = new ListeningGate(10_000)
-    gate.starting()
-    gate.listening()
-    const request = vi.fn(async () => ({ ok: true, recipient: null, provenance: { by: 'Helios', proven: true, block: 5 } }))
-    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
-    return { request, requests }
-  }
-
-  it('asks the host for the name and the coin on the route of the origin, and hands the cancel signal on', async () => {
-    const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
-    const left = new AbortController()
-    await requests.verifierNamePayTo('https://tunnelled.eth', 'vitalik.eth', 60, 12_000, left.signal)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'name-pay-to', name: 'vitalik.eth', coinType: 60, route: 'nym' }, 12_000, left.signal)
-    await requests.verifierNamePayTo('https://example.org', 'vitalik.eth', 0x80000064, 5_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'name-pay-to', name: 'vitalik.eth', coinType: 0x80000064 }, 5_000, undefined)
-  })
-
-  it('tells the host to follow no offchain lookup only when asked to, and sends nothing of it otherwise', async () => {
-    const { request, requests } = up()
-    await requests.verifierNamePayTo('https://example.org', 'vitalik.eth', 60, 5_000, undefined, undefined, false)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'name-pay-to', name: 'vitalik.eth', coinType: 60, ccipRead: false }, 5_000, undefined)
-    await requests.verifierNamePayTo('https://example.org', 'vitalik.eth', 60, 5_000, undefined, undefined, true)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'name-pay-to', name: 'vitalik.eth', coinType: 60 }, 5_000, undefined)
-  })
-})
-
 describe('the reads and keeps for a principal\'s code', () => {
   function up (profileOf: (origin: string) => Profile | undefined = () => undefined) {
     const gate = new ListeningGate(10_000)

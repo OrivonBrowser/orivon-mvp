@@ -1,20 +1,19 @@
 # `src/wallet/btc/`: the Bitcoin Crypto, and what a person confirms before it signs
 
-**What lives here.** Everything `BTC_0_1` needs that is not the key layer. `btc-crypto.ts` is the Crypto (`createBtcCrypto`):
-it turns a public key into a native SegWit or Taproot address, a site's call into the request an Account signs, and what the
-Account answered into the result, after judging it (`psbt-answer.ts`, `own-scripts.ts`; why: [`DESIGN.md`](DESIGN.md)). It holds no key. `answer-checks.ts` checks an answer to each payload type, whoever finishes the request (`../answer-check.ts`): it reads the pinned keys, never a Crypto's `carry`, says whose a refusal is, and gives back the request's PSBT or refund with only checked signatures. `btc-build.ts` builds a payment from the coins a site lists (those at its receive address and its change address, and for the payments caller alone those at the receive addresses of the indexes it was given; `buildableCoins` is the largest coins of a list that one build can prove and fit, the only ones the payments count; `selectSpend` is the coin selection of that build with no coins read, which the payments planner and executor ask whether an amount and its fee fit), `coin-select.ts`
-chooses the coins, `btc-address-lists.ts` is the six Address lists (BIP-84 and BIP-86, on mainnet, testnet and regtest, and the Taproot list that sits beside each), and
+**What lives here.** Everything `BTC_0_1` needs that is not the key layer or the Crypto, which is the wallet package's
+(`../../packages/wallet/btc/`): address, request and answer, judged by `psbt-answer.ts` and `own-scripts.ts` (why: [`DESIGN.md`](DESIGN.md)). It holds no key. What needs the Account's keys or the wallet's indexes stays here: `btc-code.ts` (the code, its keys, how an address is spelled), `own-inputs.ts` (the receive indexes a request spends, the hash types never signed), `btc-build-call.ts` (a payment's arguments into a build) and `swap-refund-call.ts` (a swap's refund, at a key no Crypto's request may name). `answer-checks.ts` checks an answer to each payload type, whoever finishes the request (`../answer-check.ts`): it reads the pinned keys, never a Crypto's `carry`, says whose a refusal is, and gives back the request's PSBT or refund with only checked signatures. `btc-build.ts` builds a payment from the coins a site lists (those at its receive address and its change address, and for the payments caller alone those at the receive addresses of the indexes it was given; `buildableCoins` is the largest coins of a list that one build can prove and fit, the only ones the payments count; `selectSpend` is the coin selection of that build with no coins read, which the payments planner and executor ask whether an amount and its fee fit), `coin-select.ts`
+chooses the coins, `btc-format.ts` is the key spellings a list names (`p2wpkh`, `p2tr`, per network), the Taproot list beside a list and the swap refund keys, and
 `btc-signed.ts` reads a finished transaction back (its id and outputs), so a payment can check what was signed against what was confirmed. `btc-address.ts` and `btc-paths.ts` read and write addresses and derivation paths without throwing. `psbt-inspect.ts` is the
 one reader of a PSBT in the wallet, and `psbt-screen.ts` is what a page's PSBT is put through before it is signed: it leaves the signer the inputs the page named and the site was given the address of, takes the key origins off the rest, and refuses a hash type it never signs. `btc-decoder.ts` is the decoder of `BTC_0_1`: the facts of a payment or a message request.
 `swap-refund.ts` builds, reads and finishes the one transaction that takes a Lightning swap's lockup back through its time-locked leaf, and `swap-spend.ts` reads how a transaction spent that lockup (the claim leaf, which shows the preimage, or the refund leaf). `bip322.ts`, `bip137.ts` and `message-frame.ts` sign, verify and frame the two message formats: BIP-322 simple, and BIP-137 for P2PKH, P2SH-P2WPKH and P2WPKH keys.
-`conformance.ts` presents the Crypto as the implementation the module's behaviour vectors run against. `btc-0-1.vectors.json` is the
+`conformance.ts` presents any Crypto of the code as the implementation the module's behaviour vectors run against. `btc-0-1.vectors.json` is the
 table of published values the code must reproduce; `scripts/guards/vectors/btc-vectors.mjs` recomputes it with `node:crypto` alone.
 The handler that signs is [`../sign-payloads/btc.ts`](../sign-payloads/btc.ts), the module is
 [`../../standards/official/btc-0-1.json`](../../standards/official/btc-0-1.json).
 
 **What it depends on.** `@scure/btc-signer`, `@scure/base`, `@noble/hashes` and `@noble/curves`, as exact direct dependencies of
-`package.json`, and the types of [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts),
-[`../address-list.ts`](../address-list.ts) and [`../answer-verdict.ts`](../answer-verdict.ts). `../sign-payloads/btc.ts` also depends on [`../keys/secp256k1.ts`](../keys/README.md).
+`package.json`, and the types of `../crypto.ts`, `../account.ts`,
+`../address-list.ts` and `../answer-verdict.ts`, and `../reading-warnings.ts`, the table its decoder declares into. `../sign-payloads/btc.ts` also depends on [`../keys/secp256k1.ts`](../keys/README.md).
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/broker/`, `src/preload/`, or anything that opens a
 connection. What a build reads from the network (`getTransaction`) and from the Account (`publicKey`) is passed in as functions,
@@ -80,11 +79,6 @@ can be compared with a published one.
 **Testnet and regtest are told apart by the list's format.** Both use coin type 1 and base58 versions are shared, so the path alone
 cannot say which. `p2wpkh-testnet` and `p2tr-regtest` are the `format` of the six lists; `addressFromKey` reads it, and `prepare`
 takes the network from the address the site chose, after checking that its script kind and coin type agree with the path.
-
-**Why `@scure/btc-signer` is held at arm's length.** Version 1.8.1 rejects `allowUnknownVersion` with a numeric version (the check
-is inverted), so a BIP-322 transaction uses version 0 without the flag; `preimageWitnessV0` and `preimageWitnessV1` already return
-the digest to sign, so no second hash is taken; and `tx.id` throws on a transaction that is not final. Each of these is pinned by a
-test that reproduces a published vector byte for byte.
 
 **A taproot amount is proven only by a taproot signature.** BIP-341 signs every input's amount, so beside only taproot inputs a
 witnessUtxo is enough. A segwit v0 signature commits to its own input's amount alone, so in a PSBT that holds any other kind of

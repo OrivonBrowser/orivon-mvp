@@ -20,7 +20,7 @@ const SHAPES: Readonly<Record<NameCallShape, null>> = {
   'set-primary': null, 'clear-primary': null, 'prepare-wrap': null, wrap: null, unwrap: null
 }
 const ROLES: Readonly<Record<NameCallArg['role'], null>> = { name: null, key: null, account: null, token: null, value: null }
-const NAME_KINDS: Readonly<Record<Extract<NameCallArg, { role: 'name' }>['as'], null>> = { 'label-bytes32': null, 'dns-name': null, 'name-string': null }
+const NAME_KINDS: Readonly<Record<Extract<NameCallArg, { role: 'name' }>['as'], null>> = { 'label-bytes32': null, namehash: null, 'dns-name': null, 'name-string': null }
 const VALUE_KINDS: Readonly<Record<Extract<NameCallArg, { role: 'value' }>['as'], null>> = { address: null, text: null, contenthash: null, bytes32: null }
 const READ_ARGS: Readonly<Record<NameCallRead['args'][number], null>> = { name: null, key: null, signer: null, token: null }
 const READ_RETURNS: Readonly<Record<NameCallRead['returns'], null>> = { address: null, text: null, contenthash: null, bytes32: null, 'label-bytes32': null, 'dns-name': null, 'name-string': null }

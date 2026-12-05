@@ -122,9 +122,9 @@ describe('the card of a package', () => {
   })
 
   it('does not count the protocol a package serves with no row: its mark is its rows\'', () => {
-    const ens = named(over(service, () => judged(4)), 'orivon.ens')
-    expect(ens?.members.some((member) => member.alwaysOn === true)).toBe(true)
-    expect(ens?.levelMark).toEqual(judged(4))
+    const ipfs = named(over(service, () => judged(4)), 'orivon.ipfs')
+    expect(ipfs?.members.some((member) => member.alwaysOn === true)).toBe(true)
+    expect(ipfs?.levelMark).toEqual(judged(4))
   })
 
   it('has no mark when the verdicts were not given, and when none of its rows wears one', () => {

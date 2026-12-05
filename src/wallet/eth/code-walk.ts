@@ -1,10 +1,12 @@
-// What the chain's code of a declared contract must show for the declaration to hold: the hash, the ERC-1967 slots, no DELEGATECALL in
-// a plain contract and each declared selector among the contract's dispatch constants. Pure over bytes the caller read through the
-// person's node; an answer that was not read is `unread`, never a match. Noble only. See README.md's Design notes for what can run.
+// What the chain's code of a declared contract must show for the declaration to hold: the hash, the ERC-1967 slots, a plain contract that
+// hands a call only to itself, each declared selector among the contract's dispatch constants, and no declared call that reaches a
+// delegation. Pure over bytes the caller read through the person's node; an answer that was not read is `unread`, never a match. Noble
+// only. See DESIGN.md for what can run and for the trace.
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { NameCallContract } from '../../contracts/index.js'
 import { selectorOf } from './abi-read.js'
+import { traceDelegations } from './code-trace.js'
 
 /** `keccak-256("eip1967.proxy.implementation") - 1` and `keccak-256("eip1967.proxy.beacon") - 1`: where an ERC-1967 proxy keeps its implementation and its beacon. */
 export const ERC1967_IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
@@ -45,6 +47,21 @@ function someRunnable (code: Uint8Array, found: (op: number, at: number) => bool
 /** Whether the code holds a DELEGATECALL or a CALLCODE instruction that can run, never one in the data of a PUSH or in code nothing can reach. */
 export const hasDelegation = (code: Uint8Array): boolean => someRunnable(code, (op) => op === DELEGATECALL || op === CALLCODE)
 
+/** Whether a plain contract's code hands a call only to itself: no CALLCODE that can run, and every DELEGATECALL a path of the code reaches is given the contract's own address. Anything the trace cannot follow to its end is no. */
+export function delegatesOnlyToItself (code: Uint8Array): boolean {
+  if (!hasDelegation(code)) return true
+  if (someRunnable(code, (op) => op === CALLCODE)) return false
+  const trace = traceDelegations(code)
+  return trace.complete && trace.delegations.every((one) => one.toSelf)
+}
+
+/** Whether a call whose first four bytes are `selector` reaches no DELEGATECALL or CALLCODE in `code`, on any path. Anything the trace cannot follow to its end is no. */
+export function callReachesNoDelegation (code: Uint8Array, selector: string): boolean {
+  if (!hasDelegation(code)) return true
+  const trace = traceDelegations(code, selector)
+  return trace.complete && trace.delegations.length === 0
+}
+
 /** Whether `selector` (`0x` and eight hexadecimal digits, in either case) is the operand of a PUSH4 that can run: how a contract's dispatcher compares it. Any other text is no selector. */
 export function dispatches (code: Uint8Array, selector: string): boolean {
   if (!SELECTOR.test(selector)) return false
@@ -64,7 +81,7 @@ export interface ChainReads {
   readonly implementationCode?: Uint8Array | undefined
 }
 
-export type CodeMismatch = 'code-hash' | 'implementation-slot' | 'beacon-slot' | 'implementation-code-hash' | 'delegation' | 'selector'
+export type CodeMismatch = 'code-hash' | 'implementation-slot' | 'beacon-slot' | 'implementation-code-hash' | 'delegation' | 'selector' | 'call-delegation'
 export type CodeVerdict = 'match' | 'unread' | `mismatch: ${CodeMismatch}`
 
 const hashOf = (code: Uint8Array): string => `0x${bytesToHex(keccak_256(code))}`
@@ -72,15 +89,16 @@ const wordOf = (address: string): string => `0x${'0'.repeat(24)}${address.slice(
 const wordRead = (word: string | undefined): string | undefined => word !== undefined && WORD.test(word) ? word.toLowerCase() : undefined
 
 function selectorsOf (entry: NameCallContract): string[] {
-  return entry.functions.flatMap((one) => [one.signature, one.now?.signature, one.nameOf?.signature].filter((text): text is string => text !== undefined).map(selectorOf))
+  return [...new Set(entry.functions.flatMap((one) => [one.signature, one.now?.signature, one.nameOf?.signature].filter((text): text is string => text !== undefined).map(selectorOf)))]
 }
 
 /**
  * Whether what the chain holds is what the declaration says. A plain contract: its code hashes to `codeHash`, both slots are zero, the
- * code has no DELEGATECALL and dispatches on every selector the declaration names. A proxy: its code hashes to `codeHash`, the
+ * code hands a call only to itself and dispatches on every selector the declaration names. A proxy: its code hashes to `codeHash`, the
  * implementation slot is the declared implementation and the beacon slot is zero, and the implementation's code hashes to its
- * `codeHash` and dispatches on the selectors. A fact that is wrong is a mismatch even when others were not read; otherwise anything
- * not read is `unread`.
+ * `codeHash` and dispatches on the selectors. The code that runs (the plain contract's, or the proxy's implementation) must also let no
+ * call to a declared selector reach a delegation, so one signature never runs calls the sheet did not show. A fact that is wrong is a
+ * mismatch even when others were not read; otherwise anything not read is `unread`.
  */
 export function checkCode (entry: NameCallContract, reads: ChainReads): CodeVerdict {
   const proxy = entry.implementation
@@ -98,7 +116,9 @@ export function checkCode (entry: NameCallContract, reads: ChainReads): CodeVerd
     if (reads.implementationCode === undefined) unread = true
     else if (hashOf(reads.implementationCode) !== proxy.codeHash.toLowerCase()) return 'mismatch: implementation-code-hash'
     else target = reads.implementationCode
-  } else if (reads.code !== undefined && hasDelegation(reads.code)) return 'mismatch: delegation'
-  if (target !== undefined && !selectorsOf(entry).every((selector) => dispatches(target, selector))) return 'mismatch: selector'
+  } else if (reads.code !== undefined && !delegatesOnlyToItself(reads.code)) return 'mismatch: delegation'
+  const selectors = selectorsOf(entry)
+  if (target !== undefined && !selectors.every((selector) => dispatches(target, selector))) return 'mismatch: selector'
+  if (target !== undefined && !selectors.every((selector) => callReachesNoDelegation(target, selector))) return 'mismatch: call-delegation'
   return unread ? 'unread' : 'match'
 }

@@ -12,7 +12,7 @@ import type { CodeProvider, StandardRouter } from '../../standards/standard-rout
 import type { SendAsset } from '../send-assets.js'
 import { sendAssets } from '../send-assets.js'
 import { RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS, SEND_HELD_LIMIT, SEND_HELD_MS, createSendLookups } from '../send-lookups.js'
-import type { AnswererKind, HeldLookup, LookupOutcome } from '../send-lookups.js'
+import type { HeldLookup, LookupOutcome } from '../send-lookups.js'
 import { createSendStats } from '../send-stats.js'
 
 const asset = (id: string): SendAsset => {
@@ -42,7 +42,7 @@ interface Call {
 
 const answer = (recipient: string | null, provenance: Record<string, unknown> = { by: FIXTURE, proven: false }): unknown => ({ recipient, provenance })
 
-function rig (kinds: Record<string, AnswererKind> = {}) {
+function rig () {
   const calls: Call[] = []
   const state: { reply: (call: Call) => Promise<unknown> } = { reply: async () => await Promise.resolve(answer(ACCOUNT)) }
   const callInternal = vi.fn(async (principal: string, code: string, fn: string, args: readonly unknown[], options: Record<string, unknown>) => {
@@ -57,7 +57,6 @@ function rig (kinds: Record<string, AnswererKind> = {}) {
   let numbered = 0
   const lookups = createSendLookups({
     callInternal,
-    answererOf: (ending) => kinds[ending],
     now: () => clock.at,
     counts,
     noteProblem: (problem) => { problems.push(problem); return undefined },
@@ -105,38 +104,13 @@ describe('a lookup of a name', () => {
     const { lookups, state, clock } = rig()
     state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'a node', proven: true, block: 21_345_678 }))
     const held = heldOf(await lookups.lookup(PAGE, NAME, ETH))
-    expect(held).toEqual({ id: 'id-1', text: NAME, coinType: 60, account: ACCOUNT, by: 'a node', proven: true, block: 21_345_678, kind: 'unknown', number: 1, expires: clock.at + SEND_HELD_MS })
+    expect(held).toEqual({ id: 'id-1', text: NAME, coinType: 60, account: ACCOUNT, by: 'a node', proven: true, block: 21_345_678, kind: 'name', number: 1, expires: clock.at + SEND_HELD_MS })
     expect(lookups.held(PAGE, held.id)).toEqual(held)
   })
 
   it('leaves the block out of an answer that names none', async () => {
     const { lookups } = rig()
     expect(heldOf(await lookups.lookup(PAGE, NAME, ETH))).not.toHaveProperty('block')
-  })
-
-  it('tells installed from Orivon\'s own by the first resolver of the name\'s ending, and calls an ending nothing is known for unknown', async () => {
-    const { lookups } = rig({ fixturens: 'installed', eth: 'orivon' })
-    expect(heldOf(await lookups.lookup(PAGE, NAME, ETH)).kind).toBe('installed')
-    expect(heldOf(await lookups.lookup(PAGE, 'vitalik.eth', ETH)).kind).toBe('orivon')
-    expect(heldOf(await lookups.lookup(PAGE, 'who.else', ETH)).kind).toBe('unknown')
-  })
-
-  it('asks the answerer by the ending as the reading gives it, the last label in lower case, whatever the name\'s case', async () => {
-    const asked: string[] = []
-    const { counts } = rig()
-    const lookups = createSendLookups({ callInternal: (async () => await Promise.resolve(answer(ACCOUNT))) as unknown as StandardRouter['callInternal'], answererOf: (ending) => { asked.push(ending); return 'installed' }, now: () => 0, counts, noteProblem: () => undefined, log: () => {} })
-    await lookups.lookup(PAGE, 'Shop.FixtureNS', ETH)
-    expect(asked).toEqual(['fixturens'])
-  })
-
-  it('reads an answerer that fails as unknown and still holds the answer, since who answered is a label and never a reason to lose an answer', async () => {
-    const { counts } = rig()
-    const lookups = createSendLookups({
-      callInternal: (async () => await Promise.resolve(answer(ACCOUNT))) as unknown as StandardRouter['callInternal'],
-      answererOf: () => { throw new Error('the standards are not running') },
-      now: () => 0, counts, noteProblem: () => undefined, log: () => {}
-    })
-    expect(heldOf(await lookups.lookup(PAGE, NAME, ETH)).kind).toBe('unknown')
   })
 
   it('ends no-account for an answer of null and holds nothing', async () => {
@@ -368,29 +342,22 @@ describe('an address typed', () => {
 })
 
 describe('an answer that says it is proven', () => {
-  it('is held unproven when a resolver the person installed gave it, since a send\'s sheet shows no level beside it to judge that word by', async () => {
-    const { lookups, state, counts } = rig({ fixturens: 'installed' })
+  it('is held proven whichever resolver gave it: the sheet says the answerer says so, never that Orivon read it', async () => {
+    const { lookups, state, counts } = rig()
     state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'Fixture names', proven: true, block: 9 }))
     const held = heldOf(await lookups.lookup(PAGE, NAME, ETH))
-    expect(held).toMatchObject({ account: ACCOUNT, by: 'Fixture names', proven: false, kind: 'installed' })
-    expect(held).not.toHaveProperty('block')
-    expect(counts.read()).toMatchObject({ lookupAnswered: 1 })
+    expect(held).toMatchObject({ account: ACCOUNT, by: 'Fixture names', proven: true, block: 9, kind: 'name' })
+    expect(counts.read()).toMatchObject({ lookupProven: 1 })
   })
 
-  it('is held proven when a resolver Orivon ships gave it', async () => {
-    const { lookups, state } = rig({ eth: 'orivon' })
-    state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: "Orivon's ENS", proven: true, block: 9 }))
-    expect(heldOf(await lookups.lookup(PAGE, 'shop.eth', ETH))).toMatchObject({ proven: true, block: 9, kind: 'orivon' })
-  })
-
-  it('is rechecked as the same when the installed resolver says it again, and changed when it stops saying it was not proven', async () => {
-    const { lookups, state } = rig({ fixturens: 'installed' })
+  it('is rechecked as the same when the resolver says it again, and changed when it stops saying it was proven', async () => {
+    const { lookups, state } = rig()
     state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'Fixture names', proven: true, block: 9 }))
     const { id } = heldOf(await lookups.lookup(PAGE, NAME, ETH))
     state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'Fixture names', proven: true, block: 12 }))
     expect(await lookups.recheck(id, new AbortController().signal)).toBe('same')
     state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'Fixture names', proven: false }))
-    expect(await lookups.recheck(id, new AbortController().signal)).toBe('same')
+    expect(await lookups.recheck(id, new AbortController().signal)).toBe('changed')
   })
 })
 
@@ -519,7 +486,7 @@ describe('what a report and the log are told', () => {
   })
 
   it('writes log lines that name a send by its number in this launch and say how it ended, never the name, its ending or an account', async () => {
-    const { lookups, state, logged } = rig({ fixturens: 'installed' })
+    const { lookups, state, logged } = rig()
     const { id } = heldOf(await lookups.lookup(PAGE, NAME, ETH))
     state.reply = async () => { throw fail('timeout', '') }
     await lookups.lookup(PAGE, 'other.fixturens', ETH)
@@ -527,7 +494,7 @@ describe('what a report and the log are told', () => {
     await lookups.recheck(id, new AbortController().signal)
     await lookups.lookup(PAGE, ACCOUNT, ETH)
     expect(logged).toEqual([
-      '[wallet] send #1: installed',
+      '[wallet] send #1: answered',
       '[wallet] send #2: timeout',
       '[wallet] send #1: recheck changed',
       '[wallet] send #3: typed address taken'
@@ -553,7 +520,7 @@ describe('through the router, a lookup follows the rules of a site\'s call', () 
   function over (providers: readonly CodeProvider[]) {
     const router = createStandardRouter({ registry, providers: { providersFor: () => providers, coreFor: () => [] }, now: Date.now })
     const counts = createSendStats()
-    return { lookups: createSendLookups({ callInternal: async (...call) => await router.callInternal(...call), answererOf: () => undefined, now: Date.now, counts, noteProblem: () => undefined, log: () => {} }), counts }
+    return { lookups: createSendLookups({ callInternal: async (...call) => await router.callInternal(...call), now: Date.now, counts, noteProblem: () => undefined, log: () => {} }), counts }
   }
 
   it('is answered by the first resolver of the ending alone, and holds the account written in its canonical text', async () => {

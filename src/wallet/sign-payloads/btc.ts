@@ -9,14 +9,12 @@ import { keyPaysTo, messageDigest, messageSignature, readMessageRequest } from '
 import { readMessagePayload } from '../btc/message-frame.js'
 import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, SCHNORR_SCHEME, type BtcPath } from '../btc/btc-paths.js'
 import { derivationsOf, readPsbt, signsHashType, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
-import { BTC_SWAP_REFUND, finishRefund, inspectSwapRefund, parseSwapRefundPath, payeeIsKey, readRefundPayee, refundDigest } from '../btc/swap-refund.js'
+import { finishRefund, inspectSwapRefund, parseSwapRefundPath, payeeIsKey, readRefundPayee, refundDigest } from '../btc/swap-refund.js'
 import type { InspectedRefund } from '../btc/swap-refund.js'
+import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../btc/payload-types.js'
 import type { SignRequest } from '../account.js'
 
-export const BTC_PSBT = 'btc-psbt'
-export const BTC_BIP322 = 'btc-bip322'
-export const BTC_BIP137 = 'btc-bip137'
-export { BTC_SWAP_REFUND }
+export { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND }
 export const BTC_PAYLOAD_TYPES: readonly string[] = [BTC_PSBT, BTC_BIP322, BTC_BIP137, BTC_SWAP_REFUND]
 
 export { ECDSA_SCHEME, SCHNORR_SCHEME }

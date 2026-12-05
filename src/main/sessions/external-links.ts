@@ -114,7 +114,7 @@ export type LinkAnswer =
   | { readonly kind: 'cancel' }
   | { readonly kind: 'app', readonly origin: string, readonly remember: boolean }
 
-/** The page a link was clicked in, as a built-in that takes the link is told: the tab that holds it and the page's origin. */
+/** The page a link was clicked in, as the row that reads the link in place is told: the tab that holds it and the page's origin. */
 export interface BuiltInLinkSource {
   readonly tab: PromptingTab
   readonly origin: string
@@ -122,8 +122,8 @@ export interface BuiltInLinkSource {
 
 /** Where a link of a scheme some app declares can go instead of the OS (d-0596). */
 export interface LinkRouting<W> {
-  /** Hands `url` to the built-in that is the active row of `scheme`, when there is one with a handler: true when it did, and then neither an app nor the system is asked. */
-  builtIn?: (scheme: string, url: string, from: BuiltInLinkSource) => boolean
+  /** Hands `url` to the row that is the active one of `scheme` when that row reads links in place: true when it did, and then neither an app nor the system is asked. */
+  inPlace?: (scheme: string, url: string, from: BuiltInLinkSource) => boolean
   /** Whether the person set `scheme`'s links to go straight to the system's app, with no question and no app offered. Absent: none does. */
   handsToSystem?: (scheme: string) => boolean
   /** The apps that may take a link of `scheme`, in the order they are offered. */
@@ -224,7 +224,7 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
       const routing = deps.routing?.()
       // Read before anything below waits: a press the person made while the checks waited (a page's server can hold them for as long as it likes) never stands behind a link it did not precede.
       const toSystem = routing?.handsToSystem?.(scheme) === true && url.length <= MAX_ROUTED_URL_LENGTH && !attachesAFile(url) && pressHeld(tab, origin, opened?.byPerson)
-      if (routing?.builtIn?.(scheme, url, { tab, origin }) === true) return false
+      if (routing?.inPlace?.(scheme, url, { tab, origin }) === true) return false
       if (await deps.offered?.()?.(scheme, url, { tab, origin }) === true) return false
       // Past the built-in, the link goes to a program or an app, which draw nothing the person's sheet does.
       if (askableScheme(url) === null) return false

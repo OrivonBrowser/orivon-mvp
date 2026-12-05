@@ -10,8 +10,7 @@ export interface LightClientSwitchesDeps {
   readonly startHost: () => void
   /** Whatever a view says may have changed. */
   readonly changed: () => void
-  /** The Ethereum servers asked, and Gnosis Chain's: a change of them acts only when it changes the servers a request would go to. */
-  readonly ethServers: Pick<EthServersSource, 'changed'>
+  /** Gnosis Chain's servers: a change of them acts only when it changes the servers a request would go to. */
   readonly gnosisServers: Pick<EthServersSource, 'changed'>
 }
 
@@ -42,12 +41,8 @@ export function createLightClientSwitches (deps: LightClientSwitchesDeps) {
       deps.idleHost()
       deps.startHost()
     },
-    /** The person changed which Ethereum servers are asked, or an address in their list: applied at once, when the servers asked are not the same ones. A host started with the light client off holds no servers, so it keeps running (and the nodes it carries with it). */
-    ethServersChanged: (): void => {
-      if (!deps.ethServers.changed()) return
-      if (switchedOff()) deps.changed()
-      else settingChanged()
-    },
+    /** The person's Ethereum servers changed (or were carried into the package that runs the client): the host holds none of them, so it keeps running and only a view that shows them follows. */
+    ethServersChanged: (): void => { deps.changed() },
     /** The person changed which Gnosis Chain servers are asked, or an address in their list: the host sleeps when the servers are not the same ones, and the client starts again with them at the next read of the chain. */
     gnosisServersChanged: (): void => {
       if (!deps.gnosisServers.changed()) return

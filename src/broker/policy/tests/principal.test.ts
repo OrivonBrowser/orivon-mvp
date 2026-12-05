@@ -93,7 +93,7 @@ describe('principalKind and siteOriginOf', () => {
 
 describe('INTERNAL_PRINCIPALS', () => {
   it('names the main-process callers that skip code grants, each a well-formed internal principal', () => {
-    expect([...INTERNAL_PRINCIPALS]).toEqual(['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs', 'internal:names'])
+    expect([...INTERNAL_PRINCIPALS]).toEqual(['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs'])
     for (const principal of INTERNAL_PRINCIPALS) expect(principalKind(principal)).toBe('internal')
   })
 
@@ -106,8 +106,6 @@ describe('INTERNAL_PRINCIPALS', () => {
     expect(isInternalPrincipal('internal:ethfs')).toBe(true)
     expect(isInternalPrincipal('internal:ethfs ')).toBe(false)
     expect(isInternalPrincipal('internal:EthFS')).toBe(false)
-    expect(isInternalPrincipal('internal:names')).toBe(true)
-    expect(isInternalPrincipal('internal:names ')).toBe(false)
     expect(isInternalPrincipal('internal:payments ')).toBe(false)
     expect(isInternalPrincipal('internal:Payments')).toBe(false)
     expect(isInternalPrincipal('internal:wallet ')).toBe(false)
@@ -119,7 +117,7 @@ describe('INTERNAL_PRINCIPALS', () => {
     expect(isInternalPrincipal('internal:Passwords')).toBe(false)
   })
 
-  it.each(['internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs', 'internal:names'])('never speaks for %s from a sender frame, a payload or an integration door', (key) => {
+  it.each(['internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs'])('never speaks for %s from a sender frame, a payload or an integration door', (key) => {
     expect(isReservedPrincipalKey(key)).toBe(true)
     expect(callerKeyFromSenderFrame({ url: key, origin: key })).toBeNull()
     expect(callerKeyFromSenderFrame({ url: `https://x.example/${key}`, origin: key })).toBeNull()

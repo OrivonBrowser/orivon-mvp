@@ -29,6 +29,17 @@ export interface CarriedSetting {
   readonly yieldsToOrder?: boolean
 }
 
+/** How the row of a declaration starts once the build has added it, when it is not how any added row starts: the person's own switches decide afterwards, and a profile that already holds the row keeps them. */
+export interface PacketRowStart {
+  /** Added switched off: the person turns it on. */
+  readonly off?: true
+  /**
+   * Added as the row its key is in use through, the build's choice among the rows of an exclusive key (a link scheme's links open in it without asking which app): taken only while the key is still as the browser
+   * starts it, so a key the person gave to an app, an installed integration or the system's app is left to them. Ignored for a row that starts off.
+   */
+  readonly active?: true
+}
+
 /** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */
 export interface PacketListing {
   /** The package's folder under `src/packages/`. With `orivon.` in front it is the `id` of the packet's manifest, and it is the packet's folder in the build's output. */
@@ -37,6 +48,13 @@ export interface PacketListing {
   readonly address: string
   /** The declaration ids to add; the packet's other integrations are left for the person to add. */
   readonly ids: readonly string[]
+  /**
+   * The ids among `ids` the packet may do without: an install of the packet that is refused is tried once more without them, so an integration that cannot be added never keeps the others from
+   * being. What is refused is told in a notice, and it is not added again at a later start: the person adds it from the packet's site.
+   */
+  readonly optional?: readonly string[]
+  /** How the rows of some of those declarations start, by declaration id; a declaration left out starts as any added row does. */
+  readonly starts?: Readonly<Record<string, PacketRowStart>>
   /** Who publishes the site, as `publisher-reader.ts` reads it for `address`: the baseline each added integration records. */
   readonly publisher: Publisher
   /** The rows of an earlier build's load order that this packet's rows took over, each with the row that did. */

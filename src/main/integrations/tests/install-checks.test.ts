@@ -33,7 +33,7 @@ describe('the runnable gate', () => {
       { ...nodeDeclaration('n', ['BTC_NET_0_1']), entry: 'node.html' },
       { ...nodeDeclaration('n', ['BTC_NET_0_1']), hosting: 'component', module: 'n.wasm', hash: SHA },
       { type: 'account', id: 'a', name: 'A', descriptors: [] },
-      { type: 'crypto', id: 'c', name: 'C', codes: ['ETH_0_1', 'NOSTR_0_1'], entry: 'crypto.html' },
+      { type: 'crypto', id: 'c', name: 'C', codes: ['ETH_0_1', 'NOSTR_0_1', 'BTC_0_1'], entry: 'crypto.html' },
       { type: 'address-list', id: 'l', name: 'L', codes: ['ETH_0_1', 'BTC_0_1'], entry: 'list.html' },
       { type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] },
       { type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' },
@@ -55,7 +55,6 @@ describe('the runnable gate', () => {
 
   it('lets in a Crypto and an Address list only for the coins this build runs them for', () => {
     expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['XMR_0_1'], entry: 'crypto.html' })).toEqual(['wallet-coin'])
-    expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['BTC_0_1'], entry: 'crypto.html' })).toEqual(['wallet-coin'])
     expect(codesOf({ type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1'], entry: 'list.html' })).toEqual(['wallet-coin'])
     expect(codesOf({ type: 'crypto', id: 'c', name: 'C', codes: ['NOSTR_0_1', 'XMR_0_1'], entry: 'crypto.html' })).toEqual(['wallet-coin'])
   })
@@ -325,21 +324,21 @@ describe('who may define a code', () => {
 })
 
 describe('an integration that has the network', () => {
-  // An integration has the network when it declares a socket kind: a declaration with none opens no connection of its own.
-  const connects = { net: { https: { connect: ['relay.example:443'] } } }
-  const node = (...uses: string[]): Integration => withUses({ ...nodeDeclaration('n', ['BTC_NET_0_1']), capabilities: connects }, ...uses)
+  /** What has the network: a declared member that reaches one, the socket kinds of `net` among them. A declaration without one opens no connection of its own. */
+  const reaching = { capabilities: { net: { https: { connect: ['relay.example:443'] } } } }
+  const node = (...uses: string[]): Integration => withUses({ ...nodeDeclaration('n', ['BTC_NET_0_1']), ...reaching } as Integration, ...uses)
   const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable' && code !== 'no-page')
 
   it('cannot use a crypto code, an address code, an Account or a payment', () => {
     for (const code of ['XMR_0_1@bisq.eth', 'LIST_0_1@bisq.eth', 'SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth']) {
       expect(refusedFor(node(code)), code).toEqual(['egress-keys'])
     }
-    expect(refusedFor(withUses({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], capabilities: connects }, 'XMR_0_1@bisq.eth'))).toEqual(['egress-keys'])
-    expect(refusedFor(withUses({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], capabilities: connects }, 'PAY_0_1@bisq.eth'))).toEqual(['egress-keys'])
+    expect(refusedFor(withUses({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], ...reaching } as Integration, 'XMR_0_1@bisq.eth'))).toEqual(['egress-keys'])
+    expect(refusedFor(withUses({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], ...reaching } as Integration, 'PAY_0_1@bisq.eth'))).toEqual(['egress-keys'])
   })
 
   it('holds a protocol to the same: it has the network, so it cannot use your keys or payments either', () => {
-    const protocol = (...uses: string[]): Integration => withUses({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html', capabilities: connects }, ...uses)
+    const protocol = (...uses: string[]): Integration => withUses({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html', ...reaching } as Integration, ...uses)
     expect(refusedFor(protocol('XMR_0_1@bisq.eth'))).toEqual(['egress-keys'])
     expect(checkDeclaration(protocol('PAY_0_1@bisq.eth'), CTX).find((refusal) => refusal.code === 'egress-keys')?.words).toBe('A protocol cannot use your keys or payments (PAY_0_1@bisq.eth).')
     expect(refusedFor(protocol('ETH_NET_0_1_READONLY'))).toEqual([])

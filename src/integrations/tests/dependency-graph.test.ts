@@ -3,7 +3,7 @@ import type { Integration } from '../../contracts/index.js'
 import { satisfiesCode } from '../../broker/policy/standard-code.js'
 import { COIN_CODES } from '../../standards/coins/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
-import { ACCOUNT_CODE, ADDRESS_LIST_CODE, CRYPTO_RULES_CODE, DATA_GATHERING_CODE, FACILITATOR_CODE, INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES, NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../dependency-graph.js'
+import { ACCOUNT_CODE, ADDRESS_LIST_CODE, CRYPTO_RULES_CODE, DATA_GATHERING_CODE, FACILITATOR_CODE, INSTALLABLE_CRYPTO_CODES, LINK_PAYMENT_CODE, LISTABLE_CODES, NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../dependency-graph.js'
 import type { GraphNode } from '../dependency-graph.js'
 import type { IntegrationEntry } from '../registry-model.js'
 import { addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
@@ -45,6 +45,12 @@ describe('what the wallet asks of a Crypto and an Address list', () => {
 })
 
 describe('providesOf', () => {
+  it('has a link scheme answer the payment-link code only when it opens payments', () => {
+    const scheme = { type: 'link-scheme', id: 'links', name: 'Links', schemes: ['magnet'] } as const
+    expect(providesOf(scheme)).toEqual([])
+    expect(providesOf({ ...scheme, opens: 'payment', entry: 'index.html' })).toEqual([LINK_PAYMENT_CODE])
+  })
+
   it('gives the codes a network node or a crypto integration lists', () => {
     expect(providesOf(nodeDeclaration('n', ['BTC_NET_0_1', 'BTC_PRICE_0_1']))).toEqual(['BTC_NET_0_1', 'BTC_PRICE_0_1'])
     expect(providesOf(cryptoDeclaration('c', ['XMR_0_1']))).toEqual(['XMR_0_1'])

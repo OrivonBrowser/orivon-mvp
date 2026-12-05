@@ -7,14 +7,19 @@ import type { Integration } from '../../../contracts/index.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { NameGroup } from '../../../protocols/name-router.js'
+import { integrationSourceName } from '../../../protocols/resolution/records.js'
 import { MAX_NAME_RESOLVERS } from '../../../protocols/verifier-host/protocol.js'
 import type { NameResolverEntry } from '../../../protocols/verifier-host/protocol.js'
-import { nameResolutionSource } from '../../integrations/builtins/name-resolution.js'
+import { ENS_PACKET_NAME, ENS_PACKET_PROVIDER, ENS_PACKET_ROW_ID, ensPacketRow } from '../../integrations/tests/ens-packet-row.test-helpers.js'
+import { nameResolutionSource } from '../../integrations/tests/ens-row.test-helpers.js'
 import { installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { createNameResolvers } from '../name-resolvers.js'
 import { nameGroupsOf } from '../name-router-feed.js'
 
-const [ENS_ROW] = nameResolutionSource() as [NewBuiltIn]
+/** A row the browser ships for a namespace, of the shape the rows of the build once had: only what core still describes is one. */
+const [SHIPPED_ROW] = nameResolutionSource() as [NewBuiltIn]
+/** What a record's source is called when the row of the ENS package answered it: the row's name as an installed resolver's is shown. */
+const ENS_SOURCE = integrationSourceName(ENS_PACKET_NAME)
 
 const resolver = (id: string, namespace: string, origin = 'https://one.example', declaration: Partial<Integration> = {}): ReturnType<typeof installed> =>
   installed({ ...resolverDeclaration(id, [namespace]), ...declaration } as Integration, namespace, origin)
@@ -88,18 +93,18 @@ describe('the rows of the groups handed to the verifier host', () => {
     expect(list.map((entry) => resolvers.routeOf(entry.handle)?.code)).toEqual(['NAMES_0_3', 'NAMES_0_2', 'NAMES_0_1'])
   })
 
-  it('marks the row of the browser\'s own ENS resolver, by the identity of its provider, and gives it no route', () => {
-    const entries = seeded(resolver('a', '.eth', 'https://one.example'), ENS_ROW, resolver('b', '.eth', 'https://two.example'))
+  it('sends the row of the ENS package as the installed resolver it is: asked through its provider over the highest names code it provides, and never marked the host\'s own', () => {
+    const entries = seeded(resolver('a', '.eth', 'https://one.example'), ensPacketRow(), resolver('b', '.eth', 'https://two.example'))
     const { resolvers } = service({ entries })
     const list = resolverRows(resolvers.entries())
-    expect(list.map((entry) => entry.own === true)).toEqual([false, true, false])
-    const own = list.find((entry) => entry.own === true)
-    expect(resolvers.routeOf(own?.handle ?? '')).toBeUndefined()
-    expect([...resolvers.names()]).toEqual(['A', 'B'])
+    expect(list.map((entry) => entry.own === true)).toEqual([false, false, false])
+    expect(list.map((entry) => entry.unaskable === true)).toEqual([false, false, false])
+    expect(resolvers.routeOf(list[1]?.handle ?? '')).toEqual({ provider: ENS_PACKET_PROVIDER, namespace: '.eth', code: 'NAMES_0_2' })
+    expect([...resolvers.names()]).toEqual(['A', ENS_SOURCE, 'B'])
   })
 
   it('does not mark a resolver as the host\'s own because the browser ships it: another built-in row is sent as a row that cannot be asked, in its place', () => {
-    const shipped = { ...ENS_ROW, id: 'builtin:other', key: '.orv', name: 'Shipped' }
+    const shipped = { ...SHIPPED_ROW, id: 'builtin:other', key: '.orv', name: 'Shipped' }
     const entries = seeded(resolver('a', '.orv'), shipped, resolver('b', '.orv', 'https://two.example'))
     const { resolvers } = service({ entries })
     const list = resolverRows(resolvers.entries())
@@ -117,6 +122,18 @@ describe('the rows of the groups handed to the verifier host', () => {
     const { resolvers } = service({ entries, groups })
     expect(resolvers.entries().filter((entry) => 'kind' in entry)).toEqual([{ namespace: '.orv', kind: 'engine', state: 'on' }, { namespace: '.sol', kind: 'engine', state: 'off' }, { namespace: '*', kind: 'engine', state: 'on' }])
     expect([...resolvers.names()]).toEqual(['A'])
+  })
+
+  it('hands the host why a namespace is closed, on its engine row, which is off whatever state the router row names, and tells it again when the reason changes', () => {
+    const closed = (reason: string): NameGroup[] => [{ key: '.sol', rows: [{ kind: 'engine', id: 'pending:.sol', state: 'off', closed: reason }] }, { key: '*', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }]
+    const registry: Registry = { entries: seeded(), groups: closed('it is being added now') }
+    const { resolvers, sent } = service(registry)
+    expect(resolvers.entries()).toEqual([{ namespace: '.sol', kind: 'engine', state: 'off', closed: 'it is being added now' }, { namespace: '*', kind: 'engine', state: 'on' }])
+    registry.groups = [{ key: '.sol', rows: [{ kind: 'engine', id: 'pending:.sol', state: 'on', closed: 'it is being added now' }] }]
+    expect(resolvers.entries()[0], 'a row that says it is closed is never sent on').toMatchObject({ state: 'off', closed: 'it is being added now' })
+    registry.groups = closed('its install was refused: node-not-started')
+    resolvers.changed()
+    expect(sent.at(-1)?.[0]).toEqual({ namespace: '.sol', kind: 'engine', state: 'off', closed: 'its install was refused: node-not-started' })
   })
 
   it('lists the rows of `*` as any other group, asked for any name with a dot', () => {
@@ -146,7 +163,7 @@ describe('the rows of the groups handed to the verifier host', () => {
   })
 
   it('keeps the state of a row that cannot be asked, so a stopped or revoked one still ends the chain on its own page', () => {
-    const entries = seeded({ ...ENS_ROW, id: 'builtin:other', key: '.xyz', name: 'Shipped' })
+    const entries = seeded({ ...SHIPPED_ROW, id: 'builtin:other', key: '.xyz', name: 'Shipped' })
     const row = entries[0] as IntegrationEntry
     for (const state of ['off', 'stopped', 'revoked'] as const) {
       const { resolvers } = service({ entries, groups: [{ key: '.xyz', rows: [{ kind: 'integration', id: row.id, state }] }] })
@@ -168,6 +185,15 @@ describe('the rows of the groups handed to the verifier host', () => {
       installed({ ...resolverDeclaration('b', ['.b']), uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'it reads names from Ethereum' }] } as Integration, '.b', 'https://two.example')
     )
     expect(resolverRows(service({ entries }).resolvers.entries()).map((entry) => entry.reaches)).toEqual([false, false])
+  })
+
+  it('lists a row that reads the person\'s Ethereum nodes as it lists any other: nothing in it takes a website\'s name off its tunnel, whatever the person chose for Ethereum outside the tunnel', () => {
+    const entries = seeded(
+      resolver('a', '.a'),
+      installed({ ...resolverDeclaration('b', ['.b']), uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'it reads names from Ethereum' }] } as Integration, '.b', 'https://two.example'),
+      ensPacketRow()
+    )
+    expect(resolverRows(service({ entries }).resolvers.entries()).map((entry) => Object.keys(entry).includes('ethereum'))).toEqual([false, false, false])
   })
 
   it('stops at the most the host takes, saying so once', () => {
@@ -222,23 +248,24 @@ describe('the rows of the groups handed to the verifier host', () => {
   })
 })
 
-describe('the rows of a registry that holds the browser\'s own ENS resolver beside installed ones', () => {
-  it('hands the host the whole group of `.eth` in the person\'s order, ENS wherever it stands', () => {
-    const entries = seeded(ENS_ROW, resolver('a', '.eth', 'https://one.example'))
-    const above = entries.map((entry) => entry.builtIn ? { ...entry, order: 1 } : { ...entry, order: 0 })
-    const list = service({ entries: above }).resolvers.entries()
-    expect(resolverRows(list).map((entry) => entry.own === true)).toEqual([false, true])
+describe('the rows of a registry that holds the row of the ENS package beside installed ones', () => {
+  it('hands the host the whole group of `.eth` in the person\'s order, the row of the ENS package wherever it stands', () => {
+    const entries = seeded(ensPacketRow(), resolver('a', '.eth', 'https://one.example'))
+    const above = entries.map((entry) => entry.id === ENS_PACKET_ROW_ID ? { ...entry, order: 1 } : { ...entry, order: 0 })
+    const list = resolverRows(service({ entries: above }).resolvers.entries())
+    expect(list.map((entry) => entry.name)).toEqual(['A', ENS_SOURCE])
+    expect(list.map((entry) => entry.own === true)).toEqual([false, false])
   })
 })
 
 describe('the row a handle stands for, as main names it to the trust of a page', () => {
-  it('is the registry id of the row and the name the person reads it under, for an installed row and for the host\'s own, and none for a handle never handed out', () => {
-    const entries = seeded(ENS_ROW, resolver('a', '.eth', 'https://one.example'))
+  it('is the registry id of the row and the name the person reads it under, for an installed row and for the row of the ENS package, and none for a handle never handed out', () => {
+    const entries = seeded(ensPacketRow(), resolver('a', '.eth', 'https://one.example'))
     const { resolvers } = service({ entries })
     const rows = resolverRows(resolvers.entries())
-    const own = rows.find((entry) => entry.own === true)
-    const installedRow = rows.find((entry) => entry.own !== true)
-    expect(resolvers.rowOf(own?.handle ?? '')).toEqual({ row: ENS_ROW.id, name: ENS_ROW.name })
+    const packet = rows.find((entry) => entry.name === ENS_SOURCE)
+    const installedRow = rows.find((entry) => entry.name !== ENS_SOURCE)
+    expect(resolvers.rowOf(packet?.handle ?? '')).toEqual({ row: ENS_PACKET_ROW_ID, name: ENS_SOURCE })
     expect(resolvers.rowOf(installedRow?.handle ?? '')).toEqual({ row: rowNamed(entries, 'A').id, name: 'A' })
     expect(resolvers.rowOf('r000000000000')).toBeUndefined()
   })

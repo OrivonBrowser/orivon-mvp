@@ -149,10 +149,10 @@ describe('openHostSession', () => {
     }
     afterEach(() => { bindIntegrationHid(undefined) })
 
-    async function installed (fake: Fake, kind: 'installed' | 'on-the-fly' = 'installed'): Promise<void> {
+    async function installed (fake: Fake, kind: 'installed' | 'on-the-fly' = 'installed', runs: (() => boolean) | null = () => true): Promise<void> {
       electron.fromPartition.mockReturnValue(fake.session)
       const { storage, bundleHash } = await pinned(ORIGIN)
-      await openHostSession({ origin: ORIGIN, declarationId: 'node', kind, source: { storage, bundleHash }, tunnelOf: held })
+      await openHostSession({ origin: ORIGIN, declarationId: 'node', kind, source: { storage, bundleHash }, tunnelOf: held, ...(runs === null ? {} : { runs }) })
     }
     const deviceFor = (origin: string, deviceType = 'hid'): unknown => ({ deviceType, origin, device: 'd' })
 
@@ -171,6 +171,32 @@ describe('openHostSession', () => {
       expect(check(undefined, 'hid', ORIGIN, { embeddingOrigin: 'https://other.example' })).toBe(false)
       expect(check(undefined, 'media', ORIGIN, {})).toBe(false)
       expect(hid.asked.every((entry) => entry.endsWith(PRINCIPAL))).toBe(true)
+    })
+
+    it('answers no to every device question while no row of the integration lets it run, whatever the record holds, and yes again when one does', async () => {
+      const hid = bound()
+      bindIntegrationHid(hid)
+      let running = true
+      const fake = fakeSession()
+      await installed(fake, 'installed', () => running)
+      const device = fake.deviceHandlers.at(-1)!
+      const check = fake.checkHandlers.at(-1)!
+      expect([device(deviceFor(ORIGIN)), check(undefined, 'hid', ORIGIN, {})]).toEqual([true, true])
+      running = false
+      expect([device(deviceFor(ORIGIN)), check(undefined, 'hid', ORIGIN, {})]).toEqual([false, false])
+      running = true
+      expect([device(deviceFor(ORIGIN)), check(undefined, 'hid', ORIGIN, {})]).toEqual([true, true])
+    })
+
+    it('answers no to every device question when the session was given no say on whether the integration runs, or the question fails', async () => {
+      bindIntegrationHid(bound())
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const silent = fakeSession()
+      await installed(silent, 'installed', null)
+      expect([silent.deviceHandlers.at(-1)!(deviceFor(ORIGIN)), silent.checkHandlers.at(-1)!(undefined, 'hid', ORIGIN, {})]).toEqual([false, false])
+      const failing = fakeSession()
+      await installed(failing, 'installed', () => { throw new Error('the rows are gone') })
+      expect([failing.deviceHandlers.at(-1)!(deviceFor(ORIGIN)), failing.checkHandlers.at(-1)!(undefined, 'hid', ORIGIN, {})]).toEqual([false, false])
     })
 
     it('answers no, without the device feature bound', async () => {
@@ -215,10 +241,10 @@ describe('openHostSession', () => {
     const PRINCIPAL = 'integration:https://offer.example#node'
     afterEach(() => { bindIntegrationCamera(undefined) })
 
-    async function installed (fake: Fake, kind: 'installed' | 'on-the-fly' = 'installed'): Promise<void> {
+    async function installed (fake: Fake, kind: 'installed' | 'on-the-fly' = 'installed', runs: (() => boolean) | null = () => true): Promise<void> {
       electron.fromPartition.mockReturnValue(fake.session)
       const { storage, bundleHash } = await pinned(ORIGIN)
-      await openHostSession({ origin: ORIGIN, declarationId: 'node', kind, source: { storage, bundleHash }, tunnelOf: held })
+      await openHostSession({ origin: ORIGIN, declarationId: 'node', kind, source: { storage, bundleHash }, tunnelOf: held, ...(runs === null ? {} : { runs }) })
     }
     const servedPanel = (): { readonly contents: unknown, readonly told: () => number } => {
       let told = 0
@@ -241,6 +267,29 @@ describe('openHostSession', () => {
       expect(asks(fake, panel.contents, video)).toEqual([true])
       expect(panel.told()).toBe(1)
       expect(fake.checkHandlers.at(-1)!(panel.contents, 'media', ORIGIN, { isMainFrame: true, mediaType: 'video', securityOrigin: ORIGIN })).toBe(true)
+    })
+
+    it('answers no to the camera while no row of the integration lets it run, whatever the record holds, and tells the panel nothing', async () => {
+      bindIntegrationCamera({ mayUse: () => true })
+      let running = false
+      const fake = fakeSession()
+      await installed(fake, 'installed', () => running)
+      const panel = servedPanel()
+      const check = (): boolean => fake.checkHandlers.at(-1)!(panel.contents, 'media', ORIGIN, { isMainFrame: true, mediaType: 'video', securityOrigin: ORIGIN })
+      expect([asks(fake, panel.contents, video), check(), panel.told()]).toEqual([[false], false, 0])
+      running = true
+      expect([asks(fake, panel.contents, video), check(), panel.told()]).toEqual([[true], true, 1])
+      running = false
+      expect([asks(fake, panel.contents, video), check(), panel.told()]).toEqual([[false], false, 1])
+    })
+
+    it('answers no to the camera when the session was given no say on whether the integration runs', async () => {
+      bindIntegrationCamera({ mayUse: () => true })
+      const fake = fakeSession()
+      await installed(fake, 'installed', null)
+      const panel = servedPanel()
+      expect(asks(fake, panel.contents, video)).toEqual([false])
+      expect(panel.told()).toBe(0)
     })
 
     it('refuses the microphone, the screen and every other permission, the hidden host, and an integration the record does not give the camera', async () => {

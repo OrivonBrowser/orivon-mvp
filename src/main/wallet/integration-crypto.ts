@@ -3,8 +3,8 @@
 // result: its request names the key and the scheme the wallet sent and no others, its facts are plain bounded text that the sheet draws
 // under its name as quoted words, and the address it spells is held to the browser's second opinion of the code. A call that cannot be
 // answered is `unavailable`; an answer that breaks a rule is refused and counted against the Crypto.
+import { MAX_SIGN_PAYLOAD_BYTES } from '../../wallet/account.js'
 import type { StandardCode } from '../../contracts/index.js'
-import { MAX_SIGN_PAYLOAD_BYTES } from '../../protocols/account-signer/protocol.js'
 import type { SignRequest } from '../../wallet/account.js'
 import type { AnsweredKey, CoreCrypto, CryptoFacts, CryptoIdentity, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, ReadResult } from '../../wallet/crypto.js'
 import { keyListMatches, parsePath } from '../../wallet/key-list.js'
@@ -168,9 +168,9 @@ export function createIntegrationCrypto (deps: IntegrationCryptoDeps): CryptoPro
       return { ok: true, request, ...(carry === undefined ? {} : { carry }) }
     },
 
-    async read (request): Promise<ReadResult> {
+    async read (request, _hints, keys): Promise<ReadResult> {
       const sent = { scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload.slice(), context: { ...request.context } }
-      const reply = record(await ask('read', [code, sent]))
+      const reply = record(await ask('read', [code, sent, keysWire(keys)]))
       if (reply === undefined) return refused('unavailable')
       if (reply['ok'] !== true) return reasonOf(reply)
       if (!onlyKeys(reply, ['ok', 'facts'])) return broke('answered a field the facts do not have')

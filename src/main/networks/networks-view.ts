@@ -6,13 +6,10 @@ import type { IntegrationHealth } from '../../integrations/health.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import { markOf } from '../integrations/builtins/marks.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
-import { HELIOS_NAME } from '../integrations/builtins/network-nodes.js'
-import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
-import { ago } from '../verifier/status-view.js'
 
-export type NetworkId = 'light-client' | 'ipfs' | 'swarm' | 'nym'
+export type NetworkId = 'ipfs' | 'swarm' | 'nym'
 export type StatusWord = 'Running' | 'Starting' | 'Syncing' | 'Asleep' | 'Off' | 'Not running'
 /** How a card counts toward the toolbar dot, and how its status is coloured: `ok` runs, `busy` starts or syncs, `bad` failed while switched on, `idle` is none of those. */
 export type Tone = 'ok' | 'busy' | 'bad' | 'idle'
@@ -54,8 +51,6 @@ export interface IntegrationCard {
   readonly tone: 'bad' | 'busy'
   /** Set while the integration is stopped until the person accepts its publisher: the card then offers Review and Remove in place of the button into the Integrations page. */
   readonly needsOk?: true
-  /** Set on the built-in Account while it needs setup: the card then also offers Import a recovery phrase, which opens the wallet page's import view. */
-  readonly importPhrase?: true
   /** Set by the source once a report about this failure was noted: the card then offers Report this problem. */
   readonly canReport?: true
   /** The id of the bundled mark of a built-in row (`builtins/marks.ts`); an installed integration has none. */
@@ -99,13 +94,13 @@ export interface NetworkFacts {
   readonly now: number
   /** Every installed integration row, and the built-in Account: the other built-in rows have the cards above. */
   readonly integrations: readonly IntegrationFacts[]
+  /** What the Gnosis Chain light client's report reading needs (`gnosisReading`); it has no card. */
   readonly lightClient: {
     readonly view: LightClientView
-    /** The person's switch (`web3.lightClient`). */
+    /** The person's switch (`web3.nodeLightClient`). */
     readonly enabled: boolean
     /** The run was started with the light client forced off from outside: the switch cannot change it. */
     readonly forcedOff: boolean
-    readonly process?: ProcessFacts
   }
   /** `enabled` is the node being the IPFS source; `gatewaysOn` is the gateways row being On, which is what an Off node means for the person. */
   readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean, readonly unusable?: boolean }
@@ -131,7 +126,7 @@ export interface NetworkFacts {
 const ASLEEP = 'Asleep: it starts when a page needs it.'
 
 /** The built-in row each node card stands for, which gives the card its mark. */
-const ROW_OF_CARD: Readonly<Partial<Record<NetworkId, string>>> = { 'light-client': 'builtin:helios', ipfs: 'builtin:load-ipfs-node', nym: 'builtin:nym' }
+const ROW_OF_CARD: Readonly<Partial<Record<NetworkId, string>>> = { ipfs: 'builtin:load-ipfs-node', nym: 'builtin:nym' }
 
 /** The mark of a card whose node is a package's, not a built-in row's. */
 const MARK_OF_CARD: Readonly<Partial<Record<NetworkId, string>>> = { swarm: 'swarm' }
@@ -166,13 +161,6 @@ function durationWords (ms: number): string {
   return hours < 48 ? `${String(hours)} h ${String(minutes % 60)} min` : `${String(Math.floor(hours / 24))} days`
 }
 
-function checkpointAge (seconds: number): string {
-  const hours = seconds / 3600
-  if (hours < 1) return 'under an hour'
-  const [count, unit] = hours < 48 ? [Math.round(hours), 'hour'] : [Math.round(hours / 24), 'day']
-  return `${String(count)} ${unit}${count === 1 ? '' : 's'}`
-}
-
 /** Memory, CPU and how long it has run: only for a process that runs, and only the figures known. */
 export function processMetrics (process: ProcessFacts | undefined, now: number): Metric[] {
   if (process === undefined) return []
@@ -181,30 +169,6 @@ export function processMetrics (process: ProcessFacts | undefined, now: number):
     ...(process.cpuPercent === undefined ? [] : [{ label: 'CPU', value: `${String(Math.round(process.cpuPercent))}%` }]),
     ...(process.startedAt === undefined ? [] : [{ label: 'Running for', value: durationWords(Math.max(0, now - process.startedAt)) }])
   ]
-}
-
-function lightClientCard (facts: NetworkFacts['lightClient'], now: number): NetworkCard {
-  const { view } = facts
-  const on = facts.enabled && !facts.forcedOff
-  const base = { id: 'light-client', name: HELIOS_NAME, on, disabled: facts.forcedOff, does: 'Helios, the Ethereum light client, proves what a .eth name points to on this computer before its page loads, so nobody has to be trusted to say.' } as const
-  if (!on) {
-    return { ...base, status: 'Off', tone: 'idle', note: facts.forcedOff ? 'This run was started with Helios switched off, so the switch cannot change it.' : 'Switched off: no .eth name loads.', metrics: [] }
-  }
-  const metrics = (running: boolean): Metric[] => [
-    ...(view.block === undefined ? [] : [{ label: 'Latest verified block', value: view.block.toLocaleString('en-US') }]),
-    ...(view.headAt === undefined ? [] : [{ label: 'Block produced', value: ago(now - view.headAt) }]),
-    ...(view.checkpointAgeSeconds === undefined ? [] : [{ label: 'Checkpoint', value: `${checkpointAge(view.checkpointAgeSeconds)} old${view.checkpointFetched === true ? ', fetched from beacon servers' : ''}` }]),
-    ...(running ? processMetrics(facts.process, now) : [])
-  ]
-  switch (view.state) {
-    case 'waiting': return { ...base, status: 'Asleep', tone: 'idle', note: ASLEEP, metrics: metrics(false) }
-    case 'starting': return { ...base, status: 'Starting', tone: 'busy', metrics: metrics(true) }
-    case 'syncing': return { ...base, status: 'Syncing', tone: 'busy', note: view.summary, metrics: metrics(true) }
-    case 'synced': return { ...base, status: 'Running', tone: 'ok', metrics: metrics(true) }
-    case 'failed':
-    case 'down': return { ...base, status: 'Not running', tone: 'bad', note: view.summary, metrics: metrics(false) }
-    case 'off': return { ...base, status: 'Off', tone: 'idle', note: view.summary, metrics: metrics(false) }
-  }
 }
 
 /**
@@ -337,7 +301,6 @@ export function integrationCards (facts: readonly IntegrationFacts[]): Integrati
       state,
       tone: health.status === 'failing' ? 'bad' : 'busy',
       ...(health.status === 'needs-ok' ? { needsOk: true as const } : {}),
-      ...(health.status === 'needs-setup' && fact.id === MNEMONIC_ACCOUNT_ID ? { importPhrase: true as const } : {}),
       ...(fact.icon === undefined ? {} : { icon: fact.icon })
     }]
   })
@@ -345,7 +308,6 @@ export function integrationCards (facts: readonly IntegrationFacts[]): Integrati
 
 export function buildNetworksView (facts: NetworkFacts): NetworksView {
   const cards = [
-    lightClientCard(facts.lightClient, facts.now),
     nodeCard('ipfs', facts.ipfs, facts.now),
     nodeCard('swarm', facts.swarm, facts.now),
     nymCard(facts.nym, facts.now)

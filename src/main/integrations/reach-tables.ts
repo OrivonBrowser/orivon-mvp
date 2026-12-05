@@ -45,6 +45,16 @@ export function opensConnection (row: { readonly type: IntegrationType, readonly
   return REACH_CLASS_BY_TYPE[row.type] === 'open' || (row.declaration !== undefined && declaresSocketKind(row.declaration))
 }
 
+/**
+ * The types whose call carries what a website's person looked up: a name resolver is asked for the name a tunnelled website opens, a protocol for the address the person opened, a data-gathering source for the
+ * record a name holds (the call carries its value, and `gather-call` names the tunnel of the load). A socket such a host opens
+ * leaves by its host's route, but a call of a code it makes on its own behalf is not nested in the call it was asked, and the callee picks the route of that call from the caller's own site. So a call in a
+ * tunnel is answered by the host's instance on that tunnel, whose own calls carry the tunnel, never by its own host (`hosted-providers.ts`): a name is asked in the tunnel of the walk, and a protocol's three calls
+ * name the tunnel of their load (`route` of `protocol-call`), and a source's calls do the same (`route` of `gather-call`). The own host of a row that can send anything is never handed a call in a tunnel, so the channel's refusal of a request on its own behalf while a call
+ * in another tunnel is answered (`channel.ts`) only backs up a wrong handing out. It is decided by the type, never by which integration it is.
+ */
+export const ANSWERS_ON_CALL_ROUTE: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['name-resolution', 'protocol', 'data-gathering'])
+
 /** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */
 export const SECRET_HOLDERS: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['account', 'crypto', 'address-list'])
 
@@ -92,6 +102,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ADDRESS_LIST_0_1.addresses': 'free',
   // Browser-only: the browser asks an integration that serves a scheme for its pages, and no integration can use it.
   ...Object.fromEntries(['canonical', 'mount', 'read'].map((fn) => [`PROTOCOL_0_1.${fn}`, 'free' as const])),
+  'LINK_PAYMENT_0_1.read': 'free',
   'BOLTZ_NET_0_1.pairs': 'free',
   'BOLTZ_NET_0_1.createSubmarine': 'writes',
   'BOLTZ_NET_0_1.swapStatus': 'free',

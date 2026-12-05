@@ -12,6 +12,7 @@ import { NODE_NOT_TUNNELLED } from '../integration-source.js'
 import { dnsRecordOf } from '../serve/scheme-dns-name.js'
 import { ProtocolAddresses } from '../../address.js'
 import { BUILTIN_PROTOCOLS } from '../../builtin.js'
+import { NameRouter } from '../../name-router.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
@@ -38,7 +39,9 @@ describe('a name that is a DNS name, written after a scheme whose claim names th
     expect(dnsRecordOf(addresses, { identity: 'ipfs' }, CID)).toBeUndefined()
     expect(dnsRecordOf(addresses, { identity: 'bzz' }, 'docs.example')).toBeUndefined()
     expect(dnsRecordOf(addresses, {}, 'docs.example')).toBeUndefined()
-    expect(dnsRecordOf(new ProtocolAddresses(BUILTIN_PROTOCOLS, ETH_PATHS as never), { identity: 'ipfs' }, 'site.eth')).toBeUndefined()
+    const router = new NameRouter()
+    router.setPaths(ETH_PATHS as never)
+    expect(dnsRecordOf(new ProtocolAddresses(BUILTIN_PROTOCOLS, router), { identity: 'ipfs' }, 'site.eth')).toBeUndefined()
   })
 })
 

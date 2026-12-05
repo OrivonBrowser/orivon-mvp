@@ -40,37 +40,41 @@ export function preloadLine (page: string, preloadPath: string, error: unknown):
   return `[renderer:${page}] its preload threw (${where}): ${(stack === '' ? message : stack).split('\n').slice(0, PRELOAD_STACK_LINES).join('\n')}`
 }
 
+/** What a report calls the page process of an integration's host. */
+export const INTEGRATION_HOST_PROCESS = 'integration-host'
+
 export interface ProcessFacts {
+  /** The page is an integration's host page, the hidden page which no tab shows: its address is the site's that offered it. */
+  readonly integrationHost?: boolean
   /** The id of the internal page this is, when it is one. */
   readonly internalPage: string | undefined
   readonly isTab: boolean
   readonly url: string
   readonly devOrigin: string | undefined
-  /** The page is the hidden page of an integration's host, which no tab shows: its address is the site's that offered it. */
-  readonly isHost?: boolean
 }
 
-export interface RendererEnd {
+/** What a page process that ended is told as: its name, the line of the log and the address of its record. */
+export interface PageEnd {
   readonly name: string
   readonly line: string
   /** The address the record keeps, when it keeps one: never a host's, whose address names the site that offered it, and never a private session's. */
   readonly page: string | undefined
 }
 
-/** What a page process that ended is told as: its name, the line of the log and the address of its record. */
-export function rendererEnd (facts: ProcessFacts, reason: string, exitCode: number, privateSession: boolean): RendererEnd {
+/** The name, the log line and the record's address of a page process that ended. */
+export function pageEnd (facts: ProcessFacts, reason: string, exitCode: number, privateSession: boolean): PageEnd {
   const name = processName(facts)
   return {
     name,
     line: rendererGoneLine(name, reason, exitCode, facts.url, privateSession),
-    page: facts.url === '' || isShellSchemeUrl(facts.url) || facts.isHost === true || privateSession ? undefined : facts.url
+    page: facts.url === '' || isShellSchemeUrl(facts.url) || facts.integrationHost === true || privateSession ? undefined : facts.url
   }
 }
 
-/** What a report calls the page process that died: `page:<id>` for an `orivon://` page, `integration-host` (the hidden page an integration runs in), `tab`, `extension`, `app-host` (an app's hidden child host) or `shell` (the window's own UI). */
+/** What a report calls the page process that died: `integration-host` for an integration's host page (the hidden page an integration runs in), `page:<id>` for an `orivon://` page, `tab`, `extension`, `app-host` (an app's hidden child host) or `shell` (the window's own UI). */
 export function processName (facts: ProcessFacts): string {
+  if (facts.integrationHost === true) return INTEGRATION_HOST_PROCESS
   if (facts.internalPage !== undefined) return `page:${facts.internalPage}`
-  if (facts.isHost === true) return 'integration-host'
   if (facts.isTab) return 'tab'
   if (facts.url.startsWith('chrome-extension:')) return 'extension'
   if (facts.url.includes('/.well-known/orivon/child-host')) return 'app-host'
@@ -113,4 +117,17 @@ export function isOrdinaryEnd (scope: 'renderer' | 'child' | 'network-service', 
   if (reason === 'clean-exit' || reason === 'memory-eviction') return true
   if (reason !== 'killed') return false
   return scope === 'child' || quitting
+}
+
+/** What the end of a page's renderer asks of diagnostics: nothing, a record, or (for an integration host that no record will name) the note that its dump is not to be kept. */
+export type RendererEnd = 'ignore' | 'record' | 'host-end'
+
+/**
+ * Decides what a renderer's end asks of diagnostics. A page whose end is no crash (an ordinary end, a page already destroyed, one Orivon ended itself on the person's word) is not recorded; but a host that Orivon ended itself
+ * or that was destroyed first may still have left a dump, written by the crash `forcefullyCrashRenderer` makes, and a host's memory may hold the seed of an Account, so no record naming it is no reason to keep that dump.
+ */
+export function rendererEnd (end: { readonly reason: string, readonly quitting: boolean, readonly destroyed: boolean, readonly endedOnPurpose: boolean, readonly integrationHost: boolean }): RendererEnd {
+  if (isOrdinaryEnd('renderer', end.reason, end.quitting)) return 'ignore'
+  if (end.destroyed || end.endedOnPurpose) return end.integrationHost ? 'host-end' : 'ignore'
+  return 'record'
 }

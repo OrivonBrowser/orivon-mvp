@@ -91,9 +91,12 @@ describe('the packages this build ships', () => {
     // The Swarm package's reader brings its row as an installed row, so the table keeps no built-in row under it.
     expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.swarm')?.rows).toEqual([])
     expect(of('builtin:load-swarm-node')).toBeUndefined()
-    expect(of('builtin:helios')).toBe('orivon.ethereum')
-    expect(of('builtin:ens')).toBe('orivon.ens')
-    expect(of('builtin:payment-sheet')).toBe('orivon.wallet')
+    // The Ethereum light client is a packet's row, and the web3:// and EthFS load-order rows are the packets' own: no card is left for them here.
+    expect(of('builtin:helios')).toBeUndefined()
+    expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ethereum')).toBe(false)
+    // The ENS resolver is the packet's row too: core ships no row of it, so no card is left for it here.
+    expect(of('builtin:ens')).toBeUndefined()
+    expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ens')).toBe(false)
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
     expect(of('builtin:boltz-swap')).toBe('orivon.boltz')
     expect(of('builtin:thorchain')).toBe('orivon.thorchain')

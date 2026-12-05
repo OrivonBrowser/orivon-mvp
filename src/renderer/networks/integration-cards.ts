@@ -16,7 +16,6 @@ interface Drawn {
   readonly state: HTMLElement
   readonly report: HTMLElement
   readonly open: HTMLElement
-  readonly importPhrase: HTMLElement
   readonly stopActions: HTMLElement
 }
 
@@ -31,8 +30,8 @@ export interface IntegrationCards {
   update: (cards: readonly IntegrationCard[]) => void
 }
 
-/** `group` is the whole section, shown only while a card is; `list` holds the cards. `onAction` hears of Review, Remove and Import a recovery phrase with the card's id, and `onReport` of Report this problem. */
-export function createIntegrationCards (group: HTMLElement, list: HTMLElement, onOpen: () => void, onAction: (id: string, action: 'review' | 'remove' | 'import-phrase') => void, onReport: (id: string) => void): IntegrationCards {
+/** `group` is the whole section, shown only while a card is; `list` holds the cards. `onAction` hears of Review and Remove with the card's id, and `onReport` of Report this problem. */
+export function createIntegrationCards (group: HTMLElement, list: HTMLElement, onOpen: () => void, onAction: (id: string, action: 'review' | 'remove') => void, onReport: (id: string) => void): IntegrationCards {
   const drawn = new Map<string, Drawn>()
 
   function build (card: IntegrationCard): Drawn {
@@ -55,10 +54,6 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
     const open = element('button', 'open-integrations', 'Open in Integrations')
     open.type = 'button'
     open.addEventListener('click', onOpen)
-    const importPhrase = element('button', 'import-phrase', 'Import a recovery phrase')
-    importPhrase.type = 'button'
-    importPhrase.hidden = true
-    importPhrase.addEventListener('click', () => { onAction(card.id, 'import-phrase') })
     const review = element('button', 'review-integration', 'Review')
     review.type = 'button'
     review.addEventListener('click', () => { onAction(card.id, 'review') })
@@ -68,8 +63,8 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
     const stopActions = element('div', 'stop-actions')
     stopActions.append(review, remove)
     stopActions.hidden = true
-    root.append(head, state, report, open, importPhrase, stopActions)
-    return { root, mark, name, type, state, report, open, importPhrase, stopActions }
+    root.append(head, state, report, open, stopActions)
+    return { root, mark, name, type, state, report, open, stopActions }
   }
 
   return {
@@ -100,7 +95,6 @@ export function createIntegrationCards (group: HTMLElement, list: HTMLElement, o
         entry.state.dataset['tone'] = card.tone
         entry.report.hidden = card.canReport !== true
         entry.open.hidden = card.needsOk === true
-        entry.importPhrase.hidden = card.importPhrase !== true
         entry.stopActions.hidden = card.needsOk !== true
       }
       // Appending a node that is already a child moves it, so this puts the cards in the order main sent without drawing any again.

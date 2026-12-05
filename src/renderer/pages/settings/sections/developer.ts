@@ -29,8 +29,8 @@ export const developer: Section = {
     {
       id: 'developer-eth-testnets',
       label: 'Ethereum test networks in the wallet (Sepolia, Hoodi)',
-      help: "Off by default, for developers. When on, the wallet can read and send on Sepolia and Hoodi. Each network gets a Helios light client of its own, started the first time it is used and using about 150 to 200 MB of memory until it stops, and asks Orivon's test network servers, never the ones set under Web3. Sepolia's servers publish the updates a light client needs only every few minutes, so a Sepolia read can answer that it is not up to date yet and need another try. Test coins have no value. Turn it off to stop them and free the memory.",
-      keywords: ['ethereum', 'sepolia', 'hoodi', 'testnet', 'test network', 'wallet', 'light client', 'helios', 'faucet'],
+      help: "Off by default, for developers. When on, the wallet can read and send on Sepolia and Hoodi. Each network gets a light client of its own, started the first time it is used and using about 150 to 200 MB of memory until it stops, and asks Orivon's test network servers, never the ones set under Web3. Sepolia's servers publish the updates a light client needs only every few minutes, so a Sepolia read can answer that it is not up to date yet and need another try. Test coins have no value. Turn it off to stop them and free the memory.",
+      keywords: ['ethereum', 'sepolia', 'hoodi', 'testnet', 'test network', 'wallet', 'light client', 'faucet'],
       control: { type: 'toggle', key: 'developer.ethTestnets' }
     },
     {

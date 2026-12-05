@@ -2,9 +2,9 @@
 // sending it, `seriesStatus` and `seriesCancel` answer by id, to the caller and the site it works for and to no one else. A series is never asked for by the browser's own
 // callers. What a site is answered is a record with no signed byte in it; the bytes stay in the record until the series ends.
 import { fail } from '../../broker/errors.js'
-import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { rootOf } from './asking-place.js'
+import { activeCrypto } from './active-crypto.js'
 import type { WalletProvidersDeps } from './code-providers.js'
 import { memoized } from './sign-plan.js'
 import { seriesWireOver, MAX_KEPT_PER_OWNER } from './series-store.js'
@@ -29,13 +29,12 @@ async function startSeries (deps: WalletProvidersDeps, context: ProviderContext,
   const owner = ownerOf(parties)
   // The records of a site are counted before anything is asked of the person or the Account: a site that fills them gets no sheet.
   if (store.kept(owner) >= MAX_KEPT_PER_OWNER) throw fail('limit', `${String(MAX_KEPT_PER_OWNER)} series are kept for this site already`)
-  const built = createEthCrypto({ net })
-  const crypto = deps.cryptos?.cryptoFor(CODE, built, context) ?? built
+  const crypto = activeCrypto(deps.cryptos, CODE, context)
   const session = await openSession(deps, crypto, CODE, context, 'key')
   // One series at a time sends from an address: its nonces follow one another from the next one, and a second would sign the ones the first still holds.
   if (store.holds(session.text)) throw addressInTheWay()
   const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
-  const signed = await signSeries(deps.flow, { session, context, crypto, net, ask: asked, place, caller: parties.caller, ...(deps.nameCalls === undefined ? {} : { nameCalls: deps.nameCalls }) })
+  const signed = await signSeries(deps.flow, { session, context, crypto, net, ask: asked, place, caller: parties.caller, ...(parties.names === undefined ? {} : { names: parties.names }), ...(deps.nameCalls === undefined ? {} : { nameCalls: deps.nameCalls }) })
   const wire = deps.reads.series(parties)
   // What the person confirmed is read here and not before, once every signature is made: a grant that cannot be read is not held, so the series stops at its first step rather
   // than send for a site that may have lost its permission. One that ended with the site's last page does not stop it; one the person removed does (`series-grant.ts`).

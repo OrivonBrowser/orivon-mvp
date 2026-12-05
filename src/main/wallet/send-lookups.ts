@@ -21,10 +21,8 @@ export const SEND_HELD_MS = 10 * 60_000
 export const RECHECK_CHANGED_WORDS = 'The account a name is paid to changed after the person looked it up, so the send was stopped and nothing was sent.'
 export const RECHECK_UNREAD_WORDS = 'A name could not be looked up again right before a send was signed, so the send was stopped and nothing was sent.'
 
-/** Whether the first resolver of a name's ending is one Orivon ships or one the person installed. */
-export type AnswererKind = 'orivon' | 'installed'
-/** `unknown` when nothing says who answers the ending; `typed` for an address the person typed, which no one answered. */
-export type LookupKind = AnswererKind | 'unknown' | 'typed'
+/** `name` for an account a resolver answered; `typed` for an address the person typed, which no one answered. */
+export type LookupKind = 'name' | 'typed'
 
 export interface HeldLookup {
   readonly id: string
@@ -67,8 +65,6 @@ export interface SendLookups {
 
 export interface SendLookupsOptions {
   readonly callInternal: StandardRouter['callInternal']
-  /** Who answers the name's ending first, as the order the consent question reads says; undefined when nothing does. `ending` is the last label in lower case. */
-  readonly answererOf: (ending: string) => AnswererKind | undefined
   readonly now: () => number
   readonly counts: Pick<SendStats, 'note'>
   readonly noteProblem?: (problem: NewProblem) => unknown
@@ -97,14 +93,6 @@ interface Read {
 
 type Asked = { readonly read: Read } | { readonly failure: LookupFailure }
 
-/**
- * What a send holds of an answer. A name resolver the person installed may say that it proved the account, and a page that asks reads it as said; a send that moves money does not hold it as proof,
- * because its sheets show no level beside the answer to judge that word by, so they keep their caution for such an answer, as `kind` (main's own reading of the provider) says.
- */
-function heldAs (read: Read, kind: LookupKind): Read {
-  return kind === 'installed' && read.proven ? { account: read.account, by: read.by, proven: false } : read
-}
-
 const FAILURE_ENDINGS: Readonly<Record<LookupFailure, SendEnding>> = {
   'no-account': 'lookupNoAccount', invalid: 'lookupInvalid', unavailable: 'lookupUnavailable', timeout: 'lookupTimeout', limit: 'lookupLimit', closed: 'lookupClosed'
 }
@@ -128,7 +116,7 @@ function readAnswer (value: unknown): Read | null | undefined {
 }
 
 export function createSendLookups (options: SendLookupsOptions): SendLookups {
-  const { callInternal, answererOf, now, counts } = options
+  const { callInternal, now, counts } = options
   const noteProblem = options.noteProblem ?? noteProblemInDiagnostics
   const log = options.log ?? ((line: string) => { console.log(line) })
   const newId = options.newId ?? randomUUID
@@ -186,14 +174,6 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     }
   }
 
-  function kindOf (ending: string): LookupKind {
-    try {
-      return answererOf(ending) ?? 'unknown'
-    } catch {
-      return 'unknown'
-    }
-  }
-
   function refused (failure: LookupFailure, number: number): LookupOutcome {
     end(FAILURE_ENDINGS[failure], number, failure)
     return { refused: failure }
@@ -228,11 +208,10 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     // An answer that came after the lookup was replaced belongs to a text the form no longer shows.
     if (controller.signal.aborted) return refused('closed', number)
     if ('failure' in asked) return refused(asked.failure, number)
-    const kind = kindOf(reading.ending)
-    const read = heldAs(asked.read, kind)
-    const held = keep(page, { text: reading.name, coinType: asset.coinType, account: read.account, by: read.by, proven: read.proven, ...(read.block === undefined ? {} : { block: read.block }), kind }, number)
+    const read = asked.read
+    const held = keep(page, { text: reading.name, coinType: asset.coinType, account: read.account, by: read.by, proven: read.proven, ...(read.block === undefined ? {} : { block: read.block }), kind: 'name' }, number)
     if (held === undefined) return refused('limit', number)
-    end(read.proven ? 'lookupProven' : 'lookupAnswered', number, read.proven ? 'proven' : kind)
+    end(read.proven ? 'lookupProven' : 'lookupAnswered', number, read.proven ? 'proven' : 'answered')
     return { held }
   }
 
@@ -259,7 +238,7 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     if (held.coinType === undefined) return unread(number)
     const asked = await ask(held.text, held.coinType, signal)
     if (signal.aborted || 'failure' in asked) return unread(number)
-    const read = heldAs(asked.read, held.kind)
+    const read = asked.read
     if (read.account === held.account && read.by === held.by && read.proven === held.proven) {
       end('recheckSame', number, 'recheck same')
       return 'same'

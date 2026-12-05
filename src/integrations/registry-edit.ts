@@ -6,7 +6,7 @@ import type { LibraryRef } from './library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { extensionPrincipal, integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, OTHER_NAMES_KEY, isEngineRow, scopeOfKey, searchModeOf, widgetKey } from './registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, OTHER_NAMES_KEY, isEngineRow, pageKey, scopeOfKey, searchModeOf, widgetKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 import { SHA256, identityOf } from './registry-identity.js'
 import { commit, placeList, refOf } from './registry-commit.js'
@@ -119,10 +119,12 @@ const refuse = (reason: RegistryRefusal): { readonly ok: false, readonly reason:
 
 const WIDGET_KEY = /^widget:[a-z][a-z0-9-]*$/
 
+const PAGE_KEY = /^page:[a-z][a-z0-9-]*$/
+
 function isValidKey (type: IntegrationType, key: string): boolean {
   if (typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY_LENGTH) return false
   switch (KEY_KIND_BY_TYPE[type]) {
-    case 'type': return key === type || (type === 'dashboard' && WIDGET_KEY.test(key))
+    case 'type': return key === type || (type === 'dashboard' && (WIDGET_KEY.test(key) || PAGE_KEY.test(key)))
     case 'scope': return key === BROWSER_SCOPE || isolationKeyFromUrl(key) === key
     case 'code': return parseStandardCode(key) !== null
     default: return true
@@ -341,6 +343,22 @@ export function replaceActive (entries: readonly IntegrationEntry[], ref: EntryR
 }
 
 /**
+ * Makes a row the active one of its exclusive key, the build's choice for a key nobody has chosen for yet: when no row of the key is active, or the active row is the key's first built-in (what
+ * `backToBuiltIn` hands the key back to). A key whose active row is anything else, an app or an installed integration the person put there or the system's app, stays as it is and the
+ * edit changes nothing.
+ */
+export function takeKeyUnlessChosen (entries: readonly IntegrationEntry[], ref: EntryRef): RegistryEdit {
+  const row = findEntry(entries, ref)
+  if (row === undefined) return refuse('unknown-entry')
+  if (groupOf(row.type, row.key) !== 'exclusive') return refuse('not-switchable')
+  const members = entriesOf(entries, row.type, row.key)
+  const active = members.find((member) => member.state === 'on')
+  if (active !== undefined && active.id !== row.id && active.id !== members.find((member) => member.builtIn)?.id) return done(entries)
+  const replaced = replaceActive(entries, ref)
+  return replaced.ok ? done(replaced.entries) : replaced
+}
+
+/**
  * Hands a key back to what the browser ships. An exclusive group's first built-in becomes the active row, and where
  * the key has none nothing is active, which a link scheme reads as 'Ask each time'. An ordered group's built-ins go
  * back on, above every installed row, except the engine row of a group of name resolvers, which keeps its place and its switch. An additive group has nothing to go back to.
@@ -413,6 +431,8 @@ export interface UpdatedDeclaration {
   readonly installedAt: number
   /** The new keys whose rows start idle though none is active, as `NewInstalled.idle` says. */
   readonly idleKeys?: readonly string[]
+  /** Whether a dashboard declaration is the page its package shows (`isPackagePage`) in the version the update moves to. Unsaid, the row stays what it is. */
+  readonly page?: boolean
 }
 
 /**
@@ -429,7 +449,8 @@ export function updateDeclaration (entries: readonly IntegrationEntry[], id: str
   const { declaration, declarationHash, origin, installedAt, idleKeys = [] } = next
   if (integrationPrincipal(origin, declaration.id) !== first.principal || `${origin}#${declaration.id}` !== id) return refuse('invalid-principal')
   if (!SHA256.test(declarationHash)) return refuse('invalid-entry')
-  const keys = keysOf(declaration)
+  const page = declaration.type === 'dashboard' && (next.page ?? first.key === pageKey(declaration.id))
+  const keys = page ? [pageKey(declaration.id)] : keysOf(declaration)
   const changedType = first.type !== declaration.type
   let current: readonly IntegrationEntry[] = entries
   // A row the declaration brings under an id of its own stays while the new declaration still brings it, in the mode the person gave it.

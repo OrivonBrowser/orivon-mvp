@@ -11,7 +11,7 @@ export const MODULE_FORMAT = 'orivon-standard/1'
 
 /** The integration type that implements a code. */
 export const MODULE_KINDS = [
-  'crypto', 'network-node', 'web3-score', 'name-resolution', 'data-gathering', 'account', 'payment', 'protocol', 'core'
+  'crypto', 'network-node', 'web3-score', 'name-resolution', 'data-gathering', 'account', 'payment', 'protocol', 'link-scheme', 'core'
 ] as const
 export type ModuleKind = typeof MODULE_KINDS[number]
 

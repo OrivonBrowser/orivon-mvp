@@ -233,6 +233,11 @@
       "unprovide": "publish"
     }
   },
+  "LINK_PAYMENT_0_1": {
+    "functions": {
+      "read": "read"
+    }
+  },
   "LLM_0_1": {
     "functions": {
       "models": "respond",

@@ -129,6 +129,18 @@ describe('the surface standing in the main world', () => {
     expect('secrets' in stand().api).toBe(false)
   })
 
+  it('stands testValue when a test build left it, takes it off the window at once, and has none when none was left', () => {
+    const testValue = (name?: unknown): string | undefined => name === 'orivon.fixture' ? 'value' : undefined
+    const key = Symbol.for('orivon.integration-test-value')
+    const target: { orivonIntegration?: unknown } & Record<symbol, unknown> = { [key]: testValue }
+    serialised(fakeBridge(), target)
+    const api = target.orivonIntegration as Api & { testValue?: (name: unknown) => string | undefined }
+    expect(Object.keys(api).sort()).toEqual(['condition', 'limit', 'onForget', 'provide', 'refusal', 'testValue', 'unavailable', 'use', 'version'])
+    expect(api.testValue?.('orivon.fixture')).toBe('value')
+    expect(Reflect.getOwnPropertyDescriptor(target, key)).toBeUndefined()
+    expect('testValue' in stand().api).toBe(false)
+  })
+
   it('needs nothing outside its own body: the source evaluated alone works the same as the module', () => {
     const bridge = fakeBridge()
     stand(bridge, serialised).api.provide(CODE, { chainId: () => 1 })

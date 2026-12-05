@@ -1,6 +1,6 @@
 // The Cryptos and Address lists the person installed, as the wallet reads them. The registry says which Crypto of a code is active; this
 // gives the wallet what it needs of an installed one: the offer the triage matches to the row, the Crypto that answers a call, and the
-// Address lists described through their channel, held against the lists already offered. A Crypto that Orivon turned off, or that keeps
+// Address lists described through their channel, held against the lists accepted before them in the registry's order. A Crypto that Orivon turned off, or that keeps
 // failing, is handed back to the built-in beside it for the wallet exactly as the registry's table hands it back for a site. Every
 // read is of the registry at the time of use, so an install, a Replace and a private window change it with no event of their own.
 import { fail } from '../../broker/errors.js'
@@ -12,6 +12,7 @@ import type { AddressListInfo } from '../../wallet/address-list.js'
 import type { CoreCrypto, CryptoProvider } from '../../wallet/crypto.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import type { CryptoOffer } from '../../wallet/triage.js'
+import { formatsOf } from '../../standards/coins/index.js'
 import { NO_DEADLINE, nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
 import type { SubsystemContext } from '../registry.js'
@@ -19,7 +20,7 @@ import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { chainContextOf } from '../standards/builtin-providers/environment.js'
 import { rootOf } from './asking-place.js'
-import { CRYPTO_REQUIRES, WALLET_LISTS } from './builtins.js'
+import { CRYPTO_REQUIRES } from './builtins.js'
 import { ADDRESS_LIST_CODE, createIntegrationAddressList } from './integration-address-list.js'
 import { CRYPTO_RULES_CODE, createIntegrationCrypto } from './integration-crypto.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
@@ -105,7 +106,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       id: row.id,
       code,
       label: row.name,
-      formats: WALLET_LISTS.filter((own) => own.code === code).flatMap((own) => own.format ?? []),
+      formats: formatsOf(code),
       call: async (fn, args) => await deps.call(principal, ADDRESS_LIST_CODE)(fn, args, undefined),
       strike: (reason) => { deps.strike(principal, reason) }
     })
@@ -142,12 +143,11 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
   async function listsOf (entries: readonly IntegrationEntry[]): Promise<AddressListInfo[]> {
     const rows = entries.filter((row) => isInstalled(row, 'address-list') && row.state === 'on' && deps.revocationOf(row) === undefined && row.principal !== undefined && !deps.skipped(row.principal))
     const found = await Promise.all(rows.map(async (row) => await describedBy(row)))
-    const offered = WALLET_LISTS.filter((own) => entries.find((row) => row.id === own.id)?.state === 'on')
     const accepted: AddressListInfo[] = []
     for (const list of found) {
       if (list === undefined) continue
       const template = list.kind === 'derivation' ? parseTemplate(list.pathTemplate) : null
-      const clash = template !== null && [...offered, ...accepted].some((other) => {
+      const clash = template !== null && accepted.some((other) => {
         const otherTemplate = other.code === list.code && other.kind === 'derivation' ? parseTemplate(other.pathTemplate) : null
         return otherTemplate !== null && templatesCollide(template, otherTemplate)
       })

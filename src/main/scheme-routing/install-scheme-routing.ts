@@ -1,6 +1,5 @@
 // Wires scheme routing (d-0596) to the running shell once it exists: the apps come from the broker, the choices from
-// the profile, the questions from the panel, the tabs from the window registry, the links the browser takes itself from the
-// features that ship one. Publishes the host the control channel reads (`ctx.schemeHost`) and hands the gate its routing.
+// the profile, the questions from the panel, the tabs from the window registry, the links a row reads in place from the feature that opens what they ask. Publishes the host the control channel reads (`ctx.schemeHost`) and hands the gate its routing.
 // Tied to Electron through what it is given.
 import type { BaseWindow } from 'electron'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -11,13 +10,12 @@ import { chooseLinkApp, confirmSchemeDefault, tellLinkChoice } from '../shell/ex
 import type { ShellServices } from '../shell/shell-services.js'
 import { declaredHandlers, declaresLinkScheme } from '../integrations/link-scheme-rows.js'
 import { createAppDirectory } from './app-directory.js'
-import type { BuiltinHandlerSources } from './builtin-handlers.js'
-import { builtinHandlers } from './builtin-handlers.js'
+import type { InPlaceLinks } from './in-place-links.js'
 import { OpenUrlQueue } from './open-url-queue.js'
 import { createSchemeRouting } from './scheme-routing.js'
 import { showApp } from './show-app.js'
 
-export function installSchemeRouting (ctx: SubsystemContext, shell: Pick<ShellServices, 'schemeChoices' | 'windows'>, builtIns: BuiltinHandlerSources = {}): void {
+export function installSchemeRouting (ctx: SubsystemContext, shell: Pick<ShellServices, 'schemeChoices' | 'windows'>, inPlace?: InPlaceLinks): void {
   // Read at every call: a row the person turns off or removes, or Orivon revokes, stops counting at once.
   const entries = (): readonly IntegrationEntry[] => ctx.integrations?.entries() ?? []
   const revocationOf = (entry: IntegrationEntry): string | undefined => ctx.integrations?.revocationOf(entry)
@@ -30,7 +28,8 @@ export function installSchemeRouting (ctx: SubsystemContext, shell: Pick<ShellSe
     tell: async (tab, words) => { await tellLinkChoice({ contents: tab }, words) },
     showApp: (origin, from) => { showApp(shell.windows, origin, from) },
     entries,
-    builtIns: builtinHandlers(builtIns)
+    revocationOf,
+    inPlace
   })
   publishSchemeHost(ctx, host)
   configureLinkRouting(routing)

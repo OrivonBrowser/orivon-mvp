@@ -89,7 +89,7 @@ export interface UseRowParts {
   readonly detail?: string
   /** The code as the holder asked for it, drawn small under the words. */
   readonly tag: string
-  /** Who answers it: "Helios (this computer)". */
+  /** Who answers it: "the IPFS node (this computer)". */
   readonly provider: string
   /** False for a row that was switched off and stays listed: it is drawn dimmer. */
   readonly on: boolean

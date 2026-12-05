@@ -20,7 +20,7 @@ import type { IntegrationsService } from './integrations-service.js'
 import { hiddenIn } from './on-the-fly-sinks.js'
 import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
-import { installReachVerdicts } from './reach-checks.js'
+import { takenNow } from './rules-at-write.js'
 import { withUseGroups } from './use-groups.js'
 
 /** What a start reads and may change. */
@@ -238,11 +238,8 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       // The pass at once judges a provider of a code with no definition without that code: nobody can call it, but any other code the declaration provides may answer others, and the settled pass judges it whole.
       const judged = ledgerOnly === true ? withoutCodes(declaration, undefinedCodes) : declaration
       const planned = plannedUses(judged, standards)
-      const refused = new Map<StandardCode, PlannedUse>()
-      for (const { code } of installReachVerdicts(judged, planned, standards.view)) {
-        const planOf = planned.find((each) => each.code === code)
-        if (planOf?.defined === true) refused.set(code, planOf)
-      }
+      // The uses an install judging this declaration now would leave off, or the ones it would refuse the integration for: a use an install accepted is not taken because a rule beside it refuses another.
+      const refused = new Map<StandardCode, PlannedUse>(takenNow(judged, planned, standards.view).map((each) => [each.code, each]))
       if (ledgerOnly === true) {
         takeAtOnce(principal, refused, record.uses, use, atOnce, log)
         continue

@@ -12,7 +12,6 @@ import type { NameOutcome } from '../../protocols/name-outcome.js'
 import { integrationSourceName } from '../../protocols/resolution/records.js'
 import { MAX_NAME_RESOLVERS } from '../../protocols/verifier-host/protocol.js'
 import type { NameChainEntry, NamesCode } from '../../protocols/verifier-host/protocol.js'
-import { HOST_NAME_PROVIDERS } from '../standards/builtin-providers/names.js'
 import { outcomeFits } from './name-outcome-check.js'
 import { codeOf, providerOf } from './name-row-code.js'
 
@@ -83,14 +82,13 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
           return { list, map, names, rows }
         }
         if (row.kind === 'engine') {
-          list.push({ namespace: group.key, kind: 'engine', state: row.state === 'off' ? 'off' : 'on' })
+          list.push({ namespace: group.key, kind: 'engine', state: row.closed !== undefined || row.state === 'off' ? 'off' : 'on', ...(row.closed === undefined ? {} : { closed: row.closed }) })
           continue
         }
         const handle = handleOf(row.id, group.key)
         const entry = deps.entryOf(row.id, group.key)
         const provider = entry === undefined ? undefined : providerOf(entry)
-        // The host's own resolvers answer the row whose provider is Orivon's ENS or `.og` resolver, whatever the build ships.
-        const own = provider !== undefined && HOST_NAME_PROVIDERS.has(provider)
+        const own = false
         const code = entry === undefined ? undefined : codeOf(entry)
         if (entry === undefined || (!own && (provider === undefined || parsePrincipal(provider)?.kind !== 'integration' || code === undefined))) {
           said(`[verifier] the name resolver ${entry?.id ?? row.id} is sent to the verifier host as a row that cannot be asked: it is not an installed resolver that provides a names code`)

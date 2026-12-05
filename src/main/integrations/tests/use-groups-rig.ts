@@ -2,6 +2,7 @@
 // and the broker both read, and a real broker `use` over a real ledger, so a change of a group is proved against what the broker then answers.
 import { expect } from 'vitest'
 import { CodeGrantLedger } from '../../../broker/grants/code-grant-ledger.js'
+import type { CodeGrantStorage } from '../../../broker/grants/code-grant-storage.js'
 import { MeterLedger } from '../../../broker/grants/meter-ledger.js'
 import { createUseCapability } from '../../../broker/capabilities/use.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
@@ -25,7 +26,7 @@ import { ORIGIN, builtIn, grantFor, installed, nodeDeclaration, profile } from '
 export const TOKENS = 'TOKENS_0_1@tokens.eth'
 /** `read` and `broadcast`: the groups of a code an integration cannot do without. */
 export const CHAIN = 'BTC_NET_0_1'
-/** A code whose one group reaches an Account, which a network node never gets. */
+/** A code whose one group reaches an Account, which an integration that declares a connection never gets. */
 export const KEYS = 'KEYS_0_1@keys.eth'
 
 export const AGENT_ID = `${ORIGIN}#assistant`
@@ -56,7 +57,7 @@ function keys (): StandardModule {
 /** An integration that has the network, since it declares a socket kind, and may do without the groups of `TOKENS` and `KEYS`, and cannot do without those of `CHAIN`. */
 export const ASSISTANT: Integration = {
   ...nodeDeclaration('assistant', ['ASSIST_0_1']),
-  capabilities: { net: { https: { connect: ['relay.example:443'] } } },
+  capabilities: { net: { https: { connect: ['assistant.example:443'] } } },
   uses: [
     { code: CHAIN, why: 'It reads the chain.' },
     { code: TOKENS, optional: true, why: 'It spends tokens and may publish.' },
@@ -85,24 +86,29 @@ export interface RigOptions {
   /** Wraps the real broker's `use`, to make a door fail. */
   readonly wrap?: (use: BrokerUseMethods) => BrokerUseMethods
   readonly userData?: string
+  /** The declaration the row is installed with; absent, `ASSISTANT`. */
+  readonly declaration?: Integration
   readonly revocationOf?: DetailFacts['revocationOf']
+  /** The file the broker's code grants are written to; absent, they are held in memory. */
+  readonly storage?: CodeGrantStorage
 }
 
 /** The assistant installed with `groups` of `TOKENS` held (a budget on `spend`, and part of it used), the whole of `CHAIN`, and nothing of `KEYS`. */
 export function assistantRig (groups: readonly string[] = ['spend'], options: RigOptions = {}): Rig {
   const userData = options.userData ?? profile()
+  const declaration = options.declaration ?? ASSISTANT
   const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('chain', 'network-node', CHAIN, { provides: [CHAIN] })])
-  expect(service.install(installed(ASSISTANT, 'ASSIST_0_1')).ok).toBe(true)
+  expect(service.install(installed(declaration, 'ASSIST_0_1')).ok).toBe(true)
   const standardsRegistry = registry()
   const standards: StandardsRead = { view: standardsRegistry.asView() }
   const meter = new MeterLedger({ now: () => 1000 })
-  const ledger = new CodeGrantLedger({ now: () => 1000, onForget: (principal) => { meter.forget(principal) } })
+  const ledger = new CodeGrantLedger({ now: () => 1000, onForget: (principal) => { meter.forget(principal) }, ...(options.storage === undefined ? {} : { storage: options.storage }) })
   const real = createUseCapability({ ledger, standards: standardsRegistry, now: () => 1000, canonical: (origin) => origin, meter })
   const use = options.wrap === undefined ? real : options.wrap(real)
   real.grantPrincipal(AGENT, real.plan(ORIGIN, [CHAIN, TOKENS]), { decision: 'remembered', groups: [{ code: CHAIN, groups: ['read', 'broadcast'] }, { code: TOKENS, groups, budgets: { spend: 5000 } }] }, { askedAtInstall: true })
   if (groups.includes('spend')) real.budgets.open(AGENT, TOKENS, 'spend').count(1200)
-  service.grants.put(grantFor(ASSISTANT, ORIGIN, {
+  service.grants.put(grantFor(declaration, ORIGIN, {
     grants: [],
     uses: [{ code: CHAIN, groups: ['read', 'broadcast'] }, ...(groups.length === 0 ? [] : [{ code: TOKENS, groups: [...groups] }])],
     providerOverrides: { [CHAIN]: 'builtin:chain' }

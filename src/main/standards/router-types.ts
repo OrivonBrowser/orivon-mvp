@@ -1,11 +1,11 @@
 // What the standards router and the providers it asks are made of: the context a provider is handed, what a provider is, who may answer a code, the
 // doors into the router and its options. Types only, so a provider imports them without the router.
 import type { Principal } from '../../broker/policy/principal.js'
-import type { CallRow } from '../../contracts/index.js'
+import type { CallRow, OtherRecordsWord } from '../../contracts/index.js'
 import type { RoutedStream, SpentBudget, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
-import type { CallContext, CallingPage, CallLane } from '../../standards/call-context.js'
+import type { CallContext, CallingPage, CallLane, ReadThrough } from '../../standards/call-context.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { CallTracker } from './call-tracker.js'
@@ -44,6 +44,8 @@ export interface ProviderContext {
   readonly row?: CallRow
   /** Where a provider that answers in a host of its own says which host it asked (`CallContext.hostAsked`); never set on a call made inside another. */
   readonly hostAsked?: CallContext['hostAsked']
+  /** What the integration that made the call said of a name's other records (`UseOptions.otherRecords`): handed to the wallet's providers alone, for the sheet of a change of one record of a name. Never sent to an installed integration. */
+  readonly otherRecords?: OtherRecordsWord
 }
 
 /**
@@ -97,10 +99,10 @@ export interface ProviderTable {
   /** The providers the browser itself registered for the module code, which answer its coreAnswered codes and groups. */
   coreFor (code: string): readonly CodeProvider[]
   /**
-   * The providers a test build stands in front of every row of the module code: the router asks them before the table's own, for a call that walks the table, and the router's check of
-   * whether anything answers a code counts them as it counts the rows; no other reader of the table sees them. Absent, none.
+   * The providers a call that walks the table asks, in order: `providersFor` with a test build's stand-ins placed at the turn of the provider each stands for. The router's check of
+   * whether anything answers a code reads the same list; no other reader of the table sees the stand-ins. Absent, `providersFor`.
    */
-  aheadFor? (code: string): readonly CodeProvider[]
+  walkFor? (code: string, caller?: Principal): readonly CodeProvider[]
 }
 
 export interface InternalCallOptions {
@@ -119,6 +121,8 @@ export interface InternalCallOptions {
   readonly proof?: 'with' | 'only'
   /** The "Load sites from" row the call serves (`ProviderContext.row`). Ignored when a `parent` is given: a call made inside another serves no row of its own. */
   readonly row?: CallRow
+  /** Told the provider that answered each read made inside the chain with proof asked, so what the chain proves is held to what those providers are rated at (`CallContext.readThrough`). Ignored when a `parent` is given. */
+  readonly readThrough?: ReadThrough
   /**
    * The call this one is made inside: the context a provider was handed, or a call context. One level deeper, with
    * what is left of its deadline and never more than the function's own. A provider context the router did not hand
@@ -167,6 +171,10 @@ export interface ServedParties {
   readonly lines?: LineSink
   /** The tunnel whose profile the website the chain serves lives in, when the chain serves the load of one; see `InternalCallOptions.tunnel`. */
   readonly tunnel?: TunnelKind
+  /** The names the chain's calls to an integration were made with, as `CallContext.names` carries them. */
+  readonly names?: readonly string[]
+  /** The chain's report of the providers its reads were answered through, for a provider that makes calls inside this one through a channel of its own: its calls carry it as `CallContext.readThrough`. */
+  readonly readThrough?: ReadThrough
 }
 
 /** A `UseRouter` that carries streams, as this module's router always does. */
@@ -229,4 +237,6 @@ export interface StandardRouterOptions {
    * registry that knows what a principal is starts after the router; absent, no chain is one.
    */
   readonly followsNoOffchain?: (() => ((party: string) => boolean) | undefined) | undefined
+  /** Where the router says why a call could not be answered (Rule 19): a line that names a code and a tunnel, never a site or a party. Absent, none is said. */
+  readonly say?: ((line: string) => void) | undefined
 }

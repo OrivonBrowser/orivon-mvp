@@ -1,15 +1,22 @@
 // Where the build leaves the files of the sites it pre-installs, and how they are read back. Each site has a folder of its own under `packets/` beside the
-// main build (`out/main/packets/<store>/`), the files as the site serves them; the main build itself carries only the folders' names and bundle hashes.
+// main build (`out/main/packets/<store>/`), the files as the site serves them; the main build itself carries only the folders' names, bundle hashes and what the build read of each (its namespaces and look).
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
+import type { PacketLook } from './look.js'
 
 /** The folder of the packet store, relative to the main build's output. */
 export const PACKETS_DIR = 'packets'
 
-/** What the build leaves in the browser's own code for one site: its folder in the packet store, and the bundle hash its files must have. */
+/**
+ * What the build leaves in the browser's own code for one site: its folder in the packet store, the bundle hash its files must have, the namespaces its name-resolution integrations declare
+ * (`namespaces.ts`) and how it looks to the icon vetting (`look.ts`: its names, the digests of its marks), read from the checked manifest when the build made the folder: a namespace stays
+ * closed and a name stays vetted whatever a run finds in the files.
+ */
 export interface EmbeddedPacket {
   readonly store: string
   readonly bundleHash: string
+  readonly namespaces: readonly string[]
+  readonly look: PacketLook
 }
 
 /** The folder of the packet store that holds a vendored site (`resources/preinstalled-sites/<folder>/`), apart from every package's. */

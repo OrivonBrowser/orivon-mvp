@@ -1,19 +1,15 @@
-// The triage over what this process holds: the registry's rows, the Accounts that can answer now and the Cryptos and
-// Address lists the build ships. The registry says which Crypto is active, which list is a code's default and what is off;
+// The triage over what this process holds: the registry's rows, the Accounts that can answer now and the Cryptos the build ships and
+// the Address lists that are installed. The registry says which Crypto is active, which list is a code's default and what is off;
 // `../../wallet/triage.ts` reads that, and this only gathers its inputs and keeps the one thing the wallet owns, the index
 // each caller was given. An Account that is locked or has no setup is not offered: to a site it is as if there were none.
 import type { AccountDescriptor } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { choiceFor, counterOf, ensureIndex, MAIN_GROUP_ID, spendableOwnIndexesOf, takeUnusedIndex } from '../../wallet/address-groups.js'
-import { BTC_REQUIRES } from '../../wallet/btc/btc-crypto.js'
-import { ETH_REQUIRES } from '../../wallet/eth/eth-crypto.js'
-import { NOSTR_REQUIRES } from '../../wallet/nostr/nostr-crypto.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
 import { pathForIndex } from '../../wallet/key-list.js'
 import { compatibleAccounts, listsFor, listVerdicts, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddress, type SiteAddressRefusal, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
 import type { ModuleKind } from '../../standards/module-format.js'
-import { BTC_CRYPTO_ID, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID, WALLET_LISTS } from './builtins.js'
 import type { TriageStore } from './triage-store.js'
 import type { WalletEvents } from './wallet-events.js'
 
@@ -30,16 +26,13 @@ export interface WalletServiceDeps {
   /** The kind of a standard module, for an Account that reaches its key through a network code. */
   readonly kindOf: (code: string) => ModuleKind | undefined
   readonly events: WalletEvents
-  /** The Cryptos and Address lists the person installed, beside those the build ships. Left out, only the build's are offered. */
+  /** The Cryptos the person installed, beside the ones the build ships, and every Address list: the build's own lists are installed rows like any other. Left out, no Address list is offered. */
   readonly installed?: () => Promise<{ readonly cryptos: readonly CryptoOffer[], readonly lists: readonly AddressListInfo[] }>
   readonly log?: (message: string) => void
 }
 
-const CRYPTOS: readonly CryptoOffer[] = [
-  { id: ETH_CRYPTO_ID, code: 'ETH_0_1', requires: ETH_REQUIRES },
-  { id: BTC_CRYPTO_ID, code: 'BTC_0_1', requires: BTC_REQUIRES },
-  { id: NOSTR_CRYPTO_ID, code: 'NOSTR_0_1', requires: NOSTR_REQUIRES }
-]
+/** The Cryptos the build ships as rows of its own: none, every Crypto of a coin is an installed row of the wallet package. */
+const CRYPTOS: readonly CryptoOffer[] = []
 
 /**
  * Why no fresh address was given, beyond the reasons a site's address is refused for: the code has taken as many as the balance reads, has none
@@ -111,7 +104,7 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
       }
     }
     const installed = await deps.installed?.() ?? { cryptos: [], lists: [] }
-    return { entries: deps.entries(), cryptos: [...CRYPTOS, ...installed.cryptos], lists: [...WALLET_LISTS, ...installed.lists], accounts, kinds }
+    return { entries: deps.entries(), cryptos: [...CRYPTOS, ...installed.cryptos], lists: installed.lists, accounts, kinds }
   }
 
   async function siteAddress (principal: string, code: string): Promise<SiteAddressResult> {

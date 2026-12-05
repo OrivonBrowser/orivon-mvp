@@ -9,18 +9,24 @@ import { engineRowOf } from '../../../integrations/engine-order.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
 import { forgetIntegrationDevicesWhenGrantEnds } from '../../devices/hid-grant-watch.js'
 import { hidGrantEnded, hidPatternsOf } from '../hid-grant.js'
+import type { LedgerReading } from '../ledger-reading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import { moveAtUpdate } from '../principal-grants.js'
 import { followProfile, PRIVATE_SOURCE_FILE, readPrivateSource, writePrivateSource } from '../private-follow.js'
+import { openPair, settle } from './private-follow-support.js'
+import type { Pair } from './private-follow-support.js'
 import { standardIsOn } from '../../standards/standard-switch.js'
 import { BUILTINS_FILE, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR } from '../stored-file.js'
 import { ORIGIN, builtIn, grantFor, installed } from './support.js'
 
 const DESCRIPTOR = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
-const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [DESCRIPTOR], hid: [{ vendorId: 0x2c97 }] }
+const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [DESCRIPTOR], capabilities: { devices: { hid: [{ vendorId: 0x2c97 }] } } }
 const ID = `${ORIGIN}#ledger`
 const principal = integrationPrincipal(ORIGIN, 'ledger') ?? ''
-const record = (hid: boolean): IntegrationGrant => grantFor(ledger, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }, { id: 'hid', risk: 8, optional: true, on: hid }] })
+const record = (): IntegrationGrant => grantFor(ledger, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }] })
+// The ledger holds the device grant for the Account throughout: what ends the copy's devices is the copy's own row, which these tests follow.
+const LEDGER: LedgerReading = { grantedPatternsSync: (who, kind) => who === principal && kind === 'devices.hid' ? ['vendor=2c97'] : undefined }
 
 let root: string
 let from: string
@@ -29,12 +35,12 @@ let profile: IntegrationsService
 let session: IntegrationsService
 const quiet = (): void => {}
 
-/** The profile has the Account installed, allowed in private windows, with its USB row on; the session is a copy of it, as `copyPrivateIntegrations` makes one. */
+/** The profile has the Account installed, allowed in private windows, with its device grant held; the session is a copy of it, as `copyPrivateIntegrations` makes one. */
 function open (): void {
   profile = createIntegrationsService({ userData: from, privateSession: false, log: quiet })
   expect(profile.install(installed(ledger, 'account')).ok).toBe(true)
   expect(profile.setPrivateWindows(ID, true).ok).toBe(true)
-  profile.grants.put(record(true))
+  profile.grants.put(record())
   mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true })
   for (const name of [INSTALLED_FILE, GRANTS_FILE]) copyFileSync(join(from, INTEGRATIONS_DIR, name), join(into, INTEGRATIONS_DIR, name))
   writePrivateSource(into, from)
@@ -50,32 +56,16 @@ beforeEach(() => {
 })
 afterEach(() => { rmSync(root, { recursive: true, force: true }) })
 
-const usbOn = (): boolean => hidPatternsOf(session, principal) !== undefined
+const usbOn = (): boolean => hidPatternsOf(session, LEDGER, principal) !== undefined
 const states = (): string[] => session.entries().filter((entry) => !entry.builtIn).map((entry) => entry.state)
 
 describe('a private session following the profile it was copied from', () => {
-  it('keeps a copy whose source has not changed, and a USB grant the profile still holds', () => {
+  it('keeps a copy whose source has not changed, and the devices it holds', () => {
     open()
     const follow = followProfile({ userData: into, integrations: session, log: quiet })
     follow?.check()
     follow?.check()
     expect(usbOn()).toBe(true)
-    expect(states()).toEqual(['on'])
-  })
-
-  it('ends the copy\'s USB grant when the profile switches its USB row off, and the devices go with it', () => {
-    open()
-    const forgotten = vi.fn()
-    forgetIntegrationDevicesWhenGrantEnds(session, { origins: () => [principal], forgetOrigin: forgotten })
-    const follow = followProfile({ userData: into, integrations: session, log: quiet })
-    follow?.check()
-    expect(usbOn()).toBe(true)
-    profile.grants.put(record(false))
-    follow?.check()
-    expect(usbOn()).toBe(false)
-    expect(hidGrantEnded(session, principal)).toBe(true)
-    expect(forgotten).toHaveBeenCalledWith(principal)
-    // The Account itself goes on.
     expect(states()).toEqual(['on'])
   })
 
@@ -97,36 +87,19 @@ describe('a private session following the profile it was copied from', () => {
       follow?.check()
       expect(states()).toEqual(['off'])
       expect(usbOn()).toBe(false)
-      expect(hidGrantEnded(session, principal)).toBe(true)
     }
-  })
-
-  it('ends the copy\'s USB grant when an accepted update dropped the filters and the source holds no USB row at all', () => {
-    open()
-    const follow = followProfile({ userData: into, integrations: session, log: quiet })
-    follow?.check()
-    expect(usbOn()).toBe(true)
-    profile.grants.put(grantFor(ledger, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }] }))
-    follow?.check()
-    expect(usbOn()).toBe(false)
-    expect(hidGrantEnded(session, principal)).toBe(true)
   })
 
   it('reads the source at the first look, in case it changed between the copy and the start', () => {
     open()
-    profile.grants.put(record(false))
+    expect(profile.setPrivateWindows(ID, false).ok).toBe(true)
     followProfile({ userData: into, integrations: session, log: quiet })?.check()
     expect(usbOn()).toBe(false)
   })
 
-  it('never gives anything back: a source switched on again or granted again changes no copy', () => {
+  it('never gives anything back: a source switched on again changes no copy', () => {
     open()
     const follow = followProfile({ userData: into, integrations: session, log: quiet })
-    profile.grants.put(record(false))
-    follow?.check()
-    profile.grants.put(record(true))
-    follow?.check()
-    expect(usbOn()).toBe(false)
     profile.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === ID ? { ...entry, state: 'off' as const } : entry) }))
     follow?.check()
     profile.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === ID ? { ...entry, state: 'on' as const } : entry) }))
@@ -168,9 +141,77 @@ describe('a private session following the profile it was copied from', () => {
     open()
     session.seedBuiltIns([{ builtIn: true, id: 'builtin:ipfs-node', type: 'network-node', key: 'IPFS_0_1', name: 'IPFS', installedAt: 1 }])
     const follow = followProfile({ userData: into, integrations: session, log: quiet })
-    profile.grants.put(record(false))
+    profile.grants.put(record())
     follow?.check()
     expect(session.entries().find((entry) => entry.builtIn)?.state).toBe('on')
+  })
+})
+
+describe('a private session whose copy of an Account holds USB devices through the ledger', () => {
+  const devicesOn = (pair: Pair): boolean => hidPatternsOf(pair.session, pair.sessionBroker.app, principal) !== undefined
+
+  it('ends the copy\'s device grant when the profile ends its grant, and the devices it was approved for go with it', async () => {
+    const pair = await openPair(from, into, ledger, ['devices.hid'])
+    const forgotten = vi.fn()
+    const stop = forgetIntegrationDevicesWhenGrantEnds(pair.session, { origins: () => [principal], forgetOrigin: forgotten }, pair.sessionBroker)
+    const follow = pair.follow()
+    follow?.check()
+    expect(devicesOn(pair)).toBe(true)
+    await pair.profileBroker.revokePersisted(principal, 'devices.hid')
+    follow?.check()
+    await settle()
+    stop()
+    expect(devicesOn(pair)).toBe(false)
+    expect(hidGrantEnded(pair.session, pair.sessionBroker.app, principal)).toBe(true)
+    expect(forgotten).toHaveBeenCalledWith(principal)
+    // The Account itself goes on.
+    expect(pair.session.entries().filter((entry) => !entry.builtIn).map((entry) => entry.state)).toEqual(['on'])
+  })
+
+  it('ends the copy\'s device grant when an accepted update dropped the filters and the source holds no device row at all', async () => {
+    const pair = await openPair(from, into, ledger, ['devices.hid'])
+    const follow = pair.follow()
+    follow?.check()
+    expect(devicesOn(pair)).toBe(true)
+    await moveAtUpdate(pair.profileBroker, { principal, installed: ledger, installedVersion: '1.0.0', next: { ...ledger, capabilities: { media: { camera: true } } }, version: '1.0.1', typeChanged: false, asked: [], accepted: [] })
+    follow?.check()
+    await settle()
+    expect(devicesOn(pair)).toBe(false)
+    expect(hidGrantEnded(pair.session, pair.sessionBroker.app, principal)).toBe(true)
+  })
+
+  it('never gives anything back: a source granted again changes no copy', async () => {
+    const pair = await openPair(from, into, ledger, ['devices.hid'])
+    const follow = pair.follow()
+    await pair.profileBroker.revokePersisted(principal, 'devices.hid')
+    follow?.check()
+    await pair.profileBroker.grant(principal, 'devices.hid', ['vendor=2c97'])
+    follow?.check()
+    await settle()
+    expect(devicesOn(pair)).toBe(false)
+  })
+
+  it('ends the copy\'s device grant with the copy, when the profile removes the Account, switches it off, or stops allowing it in private windows', async () => {
+    for (const change of [
+      (pair: Pair): void => { expect(pair.profile.uninstall(pair.id).ok).toBe(true) },
+      (pair: Pair): void => { expect(pair.profile.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === pair.id ? { ...entry, state: 'off' as const } : entry) })).ok).toBe(true) },
+      (pair: Pair): void => { expect(pair.profile.setPrivateWindows(pair.id, false).ok).toBe(true) }
+    ]) {
+      rmSync(from, { recursive: true, force: true })
+      rmSync(into, { recursive: true, force: true })
+      mkdirSync(from, { recursive: true })
+      mkdirSync(into, { recursive: true })
+      const pair = await openPair(from, into, ledger, ['devices.hid'])
+      const follow = pair.follow()
+      follow?.check()
+      expect(devicesOn(pair)).toBe(true)
+      change(pair)
+      follow?.check()
+      await settle()
+      expect(devicesOn(pair)).toBe(false)
+      expect(pair.held('devices.hid')).toBe(false)
+      expect(hidGrantEnded(pair.session, pair.sessionBroker.app, principal)).toBe(true)
+    }
   })
 })
 

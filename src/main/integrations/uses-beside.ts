@@ -25,7 +25,9 @@ export function usesBesideStandards (standards: StandardsRead, items: readonly P
   const defined = new Map(site.map((module) => [module.code, module]))
   const placed = items.map((item): PlanItem => {
     if (!(item.declaration.uses ?? []).some((use) => defined.has(view.lookup(use.code)?.code ?? ''))) return item
-    const uses = plannedUses(item.declaration, read).map((use): PlannedUse => {
+    // A use the plan left off is never read again: only the ones the item keeps are offered.
+    const kept = new Set(item.uses.map((use) => use.code))
+    const uses = plannedUses(item.declaration, read).filter((use) => kept.has(use.code)).map((use): PlannedUse => {
       const module = defined.get(view.lookup(use.code)?.code ?? '')
       return module === undefined ? use : { ...use, answeredBy: nodesBeside(items, module) }
     })

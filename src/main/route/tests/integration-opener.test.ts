@@ -222,6 +222,18 @@ describe('an address answer', () => {
     expect(counts.reading()).toMatchObject({ address: 1, content: 0 })
   })
 
+  it('records the providers the answer was proven through with the decision, once the dial has resolved, and records none for an answer that named none', async () => {
+    const proven = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A], provedBy: ['na', 'nb'] } })
+    await proven.open(targetOf('shop.orv'), proven.route)
+    expect(proven.router.answerOf('shop.orv', undefined)).toEqual({ decision: 'address', rows: ['resolver'], provedBy: ['na', 'nb'] })
+    const unnamed = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A] } })
+    await unnamed.open(targetOf('shop.orv'), unnamed.route)
+    expect(unnamed.router.answerOf('shop.orv', undefined)).toEqual({ decision: 'address', rows: ['resolver'] })
+    const failing = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A], provedBy: ['na'] }, addressDials: { [PUBLIC_A]: new Error('refused') } })
+    await refusal(failing.open(targetOf('shop.orv'), failing.route))
+    expect(failing.router.provedByOf('shop.orv', undefined)).toEqual([])
+  })
+
   it.each([
     ['loopback', '127.0.0.1'],
     ['a private address', '10.0.0.5'],

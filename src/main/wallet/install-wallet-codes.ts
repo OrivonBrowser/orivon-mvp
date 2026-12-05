@@ -5,24 +5,19 @@
 import type { WeblnHandler } from '../../broker/transport/control-ctx.js'
 import type { ShellPlaces } from './shell-places.js'
 import { createCopyReader } from '../browsing/contract-copy-read.js'
+import { countNameJudgement } from '../diagnostics/name-change-hook.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SubsystemContext } from '../registry.js'
 import { NAMES_CODE } from '../../protocols/verifier-host/protocol.js'
 import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
-import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import { hasOpenDocument } from '../shell/tab-origin-liveness.js'
 import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
 import { balancesOverStandards } from './balances-source.js'
-import { createBitcoinLinks } from './bitcoin-link.js'
-import type { LinkPayer } from './bitcoin-link-plan.js'
-import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletCoreProviders, createWalletProviders } from './code-providers.js'
 import type { WalletProvidersDeps } from './code-providers.js'
 import { createNameCalls } from './name-call-context.js'
-import { createNameChangeBook } from './name-change-book.js'
-import { seatNameChanges } from './name-change-seat.js'
 import { seatedPublishedAddresses } from './published-seat.js'
 import { createSendBook } from './send-book.js'
 import { seatSendBook } from './send-book-seat.js'
@@ -31,6 +26,7 @@ import { createNeedsSetupNotice } from './needs-setup-notice.js'
 import { createWalletNotice } from './wallet-notice.js'
 import { createConnectNotes } from './connect-notes.js'
 import { createNetReads, WALLET_PRINCIPAL } from './net-reads.js'
+import { nameChangeForgetter } from './name-change-forget.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
 import { addressChecker } from './crypto-address-check.js'
@@ -45,6 +41,7 @@ import { createAccountSpecificSeat } from './account-specific-wiring.js'
 import { createAccountSpecificPrompt } from '../consent/account-specific-prompt.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { softeningLookupFromContext } from '../consent/score-softening.js'
+import { exposeNameChangesForTests } from '../dev/dev-name-changes.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { loadedUnderOrigin, onPlainHttp } from '../verifier/loaded-under-origin.js'
 import { uncheckedSourceNow } from '../verifier/verifier-subsystem.js'
@@ -63,18 +60,16 @@ export interface WalletCodesDeps extends ShellPlaces {
   /** What the wallet subsystem started (`walletServices()`). */
   readonly wallet: WalletServices
   readonly scores: Pick<MixedScoreClient, 'operationFor'>
-  /** Opens the payment sheet for a `bitcoin:` link. Read when a link is clicked, because the payments start after the wallet does. */
-  readonly payLink: LinkPayer
   /** Pays the invoice of a page's `window.webln.sendPayment` through the payment sheet. Read when a page asks, because the payments start after the wallet does. */
   readonly webln?: WeblnHandler
+  /** Drops what the browser kept of one name (its cached walk and the mount of its site): asked for each name a signed name call carries, so the next load reads the new record. */
+  readonly forgetName?: (name: string) => void
   readonly now?: () => number
 }
 
 /** What the wallet gives the rest of the browser. */
 export interface WalletInstall {
   readonly service: WalletService
-  /** Opens a `bitcoin:` link in the payment sheet. */
-  readonly bitcoinLinks: BuiltinLinkHandler
 }
 
 /** Counts a lie against the integration behind `principal`, which is only logged when the integration host is not running. */
@@ -84,15 +79,15 @@ function strikeIntegration (ctx: SubsystemContext, principal: string, reason: st
   else lifetime.strike(principal as never, 'malformed', reason)
 }
 
-/** Adds the providers and keeps them in step with the Accounts, and makes the handler of `bitcoin:` links. Throws when the standards have not started. */
+/** Adds the providers and keeps them in step with the Accounts. Throws when the standards have not started. */
 export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps): WalletInstall {
   const { standards, integrations } = ctx
   const { wallet } = deps
   if (standards === undefined || integrations === undefined) throw new Error('the standards have not started')
   const now = deps.now ?? Date.now
+  exposeNameChangesForTests()
   const events = createWalletEvents()
   wallet.triage.onChange(events.changed)
-  wallet.keystore.onChange(events.changed)
   integrations.onChange(events.changed)
   installedAccountsOf(ctx).onChange(events.changed)
   const cryptos = installedCryptosOf(ctx)
@@ -101,7 +96,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const service = createWalletService({
     entries: () => cryptos.effective(integrations.entries()),
     installed: cryptos.offers,
-    accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: wallet.account }, ...installedAccountsOf(ctx).sources()],
+    accounts: () => installedAccountsOf(ctx).sources(),
     triage: wallet.triage,
     kindOf: (code) => standards.view.lookup(code)?.kind,
     events
@@ -123,6 +118,8 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
       return rating === 'not rated' ? null : rating.level
     },
     log: wallet.signingLog,
+    ...(deps.forgetName === undefined ? {} : { nameChanged: nameChangeForgetter({ forget: deps.forgetName, ended: (seen) => { countNameJudgement('landed', seen ? 'seen' : 'not-seen-yet') } }) }),
+    // The wallet strikes every Account that lies; the saved-passwords vault is the one built-in Account row, with no host to count it against.
     strike: (entryId, reason) => {
       const principal = integrations.entries().find((entry) => entry.id === entryId && entry.type === 'account' && !entry.builtIn)?.principal
       if (principal !== undefined) strikeIntegration(ctx, principal, reason)
@@ -131,8 +128,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   const reads = createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) })
   const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
-  const nameChanges = createNameChangeBook()
-  seatNameChanges(nameChanges)
   const sends = createSendBook()
   seatSendBook(sends)
   const nameCalls = createNameCalls({
@@ -146,9 +141,8 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   // The grant of the series group a series was confirmed under is watched from the broker's own grants: one the person removes stops the series at the next step, and one that
   // ended with the site's last page does not (`series-grant.ts`). The shell's count of open pages tells the two apart: it is already zero when the broker is told the visit ended.
   const seriesGrants = (principal: string, root: string, group?: string) => watchSeriesGrant(seriesGrantPorts(ctx.broker, hasOpenDocument, group), principal, root)
-  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges, nameCalls, sends, series: wallet.series, seriesGrants }
+  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameCalls, sends, series: wallet.series, seriesGrants }
   const providers = [...createWalletProviders(providerDeps).map((provider) => ({ provider, core: false })), ...createWalletCoreProviders(providerDeps).map((provider) => ({ provider, core: true }))]
-  const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, now) })
 
@@ -190,5 +184,5 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     turnedOff: (entry) => integrations.revocationOf(entry) !== undefined,
     changesAddressOf: addressChecker({ service, connections: wallet.connections, callersOf: (code) => wallet.triage.state().choices.filter((choice) => choice.code === code).map((choice) => choice.principal), cryptos })
   }))
-  return { service, bitcoinLinks }
+  return { service }
 }

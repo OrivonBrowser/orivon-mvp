@@ -17,6 +17,8 @@ export interface NameRow {
   readonly kind: 'integration' | 'engine'
   readonly id: string
   readonly state: NameRowState
+  /** On the engine row of a namespace the router keeps closed because the name resolver the build lists for it is not added yet: why, in words (`closed-namespace.ts` says them on a page). The row is off, so no name under the namespace opens, and none reaches DNS; absent when the person placed the engine row above the resolver's row, which opens the namespace. */
+  readonly closed?: string
   /** The row cannot answer with an address (it provides no names code that lets a resolver do so, or the host's own resolvers answer for it), so an address answer is never put to it. Absent: it may have. */
   readonly noAddress?: true
 }
@@ -37,10 +39,11 @@ export type NameDecision = 'content' | 'address' | 'engine'
  */
 export type DecisionRoute = TunnelRoute | undefined
 
-/** What the router holds of the answer to a host on a route: the decision, and the rows that could have given it when it was an address. */
+/** What the router holds of the answer to a host on a route: the decision, the rows that could have given it when it was an address, and `provedBy`, the handles main gave the providers that resolver's own reads went through (absent when it named none). */
 export interface HostAnswer {
   readonly decision: NameDecision | undefined
   readonly rows: readonly string[]
+  readonly provedBy?: readonly string[]
 }
 
 /**
@@ -99,6 +102,8 @@ interface Held {
   readonly spelling: Spelling
   /** For an `address` decision: the integration rows that could have answered, as the group stood when the front decided. */
   readonly answerers: readonly string[]
+  /** For an `address` decision: the handles of the providers the answering resolver's reads went through, as the host said. */
+  readonly provedBy: readonly string[]
 }
 
 /**
@@ -336,10 +341,7 @@ export class NameRouter {
     return this.#sets.other
   }
 
-  /**
-   * The path of a host, by its last label in any spelling. A single label and an address are the engine's. A trailing dot or an
-   * empty label is read as the domain it hides, so that a front can refuse the spelling instead of letting it through.
-   */
+  /** The path of a host, by its last label in any spelling. A single label and an address are the engine's. A trailing dot or an empty label is read as the domain it hides, so that a front can refuse the spelling instead of letting it through. */
   pathOf (host: string): NamePath {
     return pathIn(this.#sets, spell(host))
   }
@@ -365,13 +367,15 @@ export class NameRouter {
     return () => { this.#recordedListeners.delete(listener) }
   }
 
-  /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. `route` is always stated: `undefined` is the host's own road, a front's own choice and never a default. */
-  record (host: string, decision: NameDecision, route: DecisionRoute): void {
+  /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. `route` is always stated: `undefined` is the host's own road, a front's own choice and never a default. `provedBy` is held for an `address` decision only; an address answer naming none keeps the providers of the address answer that stands for the host on that route (a resolver answering from its own cache reads through no node, so it never lifts the cap of the answer it repeats), and one naming some replaces them. */
+  record (host: string, decision: NameDecision, route: DecisionRoute, provedBy: readonly string[] = []): void {
     const spelling = spell(host)
     if (spelling.kind !== 'name' && spelling.kind !== 'single') return
     const key = decisionKey(spelling, route)
+    const earlier = this.#decisions.get(key)
+    const cached = decision === 'address' && provedBy.length === 0 && earlier?.decision === 'address' && this.#now() - earlier.at < DECISION_TTL_MS
     this.#decisions.delete(key)
-    this.#decisions.set(key, { decision, at: this.#now(), spelling, answerers: decision === 'address' ? this.#answerersOf(spelling) : [] })
+    this.#decisions.set(key, { decision, at: this.#now(), spelling, answerers: decision === 'address' ? this.#answerersOf(spelling) : [], provedBy: decision !== 'address' ? [] : cached ? [...earlier.provedBy] : [...provedBy] })
     while (this.#decisions.size > MAX_DECISIONS) {
       const oldest = this.#decisions.keys().next()
       if (oldest.done === true) break
@@ -460,9 +464,18 @@ export class NameRouter {
     return [...held.answerers]
   }
 
-  /** The decision a front on `route` holds for `host` and the rows it names, read together and without renewing the decision. */
+  /** The providers the answering resolver's reads went through, for an address answer that stands: none for any other decision, a host never decided and one whose decision expired. */
+  provedByOf (host: string, route: DecisionRoute): readonly string[] {
+    const spelling = spell(host)
+    if (spelling.kind !== 'name' && spelling.kind !== 'single') return []
+    const held = this.#decisions.get(decisionKey(spelling, route))
+    return held === undefined || held.decision !== 'address' || this.#now() - held.at >= DECISION_TTL_MS ? [] : [...held.provedBy]
+  }
+
+  /** The decision a front on `route` holds for `host`, the rows it names and the providers its resolver read through, read together and without renewing the decision. */
   answerOf (host: string, route: DecisionRoute): HostAnswer {
-    return { decision: this.decisionOf(host, route), rows: this.answeredBy(host, route) }
+    const provedBy = this.provedByOf(host, route)
+    return { decision: this.decisionOf(host, route), rows: this.answeredBy(host, route), ...(provedBy.length === 0 ? {} : { provedBy }) }
   }
 
   /** The rows asked that can answer an address; when the group holds none that can by now, every row asked, so that an address answer is never attributed to no one. */

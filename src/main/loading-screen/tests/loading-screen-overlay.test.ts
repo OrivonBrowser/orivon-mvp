@@ -27,6 +27,8 @@ function learn (known: Record<string, string>): void {
   announceNameSchemeChange()
 }
 
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
 afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined); routeNothing() })
 
 describe('the loading-screen overlay', () => {

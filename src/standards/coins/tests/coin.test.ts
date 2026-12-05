@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COIN_CODES, COIN_FILES, coinFile, coinPayloadTypes, payloadTypesOf, requiresOf } from '../index.js'
+import { COIN_CODES, COIN_FILES, coinFile, coinPayloadTypes, formatsOf, payloadTypesOf, requiresOf } from '../index.js'
 import { validateCoin } from '../coin.js'
 
 const good = { format: 'orivon-coin/1', code: 'ETH_0_1', payloadTypes: ['eth-transaction'], requires: { scheme: 'secp256k1-ecdsa', capabilities: ['sign'], keyList: ['m/44\'/60\'/{*}'] } }
@@ -25,6 +25,14 @@ describe('the coin files', () => {
     expect(requiresOf('NOSTR_0_1')?.capabilities).toEqual(['sign', 'nip44-v2'])
   })
 
+  it('name the spellings of a key only for a coin that has more than one', () => {
+    expect(formatsOf('BTC_0_1')).toEqual(['p2wpkh', 'p2tr', 'p2wpkh-testnet', 'p2tr-testnet', 'p2wpkh-regtest', 'p2tr-regtest'])
+    expect(formatsOf('ETH_0_1')).toEqual([])
+    expect(formatsOf('NOSTR_0_1')).toEqual([])
+    expect(formatsOf('XMR_0_1')).toEqual([])
+    expect(formatsOf('constructor')).toEqual([])
+  })
+
   it('give nothing for a code with no file, and nothing from the prototype', () => {
     expect(payloadTypesOf('XMR_0_1')).toEqual([])
     expect(payloadTypesOf('constructor')).toEqual([])
@@ -38,6 +46,11 @@ describe('validateCoin', () => {
     expect(validateCoin(good).ok).toBe(true)
   })
 
+  it('reads formats as none when the file names none, and as the spellings it names', () => {
+    expect(validateCoin(good)).toMatchObject({ ok: true, file: { formats: [] } })
+    expect(validateCoin({ ...good, formats: ['p2wpkh', 'p2wpkh-testnet'] })).toMatchObject({ ok: true, file: { formats: ['p2wpkh', 'p2wpkh-testnet'] } })
+  })
+
   it.each([
     ['another format', { ...good, format: 'orivon-coin/2' }],
     ['a code a site defines', { ...good, code: 'ETH_0_1@example.com' }],
@@ -45,6 +58,8 @@ describe('validateCoin', () => {
     ['no payload type', { ...good, payloadTypes: [] }],
     ['a payload type listed twice', { ...good, payloadTypes: ['eth-transaction', 'eth-transaction'] }],
     ['a key list that is no template', { ...good, requires: { ...good.requires, keyList: ['m/44\'/60\'/0\'/0/0'] } }],
+    ['a format that is no word', { ...good, formats: ['P2WPKH'] }],
+    ['a format listed twice', { ...good, formats: ['p2wpkh', 'p2wpkh'] }],
     ['a field it does not name', { ...good, extra: true }],
     ['a field of requires it does not name', { ...good, requires: { ...good.requires, chain: 'x' } }]
   ])('refuses %s', (_name, file) => {

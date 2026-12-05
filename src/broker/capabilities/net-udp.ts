@@ -152,6 +152,11 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         await bound.destroy('revoked')
         throw fail('revoked', 'the grant authorising this bind was withdrawn')
       }
+      // Port 0 asks the system for one, so the port is known only now: a socket that landed on a held port is closed at once and refused as a named held port is, never registered or handed back.
+      if (deps.ownLoopbackPort?.(bound.localPort, key) === true) {
+        await bound.destroy('failed')
+        throw heldPortRefusal()
+      }
 
       const routing = route === undefined ? undefined : routeBoundUdp(bound)
       const socket = routing?.socket ?? bound

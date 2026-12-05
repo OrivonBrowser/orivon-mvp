@@ -5,6 +5,7 @@
 // where a row asks.
 
 import { PLAIN_ORIGIN, ProtocolAddresses } from './address.js'
+import { closedNamespaceWords } from './closed-namespace.js'
 import type { Protocol } from './protocol.js'
 import { CHECK_WORDS, badgeOfType, rowNameOf, rowTypeOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
@@ -253,6 +254,16 @@ export class ProtocolRegistry {
     return live === undefined || live.available?.() === false ? [] : [live]
   }
 
+  /** Why `namespace` is closed, when a resolver of it says so (`NameResolver.closed`): those the protocols serve it with, then the live one. */
+  private closedWhy (namespace: Namespace): string | undefined {
+    const live = namespace.startsWith('.') ? this.liveResolverOf(namespace) : undefined
+    for (const resolver of [...this.resolvers.filter((each) => each.namespaces.includes(namespace)), ...live === undefined ? [] : [live]]) {
+      const why = resolver.closed?.()
+      if (why !== undefined) return why
+    }
+    return undefined
+  }
+
   /** Whether any resolver answers the namespace this host is in. */
   handles (host: string): boolean {
     const served = this.addresses.servedName(host)
@@ -272,6 +283,9 @@ export class ProtocolRegistry {
     const served = this.addresses.servedName(host)
     const candidates = served === undefined ? [] : this.resolversFor(served.namespace)
     if (served === undefined || candidates.length === 0) {
+      // A namespace the router keeps closed for a resolver not added yet is no namespace "no resolver is on" for: the name may well have a record.
+      const closed = served === undefined ? undefined : this.closedWhy(served.namespace)
+      if (served !== undefined && closed !== undefined) throw new ResolutionError('unavailable', `no resolver handles ${host}: ${closed}`, false, closedNamespaceWords(served.name, closed, served.namespace))
       const said = served?.namespace.startsWith('.') === true ? `No name resolver is on for ${served.namespace} names, so ${served.name} cannot be looked up.` : undefined
       throw new ResolutionError('not-found', `no resolver handles ${host}`, false, said)
     }

@@ -14,12 +14,15 @@ import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { listenClaimsOf } from '../integrations/listen-claims.js'
 import type { ShippedListens } from '../integrations/listen-claims.js'
+import type { ShippedLook } from '../integrations/icon-vetting.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import type { CarriedRow } from '../integrations/registry-assembly.js'
 import { loadRowEntryId } from '../../integrations/load-rows.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
 import { embeddedPackets } from './embedded.js'
+import { NO_LOOK, lookOf } from './look.js'
+import type { PacketLook } from './look.js'
 import { PREINSTALLED_SITES } from './sites.js'
 import type { PreinstalledSite } from './sites.js'
 import { originOf } from '../integrations/install-entry-points.js'
@@ -35,6 +38,10 @@ export interface ListedSite {
   readonly site: PreinstalledSite
   /** Reads the site's files, which the caller checks against `site.bundleHash`. Absent when the build embedded none for the site, which refuses it where it is tried. */
   readonly read: (() => Promise<ReadonlyMap<string, Uint8Array>>) | undefined
+  /** The namespaces the site's name-resolution integrations declare, as the build embedded them. Absent only for a site a test hands in by folder, whose checked files are read for them. */
+  readonly namespaces?: readonly string[]
+  /** How the site looks to the icon vetting (its names, the digests of its marks), as the build embedded it, so the look holds the site whatever its files are at run time. Absent only for a site a test hands in by folder, whose checked files are read for it. */
+  readonly look?: PacketLook
 }
 
 export interface Listed {
@@ -48,10 +55,10 @@ export interface Listed {
 export function listSites (packets: readonly PacketListing[], sites: readonly PreinstalledSite[], carried: readonly EmbeddedPacket[], storeDir: string): Listed {
   const from = (store: string, site: PreinstalledSite): ListedSite => {
     const found = carried.find((packet) => packet.store === store)
-    return found === undefined ? { site, read: undefined } : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)) }
+    return found === undefined ? { site, read: undefined, namespaces: [], look: NO_LOOK } : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces, look: found.look }
   }
   return {
-    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, bundleHash: '', publisher: packet.publisher })),
+    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher })),
     sites: sites.map((site) => from(siteStore(site.folder), site))
   }
 }
@@ -95,45 +102,62 @@ function unreadPacket (folder: string, why: string, say: Say): void {
   noteProblem({ area: 'integration', code: 'packet-unread', summary: UNREAD_SUMMARY, detail: `${folder}: ${why}` })
 }
 
-/**
- * What each of `packets` declares of the integrations its listing names by id, read from its files after the files are checked against the hash the build embedded, with the origin the packet is added from, how many
- * of the packets that have files could not be read or did not check at this moment, and the origins of those packets: a packet that cannot be read is still one the build ships.
- */
-async function declaredByPackets (packets: readonly ListedSite[], say: Say): Promise<{ readonly declared: ReadonlyArray<{ readonly origin: string, readonly declarations: readonly Integration[] }>, readonly unread: number, readonly unreadOrigins: readonly string[] }> {
-  const read = await Promise.all(packets.map(async ({ site, read }) => {
-    if (read === undefined) return undefined
-    let origin: string | undefined
-    try {
-      origin = originOf(site)
-      const files = await checkSnapshot(site, await read())
-      const found = await listedFiles(origin, files)
-      if (found.ok) return { origin, declarations: (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) }
-      unreadPacket(site.folder, found.reason, say)
-      return { unread: origin }
-    } catch (error) {
-      unreadPacket(site.folder, String(error), say)
-      return { unread: origin }
-    }
-  }))
-  const declared: Array<{ readonly origin: string, readonly declarations: readonly Integration[] }> = []
-  const unreadOrigins: string[] = []
-  let unread = 0
-  for (const each of read) {
-    if (each === undefined) continue
-    if ('unread' in each) {
-      unread++
-      if (each.unread !== undefined) unreadOrigins.push(each.unread)
-    } else declared.push(each)
-  }
-  return { declared, unread, unreadOrigins }
+/** What the packets the build lists say of themselves: their declarations, read from their files, and their look, as the build embedded it. */
+export interface ListedReading {
+  /** The declarations of the integrations the listings name by id. */
+  readonly declarations: readonly Integration[]
+  /** The names, marks and own-mark words of every integration and package the manifests declare, the ones a listing leaves for the person to add as well. */
+  readonly look: ShippedLook
+}
+
+/** What one packet's files gave: the integrations its listing names by id, its look, and whether the files could be read. */
+interface PacketReading {
+  /** The origin the packet is added from; absent when its address is one no site can have. */
+  readonly origin: string | undefined
+  readonly declarations: readonly Integration[]
+  readonly look: PacketLook
+  /** `read` when the files checked and were read; `unread` when they did not (the packet is still one the build ships); `absent` when the build embedded none for it. */
+  readonly state: 'read' | 'unread' | 'absent'
 }
 
 /**
- * What the packets declare of the integrations their listings name by id, read from their files after the files are checked against the hash the build embedded. A packet
- * whose files are missing or differ declares nothing here: the run refuses it where it is tried.
+ * What one packet says of itself. Its declarations are read from its files once they are checked against the hash the build embedded, and are none when the files differ, are missing or
+ * cannot be read. Its look is the one the build embedded, so a packet whose files are damaged keeps its place in the look; a packet handed in with no look (a test's folder) is read from its
+ * checked files and has none when they fail.
  */
+async function readPacket ({ site, read, look }: ListedSite, say: Say): Promise<PacketReading> {
+  const without: Pick<PacketReading, 'declarations' | 'look'> = { declarations: [], look: look ?? NO_LOOK }
+  if (read === undefined) return { ...without, origin: undefined, state: 'absent' }
+  let origin: string | undefined
+  try {
+    origin = originOf(site)
+    const files = await checkSnapshot(site, await read())
+    const found = await listedFiles(origin, files)
+    if (!found.ok) {
+      unreadPacket(site.folder, found.reason, say)
+      return { ...without, origin, state: 'unread' }
+    }
+    const { manifest, listed } = found
+    return { origin, declarations: (manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)), look: look ?? lookOf(origin, manifest, listed), state: 'read' }
+  } catch (error) {
+    unreadPacket(site.folder, String(error), say)
+    return { ...without, origin, state: 'unread' }
+  }
+}
+
+/**
+ * What the packets declare of the integrations their listings name by id, and how they look (every name and mark they ship). The declarations are read from their files after the files
+ * are checked against the hash the build embedded: a packet whose files are missing or differ declares nothing here, is said in `say` and noted for a report, and the run refuses it where it is tried.
+ * The look is the build's, whatever the files are. Never rejects.
+ */
+export async function readListed (packets: readonly ListedSite[], say: Say = toLog): Promise<ListedReading> {
+  const each = await Promise.all(packets.map(async (one) => await readPacket(one, say)))
+  return { declarations: each.flatMap((one) => one.declarations), look: { names: each.flatMap((one) => one.look.names), marks: each.flatMap((one) => one.look.marks), words: each.flatMap((one) => one.look.words ?? []) } }
+}
+
+/** The declarations of the integrations the packets' listings name by id, read from the checked files. */
 export async function listedDeclarations (packets: readonly ListedSite[], say: Say = toLog): Promise<readonly Integration[]> {
-  return (await declaredByPackets(packets, say)).declared.flatMap(({ declarations }) => declarations)
+  return (await readListed(packets, say)).declarations
 }
 
 /**
@@ -141,10 +165,11 @@ export async function listedDeclarations (packets: readonly ListedSite[], say: S
  * The origin of a packet that could not be read is among the origins: it is still one the build ships, though its ranges are not among the claims.
  */
 export async function listedListens (packets: readonly ListedSite[], say: Say = toLog): Promise<ShippedListens> {
-  const { declared, unread, unreadOrigins } = await declaredByPackets(packets, say)
+  const each = await Promise.all(packets.map(async (one) => await readPacket(one, say)))
+  const unread = each.filter((one) => one.state === 'unread').length
   return {
-    origins: new Set([...declared.map(({ origin }) => origin), ...unreadOrigins]),
-    claims: declared.flatMap(({ origin, declarations }) => declarations.flatMap((declaration) => listenClaimsOf(declaration, origin))),
+    origins: new Set(each.flatMap(({ origin, state }) => state !== 'absent' && origin !== undefined ? [origin] : [])),
+    claims: each.flatMap(({ origin, declarations, state }) => state === 'read' && origin !== undefined ? declarations.flatMap((declaration) => listenClaimsOf(declaration, origin)) : []),
     ...(unread > 0 && { unread })
   }
 }

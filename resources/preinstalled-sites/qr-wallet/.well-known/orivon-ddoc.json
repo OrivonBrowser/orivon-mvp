@@ -1,7 +1,7 @@
 {
-  "bundleHash": "sha256:0c2a2cc5d086105d88237ba20af1e4381b5c8dee86fcd5f54fbb02b10482425f",
+  "bundleHash": "sha256:ac7947617e053a38312f29298f9daced881872b9c0225d4babb935207681c2e3",
   "leaves": {
-    "/.well-known/orivon.json": "sha256:7bc5a621e9074b57959f33631ded4288fd2fb9f100e989505a6e027351a43f5e",
+    "/.well-known/orivon.json": "sha256:9b745d0ff61bd92e2dc51d9605468b29d6b5caa910029e033a5860119eed4a6a",
     "/account/account.js": "sha256:9106feac9327d4791a344879af4b8f62c7cb5d839a83e1ea109ad8595b63c02c",
     "/account/addresses.js": "sha256:30e2e8c6c8472ce5ec5200b32b56bb0cd7d2d65905cbbe20578a4d24cb075feb",
     "/account/btc-answer.js": "sha256:fff74635f45af2113122eb28dd85cecd2d129c9c97a6f53265e00cd0f97571f9",

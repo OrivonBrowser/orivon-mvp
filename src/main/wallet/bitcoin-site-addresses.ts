@@ -6,8 +6,8 @@
 import { hex } from '@scure/base'
 import type { GivenAddress, Purpose, WalletNetwork } from '../../wallet/compat/sats-connect.js'
 import type { GivenScript } from '../../wallet/btc/psbt-screen.js'
-import { parseFormat, taprootPartnerOf } from '../../wallet/btc/btc-address-lists.js'
-import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
+import { parseFormat, taprootPartnerOf } from '../../wallet/btc/btc-format.js'
+import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
 import { decodeAddress, scriptKind, xOnlyOf } from '../../wallet/btc/btc-address.js'
 import { choiceFor } from '../../wallet/address-groups.js'
 import { siteAddressFor } from '../../wallet/triage.js'
@@ -46,7 +46,7 @@ interface Spelled {
 }
 
 export function createSiteBitcoin (deps: SiteBitcoinDeps): SiteBitcoin {
-  const speller = createBtcCrypto({ publicKey: async () => null, getTransaction: async () => null })
+  const speller = BTC_SPELLING
 
   async function spell (purpose: Purpose, at: SiteAddress, signal?: AbortSignal): Promise<Spelled | null> {
     const account = deps.service.accountOf(at.accountEntryId)
@@ -72,11 +72,12 @@ export function createSiteBitcoin (deps: SiteBitcoinDeps): SiteBitcoin {
       if (!found.ok) return null
       const payment = await spell('payment', found.address, signal)
       if (payment === null) return null
-      const partner = taprootPartnerOf(found.address.listId)
+      const read = await deps.service.sources()
+      const partner = taprootPartnerOf(read.lists, found.address.listId)
       let ordinals: Spelled | null = null
       if (partner === found.address.listId) ordinals = { ...payment, purpose: 'ordinals' }
       else if (partner !== null) {
-        const beside = siteAddressFor(await deps.service.sources(), deps.triage.state(), principal, CODE, { listId: partner })
+        const beside = siteAddressFor(read, deps.triage.state(), principal, CODE, { listId: partner })
         ordinals = beside.ok ? await spell('ordinals', beside.address, signal) : null
       }
       const all = ordinals === null ? [payment] : [payment, ordinals]

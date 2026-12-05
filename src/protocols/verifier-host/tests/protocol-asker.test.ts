@@ -34,6 +34,14 @@ describe('the host\'s asker of the active row of a scheme', () => {
     expect(posted[1]).not.toHaveProperty('scope')
   })
 
+  it('hands the tunnel of the load with the call when it has one, and nothing of one when it has none', () => {
+    const { asker, posted } = setup()
+    void asker.ask({ ...ask, route: 'nym' }).catch(() => {})
+    void asker.ask(ask).catch(() => {})
+    expect(posted[0]).toMatchObject({ id: 1, route: 'nym' })
+    expect(posted[1]).not.toHaveProperty('route')
+  })
+
   it('resolves with the value main answered, and rejects with the code main gave', async () => {
     const { asker } = setup()
     const first = asker.ask(ask)

@@ -146,6 +146,21 @@ describe('sourceRatingLine', () => {
   })
 })
 
+describe('a cap below Level 2 that no rating stands behind', () => {
+  const unchecked: SourceCap = { level: 1, source: 'a name resolver this browser cannot check', rated: false }
+
+  it('says the name resolver could not be checked, and never that a provider has not rated it', () => {
+    expect(sourceCapNote(unchecked)).toBe("Capped at Level 1: the name resolver that chose this page's record could not be checked.")
+    expect(sourceRatingLine(unchecked)).toBe("The name resolver that chose this page's record could not be checked, so a page shows at most Level 1.")
+    expect(sourceCapNote(unchecked)).not.toContain('rated')
+    expect(sourceRatingLine(unchecked)).not.toContain('rated')
+  })
+
+  it('keeps the words of an unrated source at Level 2, which is the level an unrated source lends', () => {
+    expect(sourceCapNote({ ...unchecked, level: 2, source: 'Fixture protocol' })).toBe('Capped at Level 2: loaded through Fixture protocol, which is not rated by any Web3 Score provider.')
+  })
+})
+
 describe('a cap that names several integrations rated alike', () => {
   const several = (extra: Partial<SourceCap>): SourceCap => ({ level: 2, source: 'First names and IPFS Public gateways', rated: false, plural: true, ...extra })
 

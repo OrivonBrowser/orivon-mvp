@@ -5,6 +5,7 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import type { HidApprovals } from './hid-approvals.js'
 import { hidGrantEnded } from '../integrations/hid-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import type { LedgerReading } from '../integrations/ledger-reading.js'
 import { filtersFromPatterns } from './hid-policy.js'
 
 type WatchedBroker = Pick<Broker, 'onGrantsChanged'> & { readonly app: Pick<Broker['app'], 'grantedPatternsSync' | 'heldSync' | 'isRegisteredSync' | 'persistedAppsSync'> }
@@ -34,17 +35,19 @@ export function forgetDevicesWhenGrantEnds (broker: WatchedBroker, approvals: Pi
 }
 
 /**
- * Switching an Account's device grant off, removing the Account, or an update that no longer lists device filters takes the devices it
- * was approved for back. Returns the unsubscribe. Read on every change of the registry or the records, never kept.
+ * An Account's device grant leaving the ledger, removing the Account, or an update that no longer lists device filters takes the devices it
+ * was approved for back. Returns the unsubscribe. Read on every change of the registry, the records or the ledger, never kept.
  */
 export function forgetIntegrationDevicesWhenGrantEnds (
   integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'onChange'>,
-  approvals: Pick<HidApprovals, 'origins' | 'forgetOrigin'>
+  approvals: Pick<HidApprovals, 'origins' | 'forgetOrigin'>,
+  broker: Pick<Broker, 'onGrantsChanged'> & { readonly app: LedgerReading }
 ): () => void {
   const settle = (): void => {
-    for (const principal of approvals.origins()) if (hidGrantEnded(integrations, principal)) approvals.forgetOrigin(principal)
+    for (const principal of approvals.origins()) if (hidGrantEnded(integrations, broker.app, principal)) approvals.forgetOrigin(principal)
   }
   const stopRows = integrations.onChange(settle)
   const stopRecords = integrations.grants.onChange(settle)
-  return () => { stopRows(); stopRecords() }
+  const stopLedger = broker.onGrantsChanged((_principal, scope) => { if (scope !== 'code') settle() })
+  return () => { stopRows(); stopRecords(); stopLedger() }
 }

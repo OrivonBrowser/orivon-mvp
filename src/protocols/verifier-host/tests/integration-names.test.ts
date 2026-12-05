@@ -214,9 +214,10 @@ describe('a resolver for a namespace a built-in protocol serves', () => {
 
   it('changes nothing for a name when no installed resolver is on: the built-in failure is the one the person reads', async () => {
     const without = await hostWith({ nameResolvers: [] })
-    const other = await hostWith({ nameResolvers: [ENTRY, ENS_ROW] })
+    const other = await hostWith({ nameResolvers: [ENTRY] })
     const reply = await without.host.answer({ kind: 'name-records', name: 'other.eth' })
-    expect(reply).toMatchObject({ ok: false, failure: 'unavailable' })
+    // No row answers `.eth` in either host and the host has no resolver of its own for it, so there is nothing to say of the name; the other namespace's rows change none of that.
+    expect(reply).toMatchObject({ ok: true, ownerDefault: null })
     expect(await other.host.answer({ kind: 'name-records', name: 'other.eth' })).toEqual(reply)
     expect(other.calls).toHaveLength(0)
   })
@@ -368,6 +369,11 @@ describe('an installed resolver of a namespace the host has its own resolvers fo
     expect(resolver.available?.()).toBe(false)
     await expect(registry.resolve('bisq.eth')).rejects.toMatchObject({ failure: 'not-found', said: expect.stringContaining('No name resolver is on for .eth names') })
   })
+
+  it('says, for a namespace closed because the resolver the build lists for it is not added yet, that it is not added and why, never that no resolver is on: the name may have a record', async () => {
+    const { registry } = chainOver(resolverOf(async () => { throw new Error('never called') }), { ask: async () => nothingToSay }, [{ namespace: '.eth', kind: 'engine', state: 'off', closed: 'it is being added now' }])
+    await expect(registry.resolve('bisq.eth')).rejects.toMatchObject({ failure: 'unavailable', said: expect.stringContaining('for .eth names is not added (it is being added now)') })
+  })
 })
 
 describe('the order of the rows of one namespace', () => {
@@ -457,6 +463,42 @@ describe('the order of the rows of one namespace', () => {
     const over = registryOver(builtIn([]), [ENS_ROW, { namespace: '.eth', kind: 'engine' }])
     await expect(over.resolve('bisq.eth')).rejects.toMatchObject({ failure: 'not-found', said: expect.stringContaining('gave no usable answer') })
     expect(over.handles).toEqual([])
+  })
+})
+
+describe('a namespace closed because the resolver the build lists for it is not added yet', () => {
+  const CLOSED: NameChainEntry = { namespace: '.fixturens', kind: 'engine', state: 'off', closed: 'its install was refused: node-not-started' }
+
+  it('answers a name under it with the words that the resolver is not added, why, and that nothing was looked up, and never that no resolver is on', async () => {
+    const { host } = await hostWith({ nameResolvers: [CLOSED] })
+    const page = await get(host, 'site.fixturens')
+    expect(page.status).toBe(502)
+    expect(page.body).toContain('cannot be looked up yet')
+    expect(page.body).toContain('is not added (its install was refused: node-not-started)')
+    expect(page.body).toContain('Nothing was looked up in DNS')
+    expect(page.body).toContain('tries to add it again the next time it starts')
+    expect(page.body).not.toContain('no usable record')
+    expect(page.body).not.toContain('No name resolver is on')
+  })
+
+  it('keeps the row off whatever state it names, and shows its reason as given', () => {
+    const names = createIntegrationNames([{ ...CLOSED, state: 'on' }, { namespace: '.eth', kind: 'engine', closed: 'a reason' }] as readonly NameChainEntry[], { ask: async () => null } as never)
+    expect(names.entries()).toEqual([CLOSED, { namespace: '.eth', kind: 'engine', state: 'off', closed: 'a reason' }])
+  })
+
+  it('keeps the namespace closed when the reason sent cannot be shown, saying only that, so the group is never emptied into the group of every other name', () => {
+    const names = createIntegrationNames([
+      { ...CLOSED, closed: 'line\nbreak' },
+      { namespace: '.eth', kind: 'engine', closed: '' },
+      { namespace: '.og', kind: 'engine', closed: 'x'.repeat(301) },
+      { namespace: '.sol', kind: 'engine', closed: 7 }
+    ] as unknown as readonly NameChainEntry[], { ask: async () => null } as never)
+    expect(names.entries().map((entry) => [entry.namespace, 'state' in entry ? entry.state : undefined, 'closed' in entry ? entry.closed : undefined])).toEqual([
+      ['.fixturens', 'off', 'the reason cannot be shown'],
+      ['.eth', 'off', 'the reason cannot be shown'],
+      ['.og', 'off', 'the reason cannot be shown'],
+      ['.sol', 'off', 'the reason cannot be shown']
+    ])
   })
 })
 

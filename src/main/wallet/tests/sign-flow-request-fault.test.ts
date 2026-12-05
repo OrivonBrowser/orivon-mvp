@@ -1,6 +1,7 @@
 // Whose fault a refused Bitcoin answer is, in the signing flow of the real wallet: an answer judged against a request that could be judged and failing is the Account's
 // (the bad-signature words and a strike); a request the wallet could not judge is nobody's (the generic words, a note for a report, and no strike). And the keys the check
 // reads are the ones the wallet asked the Account for before the person confirmed: the Account is never asked for one after it answered.
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { hex } from '@scure/base'
 import { SigHash } from '@scure/btc-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +13,7 @@ import { digestV0, ecdsaOver, edited, honest, keyAt, pubAt, withPartial } from '
 import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+
 import { codeOf, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
@@ -57,7 +58,7 @@ async function ready (): Promise<{ fixture: WalletFixture, tab: ReturnType<Walle
 
 /** Gives the person's Account the row of an installed one, which the wallet may count a lie against. */
 function installed (fixture: WalletFixture): void {
-  const row = fixture.flow.entryOf(MNEMONIC_ACCOUNT_ID) as IntegrationEntry
+  const row = fixture.flow.entryOf(FIXTURE_ACCOUNT_ID) as IntegrationEntry
   vi.spyOn(fixture.flow, 'entryOf').mockReturnValue({ ...row, builtIn: false, principal: PRINCIPAL } as IntegrationEntry)
 }
 
@@ -108,7 +109,7 @@ describe('a Bitcoin answer the wallet judged and refused', () => {
     answers(fixture, (request) => edited(honest(request.payload), (tx) => tx.updateOutput(0, { amount: 95_000n }, true)))
     expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [payment()], { tab }))).toBe('unavailable')
     expect(fixture.sheets[0]?.failures).toEqual([WORDS])
-    expect(fixture.struck).toEqual([{ entryId: MNEMONIC_ACCOUNT_ID, reason: 'answered a signature that does not match its key' }])
+    expect(fixture.struck).toEqual([{ entryId: FIXTURE_ACCOUNT_ID, reason: 'answered a signature that does not match its key' }])
     expect(notes.map((note) => note.code)).toEqual(['account-bad-signature'])
     expect(notes[0]?.detail).toContain('altered')
     expect(fixture.said.some((line) => line.includes('(altered)'))).toBe(true)

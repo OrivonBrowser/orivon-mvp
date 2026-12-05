@@ -4,7 +4,7 @@ import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { networkNodeRows } from '../../network-nodes/builtins.js'
 import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
-import { accountSource, addressListSource, cryptoSource } from '../../wallet/builtins.js'
+import { cryptoSource } from '../../wallet/builtins.js'
 import { aiAgentSource } from './ai-agent.js'
 import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
@@ -12,7 +12,6 @@ import { engineRowsSource } from './engine.js'
 import { linkSchemesSource } from './link-schemes.js'
 import { loadingGapsSource, loadingSource } from './loading.js'
 import { withMarks } from './marks.js'
-import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
 import { passwordsSource } from './passwords.js'
 import { paymentsSource } from './payments.js'
@@ -36,7 +35,6 @@ export type BuiltinSource = (env: BuiltinEnv, described: readonly NewBuiltIn[]) 
 export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   networkNodesSource,
   networkNodeRows,
-  nameResolutionSource,
   engineRowsSource,
   tunnelsSource,
   loadingSource,
@@ -46,9 +44,7 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   standardsSource,
   linkSchemesSource,
   sqliteLibrarySource,
-  accountSource,
   cryptoSource,
-  addressListSource,
   passwordsSource,
   paymentsSource,
   uniswapSource,

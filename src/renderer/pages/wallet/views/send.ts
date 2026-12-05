@@ -313,7 +313,7 @@ function build (): Ui {
 export const sendView: WalletView = {
   render (content, _place, ctx) {
     here = ctx
-    if (ctx.isPrivate || !ctx.available) {
+    if (ctx.isPrivate) {
       replaceChildren(content, h('div', { className: 'private-note' }, h('h2', { textContent: 'Send' }), h('p', { className: 'private-words', textContent: SEND_PRIVATE_WORDS })))
       return
     }

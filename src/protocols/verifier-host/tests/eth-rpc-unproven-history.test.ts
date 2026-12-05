@@ -4,7 +4,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import { answerEthRpc } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
 import { MAX_LOG_BLOCKS } from '../eth-rpc-params.js'
-import { SERVER_LOG_BLOCKS } from '../light-client/server-reads.js'
+import { SERVER_LOG_BLOCKS } from '../../servers/log-window.js'
 import type { EthRpcReply, HostRequest } from '../protocol.js'
 
 type Read = Extract<HostRequest, { kind: 'eth-rpc' }>

@@ -117,9 +117,8 @@ describe('the reserved schemes', () => {
     expect(served).toEqual(expect.arrayContaining(['ipfs', 'ipns', 'bzz']))
   })
 
-  it('leaves eth to the package that serves it: the scheme is no built-in protocol\'s, so the pre-installed integration claims it as any integration claims its own', () => {
-    const served = BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)
-    expect(served).not.toContain('eth')
+  it('leaves eth to the package that serves eth://: no built-in protocol descriptor serves it, so no reserved list names it', () => {
+    expect(BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)).not.toContain('eth')
     expect(isReservedScheme('eth')).toBe(false)
   })
 

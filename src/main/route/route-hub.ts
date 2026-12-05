@@ -4,19 +4,19 @@
 // falls back to a direct one. When the store cannot say what the person set, every origin goes through the default tunnel, or through Nym when that has no address.
 
 import type { Route, RouteFor, RouteProvider } from '../../broker/route/provider.js'
-import { createSocks5Provider, isolationCredentials, routeAnswered } from '../../broker/route/socks5.js'
+import { createSocks5Provider, isolationCredentials } from '../../broker/route/socks5.js'
 import { createRouteFor } from '../../broker/route/table.js'
 import type { RouteTarget } from '../../broker/route/table.js'
-import { fail } from '../../broker/errors.js'
 import { startRouteFront } from './front.js'
 import type { RouteFront } from './front.js'
+import { createHostHold, HELD_ROUTE } from './host-hold.js'
 import type { RouteStore } from './route-store.js'
 import type { TunnelIntegration } from './tunnel-integration.js'
 import { tunnelStateOf } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
-import { isLoopbackHost } from '../../broker/policy/origin.js'
 import { answeredRoutes } from './answered-routes.js'
+import { answering, nodeRouteNoter, REFUSING_PROVIDER, REFUSING_ROUTE, tracked } from './route-providers.js'
 import { noteTunnelAnswered } from './tunnel-answered.js'
 import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
 import { kindOfProfile, profileOf } from './site-partition.js'
@@ -133,6 +133,14 @@ export interface RouteHubOptions {
   readonly nodeHost?: (principal: string) => boolean
   /** Whether the person asked the network nodes to follow the tunnel the whole browser is on (`network.tunnel.nodes`), read on every use. Off when left out. */
   readonly nodesFollow?: () => boolean
+  /**
+   * Whether a proxy of the system's own applies to this computer's connections, read on every use and never waited for. A network node's host leaves by the
+   * tunnel the whole browser is on while one does, whatever `nodesFollow` says: the broker refuses a connection that would go around the proxy (T20), so a host
+   * with no route could reach nothing. Off when left out.
+   */
+  readonly systemProxyApplies?: () => boolean
+  /** Where a network node's host leaves by, and why, said each time it changes: what a report shows of a node that reaches nothing (Rule 19). Silent when left out. */
+  readonly note?: (line: string) => void
 }
 
 export interface RouteHub {
@@ -145,10 +153,21 @@ export interface RouteHub {
   kindOf: (origin: string) => TunnelKind | undefined
   /**
    * The tunnel the requests of the host of the integration `principal` leave by now, or undefined when they leave directly. A network node's follow the person's
-   * setting for nodes alone (the default tunnel while the whole browser is on it and the nodes follow it, else direct); any other integration goes where its
-   * offering origin goes (`kindOf`).
+   * setting for nodes, or a proxy of the system's own that applies (the default tunnel while the whole browser is on it and the nodes follow it or a proxy applies, else
+   * direct); any other integration goes where its offering origin goes (`kindOf`).
    */
   hostKindOf: (principal: string) => TunnelKind | undefined
+  /**
+   * The tunnel the host of the integration `principal` leaves by on the person's settings alone: `hostKindOf` for any integration but a network node that leaves by the tunnel only
+   * because a proxy of the system applies, which this says leaves directly. The answer about the proxy comes and goes, and a call that serves a website on a tunnel of its own
+   * must not count on a route it moves: it is answered by an instance on that tunnel's route (`routeVia`) unless this says the own host leaves by that tunnel.
+   */
+  hostKindBySetting: (principal: string) => TunnelKind | undefined
+  /**
+   * Refuses every connection the hosts `match` names open until the returned release is called, and a hold released twice is released once. A host that is answering a call goes on with the route its next connection reads,
+   * so when a setting or an entry moves that route the hosts that hold a call for a tunnel are ended, and nothing the hosts that moved open leaves meanwhile, by the new route or any other.
+   */
+  holdHosts: (match: (principal: string) => boolean) => () => void
   /**
    * For `CreateBrokerOptions.routeFor` of a host instance that runs on the route of `kind`: the integration it runs for goes through that tunnel, whatever route its
    * offering site has, signing in as itself. Refuses for anything but an integration principal, and never falls back to a direct route: a tunnel with no address refuses.
@@ -194,11 +213,6 @@ export interface RouteHub {
   dispose: () => Promise<void>
 }
 
-const REFUSING_PROVIDER: RouteProvider = {
-  connect: async () => { throw fail('unreachable', 'no proxy is set for this app') }
-}
-const REFUSING_ROUTE: Route = { provider: REFUSING_PROVIDER }
-
 export function createRouteHub (options: RouteHubOptions): RouteHub {
   const { store } = options
   const everywhere = options.everywhere ?? (() => false)
@@ -212,37 +226,6 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   const listeners = new Set<(origin: string, routed: boolean, cause: RouteChangeCause) => void>()
   const emit = (origin: string, routed: boolean, cause: RouteChangeCause): void => { for (const listener of [...listeners]) listener(origin, routed, cause) }
 
-  /**
-   * `provider`, telling `answered` once for each connection it opens to a target that is not this computer, when the first byte of the target's answer comes back through it: the
-   * tunnel carried a response. A connection that was only opened, or that failed, tells nothing. The stream comes back paused (the provider's contract) and stays so.
-   */
-  const answering = (provider: RouteProvider, answered: () => void): RouteProvider => ({
-    ...provider,
-    connect: async (host, port, signal) => {
-      const socket = await provider.connect(host, port, signal)
-      if (!isLoopbackHost(host)) {
-        socket.once('data', () => { try { answered() } catch { /* what listens is not the connection's */ } })
-        socket.pause()
-      }
-      return socket
-    }
-  })
-
-  /** Everything that goes through an app's route, from any caller, counts toward its health. */
-  const tracked = (key: string, provider: RouteProvider): RouteProvider => ({
-    ...provider,
-    connect: async (host, port, signal) => {
-      try {
-        const socket = await provider.connect(host, port, signal)
-        health.set(key, 'ok')
-        return socket
-      } catch (error) {
-        // A proxy that refused one destination is up; only a route that could not be used says down.
-        if (!signal.aborted) health.set(key, routeAnswered(error) ? 'ok' : 'down')
-        throw error
-      }
-    }
-  })
   const isApp = options.isApp ?? (() => true)
   const build = (key: string, target: RouteTarget): RouteProvider => options.providerFor?.(key, target) ?? createSocks5Provider({ host: target.host, port: target.port, credentials: credentials(key) })
   /**
@@ -292,7 +275,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
   }
   const table = createRouteFor({
     targetFor,
-    providerFor: (key, target) => tracked(key, build(key, target))
+    providerFor: (key, target) => tracked(health, key, build(key, target))
   })
   /**
    * An integration goes where its offering origin goes (whether it is routed, and through which tunnel), but signs in as itself,
@@ -305,19 +288,36 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       const integration = integrationOf(principal)
       if (integration === undefined) return REFUSING_PROVIDER
       const identity = integrationIdentityKey(integration)
-      return answering(tracked(identity, build(identity, target)), () => { for (const route of answers(principal)) noteTunnelAnswered(route) })
+      return answering(tracked(health, identity, build(identity, target)), () => { for (const route of answers(principal)) noteTunnelAnswered(route) })
     }
   })
   // An integration's host dials through the route's provider with no front between, so the first byte of what it is answered is seen at the provider, for the routes `answeredBy` says.
   const { answeredBy, carriedBy, forget: forgetAnswered } = answeredRoutes({ everywhere, browserKind: () => present(defaultKind()), standsIn: (kind) => kind !== 'integration' && !integrationActive() && builtInKind() === kind })
   const carrierMoved = (kind: TunnelKind): void => { forgetAnswered(carriedBy(kind)) }
+  const noteNodeRoute = nodeRouteNoter(options.note)
+  /** The tunnel the person's setting alone puts a network node's host on: the default one while the whole browser is on it and the nodes were asked to follow it. */
+  const nodeKindBySetting = (): TunnelKind | undefined => everywhere() && options.nodesFollow?.() === true ? present(defaultKind()) : undefined
   /** The tunnel an integration's own host leaves by (`RouteHub.hostKindOf`). */
   const hostKindOf = (principal: string): TunnelKind | undefined => {
     const integration = integrationOf(principal)
     if (integration === undefined) return undefined
     // The person's setting decides a node, as it decided the built-in nodes: the default tunnel while the whole browser is on it and the nodes were asked to follow, else direct.
-    if (options.nodeHost?.(principal) === true) return everywhere() && options.nodesFollow?.() === true ? present(defaultKind()) : undefined
+    // A proxy of the system's own that applies carries what leaves (T20), so a node then follows the tunnel the whole browser is on as well, and is not left with no way out.
+    if (options.nodeHost?.(principal) === true) {
+      const follows = options.nodesFollow?.() === true
+      const proxied = options.systemProxyApplies?.() === true
+      const on = everywhere()
+      const kind = on && (follows || proxied) ? present(defaultKind()) : undefined
+      noteNodeRoute(principal, kind, !on ? 'the whole browser is not on a tunnel' : follows ? 'the nodes setting' : proxied ? 'a proxy of the system' : 'the nodes setting is off and no proxy of the system applies')
+      return kind
+    }
     return kindOf(integration.origin)
+  }
+  /** The tunnel an integration's own host leaves by on the person's setting alone, whatever proxy applies (`RouteHub.hostKindBySetting`): a host that is not a node leaves where its offering origin does. */
+  const hostKindBySetting = (principal: string): TunnelKind | undefined => {
+    const integration = integrationOf(principal)
+    if (integration === undefined) return undefined
+    return options.nodeHost?.(principal) === true ? nodeKindBySetting() : kindOf(integration.origin)
   }
   const integrationTable = hostTable((principal) => {
     const kind = hostKindOf(principal)
@@ -326,7 +326,9 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     const kind = hostKindOf(principal)
     return kind === undefined ? [] : answeredBy(kind)
   })
+  const hostHold = createHostHold()
   const integrationRoute = (principal: string): Route | undefined => {
+    if (hostHold.held(principal)) return HELD_ROUTE
     const kind = hostKindOf(principal)
     if (kind === undefined || options.activeTunnelPrincipal?.(kind) === principal) return undefined
     return integrationTable(principal) ?? REFUSING_ROUTE
@@ -376,6 +378,11 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     isApp,
     kindOf,
     hostKindOf,
+    hostKindBySetting,
+    holdHosts: (match) => {
+      options.note?.('[route] the hosts of the integrations whose route moved are refused every connection until they have left')
+      return hostHold.hold(match)
+    },
     routeVia,
     askRouteOf: (origin) => askRouteOfIdentity(identityOf(origin)),
     kindsInUse: () => {

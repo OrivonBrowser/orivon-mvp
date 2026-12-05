@@ -88,3 +88,62 @@ describe('serveRoute, for a declaration whose own host may not answer a tunnel i
     expect(serveRoute(deps('nym', {}, [], ['nym']), { caller: SHOP })).toBeUndefined()
   })
 })
+
+describe('serveRoute, for a call a network node\'s host makes on its own behalf', () => {
+  const NODE = 'integration:https://nodes.example#btc'
+  const NODES = 'https://nodes.example'
+  /** `deps` with a node at `NODE` whose route on the nodes setting is `route`. */
+  const withNode = (own: Tunnel | undefined, route: Tunnel | undefined, on: Readonly<Record<string, Tunnel>> = {}, routed: readonly string[] = []): ServeCheckDeps => ({
+    ...deps(own, on, routed),
+    nodeRoute: (caller) => caller === NODE ? { tunnel: route } : undefined
+  })
+
+  it('serves the node itself, on the route of the nodes setting and not on its site\'s entry, which a packaged node has none of: a callee that leaves elsewhere is answered by its instance on that route', () => {
+    expect(serveRoute(withNode(undefined, 'nym'), { caller: NODE }), 'the setting puts the node on nym, its site has no entry').toBe('nym')
+    expect(serveRoute(withNode(undefined, 'nym', { [NODES]: 'socks5' }), { caller: NODE }), 'its site\'s entry names another tunnel, which its sockets do not follow').toBe('nym')
+    expect(serveRoute(withNode('socks5', 'nym'), { caller: NODE })).toBe('nym')
+    expect(serveRoute(withNode('nym', 'nym'), { caller: NODE }), 'a callee on that route answers by its own host').toBeUndefined()
+  })
+
+  it('keeps the route of the nodes setting at every hop: a call a node makes inside a call another node asked on its own behalf serves the node that asked first, and its site\'s entry is not read', () => {
+    const SECOND = 'integration:https://second.example#eth'
+    const nodes = (routes: Readonly<Record<string, Tunnel | undefined>>, own: Tunnel | undefined, on: Readonly<Record<string, Tunnel>> = {}): ServeCheckDeps => ({
+      ...deps(own, on),
+      nodeRoute: (caller) => caller in routes ? { tunnel: routes[caller] } : undefined
+    })
+    const inside = { caller: SECOND, onBehalfOf: NODE }
+    expect(serveRoute(nodes({ [NODE]: 'nym', [SECOND]: 'nym' }, undefined), inside), 'the callee leaves directly').toBe('nym')
+    expect(serveRoute(nodes({ [NODE]: 'nym', [SECOND]: 'nym' }, 'socks5'), inside), 'the callee leaves by another tunnel').toBe('nym')
+    expect(serveRoute(nodes({ [NODE]: 'nym', [SECOND]: 'nym' }, undefined, { [NODES]: 'socks5' }), inside), 'the first node\'s site has an entry, which its sockets do not follow').toBe('nym')
+    expect(serveRoute(nodes({ [NODE]: 'nym', [SECOND]: 'nym' }, 'nym'), inside), 'a callee on that route answers by its own host').toBeUndefined()
+    expect(serveRoute(nodes({ [NODE]: undefined, [SECOND]: 'nym' }, 'socks5'), inside), 'the setting leaves the first node direct').toBeUndefined()
+    expect(serveRoute(nodes({ [NODE]: 'nym' }, undefined), { ...inside, tunnel: 'socks5' }), 'a call that carries its tunnel is held to that one').toBe('socks5')
+  })
+
+  it('does not read the entry of the first node\'s site when its own-behalf call carries the route of the nodes setting, as its host puts it on the call', () => {
+    expect(serveRoute(withNode(undefined, 'nym', { [NODES]: 'socks5' }), { caller: NODE, tunnel: 'nym' }), 'the site\'s entry names another tunnel, which its sockets do not follow').toBe('nym')
+    expect(serveRoute(withNode('nym', 'nym', { [NODES]: 'socks5' }), { caller: NODE, tunnel: 'nym' }), 'a callee on that route answers by its own host').toBeUndefined()
+    expect(serveRoute(withNode(undefined, 'nym', { [NODES]: 'socks5' }), { caller: 'integration:https://second.example#eth', onBehalfOf: NODE, tunnel: 'nym' }), 'at every hop').toBe('nym')
+  })
+
+  it('serves no tunnel while the setting leaves the node direct, whatever its site\'s entry says', () => {
+    expect(serveRoute(withNode(undefined, undefined), { caller: NODE })).toBeUndefined()
+    expect(serveRoute(withNode(undefined, undefined, { [NODES]: 'nym' }), { caller: NODE })).toBeUndefined()
+  })
+
+  it('leaves a call that serves a chain to the chain\'s parties: a node nested inside another call serves what that call serves, and an instance of a node, whose own calls carry its tunnel, is held to it', () => {
+    expect(serveRoute(withNode(undefined, 'nym'), { caller: NODE, onBehalfOf: 'load of shop.sol' }), 'a call nested in a walk that serves no tunnel').toBeUndefined()
+    expect(serveRoute(withNode(undefined, 'nym'), { caller: NODE, onBehalfOf: SHOP }), 'a call nested in a call of a direct site').toBeUndefined()
+    expect(serveRoute(withNode(undefined, 'nym'), { caller: NODE, tunnel: 'socks5' }), 'an instance on socks5 asks on socks5, whatever the setting says of the own host').toBe('socks5')
+  })
+
+  it('still refuses an app the person routed, and a call that serves two tunnels', () => {
+    expect(refused(() => serveRoute(withNode(undefined, 'nym', {}, [NODES]), { caller: NODE }))).toBe(true)
+    expect(refused(() => serveRoute(withNode(undefined, 'nym', { [SHOP]: 'socks5' }), { caller: NODE, onBehalfOf: SHOP, tunnel: 'nym' }))).toBe(true)
+  })
+
+  it('looks at every other caller as before', () => {
+    expect(serveRoute(withNode(undefined, 'nym', { [SHOP]: 'socks5' }), { caller: SHOP })).toBe('socks5')
+    expect(serveRoute(withNode(undefined, 'nym'), { caller: SHOP })).toBeUndefined()
+  })
+})

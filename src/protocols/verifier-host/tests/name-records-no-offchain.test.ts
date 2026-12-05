@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ENS } from '../../ens/descriptor.js'
+import { ENS } from '../../tests/ens-descriptor.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../resolution/offchain-words.js'
 import { defineProtocol } from '../../protocol.js'
 import { ProtocolRegistry } from '../../registry.js'

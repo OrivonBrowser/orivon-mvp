@@ -1,25 +1,29 @@
 // An installed Account that is slow to answer its first list: the first offer for a question is made without it, the wallet says when the
 // Account's list came in, and the next offer names it, with the accounts the person already saw named by the same words.
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { choiceFor } from '../../../wallet/address-groups.js'
 import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+
 import { createConnections } from '../connections.js'
 import { createInstalledAccounts, LIST_WAIT_MS } from '../installed-accounts.js'
-import { MNEMONIC_DESCRIPTORS } from '../mnemonic-account.js'
+import { ACCOUNT_DESCRIPTORS } from '../../../packages/wallet/integration/declaration.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { SITE, walletFixture } from './wallet-fixture.js'
+import { btcTestCryptoOffer } from './btc-package-support.js'
+import { ethTestCryptoOffer } from './eth-package-support.js'
+import { TEST_LISTS } from './wallet-lists.js'
 
 const ORIGIN = 'https://acct.example'
 const ENTRY = `${ORIGIN}#acct`
 const KEY = Uint8Array.from({ length: 32 }, (_unused, at) => at + 1)
 const ROWS = [{ code: 'ETH_0_1', group: 'addresses' }, { code: 'ETH_0_1', group: 'sign' }]
 const ASKED = { unlock: false, autoConnectOn: true }
-const declaration: AccountIntegration = { type: 'account', id: 'acct', name: 'Savings', descriptors: MNEMONIC_DESCRIPTORS }
+const declaration: AccountIntegration = { type: 'account', id: 'acct', name: 'Savings', descriptors: ACCOUNT_DESCRIPTORS }
 const SAVINGS = [{ id: 'one', type: 'test', label: 'Savings', createdAt: 5, backedUp: true, state: 'ready' }]
 
 afterEach(() => { vi.useRealTimers() })
@@ -28,7 +32,7 @@ afterEach(() => { vi.useRealTimers() })
 async function slowAccount () {
   const fixture = await walletFixture()
   vi.useFakeTimers()
-  const builtIn = fixture.integrations.entries().find((entry) => entry.id === MNEMONIC_ACCOUNT_ID) as IntegrationEntry
+  const builtIn = fixture.integrations.entries().find((entry) => entry.id === FIXTURE_ACCOUNT_ID) as IntegrationEntry
   const row = { ...builtIn, id: ENTRY, principal: `integration:${ENTRY}`, builtIn: false, origin: ORIGIN, name: 'Savings', scope: 'browser', order: 50, state: 'on', declaration, declarationHash: 'hash-acct', installedAt: 1 } as IntegrationEntry
   let give: (() => void) | undefined
   let lists = 0
@@ -47,10 +51,11 @@ async function slowAccount () {
   })
   const service = createWalletService({
     entries: () => [...fixture.integrations.entries(), row],
-    accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }, ...installed.sources()],
+    accounts: () => [{ entryId: FIXTURE_ACCOUNT_ID, provider: fixture.account }, ...installed.sources()],
     triage: fixture.triage,
     kindOf: () => undefined,
-    events: createWalletEvents()
+    events: createWalletEvents(),
+    installed: async () => ({ cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: TEST_LISTS })
   })
   const connections = createConnections({ triage: fixture.triage, log: () => {} })
   const connect = createWalletConnect({ service, triage: fixture.triage, connections, accountsChanged: installed.follow })

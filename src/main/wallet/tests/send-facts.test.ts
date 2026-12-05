@@ -1,28 +1,36 @@
-// What the sheets of a send say of who answered for the name: the row's own name, and the kind of answerer main read the provider to be, never a word the resolver wrote.
+// What the sheets of a send say of who answered for the name: the row's own name, and whether the answer says it checked the chain, never a word the resolver wrote about itself beyond that.
 import { describe, expect, it } from 'vitest'
-import { sendFacts } from '../send-facts.js'
+import { NOT_PROVEN_CAUTION, NOT_PROVEN_WORDS, sendFacts } from '../send-facts.js'
 
 const ACCOUNT = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
-const name = { kind: 'orivon' as const, text: 'vitalik.eth', by: 'Ethereum Name Service', proven: true, block: 21_000_000 }
+const name = { kind: 'name' as const, text: 'vitalik.eth', by: 'Ethereum Name Service', proven: true, block: 21_000_000 }
 const rowOf = (facts: ReturnType<typeof sendFacts>, label: string): string | undefined => facts.rows.find((row) => row.label === label)?.value
 
-describe('the row "Answered by" of a name', () => {
-  it('names the row, and says it is Orivon\'s own ENS when Orivon\'s own provider answered', () => {
-    expect(rowOf(sendFacts(name, ACCOUNT), 'Answered by')).toBe('Ethereum Name Service (Orivon\'s ENS)')
+describe('the rows "Answered by" and "Proof" of a name', () => {
+  it('names the row that answered, whichever resolver it is, never a kind main read the provider to be', () => {
+    expect(rowOf(sendFacts(name, ACCOUNT), 'Answered by')).toBe('Ethereum Name Service')
+    expect(rowOf(sendFacts({ ...name, by: 'Example names' }, ACCOUNT), 'Answered by')).toBe('Example names')
   })
 
-  it('names the row, and says it is a name resolver the person installed when an installed one answered', () => {
-    expect(rowOf(sendFacts({ ...name, kind: 'installed', by: 'Example names', proven: false }, ACCOUNT), 'Answered by')).toBe('Example names (a name resolver you installed)')
+  it('says "Unknown" when the row has no name', () => {
+    expect(rowOf(sendFacts({ kind: 'name', text: 'vitalik.eth', proven: false }, ACCOUNT), 'Answered by')).toBe('Unknown')
   })
 
-  it('names the row alone when main could not tell who answers, and "Unknown" when the row has no name', () => {
-    expect(rowOf(sendFacts({ ...name, kind: 'unknown', by: 'Some names' }, ACCOUNT), 'Answered by')).toBe('Some names')
-    expect(rowOf(sendFacts({ kind: 'orivon', text: 'vitalik.eth', proven: false }, ACCOUNT), 'Answered by')).toBe('Unknown')
+  it('says a proven answer is the answerer\'s word that it checked the chain, at its block, and cautions nothing', () => {
+    const facts = sendFacts(name, ACCOUNT)
+    expect(rowOf(facts, 'Proof')).toBe('Ethereum Name Service says it checked this against the chain, block 21000000')
+    expect(facts.cautions).toEqual([])
+    expect(rowOf(sendFacts({ kind: 'name', text: 'vitalik.eth', by: 'Ethereum Name Service', proven: true }, ACCOUNT), 'Proof')).toBe('Ethereum Name Service says it checked this against the chain')
   })
 
-  it('takes the kind from main\'s reading alone: a row that calls itself Orivon\'s ENS is still told as an installed resolver\'s', () => {
-    const said = rowOf(sendFacts({ ...name, kind: 'installed', by: 'Orivon\'s ENS' }, ACCOUNT), 'Answered by')
-    expect(said).toBe('Orivon\'s ENS (a name resolver you installed)')
+  it('holds an answer that says it checked the chain to the same words whichever resolver says it', () => {
+    expect(rowOf(sendFacts({ ...name, by: 'Example names' }, ACCOUNT), 'Proof')).toBe('Example names says it checked this against the chain, block 21000000')
+  })
+
+  it('says an answer not proven is the word of whoever answered, with the caution', () => {
+    const facts = sendFacts({ ...name, proven: false }, ACCOUNT)
+    expect(rowOf(facts, 'Proof')).toBe(NOT_PROVEN_WORDS)
+    expect(facts.cautions).toEqual([NOT_PROVEN_CAUTION])
   })
 
   it('says an address the person typed is that, above the account, and has no answerer, no proof and no caution', () => {

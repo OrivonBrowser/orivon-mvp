@@ -1,0 +1,128 @@
+// How the wallet package declares itself: an `account` integration, a `crypto` integration, a `link-scheme` one that reads payment links and the `address-list` integrations of `lists.ts` in the manifest of one bundle, served as the origin of the packet's address. Each is declared exactly
+// as a site that offers one declares itself, and the browser reads the declarations the way it reads any other; what the package adds is the files it carries. Imported by the packet (which writes
+// the manifest), by the hosts and by the panel (which read the ids and the entry paths). It imports nothing of the browser but the contracts.
+import type { AccountDescriptor, AccountIntegration, CryptoIntegration, LinkSchemeIntegration } from '../../../contracts/index.js'
+import { MAX_SIGN_PAYLOAD_BYTES } from '../account/limits.js'
+import { LIST_DECLARATIONS } from './lists.js'
+
+/** The folder of the package under `src/packages/`, which with `orivon.` in front is the package's name and the manifest's `id`. */
+export const WALLET_NAME = 'wallet'
+export const WALLET_PACKAGE_ID = `orivon.${WALLET_NAME}`
+/** The name "Add from a site..." takes, and the one the packet is published under. */
+export const WALLET_ADDRESS = `${WALLET_NAME}.orivon.eth`
+export const WALLET_VERSION = '1.0.0'
+export const WALLET_TITLE = 'Orivon Wallet'
+
+/** The declaration id of the Account. Frozen: the principal it makes, `integration:https://<address>#account`, is what the Account's sealed phrases are bound to. */
+export const ACCOUNT_DECLARATION_ID = 'account'
+export const ACCOUNT_NAME = 'Orivon Wallet'
+export const HOST_ENTRY = 'index.html'
+export const HOST_SCRIPT_PATH = '/host.js'
+export const PANEL_ENTRY = 'panel.html'
+export const PANEL_SCRIPT_PATH = '/panel.js'
+
+const KEY_LIST = ['m/{*}']
+
+/** Every key an account holds, under both schemes the coins use. No chain or network is named: the keys serve them all, and they never leave the Account's host. */
+export const ACCOUNT_DESCRIPTORS: readonly AccountDescriptor[] = [
+  { algorithm: { mode: 'hd-wallet', scheme: 'secp256k1-ecdsa', capabilities: ['sign'] }, key: { keyList: KEY_LIST, held: 'here' }, context: { maxPayloadSize: MAX_SIGN_PAYLOAD_BYTES } },
+  { algorithm: { mode: 'hd-wallet', scheme: 'secp256k1-schnorr', capabilities: ['sign', 'nip44-v2'] }, key: { keyList: KEY_LIST, held: 'here' }, context: { maxPayloadSize: MAX_SIGN_PAYLOAD_BYTES } }
+]
+
+/** The Account: a page host that keeps the keys, a panel that is its setup, and `secrets` to seal what it keeps. It declares no network, no devices and no camera. */
+export const ACCOUNT_DECLARATION: AccountIntegration = {
+  type: 'account',
+  id: ACCOUNT_DECLARATION_ID,
+  name: ACCOUNT_NAME,
+  hosting: 'page',
+  entry: HOST_ENTRY,
+  panel: PANEL_ENTRY,
+  descriptors: ACCOUNT_DESCRIPTORS,
+  capabilities: { secrets: {} }
+}
+
+/** The declaration id of the Ethereum Crypto, and what the person reads of it. */
+export const ETH_CRYPTO_DECLARATION_ID = 'crypto-eth'
+export const ETH_CRYPTO_NAME = 'Orivon Ethereum'
+export const ETH_HOST_ENTRY = 'eth.html'
+export const ETH_HOST_SCRIPT_PATH = '/eth-host.js'
+/** The code the Ethereum Crypto reads the chain through: the read functions alone, so it can move no coin. */
+export const ETH_READ_CODE = 'ETH_NET_0_1_READONLY'
+
+/** The Ethereum Crypto: a page host that builds the requests an Account signs for ETH_0_1 and reads them for the person. It declares no network and no grant but the reads of the chain. */
+export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
+  type: 'crypto',
+  id: ETH_CRYPTO_DECLARATION_ID,
+  name: ETH_CRYPTO_NAME,
+  hosting: 'page',
+  entry: ETH_HOST_ENTRY,
+  codes: ['ETH_0_1'],
+  uses: [{ code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' }]
+}
+
+/** The declaration id of the Bitcoin Crypto, and what the person reads of it. */
+export const BTC_CRYPTO_DECLARATION_ID = 'crypto-btc'
+export const BTC_CRYPTO_NAME = 'Orivon Bitcoin'
+export const BTC_HOST_ENTRY = 'btc.html'
+export const BTC_HOST_SCRIPT_PATH = '/btc-host.js'
+/** The code the Bitcoin Crypto reads the chain through: the read functions alone, so it can move no coin. */
+export const BTC_READ_CODE = 'BTC_NET_0_1_READONLY'
+
+/** The Bitcoin Crypto: a page host that builds the requests an Account signs for BTC_0_1 and reads them for the person. It declares no network and no grant but the read of the funding transactions, which it does without. */
+export const BTC_CRYPTO_DECLARATION: CryptoIntegration = {
+  type: 'crypto',
+  id: BTC_CRYPTO_DECLARATION_ID,
+  name: BTC_CRYPTO_NAME,
+  hosting: 'page',
+  entry: BTC_HOST_ENTRY,
+  codes: ['BTC_0_1'],
+  uses: [{ code: BTC_READ_CODE, optional: true, why: 'Reads the transactions a payment you are asked to sign spends from, so the fee is known, from your Bitcoin nodes.' }]
+}
+
+/** The declaration id of the Nostr Crypto, and what the person reads of it. */
+export const NOSTR_CRYPTO_DECLARATION_ID = 'crypto-nostr'
+export const NOSTR_CRYPTO_NAME = 'Orivon Nostr'
+export const NOSTR_HOST_ENTRY = 'nostr.html'
+export const NOSTR_HOST_SCRIPT_PATH = '/nostr-host.js'
+
+/** The Nostr Crypto: a page host that builds the requests an Account signs for NOSTR_0_1 and reads them for the person. It declares no network and no grant: it reads nothing but the request it is given. */
+export const NOSTR_CRYPTO_DECLARATION: CryptoIntegration = {
+  type: 'crypto',
+  id: NOSTR_CRYPTO_DECLARATION_ID,
+  name: NOSTR_CRYPTO_NAME,
+  hosting: 'page',
+  entry: NOSTR_HOST_ENTRY,
+  codes: ['NOSTR_0_1']
+}
+
+/** The declaration id of the row that reads `bitcoin:` links as payments, its page and the script of its page. */
+export const LINKS_DECLARATION_ID = 'bitcoin-links'
+export const LINKS_NAME = 'Orivon Bitcoin payment links'
+export const LINKS_ENTRY = 'links.html'
+export const LINKS_SCRIPT_PATH = '/links.js'
+
+/** The links row: a hidden page that reads the links of its scheme as the person follows them. It asks nothing of the person but the grant its type carries, holds no key and signs nothing: the browser opens the payment sheet. */
+export const LINKS_DECLARATION: LinkSchemeIntegration = {
+  type: 'link-scheme',
+  id: LINKS_DECLARATION_ID,
+  name: LINKS_NAME,
+  schemes: ['bitcoin'],
+  opens: 'payment',
+  hosting: 'page',
+  entry: LINKS_ENTRY
+}
+
+/** The manifest of the bundle: `assets` lists every file but the entry and the manifest, as a site's does. */
+export function walletManifest (paths: readonly string[]): string {
+  return JSON.stringify({
+    orivonApiVersion: 0,
+    id: WALLET_PACKAGE_ID,
+    name: WALLET_TITLE,
+    version: WALLET_VERSION,
+    entry: HOST_ENTRY,
+    assets: paths.filter((path) => path !== HOST_ENTRY),
+    capabilities: {},
+    package: { summary: 'Keeps recovery phrases here, signs when you confirm, builds Ethereum, Bitcoin and Nostr requests, reads bitcoin: links.' },
+    integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, LINKS_DECLARATION, ...LIST_DECLARATIONS]
+  }, null, 2)
+}

@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { describeCapabilityGrant, describeCapabilityPrompt, describeGrantRequest, describeInstallConsent, describeReconsent, describeRollbackChoice, formatOriginForDisplay } from '../grant-prompt-render.js'
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { CapabilityKind, Pattern } from '../../../contracts/index.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // The prompt's hard requirement, checked directly: a narrow declaration and
 // an unlimited one are unmistakably different to look at. Every manifest

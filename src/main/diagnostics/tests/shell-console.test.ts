@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { childGoneLine, childProcessName, isOrdinaryEnd, preloadLine, processName, rendererEnd, rendererGoneLine, rendererLine, shellPageName } from '../shell-console.js'
+import { childGoneLine, childProcessName, INTEGRATION_HOST_PROCESS, isOrdinaryEnd, pageEnd, preloadLine, processName, rendererEnd, rendererGoneLine, rendererLine, shellPageName } from '../shell-console.js'
 
 describe('shellPageName', () => {
   it('names an orivon:// page, an entry of the built shell and the dev server\'s entries', () => {
@@ -42,8 +42,18 @@ describe('processName', () => {
     expect(processName({ ...base, url: 'https://elsewhere.org/' })).toBe('tab')
   })
 
+  it('names a page the browser holds as an integration host by that record before anything its address or kind says, so a crash of a host that keeps a seed is never read as a tab\'s or a page\'s and given a dump to offer', () => {
+    const host = { ...base, integrationHost: true }
+    expect(processName(host)).toBe(INTEGRATION_HOST_PROCESS)
+    expect(processName({ ...host, isTab: true, url: 'https://shop.example.org/' })).toBe(INTEGRATION_HOST_PROCESS)
+    expect(processName({ ...host, internalPage: 'settings' })).toBe(INTEGRATION_HOST_PROCESS)
+    expect(processName({ ...host, url: 'chrome-extension://abc/background.html' })).toBe(INTEGRATION_HOST_PROCESS)
+    expect(processName({ ...host, url: 'https://abc.eth/.well-known/orivon/child-host' })).toBe(INTEGRATION_HOST_PROCESS)
+    expect(processName({ ...base, integrationHost: false, url: 'https://elsewhere.org/' })).toBe('tab')
+  })
+
   it('names the hidden page an integration runs in by what it is, whatever its address', () => {
-    expect(processName({ ...base, isHost: true, url: 'https://site.example/node.html' })).toBe('integration-host')
+    expect(processName({ ...base, integrationHost: true, url: 'https://site.example/node.html' })).toBe('integration-host')
   })
 })
 
@@ -124,12 +134,30 @@ describe('preloadLine', () => {
 })
 
 describe('rendererEnd', () => {
+  const crashed = { reason: 'crashed', quitting: false, destroyed: false, endedOnPurpose: false, integrationHost: false }
+
+  it('records a page that crashed, and says nothing of an ordinary end', () => {
+    expect(rendererEnd(crashed)).toBe('record')
+    expect(rendererEnd({ ...crashed, integrationHost: true })).toBe('record')
+    expect(rendererEnd({ ...crashed, reason: 'clean-exit', integrationHost: true })).toBe('ignore')
+    expect(rendererEnd({ ...crashed, reason: 'killed', quitting: true, integrationHost: true })).toBe('ignore')
+  })
+
+  it('records nothing of a page already destroyed or ended on purpose, but notes the end of an integration host, whose dump a forced crash writes', () => {
+    for (const ended of [{ destroyed: true }, { endedOnPurpose: true }]) {
+      expect(rendererEnd({ ...crashed, ...ended })).toBe('ignore')
+      expect(rendererEnd({ ...crashed, ...ended, integrationHost: true })).toBe('host-end')
+    }
+  })
+})
+
+describe('pageEnd', () => {
   const base = { internalPage: undefined, isTab: false, devOrigin: undefined }
-  const host = { ...base, isHost: true, url: 'https://site.example/node.html' }
+  const host = { ...base, integrationHost: true, url: 'https://site.example/node.html' }
 
   it('tells a crashed host page by its name alone: no address in the line, none in the record, in a session of either kind', () => {
     for (const privateSession of [false, true]) {
-      const end = rendererEnd(host, 'crashed', 5, privateSession)
+      const end = pageEnd(host, 'crashed', 5, privateSession)
       expect(end.name).toBe('integration-host')
       expect(end.line).toBe('[orivon][renderer] the integration-host process ended: crashed (exit code 5)')
       expect(end.page).toBeUndefined()
@@ -138,11 +166,11 @@ describe('rendererEnd', () => {
 
   it('keeps a tab\'s origin in the line and its address in the record, except in a private session, where its log and its record name none', () => {
     const tab = { ...base, isTab: true, url: 'https://example.org/inbox' }
-    expect(rendererEnd(tab, 'crashed', 11, false)).toEqual({ name: 'tab', line: '[orivon][renderer] the tab process ended: crashed (exit code 11) on https://example.org', page: 'https://example.org/inbox' })
-    expect(rendererEnd(tab, 'crashed', 11, true)).toEqual({ name: 'tab', line: '[orivon][renderer] the tab process ended: crashed (exit code 11)', page: undefined })
+    expect(pageEnd(tab, 'crashed', 11, false)).toEqual({ name: 'tab', line: '[orivon][renderer] the tab process ended: crashed (exit code 11) on https://example.org', page: 'https://example.org/inbox' })
+    expect(pageEnd(tab, 'crashed', 11, true)).toEqual({ name: 'tab', line: '[orivon][renderer] the tab process ended: crashed (exit code 11)', page: undefined })
   })
 
   it('keeps no address for the shell\'s own pages', () => {
-    expect(rendererEnd({ ...base, url: 'orivon-shell://renderer/index.html' }, 'crashed', 1, false).page).toBeUndefined()
+    expect(pageEnd({ ...base, url: 'orivon-shell://renderer/index.html' }, 'crashed', 1, false).page).toBeUndefined()
   })
 })

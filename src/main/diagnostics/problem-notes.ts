@@ -7,7 +7,7 @@ import { idFromBytes, stamp } from './crash-records.js'
 export interface ProblemNote {
   /** 16 lowercase hex characters. It stays the same while the same area and summary are noted again in this run. */
   readonly id: string
-  /** The part of Orivon, as a short tag: `ipfs-node`, `light-client`, `app-setup`. */
+  /** The part of Orivon, as a short tag: `app-setup`, `settings-carry`. */
   readonly area: string
   /** The words Orivon showed the person. */
   readonly summary: string

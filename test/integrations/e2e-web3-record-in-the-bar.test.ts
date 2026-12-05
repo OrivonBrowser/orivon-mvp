@@ -38,7 +38,7 @@ import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld,
 import { readScore } from '../web3/score-provider-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { WEB3_ROW } from '../support/load-order-support.js'
-import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
+import { ENS_DECLARATION_ID } from '../../src/packages/ens/integration/declaration.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { readPage, shownPage } from './protocol-serving-support.js'
 import type { ShownPage } from './protocol-serving-support.js'
@@ -244,7 +244,8 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       // is rated at: the resolver that chose the record, the load row and the integration that read the contract, and it names the ones that hold the page.
       const resolverId = installedIntegrationId(profile, 'fixturens') ?? ''
       check(`the install left a record the resolver is rated under (${resolverId})`, resolverId !== '')
-      const ensId = integrationIdOf({ kind: 'builtin', rowId: ENS_RESOLVER_ID }) ?? ''
+      const ensId = installedIntegrationId(profile, ENS_DECLARATION_ID) ?? ''
+      check(`the first start left a record the ENS package's resolver is rated under (${ensId})`, ensId !== '')
       const capped = (shown: Shown, level: string, names: string, rated: string): boolean => shown.level === level && shown.heading === `Website level ${level}` && shown.cap !== null && shown.cap.startsWith(`Capped at Level ${level}: loaded through ${names}, which ${names.includes(' and ') ? 'are' : 'is'} ${rated}`)
       const both = `${LOAD_ROW_NAME} and ${WEB3_NAMED}`
       const all = `${RESOLVER_NAME} and ${both}`

@@ -6,6 +6,8 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PREINSTALLED_PACKETS } from '../../../src/packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../../../src/main/preinstalled/sites.js'
+import { digestOf } from '../../../src/main/integrations/icon-vetting.js'
+import type { PreinstalledSite } from '../../../src/main/preinstalled/sites.js'
 import { originOf } from '../../../src/main/integrations/install-entry-points.js'
 import { siteStore } from '../../../src/main/preinstalled/store.js'
 import type { PacketContent, PacketListing } from '../../../src/main/shipped-bundle/packet.js'
@@ -42,6 +44,17 @@ function output (files: ReadonlyArray<{ readonly fileName: string, readonly sour
   return folder
 }
 
+describe('a vendored site whose manifest the build cannot read', () => {
+  it('fails the build, and never embeds an empty look or no namespaces for it', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-vendored-'))
+    folders.push(folder)
+    mkdirSync(join(folder, PREINSTALLED_SITES_DIR, 'unreadable', '.well-known'), { recursive: true })
+    writeFileSync(join(folder, PREINSTALLED_SITES_DIR, 'unreadable', '.well-known', 'orivon.json'), '{ not a manifest')
+    const site: PreinstalledSite = { address: 'unreadable.orivon.eth', folder: 'unreadable', ids: ['node'], bundleHash: `sha256:${'0'.repeat(64)}`, publisher: { kind: 'fixed' } }
+    await expect(builtPackets(folder, { packets: [], sites: [site] })).rejects.toThrow(/unreadable: the manifest does not read/)
+  })
+})
+
 describe('the vendored sites this build lists', () => {
   it('each have a folder whose files hash to the list, declare every listed id, and are carried whole into a folder of the packet store', async () => {
     const made = await built()
@@ -69,7 +82,7 @@ describe('the vendored sites this build lists', () => {
   it('carry nothing but their names and bundle hashes in the main build, and write their files to the packet store beside it', async () => {
     const made = await built()
     const carried = carriedPackets(made)
-    expect(carried).toEqual(made.map((each) => ({ store: each.store, bundleHash: each.site.bundleHash })))
+    expect(carried).toEqual(made.map((each) => ({ store: each.store, bundleHash: each.site.bundleHash, namespaces: each.namespaces, look: each.look })))
     const files = preinstalledFiles(made).filter((file) => file.fileName.startsWith('packets/'))
     expect(files.length).toBeGreaterThan(0)
     for (const site of PREINSTALLED_SITES) expect(files.map((file) => file.fileName)).toContain(`packets/${siteStore(site.folder)}/.well-known/orivon.json`)
@@ -91,10 +104,25 @@ describe('a package folder the build turns into a packet', () => {
   it('is embedded by its name and bundle hash alone, with its files and a record written beside the build', async () => {
     const built = await builtPackets(root, { packets: [listing], sites: [], packagesDir: PACKAGES })
     const carried = JSON.stringify(carriedPackets(built))
-    expect(JSON.parse(carried)).toEqual([{ store: 'fixture', bundleHash: built[0]?.site.bundleHash }])
+    expect(JSON.parse(carried)).toEqual([{ store: 'fixture', bundleHash: built[0]?.site.bundleHash, namespaces: [], look: { names: ['Fixture package', 'Fixture node'], marks: [], words: [] } }])
     expect(carried).not.toContain('fixture-packet-host')
     const written = preinstalledFiles(built).map((file) => file.fileName).sort()
     expect(written).toEqual([...FIXTURE_FILES.map((path) => `packets/fixture${path}`), 'shipped-integrations/preinstalled-fixture-node.json'].sort())
+  })
+
+  it('carries the look its checked manifest gives: every name it declares, the digest of each icon it ships, and the service its own icon file is named for', async () => {
+    const withIcons: PacketContent = {
+      ...packet,
+      manifest: (paths) => {
+        const read = JSON.parse(packet.manifest(paths)) as { integrations: Array<Record<string, unknown>> }
+        return JSON.stringify({ ...read, name: 'Icon', integrations: read.integrations.map((integration) => ({ ...integration, icon: 'icon.svg' })) })
+      }
+    }
+    const made = await assemblePacket(listing, withIcons, { '/host.js': 'console.log(1)' })
+    const icon = made.files.get('/icon.svg')
+    expect(icon).toBeDefined()
+    expect(made.look).toEqual({ names: ['Icon', 'Fixture node'], marks: [digestOf(icon!)], words: ['icon'] })
+    expect(carriedPackets([made])[0]?.look).toEqual(made.look)
   })
 
   it('hashes the same files to the same bundle hash, and other files to another', async () => {

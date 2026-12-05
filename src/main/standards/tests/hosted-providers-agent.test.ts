@@ -10,7 +10,7 @@ import { createAgentModeStore } from '../../agent-floor/mode-store.js'
 import { modeOf, seatAgentAsks, seatAgentModes } from '../../agent-floor/seat.js'
 import type { AgentAsks } from '../../agent-floor/gate.js'
 import { agentSwitchChanged, seatAgentSwitch } from '../../integrations/agent-switch.js'
-import { withNet, READ, PRINCIPAL, document, setup } from './hosted-providers-rig.js'
+import { withNet, READ, PRINCIPAL, document, setup } from './hosted-fakes.js'
 
 describe('the channel of an AI agent\'s host', () => {
   const agent = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'IPFS_0_1', why: 'Keeps a note.' }] } as const

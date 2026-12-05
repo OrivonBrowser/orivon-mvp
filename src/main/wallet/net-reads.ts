@@ -5,7 +5,7 @@
 // (`series`) is its twin, and its reads outlive the call that asked, so they are metered by the router alone and never counted in the
 // site's reads here. The router meters a read made inside a page's call by nobody, so the wallet counts those per site here.
 import { fail } from '../../broker/errors.js'
-import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
+import type { EthNetCall } from '../../wallet/eth/eth-code.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { chainContextOf, originOf } from '../standards/builtin-providers/environment.js'
 import type { InternalCallOptions, ProviderContext, ServedParties, StandardRouter } from '../standards/standard-router.js'

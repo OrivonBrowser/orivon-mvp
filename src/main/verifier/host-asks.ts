@@ -20,6 +20,8 @@ import { nameResolversMoved } from './name-outcome-asker.js'
 import { createNameResolvers } from './name-resolvers.js'
 import type { NameResolvers } from './name-resolvers.js'
 import { nameGroupsOf } from './name-router-feed.js'
+import { PENDING_RESOLVERS } from './pending-resolvers.js'
+import type { PendingPacket } from './pending-resolvers.js'
 import type { NameRouterSource } from './name-router-feed.js'
 import type { CallKey, ChosenRow } from './chosen-for-call.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
@@ -29,6 +31,8 @@ import { retiredSpaces } from './retired-spaces.js'
 import type { HandedTo } from './retired-spaces.js'
 import { answerReaderWord, readerWordNow } from './reader-word.js'
 import type { RelayHostLookup } from '../route/name-relay/relay-lookup.js'
+import { createRepliedReaders } from './reader-claims.js'
+import type { RepliedClaims } from './reader-claims.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
@@ -56,12 +60,15 @@ export interface HostAsksOptions {
   readonly partitionSalt?: () => string
   /** Whether main has a load in flight for the page at `origin` on `route`: a mount that names an origin is stamped only for one (`mount-check.ts`). Without it no page load is stamped. */
   readonly inFlight?: (origin: string, route: FetchRoute) => boolean
+  /** The name resolvers the build lists that are not added, whose namespaces the host is told are closed: the running browser's own list unless a test gives one. */
+  readonly pending?: () => readonly PendingPacket[]
 }
 
 export interface HostAsks {
   /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered through `reply` unless the host that asked has been replaced meanwhile), a call to an Ethereum node or an installed name resolver, a test network's light client's ask for a checkpoint, the host no longer waits for a call; and the names a record may be credited to. */
   events: (reply: (message: ToHost) => void) => {
     integrationNames: () => ReadonlySet<string>
+    repliedReaders: RepliedClaims
     codeWait: (wait: CodeWait) => void
     codeCall: (call: CodeCall) => void
     codeCancel: (id: number) => void
@@ -113,13 +120,15 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   })
   const toldRows = new Set<string>()
   const nameResolvers = createNameResolvers({
-    // The groups the name router holds, read from the same registry, so the host asks the rows in the order the router decided a path from.
-    groups: () => { const source = integrations(); return source === undefined ? [] : nameGroupsOf(source, toldRows, (line) => { console.warn(line) }) },
+    // The groups the name router holds, read from the same registry and the same list of resolvers not added, so the host asks the rows in the order the router decided a path from, and a namespace the router keeps closed is closed for the host too.
+    groups: () => { const source = integrations(); return source === undefined ? [] : nameGroupsOf(source, toldRows, (line) => { console.warn(line) }, [], (options.pending ?? (() => PENDING_RESOLVERS.packets()))()) },
     entryOf: (id, key) => integrations()?.entries().find((entry) => entry.id === id && entry.key === key),
     // A question the fronts ask after the host is told the list never joins a walk begun before it.
     send: (resolvers) => { send({ type: 'name-resolvers', resolvers }); nameResolversMoved() }
   })
-  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send })
+  // What main named to the host as the providers a resolver's reads went through: the host's later word of them is held to it.
+  const readers = createRepliedReaders()
+  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, handleOf: ethereumNodes.handleOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send, replied: readers.note })
   let generation = 0
   // The space a page load hands an integration is the browser's stamp of the page's site, and the sender is told it with its site before the integration is asked.
   const handing = {
@@ -155,6 +164,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     nameResolvers,
     events: (reply) => ({
       integrationNames: nameResolvers.names,
+      repliedReaders: { of: readers.of, bounded: readers.bounded },
       codeWait: (wait) => { waits.note(wait) },
       codeCall: (call) => { calls.answer(call) },
       codeCancel: (id) => { calls.cancel(id) },
@@ -203,12 +213,14 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     protocolRowsFrom: (found, rowOf) => { protocolProviderOf = found; protocolRowOf = rowOf ?? (() => undefined) },
     hostStarting () {
       generation++
+      readers.clear()
       gathers.forget()
       protocols.forget()
     },
     hostGone () {
       waits.clear()
       calls.hostGone()
+      readers.clear()
       gathers.forget()
       protocols.forget()
     }

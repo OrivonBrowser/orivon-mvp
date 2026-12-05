@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
-import { add, addExtension, addWidget, backToBuiltIn, makeDefault, move, moveInList, moveWidget, remove, removeIntegration, replaceActive, setPrivateWindows, setState } from '../registry-edit.js'
+import { add, addExtension, addWidget, backToBuiltIn, makeDefault, move, moveInList, moveWidget, remove, removeIntegration, replaceActive, setPrivateWindows, setState, takeKeyUnlessChosen } from '../registry-edit.js'
+import type { NewInstalled } from '../registry-edit.js'
 import { activeFor, defaultFor, entriesOf, entriesOfType, findEntry } from '../registry-model.js'
 import type { IntegrationEntry } from '../registry-model.js'
 import { HASH, ORIGIN, accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, orElse, seeded } from './fixtures.js'
@@ -106,6 +107,8 @@ describe('add', () => {
     expect(add(one, installed(nodeDeclaration('drpc', [ETH]), ETH))).toEqual({ ok: false, reason: 'duplicate' })
     expect(add([], builtIn('x', 'network-node', ETH, { id: 'helios' }))).toEqual({ ok: false, reason: 'invalid-entry' })
     expect(add([], builtIn('x', 'network-node', ETH, { id: 'builtin:Helios' }))).toEqual({ ok: false, reason: 'invalid-entry' })
+    // The id a packet's row has (`<origin>#<declaration id>`) is an installed row's: a row seeded as a built-in cannot carry it.
+    expect(add([], builtIn('x', 'name-resolution', '.eth', { id: 'https://names.example#resolver' }))).toEqual({ ok: false, reason: 'invalid-entry' })
     expect(add([], builtIn('x', 'network-node', 'not a code'))).toEqual({ ok: false, reason: 'invalid-entry' })
     expect(add([], builtIn('x', 'crypto', 'BTC_0_1', { installedAt: Number.NaN }))).toEqual({ ok: false, reason: 'invalid-entry' })
     expect(add([], builtIn('x', 'dashboard', 'newtab'))).toEqual({ ok: false, reason: 'invalid-entry' })
@@ -303,6 +306,39 @@ describe('replaceActive', () => {
   it('is refused outside an exclusive group', () => {
     const nodes = seeded(builtIn('helios', 'network-node', ETH))
     expect(replaceActive(nodes, { id: 'builtin:helios', key: ETH })).toEqual({ ok: false, reason: 'not-switchable' })
+  })
+})
+
+describe('takeKeyUnlessChosen', () => {
+  const links = (name: string): NewInstalled => installed({ type: 'link-scheme', id: name, name, schemes: ['bitcoin'] }, 'bitcoin')
+  const ask = builtIn('ask', 'link-scheme', 'bitcoin', { state: 'on' })
+  const system = builtIn('system', 'link-scheme', 'bitcoin')
+
+  it('makes the row active while its key still has the first built-in active, which goes idle', () => {
+    const entries = seeded(ask, system, links('pay'))
+    expect(rowsOf(entries, 'link-scheme', 'bitcoin')).toEqual(['ASK:on', 'SYSTEM:idle', 'pay:idle'])
+    expect(rowsOf(accepted(takeKeyUnlessChosen(entries, { id: installedId('pay'), key: 'bitcoin' })), 'link-scheme', 'bitcoin')).toEqual(['ASK:idle', 'SYSTEM:idle', 'pay:on'])
+  })
+
+  it('makes the row active where nothing is', () => {
+    const none = accepted(setState(seeded(ask, links('pay')), { id: 'builtin:ask', key: 'bitcoin' }, 'idle'))
+    expect(rowsOf(accepted(takeKeyUnlessChosen(none, { id: installedId('pay'), key: 'bitcoin' })), 'link-scheme', 'bitcoin')).toEqual(['ASK:idle', 'pay:on'])
+  })
+
+  it.each([
+    ['the system\'s app', (entries: readonly IntegrationEntry[]) => accepted(replaceActive(entries, { id: 'builtin:system', key: 'bitcoin' }))],
+    ['another installed row', (entries: readonly IntegrationEntry[]) => accepted(replaceActive(entries, { id: installedId('other'), key: 'bitcoin' }))]
+  ])('leaves a key the person gave to %s as it is', (_name, chosen) => {
+    const entries = chosen(seeded(ask, system, links('other'), links('pay')))
+    const after = takeKeyUnlessChosen(entries, { id: installedId('pay'), key: 'bitcoin' })
+    expect(accepted(after)).toEqual(entries)
+    expect(activeFor(entries, 'link-scheme', 'bitcoin')?.id).not.toBe(installedId('pay'))
+  })
+
+  it('is refused for a key that is not exclusive, and for a row it does not hold', () => {
+    const nodes = seeded(builtIn('helios', 'network-node', ETH), installed(nodeDeclaration('a', [ETH]), ETH))
+    expect(takeKeyUnlessChosen(nodes, { id: installedId('a'), key: ETH })).toEqual({ ok: false, reason: 'not-switchable' })
+    expect(takeKeyUnlessChosen(nodes, { id: 'builtin:none', key: ETH })).toEqual({ ok: false, reason: 'unknown-entry' })
   })
 })
 

@@ -84,7 +84,8 @@ describe('a log query over a wide range, asked of the servers once first', () =>
     expect(world.asks[0]).toMatchObject({ from: FROM, to: FROM + 1023 })
     expect(world.asks[0]!.filter['address']).toEqual([ADDRESS])
     expect(world.pieces, 'the light client was asked for a range nothing was named in').toEqual([])
-    expect(reply.answeredBy).toEqual({ provider: 'helios', proven: false })
+    // Proven present, never complete: every log in the list was checked against its block, and a list of none holds nothing to check.
+    expect(reply.answeredBy).toEqual({ provider: 'helios', proven: true })
   })
 
   it('asks the client only for the stretches that hold a named log, and answers what the client proved there', async () => {

@@ -35,7 +35,7 @@ const messageOf = (error: unknown): string => error instanceof Error ? error.mes
 export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
   const now = deps.now ?? Date.now
   return {
-    async start ({ origin, declaration, bundleHash, registry = deps.registry, libraries = [], underTest = false }) {
+    async start ({ origin, declaration, bundleHash, registry = deps.registry, libraries = [], underTest = false, networks }) {
       const host = deps.host()
       // Before the hub is read: the hub attaches the pool's hooks when it is first made, so one made with no pool would hold none for the session.
       if (host === undefined) return { ok: false, reason: 'the pool of hosts is not published yet' }
@@ -46,7 +46,7 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
       if (spec === null) return { ok: false, reason: 'its declaration gives no page or component to start' }
       const { principal } = spec
       // Given before the host is forked, which is when its channel is made.
-      const withdraw = hub.expecting(principal, { provides: hostCodesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }, (code) => registry.functionsFor(code))
+      const withdraw = hub.expecting(principal, { provides: hostCodesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }, (code) => registry.functionsFor(code), networks)
       const leaving = new AbortController()
       const end = async (): Promise<void> => {
         leaving.abort()

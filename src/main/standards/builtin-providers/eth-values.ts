@@ -11,7 +11,7 @@ const wrong = (): never => { throw fail('invalid', 'the answer does not have the
 
 export const quantity = (value: number): string => `0x${value.toString(16)}`
 
-export const hexOf = (bytes: Uint8Array): string => `0x${Buffer.from(bytes).toString('hex')}`
+export const hexOf = (bytes: Uint8Array): string => `0x${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`
 
 export function record (value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : wrong()
@@ -34,7 +34,7 @@ export function integer (value: unknown): number {
 }
 
 export function bytes (value: unknown): Uint8Array {
-  return typeof value === 'string' && HEX.test(value) ? Uint8Array.from(Buffer.from(value.slice(2), 'hex')) : wrong()
+  return typeof value === 'string' && HEX.test(value) ? Uint8Array.from(value.slice(2).match(/../g) ?? [], (pair) => parseInt(pair, 16)) : wrong()
 }
 
 /** A field a node leaves out or answers null is null. */

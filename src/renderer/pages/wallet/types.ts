@@ -14,16 +14,7 @@ export type { AddressRow, ConnectionRow, CryptoPanel, LogRow, UnreadReading }
 
 export interface PageContext {
   readonly isPrivate: boolean
-  /** False in a private window whose Allow in private windows switch is off for the built-in Account. */
-  readonly available: boolean
-  readonly keyring: boolean
   readonly accounts: readonly AccountRow[]
-  /** How many saved accounts the file keeps that this version does not use. */
-  readonly unreadable: number
-  /** Set while the file that holds the accounts is left as it is: why, and the copy kept beside it. */
-  readonly blocked: { readonly cause: 'form' | 'read', readonly copy?: string } | undefined
-  /** The files of saved accounts that were set aside, by name. */
-  readonly asides: readonly string[]
   /** How many Accounts that are no longer installed have their saved keys kept for now. */
   readonly sparedKeys: number
   /** Set while the file of the keys saved for installed Accounts is left as it is: why, and the copy kept beside it. */

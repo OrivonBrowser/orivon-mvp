@@ -13,6 +13,12 @@
  */
 export type StandardCode = string
 
+/**
+ * What an integration says of a name's other records when the call it makes asks the person's wallet to sign the change of one record of that name: `'inherited'` (the
+ * name has no records of its own and reads a default that the change ends), `'set'` (it has records of its own, which the change leaves) or `'unknown'` (the integration cannot say).
+ */
+export type OtherRecordsWord = 'inherited' | 'set' | 'unknown'
+
 export interface UseOptions {
   /**
    * Narrow the request to these groups of the code's functions. Omitted, the
@@ -34,6 +40,14 @@ export interface UseOptions {
    * light client. A provider is told what the call asked (`IntegrationCallContext.proof`), and a site's call never asks. *Provisional*: the first site that needs to read proof settles whether this widens.
    */
   readonly proof?: 'with' | 'only'
+  /**
+   * What the integration says of the name's other records, for a call of its handles that asks the person's wallet to sign the change of one record of a name. The sheet the
+   * person signs draws the word among the integration's own quoted words, under the integration's name, never as a fact the browser read; a call that carries none is drawn with
+   * the cautious words, that an inherited address and records may stop applying. Honoured only for an integration's own `use` (`OrivonIntegrationHost.use`, and a component's
+   * `uses.call-with`) and the `use` of its call context; a site's `orivon.use` ignores it. Meaningful for a call of a function of `ETH_0_1` that signs a transaction, and ignored by
+   * every other. *Provisional*: the first resolver that needs another word settles whether this widens.
+   */
+  readonly otherRecords?: OtherRecordsWord
 }
 
 /**

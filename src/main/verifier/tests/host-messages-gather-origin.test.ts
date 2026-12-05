@@ -1,4 +1,4 @@
-// The origin of the page and the tunnel of its profile that a `gather-call` may name, on a mount alone: main makes the stamp the source is handed from them, so nothing but a website's own origin and a tunnel the browser has is taken.
+// The origin of the page that a `gather-call` may name, on a mount alone, and the tunnel of its profile, on every call: main makes the stamp the source is handed from them, so nothing but a website's own origin and a tunnel the browser has is taken.
 import { describe, expect, it } from 'vitest'
 import { isFromHost } from '../host-messages.js'
 
@@ -27,10 +27,11 @@ describe('isFromHost gather-call origin', () => {
     for (const call of [read, { fn: 'report', mountId: 'm1' }]) expect(isFromHost(ask(call, { unspaced: true }))).toBe(false)
   })
 
-  it('refuses either on a call that is not a mount', () => {
+  it('refuses an origin on a call that is not a mount, and accepts the tunnel on every call', () => {
     for (const call of [read, { fn: 'report', mountId: 'm1' }]) {
       expect(isFromHost(ask(call, { origin: 'https://a.example' }))).toBe(false)
-      expect(isFromHost(ask(call, { route: 'nym' }))).toBe(false)
+      expect(isFromHost(ask(call, { route: 'nym' }))).toBe(true)
+      expect(isFromHost(ask(call, { route: 'direct' }))).toBe(false)
     }
   })
 })

@@ -1,10 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { deserialize, serialize } from 'node:v8'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { isFromHost } from '../host-messages.js'
 import { copyOfLoadSteps } from '../load-steps-check.js'
 import { LoadProgress, MAX_LOAD_STEPS, MAX_STEP_BY, MAX_STEP_DETAIL, MAX_STEP_LABEL } from '../../../protocols/resolution/progress.js'
 import type { LoadStage, LoadStep } from '../../../protocols/resolution/progress.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const NAME: LoadStep = { stage: 'name', by: 'ENS', label: 'Finding where vitalik.eth points', state: 'done', detail: 'Found 2 records: IPFS, Swarm', startedMs: 0, endedMs: 812 }
 const CONTENT: LoadStep = { stage: 'content', by: "IPFS Orivon's IPFS node", label: 'Loading the content', state: 'running', detail: '3 blocks checked, 120 KB', fraction: 0.4, startedMs: 812, limitMs: 6200 }

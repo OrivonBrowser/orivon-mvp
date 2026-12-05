@@ -1,10 +1,7 @@
-// Pointing a person's `.eth` name at what a site published, from a real page in the real shell: a site granted the `manage` group of NAMES_0_2
-// asks to change the contenthash of a name; the browser judges from a fixture chain whether the main address manages the name, the wallet draws
-// its own sheet on the asking tab with the name, the value it holds, the new value, the fee and whether this browser published that address for
-// the site, and only Confirm signs. The signed change is sent through the Ethereum code to the fixture node, which mines it, and the browser
-// reads the name again before it answers. A name the account does not manage, one with no resolver and one the resolver will not change draw no
-// sheet and sign nothing; Not now answers declined with nothing sent. A name on ENSv2 is judged by the resolver resolution reads, takes the change in
-// the form that resolver takes (the name written out), and says on the sheet when the change would end its other records. The IPNS name is made for the site by the fixture IPFS node, as publishing does, and the manifest of a Swarm feed by a stand-in for the Swarm node.
+// A site granted the `manage` group of NAMES_0_2 asks to change the contenthash of a `.eth` name. The ENS resolver only reads names: it holds no key and sends nothing, so it answers every
+// well-formed request `unavailable` with the words that send the person to the record page of the ENS package, and draws no sheet, signs nothing and sends nothing. A request that is none
+// (a record other than `contenthash`, an address that is not an ipfs://, ipns:// or bzz:// one or has a path, a name not in normal form) is `invalid`, and a site that was not allowed to manage
+// has no `setRecord` at all. The IPNS name is made for the site by the fixture IPFS node, as publishing does, and the manifest of a Swarm feed by a stand-in for the Swarm node.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-records.test.ts
 import { writeFile } from 'node:fs/promises'
@@ -13,18 +10,16 @@ import { bytesToHex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
-import { CANNOT_JUDGE_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../src/protocols/ens/manager-words.js'
+import { RECORD_CHANGE_ELSEWHERE } from '../../src/packages/ens/integration/answers.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { INHERITED_WORDS } from '../../src/wallet/eth/decoders/ens-resolver.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone } from '../support/confirm-support.js'
 import { PUBLIC_V2_RESOLVER, RESOLVER, V2_RESOLVER, ZERO, startEnsChain } from '../support/ens-chain-fixture.js'
 import type { RunningEnsChain } from '../support/ens-chain-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
@@ -37,7 +32,6 @@ const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51j
 /** The IPFS example of EIP-1577: the folder the name points at before the change. */
 const old = encodeContenthash('ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4')
 if (!old.ok) throw new Error('the old address is not one')
-const OLD_ADDRESS = old.address
 const OLD_HEX = bytesToHex(old.bytes)
 /** A key nobody made on this computer. */
 const FOREIGN_KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
@@ -54,12 +48,6 @@ let peer: Awaited<ReturnType<typeof startFixtureGateway>>
 let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
 let swarm: PublishNode
 const servers: AppServer[] = []
-
-const hashOf = (address: string): string => {
-  const encoded = encodeContenthash(address)
-  if (!encoded.ok) throw new Error(`not an address: ${address}`)
-  return bytesToHex(encoded.bytes)
-}
 
 beforeAll(async () => {
   const network = createFixtureNetwork()
@@ -133,110 +121,69 @@ async function setRecord (site: AppServer, view: Page, args: readonly string[]):
   }, [...args])
 }
 
-/** Starts the call, answers the sheet it draws as `answer` says, and returns what the sheet showed and what the page was told. */
-async function answering (site: AppServer, view: Page, args: readonly string[], answer: 'confirm' | 'reject'): Promise<{ sheet: Awaited<ReturnType<typeof readConfirm>>, told: Answer }> {
-  const pending = setRecord(site, view, args)
-  const page = await waitConfirm(app)
-  const sheet = await readConfirm(page)
-  if (answer === 'confirm') await pressConfirm(page)
-  else await pressReject(page)
-  expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
-  return { sheet, told: await pending }
-}
-
 const counts = async (): Promise<Record<string, number>> => await app.evaluate(() => (globalThis as unknown as { __orivonDevNameChanges: { reading: () => Record<string, number> } }).__orivonDevNameChanges.reading())
 const judgements = async (): Promise<Record<string, Record<string, number>>> => await app.evaluate(() => (globalThis as unknown as { __orivonDevNameChanges: { judgements: () => Record<string, Record<string, number>> } }).__orivonDevNameChanges.judgements())
 
-it('[app:names-code-set-record-confirmed-in-the-wallet] shows the facts of the change on the asking tab, signs and sends only after Confirm, and answers seen once the name reads the new address', async () => {
-  const before = await counts()
-  const { site, view, key } = await siteWithKey('names-confirm')
-  const address = `ipns://${key}`
-  const { sheet, told } = await answering(site, view, ['site.eth', 'contenthash', address], 'confirm')
+const UNAVAILABLE = { ok: false, code: 'unavailable', message: RECORD_CHANGE_ELSEWHERE } as const
 
-  expect(sheet.asker).toContain(site.origin.replace('http://', ''))
-  expect(sheet.headline).toBe('Change where site.eth points')
-  const rows = sheet.payloadRows.join('\n')
-  expect(rows).toContain('Name: site.eth')
-  expect(rows).toContain(`Now: ${OLD_ADDRESS}`)
-  expect(rows).toContain(`New: ${address}`)
-  expect(rows).toContain('Published here: Yes, for this site')
-  expect(rows).toContain('(not verified)')
-  expect(sheet.shellRows.join('\n')).toMatch(/Fee: up to .* ETH/)
-  expect(sheet.shellRows.join('\n')).toMatch(/Network: Ethereum/)
-  expect(sheet.chips).toEqual([])
-
-  expect(told).toMatchObject({ ok: true, value: { status: 'seen', value: address, previous: OLD_ADDRESS, proven: false, transaction: expect.stringMatching(/^0x[0-9a-f]{64}$/) } })
-  const value = (told as { value: { transaction: string } }).value
-  expect(chain.mined).toEqual([value.transaction])
-  expect(chain.sends).toHaveLength(1)
-  expect(chain.contenthashOf('site.eth')).toBe(hashOf(address))
-  expect(chain.simulatedFrom.every((from) => from.toLowerCase() === ME.toLowerCase())).toBe(true)
-
-  const after = await counts()
-  expect(after['seen']).toBe((before['seen'] ?? 0) + 1)
-  expect(JSON.stringify(after)).not.toMatch(/site\.eth|k51|0x[0-9a-f]{20}/)
+/** What a site that asked to change `name` leaves behind: no sheet, nothing mined, the name as it was and nothing counted of a declared call. */
+async function nothingHappened (name: string, held: string, mined: number, before: Record<string, number>): Promise<void> {
+  expect(await confirmGone(app)).toBe(true)
+  expect(chain.mined).toHaveLength(mined)
+  expect(chain.contenthashOf(name)).toBe(held)
+  expect(await counts()).toEqual(before)
   expect(await noNativeDialogs(app)).toEqual([])
+}
+
+// provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
+it('[app:names-code-set-record-points-to-the-record-page] answers unavailable, in the words that send the person to the record page, for a name the main address manages, with no sheet and nothing signed or sent', async () => {
+  const before = await counts()
+  const mined = chain.mined.length
+  const sends = chain.sends.length
+  const simulated = chain.simulatedFrom.length
+  const { site, view, key } = await siteWithKey('names-confirm')
+  expect(await setRecord(site, view, ['site.eth', 'contenthash', `ipns://${key}`])).toEqual(UNAVAILABLE)
+  await nothingHappened('site.eth', OLD_HEX, mined, before)
+  expect(chain.sends).toHaveLength(sends)
+  expect(chain.simulatedFrom).toHaveLength(simulated)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:names-code-set-record-confirmed-in-the-wallet] warns on the sheet of an address this browser did not publish for the site, and sends nothing on Not now', async () => {
+// provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
+it('[app:names-code-set-record-points-to-the-record-page] answers unavailable the same way for an address this browser did not publish for the site, with no sheet to say it', async () => {
   const before = await counts()
   const mined = chain.mined.length
   const { site, view } = await siteWithKey('names-declined')
-  const address = `ipns://${FOREIGN_KEY}`
-  const { sheet, told } = await answering(site, view, ['declined.eth', 'contenthash', address], 'reject')
-
-  const rows = sheet.payloadRows.join('\n')
-  expect(rows).toContain('Name: declined.eth')
-  expect(rows).toContain(`New: ${address}`)
-  expect(rows).not.toContain('Published here')
-  expect(sheet.chips.join(' ')).toContain('Not published here for this site: make sure you control it')
-  expect(told).toEqual({ ok: true, value: { status: 'declined' } })
-  expect(chain.mined).toHaveLength(mined)
-  expect(chain.contenthashOf('declined.eth')).toBe(OLD_HEX)
-  expect((await counts())['declined']).toBe((before['declined'] ?? 0) + 1)
+  expect(await setRecord(site, view, ['declined.eth', 'contenthash', `ipns://${FOREIGN_KEY}`])).toEqual(UNAVAILABLE)
+  await nothingHappened('declined.eth', OLD_HEX, mined, before)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:names-code-set-record-confirmed-in-the-wallet] counts the manifest of a Swarm feed the browser made for the site as an address published here', async () => {
+// provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
+it('[app:names-code-set-record-points-to-the-record-page] answers unavailable for the manifest of a Swarm feed the browser made for the site, as for any address', async () => {
+  const before = await counts()
+  const mined = chain.mined.length
   const opened = await openSite(app, chrome, 'names-swarm', [{ code: 'NAMES_0_2', groups: GROUPS }, { code: 'SWARM_0_2', groups: ['read', 'publish'] }])
   servers.push(opened.site)
   const made = await runCode(opened.site, opened.view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
   const manifest = (made.steps[0] as { ok: true, value: { manifest: string } }).value.manifest
-  const address = `bzz://${manifest}`
-  const { sheet, told } = await answering(opened.site, opened.view, ['second.eth', 'contenthash', address], 'confirm')
-
-  const rows = sheet.payloadRows.join('\n')
-  expect(rows).toContain(`New: ${address}`)
-  expect(rows).toContain('Published here: Yes, for this site')
-  expect(sheet.chips).toEqual([])
-  expect(told).toMatchObject({ ok: true, value: { status: 'seen', value: address, previous: OLD_ADDRESS } })
-  expect(chain.contenthashOf('second.eth')).toBe(hashOf(address))
+  expect(await setRecord(opened.site, opened.view, ['second.eth', 'contenthash', `bzz://${manifest}`])).toEqual(UNAVAILABLE)
+  await nothingHappened('second.eth', OLD_HEX, mined, before)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:names-code-set-record-refuses-what-the-person-does-not-manage] answers not-manager, no-resolver and unavailable with nothing signed and no sheet, and invalid for a form that is none', async () => {
+// provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
+it('[app:names-code-set-record-refuses-what-the-person-does-not-manage] answers unavailable for a name the person does not manage, one with no resolver and one nobody owns, with no sheet and nothing signed, and invalid for a form that is none', async () => {
   const before = await counts()
   const mined = chain.mined.length
   const { site, view, key } = await siteWithKey('names-refused')
   const address = `ipns://${key}`
 
-  expect(await setRecord(site, view, ['stranger.eth', 'contenthash', address])).toEqual({ ok: true, value: { status: 'not-manager' } })
-  expect(await setRecord(site, view, ['bare.eth', 'contenthash', address])).toEqual({ ok: true, value: { status: 'no-resolver' } })
-  expect(await setRecord(site, view, ['missing.eth', 'contenthash', address])).toEqual({ ok: true, value: { status: 'not-manager' } })
-  expect(await setRecord(site, view, ['refused.eth', 'contenthash', address])).toEqual({ ok: false, code: 'unavailable', message: CANNOT_JUDGE_RESOLVER })
+  // The resolver does not judge who manages a name: a well-formed request is answered the same whoever the name belongs to and whatever resolver it has.
+  for (const name of ['stranger.eth', 'bare.eth', 'missing.eth', 'refused.eth']) expect(await setRecord(site, view, [name, 'contenthash', address]), name).toEqual(UNAVAILABLE)
   // No provider serves a namespace other than .eth, so the router has nobody to ask.
   expect(await setRecord(site, view, ['example.com', 'contenthash', address])).toMatchObject({ ok: false, code: 'unavailable' })
   for (const bad of [['site.eth', 'contenthash', 'https://example.com'], ['site.eth', 'contenthash', `${address}/index.html`], ['site.eth', 'contenthash', ''], ['Site.eth', 'contenthash', address], ['site.eth', 'text', address]]) {
     expect(await setRecord(site, view, bad), bad.join(' ')).toMatchObject({ ok: false, code: 'invalid' })
   }
-  expect(await confirmGone(app)).toBe(true)
-  expect(chain.mined).toHaveLength(mined)
-  expect(chain.contenthashOf('stranger.eth')).toBe(OLD_HEX)
-
-  const after = await counts()
-  expect(after['not-manager']).toBe((before['not-manager'] ?? 0) + 2)
-  expect(after['no-resolver']).toBe((before['no-resolver'] ?? 0) + 1)
-  expect(after['unjudged']).toBe((before['unjudged'] ?? 0) + 1)
-  // The router refuses a record type outside the module's enum, and a name of a namespace nobody serves, before the resolver is asked: four are the resolver's own.
-  expect(after['invalid']).toBe((before['invalid'] ?? 0) + 4)
+  await nothingHappened('stranger.eth', OLD_HEX, mined, before)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:names-code-set-record-refuses-what-the-person-does-not-manage] gives a site that was not allowed to manage no way to change a name', async () => {
@@ -249,50 +196,29 @@ it('[app:names-code-set-record-refuses-what-the-person-does-not-manage] gives a 
   expect(chain.mined).toHaveLength(mined)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:publish-judges-an-ensv2-name-by-its-resolver] changes a name on ENSv2 in the form its resolver takes, and the sheet says its other records stop applying when it has none of its own', async () => {
+// provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
+it('[app:names-code-set-record-of-an-ensv2-name-points-to-the-record-page] answers unavailable for a name on ENSv2, with no sheet, no setter taken and no judgement counted', async () => {
   const before = await judgements()
+  const counted = await counts()
+  const mined = chain.mined.length
+  const setters = chain.settersTaken.length
   const { site, view, key } = await siteWithKey('names-ensv2')
   const address = `ipns://${key}`
-  const { sheet, told } = await answering(site, view, ['garden.eth', 'contenthash', address], 'confirm')
-
-  expect(sheet.headline).toBe('Change where garden.eth points')
-  const rows = sheet.payloadRows.join('\n')
-  expect(rows).toContain('Name: garden.eth')
-  expect(rows).toContain(`Now: ${OLD_ADDRESS}`)
-  expect(rows).toContain(`New: ${address}`)
-  expect(sheet.chips.join(' ')).toContain(INHERITED_WORDS)
-  expect(told).toMatchObject({ ok: true, value: { status: 'seen', value: address, previous: OLD_ADDRESS } })
-  expect(chain.settersTaken.at(-1)).toBe('0xc5d7badd')
-  expect(chain.contenthashOf('garden.eth')).toBe(hashOf(address))
-  expect(chain.simulatedFrom.every((from) => from.toLowerCase() === ME.toLowerCase())).toBe(true)
-
-  const after = await judgements()
-  expect(after['registry']?.['v2']).toBe((before['registry']?.['v2'] ?? 0) + 1)
-  expect(after['setter']?.['name']).toBe((before['setter']?.['name'] ?? 0) + 1)
-  expect(after['records']?.['inherited']).toBe((before['records']?.['inherited'] ?? 0) + 1)
-  expect(JSON.stringify(after)).not.toMatch(/garden|k51|0x[0-9a-f]{20}/)
+  expect(await setRecord(site, view, ['garden.eth', 'contenthash', address])).toEqual(UNAVAILABLE)
+  expect(await setRecord(site, view, ['orchard.eth', 'contenthash', address])).toEqual(UNAVAILABLE)
+  await nothingHappened('garden.eth', OLD_HEX, mined, counted)
+  expect(chain.contenthashOf('orchard.eth')).toBe(OLD_HEX)
+  expect(chain.settersTaken).toHaveLength(setters)
+  expect(await judgements()).toEqual(before)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:publish-judges-an-ensv2-name-by-its-resolver] shows no warning of other records for a name on ENSv2 that has a record of its own, and still changes it by the name', async () => {
+// provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
+it('[app:names-code-set-record-of-an-ensv2-name-points-to-the-record-page] answers unavailable in the same words for a name on ENSv2 whose resolver refuses its owner, with no sheet and nothing signed', async () => {
   const before = await judgements()
-  const { site, view, key } = await siteWithKey('names-ensv2-own')
-  const address = `ipns://${key}`
-  const { sheet, told } = await answering(site, view, ['orchard.eth', 'contenthash', address], 'confirm')
-
-  expect(sheet.payloadRows.join('\n')).toContain('Name: orchard.eth')
-  expect(sheet.chips.join(' ')).not.toContain(INHERITED_WORDS)
-  expect(told).toMatchObject({ ok: true, value: { status: 'seen', value: address } })
-  expect(chain.settersTaken.at(-1)).toBe('0xc5d7badd')
-  expect(chain.contenthashOf('orchard.eth')).toBe(hashOf(address))
-  expect((await judgements())['records']).toEqual(before['records'])
-}, QA_TEST_TIMEOUT_MS)
-
-it('[app:publish-judges-an-ensv2-name-by-its-resolver] answers unavailable, in words that say the resolver does not accept the owner, for a name on ENSv2 whose resolver refuses its owner, with no sheet and nothing signed', async () => {
-  const before = await judgements()
+  const counted = await counts()
   const mined = chain.mined.length
   const { site, view, key } = await siteWithKey('names-ensv2-locked')
-  expect(await setRecord(site, view, ['locked.eth', 'contenthash', `ipns://${key}`])).toEqual({ ok: false, code: 'unavailable', message: V2_RESOLVER_REFUSES_OWNER })
-  expect(await confirmGone(app)).toBe(true)
-  expect(chain.mined).toHaveLength(mined)
-  expect((await judgements())['unjudged']?.['v2-refuses']).toBe((before['unjudged']?.['v2-refuses'] ?? 0) + 1)
+  expect(await setRecord(site, view, ['locked.eth', 'contenthash', `ipns://${key}`])).toEqual(UNAVAILABLE)
+  await nothingHappened('locked.eth', '0x', mined, counted)
+  expect(await judgements()).toEqual(before)
 }, QA_TEST_TIMEOUT_MS)

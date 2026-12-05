@@ -1,24 +1,9 @@
 // What the page says when main refuses, in the words a person reads. A reason main did not send, or sent in a form this
 // page does not know, gets the plain line at the end.
 export const PRIVATE_WORDS = 'The Orivon wallet is not available in a private window.'
-export const PRIVATE_HOW = 'To use it here, turn on Allow in private windows for the Orivon account in a normal window, under Integrations.'
-export const PRIVATE_READ_ONLY = 'Accounts are created, shown and removed in a normal window.'
-export const NO_KEYRING = 'This computer has no OS keyring: this account lasts until you close Orivon.'
-export const INVALID_PHRASE = 'Not a valid recovery phrase'
-export const NO_ACCOUNTS = 'No accounts yet. Create one, or import a recovery phrase.'
-/** The line under the accounts when the file keeps saved accounts this version does not use, and what that means for them. */
-export const unreadableAccountsWords = (count: number): string => count === 1
-  ? 'One saved account is in a form this version of Orivon cannot use. It stays in the file as it is and is not listed here; a newer version may use it.'
-  : `${String(count)} saved accounts are in a form this version of Orivon cannot use. They stay in the file as they are and are not listed here; a newer version may use them.`
-/** The panel at the top of the accounts when the file that holds them is left as it is. */
-export const blockedAccountsWords = (blocked: { readonly cause: 'form' | 'read', readonly copy?: string }): string => blocked.cause === 'read'
-  ? 'The file that holds your accounts could not be read, so it was left as it is and no account is listed. No account can be created or imported until it can be read. Restart Orivon. If this stays, check that wallet/keystore.json in your profile folder can be opened.'
-  : `The file that holds your accounts is not one this version of Orivon can read. It was left as it is, and ${blocked.copy === undefined ? 'no copy of it could be made' : `a copy was kept in the wallet folder of your profile as ${blocked.copy}`}. No account is listed here, and none can be created or imported until this is settled. A newer version of Orivon may read it, or you can set it aside and start again.`
-export const SET_ASIDE_LABEL = 'Set the saved accounts aside and start again'
-/** Where the files of saved accounts that were set aside are kept. */
-export const asideWords = (names: readonly string[]): string => names.length === 1
-  ? `A file of saved accounts that this version of Orivon could not read is kept in the wallet folder of your profile as ${names[0] ?? ''}. A version that can read it can use it again.`
-  : `${String(names.length)} files of saved accounts that this version of Orivon could not read are kept in the wallet folder of your profile as ${names.join(', ')}. A version that can read them can use them again.`
+export const NO_ACCOUNTS = 'No account can pay yet. Set one up in Integrations, under Accounts.'
+/** The line under the title of the Accounts view: where the recovery-phrase Accounts are managed. */
+export const ACCOUNTS_ELSEWHERE = 'Accounts that keep a recovery phrase are set up, backed up and removed in their own page: open Integrations, Accounts, and press Set up or Open on the Account.'
 /** The panel at the top of the accounts when the file of the keys saved for installed Accounts is left as it is. */
 export const blockedKeysWords = (blocked: { readonly cause: 'form' | 'read', readonly copy?: string }, isPrivate: boolean): string => {
   if (isPrivate) return 'This private window was not given a copy of the keys saved for installed Accounts that it can use, so no Account key is trusted in it. Use the Account in a normal window.'
@@ -36,21 +21,10 @@ export const SITES_PRIVATE = 'Addresses, connections and activity are kept in a 
 
 const REASONS: Readonly<Record<string, string>> = {
   private: PRIVATE_WORDS,
-  'invalid-phrase': INVALID_PHRASE,
-  'invalid-label': 'That name cannot be used. Use one line of 1 to 100 characters.',
-  'too-many': 'This browser already holds as many accounts as it can.',
-  'too-many-kept': 'This browser holds as many accounts as it can once the saved accounts it keeps but does not list here are counted. Remove accounts you no longer need to make room, and restart Orivon: a restart lists more of the kept ones, so more may need to go.',
-  'too-large': 'The file that holds your accounts is as large as this version of Orivon reads, so nothing was changed. Remove an account you do not need to make room. A record this version keeps but cannot use can only be removed with the version of Orivon that wrote it.',
-  'not-saved': 'The account could not be saved, so nothing was changed.',
-  'unreadable-file': 'The file that holds your accounts could not be used, so nothing was changed. The Accounts page says what you can do.',
   'nothing-to-set-aside': 'There is nothing to set aside.',
   'not-moved': 'The file could not be moved, so nothing was changed.',
-  locked: 'Your keyring would not open this account. Unlock it and try again.',
   busy: 'Answer the question that is open first.',
-  'no-reveal': 'Show the recovery phrase first.',
   'unknown-account': 'That account is no longer here.',
-  'unknown-create': 'That new account was not kept. Start again.',
-  'no-phrase': 'This account holds no recovery phrase.',
   unavailable: 'The wallet is not ready yet. Try again in a moment.',
   'list-unreadable': 'A file of your integrations cannot be used, so nothing was changed. Integrations, Health says which file and how to go on.',
   'invalid-request': 'Something went wrong. Nothing was changed.',

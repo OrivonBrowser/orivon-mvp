@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_IPNS_KEY, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, EthTestNetwork, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
@@ -23,8 +23,7 @@ import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isGatherPage } from './gather-origin-check.js'
 import { isProtocolAsk } from './protocol-call-check.js'
-import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
-import { isNamePayToAnswer } from './name-pay-to-reply.js'
+import { isCallRoute, isCount, isDecimal, isNodeHandles, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
 import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
 import { isNameOutcome } from './name-outcome-check.js'
@@ -56,7 +55,7 @@ function isProvenance (value: unknown): value is Provenance {
     case 'address': return true
     case 'fixture': return true
     // A record an installed resolver said, as proven or not as it said, and under a name that does not pass for one of Orivon's own sources.
-    case 'integration': return typeof value['proven'] === 'boolean' && (value['block'] === undefined || isCount(value['block'])) && typeof value['provider'] === 'string' && isAnsweredBy({ id: value['provider'], provider: value['provider'], proven: false }) && !isBuiltinSourceName(value['provider'])
+    case 'integration': return typeof value['proven'] === 'boolean' && (value['block'] === undefined || isCount(value['block'])) && typeof value['provider'] === 'string' && isAnsweredBy({ id: value['provider'], provider: value['provider'], proven: false }) && !isBuiltinSourceName(value['provider']) && (value['provedBy'] === undefined || isNodeHandles(value['provedBy']))
     default: return false
   }
 }
@@ -255,19 +254,6 @@ function isNameRecordsAnswer (reply: Record<string, unknown>): boolean {
     typeof provenance['proven'] === 'boolean' && (provenance['block'] === undefined || isCount(provenance['block']))
 }
 
-const ADDRESS_TEXT = /^0x[0-9a-f]{40}$/
-const KEY_TEXT = /^[A-Za-z0-9._-]+$/
-const ENTRY_TEXT = /^[a-z0-9_.-]+\.eth$/
-
-/** A name's owner within the bounds the shell compares: a lower-case account, the registry and the `.eth` name whose entry named it, an IPNS key or none, and a source the person can be told of. */
-function isNameOwnerAnswer (reply: Record<string, unknown>): boolean {
-  const { owner, wrapped, registry, entry, ipnsKey, provenance } = reply
-  return typeof owner === 'string' && ADDRESS_TEXT.test(owner) && typeof wrapped === 'boolean' &&
-    (registry === 'v1' || registry === 'v2') && isShortString(entry, MAX_ADDRESS_NAME) && ENTRY_TEXT.test(entry) &&
-    (ipnsKey === null || (isShortString(ipnsKey, MAX_IPNS_KEY) && KEY_TEXT.test(ipnsKey))) &&
-    isRecord(provenance) && isShortString(provenance['by'], MAX_ANSWERED_BY) && !UNSHOWABLE.test(provenance['by']) &&
-    typeof provenance['proven'] === 'boolean' && (provenance['block'] === undefined || isCount(provenance['block']))
-}
 
 /** A domain's DNSLink values: few, and each in the form of a value, so a lying host cannot hand the shell more than DNS could. */
 function isDnslinkValuesAnswer (reply: Record<string, unknown>): boolean {
@@ -325,8 +311,10 @@ function isGatherAsk (message: Record<string, unknown>): boolean {
   if (!isShortString(message['partition'], MAX_GATHER_PARTITION) || !PARTITION_KEY.test(message['partition'])) return false
   if (!isCount(message['deadlineMs']) || message['deadlineMs'] < 1 || message['deadlineMs'] > MAX_GATHER_MS || !isGatherCall(message['call'])) return false
   const call = message['call'] as { readonly fn: string, readonly partition?: string }
-  // The origin a stamp is made from is a website's own, and only a mount's call carries it, with the tunnel its profile uses.
-  if (!isGatherPage(call.fn, message['origin'], message['route'], message['unspaced'])) return false
+  // The tunnel the load is made in is on every call, in one of the forms a website can have.
+  if (!isCallRoute(message['route'])) return false
+  // The origin a stamp is made from is a website's own, and only a mount's call carries it (the tunnel was checked above, on every call).
+  if (!isGatherPage(call.fn, message['origin'], message['unspaced'])) return false
   // A mount names the space in its own arguments too, and the two are the one key.
   return isProgressAsk(message['progress']) && (call.fn !== 'mount' || call.partition === message['partition'])
 }
@@ -382,9 +370,6 @@ function isCallValue (value: unknown, budget: { nodes: number }, depth = 0): boo
 /** A call's lane is the one the protocol names, or none. */
 const isCallLane = (value: unknown): boolean => value === undefined || value === 'page'
 
-/** The tunnel a call's website lives in is one of the three a website can have, or none. */
-const isCallRoute = (value: unknown): boolean => value === undefined || value === 'nym' || value === 'socks5' || value === 'integration'
-
 /** The name a call to an installed resolver asks about: in its punycode spelling, and the one argument of `NAMES_0_1.resolve`. */
 const isResolvedName = (value: unknown): boolean => typeof value === 'string' && /^[a-z0-9.-]{1,253}$/.test(value)
 
@@ -423,8 +408,6 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'name-forget': return isRecord(value) && isCount(value['forgotten'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     case 'name-outcome': return isNameOutcome(value)
-    case 'name-owner': return isCodeReply(value, isNameOwnerAnswer)
-    case 'name-pay-to': return isCodeReply(value, isNamePayToAnswer)
     case 'dnslink-values': return isCodeReply(value, isDnslinkValuesAnswer)
     default: return false
   }

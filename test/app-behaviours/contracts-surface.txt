@@ -1,5 +1,4 @@
 == account-descriptors.ts
-import type { HidDeviceFilter } from './devices.js'
 import type { IntegrationBase } from './integrations.js'
 import type { StandardCode } from './standards.js'
 export interface AccountAlgorithm {
@@ -25,8 +24,6 @@ export interface AccountDescriptor {
 export interface AccountIntegration extends IntegrationBase {
   readonly type: 'account'
   readonly descriptors: readonly AccountDescriptor[]
-  readonly hid?: readonly HidDeviceFilter[]
-  readonly camera?: true
 }
 == app.ts
 import type { Grant, Manifest, Pattern } from './manifest.js'
@@ -411,6 +408,7 @@ export { PAY_LIMITS } from './pay.js'
 export type {
   StandardCode,
   UseOptions,
+  OtherRecordsWord,
   CodeHandle,
   CodeStream,
   UseResult,
@@ -665,7 +663,7 @@ export type NameCallShape =
   | 'wrap'
   | 'unwrap'
 export type NameCallArg =
-  | { readonly role: 'name', readonly as: 'label-bytes32' | 'dns-name' | 'name-string' }
+  | { readonly role: 'name', readonly as: 'label-bytes32' | 'namehash' | 'dns-name' | 'name-string' }
   | { readonly role: 'key' }
   | { readonly role: 'account' }
   | { readonly role: 'token' }
@@ -735,6 +733,7 @@ export interface DashboardIntegration extends IntegrationBase {
 export interface LinkSchemeIntegration extends IntegrationBase {
   readonly type: 'link-scheme'
   readonly schemes: readonly string[]
+  readonly opens?: 'payment'
 }
 export interface AiAgentIntegration extends IntegrationBase {
   readonly type: 'ai-agent'
@@ -1157,9 +1156,11 @@ export interface SecureTcpServer extends TcpServer {
 }
 == standards.ts
 export type StandardCode = string
+export type OtherRecordsWord = 'inherited' | 'set' | 'unknown'
 export interface UseOptions {
   readonly groups?: readonly string[]
   readonly proof?: 'with' | 'only'
+  readonly otherRecords?: OtherRecordsWord
 }
 export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterable<Item> {
   readonly result: Promise<Final>

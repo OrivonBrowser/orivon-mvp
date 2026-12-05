@@ -4,7 +4,7 @@
 import type { Integration, IntegrationType, IntegrationWidget } from '../../contracts/index.js'
 import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
-import { BROWSER_SCOPE, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, groupOf, isWidgetKey, keysOf, scopeOfKey, widgetKey } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, fitsDeclaration, groupOf, isWidgetKey, scopeOfKey, widgetKey } from '../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import { declarationHashOf, readIntegrations } from '../../loader/manifest/integrations.js'
 import { declaredRowAt } from '../../integrations/load-rows.js'
@@ -122,7 +122,7 @@ export function parseHandBack (list: unknown): GroupRef[] {
 function keyFits (declaration: Integration, key: string): boolean {
   if (key.length === 0 || key.length > MAX_KEY_LENGTH) return false
   if (KEY_KIND_BY_TYPE[declaration.type] === 'scope') return key === BROWSER_SCOPE || isolationKeyFromUrl(key) === key
-  return keysOf(declaration).includes(key)
+  return fitsDeclaration(declaration, key)
 }
 
 /** The declaration as the loader reads a pinned one; undefined when it does not read as exactly one integration. */

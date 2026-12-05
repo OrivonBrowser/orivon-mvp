@@ -83,7 +83,7 @@ describe('a log query over a wide range', () => {
   it('is asked of the light client in pieces, one after another, that cover the range once and in order', async () => {
     const { source, calls, now, overlapped } = chain(1, 2)
     const reply = await answerEthRpc(logs('0x1000', hex(0x1000 + 1023)), source, undefined, now)
-    expect(reply).toMatchObject({ ok: true, answeredBy: { provider: 'helios', proven: false } })
+    expect(reply).toMatchObject({ ok: true, answeredBy: { provider: 'helios', proven: true } })
     expect(calls.length).toBeGreaterThan(2)
     expect(overlapped(), 'a piece was asked while the one before was still being checked').toBe(false)
     expect(calls[0]).toMatchObject({ from: 0x1000, to: 0x1000 + FIRST_PIECE_BLOCKS - 1 })

@@ -133,6 +133,8 @@ export interface IntegrationsService {
    * memory only. Fixed for the life of the process, also once a file was set aside: the new list is used from the next start.
    */
   blockedFiles: () => readonly BlockedFile[]
+  /** The files this run cannot use as a whole, a private session's too: it makes no change, so `blockedFiles` lists none there, but it reads the same files, and what a file it cannot read would have said is lost to it as to the profile. */
+  unusableFiles: () => readonly BlockedFile[]
   /** Notes the blocked state for a report and returns the id of the note; undefined when nothing is blocked or diagnostics made no note. */
   noteBlocked: () => string | undefined
   /** What the Health view shows for each blocked file: its words, and the name it was moved to once it was. */
@@ -228,12 +230,12 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   const strongest = (held: ReadonlyArray<UnreadHold | undefined>): UnreadHold | undefined => held.includes('unreadable') ? 'unreadable' : held.includes('past-cap') ? 'past-cap' : undefined
   const holdFor = (id: string): UnreadHold | undefined => strongest([store.holdFor(id), grants.holdFor(id)])
   const holdsId = (id: string): boolean => holdFor(id) !== undefined
-  const blockedFiles = (): readonly BlockedFile[] => {
-    if (privateSession) return []
+  const unusableFiles = (): readonly BlockedFile[] => {
     const files: BlockedFile[] = [...store.blockedFiles]
     if (grants.blocked) files.push(GRANTS_FILE)
     return files
   }
+  const blockedFiles = (): readonly BlockedFile[] => privateSession ? [] : unusableFiles()
   const noted = (): string | undefined => noteBlocked(blockedFiles())
   /** What the page may do about a blocked file: the two presses of a new list, and what was set aside. */
   const desk = new NewListDesk(options.userData)
@@ -353,6 +355,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     ...keptMethods({ folder: join(options.userData, INTEGRATIONS_DIR), privateSession, grants, store, entries: visible, rows: () => rows, announce, log }),
     grants,
     blockedFiles,
+    unusableFiles,
     noteBlocked: noted,
     blockedItems: () => blockedFiles().map((file) => desk.item(file)),
     blockedPath: (file) => blockedFiles().includes(file) ? desk.pathOf(file) : undefined,

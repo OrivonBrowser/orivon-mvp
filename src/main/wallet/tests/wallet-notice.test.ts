@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CodeGrantCaller } from '../../../broker/use-contracts.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
-import { createWalletNotice, IMPORT_ADDRESS, ACCOUNTS_ADDRESS, KEYRING_WORDS, NO_ACCOUNT_WORDS, noticeSpec, PRIVATE_WINDOW_WORDS, WALLET_ADDRESS } from '../wallet-notice.js'
+import { createWalletNotice, ACCOUNTS_ADDRESS, NO_ACCOUNT_WORDS, noticeSpec, PRIVATE_WINDOW_WORDS } from '../wallet-notice.js'
 
 const ORIGIN = 'https://dapp.example'
 const caller = (id: unknown): CodeGrantCaller => ({ window: () => undefined, stillOn: () => true, id })
@@ -37,9 +37,8 @@ describe('the words of each case', () => {
     expect(spec.cancelId).toBe(0)
   })
 
-  it('offers an import when a normal window has no OS keyring, and the wallet when it has no account', () => {
-    expect(noticeSpec('needs-keyring', ORIGIN)).toMatchObject({ message: KEYRING_WORDS, buttons: ['Import a recovery phrase', 'Close'], cancelId: 1 })
-    expect(noticeSpec('no-account', ORIGIN)).toMatchObject({ message: NO_ACCOUNT_WORDS, buttons: ['Open wallet', 'Close'], cancelId: 1 })
+  it('offers to set an account up when a normal window has none', () => {
+    expect(noticeSpec('no-account', ORIGIN)).toMatchObject({ message: NO_ACCOUNT_WORDS, buttons: ['Set up an account', 'Close'], cancelId: 1 })
   })
 })
 
@@ -56,9 +55,9 @@ describe('showing the notice', () => {
     expect(settled).toBe(true)
   })
 
-  it('opens the import page in a new tab from the keyring notice, the wallet from the account one and the Integrations page from the setup one, and nothing when Close is pressed', async () => {
+  it('opens the Accounts list from the no-account one and from the setup one, and nothing when Close is pressed', async () => {
     const opened: string[] = []
-    for (const [reason, button] of [['needs-keyring', 0], ['no-account', 0], ['needs-setup', 0], ['needs-keyring', 1], ['needs-setup', 1], ['private', 0]] as const) {
+    for (const [reason, button] of [['no-account', 0], ['needs-setup', 0], ['no-account', 1], ['needs-setup', 1], ['private', 0]] as const) {
       const asked = fakeAsk()
       const notice = createWalletNotice({ ask: asked.ask, openTab: (url) => { opened.push(url) } })
       const done = notice(reason, ORIGIN, caller(reason + String(button)), new AbortController().signal)
@@ -66,7 +65,7 @@ describe('showing the notice', () => {
       asked.answer(clicked(button))
       await done
     }
-    expect(opened).toEqual([IMPORT_ADDRESS, WALLET_ADDRESS, ACCOUNTS_ADDRESS])
+    expect(opened).toEqual([ACCOUNTS_ADDRESS, ACCOUNTS_ADDRESS])
   })
 
   it('does not open a tab when the notice ended without a click (a way out)', async () => {

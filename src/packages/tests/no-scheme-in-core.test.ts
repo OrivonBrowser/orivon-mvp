@@ -34,17 +34,10 @@ interface Exception {
   readonly why: string
 }
 
-/** The one built-in service among the schemes, the payment sheet: its row and its handler name the scheme until it is an integration's row. */
-const PAYMENT_SHEET = 'the payment sheet is a built-in row of its scheme and a handler of its own'
 /** The Link schemes type's blurb, which the index, the page's head and Settings' search say with two schemes as examples: its words are unchanged (provisional; the owner may reword it to name none). */
 const BLURB = 'the Link schemes type has a one-line blurb that gives two schemes as examples'
 
 const EXCEPTIONS: readonly Exception[] = [
-  { path: 'src/main/scheme-routing/builtin-handlers.ts', line: '`bitcoin:` links: the payment sheet', why: PAYMENT_SHEET },
-  { path: 'src/main/integrations/builtins/link-schemes.ts', line: 'The row of `bitcoin:` links that opens the payment sheet', why: PAYMENT_SHEET },
-  { path: 'src/main/integrations/builtins/link-schemes.ts', line: 'bitcoin: [{ builtIn: true, id: PAYMENT_SHEET_ID', why: PAYMENT_SHEET },
-  { path: 'src/main/integrations/link-scheme-rows.ts', line: 'the payment sheet for `bitcoin:`', why: PAYMENT_SHEET },
-  { path: 'src/renderer/pages/integrations/link-schemes-model.ts', line: 'the payment sheet of `bitcoin:`', why: PAYMENT_SHEET },
   { path: 'src/renderer/pages/integrations/registry.ts', line: 'Links such as mailto: and magnet: open', why: BLURB }
 ]
 
@@ -85,7 +78,7 @@ describe('no core code names a scheme that has a link-scheme file', () => {
     expect(namesAScheme("BTC: 'Bitcoin wallet',")).toBe(false)
     expect(namesAScheme("'builtin:orivon-bitcoin': 'bitcoin',")).toBe(false)
     expect(namesAScheme("'bitcoin-onchain': 'Bitcoin on-chain',")).toBe(false)
-    expect(namesAScheme("import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'")).toBe(false)
+    expect(namesAScheme("import { nostrKeyAnswer } from '../../wallet/nostr/nostr-code.js'")).toBe(false)
     expect(namesAScheme("'builtin:no-source-magnet': 'bittorrent'")).toBe(false)
   })
 })

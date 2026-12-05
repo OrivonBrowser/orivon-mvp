@@ -2,7 +2,9 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { add } from '../../../integrations/registry-edit.js'
 import { allowedInPrivateWindows } from '../../../integrations/registry-model.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { PairedNames } from '../../../integrations/package-name.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
@@ -10,10 +12,12 @@ import { integrationIdOf } from '../../../trust/integration-subject.js'
 import { identityOfEntry } from '../../integrations/integration-verdicts.js'
 import type { Integration } from '../../../contracts/index.js'
 import type { CarriedFile, SiteExtensions } from '../../integrations/carried-extensions.js'
+import { askEachTimeId, askEachTimeRow, systemRow, systemRowId } from '../../integrations/builtins/link-schemes.js'
 import { createInstallRunner } from '../../integrations/install-runner.js'
+import { setLinkChoice } from '../../integrations/link-scheme-rows.js'
 import { createTurns } from '../../integrations/turns.js'
 import { pngOf } from '../../integrations/tests/icon-fixtures.js'
-import { ORIGIN, createRig, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
+import { ORIGIN, createRig, refusingNodes, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
 import type { QuestionSpec } from '../../shell/question/question-spec.js'
 import { startPreinstalls } from '../start.js'
@@ -25,6 +29,14 @@ vi.mock('../as-drawn.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../as-drawn.js')>()
   return { ...actual, answerAsDrawn: (spec: QuestionSpec) => { questions.asked.push(spec); return actual.answerAsDrawn(spec) } }
 })
+
+/** `entries` with the two built-in rows a scheme starts with, 'Ask each time' active. */
+function withBuiltIns (entries: readonly IntegrationEntry[]): readonly IntegrationEntry[] {
+  const asking = add(entries, askEachTimeRow('bitcoin'))
+  const both = asking.ok ? add(asking.entries, systemRow('bitcoin')) : asking
+  if (!both.ok) throw new Error(both.reason)
+  return both.entries
+}
 
 const rigs: Rig[] = []
 afterEach(() => {
@@ -139,6 +151,51 @@ describe('a packet added from the build\'s files', () => {
     expect(made.packageNames.of(ORIGIN)).toEqual(network.packageNames.of(ORIGIN))
   })
 
+  it('starts a row the list says starts off switched off, and still not allowed in private windows', async () => {
+    const source = rig({ site: packet, paired: PAIRED })
+    const off = await listedFrom(source, ['trade'], { starts: { trade: { off: true } } })
+    const madeOff = rig({ paired: PAIRED })
+    await preinstall(madeOff, off)
+    const row = madeOff.integrations.entries().find((entry) => entry.id === `${ORIGIN}#trade`)
+    expect(row?.state).toBe('off')
+    expect(allowedInPrivateWindows(row!)).toBe(false)
+  })
+
+  it('leaves every row as an added row starts when the list names no start, or names a declaration it does not add', async () => {
+    const source = rig({ site: packet, paired: PAIRED })
+    const made = rig({ paired: PAIRED })
+    await preinstall(made, await listedFrom(source, ['trade'], { starts: { other: { off: true } } }))
+    const row = made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#trade`)
+    expect(row?.state).not.toBe('off')
+    expect(allowedInPrivateWindows(row!)).toBe(false)
+  })
+
+  describe('a row of a link scheme the list marks active', () => {
+    const links = { type: 'link-scheme', id: 'links', name: 'Links', schemes: ['bitcoin'], opens: 'payment', entry: 'links.html' } as Integration
+    const linked = { integrations: [links], files: { 'links.html': '<!doctype html><title>links</title>' }, manifest: { id: 'orivon.fixture', name: 'Fixture' } }
+    /** The page a link scheme runs as is hosted by a stand-in that answers nothing. */
+    const run = async (made: Rig, listed: Awaited<ReturnType<typeof listedFrom>>) => await startPreinstalls({ install: { ...made.deps, nodes: refusingNodes }, turns: createTurns(), userData: made.userData, privateSession: false, sites: [listed] })
+    const rowsOf = (made: Rig): ReadonlyArray<readonly [string, string]> => made.integrations.entries().filter((row) => row.type === 'link-scheme').map((row) => [row.id, row.state] as const)
+
+    it('takes its scheme while nobody has chosen for it, so a link opens in it with no question', async () => {
+      const listed = await listedFrom(rig({ site: linked, paired: PAIRED }), ['links'], { starts: { links: { active: true } } })
+      const made = rig({ paired: PAIRED })
+      expect(await run(made, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+      expect(rowsOf(made)).toEqual([[askEachTimeId('bitcoin'), 'idle'], [`${ORIGIN}#links`, 'on']])
+    })
+
+    it('is left idle when the list does not mark it, and where the person sent the scheme to the system\'s app', async () => {
+      const unmarked = rig({ paired: PAIRED })
+      expect(await run(unmarked, await listedFrom(rig({ site: linked, paired: PAIRED }), ['links']))).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+      expect(rowsOf(unmarked)).toEqual([[askEachTimeId('bitcoin'), 'on'], [`${ORIGIN}#links`, 'idle']])
+
+      const chosen = rig({ paired: PAIRED })
+      chosen.integrations.change((entries) => setLinkChoice(withBuiltIns(entries), { scheme: 'bitcoin', choice: 'system' }))
+      expect(await run(chosen, await listedFrom(rig({ site: linked, paired: PAIRED }), ['links'], { starts: { links: { active: true } } }))).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+      expect(rowsOf(chosen)).toEqual([[askEachTimeId('bitcoin'), 'idle'], [systemRowId('bitcoin'), 'on'], [`${ORIGIN}#links`, 'idle']])
+    })
+  })
+
   it('stays removed: once the row is removed, the next start adds nothing', async () => {
     const listed = await listedFrom(rig({ site: packet, paired: PAIRED }), ['trade'])
     const made = rig({ paired: PAIRED })
@@ -158,7 +215,7 @@ describe('a packet added from the build\'s files', () => {
   })
 
   it('keeps the icon it carries when that is a built-in\'s mark beside a name core keeps, which the same files added from an origin the list does not pair are refused', async () => {
-    const mark = readFileSync(new URL('../../../renderer/assets/integrations/helios.png', import.meta.url))
+    const mark = readFileSync(new URL('../../../renderer/assets/integrations/swarm.png', import.meta.url))
     const site = { integrations: [searchDeclaration({ name: 'Helios', icon: 'mark.png' })], files: { 'mark.png': new Uint8Array(mark) }, manifest: packet.manifest }
     const listed = await listedFrom(rig({ site, paired: PAIRED }), ['search'])
     const made = rig({ paired: PAIRED })

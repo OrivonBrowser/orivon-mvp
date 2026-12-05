@@ -3,7 +3,7 @@
 // names its nonce, holds the ledger's turn itself, and never comes here.
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
-import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
+import type { EthNetCall } from '../../wallet/eth/eth-code.js'
 import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import { addressHeld } from '../standards/standard-router.js'
 import { ADDRESS_AWAITS_WORDS } from '../standards/page-words.js'

@@ -35,7 +35,8 @@ export type ProtocolCall =
  * The host asks the active row of `scheme`, which `row` stands for (the handle `protocol-schemes` gave), for one step of a load `onBehalfOf` names
  * ("load of fixproto://hello"), in the profile space whose opaque key is `partition`, within `deadlineMs`. Main answers with `protocol-reply` of the
  * same `id`, and only while that row is the active, unrevoked row of the scheme. `progress: true`: the host shows the row's lines of what it is doing
- * for this call, so main sends them as `call-progress` of kind `protocol`.
+ * for this call, so main sends them as `call-progress` of kind `protocol`. `route` is the tunnel the load is made in (absent: directly), on every call of the
+ * load: main asks the row's instance on that tunnel, as it does for a name walked in a tunnel's profile, and a row that reads through a node reaches no node but the one on it.
  */
 export interface ProtocolCallMessage {
   readonly type: 'protocol-call'
@@ -46,13 +47,14 @@ export interface ProtocolCallMessage {
   readonly partition: string
   readonly deadlineMs: number
   readonly call: ProtocolCall
-  /** The scope the load was stamped with, when it was: a call to a row a site serves for its own pages is answered only with the live token of that site's scope. */
-  readonly scope?: string
   /**
-   * The tunnel the website of the load has on by itself, when it has one: main asks the integration's instance on that tunnel's route, whose own requests leave by it, and no
-   * other. Left out for a load on no tunnel of its own. Every call of one load carries the same, `read` included, since the mount a `mount` made lives in that instance.
+   * The tunnel the load is made in, which the connection it arrived on decided, or the tunnel the website of the load has on by itself: main asks the integration's instance on that
+   * tunnel's route, whose own requests leave by it, and no other. Left out for a load on the direct route. Every call of one load carries the same, `read` included, since the mount a
+   * `mount` made lives in that instance.
    */
   readonly route?: TunnelRoute
+  /** The scope the load was stamped with, when it was: a call to a row a site serves for its own pages is answered only with the live token of that site's scope. */
+  readonly scope?: string
   /**
    * The partition the call's key was made from, when it is a website's own origin: main makes the stamp the row is handed from it and the generation a Delete of the website raised, so the next
    * load of the website is handed another space than the one retired. Left out for a partition that names its own generation (a code read's) and for a call that serves no space.

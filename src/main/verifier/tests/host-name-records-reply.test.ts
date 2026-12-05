@@ -2,7 +2,7 @@
 // refused whole, so the host's own answer must always sit inside them.
 
 import { describe, expect, it } from 'vitest'
-import { ENS } from '../../../protocols/ens/descriptor.js'
+import { ENS } from '../../../protocols/tests/ens-descriptor.js'
 import { defineProtocol } from '../../../protocols/protocol.js'
 import { ProtocolRegistry } from '../../../protocols/registry.js'
 import { createFixtureResolver } from '../../../protocols/verifier-host/fixture-resolver.js'

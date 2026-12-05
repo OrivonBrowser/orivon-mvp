@@ -534,6 +534,79 @@ describe('the answer a front gave a host', () => {
   })
 })
 
+describe('the providers an address answer was proven through', () => {
+  it('are held with the answer, for the route that asked, and read with the decision and the rows', () => {
+    const { router } = rig(group('.ox', integration('address'), engine()))
+    router.record('shop.ox', 'address', undefined, ['na', 'nb'])
+    expect(router.provedByOf('shop.ox', undefined)).toEqual(['na', 'nb'])
+    expect(router.answerOf('shop.ox', undefined)).toEqual({ decision: 'address', rows: ['address'], provedBy: ['na', 'nb'] })
+    expect(router.provedByOf('shop.ox', 'nym')).toEqual([])
+  })
+
+  it('are none for an answer that named none, for another decision and for a host never decided, and the answer is as it was', () => {
+    const { router } = rig(group('.ox', integration('address'), engine()))
+    router.record('shop.ox', 'address', undefined)
+    router.record('page.ox', 'content', undefined, ['na'])
+    router.record('game.ox', 'engine', undefined, ['na'])
+    for (const host of ['shop.ox', 'page.ox', 'game.ox', 'unknown.ox']) expect(router.provedByOf(host, undefined)).toEqual([])
+    expect(router.answerOf('shop.ox', undefined)).toEqual({ decision: 'address', rows: ['address'] })
+  })
+
+  it('are replaced when the host is decided again with providers of its own, and gone when it is decided as anything but an address', () => {
+    const { router } = rig(group('.ox', integration('address'), engine()))
+    router.record('shop.ox', 'address', undefined, ['na'])
+    router.record('shop.ox', 'address', undefined, ['nb'])
+    expect(router.provedByOf('shop.ox', undefined)).toEqual(['nb'])
+    router.record('shop.ox', 'content', undefined, ['nb'])
+    expect(router.provedByOf('shop.ox', undefined)).toEqual([])
+    router.record('shop.ox', 'address', undefined)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual([])
+  })
+
+  it('are kept by an address answer that names none while the answer they were held with stands: a resolver\'s own cache of that answer reads through no node, and never lifts its cap', () => {
+    const { router, advance } = rig(group('.ox', integration('address'), engine()))
+    router.record('shop.ox', 'address', undefined, ['na'])
+    router.record('shop.ox', 'address', undefined)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual(['na'])
+    expect(router.answerOf('shop.ox', undefined)).toEqual({ decision: 'address', rows: ['address'], provedBy: ['na'] })
+    // Each answer renews the decision, so a cache that answers again and again goes on holding the providers.
+    advance(DECISION_TTL_MS - 1)
+    router.record('shop.ox', 'address', undefined)
+    advance(DECISION_TTL_MS - 1)
+    router.record('shop.ox', 'address', undefined)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual(['na'])
+  })
+
+  it('are not kept across a decision that stood for another route, another host, another kind of answer, or that has expired', () => {
+    const { router, advance } = rig(group('.ox', integration('address'), engine()))
+    router.record('shop.ox', 'address', 'nym', ['na'])
+    router.record('shop.ox', 'address', undefined)
+    router.record('page.ox', 'address', undefined)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual([])
+    expect(router.provedByOf('page.ox', undefined)).toEqual([])
+    router.record('shop.ox', 'address', undefined, ['na'])
+    router.record('shop.ox', 'content', undefined)
+    router.record('shop.ox', 'address', undefined)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual([])
+    router.record('shop.ox', 'address', undefined, ['na'])
+    advance(DECISION_TTL_MS)
+    router.record('shop.ox', 'address', undefined)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual([])
+  })
+
+  it('are none after the decision expires, and are a copy: changing what is read changes nothing the router holds', () => {
+    const { router, advance } = rig(group('.ox', integration('address'), engine()))
+    const given = ['na']
+    router.record('shop.ox', 'address', undefined, given)
+    given.push('forged');
+    (router.provedByOf('shop.ox', undefined) as string[]).push('forged')
+    expect(router.provedByOf('shop.ox', undefined)).toEqual(['na'])
+    advance(DECISION_TTL_MS)
+    expect(router.provedByOf('shop.ox', undefined)).toEqual([])
+    expect(router.answerOf('shop.ox', undefined)).toEqual({ decision: undefined, rows: [] })
+  })
+})
+
 describe('the snapshot', () => {
   it('holds the three sets and the count of decisions, and never a host', () => {
     const { router } = rig(group('.orv', integration('a')), group('.com', engine()), group('*', integration('x')))

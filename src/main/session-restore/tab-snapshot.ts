@@ -136,7 +136,8 @@ export function snapshotOf (record: TabRecord, wc: WebContents): TabSnapshot | n
     // Address and title only: `pageState` holds what was typed into forms.
     return sanitizeSnapshot({ url, title, pinned, tunnelChoice: record.tunnelChoice, ...boundHistory(entries.map((entry) => ({ url: entry.url, title: entry.title })), index) })
   }
-  if (record.isDashboardTab || wc.isDestroyed()) return null
+  // The page of an integration's dashboard in a tab of its own is served by a session that exists only while it runs: a tab brought back at its address would be a website's.
+  if (record.isDashboardTab || record.dashboardUrl !== undefined || wc.isDestroyed()) return null
   const title = wc.getTitle()
   // A reader tab's article is held in memory with the tab: what comes back is the page it was read from.
   if (record.internalPage === 'reader') {

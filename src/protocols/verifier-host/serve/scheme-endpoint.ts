@@ -7,9 +7,10 @@ import { MAX_ADDRESS_NAME } from '../../address.js'
 import type { ProtocolAddresses } from '../../address.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import { dnsRecordOf } from './scheme-dns-name.js'
+import type { FetchRoute } from '../protocol.js'
 
-/** What the endpoint asks of the row of a scheme: its one spelling of a name as written. */
-export type CanonicalOf = (scheme: string, written: string, signal?: AbortSignal, scope?: string, partition?: string) => Promise<string>
+/** What the endpoint asks of the row of a scheme: its one spelling of a name as written, in the route the request's connection arrived on. */
+export type CanonicalOf = (scheme: string, written: string, signal?: AbortSignal, scope?: string, partition?: string, route?: FetchRoute) => Promise<string>
 
 /** Every dot-separated label a DNS label, so the text can only be one host. */
 const isHostName = (name: string): boolean => name.split('.').every(isDnsLabel)
@@ -19,7 +20,7 @@ const isHostName = (name: string): boolean => name.split('.').every(isDnsLabel)
  * origin when the scheme follows names, with the row never asked; any other name to the origin of the spelling the row gives it. Throws a `ResolutionError`:
  * `invalid-name` for an address that is not valid, one the row refuses (its words on the error) or a spelling that cannot be a host.
  */
-export async function originOfAddress (addresses: ProtocolAddresses, claim: SchemeClaim, written: string, canonical: CanonicalOf, signal?: AbortSignal, scope?: string, partition?: string): Promise<string> {
+export async function originOfAddress (addresses: ProtocolAddresses, claim: SchemeClaim, written: string, canonical: CanonicalOf, signal?: AbortSignal, scope?: string, partition?: string, route?: FetchRoute): Promise<string> {
   const { scheme } = claim
   const shown = `${scheme}://${written.slice(0, MAX_ADDRESS_NAME)}`
   let decoded: string
@@ -34,7 +35,7 @@ export async function originOfAddress (addresses: ProtocolAddresses, claim: Sche
   const named = claim.followsNames && isHostName(decoded.toLowerCase()) ? addresses.nameOrigin(decoded) : undefined
   if (named !== undefined) return named
   // A DNS name is no spelling a row gives: the browser reads what it publishes when the page is mounted, so its one spelling is the name itself.
-  const name = dnsRecordOf(addresses, claim, decoded) !== undefined ? decoded.toLowerCase() : await canonical(scheme, decoded, signal, scope, partition)
+  const name = dnsRecordOf(addresses, claim, decoded) !== undefined ? decoded.toLowerCase() : await canonical(scheme, decoded, signal, scope, partition, route)
   const origin = addresses.originFor(scheme, name)
   if (origin === undefined) throw new ResolutionError('invalid-name', `${scheme}://${name.slice(0, MAX_ADDRESS_NAME)} is too long, or not lowercase, to be a host of its own`)
   return origin

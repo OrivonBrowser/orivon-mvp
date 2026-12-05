@@ -26,6 +26,7 @@ import { judgedLevelCountsAt, nameBinding } from '../../trust/name-binding.js'
 import type { NameBinding, ShownAt } from '../../trust/name-binding.js'
 import { originHost } from '../../trust/home-line.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
+import { UNREPLIED_ROW } from '../../protocols/verifier-host/protocol.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import { NO_MIX } from '../../trust/score-mix.js'
 import type { Mix, MixWarning } from '../../trust/score-mix.js'
@@ -279,6 +280,8 @@ export function sourceCapFrom (source: string, rating: SourceRating): SourceCap 
  */
 export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
   if (loaded === undefined) return undefined
+  // A record main could not tie to a row it replied for: no rating of any row applies to it, so it lends no more than Level 1 and no provider is asked.
+  if (loaded.row === UNREPLIED_ROW) return { level: 1, source: loaded.name, rated: false }
   return sourceCapFrom(loaded.name, levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const))
 }
 

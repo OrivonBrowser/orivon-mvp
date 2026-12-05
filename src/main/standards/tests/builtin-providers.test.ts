@@ -5,9 +5,8 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { BUILTIN_CONNECTION, connectionLine, rateBuiltins } from '../builtin-providers/builtin-connection.js'
-import { createEthNetProvider, ETH_NET_PROVIDER_ID } from '../builtin-providers/eth-net.js'
+import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createGnosisNetProvider, GNOSIS_NET_PROVIDER_ID } from '../builtin-providers/gnosis-net.js'
-import { createEnsNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import { createConnectionLevels } from '../connection-levels.js'
@@ -237,13 +236,8 @@ describe('ETH_NET_0_1 over the light client', () => {
     expect(await answer(null)).toBe('invalid')
   })
 
-  it('says it is switched off while the browser says the light client is, and is never read as off when the browser says nothing', () => {
-    let off = true
-    const provider = createEthNetProvider(verifierOf(), { ...env, lightClientOff: () => off })
-    expect(provider.switchedOff?.()).toBe(true)
-    off = false
-    expect(provider.switchedOff?.()).toBe(false)
-    expect(createEthNetProvider(verifierOf(), env).switchedOff).toBeUndefined()
+  it('says Gnosis Chain\'s provider is switched off while the browser says the light client is, and is never read as off when the browser says nothing; the test node is never off', () => {
+    expect(createEthNetProvider(verifierOf(), { ...env, lightClientOff: () => true }).switchedOff).toBeUndefined()
     expect(createGnosisNetProvider(verifierOf(), { ...env, lightClientOff: () => true }).switchedOff?.()).toBe(true)
     expect(createGnosisNetProvider(verifierOf(), env).switchedOff).toBeUndefined()
   })
@@ -260,14 +254,13 @@ describe('an installed app on a tunnel', () => {
   const appCtx: ProviderContext = { depth: 1, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
   const routedEnv = (routed: (origin: string) => boolean): BuiltinEnvironment => ({ now: () => NOW, partiesOf: (context) => context === appCtx ? { caller: APP } : undefined, routedApp: routed })
 
-  it('has no Ethereum or name call answered from this computer\'s address, because the host carries no app\'s route', async () => {
+  it('has no Ethereum call answered from this computer\'s address, because the host carries no app\'s route', async () => {
     const verifier = verifierOf()
     const routed = routedEnv((origin) => origin === APP)
     const calls: Array<[string, Promise<unknown>]> = [
       ['getBalance', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'getBalance', [ADDRESS], appCtx)],
       ['call', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'call', [{ to: ADDRESS }], appCtx)],
-      ['sendRawTransaction', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2])], appCtx)],
-      ['resolve', createEnsNamesProvider(verifier, routed).call('NAMES_0_1', 'resolve', ['bisq.eth'], appCtx)]
+      ['sendRawTransaction', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2])], appCtx)]
     ]
     for (const [name, pending] of calls) expect(await failure(pending), name).toBe('unavailable')
     for (const request of Object.values(verifier)) expect(request).not.toHaveBeenCalled()
@@ -333,19 +326,17 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
 })
 
 describe('the connection levels Orivon gives what it ships', () => {
-  it('rates Helios, the Gnosis light client and the ENS resolver that reads through Helios 2, by Orivon', () => {
+  it('rates Gnosis Chain\'s light client 2, by Orivon', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
-    expect(levels.levelOf(ETH_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
-    expect(levels.levelOf(ENS_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
     expect(levels.levelOf(GNOSIS_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
-    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ETH_NET_PROVIDER_ID, ENS_PROVIDER_ID, GNOSIS_NET_PROVIDER_ID].sort())
+    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([GNOSIS_NET_PROVIDER_ID].sort())
   })
 
   it('says it as the person reads it, and says "not rated" for a provider nobody rated', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
-    expect(connectionLine(levels.levelOf(ETH_NET_PROVIDER_ID))).toBe('Integration L2 · Orivon')
+    expect(connectionLine(levels.levelOf(GNOSIS_NET_PROVIDER_ID))).toBe('Integration L2 · Orivon')
     expect(connectionLine(levels.levelOf('someone-else'))).toBe('Integration not rated')
   })
 })

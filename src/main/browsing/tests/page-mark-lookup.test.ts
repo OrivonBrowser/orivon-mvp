@@ -9,6 +9,11 @@ import { parseMarks } from '../../../trust/provider-marks.js'
 import type { ProviderMarks } from '../../../trust/provider-marks.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const BASE = 'http://127.0.0.1:7860/score'
 // The package that serves ipfs:// has its rows in the registry, as in a running browser.

@@ -1,12 +1,11 @@
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { AccountProvider } from '../../../wallet/account.js'
 import { compatibleAccounts } from '../../../wallet/triage.js'
 import type { AccountOffer, TriageSources } from '../../../wallet/triage.js'
 import type { AccountDescriptor } from '../../../contracts/index.js'
 import type { BalanceQuery, BalanceSnapshot } from '../balances.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
-import { NO_KEYRING_WORDS } from '../wallet-health.js'
-import type { AccountHealth } from '../wallet-health.js'
+
 import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../wallet-popover-view.js'
 import type { PopoverView } from '../wallet-popover-view.js'
 import { createWalletSummary, refOf } from '../wallet-summary.js'
@@ -14,6 +13,7 @@ import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { BTC_ADDRESS_0, ETH_ADDRESS_0, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
+import { withTestLists } from './wallet-lists.js'
 
 const NOW = 1_700_000_000_000
 const PENDING: BalanceSnapshot = { ethereum: { state: 'pending' }, bitcoin: { state: 'pending' }, prices: {} }
@@ -23,7 +23,6 @@ interface Options {
   readonly allowedInPrivate?: boolean
   readonly testnets?: boolean
   readonly ethNode?: 'on' | 'starting' | 'off'
-  readonly health?: AccountHealth
   readonly snapshot?: BalanceSnapshot
   readonly accounts?: readonly { readonly entryId: string, readonly provider: AccountProvider }[]
   readonly sources?: (real: TriageSources) => TriageSources
@@ -32,16 +31,15 @@ interface Options {
 async function summaryOf (fixture: WalletFixture, options: Options = {}) {
   const service = options.accounts === undefined
     ? fixture.service
-    : createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => options.accounts ?? [], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
+    : createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => options.accounts ?? [], triage: fixture.triage, kindOf: () => undefined, installed: fixture.installed, events: createWalletEvents() })
   const sources = vi.fn(async () => options.sources === undefined ? await service.sources() : options.sources(await service.sources()))
   const peeked: Array<Pick<BalanceQuery, 'accountKey' | 'network'>> = []
   const read = vi.fn(async (query: BalanceQuery) => { void query; return options.snapshot ?? PENDING })
   const summary = createWalletSummary({
     isPrivate: options.isPrivate ?? false,
     allowedInPrivate: () => options.allowedInPrivate ?? false,
-    health: () => options.health ?? { status: 'working' },
     sources,
-    accountOf: (entryId) => entryId === MNEMONIC_ACCOUNT_ID ? fixture.account : service.accountOf(entryId),
+    accountOf: (entryId) => entryId === FIXTURE_ACCOUNT_ID ? fixture.account : service.accountOf(entryId),
     triage: () => fixture.triage.state(),
     balances: { peek: (query) => { peeked.push(query); return options.snapshot ?? PENDING }, read },
     recent: (limit) => fixture.log.recent(limit),
@@ -72,7 +70,7 @@ describe('the wallet popover in a private window', () => {
   it('says the account works on sites when an Account is allowed in private windows, lists nothing and has no hint', async () => {
     const fixture = await walletFixture()
     const { summary, sources, read } = await summaryOf(fixture, { isPrivate: true, allowedInPrivate: true })
-    expect((await summary.build({ account: refOf({ entryId: MNEMONIC_ACCOUNT_ID, accountId: fixture.accountId }), network: 'sepolia' })).view).toEqual({ state: 'private', notice: PRIVATE_ALLOWED })
+    expect((await summary.build({ account: refOf({ entryId: FIXTURE_ACCOUNT_ID, accountId: fixture.accountId }), network: 'sepolia' })).view).toEqual({ state: 'private', notice: PRIVATE_ALLOWED })
     expect(sources).not.toHaveBeenCalled()
     expect(read).not.toHaveBeenCalled()
   })
@@ -122,11 +120,11 @@ describe('the account and its rows', () => {
       getAccountDescriptor: async () => await fixture.account.getAccountDescriptor(first.id),
       accountGetKey: async (_id, request) => await fixture.account.accountGetKey(first.id, request)
     }
-    const { summary } = await summaryOf(fixture, { accounts: [{ entryId: MNEMONIC_ACCOUNT_ID, provider: both }] })
+    const { summary } = await summaryOf(fixture, { accounts: [{ entryId: FIXTURE_ACCOUNT_ID, provider: both }] })
     const plain = ready((await summary.build({})).view)
     expect(plain.accounts.map((account) => account.label)).toEqual(['Main account', 'Savings'])
     expect(plain.account.label).toBe('Main account')
-    const chosen = ready((await summary.build({ account: refOf({ entryId: MNEMONIC_ACCOUNT_ID, accountId: 'second' }) })).view)
+    const chosen = ready((await summary.build({ account: refOf({ entryId: FIXTURE_ACCOUNT_ID, accountId: 'second' }) })).view)
     expect(chosen.account.label).toBe('Savings')
     const unknown = ready((await summary.build({ account: refOf({ entryId: 'builtin:nothing', accountId: 'x' }) })).view)
     expect(unknown.account.label).toBe('Main account')
@@ -143,8 +141,8 @@ describe('the account and its rows', () => {
       getAccountDescriptor: async () => await fixture.account.getAccountDescriptor(first.id),
       accountGetKey: async (_id, request) => await fixture.account.accountGetKey(first.id, request)
     }
-    const { summary } = await summaryOf(fixture, { accounts: [{ entryId: MNEMONIC_ACCOUNT_ID, provider: both }] })
-    const view = ready((await summary.build({ account: refOf({ entryId: MNEMONIC_ACCOUNT_ID, accountId: 'second' }) })).view)
+    const { summary } = await summaryOf(fixture, { accounts: [{ entryId: FIXTURE_ACCOUNT_ID, provider: both }] })
+    const view = ready((await summary.build({ account: refOf({ entryId: FIXTURE_ACCOUNT_ID, accountId: 'second' }) })).view)
     expect(view.accounts.map((account) => account.label)).toEqual(['Main account', 'Main acc from keys.example'])
     expect(view.account.label).toBe('Main acc from keys.example')
   })
@@ -153,7 +151,7 @@ describe('the account and its rows', () => {
     const fixture = await walletFixture()
     const vaultKey: AccountDescriptor = { algorithm: { mode: 'symmetric', scheme: 'os-keyring', capabilities: ['password-entry'] }, key: { keyList: [], held: 'here' }, context: { maxPayloadSize: 1024 } }
     const withVault = (real: TriageSources): TriageSources => {
-      const row = real.entries.find((entry) => entry.id === MNEMONIC_ACCOUNT_ID)
+      const row = real.entries.find((entry) => entry.id === FIXTURE_ACCOUNT_ID)
       if (row === undefined) throw new Error('the fixture registers the built-in Account')
       const summary = real.accounts[0]?.summary
       if (summary === undefined) throw new Error('the fixture has an account')
@@ -163,7 +161,7 @@ describe('the account and its rows', () => {
     const { summary, sources } = await summaryOf(fixture, { sources: withVault })
     const extended = withVault(await fixture.service.sources())
     for (const code of ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1']) {
-      expect(compatibleAccounts(extended, code).map((found) => found.offer.entryId), code).toEqual([MNEMONIC_ACCOUNT_ID])
+      expect(compatibleAccounts(extended, code).map((found) => found.offer.entryId), code).toEqual([FIXTURE_ACCOUNT_ID])
     }
     const view = ready((await summary.build({ account: refOf({ entryId: 'builtin:vault', accountId: 'vault' }) })).view)
     expect(view.accounts.map((account) => account.label)).toEqual(['Main account'])
@@ -175,23 +173,8 @@ describe('the account and its rows', () => {
 describe('the states with no account to show', () => {
   const noAccounts = { accounts: [] }
 
-  it('says the account is being set up while the first start has not finished', async () => {
-    const { summary } = await summaryOf(await walletFixture(), { ...noAccounts, health: { status: 'starting' } })
-    expect((await summary.build({})).view).toEqual({ state: 'setting-up' })
-  })
-
-  it('says the keyring is missing when that is why no account was made, and keeps the reason for the report', async () => {
-    const { summary } = await summaryOf(await walletFixture(), { ...noAccounts, health: { status: 'needs-setup', reason: NO_KEYRING_WORDS } })
-    expect((await summary.build({})).view).toEqual({ state: 'needs-setup', keyring: true, reason: NO_KEYRING_WORDS })
-  })
-
-  it('says it needs setup without blaming the keyring for another reason', async () => {
-    const { summary } = await summaryOf(await walletFixture(), { ...noAccounts, health: { status: 'needs-setup', reason: 'the account could not be saved' } })
-    expect((await summary.build({})).view).toEqual({ state: 'needs-setup', keyring: false, reason: 'the account could not be saved' })
-  })
-
-  it('has no account to show when the wallet works and holds none', async () => {
-    const { summary } = await summaryOf(await walletFixture(), { ...noAccounts, health: { status: 'working' } })
+  it('has no account to show when no Account is installed', async () => {
+    const { summary } = await summaryOf(await walletFixture(), noAccounts)
     expect((await summary.build({})).view).toEqual({ state: 'no-account' })
   })
 })
@@ -311,7 +294,7 @@ describe('the backup line', () => {
   async function withBackup (fixture: WalletFixture, backedUp: boolean, snapshot: BalanceSnapshot) {
     const listed = await fixture.account.accountList()
     const provider: AccountProvider = { ...fixture.account, accountList: async () => listed.map((account) => ({ ...account, backedUp })) }
-    return (await summaryOf(fixture, { snapshot, accounts: [{ entryId: MNEMONIC_ACCOUNT_ID, provider }] })).summary
+    return (await summaryOf(fixture, { snapshot, accounts: [{ entryId: FIXTURE_ACCOUNT_ID, provider }] })).summary
   }
 
   it('shows while the account is not backed up and holds coins', async () => {
@@ -330,7 +313,7 @@ describe('the backup line', () => {
 
 describe('recent activity', () => {
   const entry = (at: number, extra: Partial<Parameters<WalletFixture['log']['append']>[0]> = {}) => ({
-    at, principal: SITE, accountEntryId: MNEMONIC_ACCOUNT_ID, accountId: 'x', kind: 'sign' as const, operation: 'eth-transaction', scheme: 'secp256k1', path: 'm/44\'/60\'/0\'/0/0', outcome: 'signed' as const, ...extra
+    at, principal: SITE, accountEntryId: FIXTURE_ACCOUNT_ID, accountId: 'x', kind: 'sign' as const, operation: 'eth-transaction', scheme: 'secp256k1', path: 'm/44\'/60\'/0\'/0/0', outcome: 'signed' as const, ...extra
   })
 
   it('says nothing was signed when the log has no line of the account', async () => {
@@ -372,23 +355,11 @@ describe('recent activity', () => {
 })
 
 describe('where a button leads', () => {
-  it('opens the wallet page, the import view, the Send view, and the backup page of the shown built-in account', async () => {
+  it('opens the wallet page, the Send view, and the Accounts list where an Account is set up and backed up, never a path built from an account id', async () => {
     const fixture = await walletFixture()
     const { summary } = await summaryOf(fixture)
-    const built = await summary.build({})
-    expect(summary.addressOf('wallet', built.shown)).toBe('orivon://wallet')
-    expect(summary.addressOf('import', built.shown)).toBe('orivon://wallet/import')
-    expect(summary.addressOf('send', built.shown)).toBe('orivon://wallet/send')
-    expect(summary.addressOf('send', undefined)).toBe('orivon://wallet/send')
-    expect(summary.addressOf('backup', built.shown)).toBe(`orivon://wallet/accounts/${encodeURIComponent(fixture.accountId)}`)
-    expect(summary.addressOf('backup', undefined)).toBe('orivon://wallet/accounts')
-  })
-
-  it('sends the backup of an account an installed provider keeps to the list of accounts, never a path built from its ids', async () => {
-    const fixture = await walletFixture()
-    const { summary } = await summaryOf(fixture)
-    const built = await summary.build({})
-    const other = built.shown === undefined ? undefined : { ...built.shown, account: { entryId: 'integration:https://vendor.example#account', accountId: '../../x' } }
-    expect(summary.addressOf('backup', other)).toBe('orivon://wallet/accounts')
+    expect(summary.addressOf('wallet')).toBe('orivon://wallet')
+    expect(summary.addressOf('send')).toBe('orivon://wallet/send')
+    expect(summary.addressOf('accounts')).toBe('orivon://integrations/type/account')
   })
 })

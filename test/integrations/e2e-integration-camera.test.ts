@@ -1,7 +1,7 @@
 // An Account that holds the camera grant, in its hidden host and in its panel. The panel of a sheet that shows it is given a video track when
 // it asks, with no question, and the line over the panel says the camera is on from then until the panel ends; the hidden host, the
 // microphone (alone or beside the camera), the screen, a frame inside the panel and an Account that does not declare the camera are
-// refused; switching the grant off closes the panel and ends the host, and a later request is read from the record again. A generated
+// refused; switching the grant off closes the panel and ends the host, and a later request is read from the ledger again. A generated
 // camera stands in for the device; the flag that skips the permission question is never used.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-camera.test.ts
@@ -87,7 +87,7 @@ it('[app:account-panel-camera-opens-in-its-sheet] gives the panel of an Account\
   }
 }, QA_TEST_TIMEOUT_MS * 4)
 
-it('[app:account-panel-camera-grant-switch-ends-it] closes the panel and ends the host when the camera row is switched off, refuses the next request, and answers from the record again once it is back on', async () => {
+it('[app:account-panel-camera-grant-switch-ends-it] [app:account-devices-and-camera-are-ledger-grants] closes the panel and ends the host when the camera row is switched off, refuses the next request, and answers from the ledger again once it is back on', async () => {
   const run = await launchCameraSite()
   const { app } = run
   try {
@@ -97,7 +97,7 @@ it('[app:account-panel-camera-grant-switch-ends-it] closes the panel and ends th
     expect(await bandWhen(first.sheet, true)).toBe(CAMERA_LINE)
 
     // The camera the panel holds is not left running: the panel closes, its line stops saying the camera is on, and the host leaves.
-    await seam(app, 'setGrant', PRINCIPAL, 'camera', false)
+    await seam(app, 'setGrant', PRINCIPAL, 'capability:media.camera', false)
     expect(await panelGone(app)).toBe(true)
     expect(await bandWhen(first.sheet, false)).toBe(PLAIN_LINE)
     expect(await waitFor(async () => !(await seam<string[]>(app, 'live')).includes(PRINCIPAL), 30_000)).toBe(true)
@@ -108,8 +108,8 @@ it('[app:account-panel-camera-grant-switch-ends-it] closes the panel and ends th
     expect(await askFromPanel(second.panel, 'cam')).toBe(REFUSED)
     expect(await bandOf(second.sheet)).toEqual({ title: PLAIN_LINE, camera: null })
 
-    // The record is read at each request: the same panel is given the camera once the row is on, with no restart.
-    await seam(app, 'setGrant', PRINCIPAL, 'camera', true)
+    // The ledger is read at each request: the same panel is given the camera once the row is on, with no restart.
+    await seam(app, 'setGrant', PRINCIPAL, 'capability:media.camera', true)
     expect(await askFromPanel(second.panel, 'cam')).toBe('tracks:video:live')
     expect(await bandWhen(second.sheet, true)).toBe(CAMERA_LINE)
     await finishConfirm(app, second.n)

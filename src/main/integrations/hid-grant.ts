@@ -1,34 +1,40 @@
-// The USB devices an installed Account may be offered now: the filters it declares, while a row of it is on and the person's record
-// holds the device grant switched on. Read on every device decision, never kept. Plain TypeScript over the stores.
-import { hidFilterToPattern } from '../../broker/policy/hid-pattern.js'
+// The USB devices an installed Account may be offered now: the filters the ledger holds for its principal under `devices.hid`, while a row of it
+// is on, its record is not waiting for the person and its declaration still lists the filters. Read on every device decision, never kept.
+// Plain TypeScript over the stores and the ledger.
 import type { Principal } from '../../broker/policy/principal.js'
-import type { Pattern } from '../../contracts/index.js'
-import { HID_GRANT_ID } from '../../standards/risk-table.js'
+import type { Integration, Pattern } from '../../contracts/index.js'
 import type { IntegrationsService } from './integrations-service.js'
+import type { LedgerReading } from './ledger-reading.js'
 
-/** The patterns of the declared filters, or undefined while the grant is not held: not an installed Account, every row off, no filters, or the row switched off. */
-export function hidPatternsOf (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, principal: Principal): readonly Pattern[] | undefined {
+type Stores = Pick<IntegrationsService, 'entries' | 'grants'>
+
+/** Whether the declaration of an installed Account lists device filters. */
+const listsFilters = (declaration: Integration | undefined): boolean => (declaration?.capabilities?.devices?.hid?.length ?? 0) > 0
+
+/** The patterns of the device grant the ledger holds for `principal`, or undefined while it is not held: not an installed Account, every row off, no filters declared, nothing granted. */
+export function hidPatternsOf (integrations: Stores, ledger: LedgerReading, principal: Principal): readonly Pattern[] | undefined {
   const row = integrations.entries().find((entry) => !entry.builtIn && entry.principal === principal && entry.state !== 'off')
   const declaration = row?.declaration
-  if (declaration?.type !== 'account' || declaration.hid === undefined || declaration.hid.length === 0) return undefined
+  if (declaration?.type !== 'account' || !listsFilters(declaration)) return undefined
   const record = integrations.grants.get(principal)
-  if (record === undefined || record.type !== 'account' || record.stopped !== undefined || !record.grants.some((item) => item.id === HID_GRANT_ID && item.on)) return undefined
-  return declaration.hid.map(hidFilterToPattern)
+  if (record === undefined || record.type !== 'account' || record.stopped !== undefined) return undefined
+  const granted = ledger.grantedPatternsSync(principal, 'devices.hid')
+  return granted === undefined || granted.length === 0 ? undefined : granted
 }
 
 /** Whether the Account holds its device grant now. */
-export const holdsHid = (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, principal: Principal): boolean => hidPatternsOf(integrations, principal) !== undefined
+export const holdsHid = (integrations: Stores, ledger: LedgerReading, principal: Principal): boolean => hidPatternsOf(integrations, ledger, principal) !== undefined
 
 /**
  * Whether the Account that was granted devices is no longer an Account with that grant to keep: it is removed, declares no filters any
- * more, or the person switched the row off. Switching the whole Account off, or its publisher waiting to be accepted, is not an end:
+ * more, or the ledger no longer holds the grant. Switching the whole Account off, or its publisher waiting to be accepted, is not an end:
  * its devices are not handed out meanwhile (`hidPatternsOf`) and are there again when it is back.
  */
-export function hidGrantEnded (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, principal: Principal): boolean {
+export function hidGrantEnded (integrations: Stores, ledger: LedgerReading, principal: Principal): boolean {
   const row = integrations.entries().find((entry) => !entry.builtIn && entry.principal === principal)
   if (row === undefined) return true
   const declaration = row.declaration
-  if (declaration?.type !== 'account' || declaration.hid === undefined || declaration.hid.length === 0) return true
-  const record = integrations.grants.get(principal)
-  return record !== undefined && !record.grants.some((item) => item.id === HID_GRANT_ID && item.on)
+  if (declaration?.type !== 'account' || !listsFilters(declaration)) return true
+  const granted = ledger.grantedPatternsSync(principal, 'devices.hid')
+  return granted === undefined || granted.length === 0
 }

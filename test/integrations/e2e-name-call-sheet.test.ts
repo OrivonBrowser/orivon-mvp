@@ -11,10 +11,12 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
+import { namehash } from 'viem'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
 import { dispatcher, describing, FUNCTIONS, hashOf as codeHashOf, NAMESPACE, resolverOf, SET_CONTENT, SIGNATURES, SIGNATURES_WITH_CONTENT } from '../../src/main/integrations/tests/name-call-world.js'
+import { MAYBE_INHERITED_WORDS } from '../../src/wallet/eth/decoders/name-calls.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
@@ -26,7 +28,7 @@ import { selfSigned } from '../support/self-signed.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { runCode, verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
-import { CHANGED, claimData, CONTENT_HELD_ADDRESS, contenthashOf, declaredChain, HELD_BY, HOLDER_SELECTOR, hashOf, labelOf, linesOf, operationFiles, PROVEN_BLOCK, rowOf, setContentData, setTextData, sheetAfter, sheetOf as readSheet, UNKNOWN, WORDS_FROM } from './name-call-support.js'
+import { CHANGED, claimData, CONTENT_HELD_ADDRESS, contenthashOf, declaredChain, HELD_BY, HOLDER_SELECTOR, hashOf, labelOf, linesOf, operationFiles, PROVEN_BLOCK, rowOf, setContentByHashData, setContentData, setTextData, sheetAfter, sheetOf as readSheet, UNKNOWN, WORDS_FROM } from './name-call-support.js'
 import type { CallSheet, Held, SheetRig } from './name-call-support.js'
 import { providerRows, startProvider } from './score-providers-support.js'
 import type { Provider } from './score-providers-support.js'
@@ -48,6 +50,8 @@ const SHIFTED_IMPLEMENTATION = `0x${'99'.repeat(20)}`
 const REDIRECTED = `0x${'aa'.repeat(20)}`
 /** A contract that points a name at an address, and the relay and the key the fixture node's IPFS side needs. */
 const CONTENT = `0x${'bb'.repeat(20)}`
+/** The same code, declared by a resolver that reads a name as its hash. */
+const HASHED = `0x${'cc'.repeat(20)}`
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 /** A key nobody made on this computer. */
 const FOREIGN_KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
@@ -61,13 +65,14 @@ const pointing = dispatcher(SIGNATURES_WITH_CONTENT)
 const deployed = new Map<string, Held>([
   [REGISTRY, { code: honest }], [UNLISTED, { code: honest }], [SPLIT, { code: honest }], [MOVED, { code: rewritten }],
   [PROXY, { code: forwarding, implementation: IMPLEMENTATION }], [SHIFTED, { code: forwarding, implementation: REDIRECTED }],
-  [IMPLEMENTATION, { code: honest }], [SHIFTED_IMPLEMENTATION, { code: honest }], [CONTENT, { code: pointing }]
+  [IMPLEMENTATION, { code: honest }], [SHIFTED_IMPLEMENTATION, { code: honest }], [CONTENT, { code: pointing }], [HASHED, { code: pointing }]
 ])
 
 const contractAt = (address: string, code: Uint8Array = honest) => describing({ code }, { address })
 const behind = (address: string, implementation: string) => describing({ code: forwarding }, { address, namespace: PROXIED, implementation: { address: implementation, codeHash: codeHashOf(honest) } })
 
-const contracts = [contractAt(REGISTRY), contractAt(UNLISTED), contractAt(SPLIT), contractAt(MOVED), describing({ code: pointing }, { address: CONTENT, functions: [...FUNCTIONS, SET_CONTENT] })]
+const contracts = [contractAt(REGISTRY), contractAt(UNLISTED), contractAt(SPLIT), contractAt(MOVED), describing({ code: pointing }, { address: CONTENT, functions: [...FUNCTIONS, SET_CONTENT] }),
+  describing({ code: pointing }, { address: HASHED, functions: [{ ...SET_CONTENT, args: [{ role: 'name', as: 'namehash' }, { role: 'value', as: 'contenthash' }] }] })]
 const proxied = [behind(PROXY, IMPLEMENTATION), behind(SHIFTED, SHIFTED_IMPLEMENTATION)]
 const hashes = Object.fromEntries([...contracts, ...proxied].map((contract) => [contract.address, hashOf(contract)]))
 
@@ -88,8 +93,8 @@ beforeAll(async () => {
   node = await startNamedGateway({}, { features: 'add,pin,car,provide,ipns', network: createFixtureNetwork() })
   publicGateway = await startNamedGateway({})
   const tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-name-call-sheet-')), ['127.0.0.1'])
-  first = await startProvider(tls, FIRST, {}, filesConfirming([REGISTRY, SPLIT, MOVED, PROXY, SHIFTED, CONTENT]))
-  second = await startProvider(tls, SECOND, {}, filesConfirming([REGISTRY, MOVED, PROXY, SHIFTED, CONTENT]))
+  first = await startProvider(tls, FIRST, {}, filesConfirming([REGISTRY, SPLIT, MOVED, PROXY, SHIFTED, CONTENT, HASHED]))
+  second = await startProvider(tls, SECOND, {}, filesConfirming([REGISTRY, MOVED, PROXY, SHIFTED, CONTENT, HASHED]))
   const launched = await launchShell({
     args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
     env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ORIVON_TEST_ETH_PROVEN_BLOCK: PROVEN_BLOCK, ...ipfsGatewayEnv(publicGateway), ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`, ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' },
@@ -130,6 +135,8 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers co
   expect(rowOf(claim, 'Holder now')).toBe(`${HELD_BY} (not verified)`)
   expect(rowOf(claim, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
   expect(claim.chips).toEqual(['This name already belongs to another address'])
+  expect(claim.readBy, 'the browser read a call it confirmed, so the sheet names the browser as its reader and no Crypto').toContain('Read by Orivon')
+  expect(claim.readBy).not.toContain('Orivon Ethereum')
   expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name by demo: now unproven, code proven`])
   const asked = rpc.calls.filter((call) => call.method === 'eth_call' && String((call.params[0] as { to?: string }).to).toLowerCase() === REGISTRY)
   expect(asked.map((call) => String((call.params[0] as { data?: string }).data))).toEqual([`0x${HOLDER_SELECTOR}${labelOf('alice').slice(2)}`])
@@ -144,6 +151,7 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers co
 
   const plain = await sheetOf('declared-unlisted', UNLISTED, claimData('alice'))
   expect(plain.headline).toMatch(UNKNOWN)
+  expect(plain.readBy, 'a call no declaration describes is read by the wallet package\'s Ethereum Crypto, named as an installed one').toContain('Read by Orivon Ethereum (as it names itself)')
   expect([claim.risk, claim.confirm, claim.operation]).toEqual([plain.risk, plain.confirm, plain.operation])
 }, QA_TEST_TIMEOUT_MS * 3)
 
@@ -217,4 +225,23 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] says on the sheet of a call th
   expect(rowOf(foreign, 'Published here')).toBeUndefined()
   expect(foreign.chips).toEqual(['Not published here for this site: make sure you control it'])
   expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record by demo: now unproven, code proven`, `${WORDS_FROM} set-record by demo: now unproven, code proven`])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:eth-0-1-sign-shows-an-integrations-word-on-a-names-other-records] draws the cautious words for the other records of a name when the call carries no word from the answering integration, as a row the browser wrote itself, outside the box of what the request says', async () => {
+  const sheet = await sheetAfter(rig(), 'declared-content-no-word', CONTENT, [IPFS], async () => setContentData('alice', contenthashOf(`ipns://${FOREIGN_KEY}`)))
+  expect(sheet.shellRows).toContain(`Other records: ${MAYBE_INHERITED_WORDS}`)
+  expect(sheet.payloadRows.some((row) => row.startsWith('Other records: '))).toBe(false)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:eth-0-1-sign-reads-a-declared-name-call-by-its-namehash] draws the hash, says the browser cannot tell which name a call that gives the name only as its hash changes when the page carries no name, and still shows what the hash holds now as the browser read it', async () => {
+  const before = lines().length
+  const sheet = await sheetAfter(rig(), 'declared-content-by-hash', HASHED, [], async () => setContentByHashData('alice.demo', contenthashOf(`ipns://${FOREIGN_KEY}`)))
+  expect(sheet.headline).toBe('Change where a name points')
+  expect(rowOf(sheet, 'Node')).toBe(namehash('alice.demo'))
+  expect(rowOf(sheet, 'Name')).toBeUndefined()
+  expect(rowOf(sheet, 'Now')).toBe(`${CONTENT_HELD_ADDRESS} (not verified)`)
+  expect(rowOf(sheet, 'New')).toBe(`ipns://${FOREIGN_KEY}`)
+  expect(rowOf(sheet, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
+  expect(sheet.chips).toContain('The browser cannot tell which name this changes')
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} set-record by demo: now unproven, code proven`])
 }, QA_TEST_TIMEOUT_MS * 2)

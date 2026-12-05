@@ -46,6 +46,11 @@ export interface HostSessionSpec {
   readonly devices?: boolean
   /** The session answers the camera for the panel of this integration, from the same record. Every other session denies every `media` question. */
   readonly camera?: boolean
+  /**
+   * Whether a row of the integration lets it run now (`integrationRuns`), read at every device and camera question: an integration that is switched off, or whose rows are gone,
+   * is given neither, whatever the record says and whether or not its host has left. Absent, the session is given no say on that and answers no.
+   */
+  readonly runs?: () => boolean
 }
 
 const sealedFor = new WeakMap<Session, string>()
@@ -117,36 +122,40 @@ function noOnFailure (decide: () => boolean): boolean {
  * integration's own origin: the handlers close over the principal, so nothing the session's pages say can name another. The `hid` check
  * and the device handler go to the device feature, `media` to `panel-camera.ts`; every other permission is refused as before.
  */
-function answerGrants (target: Session, origin: string, principal: string, answers: { readonly devices: boolean, readonly camera: boolean }): void {
+function answerGrants (target: Session, origin: string, principal: string, answers: { readonly devices: boolean, readonly camera: boolean, readonly runs: () => boolean }): void {
+  const runs = (): boolean => noOnFailure(answers.runs)
   if (answers.devices) {
-    target.setDevicePermissionHandler((details) => details.deviceType === 'hid' && originFromUrl(details.origin) === origin && integrationHid()?.devicePermission(principal, details.device) === true)
+    target.setDevicePermissionHandler((details) => runs() && details.deviceType === 'hid' && originFromUrl(details.origin) === origin && integrationHid()?.devicePermission(principal, details.device) === true)
   }
   target.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
-    if (permission === 'media') return answers.camera && noOnFailure(() => cameraCheckAllowed(principal, origin, contents, requestingOrigin, details))
-    return answers.devices && permission === 'hid' && originFromUrl(requestingOrigin) === origin && (details.embeddingOrigin === undefined || originFromUrl(details.embeddingOrigin) === origin) && integrationHid()?.mayUse(principal) === true
+    if (permission === 'media') return answers.camera && runs() && noOnFailure(() => cameraCheckAllowed(principal, origin, contents, requestingOrigin, details))
+    return answers.devices && permission === 'hid' && runs() && originFromUrl(requestingOrigin) === origin && (details.embeddingOrigin === undefined || originFromUrl(details.embeddingOrigin) === origin) && integrationHid()?.mayUse(principal) === true
   })
   if (answers.camera) {
     target.setPermissionRequestHandler((contents, permission, callback, details) => {
-      callback(permission === 'media' && noOnFailure(() => cameraRequestAllowed(principal, origin, contents, details)))
+      callback(permission === 'media' && runs() && noOnFailure(() => cameraRequestAllowed(principal, origin, contents, details)))
     })
   }
 }
 
 /** Whether each session's latest start gave it device questions; its listeners read this when an event comes, so the latest start decides. */
 const answersDevices = new WeakMap<Session, boolean>()
+/** Whether the integration may run, as each session's latest start was given it. */
+const runsOf = new WeakMap<Session, () => boolean>()
 
 /**
  * `requestDevice()` in this session: served to a panel the confirmation sheet shows, cancelled for anyone else (the hidden host included),
  * and never left to Electron, whose own answer is the first device in the list. Registered once per session, however often a host starts.
  */
-function answerSelections (target: Session, principal: string, devices: boolean): void {
+function answerSelections (target: Session, principal: string, devices: boolean, runs: () => boolean): void {
   const listening = answersDevices.has(target)
   answersDevices.set(target, devices)
+  runsOf.set(target, runs)
   if (listening) return
   target.on('select-hid-device', (event, details, callback) => {
     event.preventDefault()
     const hid = integrationHid()
-    const strip = answersDevices.get(target) === true ? placedPanelOfFrame(details.frame)?.strip : undefined
+    const strip = answersDevices.get(target) === true && noOnFailure(runsOf.get(target) ?? (() => false)) ? placedPanelOfFrame(details.frame)?.strip : undefined
     if (hid === undefined || strip === undefined) { callback(''); return }
     hid.select(principal, details.deviceList, strip).then((deviceId) => { callback(deviceId) }, (error: unknown) => {
       console.error('[orivon][integration-host] the device question failed:', error)
@@ -193,8 +202,9 @@ export async function openSealedSession (partition: string, spec: HostSessionSpe
   installSeal(target, spec.origin)
   markIntegrationSession(target, principal)
   denyEverything(target)
-  if (spec.devices === true || spec.camera === true) answerGrants(target, spec.origin, principal, { devices: spec.devices === true, camera: spec.camera === true })
-  answerSelections(target, principal, spec.devices === true)
+  const runs = spec.runs ?? (() => false)
+  if (spec.devices === true || spec.camera === true) answerGrants(target, spec.origin, principal, { devices: spec.devices === true, camera: spec.camera === true, runs })
+  answerSelections(target, principal, spec.devices === true, runs)
   silenceSpellcheck(target)
   await confineHostSession(target, spec.tunnelOf)
   await serveHostBundle(target, spec.source, spec.origin)

@@ -20,10 +20,10 @@ beforeEach(async () => {
 })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
-function service (options: { isPrivate?: boolean, tunnel?: 'nym', lent?: string, lentIdentity?: string, profileId?: string, inherit?: string[], alive?: boolean, preferenceFiles?: string[] } = {}): { service: ProfilesService, spawn: ReturnType<typeof vi.fn>, store: ProfileStore, children: EventEmitter[] } {
+function service (options: { isPrivate?: boolean, tunnel?: 'nym', lentIdentity?: string, profileId?: string, inherit?: string[], alive?: boolean, preferenceFiles?: string[] } = {}): { service: ProfilesService, spawn: ReturnType<typeof vi.fn>, store: ProfileStore, children: EventEmitter[] } {
   const store = new ProfileStore(home, () => 5, () => options.alive === true)
   const runtime: Runtime = {
-    launch: options.isPrivate === true ? { kind: 'private', home, dir: null, ...(options.tunnel === undefined ? {} : { tunnel: options.tunnel }), ...(options.lent === undefined ? {} : { keystore: options.lent }), ...(options.lentIdentity === undefined ? {} : { identity: options.lentIdentity }) } : { kind: 'default', home, dir: home },
+    launch: options.isPrivate === true ? { kind: 'private', home, dir: null, ...(options.tunnel === undefined ? {} : { tunnel: options.tunnel }), ...(options.lentIdentity === undefined ? {} : { identity: options.lentIdentity }) } : { kind: 'default', home, dir: home },
     dir: home,
     profiles: store,
     source: { execPath: '/x/orivon', appPath: '/x', packaged: true, appImage: undefined, env: {} },
@@ -289,21 +289,6 @@ describe('the profiles service', () => {
     const bare = service({ isPrivate: true })
     bare.service.openPrivate()
     expect(identityFlag((bare.spawn.mock.calls[0] as [unknown, string[]])[1])).toBeUndefined()
-    for (const child of [...normal.children, ...chained.children, ...bare.children]) child.emit('exit')
-  })
-
-  it('lends a private session the opening profile\'s keystore, hands on the one it was itself lent, and lends nothing it does not hold', () => {
-    const keystoreFlag = (args: string[]): string | undefined => args.find((argument) => argument.startsWith('--orivon-private-keystore='))
-    const normal = service()
-    normal.service.openPrivate()
-    expect(keystoreFlag((normal.spawn.mock.calls[0] as [unknown, string[]])[1])).toBe(`--orivon-private-keystore=${join(home, 'wallet', 'keystore.json')}`)
-    const lent = join(root, 'other', 'wallet', 'keystore.json')
-    const chained = service({ isPrivate: true, lent })
-    chained.service.openPrivate()
-    expect(keystoreFlag((chained.spawn.mock.calls[0] as [unknown, string[]])[1])).toBe(`--orivon-private-keystore=${lent}`)
-    const bare = service({ isPrivate: true })
-    bare.service.openPrivate()
-    expect(keystoreFlag((bare.spawn.mock.calls[0] as [unknown, string[]])[1])).toBeUndefined()
     for (const child of [...normal.children, ...chained.children, ...bare.children]) child.emit('exit')
   })
 

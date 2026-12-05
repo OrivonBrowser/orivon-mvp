@@ -19,7 +19,7 @@ export function hidAccount ({ hid = [{ vendorId: 0x1209 }] } = {}) {
     hosting: 'page',
     entry: 'index.html',
     panel: 'panel.html',
-    ...(hid === null ? {} : { hid }),
+    ...(hid === null ? {} : { capabilities: { devices: { hid } } }),
     descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } }]
   }
 }

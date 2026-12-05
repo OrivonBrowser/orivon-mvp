@@ -12,7 +12,7 @@ import { ResolutionError, mostSpecificFailure } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
 import { spellHost } from './host-spelling.js'
-import { chainTitle, isChainAvailable, outcomeOf, walkChain } from './name-chain.js'
+import { chainClosedWhy, chainTitle, isChainAvailable, outcomeOf, walkChain } from './name-chain.js'
 import type { AskRow, ChainEnd, ChainRow } from './name-chain.js'
 import { INSTALLED_RESOLVER_ID, createRowAsker } from './integration-resolver.js'
 import type { IntegrationNames } from './integration-names.js'
@@ -204,7 +204,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     const ownRow = (state: NameRowState, handle?: string): ChainRow => ({ kind: 'integration', state, name: own.map((resolver) => resolver.title ?? resolver.id).join(', then '), own: true, ask: askOwn(own, namespace), ...(handle === undefined ? {} : { handle }) })
     if (group === 'own') return [ownRow('on')]
     return group.map((entry): ChainRow => {
-      if (isEngineEntry(entry)) return { kind: 'engine', state: entry.state ?? 'on' }
+      if (isEngineEntry(entry)) return { kind: 'engine', state: entry.closed === undefined ? entry.state ?? 'on' : 'off', ...(entry.closed === undefined ? {} : { closed: entry.closed }) }
       const state = entry.state ?? 'on'
       return entry.own === true ? ownRow(state, entry.handle) : { kind: 'integration', state, name: entry.name, ask: askerOf(entry), handle: entry.handle }
     })
@@ -255,6 +255,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
       answeredBy: (records) => answered.get(records) ?? INSTALLED_RESOLVER_ID,
       answeredByRow: (records) => answeredRow.get(records),
       available: () => isChainAvailable(rowsOf(namespace)),
+      closed: () => chainClosedWhy(rowsOf(namespace)),
       async resolve (name, signal = new AbortController().signal, report, options): Promise<NameRecord[]> {
         const end = await endOf(name, namespace, signal, report, options)
         switch (end.kind) {

@@ -18,10 +18,8 @@ import type { LiveNamePaths } from './live-name-paths.js'
 import { RECORD_FETCH_OPTIONS } from './record-fetch-options.js'
 import { createRequestsRoad } from './requests-road.js'
 import type { RequestsRoad } from './requests-road.js'
-import { lookup } from 'node:dns/promises'
 import { Worker } from 'node:worker_threads'
 import { ChunkCheckPool } from './chunk-check-pool.js'
-import { createOutsideFetch } from './outside-fetch.js'
 import { createLocalRpcFetch } from './local-rpc-fetch.js'
 import { createRoutedFetch } from './routed-fetch.js'
 import { startHeliosLightClient } from './light-client/light-client.js'
@@ -42,9 +40,6 @@ const FIXTURES_ALLOWED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && 
 function post (message: FromHost): void {
   process.parentPort.postMessage(message)
 }
-
-/** The names the person asked to resolve outside the tunnel: the system's own resolver, which neither the front nor the proxy setting of this process reaches. */
-const resolveOutsideTunnel = async (name: string): Promise<readonly string[]> => (await lookup(name, { all: true })).map((entry) => entry.address)
 
 function main (): void {
   // A rejection nothing observed would end this process, and every `.eth` page with it; each request's own handler catches what it expects.
@@ -68,7 +63,7 @@ function main (): void {
       const own = front === undefined
         ? async (name: string): Promise<readonly string[]> => (await net.resolveHost(name)).endpoints.map((endpoint) => endpoint.address)
         : async (): Promise<readonly string[]> => { throw new Error('a name is resolved at the far end of the tunnel, not on this computer') }
-      const { resolveHost, resolveOutside } = guardHostResolvers(paths, { own, outside: resolveOutsideTunnel })
+      const { resolveHost } = guardHostResolvers(paths, { own })
       relayed = createRelayedAddresses({ post, own: resolveHost })
       readers = createReaderWordAsker({ post })
       host = startHost(message.config, {
@@ -91,8 +86,6 @@ function main (): void {
         recordFetch: createDirectFetch(RECORD_FETCH_OPTIONS),
         // A tunnel profile's website's only way to the network: Node sockets to that profile's front, never `net`. A test build's fixture gateways are plain HTTP.
         routedFetch: (tunnel) => createRoutedFetch({ front: () => message.config.profileFronts?.[tunnel], allowHttp: FIXTURES_ALLOWED }),
-        // What the person asked to run outside the tunnel leaves on Node's own sockets, to addresses this process resolves and checks.
-        outside: { send: createOutsideFetch(createDirectFetch({ allowPost: true }), resolveOutside), resolveHost: resolveOutside },
         // A server the person runs on this computer or their home network, at an address they typed in: Node sockets straight to it, never `net`, which a proxy or the tunnel's front would carry elsewhere.
         localFetch: createLocalRpcFetch(),
         // The hashing of Swarm chunks, off the thread every protocol is served on. A thread runs the self-contained script the main build puts here as a string.

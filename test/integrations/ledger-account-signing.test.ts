@@ -277,7 +277,7 @@ describe('the fixture\'s files', () => {
 
   it('declares one Ledger Account that holds its keys on a device, asks for Ledger\'s USB interface and for nothing else', () => {
     const account = declaration()
-    expect(account).toMatchObject({ id: 'ledger', hosting: 'page', entry: 'host.html', panel: 'panel.html', hid: [{ vendorId: 0x2c97 }] })
+    expect(account).toMatchObject({ id: 'ledger', hosting: 'page', entry: 'host.html', panel: 'panel.html', capabilities: { devices: { hid: [{ vendorId: 0x2c97 }] } } })
     expect(account.uses).toBeUndefined()
     expect(account.descriptors).toEqual([{
       algorithm: { mode: 'hd-wallet', scheme: SCHEME, capabilities: ['sign'] },

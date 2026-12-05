@@ -6,7 +6,7 @@ import { DEFAULT_LOAD_ORDER } from '../../../resolution/load-order.js'
 import type { LoadRow } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
-import { ENS } from '../../../ens/descriptor.js'
+import { ENS } from '../../../tests/ens-descriptor.js'
 import { referenceCid } from '../../../swarm/reference.js'
 import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
 

@@ -40,6 +40,18 @@ export interface ChannelDeps extends ChannelAgentDeps {
    * as the call's tunnel, so the router answers them on that route: what an instance asks leaves by the route it runs on, never by the own host's, which may be direct.
    */
   readonly route?: TunnelKind
+  /**
+   * For the host of a network node, the tunnel its sockets leave by on the person's setting for nodes, read at each call; none when they leave directly, and absent for a host that is no node. A call such a host
+   * makes on its own behalf carries it as the call's tunnel when the host is no instance on a route, so every provider the call reaches, the browser's own among them, answers it on the route the node leaves by and
+   * never on the profile of the node's site.
+   */
+  readonly nodeRoute?: () => TunnelKind | undefined
+  /**
+   * The host answers what a website's person looked up (a name resolver, a protocol or a data-gathering source, `ANSWERS_ON_CALL_ROUTE`): an instance on a tunnel is handed the calls in that tunnel, and the own host of a row that can send
+   * anything none, so a host that answers a call in a tunnel its `route` is not was handed it wrongly, and a request it makes on its own behalf meanwhile is refused with `closed`: that keeps a wrong handing out
+   * from sending a name from this computer.
+   */
+  readonly answersOnCallRoute?: true
   /** Posts a message to the document: a plain structured clone, no transfer list. */
   readonly send: (message: ToIntegration) => void
   /** The broker's router: it holds `hasProvider` and `call` and cannot make an internal call. */

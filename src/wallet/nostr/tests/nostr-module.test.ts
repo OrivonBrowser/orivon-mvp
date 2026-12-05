@@ -3,8 +3,9 @@ import { requiresCallConfirmation } from '../../../standards/floors.js'
 import { createOfficialRegistry, OFFICIAL_MODULES, OFFICIAL_MODULE_SHA256 } from '../../../standards/official/index.js'
 import { validateModule } from '../../../standards/validate-module.js'
 import { MAX_CONTENT_CHARS, MAX_TAG_CHARS, MAX_TAG_ITEMS, MAX_TAGS } from '../../sign-payloads/nostr.js'
-import { MAX_PAYLOAD_CHARS, MAX_PLAINTEXT_BYTES } from '../nip44.js'
-import { createNostrCrypto, NOSTR_REQUIRES } from '../nostr-crypto.js'
+import { MAX_PAYLOAD_CHARS, MAX_PLAINTEXT_BYTES } from '../../account.js'
+import { createNostrCrypto } from '../../../packages/wallet/nostr/crypto.js'
+import { NOSTR_REQUIRES } from '../nostr-code.js'
 import { decodeBuiltin } from '../../../main/standards/builtin-decoders.js'
 
 const registry = createOfficialRegistry()

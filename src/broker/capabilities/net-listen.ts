@@ -108,7 +108,6 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         await listened.destroy('revoked')
         throw fail('revoked', 'the grant authorising this listen was withdrawn')
       }
-
       // Port 0 is any port in the granted ranges, picked at random, so a caller that asks for it and closes the listener can go on until the pick lands on a held port. A listener
       // that landed on one is closed at once and refused as a named held port is, and it is never registered or handed back.
       if (deps.ownLoopbackPort?.(listened.localPort, key) === true) {

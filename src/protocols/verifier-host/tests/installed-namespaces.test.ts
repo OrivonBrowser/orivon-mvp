@@ -8,6 +8,8 @@ import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
+import { ETH_ROWS } from '../../tests/name-router.test-helpers.js'
+import { ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
 
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
@@ -77,8 +79,10 @@ describe('the domains on the integration path an installed resolver brought', ()
     expect(await status(host, 'x.com')).toBe(404)
   })
 
-  it('leave a name a built-in protocol serves to that protocol', async () => {
-    const host = await startHost(config(pathsOf('eth', 'fixturens')), deps())
+  it('leave a name a group of its own has a row for to that group, though another domain is on the path too', async () => {
+    const reader = ipfsWorld({ fetch: fakeGateways(dag.blocks).fetch, gateways: ['https://a.gateway'], nameServices: [] }, ipfsOrder('off', 'on'))
+    const host = await startHost(config({ ...pathsOf('eth', 'fixturens'), nameResolvers: ETH_ROWS, ...reader.config }), { ...deps(), post: reader.post() })
+    reader.attach(host)
     running.push(host)
     expect(await status(host, 'fixture.eth')).toBe(200)
   })

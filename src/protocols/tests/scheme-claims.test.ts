@@ -1,8 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProtocolAddresses } from '../address.js'
 import { BUILTIN_PROTOCOLS } from '../builtin.js'
 import { MAX_CLAIM_LABEL, acceptedClaims, integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
+import { routeDomains, routeNothing } from './name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 /** A Swarm reference: `bzz` is the one scheme a descriptor serves, which a claim never replaces. */

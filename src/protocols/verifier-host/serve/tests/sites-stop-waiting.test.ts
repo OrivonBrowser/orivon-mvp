@@ -5,7 +5,7 @@ import type { DataGatherer, MountedSite, NameResolver } from '../../../resolutio
 import { DEFAULT_LOAD_ORDER } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
-import { ENS } from '../../../ens/descriptor.js'
+import { ENS } from '../../../tests/ens-descriptor.js'
 import { MAX_MOUNTS_PER_PRINCIPAL, Sites } from '../sites.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'

@@ -8,9 +8,9 @@ import { ResolutionError } from '../resolution/records.js'
 import { causes, pinnedTo } from '../resolution/eth-call.js'
 import type { CcipRequest } from '../resolution/eth-call.js'
 import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
-import { heliosEntry } from '../ens/eth-net-selection.js'
+import { heliosEntry } from './helios-entry.js'
 import type { EthNetEntry, EthNetSelection } from '../resolution/eth-net-selection.js'
-import { EgressRefused } from './egress.js'
+import { EgressRefused } from '../gateways/allowlisted-fetch.js'
 import { HEX_BLOCK_NUMBER } from './eth-rpc-params.js'
 
 /** How many offchain lookups one call may follow when its caller bounds none, and how long a call may take in all. */

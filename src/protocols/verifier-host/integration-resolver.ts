@@ -24,8 +24,8 @@ import { checkUrl } from './url-fence.js'
 /** The id a record of an installed resolver is credited to; the resolver's own name is the row's. */
 export const INSTALLED_RESOLVER_ID = 'name-resolver'
 
-/** The pointer kinds an ENS contenthash can name, and a contract that serves a site through web3://: all a resolver's default may name. */
-const OWNER_POINTER_KINDS: ReadonlySet<ContentPointer['kind']> = new Set(['ipfs', 'swarm', 'ipns-key', 'dnslink', 'arweave', 'web3'])
+/** The pointer kinds an ENS contenthash can name (an EthFS file included), and a contract that serves a site through web3://: all a resolver's default may name. */
+const OWNER_POINTER_KINDS: ReadonlySet<ContentPointer['kind']> = new Set(['ipfs', 'swarm', 'ipns-key', 'dnslink', 'arweave', 'web3', 'ethfs'])
 
 /** What a resolver writes a default as (`NAMES_0_1`'s `ownerDefault.type`), and the text record parser and prefix that read it. */
 const OWNER_DEFAULTS: Readonly<Record<string, { readonly text: TextRecordType, readonly prefix: string }>> = {
@@ -33,7 +33,8 @@ const OWNER_DEFAULTS: Readonly<Record<string, { readonly text: TextRecordType, r
   ipns: { text: 'ipfs', prefix: 'ipns://' },
   bzz: { text: 'bzz', prefix: 'bzz://' },
   arw: { text: 'arw', prefix: 'ar://' },
-  web3: { text: 'web3', prefix: 'web3://' }
+  web3: { text: 'web3', prefix: 'web3://' },
+  eth: { text: 'ethfs', prefix: 'eth://' }
 }
 
 /** The type a resolver gives a record whose value is a contenthash (`NAMES_0_1`'s `contentHash`), and the form it writes it in: `0x` and whole bytes in hexadecimal, as the chain stores it. */
@@ -105,13 +106,14 @@ async function fenced (pointer: ContentPointer, allowLoopback: boolean): Promise
 /**
  * The records of a reply: the default, then up to `MAX_NAME_RECORDS` others. Anything that is not a record of a type ENS has a key for (or a
  * `contentHash`), that its parser refuses, or whose server the fence refuses, is dropped on its own. A `contentHash` record is a default of the
- * name like `ownerDefault`: it follows it, and several are tried in the order the resolver gave them.
+ * name like `ownerDefault`: it follows it, and several are tried in the order the resolver gave them. `provedBy` is what main said of the providers the resolver's own
+ * reads went through, put on each record as it is: it is main's word and the reply has none.
  */
-export async function recordsOfReply (reply: unknown, entry: NameResolverEntry, allowLoopback: boolean): Promise<NameRecord[]> {
+export async function recordsOfReply (reply: unknown, entry: NameResolverEntry, allowLoopback: boolean, provedBy: readonly string[] = []): Promise<NameRecord[]> {
   if (typeof reply !== 'object' || reply === null || Array.isArray(reply)) throw unusable(entry)
   const { ownerDefault, records } = reply as Record<string, unknown>
   if (!Array.isArray(records)) throw unusable(entry)
-  const provenance: Provenance = { via: 'integration', provider: integrationSourceName(entry.name), ...proofOf(reply as Record<string, unknown>) }
+  const provenance: Provenance = { via: 'integration', provider: integrationSourceName(entry.name), ...proofOf(reply as Record<string, unknown>), ...(provedBy.length === 0 ? {} : { provedBy }) }
   const found: NameRecord[] = []
   const owner = ownerDefault === null || ownerDefault === undefined ? undefined : ownerDefaultOf(ownerDefault, provenance)
   if (owner !== undefined) found.push(owner)
@@ -147,15 +149,15 @@ const tunnelWords = (namespace: string): string => `${namespace === '*' ? 'These
  * refused, a type nobody has, an address from a row that may not say one) is a resolver answering what Orivon cannot use: a failure, never a "nothing" the
  * name goes on from.
  */
-async function answerOfReply (reply: unknown, entry: NameResolverEntry, allowLoopback: boolean, mixed: () => void): Promise<RowAnswer> {
-  const records = await recordsOfReply(reply, entry, allowLoopback)
+async function answerOfReply (reply: unknown, entry: NameResolverEntry, allowLoopback: boolean, mixed: () => void, provedBy: readonly string[]): Promise<RowAnswer> {
+  const records = await recordsOfReply(reply, entry, allowLoopback, provedBy)
   const { ownerDefault, records: given } = reply as { readonly ownerDefault?: unknown, readonly records: readonly unknown[] }
   const addresses = entry.code === ADDRESS_NAMES_CODE ? addressRecordsOf(given).map((record) => record.address) : []
   if (records.length > 0) {
     if (addresses.length > 0) mixed()
     return { kind: 'records', records, answeredBy: INSTALLED_RESOLVER_ID }
   }
-  if (addresses.length > 0) return { kind: 'addresses', addresses, answeredBy: INSTALLED_RESOLVER_ID }
+  if (addresses.length > 0) return { kind: 'addresses', addresses, answeredBy: INSTALLED_RESOLVER_ID, ...(provedBy.length === 0 ? {} : { provedBy }) }
   if ((ownerDefault !== null && ownerDefault !== undefined) || given.length > 0) throw unusable(entry)
   return { kind: 'nothing' }
 }
@@ -171,12 +173,14 @@ export function createRowAsker (options: RowAskerOptions): (entry: NameResolverE
     signal.throwIfAborted()
     try {
       const deadlineMs = Math.min(MAX_NAMES_CALL_MS, options.budgetMs())
-      const reply = await options.asker.ask({ code: entry.code ?? NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(options.tunnel === undefined ? {} : { route: options.tunnel }), ...(asked?.lane === undefined ? {} : { lane: asked.lane }), ...(report === undefined ? {} : { report }) }, signal)
+      let readThrough: readonly string[] = []
+      const proof = (said: { readonly provedBy?: readonly string[] }): void => { readThrough = said.provedBy ?? [] }
+      const reply = await options.asker.ask({ code: entry.code ?? NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(options.tunnel === undefined ? {} : { route: options.tunnel }), ...(asked?.lane === undefined ? {} : { lane: asked.lane }), ...(report === undefined ? {} : { report }), proof }, signal)
       return await answerOfReply(reply, entry, options.allowLoopback, () => {
         if (told.has(entry.handle)) return
         told.add(entry.handle)
         options.log(`[verifier] ${entry.name} answered a name with content and with addresses; the content is used and the addresses are left out`)
-      })
+      }, readThrough)
     } catch (error) {
       if (signal.aborted) throw error
       throw failureWords(entry, error)

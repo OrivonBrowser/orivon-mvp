@@ -122,6 +122,16 @@ describe('recordsOfReply, the checks an ENS record passes', () => {
     expect(await kinds('bzz', `bzz://${'ab'.repeat(64)}`)).toEqual([])
   })
 
+  it('takes an EthFS file as the default, written as `eth` with an `eth://` value or as the contenthash bytes the chain stores, and no other value as that type', async () => {
+    const file = `0x${'ab'.repeat(20)}`
+    const kinds = async (type: string, value: string): Promise<unknown[]> => (await records({ ownerDefault: { type, value }, records: [] })).map((record) => record.pointer)
+    expect(await kinds('eth', `eth://${file}`)).toEqual([{ kind: 'ethfs', pointer: file }])
+    expect(await kinds('eth', `ipfs://${CID}`)).toEqual([])
+    expect(await kinds('eth', 'eth://not-an-address')).toEqual([])
+    const stored = bytesToHex(new TextEncoder().encode(`eth://${file}`))
+    expect((await records({ ownerDefault: null, records: [{ type: 'contentHash', value: stored }] })).map((record) => [record.type, record.pointer])).toEqual([['contenthash', { kind: 'ethfs', pointer: file }]])
+  })
+
   it('takes a web3 record as the contract that serves the name, in the form NAMES_0_2 writes it, and a default of that type too', async () => {
     const address = `0x${'ab'.repeat(20)}`
     const found = await records({ ownerDefault: { type: 'web3', value: `web3://${address}` }, records: [{ type: 'web3', value: `web3://${address}:333` }, { type: 'ipfs', value: `ipfs://${CID}` }] })
@@ -218,8 +228,7 @@ describe('recordsOfReply, a contentHash record', () => {
     expect(found[4]).toEqual({ kind: 'ipfs', cid: CID })
   })
 
-  it('drops an empty value, malformed hexadecimal, bytes no contenthash is, a codec this build does not read, and a pointer a default may not name', async () => {
-    const ethfs = bytesToHex(new TextEncoder().encode(`eth://0x${'ab'.repeat(20)}`))
+  it('drops an empty value, malformed hexadecimal, bytes no contenthash is and a codec this build does not read', async () => {
     expect(await pointers(
       '0x',
       '0xe3010',
@@ -236,7 +245,6 @@ describe('recordsOfReply, a contentHash record', () => {
       coded(0x01bc, new Uint8Array(10).fill(1)),
       coded(0xb19910, new Uint8Array(32).fill(1)),
       coded(0xe7, new Uint8Array(4)),
-      ethfs,
       `0x${'00'.repeat(1100)}`
     )).toEqual([])
   })

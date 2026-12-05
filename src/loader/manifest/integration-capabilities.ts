@@ -1,6 +1,7 @@
 // The `capabilities` of an integration's declaration: the site manifest's own member, read by the site's own reader with the same refusals and
 // limits, and then held to the rule of the declaration's type. An Account and a Crypto (`NETWORK_FREE_TYPES`) may declare no member that reaches
-// a network (`NETWORK_CAPABILITIES`), and an Account asks for devices and the camera through `hid` and `camera`, so each has one way to be asked.
+// a network (`NETWORK_CAPABILITIES`). An Account asks for USB devices and the camera here as any principal does (`devices.hid`, `media.camera`) and
+// has no microphone or screen; that it also keeps no key where a network could reach it is held at install (`../../main/integrations/account-checks.ts`).
 
 import { NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from '../../contracts/index.js'
 import type { Capabilities, IntegrationType } from '../../contracts/index.js'
@@ -20,8 +21,8 @@ export function readIntegrationCapabilities (entry: Fields, type: IntegrationTyp
     if (network !== undefined) reject(`${field}.${network} is refused: a ${type} integration may declare no network member (${NETWORK_CAPABILITIES.join(', ')})`)
   }
   if (type === 'account') {
-    if (declared.devices !== undefined) reject(`${field}.devices is refused: an account integration asks for devices in ${path}.hid`)
-    if (declared.media !== undefined) reject(`${field}.media is refused: an account integration asks for the camera in ${path}.camera, and has no microphone or screen`)
+    const media = declared.media
+    if (media?.microphone !== undefined || media?.screen !== undefined) reject(`${field}.media is refused: an account integration may ask for the camera, and has no microphone or screen`)
   }
   return declared
 }

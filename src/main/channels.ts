@@ -259,6 +259,9 @@ export const INTEGRATION_HOST_ENTRY_ARGUMENT = '--orivon-integration-entry='
 /** The launch argument that tells a sealed integration host's preload what its page may provide: JSON of each declared code with the functions the official module defines for the groups the page answers. */
 export const INTEGRATION_HOST_PROVIDES_ARGUMENT = '--orivon-integration-provides='
 
+/** The launch argument that names the package the integration of a page host belongs to, as the browser's record of the integration's address holds it: the one name a test build's value (`orivonIntegration.testValue`) is read under in that host (src/main/integration-host/host-view.ts). */
+export const INTEGRATION_HOST_PACKAGE_ARGUMENT = '--orivon-integration-package='
+
 /** The launch argument that gives a sealed integration host's preload the network of its type: set only for a host whose own declaration reaches the network and holds that reach (src/main/integration-host/host-view.ts). */
 export const INTEGRATION_HOST_NET_ARGUMENT = '--orivon-integration-net'
 

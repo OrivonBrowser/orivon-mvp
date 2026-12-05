@@ -64,16 +64,17 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(seen.filter((call) => call.fn === 'read').map((call) => call.args)).toEqual([['m1', '/docs', '', 0, 0, 'list'], ['m1', '/docs', '', 0, 0, 'stat']])
   })
 
-  it('asks on the tunnel the host names for every call of the load, the read of a mount included, and on no tunnel for a load that names none', async () => {
-    const { answerer, seen } = harness()
-    for (const message of [canonical({ route: 'nym' }), mount({ route: 'nym' }), read({ route: 'nym' })]) await answerer.answer(message, 1)
-    expect(seen.map((call) => [call.fn, call.tunnel])).toEqual([['canonical', 'nym'], ['mount', 'nym'], ['read', 'nym']])
+  it('asks on the tunnel the host names for every call of the load, the read of a mount included, on each of the three tunnels, and on no tunnel for a load that names none', async () => {
+    for (const route of ['nym', 'socks5', 'integration'] as const) {
+      const { answerer, seen } = harness()
+      for (const message of [canonical({ route }), mount({ route }), read({ route })]) await answerer.answer(message, 1)
+      expect(seen.map((call) => [call.fn, call.tunnel]), route).toEqual([['canonical', route], ['mount', route], ['read', route]])
+    }
     // A mount is read only on the route it was stamped for, so a load that names none is a mount of its own, here under another answerer.
     const direct = harness()
     for (const message of [canonical(), mount({ id: 4 }), read({ id: 5 })]) await direct.answerer.answer(message, 1)
     expect(direct.seen.map((call) => call.tunnel)).toEqual([undefined, undefined, undefined])
   })
-
   it('tells the integration the row a canonical and a mount serve, and a read none, and a scheme\'s own claim no row at all', async () => {
     const row = { id: 'https://reader.example#reader@fixrecord', own: 'fixrecord' }
     const { answerer, seen } = harness(undefined, (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? row : undefined)

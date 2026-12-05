@@ -6,7 +6,9 @@ import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
 import { findChrome, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { readShield } from '../support/e2e-helpers.js'
-import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
+import { ENS_DECLARATION_ID } from '../../src/packages/ens/integration/declaration.js'
+import { ENS_PACKET } from '../../src/packages/ens/main/index.js'
+import { packetIntegrationId } from '../support/preinstalled-packets.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 
@@ -40,10 +42,13 @@ export const operationBucketFile = (id: string, level: number, privacy = false):
 })
 
 /** The identifier a provider files each integration Orivon ships under that a page loaded by name rests on: every row of the load order, and the name resolver that answers `.eth`. */
-export function shippedSourceIds (): Array<{ readonly id: string, readonly name: string }> {
-  const rows = [...BUILTIN_ROW_IDS.map((row) => ({ rowId: loadEntryId(row), name: `Source ${row}` })), { rowId: ENS_RESOLVER_ID, name: 'Name resolver ens' }]
-  return rows.map(({ rowId, name }) => ({ id: integrationIdOf({ kind: 'builtin', rowId }) ?? '', name }))
+export async function shippedSourceIds (): Promise<Array<{ readonly id: string, readonly name: string }>> {
+  const rows = BUILTIN_ROW_IDS.map((row) => ({ id: integrationIdOf({ kind: 'builtin', rowId: loadEntryId(row) }) ?? '', name: `Source ${row}` }))
+  return [...rows, { id: await ensResolverId(), name: 'Name resolver ens' }]
 }
+
+/** The identifier a provider files the name resolver that answers `.eth` under: the row of the ENS package, an integration the browser adds at a profile's first start. */
+export const ensResolverId = async (): Promise<string> => await packetIntegrationId(ENS_PACKET, ENS_DECLARATION_ID)
 
 /**
  * The `integration` bucket files of a provider that rates every integration Orivon ships that a name's page rests on (the owner's record, the nodes,
@@ -51,9 +56,9 @@ export function shippedSourceIds (): Array<{ readonly id: string, readonly name:
  * that chose its record are rated at, shipped or installed, so a spec that expects a judged level at a name loaded through them has its provider rate them
  * too. Keyed by the path a provider serves each at.
  */
-export function shippedSourceFiles (level: number): Map<string, string> {
+export async function shippedSourceFiles (level: number): Promise<Map<string, string>> {
   const buckets = new Map<string, unknown[]>()
-  for (const { id, name } of shippedSourceIds()) {
+  for (const { id, name } of await shippedSourceIds()) {
     buckets.set(bucketOf(id), [...buckets.get(bucketOf(id)) ?? [], { id, name, evaluated: '2026-11-12', trustlessity: { level } }])
   }
   return new Map([...buckets].map(([bucket, entries]) => [`/score/integration/${bucket}.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject: 'integration', bucket, entries })]))

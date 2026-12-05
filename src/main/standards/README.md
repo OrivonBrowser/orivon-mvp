@@ -27,7 +27,7 @@ the subsystem that starts them:
 | `hosted-partition.ts` | `hostedPartitionOf`: the stamp of the space a hosted call keeps in (a site's, a pair's, an integration's own), none for the browser's own |
 | `hosted-providers.ts` | `createHostedProviders`: builds the channel hub over the integration host's pool and the factory that makes the provider of an installed row that runs as a page or a component (or of a site's own integration, whose declaration it reads from `ctx.onTheFly`); `hostedProvidersOf` makes them once, wired by `hosted-wiring.ts`; `hostedChannelsOf` finds the hub for a test build |
 | `hosted-wiring.ts` | `hostedWiringOf`: the space stamp, spaces file and salt replacement the providers are wired from |
-| `fixture-node.ts` | test builds only: the nodes a suite lists (`ORIVON_TEST_NODE_RPC`) answer their module codes from a loopback JSON-RPC endpoint, asked before every row (`add(provider, { ahead: true })`, `ProviderTable.aheadFor`); why: [DESIGN.md](DESIGN.md) |
+| `fixture-node.ts`, `fixture-names.ts` | test builds only: the nodes (`ORIVON_TEST_NODE_RPC`) and names (`ORIVON_TEST_ETH_FIXTURES`) a suite lists answer their codes in place of a row (`add(.., { inPlaceOf })`); why: DESIGN.md |
 | `serve-check.ts` | `serveRoute`: the host of a hosted integration that answers a call, by the route its parties are on |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
 | `routed-proven-read.ts` | the browser's own read of an Ethereum network through the router, asking for proof: the node that answered says whether it checked the answer |
@@ -128,7 +128,7 @@ pauses an app's update checks, and `install-standards.ts` says which origins are
 call: a read an integration makes inside an app's call is refused as the app's own is. A website in a tunnel's
 profile is not refused: its reads travel its tunnel.
 
-**A hosted node or resolver is asked by the host whose route the call can use.** `serve-check.ts` refuses a call that serves a routed app or two different tunnels, and sends one that serves a website on a tunnel to its instance there, or to the own host if that leaves by it and reaches no local program; a row that opens no connection of its own (`opensConnection`) is not looked at, and a chain in a tunnel's profile is asked only of providers with `servesTunnel`: [DESIGN.md](DESIGN.md).
+**A hosted node or resolver is asked by the host whose route the call can use.** `serve-check.ts` refuses a call that serves a routed app or two different tunnels, and sends one that serves a website on a tunnel to its instance, or to the own host if that leaves by it and reaches no local program; a row that opens no connection (`opensConnection`) is not looked at, unless it is a name resolver that calls a code, and a chain in a tunnel's profile is asked only of providers with `servesTunnel`: [DESIGN.md](DESIGN.md).
 
 **A refusal of the host is the request's fault or the source's.** `builtin-providers/environment.ts` maps a
 refusal to `invalid` (except a log query over its range, which is `limit`, and `feeHistory`, which a light client

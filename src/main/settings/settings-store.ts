@@ -55,6 +55,11 @@ export class SettingsStore {
     return this.loading
   }
 
+  /** Whether the file has been read: before that every setting reads as its default, so a reader that acts on a choice waits for this. */
+  isLoaded (): boolean {
+    return this.atStart !== null
+  }
+
   private async readFromDisk (): Promise<void> {
     let parsed: unknown
     try {

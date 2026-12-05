@@ -9,6 +9,12 @@ const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 /** The one file outside the folder that starts the pre-install, and hands it the install's own parts. */
 const WIRING = 'src/main/install/integration-install-subsystem.ts'
 
+/** The one other file that imports from the folder: it lends the packages' door the earlier settings (`carry-inputs.ts`), which reaches nothing of the pre-install. */
+const CARRY_WIRING = 'src/main/index.ts'
+
+/** The third: it seats the subsystem that tells the name router which listed resolvers are not added, before the router's first table (`pending-seed.ts`), which starts and runs nothing. */
+const SEED_WIRING = 'src/main/subsystems.ts'
+
 /** What carries a request from a page, a message, the developer route or a test into the install. */
 const REQUEST_PATH = ['src/main/integrations/install-runner.ts', 'src/main/integrations/install-plan.ts', 'src/main/integrations/install-entry-points.ts', 'src/main/install/integration-install-test-hook.ts', 'src/main/dev/dev-integration-install.ts']
 
@@ -31,11 +37,18 @@ function fieldsOf (text: string, name: string): string[] {
 }
 
 describe('the pre-install of the sites a build lists cannot be asked for from outside', () => {
-  it('is imported by one file of the browser, the one that starts it with the install\'s own parts', () => {
+  it('is started by one file of the browser, the one with the install\'s own parts, and imported by two others that start nothing', () => {
     const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/broker', 'src/contracts', 'src/packages'].flatMap(sourcesUnder)
     expect(files.length).toBeGreaterThan(500)
     const importers = files.filter((path) => !path.startsWith('src/main/preinstalled/') && /from '[^']*\/preinstalled\//.test(readFileSync(join(ROOT, path), 'utf8')))
-    expect(importers).toEqual([WIRING])
+    expect(importers).toEqual([CARRY_WIRING, WIRING, SEED_WIRING])
+    // One of the others takes the carry's inputs and nothing that starts, runs or lists a pre-install, and that module imports nothing of its folder.
+    const fromFolder = (path: string): string[] => [...readFileSync(join(ROOT, path), 'utf8').matchAll(/from '[^']*\/preinstalled\/([^']+)'/g)].map((match) => match[1] ?? '')
+    expect(fromFolder(CARRY_WIRING)).toEqual(['carry-inputs.js'])
+    expect(readFileSync(join(ROOT, 'src/main/preinstalled/carry-inputs.ts'), 'utf8')).not.toMatch(/from '\.\//)
+    // The third takes the seed and nothing else of the folder, and the seed imports nothing that starts, runs, retries or launches a pre-install.
+    expect(fromFolder(SEED_WIRING)).toEqual(['pending-seed.js'])
+    expect(readFileSync(join(ROOT, 'src/main/preinstalled/pending-seed.ts'), 'utf8')).not.toMatch(/from '\.\/(?:start|run|try-again|launch|as-drawn|store|snapshot)\.js'/)
   })
 
   it('is named by no file a request travels through into the install', () => {

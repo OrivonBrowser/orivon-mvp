@@ -49,6 +49,11 @@ describe('the order subsystems start in', () => {
     expect(at('foundDomainsSubsystem')).toBeLessThan(at('nameRouterSubsystem'))
   })
 
+  it('lists the name resolvers the build carries as not added after the registry it reads and before the name router\'s first feed, so no namespace is open while the packets are read', () => {
+    expect(at('pendingSeedSubsystem')).toBeGreaterThan(at('integrationsSubsystem'))
+    expect(at('pendingSeedSubsystem')).toBeLessThan(at('nameRouterSubsystem'))
+  })
+
   it('records the domains a proxy resolves below the routes it asks how a session leaves and the record it writes', () => {
     expect(at('foundDiscoverySubsystem')).toBeGreaterThan(at('routeSubsystem'))
     expect(at('foundDiscoverySubsystem')).toBeGreaterThan(at('foundDomainsSubsystem'))

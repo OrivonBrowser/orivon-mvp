@@ -1,7 +1,7 @@
 // The rows of 'Uses from your browser': one for each group of a code the integration uses, drawn as the site-info popup draws a site's row of the
 // same group: the glyph, the words, the code and who answers it, a chip for what to look at, and the switch. A group the integration cannot do
 // without is labelled Required, and one an integration of its type could not be given is labelled Off, not drawn as a switch main would refuse.
-// A daily limit of the group stands under its row. A group it holds of a code whose standard the person switched off in Settings is drawn as the popup draws it: dim, "Off in Standards"
+// A held group a rule left off is a switch whose title and label say it can only be taken away. A daily limit of the group stands under its row. A group it holds of a code whose standard the person switched off in Settings is drawn as the popup draws it: dim, "Off in Standards"
 // under it, the switch still there so the grant can be taken back.
 import { budgetItem } from '../../../shared/budget-row.js'
 import { h } from '../../../shared/dom.js'
@@ -27,13 +27,17 @@ function groupControl (entry: EntryDetail, use: DetailUse, group: DetailUseGroup
   if (!group.switchable || !canSwitch) {
     const badge = stateBadge(group.on ? 'On' : 'Off')
     if (!group.on && !group.switchable) {
-      badge.title = 'An integration of this kind cannot be given this.'
-      badge.setAttribute('aria-label', `${group.rowWords} is off and cannot be turned on for this kind of integration`)
+      badge.title = group.leftOff ?? 'An integration of this kind cannot be given this.'
+      badge.setAttribute('aria-label', group.leftOff === undefined ? `${group.rowWords} is off and cannot be turned on for this kind of integration` : `${group.rowWords} is off. ${group.leftOff}`)
     }
     return badge
   }
   const toggle = createSwitch(group.on, false, (next) => { command(ctx, 'setUseGroup', { id: entry.id, code: use.code, group: group.id, on: next }) })
-  toggle.setAttribute('aria-label', useSwitchLabel({ words: group.rowWords, tag: use.code, ...standardOffOf(use, group.on) }))
+  const label = useSwitchLabel({ words: group.rowWords, tag: use.code, ...standardOffOf(use, group.on) })
+  // A group a rule left off that the integration still holds is a switch that can only go off: it says so before it is pressed, not after.
+  const rule = group.leftOff === undefined ? undefined : `${group.leftOff} Once it is off it cannot be turned on again.`
+  if (rule !== undefined) toggle.title = rule
+  toggle.setAttribute('aria-label', rule === undefined ? label : `${label}. ${rule}`)
   toggle.dataset['focus'] = `${entry.id}\n${use.code}:group:${group.id}`
   return toggle
 }

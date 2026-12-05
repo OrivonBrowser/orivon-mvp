@@ -6,6 +6,7 @@ import type { MessagePortMain, WebContents } from 'electron'
 import { join } from 'node:path'
 import { fail } from '../../broker/errors.js'
 import type { Broker } from '../../broker/broker-contracts.js'
+import type { ConnectDenialReason } from '../../broker/policy/connect.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { createControlLimiter } from '../../broker/transport/control-limiter.js'
 import type { ControlLimiter } from '../../broker/transport/control-limiter.js'
@@ -31,6 +32,7 @@ import { clearHostPartition } from './host-session.js'
 import { createRemovalHold, heldCondition, heldSpecs } from './removal-hold.js'
 import { createHidRevocation } from './hid-revoke.js'
 import { panelMayUseCamera } from './account-panel.js'
+import type { LedgerReading } from '../integrations/ledger-reading.js'
 import { bindIntegrationCamera } from '../sessions/integration-camera.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec, readInstalledHostSpec, sayHostsSplitOnce } from './installed-host-spec.js'
@@ -38,6 +40,8 @@ import { panelOpen } from './panel-open.js'
 import { closePanelsOf } from './panel-view.js'
 import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
 import { createOffSwitch, hostMayOpen, integrationNotOff, integrationRuns } from './integration-off.js'
+import { endHostsOnMove } from './host-moves.js'
+import { TUNNEL_HOLDS } from './tunnel-holds.js'
 import { hideSite, labelledSink } from './host-label.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
@@ -53,7 +57,8 @@ import { createTunnelBridge } from './tunnel-bridge.js'
 import type { TunnelBridge } from './tunnel-bridge.js'
 import { createTunnelConditions } from './tunnel-conditions.js'
 import { nodesMayServeTunnelSites, onNodeServingChanged } from '../verifier/node-route.js'
-import { createLoopbackRule, createRouteInstances } from './route-instances.js'
+import { createAnswerRefusalLine } from './answer-refusal-line.js'
+import { createLoopbackRule, createRouteInstances, hostNetOptions } from './route-instances.js'
 import { routeNet } from './route-net.js'
 import type { RouteInstances, RouteLabel } from './route-instances.js'
 import type { TunnelKind } from '../route/route-state.js'
@@ -95,6 +100,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
   let lifetime: LifetimeManager | undefined
   let servers: IntegrationTunnels | undefined
   let instances: RouteInstances | undefined
+  let ledgerWatch: (() => void) | undefined
   return {
     name: 'integration-host',
     afterReady: (ctx) => {
@@ -126,9 +132,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
        * The sockets of a host on `route` (the declaration's own host when none): the broker's own, read when asked, with the route the host runs on and the loopback
        * rule; a listener or a datagram socket the host opens holds its local port for its route until it closes.
        */
-      const netOf = (route: TunnelKind | undefined): HostNetDeps['net'] => {
+      const netOf = (route: TunnelKind | undefined, answerRefused?: (reason: ConnectDenialReason) => void): HostNetDeps['net'] => {
         const label: RouteLabel = route ?? 'own'
-        return routeNet(() => liveBroker().netOn({ ...(route === undefined ? {} : { routeFor: routes.hub.routeVia(route) }), loopbackGate: loopback.gateFor(label) }), label, loopback)
+        return routeNet(() => liveBroker().netOn(hostNetOptions(route, routes.hub.routeVia, loopback, answerRefused)), label, loopback)
       }
       const limiter = createControlLimiter(() => Date.now())
       const tunnelConditions = createTunnelConditions({ log: warn })
@@ -171,10 +177,12 @@ export function createIntegrationHostSubsystem (): Subsystem {
           if (spec.route === undefined) backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
             open: async () => {
+              const packageName = ctx.integrationInstall?.packageNames.of(spec.origin)?.name
               const host = await openHostView({
                 origin: spec.origin,
                 declarationId: spec.declarationId,
                 kind: spec.kind,
+                runs: () => runsNow(spec.principal),
                 ...(spec.route === undefined ? {} : { route: spec.route }),
                 source: spec.source,
                 entryUrl: spec.entryUrl,
@@ -185,19 +193,21 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 egress: spec.egress,
                 tunnel: spec.tunnel,
                 ...(spec.agent === true ? { agent: true } : {}),
+                // A test build hands a page host the value it was given under the name of its own package, and no other (`orivonIntegration.testValue`).
+                ...(packageName === undefined ? {} : { packageName }),
                 ...(spec.component === undefined ? {} : { component: spec.component }),
                 beforeLoad: (contents) => {
                   hostContents = contents
                   // A page host is given `secrets`, answered for the integration it runs for and from its main frame only; a component's document runs no page script and has none.
                   if (spec.component === undefined) {
-                    const hostSecrets = createHostSecrets({ mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), door: secretsDoor(spec.principal, () => ctx.broker, limiter, () => runsNow(spec.principal)) })
+                    const hostSecrets = createHostSecrets({ mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), door: secretsDoor(spec.principal, () => ctx.broker, limiter, () => runsNow(spec.principal), spec.route) })
                     contents.ipc.handle(INTEGRATION_HOST_SECRETS_CHANNEL, async (event, envelope) => await hostSecrets.handle(event, envelope))
                   }
                   if (!spec.egress) return
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
                   }
-                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.route)), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.route, createAnswerRefusalLine(warn))), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
                 }
@@ -288,6 +298,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
       })
       lifetime = manager
       const kept = manager
+      // A host that answers a call it was handed for a tunnel goes on with the route its next connection reads: when that route moves the host leaves, and one that runs in the background starts again on the new one.
+      endHostsOnMove({ pool: made, holds: TUNNEL_HOLDS, onMoved: routes.onHostsMoved, restart: async (principal) => { await kept.applyBackground(principal) }, log: warn })
       // The tunnels' websites are served by an instance on their route; every instance is put to sleep when a tunnel moves, and starts again at its next call.
       const onRoutes = createRouteInstances({
         pool: made,
@@ -297,11 +309,11 @@ export function createIntegrationHostSubsystem (): Subsystem {
         busy: (principal, route) => carriesConnections(principal, route),
         // Whether the nodes serve a tunnel's websites decides what an instance's loopback may reach and whether it may listen, asked when it connects or listens: when it changes, each starts again with what it now is.
         onNodeServing: onNodeServingChanged,
-        log: (message) => { console.warn(message) }
+        log: warn
       })
       instances = onRoutes
       routes.hub.onChange((_origin, _routed, cause) => {
-        if (cause === 'proxy') onRoutes.sleepAll().catch((error: unknown) => { console.warn(`[integration-host] putting the instances on a moved route to sleep failed: ${String(error)}`) })
+        if (cause === 'proxy') onRoutes.sleepAll().catch((error: unknown) => { warn(`[integration-host] putting the instances on a moved route to sleep failed: ${String(error)}`) })
       })
       // The person switched Background execution on or off for an integration already known: a host that is up under the other setting leaves,
       // and one that now has the grant starts. An integration seen for the first time (an install) starts with the next launch, as before.
@@ -323,18 +335,28 @@ export function createIntegrationHostSubsystem (): Subsystem {
       integrations.onChange(settleBackground)
       integrations.grants.onChange(settleBackground)
       // An Account that loses its device grant keeps no device open, and one that loses its camera grant keeps no camera open: its panel is
-      // closed and its host leaves (its session keeps what it stored). The camera is read from the record at each question as well.
+      // closed and its host leaves (its session keeps what it stored). Both grants are the ledger's, read at each question as well; the ledger is
+      // the broker's, which is published after this starts, so a read before it is there says nothing is granted.
+      const ledger: LedgerReading = { grantedPatternsSync: (principal, kind) => ctx.broker?.app.grantedPatternsSync(principal, kind) }
       const endHolder = (what: string) => (principal: Principal): void => {
         closePanelsOf(principal)
         made.sleep(principal).catch((error: unknown) => { warn(`[integration-host] ${principal} lost its ${what} grant and its host did not leave: ${String(error)}`) })
       }
-      const hidRevocation = createHidRevocation({ holding: () => installedPrincipals().filter((principal) => holdsHid(integrations, principal)), end: endHolder('device') })
-      const cameraRevocation = createHidRevocation({ holding: () => installedPrincipals().filter((principal) => panelMayUseCamera(integrations, principal)), end: endHolder('camera') })
-      bindIntegrationCamera({ mayUse: (principal) => panelMayUseCamera(integrations, principal as Principal) })
-      for (const revocation of [hidRevocation, cameraRevocation]) {
-        integrations.onChange(revocation.settle)
-        integrations.grants.onChange(revocation.settle)
+      const revocations = [
+        createHidRevocation({ holding: () => installedPrincipals().filter((principal) => holdsHid(integrations, ledger, principal)), end: endHolder('device') }),
+        createHidRevocation({ holding: () => installedPrincipals().filter((principal) => panelMayUseCamera(integrations, ledger, principal)), end: endHolder('camera') })
+      ]
+      // The first time the broker is there its ledger is listened to, and what is held then is the baseline a later revocation is measured from.
+      const settleGrants = (): void => {
+        if (ledgerWatch === undefined && ctx.broker !== undefined) {
+          ledgerWatch = ctx.broker.onGrantsChanged((_principal, scope) => { if (scope !== 'code') for (const revocation of revocations) revocation.settle() })
+          for (const revocation of revocations) revocation.settle()
+        }
+        for (const revocation of revocations) revocation.settle()
       }
+      bindIntegrationCamera({ mayUse: (principal) => panelMayUseCamera(integrations, ledger, principal as Principal) })
+      integrations.onChange(settleGrants)
+      integrations.grants.onChange(settleGrants)
       // An integration switched off, or turned off by Orivon's list, keeps no host: the host leaves and its storage stays. Switched on again, its Background host starts.
       const offSwitch = createOffSwitch({
         pool: made,
@@ -390,6 +412,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         },
         onFork: (observer) => { observers.push(observer) },
         launch: async () => {
+          settleGrants()
           settleBackground()
           await kept.launch()
         },
@@ -407,6 +430,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       })
     },
     beforeQuit: async () => {
+      ledgerWatch?.()
       await servers?.stopAll()
       lifetime?.shutdown()
       instances?.shutdown()

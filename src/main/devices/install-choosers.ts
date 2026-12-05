@@ -15,7 +15,6 @@ import { askQuestion } from '../shell/question/ask-question.js'
 import { isRegisteredAppOrigin } from '../site-settings/app-origin.js'
 import { createHidAsker, NO_ANSWER } from './hid-asker.js'
 import { createHidGate } from './hid-gate.js'
-import { forgetIntegrationDevicesWhenGrantEnds } from './hid-grant-watch.js'
 import { createIntegrationHid } from './hid-integration.js'
 import { deviceKey, hidInfoOf } from './hid-policy.js'
 import { forgetRevokedDevice, handleSelectHidDevice } from './hid-select.js'
@@ -36,7 +35,7 @@ export const installChoosers: ShellInstaller = {
       requestAsk: (origin, device) => { asker.ask(origin, device) },
       integrations: {
         approvals: integrationApprovals,
-        patterns: (principal) => ctx.integrations === undefined ? undefined : hidPatternsOf(ctx.integrations, principal)
+        patterns: (principal) => ctx.integrations === undefined || ctx.broker === undefined ? undefined : hidPatternsOf(ctx.integrations, ctx.broker.app, principal)
       }
     })
 
@@ -47,8 +46,6 @@ export const installChoosers: ShellInstaller = {
       forget: (principal, key) => { integrationApprovals.forget(principal, key) },
       approved: (principal) => integrationApprovals.list(principal)
     }))
-
-    if (ctx.integrations !== undefined) forgetIntegrationDevicesWhenGrantEnds(ctx.integrations, integrationApprovals)
 
     const asker = createHidAsker<WebContents>({
       tabOf: (origin) => services.windows.liveTabsOn(origin)[0],

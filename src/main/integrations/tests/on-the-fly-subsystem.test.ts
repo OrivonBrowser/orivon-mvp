@@ -9,7 +9,8 @@ import { pageTracker } from '../../children/children-subsystem.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { accountSpecificGrantsStep, deleteSiteData, onTheFlyStep } from '../../web3site-data/delete-site-data.js'
-import { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } from '../../registry.js'
+import { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishRoutes, publishStandards } from '../../registry.js'
+import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
 import type { AccountSpecificGrants } from '../../wallet/account-specific-grant.js'
@@ -64,7 +65,7 @@ interface Started {
   readonly accounts: AccountSpecificGrants
 }
 
-async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], privateSession = false, standards: unknown = {}): Promise<Started> {
+async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], seats: { readonly standards?: object, readonly routes?: object, readonly privateSession?: boolean } = {}): Promise<Started> {
   const userData = profile()
   mkdirSync(join(userData, 'integrations'), { recursive: true })
   writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map((id) => choice(id)) } }))
@@ -76,10 +77,11 @@ async function started (records: readonly string[], chosen: readonly string[], w
   const forgotten: string[] = []
   const accounts = createAccountSpecificGrants(null)
   wallet.services = { accountSpecific: accounts }
-  const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, privateSession)
+  const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, seats.privateSession ?? false)
   publishIntegrations(ctx, integrations)
   publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } } } as never)
-  publishStandards(ctx, standards as never)
+  publishStandards(ctx, (seats.standards ?? {}) as never)
+  if (seats.routes !== undefined) publishRoutes(ctx, seats.routes as never)
   publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet }) }) as never)
   await onTheFlySubsystem.afterReady?.(ctx)
   return { ctx, forgotten, accounts }
@@ -146,7 +148,7 @@ describe('the sites\' own integrations a grant record this build cannot read hol
     setProblemNoter((problem) => { if (problem.code !== 'kept-grants') noted.push(problem); return `note-${String(noted.length)}` })
     const warn = vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { warned.push(String(line)) })
     try {
-      const { ctx } = await started(records, [], [], [PRICE_NODE], privateSession)
+      const { ctx } = await started(records, [], [], [PRICE_NODE], { privateSession })
       pageTracker.recordPageOpened(ORIGIN)
       const offered = await ctx.onTheFly?.offersFor(ORIGIN, 'BTC_PRICE_0_1') ?? []
       await ctx.onTheFly?.offersFor(ORIGIN, 'BTC_PRICE_0_1')
@@ -204,7 +206,7 @@ describe('a site\'s own integration that fails in a private session', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(write)
     const error = vi.spyOn(console, 'error').mockImplementation(write)
     try {
-      const { ctx } = await started([], ['price'], [], [], privateSession)
+      const { ctx } = await started([], ['price'], [], [], { privateSession })
       await act(ctx, said)
     } finally {
       warn.mockRestore()
@@ -245,7 +247,7 @@ describe('a site\'s own integration whose files cannot be staged, in a private s
       staging.reason = `${ORIGIN}'s manifest changed`
       pageTracker.recordPageOpened(ORIGIN)
       const standards = { view: createLiveRegistry().view, providers: {} }
-      const { ctx } = await started([], [], [], [NODE], privateSession, standards)
+      const { ctx } = await started([], [], [], [NODE], { privateSession, standards })
       // A private session keeps its choices in memory only: the person's choice is made in the session.
       expect(ctx.onTheFly?.choose(ORIGIN, { declarationId: 'price', declarationHash: declarationHashOf(NODE), name: 'Price node', codes: ['BTC_PRICE_0_1'] } as never)).toBe(true)
       ctx.onTheFly?.startChosen(ORIGIN, 'price')
@@ -370,5 +372,25 @@ describe('a Delete and Clear data over a grants.json with a record that names no
     expect(forgotten).toEqual([OTHER])
     expect(accounts.all().map((grant) => grant.principal)).toEqual([PRICE])
     expect(ctx.onTheFly?.principalsOf(ORIGIN)).toEqual([PRICE])
+  })
+})
+
+describe('a site\'s own integration, asked by a page in a tab the person tunnelled', () => {
+  const NONE = (): boolean => false
+  const routes = { hub: { isApp: () => false, isRouted: () => false, profileFor: () => undefined, hostKindBySetting: () => undefined } }
+  const standards = { view: { groupsFor: () => [] }, router: { partiesOf: () => ({ caller: ORIGIN, sender: 7 }) } }
+
+  it('is refused before its host is started, since it has no instance on the tunnel: its requests would leave from this computer', async () => {
+    const { ctx } = await started([], ['price'], [], [], { standards, routes })
+    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
+    pageTracker.recordPageOpened(ORIGIN)
+    try {
+      const [provider] = ctx.onTheFly?.providersFor('BTC_PRICE_0_1', ORIGIN, NONE) ?? []
+      expect(provider?.id).toBe(PRICE)
+      await expect(provider?.call('BTC_PRICE_0_1', 'price', [], {} as never)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('it runs for its site alone, so it has no instance on that tunnel') as unknown })
+    } finally {
+      pageTracker.recordPageClosed(ORIGIN)
+      setTabTunnelSource(undefined)
+    }
   })
 })

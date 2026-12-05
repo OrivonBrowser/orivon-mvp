@@ -188,6 +188,25 @@ describe('the document\'s half of a call with proof and of a call that failed in
   })
 })
 
+describe('what an integration page says of a name\'s other records, in the main world', () => {
+  it('hands the word to the bridge with the call, for every function of the handle, and only when one was said', async () => {
+    const { api, called } = standing(() => 1)
+    for (const word of ['inherited', 'set', 'unknown']) {
+      const handle = await api.use(CODE, { otherRecords: word })
+      await handle.chainId()
+      expect(called.at(-1), word).toEqual([CODE, 'chainId', [], undefined, undefined, word])
+    }
+    await (await api.use(CODE)).chainId()
+    expect(called.at(-1)).toEqual([CODE, 'chainId', [], undefined, undefined])
+  })
+
+  it('refuses another word before the bridge hears of it', async () => {
+    const { api, called } = standing(() => 1)
+    for (const word of ['always', true, 1, null, '']) await expect(api.use(CODE, { otherRecords: word }), String(word)).rejects.toMatchObject({ code: 'invalid' })
+    expect(called).toEqual([])
+  })
+})
+
 describe('a function told what its caller asked of the proof', () => {
   it('reads it in its context when the call asked, and finds no member when the call asked nothing or what it did not ask for', async () => {
     const seen: Array<{ has: boolean, proof: unknown }> = []

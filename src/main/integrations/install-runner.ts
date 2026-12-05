@@ -24,6 +24,7 @@ import { describeInstall, fits, readInstallAnswer, readsStartOnOf } from './inst
 import type { ItemAnswer, PromptAnswer, PromptItem, PromptSource } from './install-prompt.js'
 import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
+import { reportLeftOff } from './left-off-uses.js'
 import type { InstalledIcons } from './installed-icons.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -61,7 +62,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
   readonly icons?: Pick<InstalledIcons, 'fromFetched'>
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall' | 'hold'>
-  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere' | 'budgets'>
+  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'grantedPrincipal' | 'revokePrincipal' | 'restorePrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere' | 'budgets'>
   /** The grant ledger the capability kinds a declaration lists are written to, under the integration's principal. */
   readonly broker: PrincipalBroker
   readonly provider: ProviderCheckDeps
@@ -234,7 +235,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     const given = item.asksNothing ? { id: item.id, grants: [], uses: [] } satisfies ItemAnswer : answers.get(item.id)
     if (given === undefined || item.principal === null) return refused(notSaved())
     // The rules as they stand now, not as the plan read them: a standard that arrived while the person was asked may refuse a use the plan allowed, and nothing judges what is written after it.
-    const refusals = refusedNow(item.declaration, deps.standards)
+    const refusals = refusedNow(item.declaration, deps.standards, item.leftOff)
     if (refusals.length > 0) return refused(...refusals)
     const principal = item.principal
     deps.use.grantPrincipal(principal, offered(item.uses, plan.origin), answerOf(given), { askedAtInstall: true })
@@ -273,13 +274,9 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   if (restoreNames === undefined) return refused(notSaved())
   undo.push(restoreNames)
   // The rules once more over every item, nothing awaited before the row's write: a standard that arrived during the waits above may refuse a use that was judged before, and would be live until the next change.
-  const lateRefusals = items.map((item) => refusedNow(item.declaration, deps.standards)).find((found) => found.length > 0)
-  if (lateRefusals !== undefined) return refused(...lateRefusals)
-  // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they
-  // kept. It comes off the list before the rows are written, so a crash between the two leaves no library beside an entry; the entry is
-  // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
-  // library a listed site holds, so a row added beside the entry would be read as a leftover for as long as the entry stays. Only a site that
-  // is on the list is refused (`add` says when an entry was not saved).
+  for (const item of items) { const stale = refusedNow(item.declaration, deps.standards, item.leftOff); if (stale.length > 0) return refused(...stale) }
+  // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they kept: the site comes off the list before the rows are written
+  // (a crash between leaves no library beside an entry) and goes back if they are not. One that cannot come off the list refuses the install: a start releases every library a listed site holds (`add` says when an entry was not saved).
   const wasOwed = deps.owed?.holds(plan.origin) === true
   const dropped = wasOwed && deps.owed?.drop(plan.origin) === true
   if (wasOwed && !dropped) return refused(notSaved())
@@ -427,6 +424,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       type: item.declaration.type,
       grants: item.grants,
       uses: item.uses,
+      ...(item.leftOff.length === 0 ? {} : { leftOff: item.leftOff.map((left) => left.words) }),
       titles: titlesOf(beside.standards, item.uses),
       conformance: checked.reports.get(item.id),
       ...readsStartOnOf(item.declaration.type),
@@ -448,8 +446,10 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       const publisher = deps.publisher === undefined ? undefined : await deps.publisher(plan.origin, request.signal)
       const result = await write(deps, { plan, items: beside.items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
-      // Whoever adds an agent has chosen to have one: the question said so, and its Add turns them on.
-      else if (items.some((item) => item.declaration.type === 'ai-agent')) deps.agentSwitch?.turnOn()
+      else {
+        for (const item of items) if (item.principal !== null) reportLeftOff(item.principal, item.declaration.type, item.leftOff)
+        if (items.some((item) => item.declaration.type === 'ai-agent')) deps.agentSwitch?.turnOn() // whoever adds an agent has chosen to have one: the question said so, and its Add turns them on
+      }
       return done(result, items)
     } catch (error) {
       console.warn(`[integrations] an install was taken back: ${String(error)}`)

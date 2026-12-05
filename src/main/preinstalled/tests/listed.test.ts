@@ -9,7 +9,10 @@ import type { Integration } from '../../../contracts/index.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
-import { listSites, listedDeclarations, listedListens, listedSites, pairedNamesOf, shippedListensOf } from '../listed.js'
+import { digestOf } from '../../integrations/icon-vetting.js'
+import { pngOf } from '../../integrations/tests/icon-fixtures.js'
+import { listSites, listedDeclarations, listedListens, listedSites, pairedNamesOf, readListed, shippedListensOf } from '../listed.js'
+import { NO_LOOK } from '../look.js'
 import type { ShippedListens } from '../../integrations/listen-claims.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../sites.js'
@@ -33,7 +36,7 @@ describe('the sites a run lists', () => {
   it('read a vendored site from its folder of the packet store, and refuse the files when one changed or is missing', async () => {
     const dir = storeDir()
     cpSync(join(process.cwd(), 'resources/preinstalled-sites', vendored.folder), join(dir, store), { recursive: true })
-    const [listed] = listSites([], [vendored], [{ store, bundleHash: vendored.bundleHash }], dir).sites
+    const [listed] = listSites([], [vendored], [{ store, bundleHash: vendored.bundleHash, namespaces: [], look: NO_LOOK }], dir).sites
     expect(listed?.site).toEqual(vendored)
     const files = await listed?.read?.()
     expect([...(await checkSnapshot(listed!.site, files!)).keys()]).toContain('/.well-known/orivon.json')
@@ -44,7 +47,7 @@ describe('the sites a run lists', () => {
   it('check a package against the hash the build embedded for it, not the one a list holds', async () => {
     const packet: PacketListing = { name: 'fixture', address: 'fixture.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
     const embedded = `sha256:${'c'.repeat(64)}`
-    const [listed] = listSites([packet], [], [{ store: 'fixture', bundleHash: embedded }], storeDir()).packets
+    const [listed] = listSites([packet], [], [{ store: 'fixture', bundleHash: embedded, namespaces: ['.fix'], look: NO_LOOK }], storeDir()).packets
     expect(listed?.site).toEqual({ address: 'fixture.orivon.eth', folder: 'fixture', ids: ['trade'], bundleHash: embedded, publisher: PUBLISHER })
     await expect(listed?.read?.()).rejects.toThrow(/ENOENT/)
   })
@@ -253,10 +256,42 @@ describe('what the packets declare', () => {
     expect(await listedListens([{ site: { ...listed.site, address: 'not an address' }, read: broken.read }])).toEqual({ origins: new Set(), claims: [], unread: 1 })
   })
 
-  it('are nothing for a packet whose files differ from the hash the build embedded, or that has no files', async () => {
+
+  it('say how the packets look: every name they declare and the digest of every icon and picture they carry, the integrations no listing names by id included', async () => {
+    const icon = pngOf(20, 20, [9, 99, 199])
+    const banner = pngOf(30, 30, [199, 99, 9])
+    const made = createRig({ site: { integrations: [scoreDeclaration({ icon: 'icon.png' }), searchDeclaration()], files: { 'icon.png': icon, 'banner.png': banner }, manifest: { package: { picture: 'banner.png' } } } })
+    rigs.push(made)
+    const listed = await listedFrom(made, ['score'])
+    const read = await readListed([listed])
+    expect(read.look).toEqual({ names: ['Example App', 'Site score', 'Site search'], marks: [digestOf(icon), digestOf(banner)], words: [] })
+    expect(read.declarations.map((declaration) => declaration.id)).toEqual(['score'])
+  })
+
+  it('keep the look the build embedded for a packet whose files differ from the hash the build embedded, are missing or cannot be read, and declare nothing', async () => {
+    const listed = await listedFrom(served(), ['score'])
+    const embedded = { names: ['Example App', 'Site score'], marks: ['sha256:mark'], words: ['example'] }
+    const kept = { names: embedded.names, marks: embedded.marks, words: embedded.words }
+    const changed = { ...listed, look: embedded, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
+    expect(await readListed([changed])).toEqual({ declarations: [], look: kept })
+    expect(await readListed([{ site: listed.site, read: undefined, look: embedded }])).toEqual({ declarations: [], look: kept })
+    expect(await readListed([{ site: listed.site, read: async () => { throw new Error('unreadable') }, look: embedded }])).toEqual({ declarations: [], look: kept })
+    expect(await readListed([{ site: listed.site, read: async () => new Map(), look: embedded }])).toEqual({ declarations: [], look: kept })
+  })
+
+  it('give the look the build embedded and never the one the files say: a packet whose files are fine has its embedded look', async () => {
+    const listed = await listedFrom(served(), ['score'])
+    const embedded = { names: ['Embedded name'], marks: [], words: [] }
+    const read = await readListed([{ ...listed, look: embedded }])
+    expect(read.look).toEqual(embedded)
+    expect(read.declarations.map((declaration) => declaration.id)).toEqual(['score'])
+  })
+
+  it('are nothing for a packet that has no look and whose files differ from the hash the build embedded, or that has no files', async () => {
     const listed = await listedFrom(served(), ['score'])
     const changed = { ...listed, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
     expect(await listedDeclarations([changed])).toEqual([])
+    expect((await readListed([changed, { site: listed.site, read: undefined }])).look).toEqual({ names: [], marks: [], words: [] })
     expect(await listedDeclarations([{ site: listed.site, read: undefined }])).toEqual([])
     expect(await listedDeclarations([{ site: listed.site, read: async () => { throw new Error('unreadable') } }])).toEqual([])
   })

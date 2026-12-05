@@ -1,9 +1,9 @@
 // A page can never reach a port a local node holds. The node keeps what it fetched, so a page that could time
 // its answers would learn which sites this computer has opened. The node is an installed integration's page, so the port
-// is the one its declaration lists, and the install grants the node that listener: a fixture node that only declares a port is listed, the install's grant
-// serves the node's host that port and refuses it the next one, a stand-in server takes the port, and a page in a tab asks it, and asks a control server
-// beside it. Only the control answers; the stand-in never sees the page. The same page, granted `tcp.connect` to every loopback port, asks through `orivon.net` as well: the broker holds the
-// node's declared port against every principal but the node's own, so the control connects and the stand-in is never connected to.
+// is the one its declaration lists, and the install grants the node that listener: a fixture node is listed whose page holds the port its declaration lists and relays each connection to a
+// stand-in server on another port, the install's grant serves the node's host that port and refuses it the next one, and a page in a tab asks the node's port, and asks a control server
+// beside it. Only the control answers; the stand-in, which anything that got through the node's port would reach, never sees the page. The same page, granted `tcp.connect` to every loopback port,
+// asks through `orivon.net` as well: the broker holds the node's declared port against every principal but the node's own, so the control connects and the stand-in is never connected to.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
@@ -22,8 +22,8 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-const listen = async (server: Server, port = 0): Promise<number> => {
-  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve) })
+const listen = async (server: Server): Promise<number> => {
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
   return (server.address() as AddressInfo).port
 }
 
@@ -53,10 +53,11 @@ it('cancels a page\'s request to the port the IPFS node holds, and no other loop
     const standInConnections = { count: 0 }
     const standIn = answering(standInSeen, standInConnections)
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
-    const listing = await listFixtureIpfsNode()
+    let listing: Awaited<ReturnType<typeof listFixtureIpfsNode>> | undefined
     try {
       const pagePort = await listen(pageServer)
       const controlPort = await listen(control)
+      listing = await listFixtureIpfsNode(FIXTURE_NODE_PORT, { standIn: await listen(standIn) })
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
       const running = app
       await waitFor(() => running.windows().length === 2)
@@ -73,8 +74,7 @@ it('cancels a page\'s request to the port the IPFS node holds, and no other loop
       const nodePort = Number(/IPFS node, on this computer: http:\/\/127\.0\.0\.1:(\d+)/.exec(listed)?.[1])
       check(`Settings names the port the IPFS node holds (${String(nodePort)}), the one its declaration names`, nodePort === FIXTURE_NODE_PORT)
       const grants = await probeFixtureGrants(app, nodePort)
-      check(`the install granted the node a listener at the port its declaration lists, and refused it the next (${JSON.stringify(grants)})`, grants.started && grants.listed.ok && !grants.unlisted.ok && grants.unlisted.code === 'denied')
-      await listen(standIn, nodePort)
+      check(`the install granted the node a listener at the port its declaration lists, which its page holds, and refused it the next (${JSON.stringify(grants)})`, grants.started && grants.listed.ok && !grants.unlisted.ok && grants.unlisted.code === 'denied')
 
       await clickAddressBarRetrying(chrome, `http://127.0.0.1:${String(pagePort)}/`)
       const shown = await waitForTab(chrome, { title: 'port gate fixture' })
@@ -108,11 +108,11 @@ it('cancels a page\'s request to the port the IPFS node holds, and no other loop
       check(`orivon.net reached the control (${JSON.stringify(viaControl)}) and was refused the node's port by address (${JSON.stringify(viaNode)}) and not given it by name (${JSON.stringify(viaNodeByName)})`,
         viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok)
       await new Promise((resolve) => setTimeout(resolve, 500))
-      check(`the stand-in on the node's port was never connected to by the page's socket (${String(standInConnections.count)} connections)`, standInConnections.count === 0)
+      check(`the stand-in behind the node's port was never connected to by the page's socket (${String(standInConnections.count)} connections)`, standInConnections.count === 0)
       expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && standInSeen.length === 0 && viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok && standInConnections.count === 0).toBe(true)
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
-      listing.dispose()
+      listing?.dispose()
       for (const server of [pageServer, control, standIn]) server.close()
     }
   })

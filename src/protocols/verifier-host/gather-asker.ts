@@ -28,7 +28,7 @@ export interface GatherAsk {
   readonly origin?: string
   /** The load has no profile space, so `partition` is a key made for it alone (`gather-call`'s `unspaced`). On a `mount`. */
   readonly unspaced?: true
-  /** The tunnel the load's profile uses, on a `mount`; absent for the direct route. */
+  /** The tunnel the load's profile uses, on every call of the load; absent for the direct route. */
   readonly route?: TunnelRoute
   readonly deadlineMs: number
   /** The step the load lists for this call: the source's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */

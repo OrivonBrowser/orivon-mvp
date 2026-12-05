@@ -9,6 +9,7 @@ address are secret (`secretParts`, `isWholeAddress`). [`server-address.ts`](serv
 why one is refused, in words the Settings page shows without repeating the address (`serverAddressProblem`), and holds the one
 rule for "could this host be on the internet" (`isInternetHost`) that the settings store, the Settings page, the host's own
 re-check and the egress policy share.
+[`log-window.ts`](log-window.ts) holds the widest range of blocks one log query of a server may name, the one number the answer that refuses a wider range as `limit` and a reader that pages old history by it both go by.
 
 **What it depends on.** [`../../broker/policy/address.ts`](../../broker/policy/address.ts) (the classification of an address
 literal), [`../builtin.ts`](../builtin.ts) (the hosts the verifier serves) and [`../reserved-names.ts`](../reserved-names.ts)

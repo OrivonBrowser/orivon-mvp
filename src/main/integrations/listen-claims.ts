@@ -4,7 +4,7 @@
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { declaredListens } from '../verifier/page-node.js'
+import { declaredListens, listenRangesOf } from '../verifier/page-node.js'
 import { listenDeclarationRefused } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
@@ -47,11 +47,12 @@ export function installedListenClaims (entries: readonly IntegrationEntry[]): re
 
 /**
  * Why the first range of `declaration`, offered by `origin`, that may not be declared is refused, or undefined when each may be: none overlaps a range in `claimed` that another origin's declaration lists.
- * What the same origin lists is no claim against it. The words name the first port both ranges hold and say that another integration installed here holds it: neither that integration's name nor the extent of its
+ * The declaration's ranges count as written, however wide, while a range already installed holds what `declaredListens` says it holds. What the same origin lists is no claim against it. The words name the first port both ranges hold and say that another integration installed here holds it: neither that integration's name nor the extent of its
  * range, so a refusal tells no more than the person's Integrations page already shows.
  */
 export function listenRefusalOf (declaration: Integration, origin: string, claimed: readonly ClaimedListen[]): RunRefusal | undefined {
-  for (const { lo, hi } of listenClaimsOf(declaration, origin)) {
+  if (integrationPrincipal(origin, declaration.id) === null) return undefined
+  for (const { lo, hi } of listenRangesOf(declaration)) {
     const other = claimed.find((each) => each.origin !== origin && each.lo <= hi && lo <= each.hi)
     if (other !== undefined) return listenDeclarationRefused(declaration.name, `Its listener on port ${String(Math.max(lo, other.lo))}`, 'another integration installed here holds that port')
   }

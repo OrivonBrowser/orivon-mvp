@@ -37,6 +37,23 @@ async function opened (r: Rig, overrides: Parameters<typeof inbound>[0] = {}): P
   return { id, iterator: stream[Symbol.asyncIterator]() }
 }
 
+describe('a stream the document asks the browser to open', () => {
+  it('is refused inside a call that ended, and opens nothing on the integration\'s own route', async () => {
+    const r = rig({ module: streamModuleJson(), route: 'socks5' })
+    const settled = r.channel.call(inbound())
+    settled.catch(() => {})
+    await settle()
+    const id = callsOf(r.sent).at(-1)?.id ?? 0
+    r.channel.receive({ type: 'reply', id, ok: true, value: 1 })
+    await settled
+    r.channel.receive({ type: 'call-code', id: 2, code: NET, fn: 'watchBlocks', args: [1], stream: true, serving: id })
+    r.channel.receive({ type: 'pull', id: 2 })
+    await settle()
+    expect(r.seen).toEqual([])
+    expect(r.sent.at(-1)).toMatchObject({ type: 'step', id: 2, ok: false })
+  })
+})
+
 describe('a call the document answers with a stream', () => {
   it('resolves with a stream and sends nothing more until a read asks for an item', async () => {
     const r = streamRig()

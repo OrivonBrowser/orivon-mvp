@@ -28,6 +28,7 @@ export function packageGuiDomainFor (ctx: SubsystemContext, services: Pick<Shell
       integrations,
       names,
       windows: services.windows,
+      dashboard: () => ctx.dashboard,
       start: hosts.start,
       tunnelOf: (target) => routes.controller.tunnelOf(target),
       stopped: (owner) => { services.internalPages.publish(PACKAGE_GUI_STOPPED, { view: owner.id }, ['package-gui']) }

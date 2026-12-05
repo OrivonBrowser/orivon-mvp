@@ -41,6 +41,7 @@ describe('the lines of an installed name resolver, sent to the host that asked f
       router: () => held.router as never,
       providerOf: () => undefined,
       resolverOf: (handle) => handle === 'r1' ? { provider: RESOLVER, namespace: '.fixturens', code: 'NAMES_0_1' as const } : undefined,
+      handleOf: () => 'n0',
       hasGroup: () => false,
       reply: () => {},
       line: (message) => { lines.push(message) }
@@ -138,7 +139,7 @@ describe('the lines of a provider that answers a call made inside the call the h
     }))
     const router = createStandardRouter({ registry: createStandardRegistry(OFFICIAL_MODULES).asView(), providers: { providersFor: () => providers, coreFor: () => [] }, now: Date.now })
     const lines: CallProgressMessage[] = []
-    const answerer = createCodeCallAnswerer({ router: () => router, providerOf: (handle) => handle === 'n1' ? names[0] : undefined, resolverOf: () => undefined, hasGroup: () => false, reply: () => {}, line: (message) => { lines.push(message) } })
+    const answerer = createCodeCallAnswerer({ router: () => router, providerOf: (handle) => handle === 'n1' ? names[0] : undefined, resolverOf: () => undefined, handleOf: () => 'n0', hasGroup: () => false, reply: () => {}, line: (message) => { lines.push(message) } })
     const say = (name: string, detail: string, fraction?: number): void => { router.partiesOf(contexts[name] as ProviderContext)?.progress?.(detail, fraction) }
     return { answerer, lines, say, release: () => { release() } }
   }

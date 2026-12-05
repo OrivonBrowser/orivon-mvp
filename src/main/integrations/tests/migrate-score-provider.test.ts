@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { ATTILA_DECLARATION } from '../../../packages/attila/integration/declaration.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
@@ -11,6 +11,11 @@ import { migrateScoreProvider } from '../migrate-score-provider.js'
 import type { ListedPackages } from '../migrate-score-provider.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { installed, profile } from './support.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 /** The origin the build's list pairs with a package that offers a provider, the id of the row the first start adds, and what the package declares. */
 const LISTED_ORIGIN = 'https://listed.example'

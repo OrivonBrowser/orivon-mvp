@@ -1,14 +1,14 @@
 // An integration a site runs for itself alone, with no install: the integrations of its manifest marked `onTheFly` that answer a
 // code the browser has nobody for. The person chooses one in the missing-provider sheet; the choice is remembered for the site, and
 // the integration's host starts when the person presses Continue (`startChosen`) or on the first call of the site, whichever comes
-// first, and ends with the site's last page. Nothing here answers anyone but
-// the site (and its own on-the-fly integrations): `providersFor` is the one door the router reads, and it hands a provider out only
-// to a caller in the choice's scope. No Electron: the loader, the pool, the page count and the bundle store come in as functions.
+// first, and ends with the site's last page. Nothing here answers anyone but the site (and its own on-the-fly integrations): `providersFor` is the one
+// door the router reads, and it hands a provider out only to a caller in the choice's scope. No Electron: the loader, the pool, the page count and the bundle store come in as functions.
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Integration, ProtocolIntegration } from '../../contracts/index.js'
 import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
+import { reachesNode } from './declared-sockets.js'
 import type { FirstManifestApp } from '../../loader/index.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
@@ -96,8 +96,8 @@ export interface OnTheFly {
   prepare: (principal: Principal) => Promise<void>
   /** What starts the host of `principal`, or null when none is prepared. */
   hostSpecOf: (principal: Principal) => HostSpec | null
-  /** What the pinned declaration of a running on-the-fly integration provides and uses. */
-  declaredOf: (principal: Principal) => { readonly provides: readonly string[], readonly uses: readonly string[] } | undefined
+  /** What the pinned declaration of a running on-the-fly integration provides and uses, and whether it reaches a program on this computer (`reachesNode`). */
+  declaredOf: (principal: Principal) => { readonly provides: readonly string[], readonly uses: readonly string[], readonly reachesNode: boolean } | undefined
   /** What the site runs for itself under `principal` now, or undefined when none runs (or the person installed it, which answers for the whole browser instead). */
   runningOf: (principal: Principal) => RunningOnTheFly | undefined
   /** Ends what an installed integration now answers for: its on-the-fly choice and host. */
@@ -425,7 +425,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
 
     declaredOf: (principal) => {
       const held = running.get(principal)
-      return held === undefined ? undefined : { provides: providesOf(held.declaration), uses: usesOf(held.declaration).map((use) => use.code) }
+      return held === undefined ? undefined : { provides: providesOf(held.declaration), uses: usesOf(held.declaration).map((use) => use.code), reachesNode: reachesNode(held.declaration) }
     },
 
     runningOf: (principal) => {

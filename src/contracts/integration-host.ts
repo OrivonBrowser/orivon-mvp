@@ -351,8 +351,10 @@ export interface OrivonIntegrationHost {
    * `orivon.secrets` for the integration itself: bytes sealed under a key derived from the browser's identity seed and this integration's
    * principal (`integration:<origin>#<declarationId>`), so no other declaration of the origin, no site, and no other integration can open
    * what it seals, and the integration keeps the ciphertext in its own storage. Present in the host of every page-hosted integration and in
-   * the Account's panel (`orivonPanel.secrets`), both answered for the one principal the browser bound to the document; the same
-   * principal's host and panel open each other's ciphertext. A failure in the panel rejects with a plain object carrying `code` and `message`, not an `Error`. The rules are a site's: `available()` is `false` with no live `secrets` grant
+   * the Account's panel (`orivonPanel.secrets`), both answered for the one principal the browser bound to the document; the integration's own
+   * host and its panel open each other's ciphertext. An instance of the integration that runs on a tunnel's route (a copy serving a site on its own tunnel)
+   * seals and opens under a key of that route's own, as its page storage is its own: a ciphertext sealed by the own host or by another route's instance
+   * is `'invalid'` there, and what the instance seals opens in none of them. A failure in the panel rejects with a plain object carrying `code` and `message`, not an `Error`. The rules are a site's: `available()` is `false` with no live `secrets` grant
    * (and while the seed is session-only), `encrypt` and `decrypt` reject `'denied'` with none, `'unavailable'` for `encrypt` when no OS
    * keyring keeps the identity, `'limit'` past `LIMITS.secretBytes`, and `'invalid'` for bytes this principal's key did not produce.
    * In a private window the integration runs only when the person allowed it there, and there it opens what its principal sealed in the

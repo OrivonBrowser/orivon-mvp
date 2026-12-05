@@ -1,6 +1,6 @@
 // `IntegrationBase.capabilities`: a declaration of any type reads the site manifest's own `Capabilities` through the site's reader, so every kind a
 // site can declare reads to the same value, or is refused with the same words. The one rule of the types is that an Account and a Crypto declare no
-// network member, and an Account asks for devices and the camera through `hid` and `camera`.
+// network member, and an Account asks for devices and the camera as any principal does, with no microphone or screen.
 
 import { describe, expect, it } from 'vitest'
 import { INTEGRATION_TYPES, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from '../../../contracts/index.js'
@@ -86,23 +86,27 @@ describe('integration.capabilities: the site manifest\'s reader, for every type'
     }
   })
 
-  it('refuses the devices and the media of an Account, which asks for them as `hid` and `camera`, and still reads them for a Crypto', () => {
-    expect(asIntegration(SAMPLES.account, { devices: { hid: [{ vendorId: 1 }] } })).toContain('integrations[0].capabilities.devices is refused: an account integration asks for devices in integrations[0].hid')
-    expect(asIntegration(SAMPLES.account, { media: { camera: true } })).toContain('integrations[0].capabilities.media is refused: an account integration asks for the camera in integrations[0].camera')
+  it('reads the devices and the camera of an Account as a site\'s, refuses its microphone and screen, and reads every member for a Crypto', () => {
+    expect(asIntegration(SAMPLES.account, { devices: { hid: [{ vendorId: 1 }] } })).toEqual({ devices: { hid: [{ vendorId: 1 }] } })
+    expect(asIntegration(SAMPLES.account, { media: { camera: true } })).toEqual({ media: { camera: true } })
+    expect(asIntegration(SAMPLES.account, { media: { microphone: true } })).toContain('integrations[0].capabilities.media is refused: an account integration may ask for the camera, and has no microphone or screen')
+    expect(asIntegration(SAMPLES.account, { media: { camera: true, screen: true } })).toContain('has no microphone or screen')
     expect(asIntegration(SAMPLES.crypto, { devices: { hid: [{ vendorId: 1 }] } })).toEqual({ devices: { hid: [{ vendorId: 1 }] } })
     expect(asIntegration(SAMPLES.account, { secrets: {} })).toEqual({ secrets: {} })
   })
 
-  it('keeps the Account\'s own `hid` and `camera` members as they are', () => {
-    const account = { ...SAMPLES.account, hid: [{ vendorId: 0x2c97 }], camera: true as const }
+  it('no longer reads an Account\'s own `hid` and `camera` members: the entry is skipped and listed', () => {
+    const account = { ...SAMPLES.account, camera: true as const }
     const result = parseManifest(manifestWith({ integrations: [account] }))
-    expect(result.ok && result.manifest.integrations?.[0]).toMatchObject({ hid: [{ vendorId: 0x2c97 }], camera: true })
+    expect(result.ok && result.manifest.integrations).toBeFalsy()
+    expect(result.ok && result.ignoredIntegrations).toEqual([expect.stringContaining('has an unrecognised field: "camera"')])
   })
 
   it('reads a declaration with no `capabilities` as it did, with the member absent', () => {
     for (const type of INTEGRATION_TYPES) {
-      const read = readIntegrations({ integrations: [SAMPLES[type]] }).integrations?.[0]
-      expect(read, type).toEqual(SAMPLES[type])
+      const { capabilities: _declared, ...declared } = SAMPLES[type] as Record<string, unknown>
+      const read = readIntegrations({ integrations: [declared] }).integrations?.[0]
+      expect(read, type).toEqual(declared)
       expect(read && 'capabilities' in read, type).toBe(false)
     }
   })

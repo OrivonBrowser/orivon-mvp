@@ -83,7 +83,8 @@ describe('a step of a series to a contract a name system declared', () => {
     const { fixture } = await worldOf({ text: 'https://old.example' })
     const spec = await sheetOf(fixture, [setText('alice')])
     const rows = bodyOf(spec).steps[0]?.facts.rows ?? []
-    expect(rows.at(-1)?.label).toBe('Described by')
+    // The shell's own row comes before the integration's words, which are the last lines of the request's box.
+    expect(rows.map((row) => row.label).slice(-2)).toEqual(['Described by', 'Other records'])
     expect(rows.length).toBeLessThan(MAX_STEP_ROWS)
     expect(bodyOf(cleanConfirmSpec(spec)).steps[0]?.facts.rows.map((row) => row.label)).toContain('Described by')
   })

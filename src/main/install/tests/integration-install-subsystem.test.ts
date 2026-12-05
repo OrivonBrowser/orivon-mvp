@@ -34,7 +34,7 @@ vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader
 vi.mock('../../preinstalled/listed.js', () => ({
   listedSites: () => built.listed,
   addsOf: (packets: typeof built.listed.packets) => packets.map((each) => ({ origin: `https://${each.site.folder}.orivon.eth`, ids: [`${each.site.folder}-id`] })),
-  listedDeclarations: async () => [],
+  readListed: async () => ({ declarations: [], look: { names: [], marks: [] } }),
   rowCarriesOf: () => [],
   shippedListensOf: () => async () => ({ origins: new Set<string>(), claims: [] }),
   pairedNamesOf: (packets: typeof built.listed.packets) => (name: string, origin: string) => packets.some((each) => name === `orivon.${each.site.folder}` && origin === `https://${each.site.folder}.orivon.eth`)
@@ -64,6 +64,7 @@ vi.mock('../../integrations/integration-install.js', () => ({
 }))
 
 const { integrationInstallSubsystem } = await import('../integration-install-subsystem.js')
+const { PENDING_RESOLVERS } = await import('../../verifier/pending-resolvers.js')
 const { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } = await import('../../registry.js')
 const { RELEASES_OWED_FILE } = await import('../../integrations/releases-owed.js')
 const { unpackedSlot } = await import('../../unpacked/registry-unpacked.js')
@@ -75,12 +76,12 @@ afterEach(() => { built.deps = undefined; built.calls.length = 0; built.listed =
 
 // The registry holds no row unless a test gives it some; the broker answers `registerApp` as the real one does, with nothing. The listeners the start gave the standards registry are kept.
 const watching: unknown[] = []
-function started (privateSession: boolean, installed: { rows?: unknown[], registerApp?: unknown, grants?: unknown[] } = {}) {
+function started (privateSession: boolean, installed: { rows?: unknown[], registerApp?: unknown, service?: unknown, grants?: unknown[] } = {}) {
   const userData = mkdtempSync(join(tmpdir(), 'orivon-subsystem-'))
   folders.push(userData)
   watching.length = 0
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, privateSession)
-  publishIntegrations(ctx, { entries: () => installed.rows ?? [], grants: { list: () => installed.grants ?? [], get: () => ({ version: '1.2.3' }), put: () => { built.calls.push('grant written') } } } as never)
+  publishIntegrations(ctx, (installed.service ?? { entries: () => installed.rows ?? [], grants: { list: () => installed.grants ?? [], get: () => ({ version: '1.2.3' }), put: () => { built.calls.push('grant written') } } }) as never)
   publishLoader(ctx, {} as never)
   publishStandards(ctx, { view: {}, registry: { onChange: (listener: unknown) => { watching.push(listener); return () => {} } }, router: { callInternal: built.callInternal } } as never)
   publishBroker(ctx, { registerApp: installed.registerApp ?? (async () => {}) } as never)
@@ -202,6 +203,32 @@ describe('the integration install subsystem', () => {
     }
   })
 
+  it('tells the steps after a pass when the packets\' first pass ends past the start\'s wait, and again when the round that tries again ends, never before', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { afterPreinstallPass, clearAfterPassSteps } = await import('../../preinstalled/carry-inputs.js')
+    const told: string[] = []
+    afterPreinstallPass(() => { told.push('a pass ended') })
+    try {
+      const { ctx } = started(false)
+      const { startPreinstalls } = await import('../../preinstalled/start.js')
+      const { PACKETS_LAUNCH_WAIT_MS } = await import('../../preinstalled/launch.js')
+      built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
+      let finish: () => void = () => {}
+      vi.mocked(startPreinstalls).mockImplementationOnce((async () => await new Promise<[]>((resolve) => { finish = () => { resolve([]) } })) as never)
+      const launched = integrationInstallSubsystem.afterReady?.(ctx)
+      let done = false
+      launched?.then(() => { done = true }, () => undefined)
+      await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS)
+      await vi.waitFor(() => { expect(done).toBe(true) })
+      expect(told).toEqual([])
+      finish()
+      await vi.waitFor(() => { expect(told).toEqual(['a pass ended', 'a pass ended']) })
+    } finally {
+      clearAfterPassSteps()
+      vi.useRealTimers()
+    }
+  })
+
   it.each([[undefined, true], ['on', true], ['off', false]])('tells the pre-install whether the extensions are added from the default profile\'s switch (%s)', async (value, expected) => {
     const { ctx } = started(false)
     const { startPreinstalls } = await import('../../preinstalled/start.js')
@@ -217,6 +244,29 @@ describe('the integration install subsystem', () => {
     } finally {
       if (before === undefined) delete process.env['ORIVON_DEFAULT_PROFILE']
       else process.env['ORIVON_DEFAULT_PROFILE'] = before
+    }
+  })
+
+  it('keeps the list of the name resolvers not added when it cannot be made again, never an empty one that would hand their domains to DNS', async () => {
+    // A registry that cannot say whether it can be read; the record says the packet was added, so the list asks it.
+    const service = { entries: () => [], blockedFiles: () => { throw new Error('the registry threw') }, grants: { list: () => [], get: () => ({ version: '1.2.3' }), put: () => {} } }
+    const { ctx, userData } = started(false, { service })
+    const origin = 'https://one.orivon.eth'
+    const { createPreinstallRecord } = await import('../../preinstalled/record.js')
+    const record = createPreinstallRecord({ userData, log: () => {} })
+    record.start(origin)
+    record.finish(origin, 'installed', true)
+    built.listed = { packets: [{ site: { address: 'one.orivon.eth', folder: 'one', ids: ['one-id'], bundleHash: `sha256:${'a'.repeat(64)}`, publisher: { kind: 'fixed' } }, read: undefined, namespaces: ['.eth'] }] as never, sites: [] }
+    const last = [{ namespace: '.eth', origin, state: 'refused' as const, reason: 'it could not be installed' }]
+    PENDING_RESOLVERS.set(last)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await integrationInstallSubsystem.afterReady?.(ctx)
+      expect(PENDING_RESOLVERS.packets(), 'the list in force stands').toEqual(last)
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('could not be listed'), expect.any(Error))
+    } finally {
+      error.mockRestore()
+      PENDING_RESOLVERS.set([])
     }
   })
 

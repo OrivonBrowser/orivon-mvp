@@ -10,6 +10,7 @@ import type { InternalPageId } from '../pages/internal-pages.js'
 import { fileProtocolFuse, knownFileProtocolFuse } from '../local-files/file-fuse.js'
 import type { FileProtocolFuse } from '../local-files/file-fuse.js'
 import { deferUntilWebReady, isWebContentReady, webContentReady } from '../startup/web-ready.js'
+import type { IntegrationDashboard } from '../newtab/dashboard-choice.js'
 import type { BuiltTab, TabFactory } from './tab-factory.js'
 import type { TabRecord } from './tab-types.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
@@ -102,6 +103,17 @@ export class TabOpener {
     void built.record.view.webContents.loadURL(built.target)
     this.host.activate(built.id)
     if (target === undefined) this.host.freshTabInFront?.(built.id, built.record.view.webContents)
+    return [built.id, built.record.view.webContents]
+  }
+
+  /** The page of an integration's dashboard in a tab of its own, in front (`TabFactory.integrationPage`). Undefined at MAX_TABS, and while web pages may not load yet. */
+  openIntegrationPage (integration: IntegrationDashboard): [string, WebContents] | undefined {
+    if (this.host.atCapacity()) return undefined
+    if (deferUntilWebReady(() => { this.openIntegrationPage(integration) })) return undefined
+    const built = this.factory.integrationPage(integration)
+    this.host.add(built.id, built.record)
+    void built.record.view.webContents.loadURL(integration.url)
+    this.host.activate(built.id)
     return [built.id, built.record.view.webContents]
   }
 

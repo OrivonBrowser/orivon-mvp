@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -22,10 +22,12 @@ describe('what the Bitcoin folder imports', () => {
     expect(sources(BTC).length).toBeGreaterThanOrEqual(10)
   })
 
-  it('is its own files, the pinned noble and scure packages, the wallet types it implements, and the one spelling of hidden characters', () => {
-    const allowed = /^(?:@noble\/(?:curves|hashes)(?:\/[\w./-]+)?|@scure\/(?:base|btc-signer)|\.\/[\w-]+\.js|\.\.\/(?:crypto|account|address-list|key-list|answer-verdict)\.js|\.\.\/sign-payloads\/btc\.js|\.\.\/\.\.\/standards\/decoders\/hidden-characters\.js)$/
+  it('is its own files, the pinned noble and scure packages, the wallet types it implements and the table its decoder declares its warnings into, the one spelling of hidden characters, and for the conformance file alone the type its run calls it through and the key layer that derives the published vector\'s key', () => {
+    const allowed = /^(?:@noble\/(?:curves|hashes)(?:\/[\w./-]+)?|@scure\/(?:base|btc-signer)|\.\/[\w-]+\.js|\.\.\/(?:crypto|account|address-list|key-list|answer-verdict|reading-warnings)\.js|\.\.\/sign-payloads\/btc\.js|\.\.\/\.\.\/standards\/decoders\/hidden-characters\.js)$/
+    // The file that presents the Crypto to the conformance run derives the key of the published vector, so it alone may reach the key layer and the run's own type.
+    const conformanceOnly = /^(?:\.\.\/\.\.\/standards\/conformance\.js|\.\.\/keys\/(?:hd|mnemonic)\.js)$/
     for (const file of sources(BTC)) {
-      for (const specifier of importsOf(file)) expect(specifier, `${relative(WALLET, file)} imports ${specifier}`).toMatch(allowed)
+      for (const specifier of importsOf(file)) expect(allowed.test(specifier) || (file.endsWith(`${sep}conformance.ts`) && conformanceOnly.test(specifier)), `${relative(WALLET, file)} imports ${specifier}`).toBe(true)
     }
   })
 

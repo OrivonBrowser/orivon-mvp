@@ -54,7 +54,7 @@ describe('where the Ethereum code may import a coin library from', () => {
   })
 
   it('keeps the key layer out of everything the decoder and the Crypto of the main process reach', () => {
-    for (const entry of ['eth/eth-decoder.ts', 'eth/eth-crypto.ts']) {
+    for (const entry of ['eth/eth-decoder.ts', 'eth/eth-code.ts', 'eth/eth-answer.ts']) {
       const keyFiles = [...reach(join(WALLET, entry))].filter((file) => inside(file, 'keys')).map((file) => relative(WALLET, file))
       expect(keyFiles, entry).toEqual([])
     }

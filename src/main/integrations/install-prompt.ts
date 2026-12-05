@@ -7,7 +7,7 @@ import { warningFacts } from '../../trust/warning-words.js'
 import type { GrantedUse, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { CAMERA_GRANT_ID, HID_GRANT_ID, SHARE_GRANT_ID } from '../../standards/risk-table.js'
+import { SHARE_GRANT_ID } from '../../standards/risk-table.js'
 import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import { askedBudget, budgetAmount } from '../consent/daily-budget.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -36,6 +36,8 @@ export interface PromptItem {
   readonly type: IntegrationType
   readonly grants: readonly PlannedGrant[]
   readonly uses: readonly PlannedUse[]
+  /** The optional uses a rule of this version refuses to the integration, in the words the report and its page say them in: it is added without them, and the question says so. Absent: none. */
+  readonly leftOff?: readonly string[]
   /** What each code the integration uses is called ("Ethereum network"), by code; a code that has no title is written as it is. */
   readonly titles: Readonly<Record<string, string>>
   /** The tests that were run on it before this question, or undefined when none was. */
@@ -136,8 +138,6 @@ const BACKGROUND = 'background'
 /** A code longer than this does not fit beside a row's words, so the detail begins with it. */
 const TAG_FITS = 40
 const NOT_DESCRIBED = 'Nothing in this browser describes it yet.'
-const HID_DETAIL = 'You pick the device when the Account asks. Devices of one model that report the same serial number count as one.'
-const CAMERA_DETAIL = 'Only the panel you see in a signing sheet or in the Account\'s setup can use it. This Account reaches no network.'
 
 const answeredLine = (use: PlannedUse): string => {
   if (use.answeredBy.length === 0) return 'No provider yet. You can choose one after adding.'
@@ -160,24 +160,22 @@ type Softening = ReturnType<typeof softeningOf>
 /** The line under a name resolver's grant: a site that may look up names is not asked again, so it says which sites will now be asked for which names. */
 const reachLine = (namespaces: readonly string[]): string => `Sites already allowed to look up names will reach it for the endings it serves: ${endingsWords(namespaces)}.`
 
-/** What a grant row says under its words: the device row's own line, or the line the plan gave it with, for a name resolver's grant, the reach of the endings it serves. */
+/** What a grant row says under its words: the line the plan gave it with (an Account's device and camera rows have theirs), for a name resolver's grant, the reach of the endings it serves. */
 function detailOf (item: PromptItem, grant: PlannedGrant): string | undefined {
-  if (grant.id === HID_GRANT_ID) return HID_DETAIL
-  if (grant.id === CAMERA_GRANT_ID) return CAMERA_DETAIL
   const reach = item.type === 'name-resolution' && grant.id === item.type && item.namespaces !== undefined && item.namespaces.length > 0 ? reachLine(item.namespaces) : undefined
   const lines = [grant.detail, reach].filter((line): line is string => line !== undefined)
   return lines.length === 0 ? undefined : lines.join('\n')
 }
 
-/** The mark of a grant's row: a capability kind's is the kind's own, as a site's prompt draws it, the device and camera rows have theirs, and every other is drawn as the code it names. */
-const iconOf = (grant: PlannedGrant): string => grant.capability ?? (grant.id === HID_GRANT_ID ? 'devices.hid' : grant.id === CAMERA_GRANT_ID ? 'media.camera' : 'code-network')
+/** The mark of a grant's row: a capability kind's is the kind's own, as a site's prompt draws it, and every other is drawn as the code it names. */
+const iconOf = (grant: PlannedGrant): string => grant.capability ?? 'code-network'
 
 function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softening: Softening): Built {
   const detail = detailOf(item, grant)
   const base = riskLevelOf(grant.risk)
   const shown = shownRisk(base, softening)
   // The grants that are not about the type itself read as their own sentence.
-  const own = grant.id === BACKGROUND || grant.id === SHARE_GRANT_ID || grant.id === HID_GRANT_ID || grant.id === CAMERA_GRANT_ID || grant.own === true
+  const own = grant.id === BACKGROUND || grant.id === SHARE_GRANT_ID || grant.own === true
   const message = own ? grant.words : `${headOf(item.type)}: ${lowered(grant.words)}`
   return {
     row: { kind: 'grant', item: index, grant },
@@ -238,6 +236,9 @@ function useRows (item: PromptItem, index: number, use: PlannedUse, softening: S
   })
 }
 
+/** The uses a rule refuses to an integration the question asks about, which it is added without: told on the question, since no row of it can be switched on. */
+const leftOffFacts = (list: readonly PromptItem[]): string[] => list.flatMap((item) => (item.leftOff ?? []).map((words) => list.length === 1 ? words : `${item.name}: ${words}`))
+
 /** How many rows the question for these items would have. */
 function rowCount (list: readonly PromptItem[]): number {
   return list.reduce((sum, item) => sum + item.grants.length + item.uses.reduce((count, use) => count + (use.defined ? Math.max(1, use.groups.length) : 1), 0), 0)
@@ -283,6 +284,7 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
   const facts = [
     ...(model.source === undefined ? [] : [UNPACKED_SOURCE_FACT]),
     ...warningFacts(model.score.warnings ?? []),
+    ...leftOffFacts(list),
     scoreFact(model.score),
     ...(checked === undefined ? [] : [checked]),
     ...(connection === undefined ? [] : [connection]),

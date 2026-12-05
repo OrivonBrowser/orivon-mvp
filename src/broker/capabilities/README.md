@@ -44,7 +44,7 @@ its own, so `createBroker`'s fixed dependency shape and its stub tests do not ch
 capability moves here
 ([`ADR-0035`](../../../docs/decisions/ADR-0035-src-source-directories-are-organised-by-job.md)).
 
-### `net.ts`: `netOn` gives a host instance its own route and loopback rule
+### `net.ts`: `netOn` gives a host instance its own route, loopback rule and answer check
 `createBroker` builds `net` once for every principal, and `netOn({ routeFor, loopbackGate })` builds another over the same grants, handles, allowance and listeners for a host
 instance: its connections leave by `routeFor`'s route, never by a test's stand-in server (`testServer`), and `loopbackGate(port)` refusing a loopback port makes `connect`,
 `connectSecure` and a UDP send to it `denied` before anything is dialled. The gate answers for a port another route's host listens on.
@@ -55,8 +55,11 @@ The grant is matched against the name the app asked for, because default certifi
 verification binds that name to whoever answers. `rejectUnauthorized: false`, the app's own `ca`
 and a `servername` other than the host each remove that binding: each is honoured, and adds
 `checkConnect`'s resolve-once address check, dialling only the checked literal with SNI and
-verification still on the name. An option therefore only narrows what a grant reaches. The
-threat and the cost (a self-signed LAN node needs a grant naming its address): T12 in
+verification still on the name. An option therefore only narrows what a grant reaches. A host
+instance's net (`netOn`'s `checkResolvedAnswers`) adds the same check to every name that is no
+address literal and is on no route, so a name reaches public answers, `localhost` and an address a
+pattern names, and a pattern that names a host never vouches for a private one; the broker's own
+`net`, a site's, keeps the name match alone. The threat and the cost (a self-signed LAN node needs a grant naming its address): T12 in
 [`security-model.md`](../../../docs/architecture/security-model.md) and
 [`A248`](../../../docs/open-questions.md).
 

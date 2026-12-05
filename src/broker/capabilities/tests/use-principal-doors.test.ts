@@ -157,6 +157,16 @@ describe('the doors that take the principal of an integration', () => {
     expect(use.integrationPrincipals()).toEqual([other])
   })
 
+  it('reads the rows an integration holds with the budget each carries, and never a site\'s', () => {
+    const { use, ledger } = build()
+    use.grant(SITE, use.plan(SITE, [NET]), allowRead)
+    expect(use.grantedPrincipal(INTEGRATION)).toEqual([])
+    use.grantPrincipal(INTEGRATION, use.plan(SITE, [NET]), allowRead)
+    use.setDailyBudget(INTEGRATION, NET, 'read', 700)
+    expect(use.grantedPrincipal(INTEGRATION)).toEqual(ledger.granted(INTEGRATION))
+    expect(use.grantedPrincipal(INTEGRATION)).toMatchObject([{ code: NET, group: 'read', dailyBudget: 700 }])
+  })
+
   it.each([SITE, 'internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j, in every door', (principal) => {
     const { use } = build()
     const plan = use.plan(SITE, [NET])

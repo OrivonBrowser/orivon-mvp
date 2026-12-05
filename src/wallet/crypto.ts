@@ -117,6 +117,9 @@ export interface CoreCrypto {
 
 export interface CryptoProvider extends CoreCrypto {
   readonly by: CryptoIdentity
-  /** The facts of `request`, which this Crypto prepared: what the sheet draws under its name. */
-  read: (request: SignRequest, hints?: ReadHints) => Promise<ReadResult>
+  /**
+   * The facts of `request`, which this Crypto prepared: what the sheet draws under its name. `keys` are the keys the wallet pinned for the request, as the Account gave them: a coin whose
+   * facts depend on which keys are the person's (the outputs that return to it) reads them there, never from the request's own claims.
+   */
+  read: (request: SignRequest, hints?: ReadHints, keys?: readonly AnsweredKey[]) => Promise<ReadResult>
 }

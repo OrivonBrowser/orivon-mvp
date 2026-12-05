@@ -6,7 +6,6 @@ import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createDataFetchProvider } from '../builtin-providers/data-fetch.js'
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
-import { createEnsNamesProvider } from '../builtin-providers/names.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
 
@@ -46,7 +45,6 @@ function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment
   const at = (index: number) => (call: unknown[]): unknown => call[index]
   return [
     { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env, async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
-    { name: 'name records', run: async () => await createEnsNamesProvider(verifier, env).call('NAMES_0_1', 'resolve', ['bisq.eth'], ctx), host: verifier.verifierNameRecords, origin: at(0) },
     { name: 'eth getBalance', run: async () => await createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS], ctx), host: verifier.verifierEthRpc, origin: at(0) }
   ]
 }

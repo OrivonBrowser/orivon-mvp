@@ -1,6 +1,7 @@
 // What the sheet says of who read a request: the Crypto that prepared it is asked for the facts, named with its level, and an integration's words
 // (its rows and its chips) are drawn as quoted and never as the shell's, and its chips never take a slot of the browser's own flags. A Crypto that cannot read leaves the browser's refusal to read and names nobody. The Crypto's
 // finish is handed the keys the answer was asked for and its own refusal of an answer the wallet's check cleared strikes no Account.
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { encodeFunctionData, parseAbi, toFunctionSelector } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +10,9 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { ScoreFunction } from '../../../trust/operation-functions.js'
 import type { CryptoProvider, ReadResult } from '../../../wallet/crypto.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+
+import { nostrFacts } from '../../../packages/wallet/nostr/facts.js'
+import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { ownSendPayer } from '../own-send-origin.js'
 import { createSendBook } from '../send-book.js'
 import type { SendEntry } from '../send-book.js'
@@ -34,11 +37,11 @@ const theirs = (read: CryptoProvider['read'], finish?: CryptoProvider['finish'])
 const says = (facts: Extract<ReadResult, { ok: true }>['facts']): CryptoProvider['read'] => async () => ({ ok: true, facts })
 
 describe('the sheet of a request the build\'s own Crypto read', () => {
-  it('names that Crypto as the reader, in the browser\'s own words, with no level until one is known', async () => {
+  it('names the wallet package\'s Ethereum Crypto as an installed one: under the name it gave, with its rows quoted and no level until one is known', async () => {
     const { fixture, tab } = await ready()
     await fixture.call('ETH_0_1', 'signMessage', [message], { tab })
-    expect(fixture.sheets[0]?.spec.readBy).toEqual({ name: 'Orivon Ethereum', level: null, quoted: false })
-    expect(fixture.sheets[0]?.spec.facts.rows.every((row) => row.payload !== true)).toBe(true)
+    expect(fixture.sheets[0]?.spec.readBy).toEqual({ name: 'Orivon Ethereum (as it names itself)', level: null, quoted: true })
+    expect(fixture.sheets[0]?.spec.facts.rows.every((row) => row.payload === true)).toBe(true)
   })
 
   it('names the level the person\'s score providers give the row, looked up by its id', async () => {
@@ -46,8 +49,8 @@ describe('the sheet of a request the build\'s own Crypto read', () => {
     const levelOfRow = vi.fn((_id: string): 1 | 2 | 3 | 4 | null => 3)
     ;(fixture.flow as unknown as { levelOfRow?: typeof levelOfRow }).levelOfRow = levelOfRow
     await fixture.call('NOSTR_0_1', 'signEvent', [{ createdAt: 1_700_000_000, kind: 1, tags: [], content: 'hello' }], { tab })
-    expect(fixture.sheets[0]?.spec.readBy).toEqual({ name: 'Orivon Nostr', level: 3, quoted: false })
-    expect(levelOfRow).toHaveBeenCalledWith('builtin:orivon-nostr')
+    expect(fixture.sheets[0]?.spec.readBy).toEqual({ name: 'Orivon Nostr (as it names itself)', level: 3, quoted: true })
+    expect(levelOfRow).toHaveBeenCalledWith('builtin:test-installed-nostr')
   })
 })
 
@@ -106,6 +109,9 @@ describe('the sheet of a request an installed Crypto read', () => {
 const FOUR_DANGERS = Array.from({ length: 4 }, (_, at) => ({ kind: 'danger' as const, text: `Their warning ${at.toString()}` }))
 const AS_THEIRS = FOUR_DANGERS.map((chip) => ({ ...chip, quoted: true as const }))
 
+/** An installed Crypto that answers no chip at all. */
+const silentCrypto = (): NonNullable<FixtureOptions['cryptos']> => theirs(says({ headline: 'Sign something', rows: [], chips: [] }))
+
 const SIGNATURE = 'register(string,address,address,bytes32)'
 const REGISTER: ScoreFunction = { selector: toFunctionSelector(SIGNATURE), signature: SIGNATURE, params: ['label', 'owner', 'resolver', 'secret'], does: 'Buy {label}.v1.example.eth for good for {owner}', movesValue: true, grantsPower: false }
 const REGISTER_DATA = hexToBytes(encodeFunctionData({ abi: parseAbi([`function ${SIGNATURE}`]), args: ['qaregister', ETH_ADDRESS_0, '0x70997970C51812dc3A010C7d01b50e0d17dc79C8', `0x8c1f${'00'.repeat(28)}02de`] } as never).slice(2))
@@ -144,6 +150,79 @@ describe('the chips of an installed Crypto and the browser\'s own flags on one s
     const chips = fixture.sheets[0]?.spec.facts.chips ?? []
     expect(chips).toEqual(AS_THEIRS)
     expect(chips.every((chip) => chip.quoted === true)).toBe(true)
+  })
+
+  describe('a request the browser\'s own reading warns of', () => {
+    const approve = (amount: string): Uint8Array => hexToBytes(`095ea7b3${PAYEE.slice(2).padStart(64, '0')}${amount}`)
+    const unlimited = { to: CONTRACT, data: approve('f'.repeat(64)), ...FEES }
+    const asked = async (cryptos: NonNullable<FixtureOptions['cryptos']>): Promise<WalletFixture['sheets'][number]['spec']['facts']['chips']> => {
+      const fixture = await walletFixture({ cryptos })
+      fixture.auto.answer = 'reject'
+      await fixture.call('ETH_0_1', 'signTransaction', [unlimited], { tab: fixture.newTab(1) }).catch(() => undefined)
+      return (await nextSheet(fixture)).spec.facts.chips
+    }
+
+    it('shows the browser\'s caution whatever the Crypto answers, as the browser\'s own chip and not in the Crypto\'s box', async () => {
+      const chips = await asked(silentCrypto())
+      expect(chips).toEqual([{ kind: 'caution', text: expect.stringContaining('Unlimited approval') }])
+    })
+
+    it('shows it once when the Crypto wrote the same words: the browser\'s chip stands and the Crypto\'s own chips keep their place after it', async () => {
+      const [said] = await asked(silentCrypto())
+      const chips = await asked(theirs(says({ headline: 'Sign something', rows: [], chips: [{ kind: 'caution', text: said?.text ?? '' }, { kind: 'caution', text: 'Their own word' }] })))
+      expect(chips).toEqual([{ kind: 'caution', text: said?.text }, { kind: 'caution', text: 'Their own word', quoted: true }])
+    })
+  })
+
+  describe('a Bitcoin request the browser\'s own reading warns of', () => {
+    const SPENT = { script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n, path: BIP84(0), fingerprint: MASTER_FINGERPRINT, proof: true }
+    /** 90,000 sats out of one coin of 100,000: a fee over a tenth of what is sent. */
+    const expensive = buildPsbt([SPENT], [{ script: hexToBytes(`0014${'11'.repeat(20)}`), amount: 90_000n }]).bytes
+    const asked = async (cryptos: NonNullable<FixtureOptions['cryptos']>): Promise<WalletFixture['sheets'][number]['spec']['facts']['chips']> => {
+      const fixture = await walletFixture({ cryptos })
+      fixture.auto.answer = 'reject'
+      await fixture.call('BTC_0_1', 'signTransaction', [expensive], { tab: fixture.newTab(1) }).catch(() => undefined)
+      return (await nextSheet(fixture)).spec.facts.chips
+    }
+
+    it('shows the browser\'s caution whatever the Crypto answers, as the browser\'s own chip and not in the Crypto\'s box', async () => {
+      expect(await asked(silentCrypto())).toEqual([{ kind: 'caution', text: 'the fee is very high' }])
+    })
+
+    it('shows it once when the Crypto wrote the same words: the browser\'s chip stands and the Crypto\'s own chips keep their place after it', async () => {
+      const chips = await asked(theirs(says({ headline: 'Sign something', rows: [], chips: [{ kind: 'caution', text: 'the fee is very high' }, { kind: 'caution', text: 'Their own word' }] })))
+      expect(chips).toEqual([{ kind: 'caution', text: 'the fee is very high' }, { kind: 'caution', text: 'Their own word', quoted: true }])
+    })
+  })
+
+  describe('a Nostr request the browser\'s own reading warns of', () => {
+    const delegated = { createdAt: 1_700_000_000, kind: 1, tags: [['delegation', 'a'.repeat(64), 'kind=1', 'b'.repeat(128)]], content: 'hello' }
+    const asked = async (cryptos: NonNullable<FixtureOptions['cryptos']>): Promise<WalletFixture['sheets'][number]['spec']['facts']['chips']> => {
+      const fixture = await walletFixture({ cryptos })
+      fixture.auto.answer = 'reject'
+      await fixture.call('NOSTR_0_1', 'signEvent', [delegated], { tab: fixture.newTab(1) }).catch(() => undefined)
+      return (await nextSheet(fixture)).spec.facts.chips
+    }
+
+    it('shows the delegation as the browser\'s caution whatever the Crypto answers', async () => {
+      expect(await asked(silentCrypto())).toEqual([{ kind: 'caution', text: 'It lets another key sign for this key' }])
+    })
+
+    it('shows it once when the Crypto wrote the same words, and keeps the Crypto\'s own chips after it', async () => {
+      const chips = await asked(theirs(says({ headline: 'Sign something', rows: [], chips: [{ kind: 'caution', text: 'It lets another key sign for this key' }, { kind: 'caution', text: 'Their own word' }] })))
+      expect(chips).toEqual([{ kind: 'caution', text: 'It lets another key sign for this key' }, { kind: 'caution', text: 'Their own word', quoted: true }])
+    })
+
+    it('shows the sentence once when the Crypto wrote it as a row, as the wallet package\'s Nostr Crypto does: the browser\'s chip stands and the Crypto\'s row keeps only the rest', async () => {
+      const fixture = await walletFixture({ cryptos: theirs(async (request) => ({ ok: true, facts: nostrFacts(request.payload) ?? { headline: 'unread', rows: [], chips: [] } })) })
+      fixture.auto.answer = 'reject'
+      await fixture.call('NOSTR_0_1', 'signEvent', [delegated], { tab: fixture.newTab(1) }).catch(() => undefined)
+      const { facts } = (await nextSheet(fixture)).spec
+      expect(facts.chips).toEqual([{ kind: 'caution', text: 'It lets another key sign for this key' }])
+      expect(facts.rows.length).toBeGreaterThan(0)
+      expect(facts.rows.every((row) => row.payload === true && !row.value.includes('It lets another key sign for this key'))).toBe(true)
+      expect(facts.rows.map((row) => row.value).join(' ')).toContain('Text: "hello"')
+    })
   })
 
   it('never mark a chip the build\'s own Crypto read as quoted', async () => {
@@ -189,7 +268,7 @@ describe('the finish of an installed Crypto', () => {
 
   it('refuses an answer that passed the check with bad-signature as the Crypto\'s own refusal: nothing is signed for the page and no Account is counted', async () => {
     const { fixture, tab } = await ready({ cryptos: theirs(says({ headline: 'Sign something', rows: [], chips: [] }), async () => ({ ok: false, reason: 'bad-signature' })) })
-    const row = fixture.flow.entryOf(MNEMONIC_ACCOUNT_ID) as IntegrationEntry
+    const row = fixture.flow.entryOf(FIXTURE_ACCOUNT_ID) as IntegrationEntry
     vi.spyOn(fixture.flow, 'entryOf').mockReturnValue({ ...row, builtIn: false, principal: 'integration:https://acct.example#keys' } as IntegrationEntry)
     expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toBe('unavailable')
     expect(fixture.struck).toEqual([])

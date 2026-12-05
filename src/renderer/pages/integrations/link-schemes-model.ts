@@ -68,7 +68,7 @@ export function openerFor (snapshot: Snapshot, group: IntegrationGroup): Integra
 
 /**
  * The choice a scheme starts with, the one carrying "Default": what the first built-in row of its group stands for. A scheme whose first
- * built-in is the browser's own opener (the payment sheet of `bitcoin:`) opens through Orivon, and one with no built-in asks.
+ * built-in is neither of the two plain ones opens through Orivon, and one with no built-in asks.
  */
 export function defaultChoice (rows: readonly IntegrationRow[]): LinkChoiceId {
   const first = rows.find((row) => row.builtIn)

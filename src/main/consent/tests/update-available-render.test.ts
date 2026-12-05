@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { UpdateOffer } from '../../install/app-updates.js'
 import { describeFailedUpdate, describeForceUpdate, describeUnverifiedUpdate, describeVerifiedUpdate } from '../update-available-render.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ORIGIN = 'https://thelounge.orivonstack.eth'
 

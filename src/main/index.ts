@@ -60,9 +60,10 @@ import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { nodeSettings, watchNodeSettings } from './announce/node-settings-hook.js'
-import { configureVerifier, verifierCodePartition, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
+import { configureVerifier, verifierCodePartition, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, followNameResolvers, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
+import { portHolderOf } from './verifier/page-node.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
 import { chainServers } from './verifier/chain-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
@@ -73,12 +74,14 @@ import { forgetEvents } from './verifier/forget-events.js'
 import { forgetStats } from './verifier/forgotten-stats.js'
 import { payKeyDebtsWhenReady } from './verifier/key-forget.js'
 import { installStandards } from './standards/install-standards.js'
+import { lendEarlierSettings } from '../packages/preinstalled.js'
+import { alsoAfterEachPass, carryInputsOf } from './preinstalled/carry-inputs.js'
 import { createPreviews } from './preview/install-previews.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { installHeldSources } from './shell/install-held-sources.js'
 import { resumePayments } from './payments/payments-subsystem.js'
 import { installWalletPayments } from './payments/install-wallet-payments.js'
-import { startBuiltins } from './networks/builtins-runner.js'
+import { nodeSwitchRuns, startBuiltins } from './networks/builtins-runner.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, modeOfEarlier, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { migrateCarriedSettings } from './integrations/migrate-carried-settings.js'
 import { carryAndMigrateLoadOrder } from './integrations/migrate-load-order.js'
@@ -96,9 +99,8 @@ import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
 import { attachX11Vulkan, startX11Vulkan, x11VulkanStartAborted, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
 
-// Do not add `ozone-platform: x11` here: the GPU process crashes under
-// XWayland. A window that never appears is `shell/window-frame.ts`'s
-// `showOnce` (README.md, Design notes).
+// Do not add `ozone-platform: x11` here: the GPU process crashes under XWayland.
+// A window that never appears is `shell/window-frame.ts`'s `showOnce` (README.md, Design notes).
 
 // Before any subsystem or hook exists (startup/fetch-stack.ts says why).
 loadFetchStack()
@@ -106,14 +108,12 @@ loadFetchStack()
 // Before the first menu exists: Electron's menus ask it on every click (focus/focused-contents-guard.ts).
 installFocusedContentsGuard()
 
-// Before any subsystem runs: Electron applies this fallback reliably only when
-// it is set ahead of the first session. Its own default carries `Electron/`
-// and `orivon/` tokens, which is-electron checks and sign-in pages refuse.
+// Before any subsystem runs: Electron applies this fallback reliably only when it is set ahead of the first session.
+// Its own default carries `Electron/` and `orivon/` tokens, which is-electron checks and sign-in pages refuse.
 app.userAgentFallback = chromeUserAgent(process.versions.chrome, process.platform)
 
-// Command-line switches apply only if set before app.whenReady(), same as
-// verifierSubsystem's own beforeReady -- this one is not `.eth`-specific
-// (dev-switches.ts), so it lives here rather than there.
+// Command-line switches apply only if set before app.whenReady(), same as verifierSubsystem's own beforeReady --
+// this one is not `.eth`-specific (dev-switches.ts), so it lives here rather than there.
 for (const flag of devOnlySwitches()) app.commandLine.appendSwitch(flag)
 
 // Always: a page's dns-prefetch hint would resolve a name here that a proxy or tunnel resolves far away (privacy/dns-prefetch-switch.ts).
@@ -121,9 +121,8 @@ disableDnsPrefetching(app.commandLine)
 
 // Subsystems register in subsystems.ts (the append point), never here.
 function report (failures: readonly SubsystemFailure[]): void {
-  // Loud, never silent. A subsystem that failed to start may be a capability
-  // that is now enforcing nothing, and handle-contracts.md's "What the shim
-  // must do" section (rule 2) makes it binding that error visibility in
+  // Loud, never silent. A subsystem that failed to start may be a capability that is now enforcing nothing, and
+  // handle-contracts.md's "What the shim must do" section (rule 2) makes it binding that error visibility in
   // security-relevant code is HIGHER than the default, not lower.
   for (const { name, phase, error } of failures) {
     console.error(`[orivon] subsystem "${name}" failed during ${phase}:`, error)
@@ -252,7 +251,7 @@ export function boot (runtime: Runtime): void {
     markStartup('appReady')
     // A private session this process made for itself gets its preference files (the process ends here when one cannot be carried) and its extensions now, before any subsystem reads its folder; no window exists to hold up.
     if (runtime.extensionsFrom !== undefined) await Promise.all([carryPreferencesOrExit(runtime.extensionsFrom, runtime.dir, (code) => { app.exit(code) }), copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
-    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.keystore : undefined, runtime.launch.kind === 'private' ? runtime.launch.identity : undefined)
+    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.identity : undefined)
     const afterReadyFailures = await runAfterReady(subsystems, ctx, noteStartupHook)
     markStartup('afterReadyDone')
     report(afterReadyFailures)
@@ -293,24 +292,26 @@ export function boot (runtime: Runtime): void {
     publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin) => { const tabs = shell.windows.liveTabsOn(origin); return strictestTabOn(tabs, origin, { uncheckedHttpIn: (tab, site) => documentLoads.uncheckedHttpIn(tab, site), uncheckedHttpsIn })?.id }, siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
     // The lookups behind a page's score and marks; the standards publish the score one as `websiteScore`.
     const websiteScore = installPageReads(ctx, shell, { isDevEthName, resolveEthContent: verifierEthContentCid })
-    const publishing = installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, lightClientOff: lightClientSwitchedOff, verifier: { verifierCodePartition, verifierEthRpc, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: { opens: ipfsOpenPort, yes: ipfsPublishPort.yes, reach: { mapping: ipfsPublishPort.mapping, tunnel: nodesRunThroughTunnel, settled: ipfsPublishPort.settled, port: ipfsPublishPort.port, via: ipfsPublishPort.via, punchable: ipfsPublishPort.punchable, punchFailed: ipfsPublishPort.punchFailed, fellBack: ipfsPublishPort.fellBack } }, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading(), replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost() } })
+    const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded() }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet added after the start's wait has its rows only then)
+    const publishing = installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, lightClientOff: lightClientSwitchedOff, verifier: { verifierCodePartition, verifierEthRpc, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierNameForget, verifierNameRecords, verifierRecordFetch }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: { opens: ipfsOpenPort, yes: ipfsPublishPort.yes, reach: { mapping: ipfsPublishPort.mapping, tunnel: nodesRunThroughTunnel, settled: ipfsPublishPort.settled, port: ipfsPublishPort.port, via: ipfsPublishPort.via, punchable: ipfsPublishPort.punchable, punchFailed: ipfsPublishPort.punchFailed, fellBack: ipfsPublishPort.fellBack } }, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading(), replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost() } })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
-    // The wallet's codes, and the gate and sheet `orivon.pay`, a bitcoin: link and `window.webln` pay through.
-    const paymentSheet = installWalletPayments(ctx, shell)
+    // The wallet's codes, and the gate and sheet `orivon.pay`, a link a row reads as a payment and `window.webln` pay through.
+    const paymentLinks = installWalletPayments(ctx, shell)
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
-    ctx.integrations?.onChange(nameResolversChanged)
+    followNameResolvers(ctx.integrations)
     ctx.integrations?.onChange(installedNodesChanged)
-    // A link of a scheme an app declares can open in that app, once the windows that show it exist.
-    installSchemeRouting(ctx, shell, { paymentSheet })
+    // A link of a scheme an app declares can open in that app, and one a row reads as a payment opens the sheet, once the windows that show it exist.
+    installSchemeRouting(ctx, shell, paymentLinks)
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen bookmarks bar rather than changing after it is on screen, and so a page
     // starred in the first moments is added to the bookmarks on disk, not to an empty tree the file then replaces.
     await Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
     markStartup('storesLoaded')
+    carryOn() // the earlier switch is read from the settings file, so it is carried only once the file is read: before this line every setting reads as its default
     // The node's settings belong to the package that holds them: what an earlier version kept moves once the file is read (before this line every setting reads as its default), and a change applies at once.
     watchNodeSettings(shell.settings, { publishingChanged: () => publishing?.settingsChanged(), portChanged: ipfsPublishPort.changed, nodeChanged: ipfsSettingsChanged })
     // A picture left over by a run that ended before its setting was saved goes, now that the setting is known.
@@ -350,7 +351,7 @@ export function boot (runtime: Runtime): void {
     const rowEndpoints = installRowEndpoints(() => ctx.integrations?.entries() ?? [])
     const fromTheBuild = preinstalledOrigins()
     configureVerifier({
-      lightClientEnabled: () => shell.settings.get('web3.lightClient'),
+      lightClientEnabled: () => nodeSwitchRuns(shell.settings),
       windows: () => shell.windows.all(),
       servedFromCache: needsNoVerifierHost,
       siteKeepsData,
@@ -363,6 +364,7 @@ export function boot (runtime: Runtime): void {
       protocolRowOf: (handle, scheme, chosen, call) => ctx.integrations === undefined ? undefined : protocolRowOf([ctx.integrations], handle, scheme, call === undefined ? undefined : rowEndpoints(call), chosen),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries(), (origin) => fromTheBuild.has(origin)),
       integrationEntries: () => ctx.integrations === undefined ? [] : unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf),
+      portHolder: { of: (principal, port) => portHolderOf(ctx.broker?.app, principal, port), onChange: (listener) => ctx.broker?.app.onListenersChanged(listener) ?? (() => {}) },
       ipfsLookupService: () => nodeSettings().lookupService(),
       ipfsPublishRelay: () => nodeSettings().publishRelay(),
       ipfsKeepAnnounced: () => nodeSettings().keepAnnounced(),
@@ -370,8 +372,7 @@ export function boot (runtime: Runtime): void {
       swarmNodeEnabled: () => ctx.integrations === undefined || modeOfEarlier(ctx.integrations.entries(), ctx.integrationInstall?.rowCarries ?? [], 'swarm-node') !== 'off',
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
       ethServers: () => ethServers(),
-      gnosisServers: () => gnosisServers(),
-      ethTestnets: () => shell.settings.get('developer.ethTestnets')
+      gnosisServers: () => gnosisServers()
     })
     // The IPFS node is started at launch, without a page asking, when it held something published the last time: the settings it starts by are read now.
     publishing?.resume().catch(() => {})
@@ -384,7 +385,7 @@ export function boot (runtime: Runtime): void {
     if (watched !== undefined) watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle))
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
-      else if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
+      else if (key === 'web3.nodeLightClient') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
       else if (key === 'web3.gnosisServers' || key === 'web3.gnosisRpcs' || key === 'web3.gnosisBeacon') { noteGnosisServers(); gnosisServersChanged() }

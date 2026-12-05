@@ -4,6 +4,7 @@
 // the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.js'
 import { fetchManifestAtRoot } from '../../loader/fetch/manifest-at-root.js'
 import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createInstalledIcons } from '../integrations/installed-icons.js'
@@ -13,6 +14,7 @@ import type { InstallRunDeps } from '../integrations/install-runner.js'
 import type { Turns } from '../integrations/turns.js'
 import { FILES_RESOLVER, filesFetch } from '../shipped-bundle/files-fetch.js'
 import { answerAsDrawn } from './as-drawn.js'
+import type { Holds } from './holds.js'
 import type { ListedSite } from './listed.js'
 import { sleep } from './launch.js'
 import type { QuitNotice } from './launch.js'
@@ -33,6 +35,10 @@ export interface StartPreinstallsDeps {
   readonly sites: readonly ListedSite[]
   /** The quit's notice (`launch.ts`): a try under way is ended by it and nothing is begun after it. */
   readonly quit?: QuitNotice
+  /** Whether a site given up is tried again at each start (`PreinstallDeps.retriedAtStart`). */
+  readonly retriedAtStart?: (origin: string) => Promise<boolean>
+  /** Takes every site of a pass for the length of the pass (`PreinstallDeps.holds`), so the person's Try again waits for it. */
+  readonly holds?: Holds
 }
 
 /** The pre-installer of `deps.sites`, over a record read afresh from the profile's file. */
@@ -47,8 +53,19 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
     privateSession: deps.privateSession,
     ...(deps.quit === undefined ? {} : { quit: deps.quit }),
+    ...(deps.retriedAtStart === undefined ? {} : { retriedAtStart: deps.retriedAtStart }),
+    ...(deps.holds === undefined ? {} : { holds: deps.holds }),
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
+    settle: (site, origin) => {
+      for (const [declarationId, start] of Object.entries(site.starts ?? {})) {
+        if (start.off !== true && start.active !== true) continue
+        const rows = base.integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.declaration?.id === declarationId)
+        for (const row of rows) {
+          base.integrations.change((entries) => start.off === true ? setState(entries, { id: row.id, key: row.key }, 'off', { enforced: true }) : takeKeyUnlessChosen(entries, { id: row.id, key: row.key }))
+        }
+      }
+    },
     runnerFor: (site, origin, files, notices) => {
       const fetch = filesFetch(origin, files)
       const bundles = createIntegrationBundles({ userData: deps.userData, fetch, resolve: FILES_RESOLVER, now: base.now, named: () => bundlesNamedBy(base.integrations.grants) })

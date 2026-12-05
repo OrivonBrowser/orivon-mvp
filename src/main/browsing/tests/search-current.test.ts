@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { currentDefault, currentSearchUrl, engineNames, resolveCurrent, web3EngineNow } from '../search-current.js'
 import type { SearchSources } from '../search-current.js'
 import type { EngineView } from '../search-resolve.js'
@@ -10,8 +11,9 @@ const DUCK = rowOf('duckduckgo')
 const BRAVE = rowOf('brave')
 
 let stop: (() => void) | undefined
-beforeEach(() => { stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => SHIPPED_WEB3 }) })
-afterEach(() => { stop?.() })
+// Explore is a `.eth` site: its address is the name's own origin while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => SHIPPED_WEB3 }); routeDomains('eth') })
+afterEach(() => { stop?.(); routeNothing() })
 
 function sources (values: Record<string, string> = {}, engines: readonly EngineView[] = [...SHIPPED_VIEWS, ...SITE_SEEDS]): SearchSources {
   const all = { 'search.mode': 'web3', 'search.web3Engine': EXPLORE, 'search.engine': DUCK, 'search.customUrl': '', ...values }

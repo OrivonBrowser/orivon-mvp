@@ -50,7 +50,7 @@ export interface EthTestSeam {
   readonly recordUrlsOnLoopback?: true
   /** A loopback JSON-RPC endpoint that answers a page's read of Ethereum in place of the light client, proving nothing. */
   readonly ethRpc?: string
-  /** The nodes the router asks before every row of the codes they list (`ORIVON_TEST_NODE_RPC`), whatever answers those codes in an ordinary build. */
+  /** The nodes the router asks first among the rows, for the codes they list (`ORIVON_TEST_NODE_RPC`), whatever answers those codes in an ordinary build. */
   readonly nodes?: FixtureNodes
   /** The same for a test network, in place of that network's light client, and only while test networks are on. */
   readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>

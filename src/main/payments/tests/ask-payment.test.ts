@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import type { Leg } from '../../../payments/types.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
@@ -7,6 +7,11 @@ import { ADDRESS_WAIT_NOW } from '../payments-view.js'
 import type { ConfirmedPayment } from '../runner.js'
 import { NOW, SITE, PAYEE, OWN, ETH, USDC, DAI, hop, setup, NEVER_CUSTODIAL, asked, PAYING_WORDS } from './ask-payment-rig.js'
 import type { Opened, Ready } from './ask-payment-rig.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('the rows of the sheet', () => {
   afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined) })

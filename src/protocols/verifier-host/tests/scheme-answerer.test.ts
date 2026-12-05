@@ -324,6 +324,27 @@ describe('many pages asking one row', () => {
   })
 })
 
+describe('a load in a tunnel', () => {
+  const READ_ANSWER = { status: 200, headers: [], size: 1, bytes: new Uint8Array([1]), end: true }
+
+  it('names the tunnel on every call of it: the spelling, the mount and each read, so main asks the row\'s instance on it', async () => {
+    const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : READ_ANSWER))
+    const site = await answerer.mount('fixproto', 'hello', 'https://a.example', undefined, undefined, undefined, 'nym')
+    await site.open('/a', undefined, undefined, undefined, '')
+    expect(asked.map((ask) => [ask.call.fn, ask.route])).toEqual([['canonical', 'nym'], ['mount', 'nym'], ['read', 'nym']])
+  })
+
+  it('names the tunnel on a spelling asked for alone, and no tunnel for a load on the direct route, however it is written', async () => {
+    const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : READ_ANSWER))
+    await answerer.canonical('fixproto', 'Hello', undefined, undefined, 'https://a.example', undefined, 'socks5')
+    await answerer.canonical('fixproto', 'Hello', undefined, undefined, 'https://a.example')
+    const site = await answerer.mount('fixproto', 'hello', 'https://a.example', undefined, undefined, undefined, 'direct')
+    await site.open('/a', undefined, undefined, undefined, '')
+    expect(asked.map((ask) => ask.route)).toEqual(['socks5', undefined, undefined, undefined, undefined])
+    expect(asked.slice(1).every((ask) => !('route' in ask))).toBe(true)
+  })
+})
+
 describe('a scheme held for one site\'s pages', () => {
   const HELD: SchemeClaim = { ...CLAIM, onlyFrom: 'fixa.eth' }
   const SCOPE = 'abcDEF_-123abcDEF_-123'

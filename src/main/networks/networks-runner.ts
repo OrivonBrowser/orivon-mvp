@@ -8,8 +8,9 @@ import { asEarlierRows, loadOrderOf, useIpfsSource, useModeOfEarlier } from '../
 import { setNetworkReader } from '../diagnostics/network-hook.js'
 import { nodeCardSourcesOf } from '../verifier/host-config.js'
 import { ipfsNode } from '../verifier/ipfs-node.js'
+import { nodesRunThroughTunnel } from '../verifier/node-route.js'
 import { swarmNode, swarmPlainKeyLeft } from '../verifier/swarm-node-subsystem.js'
-import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierProcessInfo, verifierView } from '../verifier/verifier-subsystem.js'
+import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { SubsystemContext } from '../registry.js'
 import { typeWords } from '../integrations/install-refusals.js'
@@ -45,11 +46,12 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
       onChange: (listener) => ctx.integrations?.onChange(listener) ?? (() => {})
     },
     settings: { get: (key) => settings.get(key), set: (key, value) => settings.set(key, value), isHeld: (key) => settings.heldKeys().includes(key), onChange: (listener) => settings.onChange(listener) },
-    lightClient: { view: verifierView, forcedOff: lightClientForcedOff, process: verifierProcessInfo, onChange: onVerifierChange },
+    lightClient: { view: verifierView, forcedOff: lightClientForcedOff, onChange: onVerifierChange },
     ipfs: ipfsNode,
     swarm: swarmNode,
     swarmPlainKeyLeft,
     traffic: nodeTraffic,
+    nodesThroughTunnel: nodesRunThroughTunnel,
     nym: nymSourceFor(ctx),
     tunnel: tunnelSourceFor(ctx),
     integrations: {

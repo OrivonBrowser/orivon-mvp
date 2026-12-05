@@ -31,7 +31,8 @@ export function createIntegrationsSubsystem (make: (ctx: SubsystemContext) => In
       const kept = service.keptSites()
       if (kept.length > 0) noteProblem({ area: 'integration', summary: KEPT_RECORDS_NOTE, code: 'grants-kept', detail: `${String(kept.reduce((all, site) => all + site.records, 0))} record(s) of grants.json or installed.json that this version cannot read are kept for ${String(kept.length)} site(s)` })
       // A private session's copies end when the profile ends the originals; the unref'd timer ends with the process.
-      const follow = ctx.privateSession ? followProfile({ userData: ctx.app.getPath('userData'), integrations: service }) : undefined
+      // The broker starts after this subsystem, so it is read at each look; what a copy holds in the ledger is ended through it.
+      const follow = ctx.privateSession ? followProfile({ userData: ctx.app.getPath('userData'), integrations: service, ledger: () => ctx.broker }) : undefined
       if (follow !== undefined) {
         follow.check()
         setInterval(follow.check, FOLLOW_INTERVAL_MS).unref()

@@ -14,7 +14,7 @@ import type { NodeKind } from '../../standards/module-format.js'
 import { linkSchemeFile } from '../../standards/link-schemes/index.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
-import { accountKeyWords } from './account-words.js'
+import { accountKeyWords, listPathWords } from './account-words.js'
 import { loadsFromSource } from './builtins/loading.js'
 import { defaultTunnelRow, shownTunnelState } from './builtins/tunnels.js'
 import { codeOfStandardId } from './builtins/standards.js'
@@ -25,6 +25,7 @@ import { searchFactsOf, servedBy } from './builtins/search.js'
 import type { SearchFacts } from './builtins/search.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
+import type { PendingState } from '../verifier/pending-resolvers.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseVia, UsesSource } from './uses-facts.js'
@@ -70,6 +71,11 @@ export interface PageUse {
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
 export type PageFoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
 
+/** What the Name resolution page says of a row of a closed namespace's group (`PageRow.pending`). `held`: the engine row of a group the registry holds, closed for a resolver not added, which has no place of its own to choose. */
+export type PagePending =
+  | { readonly kind: 'resolver', readonly state: PendingState, readonly reason: string, readonly canTryAgain: boolean }
+  | { readonly kind: 'engine', readonly first: boolean, readonly canPlace: boolean, readonly held?: true }
+
 /** Who holds a grant of a standard that is off, as two counts: a holder is counted once however many of the standard's codes and groups it holds. */
 export interface StandardHolders {
   readonly sites: number
@@ -113,12 +119,16 @@ export interface PageRow {
   readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration (`found-rows.ts`). It has no grip and no page, and its switch and Forget act on the record of found domains, not on the registry. */
   readonly found?: { readonly carrier: PageFoundCarrier }
+  /** Set on the rows of a group made for a namespace whose name resolver the build lists and the profile has not added (`pending-rows.ts`): the resolver's row, with where it stands, why and whether Try again is offered, and the engine row, with whether the person placed it first. Neither has a page, and their order and Try again act on the record of those resolvers, not on the registry. */
+  readonly pending?: PagePending
   /** The codes the row uses, each with who answers it for the row; absent for a row that uses none. */
   readonly uses?: readonly PageUse[]
   /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
   readonly blockList?: PageBlockList
   /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
   readonly verified?: true
+  /** An installed Account whose declaration keeps keys on this computer: removing it deletes them with its own storage, so Remove says so first. Set by the domain (`./row-decorators.ts`), not by `pageList`. */
+  readonly keepsKeys?: true
   /** What a search engine's row is to the address bar: the mode it searches in, the id Settings keeps for it and the address it opens. Set on a row of the search type only. */
   readonly search?: SearchFacts
   /** What the Web3 Score providers say of the integration, drawn as a Web3, Web2.5, Web2 or Web? mark; absent for a row that is no integration's code to judge. Set by the domain (`./integration-marks.ts`), not by `pageList`. */
@@ -394,7 +404,7 @@ export function pageList (
     const health = healthOf(entry.builtIn ? { ...entry, state } : entry)
     const turnedOff = turnedOffOf(entry)
     const switchedOff = usesSource.browser?.switchedOff?.(entry) === true
-    const note = entry.note ?? accountKeyWords(entry.declaration)
+    const note = entry.note ?? accountKeyWords(entry.declaration) ?? listPathWords(entry, () => usesSource.grantOf(entry))
     const facts = entry.builtIn ? undefined : loadFactsOf(entry)
     const rowNote = facts?.worded === true ? facts.note : undefined
     const code = standardCodeOf(entry)

@@ -1,5 +1,5 @@
-// The host's own lookups and requests, and the names on the integration path: a name the paths main sent put there reaches neither the host's
-// resolver nor the one for what runs outside the tunnel, and reaches the host's `net` fetch only while its road is carried by a front that decides
+// The host's own lookups and requests, and the names on the integration path: a name the paths main sent put there does not reach the host's
+// resolver, and reaches the host's `net` fetch only while its road is carried by a front that decides
 // the name; each follows the table and the road as main changes them.
 
 import { describe, expect, it, vi } from 'vitest'
@@ -13,27 +13,22 @@ const WITH_FOUND = { integration: ['orv', 'orivon'], engine: ['com', 'tunnelled'
 
 function rig (paths = createLiveNamePaths(PATHS)) {
   const own = vi.fn(async (name: string) => [`own:${name}`])
-  const outside = vi.fn(async (name: string) => [`outside:${name}`])
-  return { own, outside, paths, ...guardHostResolvers(paths, { own, outside }) }
+  return { own, paths, ...guardHostResolvers(paths, { own }) }
 }
 
 describe('the host\'s resolvers', () => {
-  it('reject a name on the integration path before either resolver is called, in every spelling', async () => {
-    const { resolveHost, resolveOutside, own, outside } = rig()
+  it('reject a name on the integration path before the resolver is called, in every spelling', async () => {
+    const { resolveHost, own } = rig()
     for (const name of ['shop.orv', 'Shop.ORV', 'shop.orv.', 'x.orivon']) {
       await expect(resolveHost(name), name).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
-      await expect(resolveOutside(name), name).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
     }
     expect(own).not.toHaveBeenCalled()
-    expect(outside).not.toHaveBeenCalled()
   })
 
-  it('pass every other name to the resolver they guard, and no other', async () => {
-    const { resolveHost, resolveOutside, own, outside } = rig()
+  it('pass every other name to the resolver they guard', async () => {
+    const { resolveHost, own } = rig()
     expect(await resolveHost('example.com')).toEqual(['own:example.com'])
-    expect(await resolveOutside('example.com')).toEqual(['outside:example.com'])
     expect(own).toHaveBeenCalledOnce()
-    expect(outside).toHaveBeenCalledOnce()
   })
 
   it('follow the paths main sends while the host runs', async () => {
@@ -55,17 +50,15 @@ describe('the host\'s resolvers', () => {
 })
 
 describe('the host\'s resolvers and a domain found for a proxy', () => {
-  it('reject a name under a found domain before either resolver is called, in every spelling, whatever the domain\'s state and path', async () => {
-    const { resolveHost, resolveOutside, own, outside, paths } = rig(createLiveNamePaths(WITH_FOUND))
+  it('reject a name under a found domain before the resolver is called, in every spelling, whatever the domain\'s state and path', async () => {
+    const { resolveHost, own, paths } = rig(createLiveNamePaths(WITH_FOUND))
     for (const name of ['shop.tunnelled', 'Shop.TUNNELLED', 'shop.tunnelled.', 'a.b.tunnelled', 'shop.tunnelled\u3002']) {
       await expect(resolveHost(name), name).rejects.toThrow(/under \.tunnelled, a domain found for a proxy/)
-      await expect(resolveOutside(name), name).rejects.toThrow(/opens only through the proxy it was found for/)
     }
     // Switched off, the domain is on the integration path; the words are still the found domain's.
     paths.set({ integration: ['orv', 'orivon', 'tunnelled'], engine: ['com'], other: 'engine', found: ['tunnelled'] })
     await expect(resolveHost('shop.tunnelled')).rejects.toThrow(/a domain found for a proxy/)
     expect(own).not.toHaveBeenCalled()
-    expect(outside).not.toHaveBeenCalled()
   })
 
   it('pass a name under no found domain, a name that only ends like one, and the domain\'s own bare label', async () => {

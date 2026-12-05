@@ -1,6 +1,8 @@
-// A bitcoin: link a page holds opens the built-in payment sheet: the person is asked on the tab that held the link, with the amount
-// the link states and the words the page wrote shown apart from it, and the payment is sent to the person's Bitcoin node after
-// the route is confirmed and its signature given, and not before. A link with no address on the chain says Orivon cannot pay it. An app the person chose for the scheme keeps the
+// A bitcoin: link a page holds opens the payment sheet when the person has chosen the integration that reads the scheme's links as payments
+// (the wallet package's links row, added from the build's packet and chosen on the Link schemes page): that integration's own page is asked what the
+// link asks, and the person is asked on the tab that held the link, with the amount the link states and the words the page wrote shown apart from it,
+// and the payment is sent to the person's Bitcoin node after the route is confirmed and its signature given, and not before. A link with no address on
+// the chain makes the row say Orivon cannot pay it. Until the row is chosen the link asks each time, and an app the person chose for the scheme keeps the
 // link, and an installed app that merely lists the scheme does not turn the link into a question. An ordinary loopback website
 // holds the links and each is a real click; the Account holds the published BIP-39 test phrase and its coin is served by an
 // Esplora fixture on loopback. NOTHING LAUNCHES: the OS openers are stubs on PATH that record their argument.
@@ -14,17 +16,27 @@ import { hex } from '@scure/base'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { appManifest, grantApp, startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
+import { builtPackets } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { runPhase } from '../support/e2e-helpers.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
-import { NO_ROUTE_WORDS } from '../../src/main/wallet/bitcoin-link-plan.js'
+import { LINKS_DECLARATION_ID, LINKS_NAME } from '../../src/packages/wallet/integration/declaration.js'
+import { NO_ROUTE_WORDS } from '../../src/packages/wallet/links/plan.js'
+import { WALLET_PACKET } from '../../src/packages/wallet/main/index.js'
 import { shortAddress } from '../../src/main/wallet/wallet-popover-view.js'
 import { startEsploraNames } from '../support/esplora-fixture.js'
 import type { EsploraFixture, EsploraNames } from '../support/esplora-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
-import { bech32Of } from '../../src/protocols/links/tests/encode.js'
+import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { choiceRadio, showScheme } from './link-scheme-support.js'
+import { writeListing } from './preinstalled-support.js'
+import type { Listing } from './preinstalled-support.js'
+import { bech32Of } from '../../src/packages/wallet/tests/links/encode.js'
 import { BIP84, PHRASE, funding, ownScript } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 
 const HTML = 'text/html; charset=utf-8'
@@ -48,17 +60,31 @@ let wallet: AppServer
 let site: AppServer
 let names: EsploraNames
 let esplora: EsploraFixture
+let rig: Rig
+let listing: Listing
 const scratch: string[] = []
+/**
+ * The wallet packet listing the links row alone, so the Account the test build already holds is the one the payment is signed with. Its row starts as any added row does, idle until chosen:
+ * the build's own choice of the row for `bitcoin:` is the ordinary listing's, which `e2e-pay-request.test.ts` runs.
+ */
+const LINKS_PACKET = { ...WALLET_PACKET, ids: [LINKS_DECLARATION_ID], starts: {} }
+const OWNER = WALLET_PACKET.publisher.kind === 'owner' ? WALLET_PACKET.publisher.owner : ''
 
 beforeAll(async () => {
   wallet = await startAppServer({ '/': { type: HTML, body: APP_PAGE }, '/app.js': { type: JS, body: APP_SCRIPT } })
   site = await startAppServer({ '/': { type: HTML, body: SITE_PAGE } })
   names = await startEsploraNames({ coins: [{ address: BTC_ADDRESS_0, txid: COIN.txid, hex: hex.encode(COIN.raw), sats: 200_000 }] })
   esplora = names.first
+  const [built, ...rest] = await builtPackets(process.cwd(), { packets: [LINKS_PACKET], sites: [] })
+  if (built === undefined || rest.length > 0) throw new Error('the build did not make exactly the wallet packet')
+  listing = writeListing([], [built])
+  rig = await startRig({ wallet: await withDeclaredTree(Object.fromEntries([...built.files].map(([path, bytes]) => [path.slice(1), new TextDecoder().decode(bytes)]))) }, {})
 })
 afterAll(async () => {
   for (const server of [wallet, site]) await server.close()
   await names.close()
+  await rig.close()
+  listing.dispose()
   for (const dir of scratch) rmSync(dir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -77,10 +103,13 @@ function stubOpeners (): { dir: string, launched: () => string } {
 
 async function launch (seed?: (dir: string) => void): Promise<{ app: ElectronApplication, chrome: Page, launched: () => string }> {
   const openers = stubOpeners()
-  const { app, chrome } = await launchShell({
-    env: { PATH: `${openers.dir}:${process.env['PATH'] ?? ''}`, ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...names.env },
-    ...(seed === undefined ? {} : { seedProfile: seed })
+  const app = await launchPhase(rig, {
+    names: { [WALLET_PACKET.address]: 'wallet' },
+    owners: { [WALLET_PACKET.address]: OWNER },
+    ...(seed === undefined ? {} : { seed: async (dir: string) => { seed(dir) } }),
+    env: { ...listing.env, PATH: `${openers.dir}:${process.env['PATH'] ?? ''}`, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...names.env }
   })
+  const chrome = findChrome(app)
   try {
     await stubNativeDialogs(app)
     await grantApp(app, wallet.origin, { ...appManifest('link-payer', { fs: { quotaBytes: 1024 }, protocols: ['bitcoin'] }), name: 'Payer app' }, [{ capability: 'fs', patterns: [] }])
@@ -91,6 +120,17 @@ async function launch (seed?: (dir: string) => void): Promise<{ app: ElectronApp
   return { app, chrome, launched: openers.launched }
 }
 
+/** Chooses the integration that opens `bitcoin:` links on the Link schemes page, as the person does: the links row the packet added is the one named. */
+async function chooseLinksRow (app: ElectronApplication, chrome: Page): Promise<string> {
+  const page = await openIntegrations(app, chrome, '/type/link-scheme?scheme=bitcoin')
+  await page.waitForSelector('#scheme-detail')
+  const detail = await showScheme(page, 'bitcoin')
+  const opener = (await detail.locator('.ls-ix-name').allTextContents()).join()
+  await choiceRadio(detail, 'bitcoin', 'Open through Orivon').click()
+  await page.close()
+  return opener
+}
+
 const broadcasts = (): string[] => esplora.requests.filter((request) => request.method === 'POST' && request.url === '/tx').map((request) => request.body ?? '')
 const linksOf = async (view: Page): Promise<string[]> => await evaluateRetrying(view, () => (window as unknown as { __links?: string[] }).__links ?? [])
 
@@ -98,6 +138,7 @@ it('[app:scheme-link-bitcoin-opens-the-payment-sheet] a bitcoin: link asks to se
   const { app, chrome, launched } = await launch()
   try {
     await runPhase('a link paid from the built-in wallet', async (check) => {
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the links row of the wallet packet is the one the Link schemes page offers to open bitcoin: links', await chooseLinksRow(app, chrome) === LINKS_NAME)
       const siteView = await visit(app, chrome, `${site.origin}/`)
 
       await siteView.click('#pay')
@@ -106,6 +147,7 @@ it('[app:scheme-link-bitcoin-opens-the-payment-sheet] a bitcoin: link asks to se
       const said = await readConfirm(sheet)
       const route = await sheet.evaluate(() => (document.querySelector('.cs-route[data-selected] .cs-route-line')?.textContent ?? '').replace(/\s+/g, ' ').trim())
       check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the sheet names the page and asks to pay the amount the link states, though an installed app lists the scheme', said.asker.includes(new URL(site.origin).host) && said.asks === 'asks you to pay 0.001 BTC' && await questionGone(app), JSON.stringify(said))
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the amount line says whose reading the amount is, in the name the integration gave itself', said.shellRows.includes(`Amount: 0.001 BTC, as ${LINKS_NAME} (as it names itself) read it`), JSON.stringify(said.shellRows))
       check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the route it offers ends at the address the link names, shortened', route.includes('BTC (Bitcoin)') && route.includes(shortAddress(MERCHANT)), route)
       check('[app:scheme-link-bitcoin-opens-the-payment-sheet] the label and the message of the link are one row apart, as the page\'s words', said.payloadRows.includes('The page says: Order: 1042') && !said.headline.includes('Order') && !said.shellRows.join(' ').includes('Order'), JSON.stringify(said))
 
@@ -132,7 +174,7 @@ it('[app:scheme-link-bitcoin-opens-the-payment-sheet] a bitcoin: link asks to se
 
       await siteView.click('#lightning')
       const lightning = await readQuestion(await waitQuestion(app))
-      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] a link with no address on the chain says Orivon cannot pay it, and opens no sheet', lightning.title === 'Bitcoin payment link' && lightning.message === NO_ROUTE_WORDS && lightning.buttons.join('|') === 'Close' && await confirmGone(app), JSON.stringify(lightning))
+      check('[app:scheme-link-bitcoin-opens-the-payment-sheet] a link with no address on the chain makes the row say Orivon cannot pay it, in its name, and opens no sheet', lightning.title === 'Payment link' && lightning.message === `${LINKS_NAME} says: ${NO_ROUTE_WORDS}` && lightning.buttons.join('|') === 'Close' && await confirmGone(app), JSON.stringify(lightning))
       await answerQuestion(app, 'Close')
 
       check('the link went nowhere else: the system\'s opener launched nothing and no native message box was opened', launched() === '' && (await noNativeDialogs(app)).length === 0)
@@ -161,3 +203,42 @@ it('[app:scheme-link-bitcoin-opens-the-payment-sheet] an app the person chose fo
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:link-scheme-that-opens-payments-is-asked-what-a-link-asks-and-the-sheet-opens-on-the-tab] the row asks nothing until chosen, and once chosen a link opens the sheet only after the click, for the page that held it; chosen away from, the link asks again', async () => {
+  const { app, chrome, launched } = await launch()
+  try {
+    await runPhase('a row that reads payment links', async (check) => {
+      const siteView = await visit(app, chrome, `${site.origin}/`)
+      check('[app:link-scheme-that-opens-payments-is-asked-what-a-link-asks-and-the-sheet-opens-on-the-tab] nothing is asked of the person while the page is open', await confirmGone(app) && await questionGone(app))
+
+      await siteView.click('#pay')
+      const asking = await waitQuestion(app)
+      check('[app:link-scheme-that-opens-payments-is-asked-what-a-link-asks-and-the-sheet-opens-on-the-tab] while the row is idle the link asks where to open it, and no payment sheet opens', await confirmGone(app) && (await readQuestion(asking)).buttons.includes('Cancel'))
+      await answerQuestion(app, 'Cancel')
+
+      await chooseLinksRow(app, chrome)
+      const view = await visit(app, chrome, `${site.origin}/`)
+      await delay(ABSENCE_SETTLE_MS)
+      check('[app:link-scheme-that-opens-payments-is-asked-what-a-link-asks-and-the-sheet-opens-on-the-tab] the row alone, with no click, opens nothing', await confirmGone(app) && await questionGone(app))
+      await view.click('#pay')
+      const sheet = await waitConfirm(app)
+      const said = await readConfirm(sheet)
+      check('[app:link-scheme-that-opens-payments-is-asked-what-a-link-asks-and-the-sheet-opens-on-the-tab] the click opens the sheet on the tab for the page that held the link, with the amount the link states', said.asker.includes(new URL(site.origin).host) && said.asks === 'asks you to pay 0.001 BTC', JSON.stringify(said))
+      await pressReject(sheet)
+      await delay(ABSENCE_SETTLE_MS)
+      check('[app:link-scheme-that-opens-payments-is-asked-what-a-link-asks-and-the-sheet-opens-on-the-tab] Cancel sends nothing, and the system opened nothing', broadcasts().length === 0 && launched() === '')
+
+      const page = await openIntegrations(app, chrome, '/type/link-scheme?scheme=bitcoin')
+      await page.waitForSelector('#scheme-detail')
+      await choiceRadio(await showScheme(page, 'bitcoin'), 'bitcoin', 'Ask each time').click()
+      await page.close()
+      const again = await visit(app, chrome, `${site.origin}/`)
+      await again.click('#pay')
+      await waitQuestion(app)
+      check('[app:link-scheme-that-opens-payments-is-asked-what-a-link-asks-and-the-sheet-opens-on-the-tab] with the row no longer chosen the link asks again and no sheet opens', await confirmGone(app))
+      await answerQuestion(app, 'Cancel')
+    })
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)

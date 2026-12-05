@@ -98,6 +98,22 @@ describe('the reads a Crypto makes while it prepares', () => {
     expect(await many(SITE, 1)).toEqual(['resolved'])
   })
 
+  it('count the funding-transaction read of a payment for the caller it serves alone, as the Bitcoin Crypto\'s own reads are counted for the Crypto and the site', async () => {
+    const { reads, inside, clock } = harness()
+    const many = async (site: string, count: number): Promise<string[]> => await inside(async (context) => {
+      const codes: string[] = []
+      for (let at = 0; at < count; at += 1) {
+        if (at % 32 === 31) clock.now += 4_000
+        codes.push(await codeOf(reads.transaction(context, { caller: site })('00'.repeat(32))))
+      }
+      return codes
+    })
+    const first = await many(SITE, READS_PER_SITE + 2)
+    expect(first.filter((code) => code === 'resolved')).toHaveLength(READS_PER_SITE)
+    expect(first.slice(READS_PER_SITE)).toEqual(['limit', 'limit'])
+    expect(await many(OTHER, 2)).toEqual(['resolved', 'resolved'])
+  })
+
   it('are not made for a call nobody waits for', async () => {
     const { reads, inside, asked } = harness()
     expect(await inside(async (context) => {

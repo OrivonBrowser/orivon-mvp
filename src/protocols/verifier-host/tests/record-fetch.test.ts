@@ -14,7 +14,7 @@ import { partitionStoreKey } from '../partition-key.js'
 import type { FromHost, GatherSource, HostConfig, HostReplies } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
-import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 import { GATEWAYS_ROW_ID, NODE_ROW_ID, ipfsOrder, ipfsRowSources, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { SchemeRowSource } from '../scheme-row-source.js'
 import type { Fetch } from '../../gateways/gateways.js'
@@ -70,7 +70,7 @@ const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsRows(D
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
   return {
-    port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},     loadOrder: orderWith({ id: ROW, mode: 'on' }),
+    port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {},     loadOrder: orderWith({ id: ROW, mode: 'on' }),
     gather: { sources: [SOURCE], partitionSalt: SALT },
     ...over
   }

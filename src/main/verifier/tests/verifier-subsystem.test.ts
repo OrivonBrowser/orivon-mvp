@@ -7,7 +7,7 @@ import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE } from '../../../protocols/resolut
 import { IDLE_STOP_MS, REFRESH_DELAY_MS, REFRESH_WHEN_OLDER_THAN_SECONDS } from '../host-lifecycle.js'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
-import { MAINNET_GENESIS_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
+import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { ipfsRowSources } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
@@ -130,15 +130,12 @@ describe('the verifier subsystem', () => {
     expect(forks()).toHaveLength(0)
   })
 
-  it('starts the host once, two minutes after launch, when the newest checkpoint is 8 days old, and lets it sleep ten minutes later', async () => {
+  // No checkpoint is renewed at launch: the host runs no light client of its own, and the Ethereum package's page chooses a fresh checkpoint, or says why it cannot, when it starts a client
+  // (`src/packages/helios/integration/tests/chain-source.test.ts`).
+  it('starts no host at launch even when the newest checkpoint is 8 days old, since no client of the host needs it', async () => {
     await launch(SHIPPED_AT_MS + 8 * DAY_MS)
-    await vi.advanceTimersByTimeAsync(REFRESH_DELAY_MS - 1000)
+    await vi.advanceTimersByTimeAsync(REFRESH_DELAY_MS + IDLE_STOP_MS + 2 * MIN)
     expect(forks()).toHaveLength(0)
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(forks()).toHaveLength(1)
-    forks()[0]?.listens()
-    await vi.advanceTimersByTimeAsync(IDLE_STOP_MS + 2 * MIN)
-    expect(forks()[0]?.killed).toBe(true)
   })
 
   it('does nothing at launch when the light client is switched off, whatever the checkpoint says', async () => {
@@ -262,6 +259,115 @@ describe('the verifier subsystem', () => {
       }
     })
 
+    it('puts a running host to sleep when "Use tunnel to run network nodes" flips or the browser-wide tunnel moves, so its next start says what a tunnelled website may read now', async () => {
+      let follow = true
+      let everywhere = true
+      const launched = await launchWith(() => 'node')
+      const { setOwnRequests } = await import('../../route/own-requests.js')
+      const own = (): Parameters<typeof setOwnRequests>[0] => ({ everywhere: () => everywhere, isRouted: () => everywhere, tunnel: async () => new Response(), direct: async () => new Response(), directSession: () => ({}) })
+      setOwnRequests(own())
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => follow })
+      const readsNodes = (index: number): unknown => (forks()[index]?.sent as Array<{ type: string, config?: { tunnelSitesReadNodes?: unknown } }>).find((message) => message.type === 'start')?.config?.tunnelSitesReadNodes
+      const up = async (index: number): Promise<void> => {
+        void launched.request()
+        for (let tick = 0; tick < 50 && !(forks()[index]?.sent ?? []).some((message) => (message as { type: string }).type === 'start'); tick++) await vi.advanceTimersByTimeAsync(20)
+        forks()[index]?.listens()
+      }
+      await up(0)
+      expect(readsNodes(0), 'nodes on the tunnel the browser is on').toEqual({ nym: true, socks5: false, integration: false })
+      follow = false
+      launched.tunnelDefaultChanged()
+      expect(forks()[0]?.killed, 'the running host is not kept with the value it started with').toBe(true)
+      forks()[0]?.emit('exit', 0)
+      await up(1)
+      expect(readsNodes(1), 'a node left direct serves no tunnelled website').toEqual({ nym: false, socks5: false, integration: false })
+      follow = true
+      launched.tunnelDefaultChanged()
+      expect(forks()[1]?.killed).toBe(true)
+      forks()[1]?.emit('exit', 0)
+      everywhere = false
+      launched.tunnelDefaultChanged()
+      await up(2)
+      expect(readsNodes(2), 'a browser off the tunnel runs its nodes direct').toEqual({ nym: false, socks5: false, integration: false })
+      setOwnRequests(undefined)
+    })
+
+    /** The whole browser on or off the tunnel, as the routes would say. */
+    const wholeBrowser = async (on: () => boolean): Promise<() => void> => {
+      const { setOwnRequests } = await import('../../route/own-requests.js')
+      setOwnRequests({ everywhere: on, isRouted: () => false, tunnel: async () => new Response(''), direct: async () => new Response(''), directSession: () => ({}) })
+      return () => { setOwnRequests(undefined) }
+    }
+
+    it('stops the nodes and the host when the answer about a proxy of the system moves while it decides their route, as when the tunnel setting does, so a node started on the old answer never stays refusing every dial or dialling around the tunnel', async () => {
+      const launched = await launchWith(() => 'node')
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
+      const { ipfsNode } = await import('../ipfs-node.js')
+      const { setSystemProxyProbe, systemProxyAppliesNow } = await import('../../route/system-proxy.js')
+      const recycled = vi.spyOn(ipfsNode, 'recycle')
+      const leaveOwnRequests = await wholeBrowser(() => true)
+      let answer = 'DIRECT'
+      // With the whole browser on the tunnel the host reads the answer when it builds its config, on the clock the tests run on: the questions are asked from there.
+      const start = Date.now()
+      const ask = async (at: number): Promise<void> => {
+        systemProxyAppliesNow(() => start + at)
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      setSystemProxyProbe(async () => answer)
+      void launched.request()
+      await vi.advanceTimersByTimeAsync(0)
+      forks()[0]?.listens()
+      try {
+        await ask(0)
+        expect(recycled, 'a proxy was taken to apply until the first answer, which says none does: the whole browser is on the tunnel and the nodes do not follow it, so the answer decides their route').toHaveBeenCalledTimes(1)
+        expect(forks()[0]?.killed, 'the host that was started on the unknown answer sleeps').toBe(true)
+        await ask(10_000)
+        expect(recycled, 'the same answer again').toHaveBeenCalledTimes(1)
+        answer = 'PROXY corp.example:3128'
+        await ask(20_000)
+        expect(recycled, 'a proxy appeared').toHaveBeenCalledTimes(2)
+      } finally {
+        setSystemProxyProbe(undefined)
+        leaveOwnRequests()
+      }
+    })
+
+    it('restarts nothing at the first answer when that answer decides no route, a start with no proxy and the whole browser off, and still restarts at each change after it', async () => {
+      const launched = await launchWith(() => 'node')
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, nodesFollowTunnel: () => false })
+      const { ipfsNode } = await import('../ipfs-node.js')
+      const { setSystemProxyProbe, systemProxyAppliesNow } = await import('../../route/system-proxy.js')
+      const recycled = vi.spyOn(ipfsNode, 'recycle')
+      let wide = false
+      const leaveOwnRequests = await wholeBrowser(() => wide)
+      let answer = 'DIRECT'
+      // With the whole browser on the tunnel the host reads the answer when it builds its config, on the clock the tests run on: the questions are asked from there.
+      const start = Date.now()
+      const ask = async (at: number): Promise<void> => {
+        systemProxyAppliesNow(() => start + at)
+        await vi.advanceTimersByTimeAsync(0)
+      }
+      setSystemProxyProbe(async () => answer)
+      void launched.request()
+      await vi.advanceTimersByTimeAsync(0)
+      forks()[0]?.listens()
+      try {
+        await ask(0)
+        expect(recycled, 'no proxy, the whole browser off: no route was decided by the unknown answer').not.toHaveBeenCalled()
+        expect(forks()[0]?.killed, 'the host keeps running').toBe(false)
+        answer = 'PROXY corp.example:3128'
+        await ask(10_000)
+        expect(recycled, 'a later change still acts').toHaveBeenCalledTimes(1)
+        wide = true
+        answer = 'DIRECT'
+        await ask(20_000)
+        expect(recycled).toHaveBeenCalledTimes(2)
+      } finally {
+        setSystemProxyProbe(undefined)
+        leaveOwnRequests()
+      }
+    })
+
     it('stops only the IPFS node when the lookup service changes, tells the running host, and leaves it and the light client running', async () => {
       let allowed = true
       const launched = await launchWith(() => 'node')
@@ -359,19 +465,10 @@ describe('the verifier subsystem', () => {
     })
   })
 
-  it('serves a .eth name while the light client can start', async () => {
+  // A `.eth` name is read through the Ethereum nodes of the person's order, so the host serves one only while a node is in it; with no standards there is none
+  // (`ethereum-nodes.test.ts` lists the nodes; the package that runs Ethereum's light client is one, `src/packages/helios/tests/packet.test.ts`).
+  it('serves no .eth name of its own while no Ethereum node is in the order', async () => {
     const { access } = await launch()
-    expect(access.verifierServesName('vitalik.eth')).toBe(true)
-  })
-
-  it('stops serving a .eth name once the chosen checkpoint is older than a checkpoint may be and the servers could not renew it', async () => {
-    const { access, request } = await launch()
-    expect(access.verifierServesName('vitalik.eth')).toBe(true)
-    vi.setSystemTime(Date.now() + MAX_CHECKPOINT_AGE_SECONDS * 1000)
-    void request()
-    await vi.advanceTimersByTimeAsync(0)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(beacon.asked).toHaveLength(2)
     expect(access.verifierServesName('vitalik.eth')).toBe(false)
   })
 
@@ -467,13 +564,14 @@ describe('the verifier subsystem', () => {
     const subsystem = await import('../verifier-subsystem.js')
     await routeEth()
     await subsystem.verifierSubsystem.afterReady?.({} as never)
-    const started = (index: number): { config?: { lightClient?: unknown, lightClientOff?: string } } | undefined => (forks()[index]?.sent as Array<{ type: string, config?: { lightClient?: unknown, lightClientOff?: string } }>).find((message) => message.type === 'start')
+    const started = (index: number): { config?: { lightClient?: unknown, lightClientOff?: string, gnosis?: { off?: string } } } | undefined => (forks()[index]?.sent as Array<{ type: string, config?: { lightClient?: unknown, lightClientOff?: string, gnosis?: { off?: string } } }>).find((message) => message.type === 'start')
     let enabled = true
     subsystem.configureVerifier({ lightClientEnabled: () => enabled, windows: () => tabs.open, servedFromCache: () => false })
     void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
-    expect(started(0)?.config?.lightClient).toBeDefined()
+    expect(started(0)?.config?.lightClient, 'the host runs no Ethereum light client of its own').toBeUndefined()
+    expect(started(0)?.config?.gnosis?.off ?? '').not.toMatch(/switched off/)
     enabled = false
     subsystem.lightClientSettingChanged()
     expect(forks()[0]?.killed).toBe(true)
@@ -482,7 +580,7 @@ describe('the verifier subsystem', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(forks()).toHaveLength(2)
     expect(started(1)?.config?.lightClient).toBeUndefined()
-    expect(started(1)?.config?.lightClientOff).toMatch(/switched off/)
+    expect(started(1)?.config?.gnosis?.off).toMatch(/switched off/)
   })
 
   it('puts the host to sleep when the Swarm node\'s row is switched off in the load order, so what it mounted from Swarm does not outlive the switch', async () => {

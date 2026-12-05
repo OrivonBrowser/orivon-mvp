@@ -145,18 +145,17 @@ describe('the plan of a site that offers integrations', () => {
 
   describe('the grant to use USB devices', () => {
     const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
-    const account = (hid?: AccountIntegration['hid']): Integration => ({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], ...(hid === undefined ? {} : { hid }) })
+    const account = (hid?: readonly { readonly vendorId: number }[]): Integration => ({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], ...(hid === undefined ? {} : { capabilities: { devices: { hid } } }) })
     const grantsOf = async (declaration: Integration): Promise<InstallPlan['items'][number]['grants']> => (await planOf([declaration])).items[0]?.grants ?? []
 
-    it('is a row of its own that the person can switch off, beside the Account\'s, when the declaration lists filters', async () => {
+    it('is a row of the device kind beside the Account\'s, when the declaration lists filters', async () => {
       const grants = await grantsOf(account([{ vendorId: 0x2c97 }]))
-      expect(grants.map((grant) => [grant.id, grant.optional])).toEqual([['account', false], ['hid', true]])
-      expect(grants[1]).toMatchObject({ words: 'Use USB devices that match: Ledger (vendor 2c97)', risk: BROAD_RISK })
+      expect(grants.map((grant) => [grant.id, grant.optional])).toEqual([['account', false], ['capability:devices.hid', false]])
+      expect(grants[1]).toMatchObject({ words: 'Use USB devices that match: Ledger (vendor 2c97)', risk: BROAD_RISK, capability: 'devices.hid', detail: expect.stringContaining('You pick the device when the Account asks') })
     })
 
-    it('is not asked of an Account that lists no filters, nor of a type that is not an Account', async () => {
+    it('is not asked of an Account that declares no devices, nor of a type that is not an Account', async () => {
       expect((await grantsOf(account())).map((grant) => grant.id)).toEqual(['account'])
-      expect((await grantsOf(account([]))).map((grant) => grant.id)).toEqual(['account'])
       expect((await grantsOf(search)).map((grant) => grant.id)).toEqual(['search'])
     })
   })
@@ -576,17 +575,17 @@ describe('an Account', () => {
   it('is refused USB devices beside keys held anywhere but on the device, so no Account has both a device and a network', async () => {
     const hid = [{ vendorId: 0x2c97 }]
     const standardOf: Integration = { type: 'standard', id: 'std', name: 'Std', code: 'NOSTR_NET_0_1@site.example', module: 'std.json', hash: SHA }
-    const reaching = account([keys('elsewhere', 'NOSTR_NET_0_1@site.example')], ['NOSTR_NET_0_1@site.example'], { hid })
+    const reaching = account([keys('elsewhere', 'NOSTR_NET_0_1@site.example')], ['NOSTR_NET_0_1@site.example'], { capabilities: { devices: { hid } } })
     expect(await refusalsOf(reaching, [standardOf])).toContain('account-reach')
-    expect(await wordsOf(account([keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1'], { hid }))).toContain('An Account that uses USB devices keeps every key on the device and reaches no network.')
-    expect(await refusalsOf(account([keys('here')], [], { hid }))).toContain('account-reach')
-    expect(await refusalsOf(account([keys('device'), keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1'], { hid }))).toContain('account-reach')
+    expect(await wordsOf(account([keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1'], { capabilities: { devices: { hid } } }))).toContain('An Account that uses USB devices keeps every key on the device and reaches no network.')
+    expect(await refusalsOf(account([keys('here')], [], { capabilities: { devices: { hid } } }))).toContain('account-reach')
+    expect(await refusalsOf(account([keys('device'), keys('elsewhere', 'BTC_NET_0_1')], ['BTC_NET_0_1'], { capabilities: { devices: { hid } } }))).toContain('account-reach')
   })
 
   it('is accepted with USB devices when every key is on the device and it uses no code, and refused any use of a code', async () => {
     const hid = [{ vendorId: 0x2c97 }]
-    expect(await refusalsOf(account([keys('device')], [], { hid }))).toEqual([])
-    expect(await refusalsOf(account([keys('device')], ['BTC_NET_0_1'], { hid }))).toContain('account-reach')
+    expect(await refusalsOf(account([keys('device')], [], { capabilities: { devices: { hid } } }))).toEqual([])
+    expect(await refusalsOf(account([keys('device')], ['BTC_NET_0_1'], { capabilities: { devices: { hid } } }))).toContain('account-reach')
   })
 
   it('may name a transport the same site installs beside it', async () => {
@@ -688,7 +687,8 @@ describe('a Crypto and an Address list', () => {
   })
 
   it('refuse a coin the build cannot hold them to', async () => {
-    expect((await itemOf(crypto(['BTC_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
+    expect((await itemOf(crypto(['XMR_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
+    expect((await itemOf(crypto(['BTC_0_1']))).refusals).toEqual([])
     expect((await itemOf(list(['XMR_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
   })
 

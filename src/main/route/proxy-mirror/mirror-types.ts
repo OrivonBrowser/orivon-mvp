@@ -36,6 +36,8 @@ export interface ProxyMirrorDeps {
   readonly check: { readonly set: (config: SystemProxyConfig) => Promise<void>, readonly answer: (url: string) => Promise<string> }
   /** `config()` has changed: every session that follows the system takes it. Resolves with whether every one did; the mirror calls it again on its next pass when one did not. */
   readonly apply: () => Promise<boolean>
+  /** What a pass reads of the computer's settings moved (the settings, a script's text, the router's lists, the probe where the system looks for a script), or Chromium's own answers for the ordinary addresses moved, and the pass applied no new config: whoever reads the system's answer about a proxy asks again, once each time they move (an answer that comes back to an earlier one has moved again). A pass that applies a config says the same through `apply`. */
+  readonly changed?: () => void
   /** The environment Chromium reads where the desktop gives it no proxy; none is read without it. */
   readonly environment?: Readonly<Record<string, string | undefined>>
   /** What a script of Orivon's own is composed under now: the name front's port and the router's sets. Undefined while there is no front, which leaves every setting to the copy of the system's settings alone. */

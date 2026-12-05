@@ -173,8 +173,9 @@ export interface IntegrationBase {
   /**
    * What it asks for as a site does: the site manifest's own `Capabilities`, read by the same reader and held to the same limits.
    * Declaring it grants nothing. An integration of a type in `NETWORK_FREE_TYPES` (an Account, a Crypto) may declare no member of
-   * `NETWORK_CAPABILITIES`, and an Account asks for devices and the camera through `hid` and `camera`, so it declares no `devices`
-   * or `media` here. Any other type may declare any member a site can.
+   * `NETWORK_CAPABILITIES`. An Account asks for USB devices as `devices.hid` and for the camera as `media.camera`, as any principal
+   * does, and has no microphone or screen. An Account that declares either keeps every key on this computer or on a device and uses no
+   * code, so what the device or the camera shows it has no way out. Any other type may declare any member a site can.
    */
   readonly capabilities?: Capabilities
   /**
@@ -269,8 +270,11 @@ export type NameCallShape =
  * The part one argument of a declared function plays, and how the browser reads its bytes. Every argument has exactly one part,
  * and a part is used by at most one argument of a function. The ABI type of the argument has to be the one its part is read from:
  *
- * - `name` is a `bytes32` read `as: 'label-bytes32'` (the label's bytes from the left, the rest zero), `bytes` read as
- *   `'dns-name'` (DNS wire format), or `string` read as `'name-string'` (the whole name).
+ * - `name` is a `bytes32` read `as: 'label-bytes32'` (the label's bytes from the left, the rest zero) or `'namehash'` (the name's hash, as a name system's
+ *   resolvers may take it), `bytes` read as `'dns-name'` (DNS wire format), or `string` read as `'name-string'` (the whole name). A hash cannot be read back
+ *   into a name, so the sheet shows a name for `'namehash'` only when a candidate hashes to it: the name the call in progress was made for, which the
+ *   chain that asked carries (the name a names function it serves was called with). A call whose hash no candidate matches is drawn with the hash and
+ *   the caution that the browser cannot tell which name it changes; what the name holds now is still the browser's read of that hash.
  * - `key` is a `string`: the name of a record.
  * - `account` is an `address`.
  * - `token` is a `uint256`: the id of a wrapped name.
@@ -279,7 +283,7 @@ export type NameCallShape =
  * An argument of any other type (an array, a tuple, an integer that is not a token) cannot be declared.
  */
 export type NameCallArg =
-  | { readonly role: 'name', readonly as: 'label-bytes32' | 'dns-name' | 'name-string' }
+  | { readonly role: 'name', readonly as: 'label-bytes32' | 'namehash' | 'dns-name' | 'name-string' }
   | { readonly role: 'key' }
   | { readonly role: 'account' }
   | { readonly role: 'token' }
@@ -431,6 +435,8 @@ export interface DashboardIntegration extends IntegrationBase {
 export interface LinkSchemeIntegration extends IntegrationBase {
   readonly type: 'link-scheme'
   readonly schemes: readonly string[]
+  /** `'payment'`: the browser asks this integration's hidden page (`entry`, required) what a link of these schemes asks to be paid (`LINK_PAYMENT_0_1`'s `read`) and opens the payment sheet on the tab the link was in. The page is never told which page held the link and signs and sends nothing: the person confirms in the sheet. Omitted: the links go to an app, as for any link scheme. */
+  readonly opens?: 'payment'
 }
 
 /**

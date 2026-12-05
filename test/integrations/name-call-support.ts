@@ -3,7 +3,7 @@
 // Web3 Score provider that rates those contracts and confirms some declarations of them, and the sheet a page's call draws, read as the person sees it.
 import { createHash } from 'node:crypto'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { encodeAbiParameters, encodeFunctionData, parseAbi } from 'viem'
+import { encodeAbiParameters, encodeFunctionData, namehash, parseAbi } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
@@ -41,6 +41,8 @@ export const contenthashOf = (address: string): string => {
   return `0x${bytesToHex(encoded.bytes)}`
 }
 export const setContentData = (label: string, contenthash: string): string => encodeFunctionData({ abi: parseAbi(['function setContent(bytes32 name, bytes hash)']), args: [labelOf(label), contenthash] } as never).slice(2)
+/** The call of `setContent` for a contract whose declaration reads the name as its hash. */
+export const setContentByHashData = (name: string, contenthash: string): string => encodeFunctionData({ abi: parseAbi(['function setContent(bytes32 node, bytes hash)']), args: [namehash(name), contenthash] } as never).slice(2)
 const stringWord = (text: string): string => encodeAbiParameters([{ type: 'string' }], [text]).slice(2)
 
 /** What one address holds on the fixture chain: its code, and the address its implementation slot names, none for a plain contract. */

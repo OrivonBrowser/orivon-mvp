@@ -46,6 +46,25 @@ describe('adding the sites a build lists', () => {
     expect(record.outcomeOf(ORIGIN)).toBe('installed')
   })
 
+  it('settles the rows of a site once the install added them, and not when the install refused or the settling fails', async () => {
+    const { base } = setup()
+    const settle = vi.fn()
+    const listed = await listedFrom(rig(), ['trade'])
+    expect(await createPreinstaller({ ...withSites(base, [listed]), settle }).run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(settle).toHaveBeenCalledWith(listed.site, ORIGIN)
+
+    const refused = setup({ outcome: 'refused', refusals: [{ code: 'bundle-unavailable', words: 'Not now.' }] })
+    const settleRefused = vi.fn()
+    await createPreinstaller({ ...withSites(refused.base, [listed]), settle: settleRefused }).run()
+    expect(settleRefused).not.toHaveBeenCalled()
+
+    const failing = setup()
+    const log = vi.fn()
+    const outcome = await createPreinstaller({ ...withSites({ ...failing.base, log }, [listed]), settle: () => { throw new Error('boom') } }).run()
+    expect(outcome).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('boom'))
+  })
+
   it('never tries a site again, so what the person removed stays removed', async () => {
     const { base, requests } = setup()
     const listed = await listedFrom(rig(), ['trade'])
@@ -76,6 +95,30 @@ describe('adding the sites a build lists', () => {
       `${ORIGIN}: try 2 of 3, and it is tried again the next time the browser starts`,
       `${ORIGIN}: try 3 of 3, and it will not be tried again`
     ])
+  })
+
+  it('says in the report of the last try that a site its caller retries at each start is tried again, and never that it will not be', async () => {
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'module-hash', words: 'Not this file.' }] }
+    const { base, problems } = setup(refusal)
+    const asked: string[] = []
+    const preinstaller = createPreinstaller({ ...withSites(base, [await listedFrom(rig(), ['trade'])]), retriedAtStart: async (origin) => { asked.push(origin); return true } })
+    for (const _ of [1, 2, 3]) await preinstaller.run()
+    expect(problems.map((problem) => problem.detail)).toEqual([
+      `${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts`,
+      `${ORIGIN}: try 2 of 3, and it is tried again the next time the browser starts`,
+      `${ORIGIN}: try 3 of 3, and it is tried again the next time the browser starts, counting from none`
+    ])
+    expect(asked, 'asked only for the try that uses the count up').toEqual([ORIGIN])
+    expect(problems.some((problem) => problem.detail?.includes('will not be tried again'))).toBe(false)
+  })
+
+  it('says a site whose starts were all cut short is tried again when its caller retries it at each start', async () => {
+    const { base, problems, record } = setup()
+    for (let start = 0; start < MAX_CUT_SHORT; start++) record.start(ORIGIN)
+    await createPreinstaller({ ...withSites(base, [await listedFrom(rig(), ['trade'])]), retriedAtStart: async () => true }).run()
+    expect(problems).toHaveLength(1)
+    expect(problems[0]?.detail).toContain('is tried again the next time the browser starts')
+    expect(problems[0]?.detail).not.toContain('will not be tried again')
   })
 
   it('tries a site again at every start while the source it reads does not answer, never counting those tries, and says so in its report', async () => {

@@ -1,12 +1,17 @@
 // "Start with a new list": a file of the registry that this build cannot use is renamed in its own folder, so the next start finds none and
 // begins a new one. Nothing is deleted: the old file keeps its bytes under the new name, and a copy of it stays beside it, the one made when the file was
-// found or one made now. A file Orivon cannot copy is not moved: the person moves it by hand.
+// found or one made now. A file Orivon cannot copy is not moved: the person moves it by hand. The list of installed integrations takes the record of the packages this browser added
+// with it: that record is read against the list, so one left behind would say a package was added while the new list holds no row of it, and its names would open to the internet's DNS.
 import { existsSync, readFileSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BlockedFile } from './blocked-lists.js'
 import { BLOCKED_FILES } from './blocked-lists.js'
-import { INTEGRATIONS_DIR, copyHolding, copyOfUnusable, fsyncFolder, noCopyCause } from './stored-file.js'
+import { INSTALLED_FILE, INTEGRATIONS_DIR, PREINSTALLED_FILE, copyHolding, copyOfUnusable, fsyncFolder, noCopyCause } from './stored-file.js'
 import type { NoCopyCause } from './stored-file.js'
+
+/** How many times the record of the packages this browser added was set aside in this run: a record opened before then holds entries the file no longer has, and writes none of them back (`../preinstalled/record.ts`). */
+let recordsSetAside = 0
+export const recordSetAsideCount = (): number => recordsSetAside
 
 export type SetAsideResult =
   | { readonly ok: true, readonly movedTo: string }
@@ -15,7 +20,7 @@ export type SetAsideResult =
   | { readonly ok: false, readonly reason: 'failed', readonly detail: string }
 
 /** `<name>.set-aside-<time>`, the time as UTC down to the second (`20261106T170000Z`). */
-export function setAsideName (file: BlockedFile, at: number): string {
+export function setAsideName (file: string, at: number): string {
   return `${file}.set-aside-${new Date(at).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`
 }
 
@@ -40,15 +45,48 @@ export function setAsideList (userData: string, file: BlockedFile, at: number): 
   } catch {
     return noCopy(file, noCopyCause(path) ?? 'not-written')
   }
+  // The record goes first: if the list then cannot be moved it stays blocked, which keeps every listed namespace closed, whereas a record left behind with the list gone would not.
+  const aside = file === INSTALLED_FILE ? setRecordAside(folder, at) : undefined
+  if (aside?.ok === false) return { ok: false, reason: 'failed', detail: `Orivon could not move the record of the packages this browser added (${aside.cause}), so it leaves ${file} where it is.` }
   try {
-    const base = setAsideName(file, at)
-    let name = base
-    for (let n = 2; existsSync(join(folder, name)); n += 1) name = `${base}-${String(n)}`
+    const name = freeName(folder, setAsideName(file, at))
     renameSync(path, join(folder, name))
     fsyncFolder(folder)
     return { ok: true, movedTo: name }
   } catch (error) {
+    if (aside?.ok === true && aside.name !== undefined) putBack(folder, aside.name)
     return failed(file, (error as NodeJS.ErrnoException).code ?? 'an error')
+  }
+}
+
+/** `base`, or `base` with the first number after it that no file of `folder` holds. */
+function freeName (folder: string, base: string): string {
+  let name = base
+  for (let n = 2; existsSync(join(folder, name)); n += 1) name = `${base}-${String(n)}`
+  return name
+}
+
+/** Moves the record of the packages this browser added to its set-aside name, when the folder holds one; its bytes are kept under the new name. */
+function setRecordAside (folder: string, at: number): { readonly ok: true, readonly name?: string } | { readonly ok: false, readonly cause: string } {
+  const path = join(folder, PREINSTALLED_FILE)
+  // Before the file moves, so that no pass that holds the record in memory can write it back in between, or after: from here its writes are refused, which only leaves a package to be tried again.
+  recordsSetAside += 1
+  if (!existsSync(path)) return { ok: true }
+  try {
+    const name = freeName(folder, setAsideName(PREINSTALLED_FILE, at))
+    renameSync(path, join(folder, name))
+    return { ok: true, name }
+  } catch (error) {
+    return { ok: false, cause: (error as NodeJS.ErrnoException).code ?? 'an error' }
+  }
+}
+
+/** The record moved back under its own name after the list could not be moved, unless the folder has a file of that name by now. */
+function putBack (folder: string, name: string): void {
+  try {
+    if (!existsSync(join(folder, PREINSTALLED_FILE))) renameSync(join(folder, name), join(folder, PREINSTALLED_FILE))
+  } catch {
+    // The record stays under its set-aside name: the registry file is still blocked, so every listed namespace stays closed.
   }
 }
 

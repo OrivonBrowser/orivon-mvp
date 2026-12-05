@@ -293,12 +293,14 @@ describe('Allow in private windows', () => {
     expect(answer.words).toBe('Whether an extension runs in a private window is set on the extensions page, in its details.')
   })
 
-  it('says what an Account keeps there, for the built-in and for one a site offered', () => {
-    const all = seeded(builtIn('wallet', 'account', 'account'), installed({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [] }, 'account'))
+  it('says what an Account keeps there: what a built-in row says of itself, and the copy of its own storage for an installed one, the wallet package\'s Account and one a site offered alike', () => {
+    const all = seeded(builtIn('wallet', 'account', 'account'), installed({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [] }, 'account'), installed({ type: 'account', id: 'wallet', name: 'Wallet', descriptors: [] }, 'account'))
     const own = detailOf(all, 'builtin:wallet').privateWindows
     expect(own.allowed).toBe(false)
-    expect(own.words).toContain('same keys')
-    expect(own.words).toContain('stays unavailable')
+    expect(own.words).toContain('Orivon runs it there too')
+    const packaged = detailOf(all, `${ORIGIN}#wallet`, grantFor({ type: 'account', id: 'wallet', name: 'Wallet', descriptors: [] })).privateWindows.words
+    expect(packaged).toContain('same keys')
+    expect(packaged).toContain('a key created there is lost')
     const theirs = detailOf(all, `${ORIGIN}#ledger`, grantFor({ type: 'account', id: 'ledger', name: 'Ledger', descriptors: [] })).privateWindows.words
     expect(theirs).toContain('copy of its own storage')
     expect(theirs).toContain('a key created there is lost')
@@ -398,26 +400,30 @@ describe('its grants', () => {
     expect(detailOf(all, `${ORIGIN}#savings`, undefined).health).toEqual({ status: 'working' })
   })
 
-  it('words the USB grant by the vendors it names, with the devices the person approved under it', () => {
+  it('words the USB grant of the ledger by the vendors it names, with the devices the person approved under it', () => {
     const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
-    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], hid: [{ vendorId: 0x2c97 }] }
+    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], capabilities: { devices: { hid: [{ vendorId: 0x2c97 }] } } }
     const all = seeded(installed(ledger, 'account'))
-    const grant = grantFor(ledger, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }, { id: 'hid', risk: 8, optional: true, on: true }] })
+    const grant = grantFor(ledger, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }] })
     const principal = grant.principal
     const asked: string[] = []
-    const hid = detailOf(all, `${ORIGIN}#ledger`, grant, { approvedDevices: (who) => { asked.push(who); return ['Nano X', 'Nano S'] } }).grants.find((item) => item.id === 'hid')
-    expect(hid).toEqual({ id: 'hid', words: 'Use USB devices that match: Ledger (vendor 2c97)', detail: 'Nano X, Nano S (approved)', icon: 'devices.hid', risk: 8, optional: true, on: true })
+    const held = { heldKind: (who: string, kind: string) => who === principal && kind === 'devices.hid' }
+    const hid = detailOf(all, `${ORIGIN}#ledger`, grant, { ...held, approvedDevices: (who) => { asked.push(who); return ['Nano X', 'Nano S'] } }).grants.find((item) => item.id === 'capability:devices.hid')
+    expect(hid).toEqual({ id: 'capability:devices.hid', words: 'Use USB devices that match: Ledger (vendor 2c97)', detail: 'Nano X, Nano S (approved)', icon: 'devices.hid', risk: 8, optional: false, on: true })
     expect(asked).toEqual([principal])
-    expect(detailOf(all, `${ORIGIN}#ledger`, grant).grants.find((item) => item.id === 'hid')?.detail).toBeUndefined()
+    expect(detailOf(all, `${ORIGIN}#ledger`, grant, held).grants.find((item) => item.id === 'capability:devices.hid')?.detail).toBeUndefined()
+    // A grant the ledger no longer holds is shown off, whatever the record says.
+    expect(detailOf(all, `${ORIGIN}#ledger`, grant, { heldKind: () => false }).grants.find((item) => item.id === 'capability:devices.hid')?.on).toBe(false)
   })
 
-  it('words the camera grant of an Account as its install did, a switch with the camera icon and the risk it was asked at', () => {
+  it('words the camera grant of an Account as its install did, a row with the camera icon and the risk it was asked at, on while the ledger holds it', () => {
     const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'here' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
-    const signer: AccountIntegration = { type: 'account', id: 'signer', name: 'Signer', descriptors: [descriptor], camera: true }
+    const signer: AccountIntegration = { type: 'account', id: 'signer', name: 'Signer', descriptors: [descriptor], capabilities: { media: { camera: true } } }
     const all = seeded(installed(signer, 'account'))
-    const grant = grantFor(signer, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }, { id: 'camera', risk: 5, optional: true, on: false }] })
-    const camera = detailOf(all, `${ORIGIN}#signer`, grant).grants.find((item) => item.id === 'camera')
-    expect(camera).toEqual({ id: 'camera', words: 'Use the camera in its panel', icon: 'media.camera', risk: 5, optional: true, on: false })
+    const grant = grantFor(signer, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }] })
+    const camera = detailOf(all, `${ORIGIN}#signer`, grant, { heldKind: (_who, kind) => kind === 'media.camera' }).grants.find((item) => item.id === 'capability:media.camera')
+    expect(camera).toEqual({ id: 'capability:media.camera', words: 'Use the camera in its panel', icon: 'media.camera', risk: 5, optional: false, on: true })
+    expect(detailOf(all, `${ORIGIN}#signer`, grant, { heldKind: () => false }).grants.find((item) => item.id === 'capability:media.camera')?.on).toBe(false)
   })
 
   it('words the grant of a protocol by the schemes it serves, with no clause about the servers it reaches', () => {

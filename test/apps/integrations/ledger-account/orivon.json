@@ -21,7 +21,7 @@
           "context": { "maxPayloadSize": 4096 }
         }
       ],
-      "hid": [{ "vendorId": 11415 }]
+      "capabilities": { "devices": { "hid": [{ "vendorId": 11415 }] } }
     }
   ]
 }

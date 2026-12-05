@@ -6,13 +6,13 @@
 // the namespace of the resolver it names (a name of a domain no group covers, for the row of `*`), and at most `MAX_OPEN_CODE_CALLS` calls at a time. The provider it names is the
 // only one asked: the router never walks on to another, the built-in resolver of a `.eth` name included, which would ask this host for the same name again.
 // A call may say it is in the page lane: it then takes one of the places the others may not, and the router still counts the lane apart, so a host that says it of every call
-// gains no more than the router gives the lane.
+// gains no more than the router gives the lane. A call to a name resolver is told which providers the resolver's own reads with proof went through (`readThrough`), and the reply names
+// them by handle, so the page the name serves is held to what they are rated at; the host learns no provider's id from it.
 
 import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
 import { spellHost } from '../../protocols/verifier-host/host-spelling.js'
-import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_NAMES_CALL_MS, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_ETH_PROVIDERS, MAX_NAMES_CALL_MS, NAMES_CODES, NAMES_RESOLVE_FN, UNNAMED_READER } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, CodeCallFailure, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
-import { ETH_NET_PROVIDER_ID } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { isOnBehalfOfLoad } from './host-messages.js'
 import type { NamesRoute } from './name-resolvers.js'
@@ -38,9 +38,13 @@ export interface CodeCallDeps {
   readonly providerOf: (handle: string) => string | undefined
   /** The installed name resolver's provider and namespace behind a handle, from the list main last sent the host. */
   readonly resolverOf: (handle: string) => NamesRoute | undefined
+  /** The handle the host knows a provider by: the one the list main last sent gave it, and one that list does not hold for a provider it has not (the evidence reads that as a node nobody rated). */
+  readonly handleOf: (provider: string) => string
   /** Whether a namespace has a group of its own in the list main last sent the host. */
   readonly hasGroup: (namespace: string) => boolean
   readonly reply: (message: CodeReply) => void
+  /** Told, before a reply to a call to a name resolver is sent, the name the call asked about, the handle of the row that was asked and the handles the reply names (`provedBy`, none when it names none): what main said, which the host's later word of the row and of its readers is held to (`reader-claims.ts`). */
+  readonly replied?: (name: string, row: string, handles: readonly string[]) => void
   /** Tells the host a line the provider of a call said of what it is doing, for a call the host asked the lines of. */
   readonly line?: (message: CallProgressMessage) => void
 }
@@ -60,9 +64,12 @@ function nameAsked (call: CodeCall): string | undefined {
   return fair ? name as string : undefined
 }
 
-/** The reply to a call that was asked with proof (an Ethereum node's): the value, and what the node said of it. Any other call's answer is its value alone. */
-function replyTo (id: number, answer: unknown, proved: boolean): CodeReply {
-  if (!proved || typeof answer !== 'object' || answer === null || !('value' in answer) || typeof (answer as { proven?: unknown }).proven !== 'boolean') return { type: 'code-reply', id, ok: true, value: answer }
+/**
+ * The reply to a call that was asked with proof (an Ethereum node's): the value, and what the node said of it. A call to a name resolver is answered with its value, and the handles of
+ * the providers its own reads went through (`readers`) when it made any.
+ */
+function replyTo (id: number, answer: unknown, proved: boolean, readers: readonly string[]): CodeReply {
+  if (!proved || typeof answer !== 'object' || answer === null || !('value' in answer) || typeof (answer as { proven?: unknown }).proven !== 'boolean') return { type: 'code-reply', id, ok: true, value: answer, ...(readers.length === 0 ? {} : { provedBy: readers }) }
   const { value, proven, block } = answer as { value: unknown, proven: boolean, block?: number }
   return { type: 'code-reply', id, ok: true, value, ...(proven ? { proven: true as const, ...(block === undefined ? {} : { block }) } : {}) }
 }
@@ -70,11 +77,6 @@ function replyTo (id: number, answer: unknown, proved: boolean): CodeReply {
 function failureOf (error: unknown): CodeCallFailure {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
   return typeof code === 'string' && FORWARDED.has(code) ? code as CodeCallFailure : 'unavailable'
-}
-
-/** The light client answers inside the host wherever it sits in the order; a call that names it is not one main made a handle for. */
-function providerOfNode (provider: string | undefined): string | undefined {
-  return provider === ETH_NET_PROVIDER_ID ? undefined : provider
 }
 
 /** Whether `code` is one of the names codes a row may be asked over. */
@@ -115,7 +117,7 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
       const name = resolving ? nameAsked(call) : undefined
       if (resolving ? name === undefined : call.code !== ETH_READONLY_CODE || !isOnBehalfOfLoad(call.onBehalfOf)) return refuse(id, 'denied')
       if (open.size >= (call.lane === 'page' ? MAX_OPEN_CODE_CALLS : MAX_OPEN_CODE_CALLS - PAGE_LANE_OPEN_ROOM)) return refuse(id, 'limit')
-      const provider = name === undefined ? providerOfNode(deps.providerOf(call.provider)) : providerOfResolver(deps.resolverOf(call.provider), name as string, call.code, deps.hasGroup)
+      const provider = name === undefined ? deps.providerOf(call.provider) : providerOfResolver(deps.resolverOf(call.provider), name as string, call.code, deps.hasGroup)
       if (provider === undefined) return refuse(id, 'invalid')
       const router = deps.router()
       if (router === undefined) return refuse(id, 'unavailable')
@@ -129,14 +131,24 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
       const progress = call.progress === true && deps.line !== undefined
         ? (detail: string, fraction?: number): void => { if (open.get(id) === held) deps.line?.({ type: 'call-progress', kind: 'code', id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
         : undefined
+      // Of a resolver's call: the providers the reads it made with proof were answered through, as many as a reply may name, the rest as the one nobody can name.
+      const read = new Set<string>()
+      let past = false
+      const readThrough = name === undefined ? undefined : (provider: string): void => {
+        if (open.get(id) !== held || read.has(provider)) return
+        if (read.size < MAX_ETH_PROVIDERS - 1) read.add(provider)
+        else past = true
+      }
+      const readers = (): readonly string[] => [...new Set([...read].map(deps.handleOf)), ...(past ? [UNNAMED_READER] : [])]
       const finish = (reply: CodeReply): void => {
         if (open.get(id) !== held) return
         clearTimeout(timer)
         open.delete(id)
+        if (name !== undefined && reply.ok) deps.replied?.(name, call.provider, reply.provedBy ?? [])
         deps.reply(reply)
       }
-      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, ...(name === undefined ? { proof: 'with' as const } : {}), ...(progress === undefined ? {} : { progress }), ...(call.lane === undefined ? {} : { lane: call.lane }), ...(call.route === undefined ? {} : { tunnel: call.route }) }).then(
-        (answer) => { finish(replyTo(id, answer, name === undefined)) },
+      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, ...(name === undefined ? { proof: 'with' as const } : {}), ...(readThrough === undefined ? {} : { readThrough }), ...(progress === undefined ? {} : { progress }), ...(call.lane === undefined ? {} : { lane: call.lane }), ...(call.route === undefined ? {} : { tunnel: call.route }) }).then(
+        (answer) => { finish(replyTo(id, answer, name === undefined, readers())) },
         (error: unknown) => { finish({ type: 'code-reply', id, ok: false, code: late ? 'timeout' : failureOf(error) }) }
       )
     },

@@ -1,31 +1,32 @@
-# `src/wallet/nostr/`: the Crypto of NOSTR_0_1, NIP-44, and `window.nostr` (NIP-07)
+# `src/wallet/nostr/`: the library of NOSTR_0_1: its checks, NIP-44, the decoder and `window.nostr` (NIP-07)
 
-**What lives here.** Everything the wallet knows about Nostr and nothing that holds a key. `nostr-crypto.ts` is the
-`CryptoProvider` of `NOSTR_0_1` (`createNostrCrypto`: the npub of a key, the signing request of `signEvent`, the signed
-event), the list `nip06List` (`m/44'/1237'/{i}'/0/0`), and the two functions that turn `nip44Encrypt` and `nip44Decrypt`
-into a request for an Account's cipher operation and its answer back into a result (`prepareNostrCipher`,
-`finishNostrCipher`). `nip44.ts` is NIP-44 version 2 as pure functions over bytes, which the signer calls with a private
-key it holds (`cipher`). `nostr-decoder.ts` is the decoder `nostr-0-1` and the tone of a signature (`nostrTone`).
-`npub.ts` is the npub of NIP-19 and hexadecimal. `conformance.ts` runs the behaviour vectors of the module against a
-Crypto through an Account that holds a published test key. `nip07.ts` is the NIP-07 mapping behind `window.nostr`, backed by
-the Account's Nostr keys (an npub must be the same on every client site, which a per-origin app key cannot give:
+**What lives here.** The wallet's library of Nostr: what core's checks and the installed Crypto both read, and nothing that holds a key. The
+Crypto of `NOSTR_0_1` itself (`crypto.ts`, the facts of a signature in `facts.ts`, the four functions of `CRYPTO_RULES_0_2` in `provider.ts`) is the
+wallet package's, [`src/packages/wallet/nostr/`](../../packages/wallet/README.md). `nostr-code.ts` is the code, its scheme, the codes it requires, the
+npub of a key (`nostrKeyAnswer`), `NOSTR_SPELLING`, the spelling core's address views use, and the check of a signature against the event id
+(`nostrAnswerHolds`), which the signing flow runs on every Account's answer. `nostr-cipher.ts` is the two functions that turn `nip44Encrypt`
+and `nip44Decrypt` into a request for an Account's cipher operation and its answer back into a result (`prepareNostrCipher`, `finishNostrCipher`).
+`nip44.ts` is NIP-44 version 2 as pure functions over bytes, which the signer calls with a private key it holds (`cipher`) and the conformance run
+needs. `nostr-decoder.ts` is the decoder `nostr-0-1` and the tone of a signature (`nostrTone`). `npub.ts` is the npub of NIP-19 and hexadecimal.
+`conformance.ts` runs the behaviour vectors of the module against a Crypto through an Account that holds a published test key. `nip01.ts` holds the
+event rules (the NIP-01 id), `bech32.ts` and `hex.ts` their encodings, `errors.ts` the error constructor they share, and `kind-screening.ts` the tone
+of a signature's question. `nip07.ts` is the NIP-07 mapping behind `window.nostr`, backed by the Account's Nostr keys
+(an npub must be the same on every client site, which a per-origin app key cannot give:
 [`capability-api.md`](../../../docs/architecture/capability-api.md) section Two kinds of identity): it is pure, turns a request of the
-page into a plan, and checks that what the Account signed is the event that was asked about, under the key the origin was given.
-`nip01.ts` holds the event rules (the NIP-01 id), `bech32.ts` and `hex.ts` their encodings, `errors.ts` the error constructor they
-share, and `kind-screening.ts` the tone of a signature's question. The page-side installer is
-[`src/preload/surface/nostr.ts`](../../preload/surface/nostr.ts) and the handler that carries a plan out as the origin's own
+page into a plan, and checks that what the Account signed is the event that was asked about, under the key the origin was given. The page-side
+installer is [`src/preload/surface/nostr.ts`](../../preload/surface/nostr.ts) and the handler that carries a plan out as the origin's own
 `NOSTR_0_1` calls is [`src/main/wallet/compat-nostr.ts`](../../main/wallet/compat-nostr.ts); `orivon.id.requestIdentity` asks for the same
 code, so the two share their rows. The event payload an Account signs is
 [`../sign-payloads/nostr.ts`](../sign-payloads/nostr.ts); the module is
 [`nostr-0-1.json`](../../standards/official/nostr-0-1.json), registered with its decoder in
 [`builtin-decoders.ts`](../../main/standards/builtin-decoders.ts).
 
-**What it depends on.** [`../`](../README.md) (the Account, Crypto and address list types, the key layer in
+**What it depends on.** [`../`](../README.md) (the Account, Crypto and address list types, the table its decoder declares its warnings into, the key layer in
 [`../keys/`](../keys/README.md)), [`../../contracts/`](../../contracts/) for the error codes, the types of
 [`../../standards/`](../../standards/README.md) (`BuiltinDecoder`, `ConformanceInvoke`), and the pinned noble and
 scure packages. `nostr-decoder.ts` and the files it imports are read by `src/main/standards/builtin-decoders.ts`.
 
-**What it must never import.** `electron`, `node:*`, anything in `src/main/`, `src/broker/` or `src/preload/`, any other
+**What it must never import.** `electron`, `node:*`, anything in `src/main/`, `src/broker/`, `src/preload/` or `src/packages/`, any other
 coin's folder, or a Nostr library. [`../keys/tests/imports.test.ts`](../keys/tests/imports.test.ts) refuses `node:*`, Electron and the
 signing libraries anywhere in the wallet.
 
@@ -67,7 +68,7 @@ differ there would compute another id for the same event, so an event holding on
 `CipherRequest`; the Account computes the conversation key from its own private key, with `cipher`, and returns only the
 text. `finishNostrCipher` checks that the answer is a NIP-44 payload or UTF-8 text before it goes to the page. These two
 are the browser's, not the Crypto's: a Crypto offered by an integration has nothing to add to a private message, because
-the Account does the work.
+the Account does the work, and the wallet package's Crypto answers `unsupported-operation` to the cipher calls.
 
 **Text from an event is never drawn as blank space.** The text of a note, a tag name and a login's address are quoted and cut to what they draw: a line break is a space, and every other character that draws as nothing or as a blank (the Braille blank, the Hangul fillers, the variation selectors, zero-width and bidirectional marks) is written `\u{...}` and counts as its spelling, so padding shows as what it is and a cut says it cut (`...`). The list is `../../standards/decoders/hidden-characters.ts`, the one the other coins and the sheet use.
 

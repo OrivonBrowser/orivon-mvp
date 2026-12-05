@@ -23,7 +23,7 @@ import { notRunnable } from './install-refusals.js'
 import { codeWhy, declarationWhy, subjectOf } from './name-call-words.js'
 import { SUPPORTED_CHAINS, readDeclared } from './name-call-reads.js'
 import type { NameChain } from './name-call-reads.js'
-import type { PageIntegration, StartedNode } from './node-hosting.js'
+import type { CheckNetworks, PageIntegration, StartedNode } from './node-hosting.js'
 import { componentStreams, conformanceFailed, contractCodeRefused, contractDeclarationRefused, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
@@ -61,9 +61,10 @@ export interface ConformanceDeps {
   readonly invokeFor?: ((integration: Integration, code: string) => ConformanceInvoke | undefined) | undefined
   /**
    * Starts the host of a page (a node, or a data source that runs as one) or of a component node over the bundle the install pinned for
-   * its tests. Absent, such an integration cannot be tested here and is refused. The caller ends what it starts.
+   * its tests. Absent, such an integration cannot be tested here and is refused. The caller ends what it starts. `networks` is what answers the codes the integration uses
+   * while it is tested, for a test that runs vectors which read a chain.
    */
-  readonly startNode?: ((declaration: PageIntegration) => Promise<StartedNode>) | undefined
+  readonly startNode?: ((declaration: PageIntegration, networks?: CheckNetworks) => Promise<StartedNode>) | undefined
   /**
    * Tests to run beyond the ones a code's module carries, through the same way the integration is reached, for one declaration: the
    * tests of each scheme a protocol serves that Orivon defines. What it reports is counted with the module's own, and a failed test refuses
@@ -76,6 +77,8 @@ export interface ConformanceDeps {
   readonly answeredGroups?: ((integration: Integration, code: string, groups: readonly string[]) => Promise<readonly string[]>) | undefined
   /** The contracts the integrations already installed, and the ones installed before this in the same run, declare: a resolver may not declare one of them again. */
   readonly claims?: readonly ClaimedContract[] | undefined
+  /** The Address lists of `code` the wallet offers already (the installed ones that are on): a new list may not give an address one of them gives to another site. Absent, none. */
+  readonly offeredLists?: ((code: string) => readonly { readonly label: string, readonly pathTemplate: string }[]) | undefined
 }
 
 export type StandardCheck =

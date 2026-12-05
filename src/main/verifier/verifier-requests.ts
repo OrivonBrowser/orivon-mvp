@@ -138,10 +138,6 @@ export interface VerifierRequests {
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number, tunnel?: TunnelRoute, unprovenHistory?: boolean) => Promise<EthRpcReply>
   verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean) => Promise<HostReplies['name-records']>
-  /** The account the name `name` is paid to on the coin `coinType`, read for the page at `origin` by the route its requests travel, at a block the light client has verified or from the nodes the person ordered. `ccipRead` false follows no offchain gateway, as `verifierNameRecords` does. */
-  verifierNamePayTo: (origin: string, name: string, coinType: number, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean) => Promise<HostReplies['name-pay-to']>
-  /** Who controls the name `name` and the IPNS key its contenthash names, read through the light client of the route `origin` travels at a block it has verified. */
-  verifierNameOwner: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-owner']>
   verifierDnslinkValues: (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['dnslink-values']>
   /**
    * What becomes of the host `host`: the rows of its group walked in the person's order on `route`, the tunnel profile the front that asks travels in (undefined: a front on none,
@@ -284,18 +280,6 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return outcome
   }
 
-  /** The account `name` is paid to on `coinType` for the page at `origin`: a reply that says `proven` was read through the light client at the block it names. */
-  async function verifierNamePayTo (origin: string, name: string, coinType: number, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean): Promise<HostReplies['name-pay-to']> {
-    const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'name-pay-to', name, coinType, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
-  }
-
-  /** Who controls `name` for the integrations of the site at `origin`; a reply that says `proven` was checked against the consensus the light client follows. */
-  async function verifierNameOwner (origin: string, name: string, deadlineMs: number, signal?: AbortSignal): Promise<HostReplies['name-owner']> {
-    const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'name-owner', name, ...routeForProfile(profileFor(origin)) }, deadlineMs, signal)
-  }
-
   /** The DNSLink values of `domain`, the DNS name the site at `origin` is served from, read on the route that origin's requests travel. DNS is not proven, and the reply says nothing of it. */
   async function verifierDnslinkValues (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal): Promise<HostReplies['dnslink-values']> {
     const supervisor = await readySupervisor()
@@ -421,5 +405,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
 }

@@ -128,14 +128,14 @@ a usable body hides the page and the sheet asks for a larger window. The sheet c
 
 ### An Account's panel and the camera
 
-An installed Account may declare the camera (`camera` in its declaration, a grant of its own that the install question shows as a red
-row and the person can switch off on its page). A panel that an Account's sheet shows (a signature's, or the Account's setup) may then
+An installed Account may declare the camera (`capabilities.media.camera` in its declaration, a grant of the ledger under its principal that
+the install question shows as a row of its own). A panel that an Account's sheet shows (a signature's, or the Account's setup) may then
 open the camera with `getUserMedia({ video })`, and only from that panel: the Account's hidden host holds the same grant and is still
 refused, because there is no sheet to say the camera is on. No question is asked when it opens, because the grant the person gave at
 install is the consent. The session answers a camera request or check yes only when all of these hold at that moment, each read again
 at every question and never remembered from an earlier one:
 
-- the session is an installed Account's and its record holds the camera grant now;
+- the session is an installed Account's and the ledger holds its `media.camera` grant now;
 - the question comes from the top frame of a panel that the sheet has placed and shows, so a frame inside the panel, a panel the
   sheet has hidden or closed, and the hidden host are refused;
 - the request asks for video alone: any audio, the screen or an empty request refuses the whole request; and
@@ -144,8 +144,8 @@ at every question and never remembered from an earlier one:
 The band above the panel reads "Shown by <Account>" and, from the moment the browser answers the panel's camera request until the panel
 is closed or hidden, "Shown by <Account>, camera on". The words come from main, never from the panel's page, so the page cannot
 draw them away or forge them, and the camera words are a separate element that a long Account name cannot cut off. A panel the sheet
-hides while the camera is on is ended, so the line never says the camera is off while a track runs. Switching the row off closes an
-open panel and ends the host, as the USB row does, and a private window's copy follows the profile's. A request made before the sheet
+hides while the camera is on is ended, so the line never says the camera is off while a track runs. The grant going from the ledger closes an
+open panel and ends the host, as it does for the USB grant, and a private window's copy of an Account holds neither. A request made before the sheet
 has placed the panel is refused: a panel asks on a press of its own or asks again.
 
 ### Sharing resources
@@ -385,8 +385,12 @@ is dropped and its ports are closed. The types and their validators are in
 - **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
   `'invalid'` and struck. The integration is sent its call's id, code, function, arguments, depth and deadline, what its caller asked of the proof when it asked, and no party.
 - **A nested call is made inside the call it serves, or it is not nested.** `serving` is honoured only for a call this channel is
-  answering now; any other value, one that ended, one never sent or one another host is answering, makes a call on the integration's
-  own behalf: depth 1, a fresh deadline, no party. A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
+  answering now; any other value, one that ended, one never sent or one another host is answering, is refused `'closed'` (and
+  struck when the id was never issued to this host), never made on the integration's own behalf, whose route is the instance's and
+  not the route of the call it meant to serve. A request with no `serving` is on the integration's own behalf: depth 1, a fresh
+  deadline, no party; a host of a type in `ANSWERS_ON_CALL_ROUTE` that makes one while it answers a call in a tunnel it is not an instance on is refused
+  `'closed'` and the log says so (an instance on that tunnel makes it as any host does, with its route as the call's tunnel; the own host of a row that can send anything is never handed a call in a tunnel, so the refusal
+  backs up a wrong handing out). A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
   one hop, never more than its own function allows, and serves the root of the chain: whom the asker's call served, or the asker.
   Inside a call that has no deadline it has the deadline of its own function, and none when its function declares none.
 - **The broker's check wraps every call.** The code must be one the entry declares in `uses`; the integration's own grant is

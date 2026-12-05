@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
 import type { RouteTarget } from '../../../broker/route/table.js'
 import { integrationIdentityKey, integrationOf } from '../integration-identity.js'
+import { serveRoute } from '../../standards/serve-check.js'
 import { createRouteHub } from '../route-hub.js'
 import type { RouteHub, RouteHubOptions } from '../route-hub.js'
 import { RouteStore } from '../route-store.js'
@@ -106,6 +107,43 @@ describe('the person\'s setting for nodes decides the route of a network node\'s
     expect(hub.hostKindOf(NODE)).toBeUndefined()
   })
 
+  it('follows the default tunnel while a proxy of the system applies, whatever the nodes setting says: it has no other way out (T20), and leaves directly when none applies', () => {
+    let proxied = true
+    const { hub } = setup({ ...asNode, nodesFollow: () => false, everywhere: () => true, systemProxyApplies: () => proxied })
+    expect(hub.hostKindOf(NODE)).toBe('socks5')
+    expect(hub.routeFor(NODE)).toBeDefined()
+    proxied = false
+    expect(hub.hostKindOf(NODE)).toBeUndefined()
+    expect(hub.routeFor(NODE)).toBeUndefined()
+  })
+
+  it('does not follow a tunnel the whole browser is not on because a proxy applies, and a host that is not a node is not moved by it', () => {
+    const { hub } = setup({ ...asNode, nodesFollow: () => false, everywhere: () => false, systemProxyApplies: () => true })
+    expect(hub.hostKindOf(NODE)).toBeUndefined()
+    expect(hub.hostKindOf(SIBLING), 'a host that is not a node follows its site, not the proxy').toBeUndefined()
+  })
+
+  it('says where the host leaves and what decided it, each time that changes and not at every read', () => {
+    const said: string[] = []
+    let nodes = false
+    let proxied = false
+    let everywhere = true
+    const { hub } = setup({ ...asNode, nodesFollow: () => nodes, everywhere: () => everywhere, systemProxyApplies: () => proxied, note: (line) => { said.push(line) } })
+    hub.hostKindOf(NODE)
+    hub.hostKindOf(NODE)
+    expect(said).toEqual([`[route] the host of the network node ${NODE} leaves directly (the nodes setting is off and no proxy of the system applies)`])
+    proxied = true
+    hub.hostKindOf(NODE)
+    expect(said.at(-1)).toBe(`[route] the host of the network node ${NODE} leaves by the socks5 tunnel (a proxy of the system)`)
+    nodes = true
+    hub.hostKindOf(NODE)
+    expect(said.at(-1)).toBe(`[route] the host of the network node ${NODE} leaves by the socks5 tunnel (the nodes setting)`)
+    everywhere = false
+    hub.hostKindOf(NODE)
+    expect(said.at(-1)).toBe(`[route] the host of the network node ${NODE} leaves directly (the whole browser is not on a tunnel)`)
+    expect(said).toHaveLength(4)
+  })
+
   it('follows the default tunnel the setting names, as the built-in nodes did, and its tunnel integration when that is the default', () => {
     const { hub, built } = setup({ ...asNode, nodesFollow: () => true, everywhere: () => true, defaultKind: () => 'nym' })
     expect(hub.hostKindOf(NODE)).toBe('nym')
@@ -124,5 +162,85 @@ describe('the person\'s setting for nodes decides the route of a network node\'s
   it('says nothing for a key that is not an integration', () => {
     const { hub } = setup({ ...asNode, nodesFollow: () => true, everywhere: () => true })
     expect(hub.hostKindOf(SITE)).toBeUndefined()
+  })
+})
+
+describe('the route a network node\'s host has on the person\'s setting alone, which no proxy of the system moves', () => {
+  const asNode = { nodeHost: (principal: string) => principal === NODE }
+
+  it('is the default tunnel only while the whole browser is on it and the nodes were asked to follow it, whatever proxy applies', () => {
+    for (const [everywhere, nodes, proxied, kind] of [[true, true, true, 'socks5'], [true, true, false, 'socks5'], [true, false, true, undefined], [true, false, false, undefined], [false, true, true, undefined]] as const) {
+      const { hub } = setup({ ...asNode, nodesFollow: () => nodes, everywhere: () => everywhere, systemProxyApplies: () => proxied })
+      expect(hub.hostKindBySetting(NODE), `whole browser on a tunnel ${String(everywhere)}, nodes follow ${String(nodes)}, proxy ${String(proxied)}`).toBe(kind)
+    }
+  })
+
+  it('is what `hostKindOf` says for a host that is not a node, and nothing for a key that is not an integration; and says nothing in the log', () => {
+    const said: string[] = []
+    const { hub, store } = setup({ ...asNode, nodesFollow: () => true, everywhere: () => true, systemProxyApplies: () => true, note: (line) => { said.push(line) } })
+    store.setEntry(SITE, 'nym')
+    expect(hub.hostKindBySetting(SIBLING)).toBe('nym')
+    expect(hub.hostKindBySetting(SIBLING)).toBe(hub.hostKindOf(SIBLING))
+    expect(hub.hostKindBySetting(SITE)).toBeUndefined()
+    hub.hostKindBySetting(NODE)
+    expect(said).toEqual([])
+  })
+
+  it('keeps a tunnelled website\'s call off the own host while the host is on the tunnel only because of a proxy, so a proxy that goes in the middle of the call leaves nothing direct', () => {
+    let proxied = true
+    const { hub } = setup({ ...asNode, nodesFollow: () => false, everywhere: () => true, systemProxyApplies: () => proxied })
+    const deps = { routedApp: () => false, siteTunnel: () => 'socks5' as const, ownTunnel: () => hub.hostKindBySetting(NODE) }
+    expect(hub.hostKindOf(NODE), 'the own host is on the tunnel because the proxy applies').toBe('socks5')
+
+    const served = serveRoute(deps, { caller: SITE })
+    expect(served, 'the call is made by an instance on the website\'s tunnel, not by the own host').toBe('socks5')
+
+    proxied = false
+    expect(served === undefined ? undefined : hub.routeVia(served)(NODE), 'the instance\'s sockets leave by the tunnel whatever the proxy says now').toBeDefined()
+    expect(hub.routeFor(NODE), 'the own host, which the call did not use, leaves directly now').toBeUndefined()
+  })
+
+  it('lets the own host answer a tunnelled website when the setting itself puts it on that tunnel, whatever the proxy says', () => {
+    for (const proxied of [true, false]) {
+      const { hub } = setup({ ...asNode, nodesFollow: () => true, everywhere: () => true, systemProxyApplies: () => proxied })
+      expect(serveRoute({ routedApp: () => false, siteTunnel: () => 'socks5', ownTunnel: () => hub.hostKindBySetting(NODE) }, { caller: SITE }), `proxy ${String(proxied)}`).toBeUndefined()
+    }
+  })
+})
+
+// A host that answers a call goes on with the route its next connection reads. When a setting or an entry moves that route, the host is ended and nothing it opens leaves meanwhile.
+describe('a host while the hosts whose route moved are ended', () => {
+  const asNode = { nodeHost: (principal: string) => principal === NODE }
+  const never = new AbortController().signal
+
+  it('refuses every connection of the hosts the hold names, and of no other host, until it is released, then leaves by the route the setting now gives', async () => {
+    let nodes = true
+    const said: string[] = []
+    const { hub } = setup({ ...asNode, nodesFollow: () => nodes, everywhere: () => true, defaultKind: () => 'nym', note: (line) => { said.push(line) } })
+    expect(hub.routeFor(NODE), 'a call on nym is being answered by the node\'s own host').toBeDefined()
+
+    nodes = false
+    expect(hub.routeFor(NODE), 'the hub alone knows of no call: the next connection of the host would leave directly').toBeUndefined()
+
+    const release = hub.holdHosts((principal) => principal === NODE)
+    const route = hub.routeFor(NODE)
+    expect(route).toBeDefined()
+    await expect(route?.provider.connect('x.test', 443, never)).rejects.toThrow(/being ended/)
+    await expect(hub.routeFor(SIBLING)?.provider.connect('x.test', 443, never), 'a host the hold does not name is not held: its own route answers').rejects.toThrow(/fake provider/)
+
+    release()
+    expect(hub.routeFor(NODE)).toBeUndefined()
+    expect(said.join('\n')).toContain('refused every connection')
+  })
+
+  it('holds until each of several holds is released, and a hold released twice is released once', () => {
+    const { hub } = setup({ ...asNode, nodesFollow: () => false, everywhere: () => true })
+    const first = hub.holdHosts((principal) => principal === NODE)
+    const second = hub.holdHosts((principal) => principal === NODE)
+    first()
+    first()
+    expect(hub.routeFor(NODE), 'the second hold still stands').toBeDefined()
+    second()
+    expect(hub.routeFor(NODE)).toBeUndefined()
   })
 })

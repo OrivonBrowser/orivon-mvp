@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { SignRequest } from '../../account.js'
 import { compressedPublicKey, xOnlyPublicKey } from '../../keys/secp256k1.js'
 import { DIGEST_ECDSA, DIGEST_ECDSA_SCHEME, DIGEST_PAYLOAD_TYPES, DIGEST_SCHNORR, DIGEST_SCHNORR_SCHEME, digestSignatureHolds, signDigestPayload, underBuiltInPath } from '../digest.js'
-import { PAYLOAD_HANDLERS } from '../handlers.js'
+import { PAYLOAD_HANDLERS } from '../../../packages/wallet/account/handlers.js'
 import { PAYLOAD_TYPES, isPayloadType } from '../index.js'
 import type { SigningKeys } from '../signing-keys.js'
 

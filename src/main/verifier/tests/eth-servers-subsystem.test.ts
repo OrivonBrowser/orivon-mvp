@@ -98,19 +98,10 @@ describe('the Ethereum servers the person named, as the verifier subsystem appli
   })
   afterEach(() => { vi.useRealTimers(); delete process.env['ORIVON_VERIFIER_LOG'] })
 
-  it('puts the host to sleep when the servers asked change, and its next start asks the new ones', async () => {
+  // The host runs no Ethereum client: the package's page reads the servers when it starts one (`src/packages/helios/integration/tests/chain-source.test.ts`).
+  it('leaves a running host alone when the Ethereum servers change, and a view that shows them follows', async () => {
     const { subsystem, name } = await launched(() => true)
-    expect(started(0)?.config?.lightClient?.executionRpcs).not.toContain(RPC)
-    name(RPC)
-    subsystem.ethServersChanged()
-    expect(forks()[0]?.killed).toBe(true)
-    await startAgain(subsystem)
-    expect(started(1)?.config?.lightClient?.executionRpcs).toEqual([RPC])
-  })
-
-  it('leaves a running host alone while the light client is switched off, since its config holds no servers, and the view still follows', async () => {
-    let enabled = false
-    const { subsystem, name } = await launched(() => enabled)
+    expect(started(0)?.config?.lightClient).toBeUndefined()
     const heard = vi.fn()
     subsystem.onVerifierChange(heard)
     name(RPC)
@@ -118,11 +109,6 @@ describe('the Ethereum servers the person named, as the verifier subsystem appli
     expect(forks()[0]?.killed).toBe(false)
     expect(heard).toHaveBeenCalled()
     expect(subsystem.verifierView().endpoints[0]?.urls).toEqual([RPC])
-    enabled = true
-    subsystem.lightClientSettingChanged()
-    expect(forks()[0]?.killed).toBe(true)
-    await startAgain(subsystem)
-    expect(started(1)?.config?.lightClient?.executionRpcs).toEqual([RPC])
   })
 
   it('forks the host with piped output, and what it prints becomes lines of main\'s own log', async () => {

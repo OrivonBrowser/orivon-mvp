@@ -2,10 +2,9 @@
 // are old enough to delete, and which fit in a report. Nothing here uploads anything: `crashReporter` runs with
 // uploads off, and a dump leaves only when the person ticks the box on a report. Pure; dump-files.ts reads the disk.
 
-import { SIGNER_SERVICE_NAME } from '../../protocols/account-signer/protocol.js'
 import { stampMs } from './crash-records.js'
 import type { CrashRecord, RunMarker } from './crash-records.js'
-import { childProcessName } from './shell-console.js'
+import { INTEGRATION_HOST_PROCESS } from './shell-console.js'
 
 export interface DumpFile {
   readonly path: string
@@ -32,16 +31,13 @@ export function dumpFor (crashAtMs: number, dumps: readonly DumpFile[], notBefor
   return best
 }
 
-/** The process a crash record names for the account signer, as `childProcessName` writes it. */
-const SIGNER_PROCESS = childProcessName({ type: 'Utility', serviceName: SIGNER_SERVICE_NAME, name: undefined })
+/** Whether a record is the end of a page process that hosts an integration, the process an Account keeps its seeds in. Its dump is never kept or offered: a minidump holds the memory its threads point at, which may be a seed. */
+export const isHostCrash = (record: CrashRecord): boolean => record.kind === 'renderer' && record.process === INTEGRATION_HOST_PROCESS
 
-/** Whether a record is the end of the process that holds the built-in Account's seeds. Its dump is never kept or offered: a minidump holds the memory its threads point at, which may be a seed. */
-export const isSignerCrash = (record: CrashRecord): boolean => record.kind === 'child-process' && record.process === SIGNER_PROCESS
-
-/** The dumps within `DUMP_MATCH_MS` of a signer record. Which crash wrote one cannot be told from its time, so a dump of another process written that close is lost with it: no signer dump may be offered on another row. */
-export function signerDumps (records: readonly CrashRecord[], dumps: readonly DumpFile[]): DumpFile[] {
-  const signerAt = records.filter(isSignerCrash).map((record) => stampMs(record.at))
-  return dumps.filter((dump) => signerAt.some((at) => Math.abs(dump.mtimeMs - at) <= DUMP_MATCH_MS))
+/** The dumps within `DUMP_MATCH_MS` of a host record, or of the moment of a host's end that no record names (`ends`, milliseconds since the epoch). Which crash wrote one cannot be told from its time, so a dump of another process written that close is lost with it: no host dump may be offered on another row. */
+export function hostDumps (records: readonly CrashRecord[], dumps: readonly DumpFile[], ends: readonly number[] = []): DumpFile[] {
+  const hostAt = [...records.filter(isHostCrash).map((record) => stampMs(record.at)), ...ends]
+  return dumps.filter((dump) => hostAt.some((at) => Math.abs(dump.mtimeMs - at) <= DUMP_MATCH_MS))
 }
 
 /** When the newest dump this run wrote and no other record of the run owns, which is the one a run that ended without an orderly quit may call its own. */

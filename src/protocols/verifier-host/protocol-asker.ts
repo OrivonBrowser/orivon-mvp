@@ -32,10 +32,10 @@ export interface ProtocolAsk {
   /** The load has no profile space, so `partition` is a key made for it alone (`ProtocolCallMessage.unspaced`). On a `mount`. */
   readonly unspaced?: true
   readonly deadlineMs: number
+  /** The tunnel the load is made in, with every call of it: main asks the row's instance on that tunnel. Absent for a load on the direct route. */
+  readonly route?: TunnelRoute
   /** The scope of the load, as the shell stamped it on the request: main takes a call to a row a site serves for its own pages only with the live token of that site's scope. */
   readonly scope?: string
-  /** The tunnel the load's website has on by itself: main asks the integration's instance on that route. Absent: no tunnel of its own. */
-  readonly route?: TunnelRoute
   /** The step the load lists for this call: the row's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
   readonly report?: StepReport
 }

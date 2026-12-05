@@ -1,17 +1,17 @@
-import { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES } from '../stored-file.js'
 
 // Every file touch of the move is recorded, to prove what is read and in which order the copy and the folder reach the disk.
-const seen = vi.hoisted(() => ({ events: [] as string[], reads: [] as string[], afterRead: undefined as ((path: string) => void) | undefined }))
+const seen = vi.hoisted(() => ({ events: [] as string[], reads: [] as string[], afterRead: undefined as ((path: string) => void) | undefined, fail: undefined as string | undefined }))
 vi.mock('node:fs', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs')>()
   return {
     ...real,
     readFileSync: ((path: Parameters<typeof real.readFileSync>[0], options?: Parameters<typeof real.readFileSync>[1]) => { seen.reads.push(String(path)); const read = real.readFileSync(path, options); seen.afterRead?.(String(path)); return read }) as typeof real.readFileSync,
-    renameSync: (from: string, to: string) => { seen.events.push(`rename ${basename(to)}`); real.renameSync(from, to) },
+    renameSync: (from: string, to: string) => { seen.events.push(`rename ${basename(to)}`); if (basename(from) === seen.fail) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); real.renameSync(from, to) },
     openSync: ((path: Parameters<typeof real.openSync>[0], flags: Parameters<typeof real.openSync>[1], mode?: Parameters<typeof real.openSync>[2]) => { seen.events.push(`open ${basename(String(path))} ${String(flags)}`); return real.openSync(path, flags, mode) }) as typeof real.openSync,
     fsyncSync: (fd: number) => { seen.events.push('fsync'); real.fsyncSync(fd) }
   }
@@ -30,7 +30,7 @@ function profile (files: Readonly<Record<string, string>> = { 'installed.json': 
   for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text)
   return { userData, folder }
 }
-beforeEach(() => { seen.events.length = 0; seen.reads.length = 0; seen.afterRead = undefined })
+beforeEach(() => { seen.events.length = 0; seen.reads.length = 0; seen.afterRead = undefined; seen.fail = undefined })
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 
 describe('moving a file aside', () => {
@@ -44,6 +44,26 @@ describe('moving a file aside', () => {
     // The copy's own bytes under its partial name, then its entry in the folder, both before the file is renamed; then the folder again for the rename.
     expect(seen.events.slice(copy, rename)).toEqual(['open installed.json.corrupt.partial wx', 'fsync', 'open integrations r', 'fsync'])
     expect(seen.events.slice(rename)).toEqual(['rename installed.json.set-aside-20261106T170000Z', 'open integrations r', 'fsync'])
+  })
+
+  it('sets the record of the packages this browser added aside before the list, so they are added again at the next start; no other file takes it', () => {
+    const record = JSON.stringify({ version: 1, entries: ['https://packet.example installed 1'] })
+    const { userData, folder } = profile({ 'installed.json': NEWER, 'preinstalled-sites.json': record, 'grants.json': NEWER })
+    expect(setAsideList(userData, 'installed.json', AT)).toEqual({ ok: true, movedTo: 'installed.json.set-aside-20261106T170000Z' })
+    expect(seen.events.filter((event) => event.startsWith('rename'))).toEqual(['rename preinstalled-sites.json.set-aside-20261106T170000Z', 'rename installed.json.set-aside-20261106T170000Z'])
+    expect(existsSync(join(folder, 'preinstalled-sites.json'))).toBe(false)
+    expect(readFileSync(join(folder, 'preinstalled-sites.json.set-aside-20261106T170000Z'), 'utf8')).toBe(record)
+    seen.events.length = 0
+    expect(setAsideList(userData, 'grants.json', AT)).toMatchObject({ ok: true })
+    expect(seen.events.filter((event) => event.startsWith('rename'))).toEqual(['rename grants.json.set-aside-20261106T170000Z'])
+  })
+
+  it('leaves the list where it is, and the record put back, when the record cannot be moved', () => {
+    const { userData, folder } = profile({ 'installed.json': NEWER, 'preinstalled-sites.json': '{}' })
+    seen.fail = 'preinstalled-sites.json'
+    expect(setAsideList(userData, 'installed.json', AT)).toMatchObject({ ok: false, reason: 'failed' })
+    expect(existsSync(join(folder, 'installed.json')), 'the list stays').toBe(true)
+    expect(existsSync(join(folder, 'preinstalled-sites.json')), 'the record stays').toBe(true)
   })
 
   it('does not read a file past the size limit, and says there is no copy of it', () => {

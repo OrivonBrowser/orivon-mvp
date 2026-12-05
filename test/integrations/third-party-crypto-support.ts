@@ -1,5 +1,5 @@
 // What the specs of a third-party Crypto and Address list share: a rig of sites that offer the fixture Crypto (`Test Nostr`), a Crypto
-// that spells the wrong address, the fixture Address list and the fixture Account, a launch that has the built-in Account beside them,
+// that spells the wrong address, the fixture Address list and the fixture Account, a launch that has the wallet package's Account and Crypto beside them,
 // and the reads of what each host was asked.
 import type { ElectronApplication, Page } from 'playwright'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
@@ -29,9 +29,6 @@ export const LISTS_SITE = 'lists.eth'
 export const LISTS_ORIGIN = `https://${LISTS_SITE}`
 export const LIST_ROW = `${LISTS_ORIGIN}#addresses`
 export const LIST_PRINCIPAL = `integration:${LISTS_ORIGIN}#addresses`
-/** The row of the browser's own Crypto of Nostr, and of the Account that holds the test phrase. */
-export const BUILT_IN_NOSTR = 'builtin:orivon-nostr'
-export const BUILT_IN_ACCOUNT = 'builtin:orivon-mnemonic'
 
 export interface CryptoRun {
   readonly app: ElectronApplication

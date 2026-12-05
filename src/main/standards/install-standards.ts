@@ -22,7 +22,6 @@ import type { PreviewAccess } from '../preview/preview-ports.js'
 import type { SubsystemContext } from '../registry.js'
 import { publishWebsiteScore } from '../registry-marks.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
-import { installNameRecords } from '../names/install-name-records.js'
 import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
 import type { PortWay } from '../announce/install-announcer.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
@@ -37,16 +36,15 @@ import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } f
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
-import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from './builtin-providers/gnosis-net.js'
 import { createLogReadCounts } from './builtin-providers/log-reads.js'
 import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
 import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js'
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
-import { createEnsNamesProvider } from './builtin-providers/names.js'
 import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
-import { fixtureNodeProvider } from './fixture-node.js'
+import { fixtureNamesProviders } from './fixture-names.js'
+import { FIXTURE_NODE_IN_PLACE_OF, fixtureNodeProvider } from './fixture-node.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { hostedProvidersOf, servedByRoutes } from './hosted-providers.js'
 import { hostedWiringOf } from './hosted-wiring.js'
@@ -144,14 +142,14 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), answeredByMode, ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
-  // A name's record is changed with the person's wallet and Ethereum network code, which the router reaches at each call.
-  const nameRecords = installNameRecords({ callInternal: async (...call) => await standards.router.callInternal(...call), verifier, announcer, swarmFeeds: swarmPublishing?.feeds, now })
-  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords)]) {
+  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createGnosisNetProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
-  // A test build's suite may stand a node of its own in front of every row of the codes it lists.
+  // A test build's suite may stand a node of its own first among the rows of the codes it lists.
   const fixtureNode = fixtureNodeProvider(env)
-  if (fixtureNode !== undefined) standards.providers.add(fixtureNode, { ahead: true })
+  if (fixtureNode !== undefined) standards.providers.add(fixtureNode, { inPlaceOf: FIXTURE_NODE_IN_PLACE_OF })
+  // A test build's suite may map names to records, owners and accounts, answered at the turn of the last resolver of the name's namespace.
+  for (const { provider, inPlaceOf } of fixtureNamesProviders(verifier, env)) standards.providers.add(provider, { inPlaceOf })
   const made = createNetworkNodes({ ...env, report: nodeConditions.reporter, callInternal: async (...call) => await standards.router.callInternal(...call) })
   for (const node of made) {
     standards.providers.add(node.provider)

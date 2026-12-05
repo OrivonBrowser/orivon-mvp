@@ -104,6 +104,8 @@ describe('createPageScoreLookup -- for a routed app', () => {
 })
 
 describe('createPageScoreLookup', () => {
+  // A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+  beforeEach(() => { routeDomains('eth') })
   afterEach(() => { routeNothing() })
 
   it('asks nothing when no provider is chosen', async () => {

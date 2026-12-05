@@ -16,7 +16,6 @@ import type { Server } from 'node:http'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
-import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { loadingSource } from '../../src/main/integrations/builtins/loading.js'
 import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
@@ -27,12 +26,10 @@ import { HERMETIC_RESOLVER, findChrome } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
 import { installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { selfSigned } from '../support/self-signed.js'
-import { bucketFile, bucketOf, listen, readScore } from '../web3/score-provider-support.js'
+import { bucketFile, bucketOf, ensResolverId, listen, readScore } from '../web3/score-provider-support.js'
 
 const PROVIDER_NAME = 'Source e2e provider'
 const GATEWAYS_ID = integrationIdOf({ kind: 'builtin', rowId: loadEntryId('ipfs-gateways') }) ?? ''
-/** The name resolver that answers every `.eth` name here: a page opened from its record rests on it as on the source that fetched the files, so the provider rates it Level 4 and the sources alone set the levels this spec reads. */
-const ENS_ID = integrationIdOf({ kind: 'builtin', rowId: ENS_RESOLVER_ID }) ?? ''
 /** How long the provider's files are kept before they are asked for again: short, so a verdict the test changes is read on the next load. */
 const FILES_KEPT_MS = 1_000
 /** How long the provider holds back a file it is told to: longer than the 3 s a page's trust waits for the providers. */
@@ -80,7 +77,9 @@ it('caps the level of a page at its source, built in or installed: the level a p
     const ratedId = integrationIdOf({ kind: 'declaration', hash: declarationHashOf(ratedDeclaration) }) ?? ''
     const ratedBucket = `/score/integration/${bucketOf(ratedId)}.json`
     files.set(ratedBucket, integrationFile(ratedId, 3, 'Rated mirror'))
-    files.set(`/score/integration/${bucketOf(ENS_ID)}.json`, integrationFile(ENS_ID, 4, "Orivon's ENS resolver"))
+    // The name resolver that answers every `.eth` name here, the row of the ENS package: a page opened from its record rests on it as on the source that fetched the files, so the provider rates it Level 4 and the sources alone set the levels this spec reads.
+    const ensId = await ensResolverId()
+    files.set(`/score/integration/${bucketOf(ensId)}.json`, integrationFile(ensId, 4, "Orivon's ENS resolver"))
     const asked: string[] = []
     const heldBack = new Set<string>()
     const provider = await listen((req, res) => {

@@ -1,9 +1,10 @@
+import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { describe, expect, it, vi } from 'vitest'
 import { setSiteChoice } from '../../../wallet/address-groups.js'
 import type { SiteChoice } from '../../../wallet/address-groups.js'
 import { choicesServedBy, forgetServed, sitesServedBy } from '../account-connections.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
-import { PHRASE_B } from './keystore-support.js'
+
+import { PHRASE_B } from './phrases.js'
 import { OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
@@ -14,7 +15,7 @@ function keep (fixture: WalletFixture, choices: readonly SiteChoice[]): void {
   for (const each of choices) expect(fixture.triage.edit((state) => setSiteChoice(state, each)).ok).toBe(true)
 }
 
-const ref = (fixture: WalletFixture, accountId = fixture.accountId): { entryId: string, accountId: string } => ({ entryId: MNEMONIC_ACCOUNT_ID, accountId })
+const ref = (fixture: WalletFixture, accountId = fixture.accountId): { entryId: string, accountId: string } => ({ entryId: FIXTURE_ACCOUNT_ID, accountId })
 const principals = (choices: readonly SiteChoice[]): string[] => choices.map((each) => `${each.principal} ${each.code}`)
 
 describe('the choices an Account serves', () => {
@@ -22,8 +23,8 @@ describe('the choices an Account serves', () => {
     const fixture = await walletFixture()
     keep(fixture, [
       choice(SITE, 'ETH_0_1'),
-      choice(OTHER_SITE, 'ETH_0_1', { accountEntryId: MNEMONIC_ACCOUNT_ID, accountId: fixture.accountId }),
-      choice(THIRD, 'BTC_0_1', { accountEntryId: MNEMONIC_ACCOUNT_ID, accountId: 'another' })
+      choice(OTHER_SITE, 'ETH_0_1', { accountEntryId: FIXTURE_ACCOUNT_ID, accountId: fixture.accountId }),
+      choice(THIRD, 'BTC_0_1', { accountEntryId: FIXTURE_ACCOUNT_ID, accountId: 'another' })
     ])
     const served = choicesServedBy(await fixture.service.sources(), fixture.triage.state(), ref(fixture))
     expect(principals(served).sort()).toEqual([`${OTHER_SITE} ETH_0_1`, `${SITE} ETH_0_1`])
@@ -31,10 +32,10 @@ describe('the choices an Account serves', () => {
 
   it('leaves out a choice that names no account while another Account answers its code first', async () => {
     const fixture = await walletFixture()
-    const second = await fixture.keystore.importPhrase({ phrase: PHRASE_B, label: 'Second' })
+    const secondId = fixture.addAccount(PHRASE_B, 'Second')
     keep(fixture, [choice(SITE, 'ETH_0_1')])
     const sources = await fixture.service.sources()
-    const secondRef = ref(fixture, second.ok ? second.account.id : '')
+    const secondRef = ref(fixture, secondId)
     expect(principals(choicesServedBy(sources, fixture.triage.state(), secondRef))).toEqual([])
     expect(principals(choicesServedBy(sources, fixture.triage.state(), ref(fixture)))).toEqual([`${SITE} ETH_0_1`])
   })
@@ -51,10 +52,10 @@ describe('the sites an Account serves by who holds the grant', () => {
 
   it('leaves it to the Account that answers the code first, and counts a site once', async () => {
     const fixture = await walletFixture()
-    const second = await fixture.keystore.importPhrase({ phrase: PHRASE_B, label: 'Second' })
+    const secondId = fixture.addAccount(PHRASE_B, 'Second')
     keep(fixture, [choice(OTHER_SITE, 'ETH_0_1')])
     const sources = await fixture.service.sources()
-    const secondRef = ref(fixture, second.ok ? second.account.id : '')
+    const secondRef = ref(fixture, secondId)
     expect(sitesServedBy(sources, fixture.triage.state(), secondRef, held(SITE, OTHER_SITE))).toEqual([])
     const first = sitesServedBy(sources, fixture.triage.state(), ref(fixture), held(SITE, OTHER_SITE))
     expect(first.map((each) => each.principal).sort()).toEqual([OTHER_SITE, SITE])

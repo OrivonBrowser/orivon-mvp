@@ -7,8 +7,8 @@ import type { Verdict } from '../../answer-verdict.js'
 import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload } from '../../sign-payloads/btc.js'
 import { messageAnswer, psbtAnswer, refundAnswer } from '../answer-checks.js'
 import { lowSimple, signSimple, verifySimple } from '../bip322.js'
-import { swapRefundPath } from '../btc-address-lists.js'
-import { createBtcCrypto } from '../btc-crypto.js'
+import { swapRefundPath } from '../btc-format.js'
+import { createSwapRefundCrypto } from '../swap-refund-call.js'
 import { ECDSA_SCHEME, SCHNORR_SCHEME } from '../btc-paths.js'
 import { messagePayload } from '../message-frame.js'
 import type { PinnedKey } from '../own-scripts.js'
@@ -244,7 +244,7 @@ describe('the check of a BIP-322 answer', () => {
 describe('the check of a swap refund answer', () => {
   const swap = swapFixture(4)
   const home = ownScript(BIP84(0), 'p2wpkh')
-  const crypto = createBtcCrypto({ publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: async () => null })
+  const crypto = createSwapRefundCrypto({ publicKey: async (_scheme, path) => publicKeyAt(path) })
 
   async function ready () {
     const from = { accountId: 'main', path: BIP84(0), scheme: ECDSA_SCHEME, address: ownAddress(BIP84(0), 'p2wpkh') }

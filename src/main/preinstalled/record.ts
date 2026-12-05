@@ -1,15 +1,17 @@
 // The sites this profile has tried to add, each with how the last try ended and how many tries there were, kept beside the registry in the
 // integrations' folder. A site is written down as started before anything is added and rewritten with its outcome after. A site that was
 // added, or whose integrations the profile already held, is never tried again, so a removal stays removed; any other outcome (a refusal, a cancel, a try a crash left as started) is tried at
-// the next start, until the third counted try has been made; a try refused because a source did not answer is not counted (`isPassingRefusal`), so a slow first start never spends the tries. The list is the integrations' own owed list (`../integrations/releases-owed.ts`), so a
-// file this build cannot read is kept, never written over, and then answers that no site may be tried.
+// the next start, until the third counted try has been made; a try refused because a source did not answer is not counted (`isPassingRefusal`), so a slow first start never spends the tries, and a site given up gets a fresh run only from `reopen`. The list is the integrations' own owed list (`../integrations/releases-owed.ts`), so a
+// file this build cannot read is kept, never written over, and then answers that no site may be tried. A record opened before the profile's list was set aside ("Start with a new list") writes nothing
+// afterwards: what it holds is what the file held, and writing it back would say a package was added while the new list holds no row of it.
 import { join } from 'node:path'
 import { createOwedList } from '../integrations/releases-owed.js'
 import type { OwedList, OwedWords } from '../integrations/releases-owed.js'
-import { INTEGRATIONS_DIR } from '../integrations/stored-file.js'
+import { recordSetAsideCount } from '../integrations/set-aside-list.js'
+import { INTEGRATIONS_DIR, PREINSTALLED_FILE } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
 
-export const PREINSTALLED_FILE = 'preinstalled-sites.json'
+export { PREINSTALLED_FILE }
 
 const WORDS: OwedWords = { store: 'preinstalled-sites', what: 'The pre-installed sites already tried', file: PREINSTALLED_FILE, maxEntry: 400 }
 
@@ -28,6 +30,8 @@ export type PreinstallOutcome = 'started' | `started-${string}` | 'installed' | 
 export interface PreinstallRecord {
   /** Whether the site may be tried now: it was never tried, or its last try neither added it nor found it held, fewer than `MAX_PREINSTALL_TRIES` counted and fewer than `MAX_CUT_SHORT` were cut short in a row. False for every site while the file cannot be read. */
   readonly mayTry: (origin: string) => boolean
+  /** Whether the site was added, or the profile already held what it adds (`installed` or `present`): true only for such a last outcome, so false while the file cannot be read and for a site given up. */
+  readonly added: (origin: string) => boolean
   /** How the last try of the site ended, or undefined when the file holds none that it reads. */
   readonly outcomeOf: (origin: string) => string | undefined
   /** How many tries of the site count toward `MAX_PREINSTALL_TRIES`; 0 when the file holds none that it reads. */
@@ -42,6 +46,8 @@ export interface PreinstallRecord {
   readonly finish: (origin: string, outcome: PreinstallOutcome, counts: boolean) => boolean
   /** Replaces the site's entry with `outcome` and every try spent, so it is not tried again. False when the file could not be written. */
   readonly giveUp: (origin: string, outcome: PreinstallOutcome) => boolean
+  /** Gives a site that was given up (not added, and no counted try or no start cut short left) a fresh run of tries: its last outcome stays, with no try counted and no start cut short. False, and nothing changes, for a site that may be tried, was added, or has no entry; also false when the file could not be written. */
+  readonly reopen: (origin: string) => boolean
 }
 
 export interface PreinstallRecordOptions {
@@ -75,13 +81,23 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
     return last === undefined ? undefined : entryOf(last.slice(origin.length + 1))
   }
   const triesOf = (origin: string): number => lastOf(origin)?.tries ?? 0
-  const write = (origin: string, outcome: PreinstallOutcome, tries: number): boolean => list.replace(entriesOf(origin), `${origin} ${outcome.replace(/\s+/g, '-')} ${String(tries)}`)
+  const opened = recordSetAsideCount()
+  const write = (origin: string, outcome: PreinstallOutcome, tries: number): boolean => {
+    if (recordSetAsideCount() !== opened) {
+      options.log?.('[preinstalled-sites] the record was set aside with the list of integrations after this pass read it, so nothing is written to it')
+      return false
+    }
+    return list.replace(entriesOf(origin), `${origin} ${outcome.replace(/\s+/g, '-')} ${String(tries)}`)
+  }
   const cutShortOf = (origin: string): number => cutShortIn(lastOf(origin)?.outcome ?? '')
+  const added = (origin: string): boolean => { const outcome = lastOf(origin)?.outcome; return outcome === 'installed' || outcome === 'present' }
+  const mayTry = (origin: string): boolean => {
+    const last = lastOf(origin)
+    return last === undefined ? !list.holds(origin) : !added(origin) && last.tries < MAX_PREINSTALL_TRIES && cutShortIn(last.outcome) < MAX_CUT_SHORT
+  }
   return {
-    mayTry: (origin) => {
-      const last = lastOf(origin)
-      return last === undefined ? !list.holds(origin) : last.outcome !== 'installed' && last.outcome !== 'present' && last.tries < MAX_PREINSTALL_TRIES && cutShortIn(last.outcome) < MAX_CUT_SHORT
-    },
+    mayTry,
+    added,
     outcomeOf: (origin) => lastOf(origin)?.outcome,
     triesOf,
     cutShortOf,
@@ -91,6 +107,12 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
       return before < 0 || write(origin, before === 0 ? 'cancelled' : before === 1 ? 'started' : `started-${String(before)}`, triesOf(origin))
     },
     finish: (origin, outcome, counts) => write(origin, outcome, triesOf(origin) + (counts ? 1 : 0)),
-    giveUp: (origin, outcome) => write(origin, outcome, MAX_PREINSTALL_TRIES)
+    giveUp: (origin, outcome) => write(origin, outcome, MAX_PREINSTALL_TRIES),
+    reopen: (origin) => {
+      const last = lastOf(origin)
+      if (last === undefined || added(origin) || mayTry(origin)) return false
+      // An outcome that is no refusal or cancel (a start cut short, an entry this build cannot read) is kept as the refusal the cut gives.
+      return write(origin, last.outcome === 'cancelled' || last.outcome.startsWith('refused-') ? last.outcome as PreinstallOutcome : 'refused-interrupted', 0)
+    }
   }
 }

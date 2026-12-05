@@ -202,6 +202,18 @@ describe('what the verifier host asks of an installed name resolver main reaches
     expect(asks.events(() => undefined).integrationNames()).toEqual(new Set(['Fixture names']))
   })
 
+  it('tells the host a namespace the router keeps closed for a resolver not added, with the reason, whether or not another resolver is listed for it', () => {
+    const waiting = [{ namespace: '.fixturens', origin: 'https://closed.example', state: 'refused' as const, reason: 'its install was refused: node-not-started' }]
+    const alone = createHostAsks({ pending: () => waiting })
+    alone.integrationsFrom(() => ({ entries: () => [], revocationOf: () => undefined, grants: { stopped: () => new Set() }, onChange: () => () => {} }))
+    expect(alone.nameResolvers.entries()).toEqual([{ namespace: '.fixturens', kind: 'engine', state: 'off', closed: 'its install was refused: node-not-started' }])
+    const second = createHostAsks({ pending: () => waiting })
+    second.integrationsFrom(() => withResolver({ listed: true }).source)
+    const entries = second.nameResolvers.entries() ?? []
+    expect(entries.filter((entry) => 'kind' in entry && entry.kind === 'engine')).toEqual([{ namespace: '.fixturens', kind: 'engine', state: 'off', closed: 'its install was refused: node-not-started' }])
+    expect(entries.some((entry) => 'name' in entry && entry.name === 'Fixture names'), 'the second resolver is still asked, in its place').toBe(true)
+  })
+
   it('starts the walks of the fronts afresh when it tells the host a new list, so a question after the change never joins a walk begun on the old one', async () => {
     const asks = createHostAsks({ send: () => undefined })
     const rows = { listed: false }

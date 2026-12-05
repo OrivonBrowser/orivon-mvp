@@ -21,7 +21,7 @@ import { join, resolve } from 'node:path'
 import { attachCollectors, holdEvidence } from './qa-evidence.mjs'
 import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitForChromeView } from './smoke-helpers.mjs'
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
-import { largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal } from './launch-env.mjs'
+import { largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal, withWalletTestValue } from './launch-env.mjs'
 import { fixtureNodesOf } from './fixture-nodes-env.mjs'
 import { answerPacketProviders } from './packet-answers.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
@@ -258,15 +258,16 @@ export async function launchElectron ({
   if (env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] === undefined && larger !== undefined) env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] = larger
   // The same for the Ethereum light client: off unless a caller turns it on,
   // so no test run contacts a mainnet RPC or beacon API. Every real `.eth`
-  // name then fails closed; fixture names still load in a test build.
+  // name then fails closed; fixture names still load in a test build. Helios is a package, so its row starts off
+  // (`ORIVON_TEST_ROWS_OFF`); Gnosis Chain's client, still the browser's own, follows the variable.
   if (env['ORIVON_ETH_LIGHT_CLIENT'] === undefined) env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
+  if (env['ORIVON_TEST_ROWS_OFF'] === undefined && env['ORIVON_ETH_LIGHT_CLIENT'] !== 'on') env['ORIVON_TEST_ROWS_OFF'] = 'orivon.helios'
   // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in
   // fixture-nodes-env.mjs and nowhere in the core. A suite that sets ORIVON_TEST_NODE_RPC itself is left alone.
   const nodes = env['ORIVON_TEST_NODE_RPC'] ?? fixtureNodesOf(env)
   if (nodes !== undefined) env['ORIVON_TEST_NODE_RPC'] = nodes
-  // And the welcome screen: off unless a test asks for it. Every launch here
-  // has a fresh profile, so the default would put it over every page a test
-  // drives, and the window count tests wait for would include its view.
+  // And the welcome screen: off unless a test asks for it. Every launch here has a fresh profile, so the default would
+  // put it over every page a test drives, and the window count tests wait for would include its view.
   if (env['ORIVON_INTRO'] === undefined) env['ORIVON_INTRO'] = 'off'
   // And the default profile: off unless a spec asks for it, so a launch starts with no bookmarks and no
   // extension, as every spec written before it assumes (src/main/default-profile/).
@@ -288,6 +289,8 @@ export async function launchElectron ({
   // page of Health and in the networks popup. This phrase (the Hardhat default) gives every launch an account in memory
   // instead. A spec of the first start sets the variable to an empty string.
   if (env['ORIVON_TEST_WALLET_MNEMONIC'] === undefined) env['ORIVON_TEST_WALLET_MNEMONIC'] = 'test test test test test test test test test test test junk'
+  // The same phrase reaches an installed wallet through the generic seam of every integration host (`orivonIntegration.testValue`, read by package name): no core file names the package. A spec's own values keep their entry; an empty mnemonic hands none.
+  env['ORIVON_TEST_INTEGRATION_VALUES'] = withWalletTestValue(env['ORIVON_TEST_INTEGRATION_VALUES'], env['ORIVON_TEST_WALLET_MNEMONIC'])
 
   // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
   // defaults to this machine's actual `orivon` profile directory
@@ -312,8 +315,7 @@ export async function launchElectron ({
   let app
   let stopAnswers
   try {
-    // Inside the same try as the launch, so a throwing seed is cleaned up by
-    // the same catch rather than leaking the directory it was given.
+    // Inside the same try as the launch, so a throwing seed is cleaned up by the same catch rather than leaking the directory.
     if (seedProfile !== undefined) await seedProfile(userDataDir)
     stopAnswers = await answerPacketProviders(env, appPath)
     if (reuseProfile === undefined) await seedNoScoreProvider(userDataDir)
@@ -333,10 +335,8 @@ export async function launchElectron ({
       ...(scheme === undefined ? {} : { colorScheme: null })
     })
   } catch (error) {
-    // electron.launch() itself threw -- a missing out/ build, a bad
-    // argument, a missing binary. Nothing has been registered for teardown
-    // yet at this point, so this is the only place responsible for the
-    // directory created above (C-12: found via one leftover
+    // electron.launch() itself threw -- a missing out/ build, a bad argument, a missing binary. Nothing has been registered for
+    // teardown yet, so this is the only place responsible for the directory created above (C-12: found via one leftover
     // /tmp/orivon-test-* whose timestamp matched a launch that had failed).
     if (reuseProfile === undefined) await rmUserDataDir(userDataDir, 'launchElectron')
     await stopAnswers?.()

@@ -66,8 +66,8 @@ describe('the row a mount names as the one that chose its record', () => {
     expect(await mount(host, 'named.eth')).toMatchObject({ host: 'named.eth', nameRow: 'r0' })
   })
 
-  it('is none for a name the host\'s own resolvers answered with no row in the group', async () => {
-    const host = await hostOver([row('r1', 'Fixture names')], {})
+  it('is none for a name a test build\'s fixtures answered ahead of a row that is not the host\'s own', async () => {
+    const host = await hostOver([row('r1', 'Fixture names'), row('r2', 'Eth names', { namespace: '.eth' })], {})
     const found = await mount(host, 'named.eth')
     expect(found).toMatchObject({ host: 'named.eth' })
     expect(found).not.toHaveProperty('nameRow')

@@ -58,15 +58,9 @@ import { listenOnRoutes } from './serve/route-listeners.js'
 import type { RoutePorts } from './serve/route-listeners.js'
 import { ListenerRoutes } from './serve/route-of.js'
 import { nameRecords } from './name-records.js'
-import { nameOwner } from './name-owner.js'
-import { namePayTo } from './name-pay-to.js'
 import { dnslinkValuesOf } from './dnslink-values.js'
 import { dohTxtResolver } from './doh.js'
 import { allowlisted } from './egress.js'
-import { fixtureOwnerOf, fixtureRecipientOf } from './fixture-resolver.js'
-import { heliosOnly } from '../ens/eth-net-selection.js'
-import type { EthNetSelection } from '../resolution/eth-net-selection.js'
-import { lightClientOnly } from './lookup-following.js'
 import { PartitionSlots } from '../gateways/partition-slots.js'
 import { FETCHES_PER_PARTITION, recordFetch } from './record-fetch.js'
 import type { EthSource } from './eth-rpc.js'
@@ -112,7 +106,7 @@ export interface HostDeps {
   /** The same question asked afresh, for what outlives the read it answers (a document's word, a frame's, a service worker's script) and each time a principal's code is read through a row (`byRows`: when it chooses the row, and at every read of the mount it made); left out, `readerCounts` is used. */
   readonly readerCountsNow?: (row: string) => Promise<boolean>
   readonly post: (message: FromHost) => void
-  /** `route` a lane other than the shared client's: a tunnel, for the client that proves the names of the websites in that tunnel's profile, or the front, for the one that answers a page's reads while the shared client runs outside the tunnel; either reports nothing and has requests of its own. */
+  /** `route` a lane other than the shared client's: a tunnel, for the client that answers the page reads of the websites in that tunnel's profile; it reports nothing and has requests of its own. */
   readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace, renewal?: CheckpointRenewal) => LightClient
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
@@ -132,12 +126,6 @@ export interface HostDeps {
   readonly recordFetch: DirectFetch
   /** Everything a website in a tunnel's profile needs from the network goes through this and nothing else: that profile's front (`routed-fetch.ts`). */
   readonly routedFetch: (route: TunnelRoute) => WebFetch
-  /**
-   * What leaves outside the tunnel while the whole browser is on it (`outside-fetch.ts`), for the Ethereum light client when the person
-   * asked the nodes to run outside the tunnel (`HostConfig.ethereumOutside`). Absent in a host with no such path: the light client then
-   * follows the tunnel.
-   */
-  readonly outside?: { readonly send: WebFetch, readonly resolveHost: (host: string) => Promise<readonly string[]> }
   /**
    * How the Ethereum light client reaches a server the person runs on this computer or their home network, at an address literal
    * they typed in (`local-rpc-fetch.ts`): Node sockets to that address, never a proxy and never a tunnel, on every route. Absent in a
@@ -238,7 +226,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel)) }
     }
   }
-  const { protocols, lightClient, stores, route, ens, eth } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
+  const { protocols, lightClient, stores, route, eth } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
@@ -309,7 +297,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
-      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { ens, eth }, tunnel, rowReadsIn(tunnel))
+      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, tunnel, rowReadsIn(tunnel))
       const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, tunnel))
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       for (const source of acceptedRowSources(config.protocolRows)) tunnelRegistry.readers.add(source.handle)
@@ -334,7 +322,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
   const listeners = new ListenerRoutes()
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition), buffered, readerCounts, readerCountsNow)
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition, route) => await schemesIn(route === undefined || route === 'direct' ? undefined : route).canonical(scheme, written, signal, scope, partition), buffered, readerCounts, readerCountsNow)
   server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -368,15 +356,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS))
 
-  /**
-   * The nodes a name's account is asked of. On the direct route, the person's order, with the light client of the route among them when it runs. For a tunnel's websites only the
-   * tunnel's own light client, whatever nodes the person ordered, as it alone proves their names: a node main reaches would leave by another route.
-   */
-  const payToNodes = (tunnelled: TunnelSet | undefined): EthNetSelection => {
-    if (tunnelled !== undefined) return lightClientOnly(tunnelled.eth.provider, tunnelled.eth.ccipRequest)
-    return lightClient === undefined && !ethNodes.hasNodes() ? heliosOnly(eth.provider) : ethNodes.selection(lightClient === undefined ? undefined : eth.provider, eth.ccipRequest)
-  }
-
   const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
     cancelled?.throwIfAborted()
     switch (request.kind) {
@@ -388,25 +367,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         const outcome = await chainsOf(request.route).outcome(request.host, cancelled)
         noteOutcome(request.host, request.route, outcome)
         return outcome
-      }
-      case 'name-owner': {
-        const fixtures = deps.fixturesAllowed ? config.fixtures : undefined
-        const held = fixtures === undefined ? undefined : fixtures[request.name.toLowerCase()]
-        return await nameOwner(request, {
-          ethNet: heliosOnly((request.route === undefined ? eth : tunnelSet(request.route).eth).provider),
-          registry: request.route === undefined ? registry : tunnelSet(request.route).registry,
-          ...(held === undefined ? {} : { fixture: () => fixtureOwnerOf(held) })
-        }, cancelled)
-      }
-      case 'name-pay-to': {
-        const fixtures = deps.fixturesAllowed ? config.fixtures : undefined
-        const tunnelled = request.route === undefined ? undefined : tunnelSet(request.route)
-        return await namePayTo(request, {
-          ethNet: payToNodes(tunnelled),
-          registry: tunnelled?.registry ?? registry,
-          budgetMs: () => paceOn(tunnelled?.route ?? route).mountTimeoutMs,
-          ...(fixtures === undefined ? {} : { fixture: (name: string, coinType: number) => { const held = fixtures[name.toLowerCase()]; return held === undefined ? undefined : fixtureRecipientOf(held, coinType) } })
-        }, cancelled)
       }
       case 'dnslink-values': {
         const fetch = request.route === undefined ? deps.fetch : deps.routedFetch(request.route)

@@ -17,7 +17,7 @@ import { createSendLookups, RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS, SEND_HE
 import { createSendStats } from '../send-stats.js'
 import { walletDomain } from '../wallet-domain.js'
 import type { WalletHost } from '../wallet-domain.js'
-import { make } from './keystore-support.js'
+
 
 const ACCOUNT = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
 const BTC_ACCOUNT = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
@@ -37,7 +37,6 @@ function deferred<T> (): { promise: Promise<T>, resolve: (value: T) => void } {
 }
 
 function rig (options: { door?: boolean, book?: boolean } = {}) {
-  const made = make({})
   const clock = { now: 1_000 }
   const state = {
     answer: { recipient: ACCOUNT as string | null, provenance: { by: 'Fixture names', proven: false } },
@@ -51,7 +50,7 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   }
   const callInternal = (async () => { state.asked += 1; return await Promise.resolve(state.answer) }) as unknown as StandardRouter['callInternal']
   const stats = createSendStats()
-  const lookups = createSendLookups({ callInternal, answererOf: () => 'installed', now: () => clock.now, counts: stats, noteProblem: () => undefined, log: () => {} })
+  const lookups = createSendLookups({ callInternal, now: () => clock.now, counts: stats, noteProblem: () => undefined, log: () => {} })
   const book: SendBook = createSendBook()
   const held: SendEntry[] = []
   const realHold = book.hold.bind(book)
@@ -72,9 +71,9 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   const gone: Array<() => void> = []
   const lines: string[] = []
   const host: WalletHost = {
-    keystore: made.keystore, privateSession: false, allowedInPrivate: () => true, vault: () => undefined,
-    clipboard: { copy: async () => await Promise.resolve(true) }, ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }),
-    serving: async () => [], forget: () => {}, lockSigner: () => {},
+    privateSession: false, vault: () => undefined,
+     ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }),
+    
     send: {
       testNetworks: () => state.testNetworks,
       ethereumChain: async () => await Promise.resolve(state.chain),

@@ -6,7 +6,7 @@ import { errorFacts, idFromBytes, lastRunCrash, stamp, uncleanExitRecord } from 
 import type { CrashKind, CrashRecord, RunMarker } from './crash-records.js'
 import { CrashStore, RunMarkerFile } from './crash-store.js'
 import { listDumps, pruneDumps, removeDumps } from './dump-files.js'
-import { dumpFor, isSignerCrash, signerDumps, uncleanExitDump } from './dumps.js'
+import { dumpFor, hostDumps, isHostCrash, uncleanExitDump } from './dumps.js'
 import { LogFile, logHeader, readLogTail, sessionOfLog } from './log-file.js'
 import { LOG_RING_LINES, logLines, LogRing } from './log-ring.js'
 import type { LogLevel } from './log-ring.js'
@@ -37,6 +37,9 @@ export type LogSource = 'current' | 'previous' | 'none'
 /** The one line a report carries in place of a log that is gone, so a reader knows it is not missing by mistake. */
 export const LOG_GONE_LINE = '--- the log of that run is no longer kept ---'
 
+/** How many ends of an integration host with no record are remembered: ends are rare, and a dump a few minutes late is the one they are kept for. */
+const HOST_ENDS_KEPT = 32
+
 export interface NewCrash {
   readonly kind: CrashKind
   readonly process: string
@@ -61,6 +64,8 @@ export class DiagnosticsService {
   private running: RunMarker | undefined
   private ended = false
   private windowEnd = false
+  /** When integration hosts ended with no record to name it (the newest `HOST_ENDS_KEPT`), so a dump written about then is still taken for a host's. The run marker holds them too, for the next start. */
+  private readonly hostEnds: number[] = []
 
   constructor (private readonly env: ServiceEnv) {
     this.sessionId = idFromBytes(env.randomBytes(8))
@@ -94,8 +99,8 @@ export class DiagnosticsService {
   /** Reads what the last run left, records an unclean exit, marks this run as running and clears old dumps. */
   begin (): void {
     const now = this.env.now()
-    this.dropSignerDumps()
     const previous = this.marker.read()
+    this.dropHostDumps(previous?.hostEnds)
     const dumpAt = previous === undefined ? undefined : uncleanExitDump(previous, this.store.list(), listDumps(this.env.crashDumpsDir))
     const unclean = uncleanExitRecord(previous, this.store.list(), idFromBytes(this.env.randomBytes(8)), dumpAt)
     if (unclean !== undefined) this.store.add(unclean, now)
@@ -154,15 +159,28 @@ export class DiagnosticsService {
     }
     this.store.add(record, this.env.now())
     this.logFile.flush()
-    if (isSignerCrash(record)) this.dropSignerDumps()
+    this.dropHostDumps()
     return record
   }
 
-  /** Deletes the dumps of the account signer's crashes, which may hold a seed: the record stays, with no dump to offer. Crashpad writes a dump before the process is reported gone, but a late one is found at the next ask or start. */
-  private dropSignerDumps (): void {
+  /** Deletes the dumps of an integration host's crashes, which may hold the seeds of an Account: the record stays, with no dump to offer. Crashpad writes a dump before the process is reported gone, but a late one is found at the next ask or start. */
+  private dropHostDumps (earlier: readonly number[] = []): void {
     const records = this.store.list()
-    if (!records.some(isSignerCrash)) return
-    removeDumps(signerDumps(records, listDumps(this.env.crashDumpsDir)))
+    const ends = [...earlier, ...this.hostEnds]
+    if (ends.length === 0 && !records.some(isHostCrash)) return
+    removeDumps(hostDumps(records, listDumps(this.env.crashDumpsDir), ends))
+  }
+
+  /** An integration host ended and no crash record names it (Orivon ended it, or its page was already gone): the dumps written about now are deleted as a host's, since nothing else would class them. */
+  noteHostEnd (): void {
+    this.hostEnds.push(this.env.now())
+    if (this.hostEnds.length > HOST_ENDS_KEPT) this.hostEnds.shift()
+    this.dropHostDumps()
+    // On disk beside the marker before this returns: a run that ends before a late dump is swept leaves the next start the times to sweep it by, and never a dump to attach to the run's end.
+    if (this.running !== undefined && !this.ended) {
+      this.running = { ...this.running, hostEnds: [...this.hostEnds] }
+      this.marker.write(this.running)
+    }
   }
 
   /** An error that ends the process. Written synchronously, because nothing runs after it; only the first of a run is kept. */
@@ -220,8 +238,8 @@ export class DiagnosticsService {
 
   /** The dump written within a minute of this crash, when Crashpad left one. A run that ended without one starts at its `at`, so nothing earlier is its. */
   dumpOf (record: CrashRecord): ReturnType<typeof dumpFor> {
-    this.dropSignerDumps()
-    if (isSignerCrash(record)) return undefined
+    this.dropHostDumps()
+    if (isHostCrash(record)) return undefined
     const at = Date.parse(record.at)
     return dumpFor(at, listDumps(this.env.crashDumpsDir), record.kind === 'unclean-exit' ? at : undefined)
   }

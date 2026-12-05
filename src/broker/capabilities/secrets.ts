@@ -44,6 +44,9 @@ async function seedIsPersistent (deps: CreateBrokerOptions): Promise<boolean> {
   return (await deps.keychain.isPersistent?.()) ?? false
 }
 
+/** The name a key is derived from: the principal's, and a route's own on top of it for an instance on a tunnel's route, whose storage is not the own host's. */
+const keyNameOf = (key: string, route: string | undefined): string => route === undefined ? key : `${key}#route:${route}`
+
 /** What `decrypt` opens `key`'s bytes with: the lent identity for an integration's principal in a private session, the session's own seed otherwise (and when nothing was lent, which then opens nothing the profile sealed). */
 async function openingSeed (deps: CreateBrokerOptions, key: string): Promise<Uint8Array> {
   if (deps.lentSeed !== undefined && parsePrincipal(key)?.kind === 'integration') {
@@ -62,7 +65,7 @@ export function createSecretsCapability ({ deps, ledger, canonical }: SecretsCap
     return await seedIsPersistent(deps)
   }
 
-  async function encrypt (origin: string, plaintext: Uint8Array): Promise<Uint8Array> {
+  async function encrypt (origin: string, plaintext: Uint8Array, route?: string): Promise<Uint8Array> {
     const key = canonical(origin)
     requireGrant(ledger, key)
     if (plaintext.byteLength > LIMITS.secretBytes) {
@@ -75,14 +78,14 @@ export function createSecretsCapability ({ deps, ledger, canonical }: SecretsCap
       throw fail('unavailable', 'no OS keyring is reachable this session; the seed would not survive a restart')
     }
     const seed = await deps.keychain.getSeed()
-    return await sealSecret(seed, key, plaintext)
+    return await sealSecret(seed, keyNameOf(key, route), plaintext)
   }
 
-  async function decrypt (origin: string, ciphertext: Uint8Array): Promise<Uint8Array> {
+  async function decrypt (origin: string, ciphertext: Uint8Array, route?: string): Promise<Uint8Array> {
     const key = canonical(origin)
     requireGrant(ledger, key)
     const seed = await openingSeed(deps, key)
-    return await openSecret(seed, key, ciphertext)
+    return await openSecret(seed, keyNameOf(key, route), ciphertext)
   }
 
   return { available, encrypt, decrypt }

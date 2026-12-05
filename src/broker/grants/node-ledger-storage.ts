@@ -29,7 +29,8 @@ function rollbackAckPath (userDataPath: string, origin: string): string {
   return join(originGrantsDir(userDataPath, origin), 'rollback-ack.json')
 }
 
-function grantsPath (userDataPath: string, origin: string): string {
+/** The file one origin's or principal's grants are in; exported for whoever must tell a rewrite of it from no change. */
+export function grantsPath (userDataPath: string, origin: string): string {
   return join(originGrantsDir(userDataPath, origin), 'grants.json')
 }
 

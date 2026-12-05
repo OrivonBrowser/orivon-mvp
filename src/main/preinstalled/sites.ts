@@ -3,6 +3,7 @@
 // who published the site when they were read. The main build fails when the files do not hash to `bundleHash` or a listed id is not declared in their
 // manifest (`./snapshot.ts`), and writes them to the packet store beside the build (`./store.ts`). The packages the build turns into sites are in `../../packages/preinstalled.ts`.
 import type { Publisher } from '../../integrations/publisher.js'
+import type { PacketRowStart } from '../shipped-bundle/packet.js'
 
 export interface PreinstalledSite {
   /** The site as 'Add from a site...' takes it: a name or an https address. The integrations are added from the origin it names. */
@@ -11,6 +12,10 @@ export interface PreinstalledSite {
   readonly folder: string
   /** The declaration ids to add; the site's other integrations are left for the person to add. */
   readonly ids: readonly string[]
+  /** The ids among `ids` the site may do without (`PacketListing.optional`). */
+  readonly optional?: readonly string[]
+  /** How the rows of some of those ids start (`PacketListing.starts`). */
+  readonly starts?: Readonly<Record<string, PacketRowStart>>
   /** The bundle hash of the site's files, which every integration added from them is judged under. */
   readonly bundleHash: string
   /** Who published the site when the files were read: the baseline each added integration records, which a later look at the site is compared with. */
@@ -27,7 +32,7 @@ export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [
     address: 'qrwallet.orivonstack.eth',
     folder: 'qr-wallet',
     ids: ['qr-wallet'],
-    bundleHash: 'sha256:0c2a2cc5d086105d88237ba20af1e4381b5c8dee86fcd5f54fbb02b10482425f',
+    bundleHash: 'sha256:ac7947617e053a38312f29298f9daced881872b9c0225d4babb935207681c2e3',
     publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
   }
 ]

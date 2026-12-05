@@ -43,6 +43,11 @@ export interface RowUse {
   readonly notAnswering?: string
 }
 
+/** What the page says of a row of a closed namespace's group; a copy of `PagePending` in `src/main/integrations/page-rows.ts`. */
+export type RowPending =
+  | { readonly kind: 'resolver', readonly state: 'installing' | 'refused' | 'given-up' | 'private' | 'unreadable', readonly reason: string, readonly canTryAgain: boolean }
+  | { readonly kind: 'engine', readonly first: boolean, readonly canPlace: boolean, readonly held?: true }
+
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
 export type FoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
 
@@ -85,6 +90,8 @@ export interface IntegrationRow {
   readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration: its switch and Forget act on that record, it has no grip and no page, and its key is the domain. */
   readonly found?: { readonly carrier: FoundCarrier }
+  /** Set on the rows of a group made for a namespace whose name resolver the build lists and the profile has not added: the resolver's row (where it stands, why, and whether Try again is offered) and the engine row (whether the person placed it above the resolver, and whether this window may). Neither has a page; their order and Try again act on that record. */
+  readonly pending?: RowPending
   /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */
   readonly uses?: readonly RowUse[]
   /** The `data:` URL of the icon an installed integration names, vetted by main (`Snapshot.icons`, set on the row by `withIcons`); never set on a built-in. */
@@ -93,6 +100,8 @@ export interface IntegrationRow {
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
   readonly verified?: true
+  /** An installed Account that keeps keys on this computer: its Remove says that its recovery phrases are deleted with it. */
+  readonly keepsKeys?: true
   /** What a search engine's row is to the address bar: the mode it searches in, the id Settings keeps for it and the address it opens. Set on a row of the search type only. */
   readonly search?: SearchFacts
   /** What the Web3 Score providers say of the integration, as the mark its row wears (`src/trust/integration-mark.ts`); absent for a row that is no integration's code to judge. */
@@ -399,6 +408,8 @@ export interface DetailUseGroup {
   readonly on: boolean
   /** Whether the row is a switch. */
   readonly switchable: boolean
+  /** The words of the rule of this version that leaves the use off the integration, when one does. */
+  readonly leftOff?: string
 }
 
 export interface DetailUse {

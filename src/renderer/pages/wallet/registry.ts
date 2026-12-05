@@ -7,12 +7,11 @@ import { accountsView } from './views/accounts.js'
 import { activityView } from './views/activity.js'
 import { addressesView } from './views/addresses.js'
 import { connectionsView } from './views/connections.js'
-import { importView } from './views/import.js'
 import { sendView } from './views/send.js'
 
 /** One per line, top to bottom. */
 export const SIDEBAR: readonly SidebarItem[] = [
-  { id: 'accounts', label: 'Accounts', place: { view: 'accounts' }, views: ['accounts', 'account', 'import'] },
+  { id: 'accounts', label: 'Accounts', place: { view: 'accounts' }, views: ['accounts', 'account'] },
   { id: 'send', label: 'Send', place: { view: 'send' }, views: ['send'] },
   { id: 'addresses', label: 'Addresses', place: { view: 'addresses' }, views: ['addresses'] },
   { id: 'connections', label: 'Connections', place: { view: 'connections' }, views: ['connections'] },
@@ -23,7 +22,6 @@ export const SIDEBAR: readonly SidebarItem[] = [
 export const WALLET_VIEWS: Readonly<Record<Place['view'], WalletView>> = {
   accounts: accountsView,
   account: accountDetailView,
-  import: importView,
   send: sendView,
   addresses: addressesView,
   connections: connectionsView,

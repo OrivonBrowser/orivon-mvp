@@ -551,7 +551,7 @@ it('draws the mark a built-in names beside its name, on its row and on its own p
 it('draws the uses line on the name resolver and on the Crypto rows as it does under Nodes', async () => {
   const { app, chrome } = await launch()
   try {
-    // The e2e build keeps the light client off, so Helios is on and answers nothing, and the line says so as the status of the row does. The resolver also uses the person's Ethereum Crypto and network code to change where a name points, when there are such.
+    // The e2e build starts the Ethereum package's row off, so nothing answers the code, and the line says so as the status of the row does. The resolver also uses the person's Ethereum Crypto and network code to change where a name points, when there are such.
     const names = await openIntegrations(app, chrome, '/type/name-resolution')
     expect(await row(names, "Orivon's ENS resolver").locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it, ETH_0_1 when there is one, ETH_NET_0_1 when there is one'])
     expect(await row(names, "Orivon's ENS resolver").locator('.row-uses .uses-warn').count()).toBe(1)

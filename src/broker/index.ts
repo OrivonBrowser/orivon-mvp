@@ -122,11 +122,11 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
    * `net` for a host that has its own route and loopback rule: the same grants, handles, allowance and listeners, so nothing but where its connections leave
    * differs. A host on a route has no test stand-in either: a test's server is reached by the route the host is on, never by a direct loopback dial around it.
    */
-  const netOn = (on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate'>): Broker['net'] => {
+  const netOn = (on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate' | 'checkResolvedAnswers' | 'ownAddress' | 'answerRefused'>): Broker['net'] => {
     const { testServer: _direct, ...routable } = deps
     const base = on.routeFor === undefined ? deps : { ...routable, routeFor: on.routeFor }
     return createNetCapability({
-      deps: { ...base, ...(on.loopbackGate === undefined ? {} : { loopbackGate: on.loopbackGate }) },
+      deps: { ...base, ...(on.loopbackGate === undefined ? {} : { loopbackGate: on.loopbackGate }), ...(on.checkResolvedAnswers === undefined ? {} : { checkResolvedAnswers: on.checkResolvedAnswers }), ...(on.ownAddress === undefined ? {} : { ownAddress: on.ownAddress }), ...(on.answerRefused === undefined ? {} : { answerRefused: on.answerRefused }) },
       handleTable,
       ledger,
       canonical,
@@ -394,7 +394,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) } })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration') },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), onListenersChanged: listeners.onChange },
     net,
     netOn,
     id,

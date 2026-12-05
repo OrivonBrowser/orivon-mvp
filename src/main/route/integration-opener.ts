@@ -108,10 +108,13 @@ const hasEmptyLabel = (host: string): boolean => host.split('.').includes('')
 /** What the chain's answer is, or undefined when it is not one of the four shapes: the host that answers is another process. */
 function readOutcome (value: unknown): NameOutcome | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const outcome = value as { readonly kind?: unknown, readonly addresses?: unknown, readonly reason?: unknown }
+  const outcome = value as { readonly kind?: unknown, readonly addresses?: unknown, readonly provedBy?: unknown, readonly reason?: unknown }
   if (outcome.kind === 'content' || outcome.kind === 'engine') return { kind: outcome.kind }
   if (outcome.kind === 'stop') return { kind: 'stop', reason: outcome.reason as never }
-  if (outcome.kind === 'address' && Array.isArray(outcome.addresses)) return { kind: 'address', addresses: (outcome.addresses as unknown[]).filter((address): address is string => typeof address === 'string') }
+  if (outcome.kind === 'address' && Array.isArray(outcome.addresses)) {
+    const provedBy = Array.isArray(outcome.provedBy) ? (outcome.provedBy as unknown[]).filter((handle): handle is string => typeof handle === 'string') : []
+    return { kind: 'address', addresses: (outcome.addresses as unknown[]).filter((address): address is string => typeof address === 'string'), ...(provedBy.length === 0 ? {} : { provedBy }) }
+  }
   return undefined
 }
 
@@ -170,7 +173,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
      * connected on. It is still before the socket is handed back, so before the TLS the certificate check reads it for. The connections kept open for the host under another kind of answer end then too
      * (`host-connections.ts`), since the stamp would otherwise send their requests the marks of the new kind.
      */
-    const dialled = async (dial: () => Promise<Socket>, how: NameDecision, unfound?: () => Promise<Socket>): Promise<Socket> => {
+    const dialled = async (dial: () => Promise<Socket>, how: NameDecision, unfound?: () => Promise<Socket>, provedBy?: readonly string[]): Promise<Socket> => {
       let socket: Socket
       try {
         socket = await dial()
@@ -187,7 +190,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
         return refuse(502, NAME_NOT_REACHED, 'abandoned')
       }
       connections.opened(host, route.tunnel, how, socket)
-      shared.router.record(host, how, route.tunnel)
+      shared.router.record(host, how, route.tunnel, ...(provedBy === undefined ? [] : [provedBy]))
       route.counts.carried(how)
       return socket
     }
@@ -217,7 +220,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
             }
           }
           throw failure
-        }, 'address')
+        }, 'address', undefined, outcome.provedBy)
       }
       case 'engine':
         // A name Chromium's own resolution says does not exist is the verifier's to word: it answers a mount whose chain ends at the engine with Nothing here, as it does with the engine off.

@@ -157,6 +157,44 @@ describe('the sites a profile has tried to add', () => {
     expect(open(userData).cutShortOf(SITE)).toBe(1)
   })
 
+  it('says a site was added only for an installed or present outcome, never for a refusal, a cut start, a site given up or an entry that is not there', () => {
+    const userData = profile()
+    tryOnce(userData, SITE, 'installed')
+    tryOnce(userData, OTHER, 'present')
+    tryOnce(userData, 'https://refused.example', 'refused-error')
+    open(userData).start('https://cut.example')
+    open(userData).giveUp('https://given.example', 'refused-interrupted')
+    const record = open(userData)
+    expect([SITE, OTHER].map((origin) => record.added(origin))).toEqual([true, true])
+    expect(['https://refused.example', 'https://cut.example', 'https://given.example', 'https://never.example'].map((origin) => record.added(origin))).toEqual([false, false, false, false])
+  })
+
+  it('gives a site that was given up a fresh run of tries, once for each call, and touches no other', () => {
+    const userData = profile()
+    for (let tries = 0; tries < MAX_PREINSTALL_TRIES; tries++) tryOnce(userData, SITE, 'refused-error')
+    expect(open(userData).mayTry(SITE)).toBe(false)
+    expect(open(userData).reopen(SITE)).toBe(true)
+    expect(open(userData).outcomeOf(SITE)).toBe('refused-error')
+    expect(open(userData).triesOf(SITE)).toBe(0)
+    expect(open(userData).mayTry(SITE)).toBe(true)
+    expect(open(userData).reopen(SITE), 'a site that may be tried is left').toBe(false)
+    tryOnce(userData, OTHER, 'installed')
+    tryOnce(userData, 'https://refused.example', 'refused-error')
+    for (const origin of [OTHER, 'https://refused.example', 'https://never.example']) expect(open(userData).reopen(origin), origin).toBe(false)
+    expect(open(userData).outcomeOf(OTHER)).toBe('installed')
+  })
+
+  it('reopens a site whose starts were cut short MAX_CUT_SHORT times as one refused for the cut, with none counted', () => {
+    const userData = profile()
+    tryOnce(userData, SITE, 'refused-error')
+    for (let start = 0; start < MAX_CUT_SHORT; start++) open(userData).start(SITE)
+    expect(open(userData).mayTry(SITE)).toBe(false)
+    expect(open(userData).reopen(SITE)).toBe(true)
+    expect(open(userData).outcomeOf(SITE)).toBe('refused-interrupted')
+    expect(open(userData).cutShortOf(SITE)).toBe(0)
+    expect(open(userData).mayTry(SITE)).toBe(true)
+  })
+
   it('leaves an entry that is not a started one as it is when the browser ends a try', () => {
     const userData = profile()
     tryOnce(userData, SITE, 'installed')

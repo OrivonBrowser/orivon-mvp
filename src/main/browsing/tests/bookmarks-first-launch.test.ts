@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { BookmarkStore } from '../bookmarks.js'
 import { defaultBookmarks, DEFAULT_BOOKMARKS } from '../../default-profile/default-profile.js'
 import { randomId } from '../bookmark-tree.js'
@@ -13,8 +14,10 @@ let file: string
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'bookmarks-first-launch-'))
   file = join(dir, 'bookmarks.json')
+  // The default bar names `.eth` sites, kept at their own origin while a name resolver of `.eth` is on the integration path.
+  routeDomains('eth')
 })
-afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
+afterEach(async () => { await rm(dir, { recursive: true, force: true }); routeNothing() })
 
 const seed = [{ kind: 'url' as const, title: 'One', url: 'https://one.example/' }, { kind: 'url' as const, title: 'Two', url: 'https://two.example/' }]
 const storeWith = (firstLaunch?: () => typeof seed): BookmarkStore => new BookmarkStore(file, randomId, Date.now, firstLaunch)

@@ -6,13 +6,10 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { Script, SigHash, Transaction, utils } from '@scure/btc-signer'
 import { dustLimit, scriptKind, scriptOfKey, xOnlyOf } from './btc-address.js'
-import { SWAP_REFUND_CHAIN } from './btc-address-lists.js'
+import { SWAP_REFUND_CHAIN } from './btc-format.js'
 import { btcPath, KIND_OF_PURPOSE, parseBtcPath } from './btc-paths.js'
 import type { BtcPath } from './btc-paths.js'
 import { derivationsOf, pathSegments, readPsbt } from './psbt-inspect.js'
-
-/** The payload type a refund is asked of an Account with. */
-export const BTC_SWAP_REFUND = 'btc-swap-refund'
 
 /** The sequence of a refund input: below the final value, so the transaction's time lock counts, and not the highest below it, so it can be replaced. */
 export const REFUND_SEQUENCE = 0xfffffffd

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { add } from '../../../integrations/registry-edit.js'
 import type { Manifest } from '../../../contracts/index.js'
 import { activeFor } from '../../../integrations/registry-model.js'
@@ -13,6 +13,11 @@ import { addedWidgets, createWidgetAdder, widgetQuestion, widgetUrl } from '../w
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { builtinRow, installedRow } from './dashboard-fixtures.js'
 import { CLOCK, WEATHER, WIDGET_SITE, widgetRow } from './widget-fixtures.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const manifest = (widgets: Manifest['widgets']): FirstManifest => ({
   kind: 'app',

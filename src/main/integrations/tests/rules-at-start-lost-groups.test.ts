@@ -43,7 +43,7 @@ async function lostGroup (privateSession = false, optional = true) {
 const rowOf = (made: Rig, declared = declaration) => {
   const standards = { view: made.registry.view }
   const record = made.integrations.grants.get(principal)
-  return groupRowsOf(declared, plannedUses(declared, standards), record?.uses ?? [], standards.view).get('LLM_0_1')?.find((row) => row.id === 'respond')
+  return groupRowsOf(declared, plannedUses(declared, standards), record?.uses ?? [], false, standards.view).get('LLM_0_1')?.find((row) => row.id === 'respond')
 }
 
 describe('a start that finds the record listing a group the ledger lacks', () => {

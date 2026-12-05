@@ -3,7 +3,7 @@
 import { AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
 import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { clearBuiltinAgentData } from '../builtin-agent/delete-data.js'
-import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID } from './builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID } from './builtins/network-nodes.js'
 import type { SubsystemContext } from '../registry.js'
 import { standardOffShown } from '../standards/standard-switch.js'
 import { restartLightClient } from '../verifier/verifier-subsystem.js'
@@ -60,7 +60,6 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       // Published after the pages start, so it is read at each ask.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
       restarts: new Map([
-        [HELIOS_ID, async () => { await restartLightClient() }],
         [GNOSIS_LIGHT_CLIENT_ID, async () => { await restartLightClient() }]
       ]),
       clears: new Map([[AGENT_ROW_ID, async () => { await clearBuiltinAgentData(ctx) }]])

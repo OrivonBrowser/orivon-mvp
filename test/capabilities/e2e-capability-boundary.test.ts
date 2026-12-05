@@ -573,9 +573,10 @@ it('Phase 2: a real grant, issued through the dev-only path rather than test cod
 
 it('Phase 3: a site granted every loopback port is refused the port an installed integration\'s declaration lists, with the same grant that reaches another loopback port', async () => {
   await runPhase('Phase 3', async (check) => {
-    // The packet the launch lists declares one loopback port its page listens on and nothing holds it: the broker refuses that port to every principal but the declaring one, by what the
-    // declaration says and not by whether anything listens, so the refusal is a `denied` and a port with no listener behind it would otherwise answer `unreachable`.
-    const listing = await listFixtureIpfsNode()
+    // The packet the launch lists declares one loopback port its page listens on and takes none (`hold: false`): the broker refuses that port to every principal but the declaring one, by what the
+    // declaration says and not by whether anything listens, so the refusal is a `denied` and a port with no listener behind it would otherwise answer `unreachable`. The specs that hold the port with
+    // the declaring page (`e2e-local-node-port-gate`, `e2e-local-node-port-every-spelling`) show the same refusal with a listener behind it.
+    const listing = await listFixtureIpfsNode(FIXTURE_NODE_PORT, { hold: false })
     try {
       const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
       try {

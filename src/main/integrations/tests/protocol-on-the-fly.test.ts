@@ -1,5 +1,5 @@
 // The door a scope's host answers through, the sheet and the steps behind a page's link to a scheme its site serves for the pages it opens, and the ends of a scope.
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ProtocolIntegration } from '../../../contracts/index.js'
 import { createProtocolScopes } from '../../../integrations/protocol-scopes.js'
 import type { ProtocolScopes } from '../../../integrations/protocol-scopes.js'
@@ -7,6 +7,11 @@ import type { CodeProvider } from '../../standards/standard-router.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import type { OnTheFly, OnTheFlyOffer } from '../on-the-fly.js'
 import { addToBrowserScheme, createProtocolOffer, protocolOfferQuestion, protocolSummaryOf, scopeToAdd, withProtocolScopes } from '../protocol-on-the-fly.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ORIGIN = 'https://fixa.eth'
 const PRINCIPAL = 'integration:https://fixa.eth#fix'

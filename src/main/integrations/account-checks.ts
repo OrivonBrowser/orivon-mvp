@@ -1,6 +1,6 @@
 // What an install holds an Account to: keys kept on this computer or on a device reach no network and use no code; keys kept
 // elsewhere reach them through exactly one network code, the one every descriptor names, and nothing else; an Account that lists USB
-// devices keeps every key on the device, so it reaches no network; an Account that uses the camera keeps every key here or on a device
+// devices (`capabilities.devices.hid`) keeps every key on the device, so it reaches no network; an Account that uses the camera (`capabilities.media.camera`) keeps every key here or on a device
 // and reaches no network, so what the camera shows it has no way out. The rule is read from the whole declaration, so a descriptor of
 // one kind cannot lend its reach to another's keys. Pure.
 import type { Integration, StandardCode } from '../../contracts/index.js'
@@ -27,9 +27,9 @@ export function accountRefusals (declaration: Integration, view: Pick<StandardRe
   const held = new Set(declaration.descriptors.map((descriptor) => descriptor.key.held))
   const kept = held.has('here') || held.has('device')
   // What the camera shows the Account's page must have no way out, whatever the person's keys are held by.
-  if (declaration.camera === true && (held.has('elsewhere') || uses.length > 0)) return [accountCameraReach()]
+  if (declaration.capabilities?.media?.camera === true && (held.has('elsewhere') || uses.length > 0)) return [accountCameraReach()]
   // The USB grant lends the person's devices to the Account's page, so what it says about where its keys are cannot be what keeps a network from it.
-  if ((declaration.hid?.length ?? 0) > 0) {
+  if ((declaration.capabilities?.devices?.hid?.length ?? 0) > 0) {
     if (!declaration.descriptors.every((descriptor) => descriptor.key.held === 'device')) return [accountDeviceReach()]
     return uses.length === 0 ? [] : [accountKept()]
   }

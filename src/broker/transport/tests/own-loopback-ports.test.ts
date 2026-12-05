@@ -60,15 +60,15 @@ describe('a port an installed integration declares its page listens on', () => {
     for (const caller of [SITE, OTHER, NODE]) expect([24_450, 24_452, 1_632, 1_635].map((port) => held(port, caller))).toEqual([false, false, false, false])
   })
 
-  it('is held against an integration that declares the same port as well, which is no way to reach it', () => {
+  it('is open to each integration whose range covers it, so two that declare one port keep neither off its own listener, and closed to a third', () => {
     const both = ownLoopbackPortCheck({
       verifier: () => new Set(),
       nodes: () => new Set(),
-      declared: () => [{ principal: NODE, lo: 30_000, hi: 30_000 }, { principal: OTHER, lo: 30_000, hi: 30_000 }],
+      declared: () => [{ principal: NODE, lo: 30_000, hi: 30_001 }, { principal: OTHER, lo: 30_001, hi: 30_001 }],
       routeFront: () => false
     })
-    expect(both(30_000, NODE)).toBe(true)
-    expect(both(30_000, OTHER)).toBe(true)
+    expect([both(30_001, NODE), both(30_001, OTHER), both(30_001, SITE), both(30_001, '')]).toEqual([false, false, true, true])
+    expect([both(30_000, NODE), both(30_000, OTHER)]).toEqual([false, true])
   })
 })
 

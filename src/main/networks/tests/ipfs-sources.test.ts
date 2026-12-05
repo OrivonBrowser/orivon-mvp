@@ -61,10 +61,11 @@ describe('the IPFS card, over a registry that holds the package', () => {
       now: () => 5_000_000,
       loadOrder: { rows: () => [], nodeSources: () => nodeCardSourcesOf(service), useIpfsSource: () => true, useRowMode: () => false, onChange: (listener) => service.onChange(listener) },
       settings: { get: () => true as never, set: () => ({ ok: true }), onChange: quiet },
-      lightClient: { view: () => ({ state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] }), forcedOff: () => false, process: () => undefined, onChange: quiet },
+      lightClient: { view: () => ({ state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] }), forcedOff: () => false, onChange: quiet },
       ipfs: { state: () => ({ state: 'off' }), processInfo: () => undefined, onChange: quiet },
       swarm: { state: () => ({ state: 'off' }), processInfo: () => undefined, onChange: quiet },
       traffic: () => ({ active: 0, bytes: 0 }),
+      nodesThroughTunnel: () => false,
       nym: { state: () => ({ state: 'off' }), tunnels: () => ({ connecting: 0, ready: 0 }), processInfo: () => undefined, onChange: quiet },
       metrics: () => []
     }
@@ -73,10 +74,11 @@ describe('the IPFS card, over a registry that holds the package', () => {
   it('shows the node Off when the person\'s node row is Off, and On again when it is turned on', () => {
     const service = registry()
     const source = createNetworksSource(envOver(service))
-    expect(source.view().cards[1]).toMatchObject({ id: 'ipfs', on: true })
+    const card = (): unknown => source.view().cards.find((each) => each.id === 'ipfs')
+    expect(card()).toMatchObject({ on: true })
     set(service, NODE, 'off')
-    expect(source.view().cards[1]).toMatchObject({ id: 'ipfs', on: false, status: 'Off' })
+    expect(card()).toMatchObject({ on: false, status: 'Off' })
     set(service, NODE, 'on')
-    expect(source.view().cards[1]).toMatchObject({ id: 'ipfs', on: true })
+    expect(card()).toMatchObject({ on: true })
   })
 })

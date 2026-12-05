@@ -41,6 +41,8 @@ interface PrincipalState {
   readonly declinedWhileUndefined: Set<string>
   /** The person said Not now to a question: nothing more is asked of this principal until its visit ends. */
   visitDeclined: boolean
+  /** The disk refused the last write of this principal's file, which may still hold a row memory no longer has: the next revoke writes the file whole, even for a row memory lacks. */
+  unsaved: boolean
   /** Set when the stored file is there and could not be read: the rows it holds are unknown, none is held in this run, and nothing is written over the file. */
   unreadable?: true
 }
@@ -122,11 +124,14 @@ export class CodeGrantLedger {
     this.#changed(principal, state)
   }
 
+  /** Whether memory held the row. A row memory lacks is still taken from the file when the disk refused an earlier write, so a retried revoke reaches the disk. */
   revoke (principal: Principal, code: string, group: string): boolean {
     const state = this.#existing(principal)
-    if (state?.rows.delete(rowKey(code, group)) !== true) return false
+    if (state === undefined) return false
+    const removed = state.rows.delete(rowKey(code, group))
+    if (!removed && !state.unsaved) return false
     this.#changed(principal, state)
-    return true
+    return removed
   }
 
   /** Keeps the row as it is with `givenUnder` replaced: what the person confirmed for a load that was not checked. Whether the row was there. */
@@ -175,7 +180,7 @@ export class CodeGrantLedger {
       state.rows.delete(key)
       removed += 1
     }
-    if (removed > 0) this.#changed(principal, state)
+    if (removed > 0 || state.unsaved) this.#changed(principal, state)
     return removed
   }
 
@@ -400,7 +405,7 @@ export class CodeGrantLedger {
   #state (principal: Principal): PrincipalState {
     const held = this.#principals.get(principal)
     if (held !== undefined) return held
-    const state: PrincipalState = { rows: new Map(), declined: new Set(), declinedWhileUndefined: new Set(), visitDeclined: false }
+    const state: PrincipalState = { rows: new Map(), declined: new Set(), declinedWhileUndefined: new Set(), visitDeclined: false, unsaved: false }
     this.#principals.set(principal, state)
     try {
       for (const stored of this.#storage?.read(principal) ?? []) {
@@ -470,8 +475,14 @@ export class CodeGrantLedger {
         code, group, grantedAt, askedAtInstall, ...(givenUnder === undefined ? {} : { givenUnder }), ...(dailyBudget === undefined ? {} : { dailyBudget }), ...(throughBudgets === undefined ? {} : { throughBudgets })
       })
     )
-    if (remembered.length === 0) this.#storage.delete(principal)
-    else this.#storage.write(principal, remembered)
+    try {
+      if (remembered.length === 0) this.#storage.delete(principal)
+      else this.#storage.write(principal, remembered)
+    } catch (error) {
+      state.unsaved = true
+      throw error
+    }
+    state.unsaved = false
     if (remembered.length === 0) this.#stored?.delete(principal)
     else this.#stored?.add(principal)
   }

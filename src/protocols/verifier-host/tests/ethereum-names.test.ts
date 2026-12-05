@@ -1,9 +1,9 @@
-// The Ethereum light client's names: the resolver that says why a name cannot be proved, and the fixture seam of a test build.
+// The Ethereum light client's names: the fixture seam of a test build.
 
 import { describe, expect, it } from 'vitest'
 import { createFixtureResolver, createFixtureSeam } from '../fixture-resolver.js'
 import type { HostConfig } from '../protocol.js'
-import { fixtureSeamOf, offResolver } from '../protocols.js'
+import { fixtureSeamOf } from '../protocols.js'
 import type { HostDeps } from '../service.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -15,12 +15,6 @@ function config (fixtures?: Record<string, string>): HostConfig {
 function deps (fixturesAllowed: boolean): HostDeps {
   return { fixturesAllowed, post: () => {} } as unknown as HostDeps
 }
-
-describe('the resolver that says why a name cannot be proved', () => {
-  it('answers `.eth` as `ens`', () => {
-    expect(offResolver('why')).toMatchObject({ id: 'ens', title: 'ENS', namespaces: ['.eth'] })
-  })
-})
 
 describe('the fixture seam of a test build', () => {
   const names = { 'a.eth': `ipfs://${CID}`, 'b.og': `ipfs://${CID}`, 'c.sol': 'ipns://k51qzi5uqu5dgtwmsgn9hnlo4oj2zkg6dealewvsaq9h9gwd454si59i0vpl0s' }

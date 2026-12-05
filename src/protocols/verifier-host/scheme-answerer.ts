@@ -77,7 +77,8 @@ export interface SchemeAnswerer {
    * What the row reads for the address `name`, which is a label host's name, as a site: the name is first held to the row's own spelling of it, so one
    * site has one origin. `progress` lists the two steps on the loading screen, under the integration's name. `scope` is the token the shell stamped on the load, for a scheme
    * a site serves for its own pages. `route` is how the site's profile reaches the network (absent: directly): the row is told another key for the same
-   * profile space on each route, so it cannot tell that a site read through a tunnel is the one it saw read directly. `carrier`: how the calls that serve the site's content
+   * profile space on each route, so it cannot tell that a site read through a tunnel is the one it saw read directly, and every call of the load names the tunnel, so main asks the row's
+   * instance on it. `carrier`: how the calls that serve the site's content
    * ask the tunnel the route leaves by, when it is one: the row's requests are carried by main, which the host's own fetches to that tunnel's latch do not see. Throws a `ResolutionError`.
    */
   mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute, via?: SchemeClaim, carrier?: CallCarrier) => Promise<MountedSite>
@@ -86,7 +87,7 @@ export interface SchemeAnswerer {
 /** Whom a call is for, in the one spelling a metering key and a progress line may carry. */
 const loadOf = (scheme: string, name: string): string => `load of ${scheme}://${name.toLowerCase().replace(/[^a-z0-9.-]/g, '-').slice(0, 253) || 'site'}`
 
-/** What a call is made for: the profile space whose share it is counted in, the key the row is told of that space, and the scope the shell stamped on the load. */
+/** What a call is made for: the profile space whose share it is counted in, the key the row is told of that space, the scope the shell stamped on the load, and the tunnel the load is made in. */
 interface Load {
   readonly space: string
   readonly key: string

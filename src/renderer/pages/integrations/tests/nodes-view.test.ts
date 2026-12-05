@@ -92,7 +92,7 @@ describe('the codes at the left', () => {
   })
 
   it('draw the mark of the provider that answers, and a tile of the name for a code nobody provides', () => {
-    const root = draw({ ...SNAPSHOT, rows: SNAPSHOT.rows.map((each) => each.id === 'chainlink' ? { ...each, icon: 'helios' } : each) })
+    const root = draw({ ...SNAPSHOT, rows: SNAPSHOT.rows.map((each) => each.id === 'chainlink' ? { ...each, icon: 'ipfs' } : each) })
     expect(lines(root).map((line) => line.querySelectorAll('.code-tile').length)).toEqual([1, 1, 1, 1])
     expect(lines(root)[0]?.querySelector('.code-tile')?.classes.has('service-mark')).toBe(true)
     expect(lines(root)[3]?.querySelector('.code-tile')?.classes.has('letter-tile')).toBe(true)

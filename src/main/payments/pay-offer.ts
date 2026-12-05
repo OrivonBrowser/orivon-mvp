@@ -50,6 +50,8 @@ export interface PayOffer {
   readonly reference?: string
   /** Milliseconds since the epoch. */
   readonly deadlineAt?: number
+  /** The integration that read the amount out of a link, set by main alone for a payment link: no parameter of the link is held to say which of its numbers is the amount, so the sheet draws the amount as that integration's reading. */
+  readonly amountBy?: string
 }
 
 export type Offer = { readonly ok: true, readonly offer: PayOffer, readonly ask: PaymentAsk } | { readonly ok: false, readonly message: string }

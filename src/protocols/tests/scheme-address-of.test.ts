@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ProtocolAddresses } from '../address.js'
-import { ENS } from '../ens/descriptor.js'
+import { ENS } from './ens-descriptor.js'
 import { SWARM } from '../../packages/swarm/reader/tests/swarm-protocol.test-helpers.js'
 import { IPFS } from '../../packages/ipfs/reader/tests/ipfs-protocol.test-helpers.js'
 

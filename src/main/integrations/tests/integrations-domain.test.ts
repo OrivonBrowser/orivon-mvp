@@ -282,9 +282,9 @@ describe('the integrations domain: link schemes', () => {
   it('goes back to the first built-in when two built-ins share the key and the second is active', async () => {
     const service = open()
     service.seedBuiltIns([...linkSchemesSource({ modules: [] }).filter((row) => row.key === 'bitcoin')])
-    expect(await domainOver(service)({ type: 'makeDefault', id: 'builtin:ask-bitcoin', key: 'bitcoin' })).toEqual({ ok: true })
+    expect(await domainOver(service)({ type: 'makeDefault', id: 'builtin:system-bitcoin', key: 'bitcoin' })).toEqual({ ok: true })
     expect(await domainOver(service)({ type: 'backToBuiltIn', kind: 'link-scheme', key: 'bitcoin' })).toEqual({ ok: true })
-    expect(entriesOf(service.entries(), 'link-scheme', 'bitcoin').map((row) => `${row.name}:${row.state}`)).toEqual(['Orivon payment sheet (built in):on', 'Ask each time:idle', "Don't open through Orivon:idle"])
+    expect(entriesOf(service.entries(), 'link-scheme', 'bitcoin').map((row) => `${row.name}:${row.state}`)).toEqual(['Ask each time:on', "Don't open through Orivon:idle"])
   })
 })
 

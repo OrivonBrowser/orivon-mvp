@@ -7,9 +7,6 @@ import type { WebFetch } from '../egress.js'
 // egress as the light client's, to the same servers, and nothing here names one of them: an error says a status or a code and the
 // words of the server's own answer with every configured address masked. What comes back is the servers' word and proves nothing.
 
-/** The widest range of blocks one `eth_getLogs` of the servers may name: under the 10,000 blocks the widest of them answers. */
-export const SERVER_LOG_BLOCKS = 9_000
-
 /** The only methods a read of the servers may make: history, which a provider that proves cannot give. State is always the light client's. */
 export const SERVER_READ_METHODS: ReadonlySet<string> = new Set(['eth_getLogs', 'eth_getTransactionByHash'])
 

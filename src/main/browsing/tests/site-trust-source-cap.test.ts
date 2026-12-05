@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { UNREPLIED_ROW } from '../../../protocols/verifier-host/protocol.js'
 import type { ProviderVerdict } from '../../../trust/score-provider.js'
 import type { SourceCap } from '../../../trust/website-level.js'
 import { sourceCapNote } from '../../../trust/website-level.js'
@@ -125,5 +126,15 @@ describe.each(SOURCES)('sourceCapOf, while the providers are still asked about %
 
   it('asks again for nothing when the page is not above Level 2 anyway', async () => {
     expect(web3Score(shown(2, await sourceCapOf(source, asking, 10)))).toMatchObject({ level: 2, pending: false, cappedBy: undefined })
+  })
+})
+
+describe('sourceCapOf, the row nobody can check', () => {
+  it('lends no more than Level 1 and asks no provider, since no rating of a row applies to a record main could not tie to one', async () => {
+    const asked = vi.fn(async () => ({ level: 4 as const, by: 'Orivon' }))
+    const cap = await sourceCapOf({ row: UNREPLIED_ROW, name: 'a name resolver this browser cannot check' }, asked, 10)
+    expect(cap).toEqual({ level: 1, source: 'a name resolver this browser cannot check', rated: false })
+    expect(asked).not.toHaveBeenCalled()
+    expect(shown(4, cap)).toMatchObject({ displayedLevel: 1, cappedBySource: true })
   })
 })

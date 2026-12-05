@@ -1,9 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodeGrantCaller, CodeGrantPlan, PlanCode } from '../../../broker/use-contracts.js'
 import type { CodeFacts, FactsOf } from '../code-grant-words.js'
 import type { SofteningAnswer } from '../score-softening.js'
 import { liveDoublePress } from '../../shell/question/question-rows.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // createCodeGrantPrompt asks through askQuestion, which imports 'electron' at module scope, so it is replaced here. This suite
 // confirms the plumbing (the spec the panel gets, how a button and the switches become an answer, that a way out answers

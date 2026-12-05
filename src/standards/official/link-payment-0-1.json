@@ -1,0 +1,113 @@
+{
+  "format": "orivon-standard/1",
+  "code": "LINK_PAYMENT_0_1",
+  "kind": "link-scheme",
+  "title": "Payment link",
+  "waitWords": "your payment link integration",
+  "description": "What a link of a scheme that asks for a payment, such as a bitcoin: link, asks to be paid, read by the installed integration that opens those links. Only the browser calls it, for a link the person followed; no page can.",
+  "browserOnly": true,
+  "groups": {
+    "read": {
+      "words": "Read the payment links you follow",
+      "risk": 6,
+      "section": "read",
+      "learns": "the whole text of every link of its scheme you follow, and nothing of the page that held it",
+      "privacy": "nothing: only the browser calls it, for a link the person followed"
+    }
+  },
+  "functions": {
+    "read": {
+      "group": "read",
+      "args": [
+        {
+          "name": "link",
+          "type": {
+            "kind": "string",
+            "maxLength": 4096
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "request": {
+            "kind": "nullable",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "amount": {
+                  "kind": "object",
+                  "fields": {
+                    "value": {
+                      "kind": "string",
+                      "maxLength": 64
+                    },
+                    "unit": {
+                      "kind": "string",
+                      "maxLength": 16
+                    }
+                  }
+                },
+                "accepts": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "object",
+                    "fields": {
+                      "coin": {
+                        "kind": "string",
+                        "maxLength": 96
+                      },
+                      "to": {
+                        "kind": "string",
+                        "maxLength": 1024
+                      },
+                      "lightning": {
+                        "kind": "string",
+                        "maxLength": 4096
+                      }
+                    },
+                    "optional": [
+                      "lightning"
+                    ]
+                  },
+                  "maxItems": 4
+                },
+                "reference": {
+                  "kind": "string",
+                  "maxLength": 120
+                }
+              },
+              "optional": [
+                "reference"
+              ]
+            }
+          },
+          "says": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "read answers what the link asks to be paid, as the request a page would pass orivon.pay (the amount, up to four ways to be paid, each naming its coin as `coin` where the page's request says `code`, and the link's own words as a reference), or says in a few words why the link cannot be paid here; exactly one of the two is set, which the browser checks as it reads the answer. The integration is given the link and nothing else: not which page held it, not which tab, not who the person is. It signs and sends nothing: the browser opens the payment sheet on the tab the link was in, with the page named as the one that held the link, and the person confirms there. The browser reads the request as it reads a page's, and refuses an answer that names a destination the link does not contain. Only the browser calls it.",
+    "vectors": [
+      {
+        "fn": "read",
+        "args": [
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

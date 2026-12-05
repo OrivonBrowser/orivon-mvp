@@ -14,6 +14,7 @@ const HEADLINE_CHARS = 160
 const ROW_CHARS = 200
 const MAX_ROWS = 12
 const MAX_CHIPS = 4
+const CUT = '...'
 
 /** The decoder gave nothing: the person is told so, and the request is rated for it by the caller. */
 export const UNREADABLE_FACTS: ConfirmFacts = {
@@ -91,13 +92,50 @@ export function withWarnings (facts: ConfirmFacts, warnings: readonly string[]):
   return { ...facts, chips: fitChips([...warnings.map((text): ConfirmChip => ({ kind: 'danger', text })), ...facts.chips]) }
 }
 
-/** `cautions` the shell adds, as caution chips after every danger chip and before the decoder's own cautions, so a full strip cuts the decoder's last chips and never these; the chips of an installed Crypto come last of all. */
+/** Whether a chip's `text` says what the browser's `ours` says: the same words, or those words cut short with `...` by a facts line too long for the Crypto to write whole. */
+const sameWords = (text: string, ours: string): boolean => text === ours || (text.length > CUT.length && text.endsWith(CUT) && ours.startsWith(text.slice(0, -CUT.length)))
+
+/** `value` without each whole sentence that says `text` (written with its full stop): a sentence begins the value or follows the full stop of the one before, and ends the value or precedes a space. A sentence a row's bound cut across two rows is in neither whole, so it stays. */
+function withoutSentence (value: string, text: string): string {
+  if (value === text) return ''
+  const sentence = text.endsWith('.') ? text : `${text}.`
+  let left = value
+  for (let from = 0; ;) {
+    const at = left.indexOf(sentence, from)
+    if (at === -1) return left
+    const end = at + sentence.length
+    if ((at === 0 || left.slice(at - 2, at) === '. ') && (end === left.length || left[end] === ' ')) {
+      left = [left.slice(0, at).trimEnd(), left.slice(end).trimStart()].filter((part) => part !== '').join(' ')
+      from = 0
+    } else from = at + 1
+  }
+}
+
+/** The rows of `rows` once the sentences the browser draws as its own cautions are taken out: a row that said only those words is gone, so the same words are not shown twice in two boxes. */
+function withoutSaid (rows: readonly ConfirmRow[], said: readonly string[]): readonly ConfirmRow[] {
+  const left = rows.flatMap((row): ConfirmRow[] => {
+    const value = said.reduce(withoutSentence, row.value)
+    return value === row.value ? [row] : value === '' ? [] : [{ ...row, value }]
+  })
+  return left.length === rows.length && left.every((row, at) => row === rows[at]) ? rows : left
+}
+
+/**
+ * `cautions` the shell adds, as caution chips after every danger chip and before the decoder's own cautions, so a full strip cuts the decoder's last chips and never these; the chips of an installed Crypto come last of all.
+ * A caution that a chip the browser wrote already says is not drawn twice, and a chip (a Crypto's, or a decoder's cut short) that says the same words gives way to the browser's, which stands whatever the Crypto wrote or left out.
+ * A caution that is drawn also gives way in the rows: a sentence of a row that says the same words is taken out, and a row that said only those words is dropped, so a Crypto that wrote the words as a row (a decoder writes every sentence after the first so) does not show them again beside the chip.
+ */
 export function withCautions (facts: ConfirmFacts, cautions: readonly string[]): ConfirmFacts {
-  if (cautions.length === 0) return facts
-  const own = cautions.map((text): ConfirmChip => ({ kind: 'caution', text }))
-  const browser = facts.chips.filter((chip) => chip.quoted !== true)
-  const chips = [...browser.filter((chip) => chip.kind === 'danger'), ...own, ...browser.filter((chip) => chip.kind !== 'danger'), ...facts.chips.filter((chip) => chip.quoted === true)]
-  return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
+  const said = new Set(facts.chips.filter((chip) => chip.quoted !== true).map((chip) => chip.text))
+  const added = [...new Set(cautions)].filter((text) => !said.has(text))
+  const own = added.map((text): ConfirmChip => ({ kind: 'caution', text }))
+  const kept = facts.chips.filter((chip) => !added.some((text) => sameWords(chip.text, text)))
+  const browser = kept.filter((chip) => chip.quoted !== true)
+  const chips = [...browser.filter((chip) => chip.kind === 'danger'), ...own, ...browser.filter((chip) => chip.kind !== 'danger'), ...kept.filter((chip) => chip.quoted === true)].slice(0, MAX_CHIPS)
+  const drawn = [...new Set(cautions)].filter((text) => chips.some((chip) => chip.quoted !== true && chip.kind === 'caution' && chip.text === text))
+  const rows = withoutSaid(facts.rows, drawn)
+  if (added.length === 0 && rows === facts.rows) return facts
+  return { ...facts, rows, chips }
 }
 
 /** `rows` the shell wrote about the request, after the rows the decoder read: the shell's own words, which are not in the bytes and not the page's, so the sheet draws them as its facts under any label. They never give way: when the strip is full it is the decoder's last rows that do. */
@@ -113,10 +151,12 @@ export function withNotes (facts: ConfirmFacts, notes: readonly ConfirmRow[]): C
   return { ...facts, rows: [...facts.rows, ...notes.map((note): ConfirmRow => ({ ...note, payload: true }))].slice(0, MAX_ROWS) }
 }
 
-/** The first row the decoder wrote for the spender with what the provider that judged that address calls it, and who said so: `0x27...b4, Name per Provider`. The name is the provider's text, which the sheet cleans like any other. */
-export function withSpenderNamed (facts: ConfirmFacts, named: OperationNamed | null): ConfirmFacts {
+/** What the provider that judged the spender calls it, and who said so, after the spender's address: `0x27...b4, Name per Provider`. The name is the provider's text, which the sheet cleans like any other. It joins the row the decoder wrote for the spender; where a Crypto's words hold the spender (its rows are its own and never amended), it is a row of the shell's, written over the address the browser read from the request's bytes. */
+export function withSpenderNamed (facts: ConfirmFacts, named: OperationNamed | null, spender?: string): ConfirmFacts {
+  if (named === null) return facts
   const at = facts.rows.findIndex((row) => row.label === 'Spender' && row.payload !== true)
   const row = facts.rows[at]
-  if (named === null || row === undefined) return facts
-  return { ...facts, rows: facts.rows.map((each) => each === row ? { ...row, value: `${row.value}, ${named.name} per ${named.by}` } : each) }
+  const value = (address: string): string => `${address}, ${named.name} per ${named.by}`
+  if (row !== undefined) return { ...facts, rows: facts.rows.map((each) => each === row ? { ...row, value: value(row.value) } : each) }
+  return spender === undefined ? facts : withRows(facts, [{ label: 'Spender', value: value(spender) }])
 }

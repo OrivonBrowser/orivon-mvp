@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { EthProviderEntry } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
-import { createEthereumNodes, ethNodeStateFrom } from '../ethereum-nodes.js'
+import { createEthereumNodes, ethNodeStateFrom, rowOfProvider } from '../ethereum-nodes.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 
 const provider = (id: string, name: string, change: Partial<CodeProvider> = {}): CodeProvider => ({ id, name, where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => null, ...change })
 
-const HELIOS = provider('builtin-ethereum', 'Orivon light client')
+/** The light client is the package's row, an installed node like any other: it is told of by a handle, and has no entry of its own. */
+const HELIOS = provider('integration:orivon-helios#helios', 'Ethereum light client')
 const LONG_ID = `integration:${'a'.repeat(120)}#node`
 
 function setup (initial: CodeProvider[]) {
@@ -21,14 +22,16 @@ function setup (initial: CodeProvider[]) {
 }
 
 describe('the Ethereum nodes the host is told of', () => {
-  it('lists the nodes in the person\'s order, the light client as itself and the others by a short handle', () => {
+  it('lists the nodes in the person\'s order, each by a short handle, the light client among them and with no entry of its own', () => {
     const { nodes } = setup([provider(LONG_ID, 'dRPC'), HELIOS])
     const list = nodes.entries()
-    expect(list?.[1]).toEqual({ kind: 'helios' })
+    expect(list?.every((entry) => entry.kind === 'node')).toBe(true)
+    expect(list?.[1]).toMatchObject({ kind: 'node', name: 'Ethereum light client' })
     expect(list?.[0]).toMatchObject({ kind: 'node', name: 'dRPC' })
     const handle = (list?.[0] as { handle: string }).handle
     expect(handle).toMatch(/^[a-z0-9]{1,32}$/)
     expect(nodes.providerOf(handle)).toBe(LONG_ID)
+    expect(nodes.providerOf((list?.[1] as { handle: string }).handle)).toBe(HELIOS.id)
   })
 
   it('has no list before the standards exist', () => {
@@ -54,17 +57,17 @@ describe('the Ethereum nodes the host is told of', () => {
 
   it('leaves out a node that answers only some of the groups the read-only code keeps', () => {
     const { nodes } = setup([provider('narrow', 'Narrow', { groups: { ETH_NET_0_1: ['broadcast'] } }), provider('reads', 'Reads', { groups: { ETH_NET_0_1: ['read'] } }), HELIOS])
-    expect(nodes.entries()?.map((entry) => entry.kind === 'node' ? entry.name : 'helios')).toEqual(['Reads', 'helios'])
+    expect(nodes.entries()?.map((entry) => entry.kind === 'node' ? entry.name : 'helios')).toEqual(['Reads', 'Ethereum light client'])
   })
 
   it('names a node as the person can be shown it: no control characters, at most 64 long, and something when it has no name', () => {
-    const { nodes } = setup([provider('a', 'd‮RPC'), provider('b', 'n'.repeat(100)), provider('c', '​'), HELIOS])
+    const { nodes } = setup([provider('a', 'd‮RPC'), provider('b', 'n'.repeat(100)), provider('c', '​')])
     const names = nodes.entries()?.flatMap((entry) => entry.kind === 'node' ? [entry.name] : [])
     expect(names).toEqual(['dRPC', 'n'.repeat(64), 'Ethereum node'])
   })
 
   it('qualifies a node whose name would read as one of Orivon\'s own sources, within the length the host carries', () => {
-    const { nodes } = setup([provider('a', 'Helios'), provider('b', ' H e l i o s '), provider('c', `Helios${'!'.repeat(58)}`), provider('d', 'ENS'), HELIOS])
+    const { nodes } = setup([provider('a', 'Helios'), provider('b', ' H e l i o s '), provider('c', `Helios${'!'.repeat(58)}`), provider('d', 'ENS')])
     const names = nodes.entries()?.flatMap((entry) => entry.kind === 'node' ? [entry.name] : []) ?? []
     expect(names).toEqual(['Helios (installed node)', 'H e l i o s (installed node)', `Helios${'!'.repeat(41)} (installed node)`, 'ENS (installed node)'])
     for (const name of names) expect(name.length).toBeLessThanOrEqual(64)
@@ -85,7 +88,7 @@ describe('the Ethereum nodes the host is told of', () => {
     nodes.changed()
     nodes.changed()
     expect(sent.length).toBe(1)
-    expect(sent[0]?.[1]).toEqual({ kind: 'helios' })
+    expect(sent[0]?.[1]).toMatchObject({ kind: 'node', name: 'Ethereum light client' })
     move([HELIOS])
     nodes.changed()
     expect(sent.length).toBe(2)
@@ -120,5 +123,32 @@ describe('the Ethereum nodes the host is told of', () => {
     expect(ethNodeStateFrom(row, health('failing'))).toBeUndefined()
     expect(ethNodeStateFrom(undefined, health('starting'))).toBeUndefined()
     expect(ethNodeStateFrom(row, undefined)).toBeUndefined()
+  })
+})
+
+describe('the registry row behind a handle', () => {
+  it('is an installed node\'s origin and declaration, the row its rating is filed under', () => {
+    const { nodes } = setup([provider('integration:https://node.example#node', 'Added node'), HELIOS])
+    const handle = (nodes.entries()?.[0] as { handle: string }).handle
+    expect(nodes.rowOf(handle)).toEqual({ row: 'https://node.example#node', name: 'Added node' })
+    expect(rowOfProvider('builtin:eth-net')).toBe('builtin:eth-net')
+  })
+
+  it('is none for a handle the last list did not give', () => {
+    const { nodes } = setup([provider('integration:https://node.example#node', 'Added node')])
+    nodes.entries()
+    expect(nodes.rowOf('nffffffffffff')).toBeUndefined()
+  })
+})
+
+describe('the handle of a provider', () => {
+  it('is the one the list gave it, and one no list gave when the provider is in none', () => {
+    const { nodes } = setup([provider('integration:https://node.example#node', 'Added node')])
+    const handle = (nodes.entries()?.[0] as { handle: string }).handle
+    expect(nodes.handleOf('integration:https://node.example#node')).toBe(handle)
+    const other = nodes.handleOf('integration:https://gone.example#node')
+    expect(other).toMatch(/^[a-z0-9]{1,32}$/)
+    expect(nodes.providerOf(other)).toBeUndefined()
+    expect(nodes.rowOf(other)).toBeUndefined()
   })
 })

@@ -464,7 +464,7 @@ describe('the risk of a call read through a declaration is the risk without it',
   it('rates a call as the browser rates any call to a contract: high, with no warning of its own and the contract and the data to judge by', () => {
     for (const sample of SAMPLES) {
       const screening = screenPayload({ payloadType: 'eth-transaction', payload: payload(sample.data), origin: ORIGIN })
-      expect(screening, sample.headline).toEqual({ risk: 'high', warnings: [], contract: { chainId: 1, address: getAddress(CONTRACT) }, call: { data: bytesOf(sample.data), value: 0n } })
+      expect(screening, sample.headline).toEqual({ risk: 'high', warnings: [], readingWarnings: [], contract: { chainId: 1, address: getAddress(CONTRACT) }, call: { data: bytesOf(sample.data), value: 0n } })
     }
   })
 

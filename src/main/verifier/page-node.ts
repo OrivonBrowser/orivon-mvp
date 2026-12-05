@@ -16,7 +16,12 @@ export interface DeclaredNode {
   readonly port: number
   /** Whether the person has the integration on. */
   readonly on: boolean
+  /** The integration's principal, which the listeners of a port are told apart by; a row with none is never asked who listens. */
+  readonly principal?: string
 }
+
+/** Who listens on a node's port now: the node's own page, another principal (the page then cannot take it), or nobody (the page has not taken it yet). */
+export type PortHolder = 'page' | 'other' | 'nobody'
 
 const FIRST_PORT = /^\s*(\d{1,5})/u
 
@@ -31,30 +36,67 @@ export function declaredLoopbackPort (entry: Pick<IntegrationEntry, 'declaration
   return undefined
 }
 
-/** A range of loopback ports one installed integration's declaration says its page listens on. */
+/** A range of loopback ports one installed integration's declaration holds for its page. */
 export interface DeclaredListen {
-  /** The integration's principal, which declared the range: it and the other integrations of its origin (its package) may reach it through `orivon.net`, and no other caller (`broker/transport/own-loopback-ports.ts`). */
+  /** The integration's principal, which declared the range: it, the other integrations of its origin (its package) and any other whose range covers the same port may reach it through `orivon.net`, and no other caller (`broker/transport/own-loopback-ports.ts`). */
   readonly principal: string
   readonly lo: number
   readonly hi: number
 }
 
+/** The most ports a declared range holds from the declaration alone; a wider one holds only the ports its integration listens on. Provisional: what a node declares is a port or a few. */
+export const HELD_RANGE_PORTS = 16
+
+const NO_PORTS: ReadonlySet<number> = new Set()
+
+/** The ranges a declaration lists in `tcp.listen.local` and `tcp.listen.network` as written, whatever `HELD_RANGE_PORTS` would hold of them: what a new declaration is checked against what is held (`../integrations/listen-claims.ts`). */
+export function listenRangesOf (declaration: Pick<IntegrationEntry, 'declaration'>['declaration']): ReadonlyArray<{ readonly lo: number, readonly hi: number }> {
+  const listen = declaration?.capabilities?.net?.tcp?.listen
+  if (listen === undefined) return []
+  return [...(listen.local ?? []), ...(listen.network ?? [])].flatMap((pattern) => {
+    const spec = typeof pattern === 'string' ? parsePortSpec(pattern.trim()) : null
+    return spec === null || spec === 'any' || spec.lo < MIN_UNPRIVILEGED_PORT ? [] : [{ lo: spec.lo, hi: spec.hi }]
+  })
+}
+
 /**
- * Every port range a row's declaration lists in `tcp.listen.local` or `tcp.listen.network`, with the principal of the row. A network listener answers on loopback too, so both
- * scopes hold. A pattern a listen grant could never carry (`*`, a port under 1024, one that does not parse) holds nothing. A row is read whatever its state, because the page may
- * start at any moment and what the declaration says is what it will hold: nothing here names a package or a port.
+ * The port ranges the rows' declarations hold, with the principal of the row. A row's `tcp.listen.local` and `tcp.listen.network` both count, because a network listener answers on loopback
+ * too. A pattern a listen grant could never carry (`*`, a port under 1024, one that does not parse) holds nothing. A row is read whatever its state, because the page may start at any
+ * moment and what the declaration says is what it will hold, with two bounds so a declaration cannot keep the machine's other ports from the other principals: a range of more than
+ * `HELD_RANGE_PORTS` ports holds only the ports its integration listens on now (`listensNow`), and a port that several declarations hold goes to those of them that listen on it now, or to
+ * all of them while none does. Nothing here names a package or a port.
  */
-export function declaredListens (entries: ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'declaration'>>): readonly DeclaredListen[] {
-  const found: DeclaredListen[] = []
+export function declaredListens (entries: ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'declaration'>>, listensNow: (principal: string) => ReadonlySet<number> = () => NO_PORTS): readonly DeclaredListen[] {
+  /** The principals that claim each port, in the order the rows name them. */
+  const claims = new Map<number, Set<string>>()
+  const claim = (port: number, principal: string): void => { claims.set(port, (claims.get(port) ?? new Set<string>()).add(principal)) }
   for (const { principal, declaration } of entries) {
-    const listen = declaration?.capabilities?.net?.tcp?.listen
-    if (principal === undefined || listen === undefined) continue
-    for (const pattern of [...(listen.local ?? []), ...(listen.network ?? [])]) {
-      const spec = typeof pattern === 'string' ? parsePortSpec(pattern.trim()) : null
-      if (spec !== null && spec !== 'any' && spec.lo >= MIN_UNPRIVILEGED_PORT) found.push({ principal, lo: spec.lo, hi: spec.hi })
+    if (principal === undefined) continue
+    for (const spec of listenRangesOf(declaration)) {
+      if (spec.hi - spec.lo < HELD_RANGE_PORTS) {
+        for (let port = spec.lo; port <= spec.hi; port++) claim(port, principal)
+      } else {
+        for (const port of listensNow(principal)) if (port >= spec.lo && port <= spec.hi) claim(port, principal)
+      }
     }
   }
-  return found
+  const kept = new Map<string, number[]>()
+  for (const [port, claimants] of claims) {
+    const listening = [...claimants].filter((principal) => listensNow(principal).has(port))
+    for (const principal of listening.length > 0 ? listening : claimants) kept.set(principal, [...kept.get(principal) ?? [], port])
+  }
+  return [...kept].flatMap(([principal, ports]) => rangesOf(ports.sort((a, b) => a - b)).map(([lo, hi]) => ({ principal, lo, hi })))
+}
+
+/** Sorted ports as the runs of consecutive ones. */
+function rangesOf (ports: readonly number[]): ReadonlyArray<readonly [number, number]> {
+  const runs: Array<[number, number]> = []
+  for (const port of ports) {
+    const last = runs[runs.length - 1]
+    if (last !== undefined && port === last[1] + 1) last[1] = port
+    else runs.push([port, port])
+  }
+  return runs
 }
 
 /**
@@ -67,7 +109,14 @@ export function declaredNodeOf (entries: readonly IntegrationEntry[], code: stri
     .sort((a, b) => a.order - b.order)
   const row = rows.find((entry) => entry.state === 'on') ?? rows[0]
   const port = row === undefined ? undefined : declaredLoopbackPort(row)
-  return row === undefined || port === undefined ? undefined : { name: row.name, port, on: row.state === 'on' }
+  return row === undefined || port === undefined ? undefined : { name: row.name, port, on: row.state === 'on', ...(row.principal === undefined ? {} : { principal: row.principal }) }
+}
+
+/** Who listens on `port` now, read from the broker's listeners: undefined while the broker is not up, which leaves the node as ready as it is on. */
+export function portHolderOf (broker: { readonly listenPortsSync: (principal: string) => ReadonlySet<number>, readonly listenedPortsSync: () => ReadonlySet<number> } | undefined, principal: string, port: number): PortHolder | undefined {
+  if (broker === undefined) return undefined
+  if (broker.listenPortsSync(principal).has(port)) return 'page'
+  return broker.listenedPortsSync().has(port) ? 'other' : 'nobody'
 }
 
 export interface PageNodeSpec {
@@ -79,6 +128,11 @@ export interface PageNodeSpec {
   readonly missing: string
   /** A test build's stand-in: a server that answers as the node, ready at this endpoint, with nothing installed. */
   readonly standIn?: () => { readonly endpoint: string } | undefined
+  /**
+   * Who listens on `port` now, for the principal the row has. The node is ready only while its own page does: a port held by another principal is a node that cannot start, and
+   * one nobody holds is a node whose page has not taken it, so nothing is sent to the port as to the node. Omitted, or answering undefined, the node is ready while it is on.
+   */
+  readonly holder?: (principal: string, port: number) => PortHolder | undefined
 }
 
 export interface PageNode extends LocalNodeSubsystem {
@@ -103,7 +157,10 @@ export function createPageNode (spec: PageNodeSpec): PageNode {
     if (disabled !== undefined) return { state: 'off', reason: disabled }
     const node = spec.node()
     if (node === undefined) return { state: 'off', reason: spec.missing }
-    return node.on ? { state: 'ready', peers: 0 } : { state: 'off', reason: `${node.name} is turned off in Integrations` }
+    if (!node.on) return { state: 'off', reason: `${node.name} is turned off in Integrations` }
+    const holder = node.principal === undefined ? undefined : spec.holder?.(node.principal, node.port)
+    if (holder === 'other') return { state: 'failed', reason: `port ${String(node.port)} is held by another program, so ${node.name} cannot take it` }
+    return holder === 'nobody' ? { state: 'starting' } : { state: 'ready', peers: 0 }
   }
   let seen = JSON.stringify([endpoint(), state()])
   const refresh = (): boolean => {

@@ -14,6 +14,7 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
+import { chainNamesOf } from './chain-names.js'
 import { failedSaying } from './failure-words.js'
 import { reportedWords, unsent, wasUnsent } from '../integration-host/channel-words.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
@@ -55,6 +56,12 @@ export interface IntegrationProviderOptions {
    * `unavailable`: a keep the site has no share left for sends nothing, and the router walks on.
    */
   readonly handed?: (principal: Principal, partition: string, call: { readonly code: string, readonly writes: boolean, readonly site?: string }, route?: TunnelKind) => void | Promise<void>
+  /**
+   * Asked for a call the integration's own host answers (`serves` named no instance): when the call serves a tunnel, the host holds a call it was handed for it, and the end it returns is called
+   * once the call, or the stream it answers with, is over. A host that holds one is ended when its route moves, so its next connection never leaves by the new route. `moved` is what the hold
+   * calls when that happens, whether the host is answering the call or the call still waits for the host to start: the call is then over, and never handed to a host that started on the new route.
+   */
+  readonly holding?: (parties: ServedParties, moved: () => void) => (() => void) | undefined
   readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
   readonly strike: (principal: Principal, reason: string) => void
 }
@@ -150,6 +157,31 @@ function collapsedStream (stream: ProviderStream, failure: () => Error, broken: 
   }
 }
 
+/** `stream`, whose every end (its last item, a failure, a cancel) ends the hold that `holding` took. */
+function holdingUntilOver (stream: ProviderStream, end: () => void): ProviderStream {
+  return {
+    [Symbol.asyncIterator] () {
+      const inner = stream[Symbol.asyncIterator]()
+      return {
+        next: async () => {
+          try {
+            const step = await inner.next()
+            if (step.done === true) end()
+            return step
+          } catch (error) {
+            end()
+            throw error
+          }
+        },
+        return: async (value) => {
+          end()
+          return await (inner.return?.(value) ?? { done: true, value })
+        }
+      }
+    }
+  }
+}
+
 /** Whether `step` breaks the shape or the bytes the standard sets, judged as the router judges the step of a stream. */
 function stepBroken (checker: StreamChecker, step: unknown): boolean {
   try {
@@ -178,11 +210,20 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
       const space = { code, writes: writes(options.registry, code, fn) }
       // Named before the host is started only to refuse a call whose space cannot be named, with nothing started; the stamp the host is handed is named again once it is up.
       const named = parties === undefined ? undefined : spaceOf(options, parties, space)
+      const left = new AbortController()
+      const ends = parties === undefined || route !== undefined ? undefined : options.holding?.(parties, () => { left.abort() })
+      let handedOver = false
       let refused: unknown
+      const throwIfMoved = (): void => {
+        // The route of the host moved while the call waited: the host that came is on the new route, and the call is not handed to it. Nothing was sent, so even a write is `unavailable`.
+        if (left.signal.aborted) throw unsent(unavailable('the route of the integration\'s host moved while the call waited for it'))
+      }
       try {
         if (parties === undefined) throw unavailable('the call is not one the browser made')
-        const serves: CallContext = { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
+        const chainNames = chainNamesOf(options.registry.lookup(code), fn, args, parties.names)
+        const serves: CallContext = { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), ...(parties.readThrough === undefined ? {} : { readThrough: parties.readThrough }), ...(chainNames === undefined ? {} : { names: chainNames }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal, route)
+        throwIfMoved()
         // A Delete or a Clear while the host started retired the stamp named before: what the host keeps under that one would be in a space its owner no longer has, so the stamp is named again, only now that the host's channel is held, in the step in which the channel takes its note of what was retired (what the host was told while it started is already counted there, so a call a Clear or a Delete overtook is not posted after it), and that one is told to the sender, with the site it is for, before the integration can see it, and handed on. A refusal there has sent nothing.
         let partition: string | undefined
         if (named !== undefined) {
@@ -202,7 +243,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
             (async () => { if (partition !== undefined) await handedSpace(options, principal, parties, partition, space, route) })()
           ])
         })
-        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
+        throwIfMoved()
+        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: ends === undefined ? context.signal : AbortSignal.any([context.signal, left.signal]), serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)
         if (checker !== null) {
@@ -210,11 +252,13 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
             options.strike(principal, `${fn} answered one value, and the standard defines a stream`)
             throw unavailable('the answer was not a stream')
           }
-          return collapsedStream(value, () => collapsed(options.registry, code, fn), (step) => {
+          const checked = collapsedStream(value, () => collapsed(options.registry, code, fn), (step) => {
             if (!stepBroken(checker, step)) return false
             options.strike(principal, `${fn} streamed something that is not the shape the standard defines, or past the bytes a stream may carry`)
             return true
           })
+          handedOver = true
+          return ends === undefined ? checked : holdingUntilOver(checked, ends)
         }
         // The router would throw `invalid` outside its walk for an answer that breaks a rule the shape cannot state, and end the walk with it.
         if (!options.registry.checkResult(code, fn, value).ok || answerRuleBroken(code, fn, value)) {
@@ -234,6 +278,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         const words = conditionWordsOf(reportedWords(error))
         if (words !== undefined && !writes(options.registry, code, fn)) throw failedSaying(`${options.name}: ${words}`)
         throw collapsed(options.registry, code, fn)
+      } finally {
+        if (!handedOver) ends?.()
       }
     }
   }

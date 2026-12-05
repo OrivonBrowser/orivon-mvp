@@ -2,11 +2,14 @@
 // over the tab that asked. The tab says only where its body is (`reportedRect`) and which package it is, and it is the tab's address that names the package: the page cannot ask for another's. The view is
 // kept inside the tab's area and stacked directly above the tab's page, so the question panel and the sheets, which sit above the pages, stay above it, and it goes off the window while the tab is not in front.
 // It ends when the tab navigates or closes, when the package stops holding that page, and when its own renderer dies. It has no preload and no more than the integration has: its grants are the integration's.
+// A package whose page is one of its dashboard integrations (`packageGuiOf`'s `dashboard`) is no view over the tab: it runs as its site, so the browser opens it as a tab of its own, in the session its
+// dashboard rows have, where it asks and the person answers as in any tab of a site.
 import { session as electronSession } from 'electron'
 import type { BaseWindow, View, WebContents } from 'electron'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { PackageNames } from '../integrations/package-names.js'
+import type { DashboardService } from '../newtab/dashboard-service.js'
 import { guiNameOf } from '../pages/internal-pages.js'
 import { attachShown } from '../shell/attach-view.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
@@ -16,7 +19,7 @@ import type { TunnelOf } from './host-session.js'
 import { holdPanelOpen } from './panel-open.js'
 import type { PanelRect } from './panel-rect.js'
 import { packageGuiOf } from './package-gui-page.js'
-import type { GuiRefusal, PackageGuiPage } from './package-gui-page.js'
+import type { GuiDashboard, GuiRefusal, PackageGuiPage } from './package-gui-page.js'
 import { placeInArea } from './package-gui-place.js'
 import { createPanelView } from './panel-view.js'
 import type { PanelView } from './panel-view.js'
@@ -25,10 +28,12 @@ import type { PanelView } from './panel-view.js'
 const BACKSTOP_MS = 500
 
 export interface PackageGuiDeps {
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'holdsUnreadable' | 'onChange'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'holdsUnreadable' | 'onChange' | 'privateSession'>
   /** Read at each call: the names are published after the pages start. */
   readonly names: () => Pick<PackageNames, 'of' | 'list'>
   readonly windows: Pick<WindowRegistry, 'findTab'>
+  /** Read at each call: the dashboard is published after the pages start. Makes the session of a package's page ready when the page is a dashboard integration. */
+  readonly dashboard: () => Pick<DashboardService, 'pageOf'> | undefined
   /** Starts the host of an installed integration, or finds it live. */
   readonly start: (principal: Principal) => Promise<AcquireResult>
   readonly tunnelOf: TunnelOf
@@ -39,7 +44,8 @@ export interface PackageGuiDeps {
 export type PackageGuiReply =
   /** `view` is the id of the owner's page, which `stopped` names. */
   | { readonly ok: true, readonly view: number }
-  | { readonly ok: false, readonly reason: GuiRefusal | 'failed' | 'stopped' }
+  /** `in-its-own-tab`: the page is a dashboard integration, which the browser opened as a tab and no view over this one draws. */
+  | { readonly ok: false, readonly reason: GuiRefusal | 'failed' | 'stopped' | 'in-its-own-tab' }
 
 export interface PackageGuiHost {
   /** Shows the page of the package the owner's address names with its body at `rect` (the owner's own pixels), or moves it there. */
@@ -75,6 +81,9 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
   /** The owners whose page stopped by itself: they are told so until they hide it or navigate. */
   const stoppedOwners = new WeakSet<WebContents>()
   let backstop: ReturnType<typeof setInterval> | undefined
+  /** The tab each package page opened a dashboard page in, so a page that reports its place again does not open another while that one lives. */
+  const openedIn = new WeakMap<WebContents, WebContents>()
+  const opening = new WeakSet<WebContents>()
 
   function detach (entry: Shown): void {
     const view = entry.panel?.view
@@ -220,6 +229,24 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
     return found.window.window
   }
 
+  /** Opens the page of a package that is a dashboard integration as a tab of its own, in the session its rows have, and stays out of its way. */
+  async function openInTab (owner: WebContents, dashboard: GuiDashboard): Promise<PackageGuiReply> {
+    const held = openedIn.get(owner)
+    if ((held !== undefined && !held.isDestroyed()) || opening.has(owner)) return { ok: false, reason: 'in-its-own-tab' }
+    opening.add(owner)
+    try {
+      const page = await deps.dashboard()?.pageOf(dashboard.row)
+      const found = deps.windows.findTab(owner)
+      if (page === undefined || found === null) return { ok: false, reason: 'failed' }
+      const tab = found.window.tabs.openIntegrationPage(page)
+      if (tab === undefined) return { ok: false, reason: 'failed' }
+      openedIn.set(owner, tab[1])
+      return { ok: false, reason: 'in-its-own-tab' }
+    } finally {
+      opening.delete(owner)
+    }
+  }
+
   return {
     place: async (owner, rect) => {
       const name = guiNameOf(owner.getURL())
@@ -229,6 +256,10 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
       if ('refusal' in resolved) {
         if (held !== undefined) end(held, false)
         return { ok: false, reason: resolved.refusal }
+      }
+      if (resolved.dashboard !== undefined) {
+        if (held !== undefined) end(held, false)
+        return await openInTab(owner, resolved.dashboard)
       }
       if (held?.name === name && held.page.url === resolved.url) {
         held.rect = rect

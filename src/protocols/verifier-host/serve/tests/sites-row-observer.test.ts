@@ -6,7 +6,7 @@ import type { DataGatherer, MountedSite, NameResolver } from '../../../resolutio
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
-import { ENS } from '../../../ens/descriptor.js'
+import { ENS } from '../../../tests/ens-descriptor.js'
 import { Sites } from '../sites.js'
 
 const P = 'https://top.example'

@@ -1,6 +1,6 @@
 // The groups of a code an installed integration uses, as its entry lets the person switch them. The rows are the ones the install question
 // offered, read from the installed declaration against the standards the browser holds now, and a group is turned on only where an install
-// of that declaration would still be allowed to offer it: the entry never grants more than the install question could have.
+// of that declaration would still be allowed to offer it: the entry never grants more than the install question could have. A built-in came in through no install, so its uses are judged one by one.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration } from '../../contracts/index.js'
@@ -10,6 +10,7 @@ import type { RiskLevel } from '../consent/risk-scale.js'
 import { offered } from './code-grant-plan.js'
 import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
+import { judgeUses, refusedWholeWords } from './left-off-uses.js'
 import { installReachRefusals } from './reach-checks.js'
 import type { ReachView } from './reach-checks.js'
 
@@ -25,17 +26,29 @@ export interface UseGroupRow {
   readonly on: boolean
   /** The row is a switch. Not for a required group, nor for one that is off and whose use an install of this declaration would be refused now. */
   readonly switchable: boolean
+  /** The words of the rule that leaves the use off, when one does: the row is no switch, whatever the use does alone. */
+  readonly leftOff?: string
 }
 
-/** The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. */
-export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[], view: ReachView): ReadonlyMap<string, readonly UseGroupRow[]> {
+/**
+ * The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. An installed integration is judged as its install is: the uses a reach
+ * rule leaves off (together with the uses beside them) are no switch whatever the record holds, so the person can take such a group away and never give it. A declaration the rules refuse whole
+ * (a rule about a use it cannot do without) has no use an install would offer: every one is refused for the switch, the optional uses beside the one the rule is about among them, and a use no rule is about reads as refused with its integration. A built-in
+ * row came in through no install (the built-in agent's uses are the answer to its first question), so each of its uses is judged alone.
+ */
+export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[], builtIn: boolean, view: ReachView): ReadonlyMap<string, readonly UseGroupRow[]> {
+  const refusalsOf = (considered: readonly PlannedUse[]): ReturnType<typeof installReachRefusals> => installReachRefusals(declaration, considered, view)
+  const judged = builtIn ? undefined : judgeUses(declaration, planned, refusalsOf)
+  const refused = judged === undefined ? [] : judged.refusals.length > 0 ? refusedWholeWords(declaration, planned, judged.refusals, refusalsOf) : judged.leftOff
+  const leftOff = new Map<string, string>(refused.map((left) => [left.code, left.words]))
   return new Map(planned.filter((use) => use.defined && use.groups.length > 0).map((use) => {
-    // The reach checks judge each use alone, so a use an install would refuse is the only one whose groups cannot be turned on.
-    const reachable = installReachRefusals(declaration, [use], view).length === 0
+    // A use alone that an install would refuse cannot be turned on either.
+    const words = leftOff.get(use.code)
+    const reachable = words === undefined && installReachRefusals(declaration, [use], view).length === 0
     const held = granted.find((each) => each.code === use.code)?.groups ?? []
     const rows = use.groups.map((group): UseGroupRow => {
       const on = held.includes(group.id)
-      return { id: group.id, words: group.words, risk: riskLevelOf(group.risk), required: !use.optional, on, switchable: use.optional && (on || reachable) }
+      return { id: group.id, words: group.words, risk: riskLevelOf(group.risk), required: !use.optional, on, switchable: use.optional && (on || reachable), ...(words === undefined ? {} : { leftOff: words }) }
     })
     return [use.code, rows]
   }))

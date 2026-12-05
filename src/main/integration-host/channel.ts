@@ -15,9 +15,11 @@ import { NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel } from '../../s
 import type { CallContext } from '../../standards/call-context.js'
 import { createAgentMembers, createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
-import { withoutCcipRead } from './channel-ccip.js'
+import { tunnelNotLeftBy, withoutCcipRead } from './channel-ccip.js'
 import { DEADLINE_WORDS, RETIRED_WORDS, createFailureLog } from './channel-failure-log.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
+import { servedCall } from './channel-pending.js'
+import type { Pending } from './channel-pending.js'
 import { createTokenBucket } from './channel-bucket.js'
 import { createRetiredSpaces } from './channel-retired.js'
 import { linesOf, passLine } from './channel-progress.js'
@@ -36,26 +38,6 @@ export const MAX_IN_FLIGHT = 32
 export const REQUEST_BUCKET = { capacity: 128, perSecond: 64 } as const
 /** How long a call waits, after the host came up (its port connected), for the document to provide the code. */
 export const PROVIDE_WAIT_MS = 3_000
-
-interface Pending {
-  readonly serves: CallContext
-  /** The call as a log line names it: the code the document provided and the function. */
-  readonly what: string
-  /** Where the lines said of this call go, and the pace they are taken at. */
-  readonly lines: CallLines
-  /** Aborts when the call ends in any way, which withdraws the calls made inside it. */
-  readonly ended: AbortController
-  /** Tells the asker's router the answer is proven, when the reply says so. */
-  readonly proven: InboundCall['proven']
-  /** The way to the server of the call's row, when it serves one another integration brought (`CallRow.endpoint`), and the moment the call must be over: what `row-fetch` is answered with. */
-  readonly endpoint: NonNullable<InboundCall['row']>['endpoint']
-  readonly deadlineAt: number
-  readonly finish: (outcome: { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly error: unknown }) => void
-  /** The integration answered with a stream: the call is over for its asker, whose router now reads the stream, and over for the browser when the stream ends. */
-  readonly begin: () => InboundStream
-  /** Set by `begin`. */
-  inbound: InboundStream | undefined
-}
 
 export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const { principal, router, doors, declared } = deps
@@ -259,6 +241,14 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     passLine(held.lines, now(), message.detail, message.fraction)
   }
 
+  const servedBy = (serving: number | undefined): Pending | undefined => servedCall(pending, serving, nextId, deps.strike)
+
+  /** A request on the integration's own behalf, which a name resolver's host may not make while it answers a call in a tunnel other than the one it is an instance on (`tunnelNotLeftBy`): it would leave from this computer. Refused, and logged. */
+  function refuseOwnBehalfInTunnel (message: Extract<FromIntegration, { type: 'call-code' }>): void {
+    const tunnel = deps.answersOnCallRoute === true ? tunnelNotLeftBy([...pending.values()].map((held) => held.serves), deps.route) : undefined
+    if (tunnel !== undefined) throw failures.ended(`call of ${message.code}.${message.fn}`, 'closed', `a request on its own behalf was refused while it answers a call in the ${tunnel} tunnel, which this host is not an instance on`, 'this request is not made inside the call being answered')
+  }
+
   /** The functions the Account's door gives for `code`, or null when `code` is not the Account's or the door is not offered to this host. */
   const accountFunctions = (code: string): readonly string[] | null => moduleCodeOf(code) === ACCOUNT_CODE ? deps.account?.offers() ?? null : null
 
@@ -279,7 +269,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
 
   /** A call of the Account, answered by the door and by nothing else; what it serves is the chain of the call the host is answering, never the host's own say. */
   async function callAccount (message: Extract<FromIntegration, { type: 'call-code' }>, door: ChannelAccountDoor): Promise<unknown> {
-    const parent = message.serving === undefined ? undefined : pending.get(message.serving)
+    const parent = servedBy(message.serving)
     const started = now()
     let serves: CallContext | undefined
     if (parent !== undefined) {
@@ -301,8 +291,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   /** The call the integration asks for with `call-code`, once the browser has checked it and its place among the calls in flight is taken. Throws the refusal. */
   function prepareCall (message: Extract<FromIntegration, { type: 'call-code' }>): PreparedStream & { readonly deadlineAt: number, readonly limitAt: number, readonly chainRoot: string | undefined } {
     if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
-    // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
-    const parent = message.serving === undefined ? undefined : pending.get(message.serving)
+    // A request is nested only inside a call this host is answering now; one that names no call is on the integration's own behalf, and one that names a call that is over is refused.
+    const parent = servedBy(message.serving)
+    if (parent === undefined) refuseOwnBehalfInTunnel(message)
     const started = now()
     let inside: CallContext | undefined
     let chainRoot: string | undefined
@@ -316,9 +307,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args)
     const authorization = doors.authorize(message.code, message.fn, args, chainRoot)
     // A call on the integration's own behalf may last the longest a call may, and one to a function with no deadline as long as the Account takes.
-    const context = inside ?? topLevel(principal, started, hasDeadline(authorization.deadlineAt) ? USE_LIMITS.maxCallMs : undefined, undefined, undefined, undefined, undefined, deps.route)
+    const context = inside ?? topLevel(principal, started, hasDeadline(authorization.deadlineAt) ? USE_LIMITS.maxCallMs : undefined, undefined, undefined, undefined, undefined, deps.route ?? deps.nodeRoute?.())
     const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
-    return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, chainRoot, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args], ...(message.proof === undefined ? {} : { proof: message.proof }) } }
+    return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, chainRoot, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args], ...(message.proof === undefined ? {} : { proof: message.proof }), ...(message.otherRecords === undefined ? {} : { otherRecords: message.otherRecords }) } }
   }
 
   /** `agent.plan` and `agent.mode`, which only an AI agent's host has. */

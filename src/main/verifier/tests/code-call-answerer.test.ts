@@ -26,8 +26,9 @@ function setup (callInternal: (...args: unknown[]) => Promise<unknown> = async (
   const router = { callInternal: vi.fn(callInternal) }
   const answerer = createCodeCallAnswerer({
     router: () => router as never,
-    providerOf: (handle) => handle === 'h1' ? NODE_ID : handle === 'hb' ? 'builtin-ethereum' : undefined,
+    providerOf: (handle) => handle === 'h1' ? NODE_ID : undefined,
     resolverOf: (handle) => RESOLVERS[handle],
+    handleOf: (provider) => `n${String(provider.length)}`,
     hasGroup: (namespace) => GROUPED.includes(namespace),
     reply: (message) => { replies.push(message) }
   })
@@ -81,7 +82,7 @@ describe('the answerer of the verifier host\'s calls to an Ethereum node', () =>
 
   it.each([
     ['a handle main did not give', { provider: 'zz' }],
-    ['the light client, whose handle is not one', { provider: 'hb' }]
+    ['a node that the last list no longer holds, whose handle was given before', { provider: 'hb' }]
   ])('refuses %s as invalid and asks nobody', async (_what, change) => {
     const { answerer, router, replies } = setup()
     answerer.answer(call(change))
@@ -103,7 +104,7 @@ describe('the answerer of the verifier host\'s calls to an Ethereum node', () =>
 
   it('answers unavailable while the standards do not exist yet', async () => {
     const replies: Reply[] = []
-    const answerer = createCodeCallAnswerer({ router: () => undefined, providerOf: () => NODE_ID, resolverOf: () => undefined, hasGroup: () => false, reply: (message) => { replies.push(message) } })
+    const answerer = createCodeCallAnswerer({ router: () => undefined, providerOf: () => NODE_ID, resolverOf: () => undefined, handleOf: () => 'n0', hasGroup: () => false, reply: (message) => { replies.push(message) } })
     answerer.answer(call())
     await settled()
     expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'unavailable' }])
@@ -202,7 +203,7 @@ describe('the answerer of the verifier host\'s calls to an installed name resolv
     const { answerer, router, replies } = setup(async () => ({ ownerDefault: null, records: [] }))
     answerer.answer(named())
     await settled()
-    expect(router.callInternal).toHaveBeenCalledWith('internal:verifier', 'NAMES_0_1', 'resolve', ['site.fixturens'], { onBehalfOf: 'load of site.fixturens', provider: RESOLVERS['r1']?.provider, signal: expect.any(AbortSignal) })
+    expect(router.callInternal).toHaveBeenCalledWith('internal:verifier', 'NAMES_0_1', 'resolve', ['site.fixturens'], { onBehalfOf: 'load of site.fixturens', provider: RESOLVERS['r1']?.provider, signal: expect.any(AbortSignal), readThrough: expect.any(Function) })
     expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: { ownerDefault: null, records: [] } }])
   })
 
@@ -295,7 +296,7 @@ describe('the answerer of the verifier host\'s calls to an installed name resolv
     expect(router.callInternal).not.toHaveBeenCalled()
     expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'invalid' }])
     const later: Reply[] = []
-    createCodeCallAnswerer({ router: () => undefined, providerOf: () => NODE_ID, resolverOf: (handle) => RESOLVERS[handle], hasGroup: () => false, reply: (message) => { later.push(message) } }).answer(named())
+    createCodeCallAnswerer({ router: () => undefined, providerOf: () => NODE_ID, resolverOf: (handle) => RESOLVERS[handle], handleOf: () => 'n0', hasGroup: () => false, reply: (message) => { later.push(message) } }).answer(named())
     expect(later).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'unavailable' }])
   })
 

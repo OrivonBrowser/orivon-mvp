@@ -19,6 +19,7 @@ import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOfAll, unhel
 import type { SiteTrust, SourceLevelFor } from '../browsing/site-trust.js'
 import type { SofteningFor } from '../consent/score-softening.js'
 import type { EvidenceRow, NameEvidence } from '../verifier/name-evidence.js'
+import { UNNAMED_NODES, UNNAMED_NODES_ROW } from './address-answerers.js'
 import type { UnprovenAnswer } from './address-answerers.js'
 import type { LoadChoiceAccess } from './load-choice-access.js'
 
@@ -63,10 +64,20 @@ export interface SiteTrustSources {
    */
   readonly addressAnswerersFor?: (origin: string, webContentsId?: number) => readonly { readonly row: string, readonly name: string }[]
   /**
+   * The nodes an address answer for the host of `origin` was proven through, as rows: the nodes the answering integration's own reads went through, which hold the page to what they are
+   * rated at beside the integration's own row. Empty for a host that was not answered so or whose answer names none, and without it no page is held by one.
+   */
+  readonly addressProvedByFor?: (origin: string, webContentsId?: number) => readonly { readonly row: string, readonly name: string }[]
+  /**
    * Whether the page at `origin` rests on an answer no integration is named for (`UnprovenAnswer`): an address answer with no row to name, or no decision at all for a name the
    * person's integrations take. The page is then held to the cap of a source nobody has rated, `undecided` only while the verifier knows nothing of what the origin serves. Without it no page is.
    */
   readonly unprovenAnswerFor?: (origin: string, webContentsId?: number) => UnprovenAnswer | undefined
+  /**
+   * Whether the registry row declares a code of a node (`readsThroughNodeFor`). A page loaded from a record that the name resolver of that row chose and that names no provider the resolver's
+   * reads went through is held as one no node proved when it does; without it no row does.
+   */
+  readonly readsThroughNode?: (row: string) => boolean
   /**
    * Whether the document the tab `webContentsId` shows at `origin`, or the document of another tab of its session at that origin, was served by a plain HTTP mount nothing
    * checked, as the verifier said on its answers (`../verifier/document-loads.ts`). Without it no document is known to have been.
@@ -164,8 +175,10 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const judgedId = providerIdFor(trust)
       // The integrations that sent the name to the server's address, when one did: the page rests on them, and the source cap is theirs. For as long as the document shows, so
       // an answer the router forgets lifts no cap; one nothing names holds the page to the cap of an unrated source. A page loaded from a record rests on the name resolver
-      // that chose the record as much as on the source that fetched its files, and is held to the lower of the two.
+      // that chose the record as much as on the source that fetched its files, and is held to the lower of the two; a name a node answered rests on that node too, so the
+      // node's rating holds the page as well, whichever node the person put above the others.
       const answerers = trustSources.addressAnswerersFor?.(origin, webContentsId) ?? []
+      const addressProvedBy = trustSources.addressProvedByFor?.(origin, webContentsId) ?? []
       const resolver = answerers.length === 0 ? name?.resolvedBy : undefined
       const unproven = answerers.length === 0 ? trustSources.unprovenAnswerFor?.(origin, webContentsId) : undefined
       const unheld = unproven === 'address' || (unproven === 'undecided' && name?.content === undefined)
@@ -175,9 +188,11 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const loadedFrom = name?.loadedFrom
       const bytesFrom = loadedFrom?.via
       const loadRow = loadedFrom !== undefined && (answerers.length === 0 || bytesFrom !== undefined) ? [loadedFrom] : []
+      // A record a resolver that reads through nodes gave, and that names none, is the resolver's own cache: no node it read through is known, so it is held as a page no node proved.
+      const unnamedReaders = resolver !== undefined && name?.readersUnnamed === true && trustSources.readsThroughNode?.(resolver.row) === true ? [{ row: UNNAMED_NODES_ROW, name: UNNAMED_NODES }] : []
       // The row whose word is the check of the page's bytes limits it as the row that served it does, whatever answered the name.
       const checkedBy = loadedFrom?.checkedBy
-      const capping = [...answerers, ...(resolver === undefined ? [] : [resolver]), ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom]), ...(checkedBy === undefined ? [] : [checkedBy])]
+      const capping = [...answerers, ...addressProvedBy, ...(resolver === undefined ? [] : [resolver]), ...(name?.provedBy ?? []), ...unnamedReaders, ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom]), ...(checkedBy === undefined ? [] : [checkedBy])]
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),

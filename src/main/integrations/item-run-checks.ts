@@ -8,6 +8,8 @@ import { checkComponent } from './component-checks.js'
 import { withSiteStandards } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import type { ClaimedContract } from '../../wallet/eth/name-call-check.js'
+import { templateOfPin } from '../../wallet/address-list.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { InstallPlan, PlanItem } from './install-plan.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -35,8 +37,8 @@ export interface CheckDeps {
   readonly nodes?: NodeHosting | undefined
   /** Reads the contracts a name resolver declares through the person's node; absent, they are installed unchecked. See `ConformanceDeps.chain`. */
   readonly chain?: ConformanceDeps['chain']
-  /** The installed integrations, whose declared contracts a new declaration may not repeat. */
-  readonly integrations?: Pick<IntegrationsService, 'entries'>
+  /** The installed integrations, whose declared contracts a new declaration may not repeat and whose Address lists it may not collide with. */
+  readonly integrations?: Pick<IntegrationsService, 'entries' | 'grants'>
   /**
    * What the packets this build ships declare to listen on, read when a declaration lists a range to listen on and not before. A shipped range is claimed before its packet is added, and a declaration from an origin
    * this build ships is held only to the ranges the build's own origins claim. A read that rejects refuses the declaration, as one that can be tried again. Absent, only the registry's claims count.
@@ -49,6 +51,19 @@ export interface CheckPin {
   readonly ensure: () => Promise<PinResult>
   /** The hash pinned, once it is. */
   readonly hash: () => string | undefined
+}
+
+/**
+ * The Address lists the wallet offers already: the installed rows that are on, each as the template its install pinned, except the rows an item of this run replaces. A new list is held
+ * to these (`ConformanceDeps.offeredLists`); the lists of one run are held to each other when the wallet offers them, in the registry's order.
+ */
+export function offeredListsOf (integrations: CheckDeps['integrations'], replaced: ReadonlySet<string>): NonNullable<ConformanceDeps['offeredLists']> {
+  return (code) => (integrations?.entries() ?? []).flatMap((row: IntegrationEntry) => {
+    const template = row.builtIn || row.type !== 'address-list' || row.key !== code || row.state !== 'on' || replaced.has(row.id) || row.principal === undefined
+      ? undefined
+      : templateOfPin(integrations?.grants.get(row.principal)?.listPins?.[code] ?? '')
+    return template === undefined ? [] : [{ label: row.name, pathTemplate: template }]
+  })
 }
 
 export interface Checked {
@@ -83,10 +98,11 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     invokeFor: deps.invokeFor,
     extraConformance: deps.extraConformance,
     chain: deps.chain,
-    startNode: nodes === undefined ? undefined : async (declaration) => {
+    offeredLists: offeredListsOf(deps.integrations, new Set(items.map((item) => item.id))),
+    startNode: nodes === undefined ? undefined : async (declaration, networks) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
       const pinned = await pin.ensure()
-      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView, libraries: items.map((item) => item.declaration).filter((item) => item.type === 'library'), underTest }) : { ok: false, reason: pinned.reason }
+      return pinned.ok ? await nodes.start({ origin: plan.origin, declaration, bundleHash: pinned.bundleHash, registry: nodeView, libraries: items.map((item) => item.declaration).filter((item) => item.type === 'library'), underTest, networks }) : { ok: false, reason: pinned.reason }
     }
   }
   const modules = new Map<string, StandardModule>()

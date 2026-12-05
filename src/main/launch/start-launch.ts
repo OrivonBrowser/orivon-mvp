@@ -124,7 +124,7 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
       // reaches the lock in the moment before this release is handed to a process that does not listen, and is lost.
       app.releaseSingleInstanceLock()
       const sessionDir = createPrivateDir(dir, home, tmp)
-      launched = { kind: 'private', home, dir: sessionDir, keystore: join(dir, 'wallet', 'keystore.json'), identity: join(dir, 'identity', 'seed.json') }
+      launched = { kind: 'private', home, dir: sessionDir, identity: join(dir, 'identity', 'seed.json') }
       copyPrivateIntegrations(dir, sessionDir)
       extensionsFrom = dir
       dir = sessionDir

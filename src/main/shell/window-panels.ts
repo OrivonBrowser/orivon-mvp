@@ -8,14 +8,16 @@ import { documentAnswerShown, documentLoads, uncheckedHttpsIn } from '../verifie
 import { installedSources } from '../verifier/installed-sources.js'
 import { protocolRowsOfContext } from '../verifier/protocol-trust.js'
 import { sourceLevelOf } from '../verifier/source-level.js'
-import { loadChoices, loadOrderInUse, siteWorkersDropped, verifierNameEvidence } from '../verifier/verifier-subsystem.js'
+import { loadChoices, loadOrderInUse, provingNodeRowOf, siteWorkersDropped, verifierNameEvidence } from '../verifier/verifier-subsystem.js'
 import { hasOwnPartition } from './app-session.js'
-import { addressAnswerersFor, unprovenAnswerFor } from '../permissions/address-answerers.js'
+import { addressAnswerersFor, addressProvedByFor, readsThroughNodeFor, unprovenAnswerFor } from '../permissions/address-answerers.js'
 import { createSiteInfoController } from '../permissions/site-info-controller.js'
 import type { SiteInfoController } from '../permissions/site-info-controller.js'
 import { deliveryLevelOverrideFor, scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningFromContext } from '../consent/score-softening.js'
 import { localDdocHashFor } from '../dev/local-ddoc.js'
+import { nodeWordOf } from '../integrations/node-word.js'
+import type { NodeWord } from '../integrations/node-word.js'
 import { integrationActionsOf } from '../networks/integration-actions.js'
 import { createNetworksPanel } from '../networks/networks-panel.js'
 import { extensionsPath, parseInternalUrl } from '../pages/internal-pages.js'
@@ -82,7 +84,7 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   // `scoreLevelOverrideFor`/`deliveryLevelOverrideFor` (`../dev/score-levels.ts`)
   // and `localDdocHashFor` (`../dev/local-ddoc.ts`) are developer-only: no-ops
   // outside developer mode.
-  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, hasOwnPartition, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, marksFor: services.scoreMarks.lookup, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), refusalOf: (origin) => loadChoices().refusalOf(origin), order: loadOrderInUse, installedRows: installedSources.rows, workersDropped: siteWorkersDropped }, sourceLevelFor: sourceLevelOf(ctx, services.scoreProvider, protocolRowsOfContext(ctx)), addressAnswerersFor: addressAnswerersFor(ctx, documentAnswerShown), unprovenAnswerFor: unprovenAnswerFor(ctx, documentAnswerShown), documentServedUnprotected, documentServedUnchecked },
+  const siteInfoController = createSiteInfoController(ctx, { isOriginServedFromCacheSync, isOriginPinnedSync, hasOwnPartition, pinCoverageFor, nameEvidenceFor: verifierNameEvidence, levelOverrideFor: scoreLevelOverrideFor, softeningFor: softeningFromContext(ctx, scoreLevelOverrideFor), deliveryOverrideFor: deliveryLevelOverrideFor, localDdocHashFor, providerVerdictFor: services.scoreProvider.verdictFor, marksFor: services.scoreMarks.lookup, loadChoices: { get: (origin) => loadChoices().get(origin), setFrom: (origin, row) => loadChoices().setFrom(origin, row), setCrossCheck: (origin, on) => loadChoices().setCrossCheck(origin, on), refusalOf: (origin) => loadChoices().refusalOf(origin), order: loadOrderInUse, installedRows: installedSources.rows, workersDropped: siteWorkersDropped }, sourceLevelFor: sourceLevelOf(ctx, services.scoreProvider, protocolRowsOfContext(ctx)), addressAnswerersFor: addressAnswerersFor(ctx, documentAnswerShown), addressProvedByFor: addressProvedByFor(ctx, documentAnswerShown, provingNodeRowOf), unprovenAnswerFor: unprovenAnswerFor(ctx, documentAnswerShown), readsThroughNode: readsThroughNodeFor(ctx), documentServedUnprotected, documentServedUnchecked },
     async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
     // The first visit is built after the windows, so it is read at the moment of use.
     { notLetIn: (origin) => firstVisitNow()?.notLetIn(origin), declaredBy: (origin) => firstVisitNow()?.declaredBy(origin), askAgain: async (origin) => await firstVisitNow()?.askAgain(origin) ?? false, changed: announceEntryChange },
@@ -98,15 +100,13 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   const networks = createNetworksPanel(win, win.contentView, services.networks, dirname, () => tabs.activeWebContents(), () => {
     const health = parseInternalUrl(INTEGRATIONS_HEALTH_URL)
     if (health !== null) tabs.openInternal(health.page, health.path)
-  }, integrationActionsOf(ctx, (path) => { tabs.openInternal('wallet', path) }), (path) => { tabs.openInternal('report', path) })
+  }, integrationActionsOf(ctx), (path) => { tabs.openInternal('report', path) })
 
   // The wallet popover reads this process's wallet when it is opened: the account, its main addresses and what they hold.
-  const lightClientWord = (): 'on' | 'starting' | 'off' => {
-    const status = services.networks.view().cards.find((card) => card.id === 'light-client')?.status
-    return status === 'Starting' || status === 'Syncing' || status === 'Asleep' ? 'starting' : status === 'Off' || status === 'Not running' ? 'off' : 'on'
-  }
+  // The node it waits for is the first row that is on for the code its reads go through, as the row's own health says how it is doing.
+  const ethNodeWord = (): NodeWord => nodeWordOf('ETH_NET_0_1', ctx.integrations?.entries() ?? [], ctx.integrationHealth)
   const wallet = createWalletPopover(win, win.contentView,
-    walletPopoverSource(ctx, { isPrivate: services.isPrivate, testnets: () => services.settings.get('developer.ethTestnets'), ethNode: lightClientWord, copy: (text) => { clipboard.writeText(text) } }),
+    walletPopoverSource(ctx, { isPrivate: services.isPrivate, testnets: () => services.settings.get('developer.ethTestnets'), ethNode: ethNodeWord, copy: (text) => { clipboard.writeText(text) } }),
     {
       // Only a page the shell has parses, so an address of a page that is not there opens nothing.
       openPage: (address) => {

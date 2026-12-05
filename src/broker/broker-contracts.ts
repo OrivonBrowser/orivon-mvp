@@ -243,13 +243,19 @@ export interface Broker extends BrokerPresenceGrants {
      * only through a grant. Read at each request a page makes, so it allocates a set and nothing else. Never throws.
      */
     integrationListenPortsSync(): ReadonlySet<number>
+    /** The TCP ports `principal`'s listeners hold now, at either scope: what a declared range that is too wide to hold whole is narrowed to. Read at each ask, allocates a set and nothing else. Never throws. */
+    listenPortsSync(principal: string): ReadonlySet<number>
+    /** The TCP ports held now by any principal, a site's as an integration's: who holds a port a page is to take. Read at each ask, allocates a set and nothing else. Never throws. */
+    listenedPortsSync(): ReadonlySet<number>
+    /** Calls `listener` whenever a port starts being listened on or stops being listened on by every principal, so a reading of the above can be drawn again. Returns the unsubscribe. */
+    onListenersChanged(listener: () => void): () => void
   }
   /**
-   * `net` for the host instance of an integration that has a route and a loopback rule of its own (`CreateBrokerOptions.routeFor`, `loopbackGate`): the same grants,
-   * handles, socket allowance and listeners as `net`, so the instance is the integration it runs for, and only where its connections leave and which local ports it may
-   * reach differ. A field left out is the broker's own.
+   * `net` for the host instance of an integration that has a route and a loopback rule of its own (`CreateBrokerOptions.routeFor`, `loopbackGate`, `checkResolvedAnswers`, `ownAddress`, `answerRefused`): the same grants,
+   * handles, socket allowance and listeners as `net`, so the instance is the integration it runs for, and only where its connections leave, which local ports it may
+   * reach and whether a name's answers are held to the grant differ. A field left out is the broker's own.
    */
-  netOn(on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate'>): Broker['net']
+  netOn(on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate' | 'checkResolvedAnswers' | 'ownAddress' | 'answerRefused'>): Broker['net']
   readonly net: {
     /** Returns a `FailableTcpSocket` -- a `TcpSocket` plus one broker-internal
      * escape hatch, see handle-contracts.ts. */

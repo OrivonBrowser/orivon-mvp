@@ -21,12 +21,12 @@ export type NetworksCommand =
   | { type: 'close' }
   /** The button on an integration's card: the popup gives way to the Integrations page, at its Health view. No argument. */
   | { type: 'openIntegrations' }
-  /** The Review, Remove or Import a recovery phrase button on an integration's card. `id` is the row's id, `<origin>#<declarationId>`. */
+  /** The Review or Remove button on an integration's card. `id` is the row's id, `<origin>#<declarationId>`. */
   | { type: 'integrationAction', id: string, action: IntegrationAction }
 
 /** What a card of a stopped integration offers. */
-export type IntegrationAction = 'review' | 'remove' | 'import-phrase'
-const INTEGRATION_ACTIONS: readonly unknown[] = ['review', 'remove', 'import-phrase']
+export type IntegrationAction = 'review' | 'remove'
+const INTEGRATION_ACTIONS: readonly unknown[] = ['review', 'remove']
 /** The longest row id a card can name: an origin, a `#` and a declaration id. */
 const MAX_ROW_ID = 2200
 

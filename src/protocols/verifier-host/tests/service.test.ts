@@ -19,7 +19,7 @@ import type { HostDeps, RunningHost } from '../service.js'
 import { swarmOrder, swarmWorld } from '../../../packages/swarm/reader/tests/host-world.test-helpers.js'
 import { fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
-import { ETH_OG_PATHS, ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { ETH_OG_PATHS, ETH_PATHS, ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
@@ -27,7 +27,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
+  return { port: 0, namePaths: ETH_PATHS, nameResolvers: ETH_ROWS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
 }
 
 function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost[] } {
@@ -72,6 +72,24 @@ async function get (port: number, host: string, path = '/', partition = `https:/
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, body, ...(res.headers.location === undefined ? {} : { location: res.headers.location }) }) })
     }).on('error', reject).end()
   })
+}
+
+/** A host whose `.eth` row, the ENS package's, is asked through main for a name no fixture holds and finds nothing for it. */
+async function startWithNothingFound (overrides: Partial<HostConfig>, d: HostDeps): Promise<RunningHost> {
+  let started: RunningHost | undefined
+  const post = d.post
+  const host = await startHost(config(overrides), { ...d, post: (message) => { post(message); if (message.type === 'code-call' && message.code.startsWith('NAMES_')) queueMicrotask(() => { started?.codeReply({ type: 'code-reply', id: message.id, ok: true, value: { ownerDefault: null, records: [] } }) }) } })
+  started = host
+  return host
+}
+
+/** A host whose `.eth` row, the ENS package's, is asked through main for a name no fixture holds and cannot answer: main says `unavailable`, as it does when no Ethereum node can be read. */
+async function startWithRowFailing (overrides: Partial<HostConfig>, d: HostDeps): Promise<RunningHost> {
+  let started: RunningHost | undefined
+  const post = d.post
+  const host = await startHost(config(overrides), { ...d, post: (message) => { post(message); if (message.type === 'code-call') queueMicrotask(() => { started?.codeReply({ type: 'code-reply', id: message.id, ok: false, code: 'unavailable' }) }) } })
+  started = host
+  return host
 }
 
 const DOCUMENT = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
@@ -361,7 +379,7 @@ describe('startHost', () => {
 
   it('reports nothing for a name that does not resolve', async () => {
     const d = deps()
-    const host = await startHost(config(), d)
+    const host = await startWithNothingFound({}, d)
     running.push(host)
     expect((await get(host.port, 'unknown.eth')).status).toBeGreaterThanOrEqual(400)
     expect(d.posted.filter((message) => message.type === 'name-scheme')).toEqual([])
@@ -382,25 +400,28 @@ describe('startHost', () => {
     expect(provenance).toMatchObject({ host: 'fixture.og', resolver: 'fixture', root: { identity: `cid:${dag.root.toString()}` } })
   })
 
-  it('refuses fixture names unless the build allows them, failing closed like any unverifiable name', async () => {
-    const host = await startHost(config({ namePaths: ETH_OG_PATHS }), deps({ fixturesAllowed: false }))
+  it('refuses fixture names unless the build allows them: the name is asked of its row like any other and fails closed when that cannot answer', async () => {
+    const d = deps({ fixturesAllowed: false })
+    const host = await startWithRowFailing({ namePaths: ETH_OG_PATHS }, d)
     running.push(host)
     const reply = await get(host.port, 'fixture.eth')
     expect(reply.status).toBe(502)
-    expect(reply.body).toContain('Helios, the Ethereum light client, is not running')
+    expect(reply.body).not.toContain('<h1>fixture</h1>')
+    expect(d.posted.filter((message) => message.type === 'code-call' && message.args[0] === 'fixture.eth')).toHaveLength(1)
     // No installed name resolver holds `.og` in this run, so the name is nobody's to answer, as for any top-level domain no row holds.
     const og = await get(host.port, 'fixture.og')
     expect(og.status).toBe(404)
     expect(og.body).toContain('No name resolver is on for .og names')
   })
 
-  it('fails every real name closed while the light client does not run, and says why on the page', async () => {
-    const host = await startHost({ ...config(), lightClientOff: 'Helios, the Ethereum light client, cannot start: the newest checkpoint is 20 days old' }, deps())
+  it('fails every real name closed while its row cannot answer, and says on the page which row could not; the host runs no light client of its own to blame', async () => {
+    const d = deps()
+    const host = await startWithRowFailing({}, d)
     running.push(host)
     const reply = await get(host.port, 'vitalik.eth')
     expect(reply.status).toBe(502)
     expect(reply.body).toContain('Cannot check this site right now')
-    expect(reply.body).toContain('the newest checkpoint is 20 days old')
+    expect(reply.body).toContain('your name resolver, ENS (installed resolver), could not answer')
     expect(reply.body).not.toContain('switched off')
     expect(await host.answer({ kind: 'status' })).toEqual({ state: 'off' })
   })
@@ -421,7 +442,7 @@ describe('startHost', () => {
 describe('a name whose records are not found', () => {
   it('is forgotten: the host says it is no longer shown under a scheme, once, and has nothing to say of a name it never reported', async () => {
     const d = deps()
-    const host = await startHost(config({ nameSchemes: { 'was.eth': 'ipfs' } }), d)
+    const host = await startWithNothingFound({ nameSchemes: { 'was.eth': 'ipfs' } }, d)
     running.push(host)
     expect((await get(host.port, 'unknown.eth')).status).toBeGreaterThanOrEqual(400)
     expect(d.posted.filter((message) => message.type === 'name-scheme')).toEqual([])

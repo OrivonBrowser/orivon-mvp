@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodeGrantPlan } from '../../../broker/use-contracts.js'
 import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
@@ -10,6 +10,11 @@ import { builtinRow, declaration, installedRow, SITE } from './dashboard-fixture
 import { widgetRow } from './widget-fixtures.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const plan = (granted: boolean, known = true): CodeGrantPlan => ({
   origin: SITE,

@@ -5,8 +5,8 @@
 // The signed bytes go to the record that sends them (`series-store.ts`); a call that ends before that, or fails, lets every place go.
 import { fail } from '../../broker/errors.js'
 import type { CoreCrypto, CryptoRefusal, PlainValue } from '../../wallet/crypto.js'
-import { MAX_GAS } from '../../wallet/eth/eth-crypto.js'
-import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
+import { MAX_GAS } from '../../wallet/eth/eth-code.js'
+import type { EthNetCall } from '../../wallet/eth/eth-code.js'
 import { gasLimitOfBlock, gasWithMargin } from '../../wallet/eth/gas-margin.js'
 import { checkWords, groupedGas, readSeriesTotals } from '../../wallet/eth/series-reading.js'
 import { payloadMatches, signedMatches } from '../../wallet/eth/series-verify.js'
@@ -18,6 +18,7 @@ import { MAX_SERIES_STEPS, MAX_STEP_CHECKS } from '../shell/confirm-sheet/series
 import type { SeriesBody, SeriesStepView } from '../shell/confirm-sheet/series-body.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import type { NameCalls } from './name-call-context.js'
+import { tellNameChange } from './name-change-forget.js'
 import type { SeriesCheck } from './series-checks.js'
 import { confirmed, frame, readRequest } from './sign-flow.js'
 import type { RequestReading, SignFlowDeps } from './sign-flow.js'
@@ -149,6 +150,8 @@ export interface SeriesJob {
   readonly caller: string
   /** Where a step to a contract a name system declared is found; a build with none reads every step as it was always read. */
   readonly nameCalls?: NameCalls
+  /** The names the chain that asked carries (`parties.names`), which a step given a name as its hash is matched against. */
+  readonly names?: readonly string[]
 }
 
 /** A series the person confirmed and the Account signed, whose places the caller still holds until the record that sends it has taken it over. */
@@ -219,8 +222,9 @@ async function signPlaced (deps: SignFlowDeps, job: SeriesJob, ask: Ask, placed:
   if (totals === null) return refused()
 
   // Each step is read as the same call sent alone is: a step to a contract a name system declared is read with its name, the others as they always were. The reads run together, so the sheet waits for the slowest of them and no longer.
+  const nameCalls = members.map(({ ready }) => job.nameCalls?.start({ payload: ready.request.payload, caller: job.caller, signer: session.text, ...(job.names === undefined ? {} : { names: job.names }) }))
   const readings: RequestReading[] = await Promise.all(members.map(async ({ ready }, at) => {
-    const nameCall = job.nameCalls?.start({ payload: ready.request.payload, caller: job.caller, signer: session.text })
+    const nameCall = nameCalls[at]
     return await readRequest(deps, { session, context, code: CODE, request: ready.request, style: 'parts', rows: placed[at]?.rows ?? [], ...(nameCall === undefined ? {} : { nameCall }) })
   }))
   const balance = await balanceOf(net, session.text)
@@ -269,5 +273,7 @@ async function signPlaced (deps: SignFlowDeps, job: SeriesJob, ask: Ask, placed:
       }
     })
   })
+  // The series is signed whole or not at all: only now are the names its declared steps change not what the browser kept of them.
+  for (const nameCall of nameCalls) tellNameChange(deps.nameChanged, nameCall, session.root)
   return { chainId: ask.chainId, signer: session.text, nonces, bytes: signed, checks: steps.map((step) => step.checks) }
 }

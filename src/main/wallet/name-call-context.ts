@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { WALLET_PRINCIPAL } from './net-reads.js'
-import type { NameCallContract, NameCallFunction, NameCallShape, NameResolutionIntegration } from '../../contracts/index.js'
+import type { NameCallContract, NameCallFunction, NameCallShape, NameResolutionIntegration, OtherRecordsWord } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { integrationSourceName } from '../../protocols/resolution/records.js'
 import { canonicalJson } from '../../standards/canonical-json.js'
@@ -43,6 +43,9 @@ export interface NameCallInput {
   readonly deadlineMs: number
 }
 
+/** What one more read of the declared `now` found, after a call that sets or clears a record was signed: the record the call leaves, still another, or no answer. */
+export type NameCallLanding = 'landed' | 'pending' | 'unread'
+
 /** A declared function the call names, found among the installed integrations that answer for its namespace. */
 export interface NameCallCandidate {
   readonly entry: NameCallContract
@@ -57,8 +60,16 @@ export interface NameCallCandidate {
   readonly siblings: readonly string[]
   /** The signer of the call. */
   readonly signer: string
+  /** The names the chain that asked carries, which a name given as its hash is matched against. */
+  readonly names?: readonly string[]
+  /** The names the call changes, for what the browser keeps of them: the one its arguments spell and the ones the chain that asked carries. */
+  readonly changes: readonly string[]
+  /** What the integration that made the call said of the name's other records, kept only when the call is the answering integration's own. */
+  readonly otherRecords?: OtherRecordsWord
   /** Asks the node for the code and for what the call changes, once, within the deadline. Never throws. */
   read (input: NameCallInput): Promise<NameCallChain>
+  /** Reads the declared `now` once more and tells whether it answers the record the call leaves. Only for a call that sets or clears a record the browser can spell; never throws. */
+  readonly landed?: (input: Pick<NameCallInput, 'origin' | 'signal' | 'deadlineMs'>) => Promise<NameCallLanding>
   /** Whether the reader of the sheet words the call under `context`: it may still refuse a call whose answers it cannot use. */
   reads (context: NameCallContext): boolean
 }
@@ -80,7 +91,7 @@ export interface NameCallDeps {
 
 export interface NameCalls {
   /** The declared call a payload makes, or undefined for a payload no installed declaration describes. */
-  start (request: { readonly payload: Uint8Array, readonly caller: string, readonly signer: string }): NameCallStart | undefined
+  start (request: { readonly payload: Uint8Array, readonly caller: string, readonly signer: string, readonly names?: readonly string[], readonly otherRecords?: OtherRecordsWord }): NameCallStart | undefined
 }
 
 /** What a provider lists to confirm one entry of a declaration's `contracts`: `sha256:` and the digest of its canonical JSON, as a declaration's hash is made. */
@@ -141,9 +152,23 @@ async function readChain (entry: NameCallContract, fn: NameCallFunction, views: 
   }
 }
 
+/** One read of the declared `now`, to tell whether the call that was signed has been mined: the node's answer is the record the call leaves, or it is not. */
+async function readLanding (entry: NameCallContract, now: Uint8Array, landed: (answer: Uint8Array) => boolean, chain: NameChain, input: Pick<NameCallInput, 'origin' | 'signal' | 'deadlineMs'>): Promise<NameCallLanding> {
+  const deadlineMs = Math.min(chain.deadlineMs ?? NAME_CALL_SHEET_MS, Math.max(1, input.deadlineMs))
+  const { reading, close } = openReading({ ...chain, deadlineMs }, input.origin, { caller: WALLET_PRINCIPAL, signal: input.signal })
+  try {
+    const got = await callContract(entry, now, reading)
+    return got === undefined ? 'unread' : landed(got.data) ? 'landed' : 'pending'
+  } catch {
+    return 'unread'
+  } finally {
+    close()
+  }
+}
+
 export function createNameCalls (deps: NameCallDeps): NameCalls {
   return {
-    start ({ payload, caller, signer }) {
+    start ({ payload, caller, signer, names = [], otherRecords }) {
       const body = ethBody('eth-transaction', payload)
       const tx = body === null ? null : parseUnsignedTransaction(body)
       if (tx === null || tx.to === null || tx.data.length < 4 || tx.chainId > BigInt(Number.MAX_SAFE_INTEGER)) return undefined
@@ -156,9 +181,13 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
       const { declaration, contract, fn } = answering
       const siblings = (declaration.contracts ?? []).filter((one) => one !== contract && one.chainId === contract.chainId).map((one) => one.address)
       const integration = integrationSourceName(answering.row.name)
-      const shell: NameCallContext = { entry: contract, siblings, integration, providers: [], signer, code: 'unproven' }
+      const shell: NameCallContext = { entry: contract, siblings, integration, providers: [], signer, code: 'unproven', names }
+      // The word is the answering integration's own, kept only for a call that integration made itself: another caller's word is never drawn under its name.
+      const said = otherRecords !== undefined && fn.shape === 'set-record' && caller === answering.row.principal ? otherRecords : undefined
       const plan = planNameCall(to, tx.chainId, tx.data, tx.value, shell)
       if (!plan.ok) return { kind: 'not-read', why: plan.why }
+      const { now, landed } = plan
+      const landing = now === undefined || landed === undefined ? undefined : async (input: Pick<NameCallInput, 'origin' | 'signal' | 'deadlineMs'>) => await readLanding(contract, now, landed, deps.chain, input)
       return {
         kind: 'candidate',
         candidate: {
@@ -169,7 +198,12 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
           hash: nameCallHashOf(contract),
           siblings,
           signer,
+          names,
+          // The name the call's arguments spell is first: the browser keeps only the first few of a chain's names, so a long chain never drops the one that changed.
+          changes: [...new Set([...(plan.name === undefined ? [] : [plan.name]), ...names])],
+          ...(said === undefined ? {} : { otherRecords: said }),
           read: async (input) => await readChain(contract, fn, plan, deps.chain, deps.published, input),
+          ...(landing === undefined ? {} : { landed: landing }),
           reads: (context) => readNameCall(to, tx.chainId, tx.data, tx.value, NO_FEE, context) !== null
         }
       }

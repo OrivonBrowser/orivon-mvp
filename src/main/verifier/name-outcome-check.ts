@@ -8,11 +8,14 @@ import type { NameChainEntry } from '../../protocols/verifier-host/protocol.js'
 import { ADDRESS_NAMES_CODE, isEngineEntry } from '../../protocols/verifier-host/protocol.js'
 import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
-import { isRecord } from './host-message-guards.js'
+import { isNodeHandles, isRecord } from './host-message-guards.js'
 
 const STOP_REASONS: ReadonlySet<unknown> = new Set(['invalid-name', 'not-found', 'unsupported', 'not-synced', 'unverifiable', 'unavailable', 'stopped', 'revoked'])
 
-/** Whether `value` is an outcome the chain can end in. An `address` outcome holds at least one and at most `MAX_ADDRESS_RECORDS` addresses, each in its one spelling; whether one is public is for the front to check before it dials. */
+/**
+ * Whether `value` is an outcome the chain can end in. An `address` outcome holds at least one and at most `MAX_ADDRESS_RECORDS` addresses, each in its one spelling; whether one is public is for the front to
+ * check before it dials. It may name, as `provedBy`, the providers its resolver's reads went through, in the form main gives their handles and no more of them than a list holds.
+ */
 export function isNameOutcome (value: unknown): value is NameOutcome {
   if (!isRecord(value)) return false
   switch (value['kind']) {
@@ -25,7 +28,7 @@ export function isNameOutcome (value: unknown): value is NameOutcome {
         const address: unknown = addresses[at]
         if (typeof address !== 'string' || (ipv4Text(address) !== address && ipv6Text(address) !== address)) return false
       }
-      return true
+      return value['provedBy'] === undefined || isNodeHandles(value['provedBy'])
     }
     case 'stop': return STOP_REASONS.has(value['reason'])
     default: return false
@@ -40,7 +43,8 @@ function walked (group: readonly NameChainEntry[]): { readonly rows: readonly Ex
   const rows: Array<Extract<NameChainEntry, { readonly handle: string }>> = []
   for (const entry of group) {
     if (isEngineEntry(entry)) {
-      if (entry.state === 'off') continue
+      // A closed row is off whatever state it names: a name under a namespace whose resolver is not added is never the engine's.
+      if (entry.state === 'off' || entry.closed !== undefined) continue
       return { rows, engine: true }
     }
     if (entry.state === 'off') continue

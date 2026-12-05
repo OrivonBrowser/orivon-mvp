@@ -561,3 +561,34 @@ describe('the providers of an installed Crypto', () => {
     expect(ids(standards, 'NOSTR_0_1')).toEqual([])
   })
 })
+
+describe('the wallet\'s provider when the browser ships no Crypto row of its own', () => {
+  const eth = (id: string): CodeProvider => ({ id, name: id, where: 'this computer', codes: ['ETH_0_1'], call: async () => id })
+  const only: Integration = { type: 'crypto', id: 'only', name: 'Only', codes: ['ETH_0_1'] }
+
+  function installedOnly () {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({
+      integrations: service,
+      held: (code) => standards.providers.held(code),
+      coreFor: (code) => standards.providers.coreFor(code),
+      shared: (entry) => entry.type === 'crypto' && entry.key === 'ETH_0_1' ? 'wallet-eth' : undefined
+    })
+    standards.providers.govern(table)
+    standards.providers.add(eth('wallet-eth'))
+    service.install(installed(only, 'ETH_0_1'))
+    return { service, standards }
+  }
+
+  it('is asked once for a call, through the row that is active, so a refusal is not asked again of the same provider', () => {
+    const { standards } = installedOnly()
+    expect(ids(standards, 'ETH_0_1')).toEqual(['wallet-eth'])
+  })
+
+  it('answers nothing once the row it answers through is off', () => {
+    const { service, standards } = installedOnly()
+    service.change((entries) => setState(entries, { id: `${ORIGIN}#only`, key: 'ETH_0_1' }, 'off'))
+    expect(ids(standards, 'ETH_0_1')).toEqual([])
+  })
+})

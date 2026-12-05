@@ -1,7 +1,8 @@
 // Answers the verifier host's calls to the active row of an address scheme. The host is the party being served and the integration the party being
 // asked, so this is where each call is held to what the person has on: the row must be the active, unrevoked `protocol` row of that scheme in this
 // registry, and a mount id belongs to the provider, host generation, scheme and profile space it was minted for (the row chooses the id, and a row
-// that hands one id to two sites must not let one site's read reach the other's mount). Every row is asked this way, whatever it is.
+// that hands one id to two sites must not let one site's read reach the other's mount). A call of a load in a tunnel names it, and goes to the router with it, so the
+// row's instance on that tunnel answers and what the instance asks leaves by the tunnel too. Every row is asked this way, whatever it is.
 
 import type { Principal } from '../../broker/policy/principal.js'
 import type { CallRow } from '../../contracts/index.js'

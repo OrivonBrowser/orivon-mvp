@@ -9,7 +9,7 @@ import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { NoRoomToProtect } from '../libraries/library-store.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, findEntry, groupOf, isDashboardChoice } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
 import type { PaymentRulesSettings } from '../payments/payment-rules-settings.js'
 import { paymentRulesReply, setAsidePaymentRules, setPaymentRule } from './payment-rules-reply.js'
@@ -23,6 +23,7 @@ import { blockedWords, isBlockedFile } from './blocked-lists.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import { entryCommands } from './entry-commands.js'
 import { foundCommands } from './found-commands.js'
+import { type ResolverRows, pendingCommands } from './pending-rows.js'
 import type { FoundRecord } from './found-commands.js'
 import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
@@ -44,7 +45,7 @@ import type { HoldersFacts } from './standard-holders.js'
 import { standardIsOn } from '../standards/standard-switch.js'
 import { defaultHealth, listSettings, pageList } from './page-rows.js'
 import type { BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
-import { withBlockLists, withVerified } from './row-decorators.js'
+import { withBlockLists, withKeptKeys, withVerified } from './row-decorators.js'
 import type { BlockListFacts } from './row-decorators.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
@@ -135,6 +136,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommand
   readonly standardHolders?: HoldersFacts
   /** The record of the domains found for a proxy or a tunnel integration, which Name resolution lists. Read at each ask: it exists once the browser is ready. Without it the page lists none. */
   readonly found?: () => FoundRecord | undefined
+  /** The name resolvers the build lists that the profile has not added, which Name resolution lists with Try again and the engine row's place. Read at each ask: the install publishes it once the packets are tried. Without it the page lists none. */
+  readonly resolverRows?: () => ResolverRows | undefined
 }
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
@@ -147,6 +150,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const kept = keptCommands(service, deps)
   const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }), ...(deps.detail?.folderName === undefined ? {} : { folderName: deps.detail.folderName }) }, deps.addCarried)
   const found = foundCommands(service, deps.found ?? (() => undefined))
+  const pending = pendingCommands(service, deps.resolverRows ?? (() => undefined))
   const linkChoices = linkChoiceCommands(service, (row) => deps.revocationOf?.(row) !== undefined, deps.linkChosen)
   const unpacked = unpackedCommands(service, deps)
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
@@ -215,12 +219,13 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
-          const marked = deps.marks === undefined ? held : withMarks(held, entries, deps.marks)
+          const keysKept = withKeptKeys(held, entries)
+          const marked = deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks)
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)
           return {
-            ...found.withGroups(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters), entries),
+            ...pending.withGroups(found.withGroups(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters), entries)),
             ...listSettings(deps),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
             ...kept.fields(),
@@ -253,6 +258,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'setAsidePaymentRules':
           return await setAsidePaymentRules({ settings: deps.paymentRules, ask: deps.ask, caller, privateSession: service.privateSession })
         case 'move': {
+          const placed = await pending.move(request, new Set(service.entries().filter((row) => row.type === 'name-resolution').map((row) => row.key.toLowerCase()))) // a row of a namespace closed for a resolver not added is placed in that record, not in the registry
+          if (placed !== undefined) return placed
           const ref = refOf(request)
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID
           const toIndex = request.toIndex
@@ -284,7 +291,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (ref === undefined || !isState(request.state)) return INVALID
           const state = request.state
           const row = findEntry(service.entries(), ref)
-          if (state === 'on' && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+          if (state === 'on' && row !== undefined && isDashboardChoice(row) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           if (state === 'on' && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
           if (state === 'on' && row?.type === 'ai-agent' && deps.useAgent !== undefined) return await deps.useAgent(ref, caller)
           if (state === 'on' && row?.type === 'protocol' && deps.useProtocol !== undefined) return await deps.useProtocol(ref, caller)
@@ -312,7 +319,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const ref = refOf(request)
           const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
           // A dashboard sees what is installed, a Crypto decides what is signed, an agent reads what is asked, a protocol serves its scheme's pages and a tunnel carries what has no tunnel of its own: each asks first.
-          if (ref !== undefined && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
+          if (ref !== undefined && row !== undefined && isDashboardChoice(row) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           if (ref !== undefined && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
           if (ref !== undefined && row?.type === 'ai-agent' && deps.useAgent !== undefined) return await deps.useAgent(ref, caller)
           if (ref !== undefined && row?.type === 'protocol' && deps.useProtocol !== undefined) return await deps.useProtocol(ref, caller)
@@ -484,7 +491,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return await packaged.handle(request, caller) ?? found.handle(request) ?? linkChoices.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
+          return await packaged.handle(request, caller) ?? found.handle(request) ?? await pending.handle(request) ?? linkChoices.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
       }
     }
   }

@@ -48,7 +48,7 @@ describe('answerEthRpc', () => {
 
   it('says a method the light client does not prove is not proven', async () => {
     expect(await answerEthRpc(read('eth_gasPrice'), source())).toMatchObject({ ok: true, answeredBy: { provider: 'helios', proven: false } })
-    expect(await answerEthRpc(read('eth_getLogs', [{ blockHash: `0x${'ab'.repeat(32)}` }]), source())).toMatchObject({ ok: true, result: [], answeredBy: { proven: false } })
+    expect(await answerEthRpc(read('eth_getLogs', [{ blockHash: `0x${'ab'.repeat(32)}` }]), source())).toMatchObject({ ok: true, result: [], answeredBy: { proven: true } })
   })
 
   it('answers as the fixture, proving nothing, when the source is the test endpoint', async () => {

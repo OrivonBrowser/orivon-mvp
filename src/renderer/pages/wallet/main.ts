@@ -8,7 +8,6 @@ import { pathFor, placeFor } from './router.js'
 import type { Place } from './router.js'
 import { PageState } from './state.js'
 import type { PageContext } from './types.js'
-import { hideReveal } from './views/reveal.js'
 import { sidebar } from './views/sidebar.js'
 
 const SUBTITLE = 'The accounts that hold your keys. Sites ask for an address; the keys never leave your computer.'
@@ -34,12 +33,7 @@ function drawnPlace (): Place {
 function context (): PageContext {
   return {
     isPrivate: state.isPrivate,
-    available: state.available,
-    keyring: state.keyring,
     accounts: state.accounts,
-    unreadable: state.unreadable,
-    blocked: state.blocked,
-    asides: state.asides,
     sparedKeys: state.sparedKeys,
     keysBlocked: state.keysBlocked,
     keyAsides: state.keyAsides,
@@ -77,8 +71,7 @@ function navigate (path: string): void {
 
 async function reload (): Promise<void> {
   await state.fetch()
-  // The import form keeps what is typed in it: nothing redraws it while it is open.
-  if (drawnPlace().view !== 'import') redrawKeepingFocus(app, draw)
+  redrawKeepingFocus(app, draw)
 }
 
 async function start (): Promise<void> {
@@ -101,8 +94,6 @@ async function start (): Promise<void> {
     place = placeFor(location.pathname, location.search, location.hash).place
     draw()
   })
-  // The words are not left on a page that is going away.
-  window.addEventListener('pagehide', () => { hideReveal(context()) })
   state.onChange(() => { void reload() })
 }
 

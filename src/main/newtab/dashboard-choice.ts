@@ -74,19 +74,25 @@ export function dashboardOriginLeft (before: readonly IntegrationEntry[], after:
   return origin !== undefined && activeDashboardRow(after)?.origin !== origin ? origin : undefined
 }
 
+/** The dashboard a row is: its page in its site's own origin and the session that serves the files it was installed with. Undefined when it cannot be served: no hash of the accepted files, or an entry that is no path of the bundle. */
+export function dashboardOfRow (row: IntegrationEntry, bundleHash: string | undefined): IntegrationDashboard | undefined {
+  const { origin, declaration } = row
+  if (origin === undefined || declaration === undefined) return undefined
+  const path = declaration.entry === undefined ? null : entryCanonicalPath(origin, declaration.entry)
+  const partition = dashboardPartition(origin, declaration.id)
+  if (bundleHash === undefined || path === null || partition === null) return undefined
+  return { kind: 'integration', entry: row, origin, declarationId: declaration.id, url: `${origin}${path}`, partition, bundleHash }
+}
+
 export function chooseDashboard (inputs: DashboardInputs): DashboardChoice {
   const row = activeDashboardRow(inputs.entries)
-  if (row === undefined || row.origin === undefined || row.declaration === undefined) return BUILTIN
-  if (inputs.privateSession && !allowedInPrivateWindows(row)) return BUILTIN
-  const bundleHash = inputs.bundleHashOf(row)
-  const path = row.declaration.entry === undefined ? null : entryCanonicalPath(row.origin, row.declaration.entry)
-  const partition = dashboardPartition(row.origin, row.declaration.id)
-  if (bundleHash === undefined || path === null || partition === null) return BUILTIN
-  const { origin } = row
-  const notice = (reason: FallbackReason): DashboardChoice => ({ pick: { kind: 'builtin' }, notice: { id: row.id, name: row.name, origin: shown(origin), reason } })
+  if (row === undefined || (inputs.privateSession && !allowedInPrivateWindows(row))) return BUILTIN
+  const pick = dashboardOfRow(row, inputs.bundleHashOf(row))
+  if (pick === undefined) return BUILTIN
+  const notice = (reason: FallbackReason): DashboardChoice => ({ pick: { kind: 'builtin' }, notice: { id: row.id, name: row.name, origin: shown(pick.origin), reason } })
   if (inputs.failedToLoad.has(row.id)) return notice('did-not-load')
   if (inputs.healthOf(row).status === 'failing') return notice('failing')
-  return { pick: { kind: 'integration', entry: row, origin: row.origin, declarationId: row.declaration.id, url: `${row.origin}${path}`, partition, bundleHash } }
+  return { pick }
 }
 
 function shown (origin: string): string {

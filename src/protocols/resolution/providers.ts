@@ -43,6 +43,11 @@ export interface NameResolver {
   resolve: (name: string, signal?: AbortSignal, report?: StepReport, options?: ResolveOptions) => Promise<NameRecord[]>
   /** False while the resolver has nothing to ask (no installed resolver is on for its namespace): the registry then does not count it among the resolvers that failed. Absent: always available. */
   available?: () => boolean
+  /**
+   * Why every name of the namespace is held while no row can answer it, when the cause is that the name resolver the build lists for it is not added yet (`NameRow.closed`): the
+   * words a page says (`closed-namespace.ts`). The registry then says so, and never that no resolver is on. Absent, or undefined: the namespace is not closed.
+   */
+  closed?: () => string | undefined
   /** The id to report for the list `resolve` returned, for a resolver made of several (the built-in ones, then an installed one): the one that answered. Absent: `id`. */
   answeredBy?: (records: readonly NameRecord[]) => string
   /** The handle main gave the row of the person's order whose records `resolve` returned, for a resolver made of the rows of a group. Absent: none, or no row was behind the answer. */

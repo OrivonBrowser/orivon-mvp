@@ -3,7 +3,7 @@ import { parseTransaction, serializeTransaction } from 'viem'
 import { mnemonicToAccount } from 'viem/accounts'
 import type { TransactionSerializableEIP1559 } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
 import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import { planWrite } from '../../../protocols/ethfs/write.js'
@@ -13,7 +13,7 @@ import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createConnections } from '../connections.js'
 import type { SeriesProgress } from '../series-store.js'
 import { createWalletConnect } from '../wallet-connect.js'
-import { PHRASE_A } from './keystore-support.js'
+import { PHRASE_A } from './phrases.js'
 import { call, nodeAnswers, OTHER_CONTRACT, PAYEE, recordingDoor, rowOf } from './series-support.js'
 import { codeOf, INTEGRATION, MINED, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
@@ -192,7 +192,8 @@ describe('a plan of storage asked for by an integration', () => {
     await untilEnds(fixture, (await askFor(fixture, planOf(await storage(3)))).id)
     const count = (fn: string): number => fixture.netCalls.filter((entry) => entry.fn === fn).length
     expect(count('getTransactionCount')).toBe(1)
-    expect(count('chainId')).toBeLessThanOrEqual(1)
+    // The wallet reads the chain id once to place the transaction and the Crypto once to prepare: two for the whole plan, never one each.
+    expect(count('chainId')).toBeLessThanOrEqual(2)
   })
 })
 
@@ -465,7 +466,7 @@ describe('who may ask for a plan', () => {
     fixture.auto.answer = 'confirm'
     fixture.newTab(4)
     const plan = planOf(await storage(1))
-    for (const caller of [ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL, NAMES_PRINCIPAL]) {
+    for (const caller of [ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL]) {
       for (const [fn, args] of [['sendPlan', [plan]], ['planStatus', ['a']], ['planCancel', ['a']]] as const) {
         expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, [...args], { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe('denied')
       }

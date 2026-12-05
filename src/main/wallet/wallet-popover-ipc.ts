@@ -16,7 +16,7 @@ export type WalletPopoverCommand =
   | { type: 'summary' }
   /** Copies the address of one row of the view last sent. */
   | { type: 'copyAddress', account: string, chain: PopoverChain }
-  /** The wallet page, the backup of the account shown, or the import of a recovery phrase. */
+  /** The wallet page, the Accounts list where an Account is set up and backed up, or the send page. */
   | { type: 'openWallet', to: WalletTarget }
   /** The Ethereum node row, when the node is off: Settings, where it is switched on. No argument. */
   | { type: 'openSettings' }
@@ -44,7 +44,7 @@ const SET_ASIDE_GUARD_MS = 500
 const SET_ASIDE_WINDOW_MS = 10_000
 
 const CHAINS: readonly unknown[] = ['ethereum', 'bitcoin', 'nostr']
-const TARGETS: readonly unknown[] = ['wallet', 'backup', 'import', 'send']
+const TARGETS: readonly unknown[] = ['wallet', 'accounts', 'send']
 
 /** What main does for the popover; each is the window's own, never something the page names. */
 export interface WalletPopoverActions {
@@ -262,7 +262,7 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
         return true
       }
       case 'openWallet':
-        if (TARGETS.includes(command.to)) setImmediate(() => { actions.openPage(actions.summary.addressOf(command.to, last?.shown)) })
+        if (TARGETS.includes(command.to)) setImmediate(() => { actions.openPage(actions.summary.addressOf(command.to)) })
         return undefined
       case 'openSettings':
         setImmediate(actions.openSettings)

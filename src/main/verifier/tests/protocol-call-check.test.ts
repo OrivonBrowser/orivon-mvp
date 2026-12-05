@@ -41,11 +41,11 @@ describe('a protocol-call from the verifier host', () => {
     for (const forged of ['', 'short', 'abcDEF_-123abcDEF_-123x', 'abcDEF_-123abcDEF_-12!', 7, null, {}]) expect(isFromHost(call({ scope: forged })), String(forged)).toBe(false)
   })
 
-  it('names the tunnel of the load only as one of the three the browser has, or none', () => {
+  it('names the tunnel of the load as one a website can have, or none, and takes no other route for it', () => {
     for (const route of ['nym', 'socks5', 'integration']) expect(isFromHost(call({ route })), route).toBe(true)
-    for (const forged of ['direct', 'Nym', '', 'nym ', 'tor', 7, null, {}, ['nym']]) expect(isFromHost(call({ route: forged })), String(forged)).toBe(false)
+    expect(isFromHost(call({ call: mount(), route: 'nym' }))).toBe(true)
+    for (const forged of ['direct', 'Nym', 'NYM', '', 'nym ', 'tor', 7, null, true, {}, ['nym']]) expect(isFromHost(call({ route: forged })), String(forged)).toBe(false)
   })
-
   it('names the space by an opaque key and a deadline within the most a call may take', () => {
     expect(isFromHost(call({ partition: '' }))).toBe(false)
     expect(isFromHost(call({ partition: 'a/b' }))).toBe(false)

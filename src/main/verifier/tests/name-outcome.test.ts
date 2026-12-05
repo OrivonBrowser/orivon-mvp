@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_ADDRESS_RECORDS } from '../../../protocols/verifier-host/address-records.js'
 import { mountCeilingMs } from '../../../protocols/verifier-host/pace.js'
+import { MAX_ETH_PROVIDERS } from '../../../protocols/verifier-host/protocol.js'
 import type { FromHost, TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
 import type { Profile } from '../../route/site-partition.js'
 import type { HostSupervisor } from '../host-supervisor.js'
@@ -122,6 +123,16 @@ describe('an outcome against the rows of the group of the host', () => {
     expect(outcomeFits('a.sol', ENGINE, rows)).toBe(admitted)
   })
 
+  it('never admits the engine, or an address, for a name under a closed namespace, whatever state its row names: a host that lies cannot send the name to DNS', () => {
+    const closed = (state?: 'on' | 'off'): NameChainEntry => ({ ...engine('.sol', state), closed: 'it is being added now' })
+    for (const state of [undefined, 'on', 'off'] as const) {
+      expect(outcomeFits('a.sol', ENGINE, [closed(state)]), `closed ${String(state)}`).toBe(false)
+      expect(outcomeFits('a.sol', ADDRESS, [closed(state), row('*', 'r2', { code: 'NAMES_0_3' })]), `address, closed ${String(state)}`).toBe(false)
+    }
+    expect(outcomeFits('a.sol', { kind: 'stop', reason: 'unavailable' }, [closed()]), 'the page of the closure is allowed').toBe(true)
+    expect(outcomeFits('a.zed', ENGINE, [closed(), engine('*')]), 'every other name keeps its path').toBe(true)
+  })
+
   it('reads the group of `*` for a domain with no group, and never for one that has its own', () => {
     expect(outcomeFits('a.zed', ENGINE, [row('.sol', 'r1'), engine('*')])).toBe(true)
     expect(outcomeFits('a.sol', ENGINE, [row('.sol', 'r1'), engine('*')])).toBe(false)
@@ -179,7 +190,7 @@ function withHole (list: string[]): string[] {
 
 describe('the reply to a question of what becomes of a host', () => {
   it('is an outcome the chain can end in', () => {
-    for (const value of [{ kind: 'content' }, { kind: 'engine' }, { kind: 'address', addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'] }, { kind: 'stop', reason: 'not-found' }, { kind: 'stop', reason: 'stopped' }, { kind: 'stop', reason: 'revoked' }]) {
+    for (const value of [{ kind: 'content' }, { kind: 'engine' }, { kind: 'address', addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'] }, { kind: 'address', addresses: ['93.184.216.34'], provedBy: ['n0123456789ab', 'nunnamed'] }, { kind: 'address', addresses: ['93.184.216.34'], provedBy: [] }, { kind: 'stop', reason: 'not-found' }, { kind: 'stop', reason: 'stopped' }, { kind: 'stop', reason: 'revoked' }]) {
       expect(isNameOutcome(value)).toBe(true)
       expect(isHostReplyValue('name-outcome', value)).toBe(true)
     }
@@ -199,7 +210,11 @@ describe('the reply to a question of what becomes of a host', () => {
     ['an address that is undefined', { kind: 'address', addresses: [undefined] }],
     ['addresses that are holes of a list', { kind: 'address', addresses: new Array(3) }],
     ['a list with a hole between two addresses', { kind: 'address', addresses: withHole(['93.184.216.34', '93.184.216.36', '93.184.216.35']) }],
-    ['more addresses than a resolver may say', { kind: 'address', addresses: Array.from({ length: MAX_ADDRESS_RECORDS + 1 }, (_, index) => `93.184.216.${String(index + 1)}`) }]
+    ['more addresses than a resolver may say', { kind: 'address', addresses: Array.from({ length: MAX_ADDRESS_RECORDS + 1 }, (_, index) => `93.184.216.${String(index + 1)}`) }],
+    ['proving providers that are not a list', { kind: 'address', addresses: ['93.184.216.34'], provedBy: 'n0123456789ab' }],
+    ['a proving provider that is not in the form main names one', { kind: 'address', addresses: ['93.184.216.34'], provedBy: ['Not A Handle'] }],
+    ['a proving provider that is not text', { kind: 'address', addresses: ['93.184.216.34'], provedBy: [7] }],
+    ['more proving providers than a list holds', { kind: 'address', addresses: ['93.184.216.34'], provedBy: Array.from({ length: MAX_ETH_PROVIDERS + 1 }, (_, index) => `n${String(index)}`) }]
   ])('is refused for %s', (_what, value) => {
     expect(isNameOutcome(value)).toBe(false)
     expect(isHostReplyValue('name-outcome', value)).toBe(false)

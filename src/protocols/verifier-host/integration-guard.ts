@@ -19,8 +19,6 @@ export type NameLookup = (name: string) => Promise<readonly string[]>
 export interface HostResolvers {
   /** The host's lookup for the names it fetches (a gateway, a name service). */
   readonly resolveHost: NameLookup
-  /** The lookup for what the person asked to run outside the tunnel. */
-  readonly resolveOutside: NameLookup
 }
 
 /** Throws for a host under a domain the live paths hold as found for a proxy, whatever its state, before anything is asked or sent. */
@@ -29,8 +27,8 @@ function refuseFoundHost (paths: LiveNamePaths, host: string): void {
   if (found !== undefined) throw new Error(foundNameWords(host, found))
 }
 
-/** `own` and `outside`, each rejecting for a host under a found domain, and for a host the live paths put on the integration path, before it is called. */
-export function guardHostResolvers (paths: LiveNamePaths, resolvers: { readonly own: NameLookup, readonly outside: NameLookup }): HostResolvers {
+/** `own`, rejecting for a host under a found domain, and for a host the live paths put on the integration path, before it is called. */
+export function guardHostResolvers (paths: LiveNamePaths, resolvers: { readonly own: NameLookup }): HostResolvers {
   const pathOf = (name: string): 'integration' | 'engine' => pathInSets(paths.current(), name)
   const guarded = (resolve: NameLookup): NameLookup => {
     const unrouted = withoutIntegrationHosts(resolve, pathOf)
@@ -39,7 +37,7 @@ export function guardHostResolvers (paths: LiveNamePaths, resolvers: { readonly 
       return await unrouted(name)
     }
   }
-  return { resolveHost: guarded(resolvers.own), resolveOutside: guarded(resolvers.outside) }
+  return { resolveHost: guarded(resolvers.own) }
 }
 
 /** Whether `host` has an empty label (a full stop at its end, or two in a row): a spelling a front refuses, so it is refused here whatever the road. */

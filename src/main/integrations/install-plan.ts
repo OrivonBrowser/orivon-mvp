@@ -7,7 +7,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { gluePathOf } from '../../integrations/component-files.js'
 import { claimedSchemes } from '../../integrations/claimed-schemes.js'
-import { keysOf } from '../../integrations/registry-model.js'
+import { rowKeysOf } from '../../integrations/registry-model.js'
 import { declaredRowsOf } from '../../integrations/load-rows.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
 import { isReservedNamespace, isReservedScheme } from '../../integrations/reserved.js'
@@ -33,20 +33,25 @@ import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { serverUnread } from './unread-server.js'
-import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, serverNotRead, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, noPackageName, packageNameHeld, packageNamesUnreadable } from './install-refusals.js'
+import { readsAsTheBrowser } from '../../protocols/resolution/records.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, serverNotRead, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, noPackageName, packageNameHeld, packageNamesUnreadable, namedAsBrowser } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { holderOfName, liveOriginsOf } from './package-names.js'
 import type { PackageNames, PackageRecord } from './package-names.js'
 import { siteOf } from './page-rows.js'
 import { paymentRefusals } from './payment-checks.js'
+import { judgeUses } from './left-off-uses.js'
+import type { JudgedUses, LeftOffUse } from './left-off-uses.js'
 import { grantsOf } from './planned-grants.js'
 import type { PlannedGrant } from './planned-grants.js'
 import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
 import { installReachRefusals } from './reach-checks.js'
+import type { ReachView } from './reach-checks.js'
 
 export type { Refusal, RefusalCode } from './install-refusals.js'
+export type { LeftOffUse } from './left-off-uses.js'
 export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
 export { ACCOUNT_DETAIL, CRYPTO_WORDS, grantsOf } from './planned-grants.js'
 export type { PlannedGrant } from './planned-grants.js'
@@ -146,7 +151,7 @@ function linkSchemeRefusals (declaration: Integration, context: DeclarationConte
 /** A declaration that runs as a page and names none has nothing to start, whatever this build can run. A data source that asks a server runs none. */
 function pageRefusal (declaration: Integration): Refusal | null {
   if (effectiveHosting(declaration) !== 'page' || declaration.entry !== undefined) return null
-  const runs = declaration.type === 'network-node' || declaration.type === 'crypto' || declaration.type === 'address-list' || declaration.type === 'ai-agent' || declaration.type === 'protocol' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
+  const runs = declaration.type === 'network-node' || declaration.type === 'crypto' || declaration.type === 'address-list' || declaration.type === 'ai-agent' || declaration.type === 'protocol' || (declaration.type === 'link-scheme' && declaration.opens === 'payment') || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
   return runs ? noPage(declaration.name) : null
 }
 
@@ -169,7 +174,13 @@ function unreadServerRefusal (declaration: Integration, entries: readonly Integr
   return serverUnread(declaration, entries) ? serverNotRead(declaration.name) : null
 }
 
-function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
+/** A declaration whose name reads as the browser's own: its name is drawn in the browser's own rows, so it would stand for Orivon there. */
+function nameRefusals (declaration: Integration): readonly Refusal[] {
+  return readsAsTheBrowser(declaration.name) ? [namedAsBrowser(declaration.name)] : []
+}
+
+/** `reach` is what the reach rules refuse of `uses`: all of it for a declaration that runs for its site, and for an install what stays once the optional uses it names are left off (`judgedUses`). */
+function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[], reach: readonly Refusal[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
   if (integrationPrincipal(origin, declaration.id) === null || isReservedOrigin(origin) || (isUnpackedOrigin(origin) && context.unpacked !== true)) return [unsafeOrigin(origin)]
   const turnedOff = context.revocationFor(subjectOfDeclaration(declaration, origin, declarationHashOf(declaration)))
@@ -180,6 +191,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   return [
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),
+    ...nameRefusals(declaration),
     ...governanceRefusals(declaration, origin, standards.view),
     ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
@@ -188,7 +200,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...accountRefusals(declaration, standards.view, alongside),
     ...paymentRefusals(declaration, uses, standards.view, alongside),
     ...(context.onTheFly === true ? onTheFlyWalletRefusals(declaration, origin) : context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
-    ...installReachRefusals(declaration, uses, standards.view),
+    ...reach,
     ...(cycle === null ? [] : [cycle])
   ]
 }
@@ -198,7 +210,16 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
  * only an install also refuses a private window (`buildInstallPlan`).
  */
 export function checkDeclaration (declaration: Integration, context: DeclarationContext): readonly Refusal[] {
-  return checksOf(declaration, context, plannedUses(declaration, context.standards))
+  const uses = plannedUses(declaration, context.standards)
+  return checksOf(declaration, context, uses, installReachRefusals(declaration, uses, context.standards.view))
+}
+
+/**
+ * The uses of `declaration` the reach rules leave it, and the optional ones they refuse, which are left off. An integration is added with the first and never given the second; a declaration
+ * a site runs for itself is refused whole (`checkDeclaration`), since there is no question for it to say what was left off in.
+ */
+export function judgedUses (declaration: Integration, uses: readonly PlannedUse[], view: ReachView): JudgedUses {
+  return judgeUses(declaration, uses, (considered) => installReachRefusals(declaration, considered, view))
 }
 
 export interface PlanItem {
@@ -212,12 +233,15 @@ export interface PlanItem {
   /** The rows to add, one for each key the declaration lists. */
   readonly entries: readonly NewInstalled[]
   readonly grants: readonly PlannedGrant[]
+  /** The uses the integration is offered and can be granted: its declared uses less `leftOff`. */
   readonly uses: readonly PlannedUse[]
+  /** The optional uses a reach rule of this version refuses to the integration: it is added without them, and nothing offers or grants them. */
+  readonly leftOff: readonly LeftOffUse[]
   /** The paths in the site's bundle that the integration needs at run time; empty when it runs from its declaration alone. */
   readonly files: readonly string[]
   /** Why the item cannot be installed; empty when it can. */
   readonly refusals: readonly Refusal[]
-  /** The declaration holds no grant and uses no code, so an install adds it without a question: a library. */
+  /** The declaration holds no grant and uses no code, and leaves nothing off, so an install adds it without a question: a library. */
   readonly asksNothing: boolean
 }
 
@@ -306,11 +330,12 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const origin = read.canonicalOrigin
   const principal = integrationPrincipal(origin, declaration.id)
   const declarationHash = declarationHashOf(declaration)
-  const uses = plannedUses(declaration, deps.standards)
+  const declared = plannedUses(declaration, deps.standards)
+  const judged = judgedUses(declaration, declared, deps.standards.view)
   const entries = deps.integrations.entries()
   const id = registryIdOf(origin, declaration)
   const refusals = [
-    ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}), ...(deps.unpacked === true ? { unpacked: true as const } : {}) }, uses),
+    ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}), ...(deps.unpacked === true ? { unpacked: true as const } : {}) }, declared, judged.refusals),
     ...libraryRefusals(declaration, others, origin, kept, entries),
     ...(deps.integrations.holdsUnreadableId(id) && !entries.some((entry) => entry.id === id) ? [heldEntryRefusal(deps.integrations, id, declaration.name)] : [])
   ]
@@ -321,14 +346,15 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
     declaration,
     declarationHash,
     entries: [
-      ...keysOf(declaration).map((key): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key, installedAt: deps.now() })),
+      ...rowKeysOf(declaration, read.manifest.package?.gui).map((key): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key, installedAt: deps.now() })),
       ...declaredRowsOf(declaration).map((facts): NewInstalled => ({ builtIn: false, origin, declaration, declarationHash, key: facts.record, installedAt: deps.now(), row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } }))
     ],
     grants,
-    uses,
+    uses: judged.uses,
+    leftOff: judged.leftOff,
     files: filesOf(declaration),
     refusals,
-    asksNothing: grants.length === 0 && uses.length === 0
+    asksNothing: grants.length === 0 && judged.uses.length === 0 && judged.leftOff.length === 0
   }
 }
 
@@ -390,6 +416,7 @@ function packageOf (deps: InstallPlanDeps, read: FirstManifestApp): { readonly o
   if (!holdsName(holder, origin)) return { ok: false, refusal: packageNameHeld(name, holder ?? origin, origin) }
   const own = read.manifest.name
   const title = typeof own === 'string' && own.length > 0 ? own.slice(0, TITLE_LENGTH) : siteOf(origin)
+  if (readsAsTheBrowser(title)) return { ok: false, refusal: namedAsBrowser(title) }
   const info = read.manifest.package
   return { ok: true, package: { name, record: { origin, name, title, ...(info === undefined ? {} : { info }) } } }
 }

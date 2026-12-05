@@ -4,17 +4,21 @@ import type { RegistryEdit, RegistryReplacement } from '../../../integrations/re
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
-import { cryptoSource, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID } from '../builtins.js'
+import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+import { cryptoSource } from '../builtins.js'
 import { createCryptoReplace, replaceQuestion } from '../crypto-replace.js'
 import type { CryptoReplaceDeps } from '../crypto-replace.js'
 
 const nostr: Integration = { type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes: ['NOSTR_0_1'] }
 const ROW = { id: `${ORIGIN}#test-nostr`, key: 'NOSTR_0_1' }
+/** A build's own Crypto of a coin an installed one takes the place of: the build ships none of Nostr, so the row stands for the kind of row Replace asks about. */
+const NOSTR_CRYPTO_ID = 'builtin:test-own-nostr'
+const OWN_NOSTR: NewBuiltIn = { builtIn: true, id: NOSTR_CRYPTO_ID, type: 'crypto', key: 'NOSTR_0_1', name: 'Orivon Nostr', provides: ['NOSTR_0_1'], installedAt: 0 }
 const BUILT_IN = { id: NOSTR_CRYPTO_ID, key: 'NOSTR_0_1' }
 const pressed = (response: number): QuestionResult => ({ response, checkboxChecked: false, clicked: true })
 
 function setup (extra: Partial<CryptoReplaceDeps> = {}, answer: QuestionResult = pressed(1), privateSession = false, refusal: 'list-unreadable' | undefined = undefined) {
-  let entries: readonly IntegrationEntry[] = seeded(...cryptoSource(), installed(nostr, 'NOSTR_0_1'))
+  let entries: readonly IntegrationEntry[] = seeded(...cryptoSource(), OWN_NOSTR, installed(nostr, 'NOSTR_0_1'))
   const asked: QuestionSpec[] = []
   const service: CryptoReplaceDeps['service'] = {
     entries: () => entries,
@@ -61,7 +65,7 @@ describe('replacing the Crypto of a coin', () => {
   it('makes a Crypto for a coin the build does not run the default with no question, and no offer is made for it', async () => {
     const other: Integration = { type: 'crypto', id: 'other-monero', name: 'Other Monero', codes: ['XMR_0_1'] }
     const { replace, ask, asked, set, stateOf } = setup()
-    set(seeded(...cryptoSource(), installed(other, 'XMR_0_1')))
+    set(seeded(...cryptoSource(), OWN_NOSTR, installed(other, 'XMR_0_1')))
     const ref = { id: `${ORIGIN}#other-monero`, key: 'XMR_0_1' }
     await replace.offer([ref], ask)
     expect(asked).toEqual([])
@@ -71,11 +75,15 @@ describe('replacing the Crypto of a coin', () => {
   })
 
   it('replaces on the second button, leaves the old one idle and the other coins alone', async () => {
-    const { replace, ask, stateOf } = setup()
+    const bitcoin: Integration = { type: 'crypto', id: 'test-bitcoin', name: 'Test Bitcoin', codes: ['BTC_0_1'] }
+    const { replace, ask, set, stateOf } = setup()
+    set(seeded(...cryptoSource(), OWN_NOSTR, installed(nostr, 'NOSTR_0_1'), installed(bitcoin, 'BTC_0_1')))
+    const bitcoinRow = { id: `${ORIGIN}#test-bitcoin`, key: 'BTC_0_1' }
+    expect(await replace.use(bitcoinRow, ask)).toEqual({ ok: true })
     expect(await replace.use(ROW, ask)).toEqual({ ok: true })
     expect(stateOf(ROW.id, ROW.key)).toBe('on')
     expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('idle')
-    expect(stateOf(ETH_CRYPTO_ID, 'ETH_0_1')).toBe('on')
+    expect(stateOf(bitcoinRow.id, bitcoinRow.key)).toBe('on')
   })
 
   it.each([
@@ -156,7 +164,7 @@ describe('replacing the Crypto of a coin', () => {
   })
 
   it('writes the question with a name that is not the coin\'s as the code', () => {
-    const entries = seeded(...cryptoSource(), installed({ ...nostr, codes: ['XMR_0_1'] }, 'XMR_0_1'))
+    const entries = seeded(...cryptoSource(), OWN_NOSTR, installed({ ...nostr, codes: ['XMR_0_1'] }, 'XMR_0_1'))
     const next = entries.find((row) => row.key === 'XMR_0_1') as IntegrationEntry
     const current = entries.find((row) => row.id === NOSTR_CRYPTO_ID) as IntegrationEntry
     expect(replaceQuestion(next, current).title).toContain('Replace your XMR_0_1 support')

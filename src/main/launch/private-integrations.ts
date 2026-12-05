@@ -1,7 +1,7 @@
 // The integrations a private session starts with: each installed one the opening profile has not switched off and allows in
-// private windows, with the record of what the person accepted for it, the code grants of its own principal and the bundle of
-// its site that it runs from. A few small files, so the copy is synchronous and runs before anything reads the folder. Never a
-// site's grants (the offering site is not the integration), never an integration the switch has not let in. Every integration
+// private windows, with the record of what the person accepted for it, the code grants of its own principal, the capability grants the
+// ledger holds for that principal (the kinds and their patterns, never the paths a person picked) and the bundle of its site that it
+// runs from. A few small files, so the copy is synchronous and runs before anything reads the folder. Never a site's grants (the offering site is not the integration), never an integration the switch has not let in. Every integration
 // is copied on its own, because Windows may hold a file open in the profile's process: one that cannot be copied is left out
 // and logged, never raised (a private window must open whatever happens here). An Account that keeps its keys in its own storage takes
 // a copy of that storage along, so the same keys sign in the private window and are gone with the session; one whose storage cannot
@@ -15,6 +15,7 @@ import { copyFileSync, cpSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { nodeCodeGrantStorage } from '../../broker/grants/node-code-grant-storage.js'
+import { nodeLedgerStorage } from '../../broker/grants/node-ledger-storage.js'
 import { originHash } from '../../broker/grants/origin-hash.js'
 import { allowedInPrivateWindows, groupOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -38,6 +39,8 @@ export interface PrivateIntegrationsOptions {
   readonly copyFolder?: (from: string, to: string) => void
   /** Copies the storage folders of an Account's host; a test makes it fail or watches it. */
   readonly copyStorage?: (from: string, to: string) => void
+  /** Copies the ledger's capability grants of one principal; a test makes it fail or watches it. */
+  readonly copyRows?: (from: string, into: string, principal: string) => void
 }
 
 /** What of a host's session folder an Account's keys can live in: its databases and files, never its cookies, caches or worker registrations. */
@@ -75,6 +78,21 @@ function copyBundle (from: string, to: string): void {
     force: true,
     filter: (source) => !(dirname(source) === from && basename(source) === 'staging') && !lstatSync(source).isSymbolicLink()
   })
+}
+
+/** The capability grants the profile's ledger holds for `principal`, put in the session's ledger: the kinds and the patterns each is granted over, which the session's broker restores against the declaration as the profile's does. Throws when they cannot be written. */
+function copyLedgerRows (from: string, into: string, principal: string): void {
+  const rows = nodeLedgerStorage(from).readGrants(principal)
+  if (rows !== undefined && Object.keys(rows).length > 0) nodeLedgerStorage(into).writeGrants(principal, rows)
+}
+
+/** Takes back what `copyLedgerRows` wrote for `principal`; a folder that cannot be touched holds nothing of it. */
+function dropLedgerRows (into: string, principal: string): void {
+  try {
+    nodeLedgerStorage(into).deleteGrants(principal)
+  } catch {
+    // Nothing was written there, or it cannot be removed: the session lists no row for this principal either way.
+  }
 }
 
 /** Where the host of an installed Account keeps its session below a profile folder; null for one whose origin keeps nothing on disk. */
@@ -186,6 +204,7 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
   const copy = options.copyFile ?? copyOne
   const copyFolder = options.copyFolder ?? copyBundle
   const copyStorage = options.copyStorage ?? copyStorageFolders
+  const copyRows = options.copyRows ?? copyLedgerRows
   try {
     copyRevocations(from, into, copy, log)
     copyPackageNames(from, into, copy, log)
@@ -252,6 +271,18 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
         log(`[private] the files of ${origin} could not be copied, so ${ids.join(', ')} does not run in this private window: ${String(error)}`)
       }
     }
+    const copiedRows: string[] = []
+    for (const [id, { principal }] of [...kept]) {
+      try {
+        copyRows(from, into, principal)
+        copiedRows.push(principal)
+      } catch (error) {
+        dropLedgerRows(into, principal)
+        rmSync(codesPath(into, principal), { force: true })
+        kept.delete(id)
+        log(`[private] the grants of ${id} could not be copied, so it does not run in this private window: ${String(error)}`)
+      }
+    }
     const handBack = groupsLeftOut(installed, kept)
     if (kept.size === 0 && widgets.length === 0 && handBack.length === 0) return []
     const principals = new Set([...kept.values()].map((held) => held.principal))
@@ -264,6 +295,7 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
       // What the session follows is the profile these were first copied from: a private session writes none of its own changes to disk, so a window opened from it has nothing newer to follow there.
       if (kept.size > 0) writePrivateSource(into, readPrivateSource(from) ?? from)
     } catch (error) {
+      for (const principal of copiedRows) dropLedgerRows(into, principal)
       for (const path of [...copiedCodes, ...copiedBundles, ...(copiedKeys === undefined ? [] : [copiedKeys]), join(into, INTEGRATIONS_DIR, GRANTS_FILE), join(into, INTEGRATIONS_DIR, PRIVATE_SOURCE_FILE)]) rmSync(path, { recursive: true, force: true })
       log(`[private] the integrations could not be listed for this private window, so none runs in it: ${String(error)}`)
       return []

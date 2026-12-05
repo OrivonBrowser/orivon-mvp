@@ -1,8 +1,8 @@
 // The files of the sites this build pre-installs, made for the browser to carry. Two kinds of site: a vendored site's folder under resources/preinstalled-sites/
 // is read as the site published it, and a package's folder under src/packages/ is put together from the `packet` its `packet.ts` exports (its pages, the page
 // scripts bundled from their sources, the files read as they are, and the manifest). Each is checked against the ids and hash its list records or computes (src/main/preinstalled/snapshot.ts)
-// and written to its own folder of the packet store beside the main build (out/main/packets/<store>/); electron.vite.config.ts embeds only each folder's name
-// and bundle hash in the main build. A build whose files differ from the list, a package whose manifest is not `orivon.<name>`, or an output folder that does not
+// and written to its own folder of the packet store beside the main build (out/main/packets/<store>/); electron.vite.config.ts embeds only each folder's name,
+// bundle hash, declared namespaces and look (its names and the digests of its marks) in the main build. A build whose files differ from the list, a package whose manifest is not `orivon.<name>`, or an output folder that does not
 // hold what was hashed fails.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
@@ -15,6 +15,9 @@ import { PREINSTALLED_SITES } from '../../../src/main/preinstalled/sites.js'
 import type { PreinstalledSite } from '../../../src/main/preinstalled/sites.js'
 import { checkSnapshot } from '../../../src/main/preinstalled/snapshot.js'
 import { originOf } from '../../../src/main/integrations/install-entry-points.js'
+import { lookOf } from '../../../src/main/preinstalled/look.js'
+import type { PacketLook } from '../../../src/main/preinstalled/look.js'
+import { declaredNamespaces } from '../../../src/main/preinstalled/namespaces.js'
 import { PACKETS_DIR, readPacketFolder, siteStore } from '../../../src/main/preinstalled/store.js'
 import type { EmbeddedPacket } from '../../../src/main/preinstalled/store.js'
 import { listedFiles } from '../../../src/main/shipped-bundle/listed-files.js'
@@ -40,6 +43,10 @@ export interface BuiltPacket {
   readonly site: PreinstalledSite
   /** The files the browser serves, by canonical path: the files the manifest lists and the site's hash tree when it published one. */
   readonly files: ReadonlyMap<string, Uint8Array>
+  /** The namespaces its name-resolution integrations declare, read from the checked manifest: the main build carries them, so they are closed to the router whatever the files are at run time. */
+  readonly namespaces: readonly string[]
+  /** Its names and the digests of its marks, read from the checked manifest and files: the main build carries them, so the look holds the packet whatever its files are at run time. */
+  readonly look: PacketLook
 }
 
 function filesUnder (folder: string): string[] {
@@ -55,9 +62,17 @@ export function folderFiles (root: string, site: PreinstalledSite): ReadonlyMap<
   return new Map(filesUnder(folder).map((path) => [`/${relative(folder, path).split(sep).join('/')}`, new Uint8Array(readFileSync(path))]))
 }
 
-/** A vendored site's folder, checked against what its list records. Throws, which fails the build, for a folder that is not that. */
+/**
+ * A vendored site's folder, checked against what its list records. Throws, which fails the build, for a folder that is not that, and for one whose manifest cannot be read: the build never
+ * embeds an empty look or no namespaces for a site it could not read.
+ */
 async function builtSite (root: string, site: PreinstalledSite): Promise<BuiltPacket> {
-  return { store: siteStore(site.folder), site, files: await checkSnapshot(site, folderFiles(root, site)) }
+  const files = await checkSnapshot(site, folderFiles(root, site))
+  const origin = originOf(site)
+  const read = await listedFiles(origin, files)
+  // Never embed no namespaces or no look for a manifest that cannot be read: the build would then close none of them to the router, so a name resolver the site adds would be asked of DNS meanwhile.
+  if (!read.ok) throw new Error(`${site.folder}: ${read.reason}`)
+  return { store: siteStore(site.folder), site, files, namespaces: declaredNamespaces(read.manifest.integrations ?? [], site.ids), look: lookOf(origin, read.manifest, read.listed) }
 }
 
 /**
@@ -74,14 +89,15 @@ export async function assemblePacket (listing: PacketListing, content: PacketCon
   const bytes = (value: string | Uint8Array): Uint8Array => typeof value === 'string' ? encoder.encode(value) : value
   const held = new Map<string, Uint8Array>(provided.map(([path, value]) => [path, bytes(value)]))
   held.set(MANIFEST_PATH, bytes(content.manifest(paths.map((path) => path.slice(1)))))
-  const read = await listedFiles(originOf(listing), held)
+  const origin = originOf(listing)
+  const read = await listedFiles(origin, held)
   if (!read.ok) throw new Error(`${listing.name}: ${read.reason}`)
   if (read.manifest.id !== `orivon.${listing.name}`) throw new Error(`${listing.name}: the manifest's id is ${read.manifest.id}, not orivon.${listing.name}`)
   const site: PreinstalledSite = { address: listing.address, folder: listing.name, ids: listing.ids, bundleHash: read.bundleHash, publisher: listing.publisher }
   const carried = await checkSnapshot(site, held)
   const left = [...held.keys()].filter((path) => !carried.has(path))
   if (left.length > 0) throw new Error(`${listing.name}: the manifest lists none of ${left.join(', ')}`)
-  return { store: listing.name, site, files: carried }
+  return { store: listing.name, site, files: carried, namespaces: declaredNamespaces(read.manifest.integrations ?? [], listing.ids), look: lookOf(origin, read.manifest, read.listed) }
 }
 
 /** What `<packagesDir>/<name>/packet.ts` exports as `packet`, bundled and run by the build: the package's own code, read without its Electron-tied parts. */
@@ -138,8 +154,8 @@ export async function builtPackets (root: string, { packets = PREINSTALLED_PACKE
   return built
 }
 
-/** What the main build carries of `built`: each folder's name and bundle hash, never a file. */
-export const carriedPackets = (built: readonly BuiltPacket[]): readonly EmbeddedPacket[] => built.map(({ store, site }) => ({ store, bundleHash: site.bundleHash }))
+/** What the main build carries of `built`: each folder's name, bundle hash, declared namespaces and look, never a file. */
+export const carriedPackets = (built: readonly BuiltPacket[]): readonly EmbeddedPacket[] => built.map(({ store, site, namespaces, look }) => ({ store, bundleHash: site.bundleHash, namespaces, look }))
 
 /** For each integration a site adds, the id a provider is asked about it under, written beside the build as a shipped integration's is. */
 export function preinstalledRecords (built: readonly BuiltPacket[]): readonly { readonly fileName: string, readonly source: string }[] {

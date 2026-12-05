@@ -105,8 +105,14 @@ const SPECS = {
   'passwords.autofill': { kind: 'bool', default: true },
   // Whether Orivon asks GitHub, once a day, if a newer release exists. It never installs anything. On by default; a person can turn it off.
   'updates.check': { kind: 'bool', default: true },
-  // Whether `.eth` names are proven by a light client that runs on this computer. Applied at once.
+  // An earlier version's switch of every light client. Nothing writes it now: the consumers that took the clients over carry an "off" of it once, each under a carried flag of its own (below, and the one beside the package's rows), and it stays as the person had it until the last has.
   'web3.lightClient': { kind: 'bool', default: true },
+  // Whether the earlier switch above was carried into the rows of the packages that took over the light clients' other half: set once their rows were switched off, so a row the person turns on later is not switched off at the next start.
+  'web3.lightClientCarried': { kind: 'bool', default: false },
+  // Whether the light client of the node Orivon still runs for the person is on: the switch of its row, which is the only thing that writes it. Applied at once.
+  'web3.nodeLightClient': { kind: 'bool', default: true },
+  // Whether the earlier switch was carried into that row: set once the row took an "off", so a row the person turns on later is not switched off at the next start. Apart from the flag above, so neither carry settles the other.
+  'web3.nodeLightClientCarried': { kind: 'bool', default: false },
   // Whether the light client asks Orivon's servers, or the ones named below: those replace Orivon's for the field they fill and are never added to them, and Orivon's are not asked when they fail. Applied at once.
   'web3.ethServers': { kind: 'enum', options: ['orivon', 'custom'], default: 'orivon', labels: { orivon: "Orivon's servers", custom: 'Your own servers' } },
   // The person's Ethereum servers, one address a line, asked in order, read only while the choice above is 'custom'; empty keeps Orivon's. An address may hold a key: the value is never logged or reported, and is shown masked.

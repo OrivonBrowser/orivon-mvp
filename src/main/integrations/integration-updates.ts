@@ -102,7 +102,7 @@ const BOUND_MS = 30_000
 const ROUNDS = 2
 
 /** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
-const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when Helios, the Ethereum light client, has synced.'
+const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the Ethereum node has synced.'
 
 /** What the person is told when they review an integration whose list and record disagree because an update could not be taken back completely: nothing says which files its declaration belongs to. */
 const UPDATE_UNDONE = 'An update of this integration could not be taken back completely, so what is listed no longer matches what you accepted for it. It stays off. Remove it and add it again.'

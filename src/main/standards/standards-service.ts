@@ -1,6 +1,7 @@
 // The standards of this process in one place: the registry (whose installing side is for the installer), the router
 // and its tracker, the providers that answer, and the connection levels shown beside them. `ctx.standards` is this.
 
+import type { Principal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { UseBudgets, UseRouter } from '../../broker/use-contracts.js'
@@ -11,22 +12,32 @@ import { liveRegistry, type LiveRegistry } from './live-registry.js'
 import { createStandardRouter, type CodeProvider, type ProviderTable, type StandardRouter } from './standard-router.js'
 import type { AskSpentSite } from './router-types.js'
 
+/** The provider whose turn a stand-in takes: its id, or a choice among the providers the person's order holds for the code (the last that serves a namespace, say); none chosen leaves it unasked. */
+export type InPlaceOf = string | ((rows: readonly CodeProvider[]) => CodeProvider | undefined)
+
+/** A test build's stand-in for a provider, and the provider whose turn in the person's order it takes. */
+export interface StandIn {
+  readonly provider: CodeProvider
+  readonly inPlaceOf: InPlaceOf
+}
+
 /** The providers that answer, and the person's order among them. */
 export interface ProviderBook extends ProviderTable {
   /**
-   * Adds a provider; `core` is for the browser's own, which alone answer a coreAnswered code. `ahead` is for a test build's stand-in for a node: the router
-   * asks it before every row of its codes (`ProviderTable.aheadFor`) and counts it when it checks whether anything answers one, and it is in no table anyone else reads. Throws on a second provider
-   * with the same id, on a code that is a profile (a provider answers the module's code), and on a key of a namespace
+   * Adds a provider; `core` is for the browser's own, which alone answer a coreAnswered code. `inPlaceOf` is for a test build's stand-in for a node or for names, and names the provider whose turn it takes (`InPlaceOf`): the
+   * router asks it at that provider's turn in the person's order (`ProviderTable.walkFor`) and counts it when it checks whether anything answers a code, and it is in no table anyone else reads.
+   * Throws on a second provider with the same id, on a code that is a profile (a provider answers the module's code), and on a key of a namespace
    * module that has no leading dot (`.eth`), which the router would never match.
    */
-  add (provider: CodeProvider, options?: { readonly core?: boolean, readonly ahead?: boolean }): void
+  add (provider: CodeProvider, options?: { readonly core?: boolean, readonly inPlaceOf?: InPlaceOf }): void
   remove (id: string): boolean
   /** Puts the providers named by `ids` first, in that order (a repeated id counts once), for one module code, never a profile; the others follow as they were added. */
   order (code: string, ids: readonly string[]): void
   /** The providers added for a module code, in the order `order` gave them, whatever table is in charge of `providersFor`. */
   held (code: string): readonly CodeProvider[]
-  /** The providers added with `ahead`, which the router asks before every row of the module code and counts as a provider of it; no other reader sees them. */
-  aheadFor (code: string): readonly CodeProvider[]
+  /** The providers added with `inPlaceOf` for a module code, with the provider each names; the router sees them only through `walkFor`. */
+  standInsFor (code: string): readonly StandIn[]
+  walkFor (code: string, caller?: Principal): readonly CodeProvider[]
   /** Puts `table` in charge of `providersFor`, for the router and for everyone who asks who would answer; `undefined` gives it back to the order kept here. */
   govern (table: ProviderTable | undefined): void
 }
@@ -90,7 +101,7 @@ const NAMESPACE_KEY = /^\.[^.\s]+$/
 function createProviderBook (registry: StandardRegistryView): ProviderBook {
   const ordinary: CodeProvider[] = []
   const core: CodeProvider[] = []
-  const ahead: CodeProvider[] = []
+  const standIns: StandIn[] = []
   const orders = new Map<string, readonly string[]>()
   let governing: ProviderTable | undefined
   const serving = (list: readonly CodeProvider[], code: string): readonly CodeProvider[] => list.filter((provider) => provider.codes.includes(code))
@@ -100,28 +111,34 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
     const first = ids.flatMap((id) => added.filter((provider) => provider.id === id))
     return [...first, ...added.filter((provider) => !ids.includes(provider.id))]
   }
+  const rowsOf = (code: string, caller?: Principal): readonly CodeProvider[] => governing === undefined ? held(code) : governing.providersFor(code, caller)
+  const standInsFor = (code: string): readonly StandIn[] => standIns.filter(({ provider }) => provider.codes.includes(code))
   return {
     add (provider, options = {}) {
       if (typeof provider.id !== 'string' || provider.id.length === 0) throw new Error('a provider needs an id')
       if (!Array.isArray(provider.codes)) throw new Error(`provider ${provider.id} needs the list of codes it answers`)
-      if ([...ordinary, ...core, ...ahead].some((held) => held.id === provider.id)) throw new Error(`provider ${provider.id} is already added`)
+      if ([...ordinary, ...core, ...standIns.map((standIn) => standIn.provider)].some((held) => held.id === provider.id)) throw new Error(`provider ${provider.id} is already added`)
       for (const code of provider.codes) {
         if (parseStandardCode(code)?.profile !== undefined) throw new Error(`provider ${provider.id} lists ${code}, a profile: list the module's code`)
         if (registry.lookup(code)?.keyedBy?.kind === 'namespace' && provider.keys?.some((key) => !NAMESPACE_KEY.test(key))) {
           throw new Error(`provider ${provider.id} serves ${code} by namespace: each key is a dot and a label, such as .eth`)
         }
       }
-      ;(options.core === true ? core : options.ahead === true ? ahead : ordinary).push(provider)
+      if (options.inPlaceOf === undefined) (options.core === true ? core : ordinary).push(provider)
+      else standIns.push({ provider, inPlaceOf: options.inPlaceOf })
     },
     remove (id) {
-      for (const list of [ordinary, core, ahead]) {
+      for (const list of [ordinary, core]) {
         const at = list.findIndex((provider) => provider.id === id)
         if (at !== -1) {
           list.splice(at, 1)
           return true
         }
       }
-      return false
+      const standIn = standIns.findIndex((each) => each.provider.id === id)
+      if (standIn === -1) return false
+      standIns.splice(standIn, 1)
+      return true
     },
     order (code, ids) {
       if (parseStandardCode(code)?.profile !== undefined) throw new Error(`${code} is a profile: order the module's code`)
@@ -131,9 +148,26 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
     govern (table) {
       governing = table
     },
-    providersFor: (code, caller) => governing === undefined ? held(code) : governing.providersFor(code, caller),
+    providersFor: rowsOf,
     coreFor: (code) => serving(core, code),
-    aheadFor: (code) => serving(ahead, code)
+    standInsFor,
+    // A stand-in is asked at the turn of the provider it names, with that provider behind it; with no row at all there is no order to keep, so the stand-ins alone.
+    walkFor (code, caller) {
+      const rows = rowsOf(code, caller)
+      const mine = standInsFor(code)
+      if (mine.length === 0) return rows
+      if (rows.length === 0) return mine.map(({ provider }) => provider)
+      const before = new Map<CodeProvider, CodeProvider[]>()
+      for (const { provider, inPlaceOf } of mine) {
+        const row = typeof inPlaceOf === 'string' ? rows.find((each) => each.id === inPlaceOf) : inPlaceOf(rows)
+        if (row !== undefined) before.set(row, [...(before.get(row) ?? []), provider])
+      }
+      return rows.flatMap((row) => {
+        const here = before.get(row) ?? []
+        before.delete(row)
+        return [...here, row]
+      })
+    }
   }
 }
 
@@ -145,7 +179,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
   let perRequest: (() => boolean) | undefined
   let spentAsker: (() => AskSpentSite | undefined) | undefined
   let noOffchain: ((party: string) => boolean) | undefined
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain })
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain, say: (line) => { console.warn(line) } })
   return {
     registry,
     view: registry.view,

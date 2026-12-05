@@ -477,7 +477,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     calls.add(held)
     open.set(principal, calls)
     let released = false
-    const authorization: UseAuthorization = {
+    return {
       caller: principal,
       code,
       fn,
@@ -494,7 +494,6 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
         else inFlight.set(key, left)
       }
     }
-    return authorization
   }
   return methods
 }

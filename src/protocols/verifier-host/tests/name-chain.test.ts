@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord, ResolutionFailure } from '../../resolution/records.js'
-import { chainTitle, isChainAvailable, outcomeOf, walkChain } from '../name-chain.js'
+import { chainClosedWhy, chainTitle, isChainAvailable, outcomeOf, walkChain } from '../name-chain.js'
 import type { AskRow, ChainRow, RowAnswer } from '../name-chain.js'
 
 const RECORD = { type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: { via: 'integration', provider: 'x', proven: false } } as unknown as NameRecord
@@ -27,6 +27,32 @@ const engine = (state: 'on' | 'off' = 'on'): ChainRow => ({ kind: 'engine', stat
 const run = async (rows: readonly ChainRow[], name = 'bob.sol') => await walkChain(rows, name, { signal: new AbortController().signal })
 
 describe('the rows of a chain', () => {
+  it('ends a name under a closed namespace in the words that its resolver is not added yet and why, never in "no usable record"', async () => {
+    const end = await run([{ kind: 'engine', state: 'off', closed: 'its install was refused: node-not-started' }], 'shop.eth')
+    expect(end).toMatchObject({ kind: 'stop', reason: 'unavailable' })
+    const error = end.kind === 'stop' ? end.error : undefined
+    expect(error?.said).toContain('shop.eth cannot be looked up yet')
+    expect(error?.said).toContain('for .eth names is not added (its install was refused: node-not-started)')
+    expect(error?.said).toContain('Nothing was looked up in DNS')
+    expect(error?.said).toContain('tries to add it again the next time it starts')
+    expect(error?.said).not.toContain('no usable record')
+    expect(error?.message).not.toContain('no usable record')
+  })
+
+  it('ends a group with no reason to give, and an engine row that is off alone, in "no usable record" as before', async () => {
+    expect(await run([engine('off')])).toMatchObject({ kind: 'stop', reason: 'not-found', error: { message: 'no usable record' } })
+  })
+
+  it('says a closed namespace is closed only while no row is available: the engine row\'s closure is not the cause of a row that was asked', async () => {
+    const asked: string[] = []
+    const end = await run([row('A', NOTHING, asked), { kind: 'engine', state: 'off', closed: 'it is being added now' }], 'shop.eth')
+    expect(asked).toEqual(['A'])
+    expect(end).toMatchObject({ kind: 'stop', reason: 'unavailable' })
+    expect(chainClosedWhy([{ kind: 'engine', state: 'off', closed: 'why' }])).toBe('why')
+    expect(chainClosedWhy([row('A', NOTHING, []), { kind: 'engine', state: 'off', closed: 'why' }])).toBeUndefined()
+    expect(chainClosedWhy([engine('off')])).toBeUndefined()
+  })
+
   it('skips a row that is off, and asks the next', async () => {
     const asked: string[] = []
     const end = await run([row('A', records('a'), asked, 'off'), row('B', records('b'), asked)])
@@ -64,6 +90,12 @@ describe('the rows of a chain', () => {
     const end = await run([row('A', NOTHING, asked), row('B', records('b'), asked), row('C', records('c'), asked)])
     expect(asked).toEqual(['A', 'B'])
     expect(end).toMatchObject({ kind: 'records', answeredBy: 'b' })
+  })
+
+  it('carries the providers an address answer was proven through to the outcome a front is told', async () => {
+    const end = await run([row('A', { kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'a', provedBy: ['na', 'nb'] }, [])])
+    expect(end).toEqual({ kind: 'addresses', addresses: ['93.184.216.34'], answeredBy: 'a', provedBy: ['na', 'nb'] })
+    expect(outcomeOf(end)).toEqual({ kind: 'address', addresses: ['93.184.216.34'], provedBy: ['na', 'nb'] })
   })
 
   it('takes addresses as the first answer too', async () => {

@@ -1,4 +1,4 @@
-// The fetch the Ethereum light client's lane is given: the lane's own (the net, the tunnel's front, the outside fetch, a tunnel
+// The fetch the Ethereum light client's lane is given: the lane's own (the net, the tunnel's front, a tunnel
 // profile's routed fetch) for the servers that are on the internet, and `local-rpc-fetch.ts` for those the person runs on this
 // computer or their home network, whichever route the lane travels. A local server is never sent through a proxy or a tunnel:
 // that would carry the request to the network of a tunnel's exit. Config the host cannot make sense of starts nothing.

@@ -78,6 +78,18 @@ interface uses {
   /// integration's own grants. `serving` is the `id` of the inbound call this
   /// one is made for, or none for a call on the integration's own behalf.
   call: func(code: string, function: string, args: list<value>, serving: option<u64>) -> result<value, failure>;
+
+  /// What a component says of a name's other records when the call it makes asks the person's wallet to sign the change of one record of that name: `inherited` (the
+  /// name has none of its own and reads a default the change ends), `set` (it has records of its own) or `unknown`. The sheet the person signs draws it among the
+  /// integration's own quoted words (`UseOptions.otherRecords`).
+  enum other-records {
+    inherited,
+    set,
+    unknown,
+  }
+
+  /// `call`, with what the component says of the name's other records. Any word but the three is read as an invalid call.
+  call-with: func(code: string, function: string, args: list<value>, serving: option<u64>, other-records: option<other-records>) -> result<value, failure>;
 }
 
 interface progress {

@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../../protocols/resolution/load-order.js'
+import { add } from '../../../integrations/registry-edit.js'
 import { integrationIdOf } from '../../../trust/integration-subject.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
-import { ORIGIN, grantFor, installed, nodeDeclaration, seeded } from '../../integrations/tests/support.js'
+import { ORIGIN, grantFor, installed, nodeDeclaration, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { entryIdOfRow, sourceLevelOf } from '../source-level.js'
 
 const BUNDLE = `sha256:${'ab'.repeat(32)}`
@@ -237,5 +238,30 @@ describe('sourceLevelOf for the row of a claimed scheme', () => {
     const { levelFor, integrationFor } = rig(FILED.installed, undefined)
     await levelFor(`${ROW}@ipfs`, 10)
     expect(integrationFor).toHaveBeenCalledWith(PINNED, 10)
+  })
+})
+
+// The router names the node of a handle main does not hold `node:<handle>` (`nodeRowsOf`), and that row is rated as no row is only while no row of the registry or the load order can
+// have that id: every id is `builtin:<name>`, `<origin>#<declaration id>` (an origin is a web origin or a local file's key, a declaration id has no colon) or `chrome-extension://<id>`.
+describe('sourceLevelOf for the row of a node main no longer holds', () => {
+  const GONE = 'node:n0123456789ab'
+
+  it('rates it on no integration, though every row the registry and the load order hold is rated Level 4', async () => {
+    const integrationFor = vi.fn(async () => ({}) as never)
+    const scores = { integrationFor, integrationKnown: vi.fn(() => ({ level: 4, by: 'Attila' }) as never), integrationPending: vi.fn(() => false) }
+    const levelFor = sourceLevelOf(registry(), scores)
+    for (const row of [GONE, 'node:nunnamed', 'node:', 'node:https', 'node:owner']) expect(await levelFor(row, 10)).toBe('not rated')
+    expect(integrationFor).not.toHaveBeenCalled()
+    for (const row of [ROW, 'https', 'owner', 'builtin:ens']) expect(await levelFor(row, 10)).toEqual({ level: 4, by: 'Attila' })
+  })
+
+  it('names no row a registry can hold: a built-in id starts `builtin:`, an installed id is a web origin or a file key and a declaration id without a colon', () => {
+    const rows = (input: Parameters<typeof add>[1]) => { const edit = add([], input); return edit.ok ? 'added' : edit.reason }
+    const builtIn = (id: string): Parameters<typeof add>[1] => ({ builtIn: true, id, type: 'name-resolution', key: '.eth', name: 'A node', installedAt: 2 })
+    expect(rows(builtIn('builtin:a-node'))).toBe('added')
+    expect(rows(builtIn(GONE))).toBe('invalid-entry')
+    expect(rows({ ...installed(resolverDeclaration('node:n0123456789ab', ['.eth']), '.eth') })).toBe('invalid-principal')
+    expect(rows({ ...installed(resolverDeclaration('names', ['.eth']), '.eth', 'node://n0123456789ab') })).toBe('invalid-principal')
+    expect(rows({ ...installed(resolverDeclaration('names', ['.eth']), '.eth') })).toBe('added')
   })
 })

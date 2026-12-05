@@ -164,6 +164,7 @@ export { PAY_LIMITS } from './pay.js'
 export type {
   StandardCode,
   UseOptions,
+  OtherRecordsWord,
   CodeHandle,
   CodeStream,
   UseResult,

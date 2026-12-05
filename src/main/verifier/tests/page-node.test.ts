@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { createPageNode, declaredListens, declaredLoopbackPort, declaredNodeOf } from '../page-node.js'
+import { HELD_RANGE_PORTS, createPageNode, declaredListens, declaredLoopbackPort, declaredNodeOf, portHolderOf } from '../page-node.js'
+import type { PortHolder } from '../page-node.js'
 
 const CODE = 'SOME_NET_0_1'
 
@@ -62,6 +63,52 @@ describe('the loopback ports every installed integration\'s declaration says its
       declares('c', {}),
       { principal: principal('d'), declaration: { type: 'crypto', id: 'd', name: 'd', codes: ['X_0_1'] } } as unknown as IntegrationEntry
     ])).toEqual([])
+  })
+})
+
+describe('what a declared range holds', () => {
+  const principal = (id: string): string => `integration:https://nodes.example#${id}`
+  const declares = (id: string, ...local: string[]): IntegrationEntry => ({
+    ...row({ id, listen: [] }),
+    principal: principal(id),
+    declaration: { type: 'network-node', id, name: id, hosting: 'page', entry: 'node.html', codes: [CODE], local: true, capabilities: { net: { tcp: { listen: { local } } } } }
+  } as IntegrationEntry)
+  const listening = (...held: Array<readonly [string, number[]]>) => (who: string): ReadonlySet<number> => new Set(held.find(([id]) => principal(id) === who)?.[1] ?? [])
+
+  it('is the whole declaration for a port and for a range of at most HELD_RANGE_PORTS ports, listening or not', () => {
+    expect(HELD_RANGE_PORTS).toBe(16)
+    expect(declaredListens([declares('a', '24451', '30000-30015')])).toEqual([
+      { principal: principal('a'), lo: 24_451, hi: 24_451 },
+      { principal: principal('a'), lo: 30_000, hi: 30_015 }
+    ])
+  })
+
+  it('is only the ports it listens on now for a wider range, so a declaration of every port keeps no other principal off a port it does not use', () => {
+    const wide = [declares('a', '1024-65535')]
+    expect(declaredListens(wide)).toEqual([])
+    expect(declaredListens(wide, listening(['a', [11_434, 11_435, 70_000]]))).toEqual([{ principal: principal('a'), lo: 11_434, hi: 11_435 }])
+    expect(declaredListens([declares('a', '30000-30016')], listening(['a', [29_999, 30_016]]))).toEqual([{ principal: principal('a'), lo: 30_016, hi: 30_016 }])
+  })
+
+  it('is held for those who listen on a port that several declare, and for all of them while none does', () => {
+    const both = [declares('a', '40000'), declares('b', '40000')]
+    expect(declaredListens(both)).toEqual([{ principal: principal('a'), lo: 40_000, hi: 40_000 }, { principal: principal('b'), lo: 40_000, hi: 40_000 }])
+    expect(declaredListens(both, listening(['b', [40_000]]))).toEqual([{ principal: principal('b'), lo: 40_000, hi: 40_000 }])
+    expect(declaredListens(both, listening(['a', [40_000]], ['b', [40_000]]))).toHaveLength(2)
+  })
+
+  it('keeps the rest of a range when one port of it goes to another principal', () => {
+    const found = declaredListens([declares('a', '40000-40003'), declares('b', '40001')], listening(['b', [40_001]]))
+    expect(found).toEqual([
+      { principal: principal('a'), lo: 40_000, hi: 40_000 },
+      { principal: principal('a'), lo: 40_002, hi: 40_003 },
+      { principal: principal('b'), lo: 40_001, hi: 40_001 }
+    ])
+  })
+
+  it('leaves a wide range of one principal out of a port another declares by name, which that one holds', () => {
+    const found = declaredListens([declares('a', '1024-65535'), declares('b', '1633')])
+    expect(found).toEqual([{ principal: principal('b'), lo: 1_633, hi: 1_633 }])
   })
 })
 
@@ -127,5 +174,69 @@ describe('a node that runs as an integration\'s page', () => {
     expect(changed).toHaveBeenCalledTimes(2)
     expect(moved).toHaveBeenCalledTimes(1)
     expect(node.refresh()).toBe(false)
+  })
+})
+
+describe('a node that runs as an integration\'s page is ready only on a port its page holds', () => {
+  const MISSING = 'No node is installed'
+  const NODE = { name: 'A node', port: 24_451, on: true, principal: 'integration:https://nodes.example#node' }
+
+  it('says it is starting while nobody listens on its port, and failed, with the port, while another principal does', () => {
+    let holder: PortHolder | undefined = 'nobody'
+    const asked: Array<[string, number]> = []
+    const node = createPageNode({ node: () => NODE, missing: MISSING, holder: (principal, port) => { asked.push([principal, port]); return holder } })
+
+    expect(node.state()).toEqual({ state: 'starting' })
+    holder = 'other'
+    expect(node.state()).toEqual({ state: 'failed', reason: 'port 24451 is held by another program, so A node cannot take it' })
+    holder = 'page'
+    expect(node.state()).toEqual({ state: 'ready', peers: 0 })
+    expect(asked[0]).toEqual([NODE.principal, 24_451])
+  })
+
+  it('answers the same through ensure and restart, which start nothing', async () => {
+    const node = createPageNode({ node: () => NODE, missing: MISSING, holder: () => 'other' })
+    expect((await node.ensure()).state).toBe('failed')
+    expect((await node.restart()).state).toBe('failed')
+  })
+
+  it('stays as ready as it is on when nothing says who listens: no holder, a holder that does not know, or a row with no principal', () => {
+    expect(createPageNode({ node: () => NODE, missing: MISSING }).state()).toEqual({ state: 'ready', peers: 0 })
+    expect(createPageNode({ node: () => NODE, missing: MISSING, holder: () => undefined }).state()).toEqual({ state: 'ready', peers: 0 })
+    const { principal: _none, ...ownerless } = NODE
+    expect(createPageNode({ node: () => ownerless, missing: MISSING, holder: () => 'other' }).state()).toEqual({ state: 'ready', peers: 0 })
+  })
+
+  it('is off whatever the port says while the person has it off, and never asks who listens', () => {
+    const holder = vi.fn(() => 'page' as const)
+    expect(createPageNode({ node: () => ({ ...NODE, on: false }), missing: MISSING, holder }).state()).toEqual({ state: 'off', reason: 'A node is turned off in Integrations' })
+    expect(holder).not.toHaveBeenCalled()
+  })
+
+  it('tells its listeners once when its page takes the port or another principal does', () => {
+    let holder: PortHolder = 'nobody'
+    const node = createPageNode({ node: () => NODE, missing: MISSING, holder: () => holder })
+    const changed = vi.fn()
+    node.onChange(changed)
+    expect(node.refresh()).toBe(false)
+    holder = 'page'
+    expect(node.refresh()).toBe(true)
+    expect(node.refresh()).toBe(false)
+    holder = 'other'
+    expect(node.refresh()).toBe(true)
+    expect(changed).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads who listens from the broker: the page itself, any other principal, or nobody, and nothing while the broker is not up', () => {
+    const broker = { listenPortsSync: (principal: string) => new Set(principal === NODE.principal ? [24_451] : [24_452]), listenedPortsSync: () => new Set([24_451, 24_452, 24_453]) }
+    expect(portHolderOf(broker, NODE.principal, 24_451)).toBe('page')
+    expect(portHolderOf(broker, NODE.principal, 24_452)).toBe('other')
+    expect(portHolderOf(broker, NODE.principal, 24_454)).toBe('nobody')
+    expect(portHolderOf(undefined, NODE.principal, 24_451)).toBeUndefined()
+  })
+
+  it('carries the principal of the row it found', () => {
+    const rows = [{ ...row({ id: 'a' }), principal: 'integration:https://nodes.example#a' }]
+    expect(declaredNodeOf(rows, CODE)).toEqual({ name: 'A node', port: 24_451, on: true, principal: 'integration:https://nodes.example#a' })
   })
 })

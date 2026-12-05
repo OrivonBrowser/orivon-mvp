@@ -6,6 +6,11 @@ import type { QuestionResult, QuestionSpec } from '../../shell/question/question
 import { normaliseSpec } from '../../shell/question/question-spec.js'
 import { createMissingProviderSheet, lookupUrl, missingProviderQuestion } from '../missing-provider-sheet.js'
 import type { MissingProviderDeps, SheetEntry, SheetRequest } from '../missing-provider-sheet.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ORIGIN = 'https://bisq.eth'
 const BTC = 'BTC_NET_0_1'

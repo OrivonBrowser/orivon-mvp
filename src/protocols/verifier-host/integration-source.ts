@@ -182,11 +182,14 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
   const record = (records: readonly NameRecord[]): NameRecord | undefined =>
     records.find((candidate) => recordTypeOf(candidate) === source.record && gatherValueOf(source.record, candidate.pointer) !== undefined)
 
-  /** `report`, when given, is the step the source's lines of what it is doing for this call are shown on. `origin`, on a mount, is the website whose space `partition` stands for: main hands the source the stamp of it, with the generation of the site. */
+  /**
+   * `report`, when given, is the step the source's lines of what it is doing for this call are shown on. `origin`, on a mount, is the website whose space `partition` stands for: main hands the source the stamp of it, with the generation of the site.
+   * Every call names the tunnel the source's profile uses, so main asks the source on that tunnel and no call leaves by another.
+   */
   const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport, origin?: string, unspaced = false): Promise<unknown> => {
     return await turn(async () => {
       try {
-        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(origin === undefined ? {} : { origin, ...(route === 'direct' ? {} : { route }) }), ...(unspaced ? { unspaced: true as const } : {}), ...(report === undefined ? {} : { report }) }, signal)
+        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(origin === undefined ? {} : { origin }), ...(unspaced ? { unspaced: true as const } : {}), ...(route === 'direct' ? {} : { route }), ...(report === undefined ? {} : { report }) }, signal)
       } catch (error) {
         if (error instanceof GatherCallFailed) throw unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
         throw error

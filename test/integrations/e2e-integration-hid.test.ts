@@ -117,13 +117,13 @@ testWithHotplug('an Account holding the USB grant lists approved devices in its 
 
     // The switch goes off: the host that held the device open is ended and the device is closed, nothing is listed, and the approval is gone.
     const closedBefore = closes(second)
-    await seam(app, 'setGrant', PRINCIPAL, 'hid', false)
+    await seam(app, 'setGrant', PRINCIPAL, 'capability:devices.hid', false)
     expect(await waitFor(async () => closes(second) > closedBefore, 30_000), second.logs()).toBe(true)
     expect(await waitFor(async () => !(await seam<string[]>(app, 'live')).includes(PRINCIPAL), 30_000)).toBe(true)
     expect((await windowViews(app, HID_PANEL_URL)).panel).toBeNull()
     await startHost(app)
     expect(await hostListing(app)).toEqual([])
-    await seam(app, 'setGrant', PRINCIPAL, 'hid', true)
+    await seam(app, 'setGrant', PRINCIPAL, 'capability:devices.hid', true)
     await seam(app, 'end', PRINCIPAL)
     await startHost(app)
     expect(await hostListing(app)).toEqual([])

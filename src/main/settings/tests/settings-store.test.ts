@@ -33,6 +33,22 @@ describe('SettingsStore', () => {
     expect(store.snapshot().changed).toEqual([])
   })
 
+  it('says it is loaded only once the file is read, whether or not there is a file, and reads every setting as its default until then', async () => {
+    await mkdir(join(dir, 'nested'), { recursive: true })
+    await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.lightClient': false } }))
+    const store = new SettingsStore(file)
+    expect(store.isLoaded()).toBe(false)
+    expect(store.get('web3.lightClient')).toBe(true)
+    const loading = store.load()
+    expect(store.isLoaded()).toBe(false)
+    await loading
+    expect(store.isLoaded()).toBe(true)
+    expect(store.get('web3.lightClient')).toBe(false)
+    const none = new SettingsStore(join(dir, 'missing', 'settings.json'))
+    await none.load()
+    expect(none.isLoaded()).toBe(true)
+  })
+
   it('keeps a retired key exactly as the file holds it through every write, and shows it to nothing but retiredValue', async () => {
     await mkdir(join(dir, 'nested'), { recursive: true })
     await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.scoreProvider': 'http://127.0.0.1:9/score' } }))

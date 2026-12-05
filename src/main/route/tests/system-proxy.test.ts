@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
-import { setSystemProxyProbe, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
+import { SNAPSHOT_ASK_TIMEOUT_MS, SNAPSHOT_TTL_MS, onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
 
 afterEach(() => { setSystemProxyProbe(undefined) })
 
@@ -156,5 +156,456 @@ describe('the question about a name under a found domain', () => {
     setSystemProxyProbe(ordinary)
     await systemProxyForApp('https://shop.tunnelled/')
     expect(ordinary).toHaveBeenCalledExactlyOnceWith('https://shop.tunnelled/')
+  })
+})
+
+// A reader that cannot wait (the route a network node's host leaves by, read on every connect) reads the last answer to the question T20 asks.
+describe('the last answer to whether a proxy applies', () => {
+  const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+
+  it('says a proxy applies until the first answer, as T20 does, then what the session said, asking once for an answer that is still fresh', async () => {
+    let clock = 1_000
+    const asked = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(asked)
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(false)
+    expect(systemProxyAppliesNow(() => clock)).toBe(false)
+    expect(asked).toHaveBeenCalledTimes(1)
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(asked).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads the old answer while an older one is asked again, then the new one: a proxy switched on is seen within the broker\'s own time', async () => {
+    let clock = 1_000
+    let answer = 'DIRECT'
+    setSystemProxyProbe(async () => answer)
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(false)
+    answer = 'PROXY corp.example:3128'
+    clock += 6_000
+    expect(systemProxyAppliesNow(() => clock), 'the answer that is being replaced').toBe(false)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+  })
+
+  it('says in the log, and ends nothing, when keeping an answer throws: the next question is asked as it would be', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const asked = vi.fn(async () => 'DIRECT')
+      setSystemProxyProbe(asked)
+      let reads = 0
+      // The first read decides to ask; the second is the stamp the answer is kept under, which throws.
+      const failing = (): number => { reads += 1; if (reads > 1) throw new Error('the clock failed'); return 1_000 }
+      expect(systemProxyAppliesNow(failing)).toBe(true)
+      await later()
+      expect(quiet).toHaveBeenCalledWith('[route] the answer about a proxy of the system could not be kept:', 'the clock failed')
+      // Nothing was kept, and the question is no longer on its way: the next call asks again.
+      expect(systemProxyAppliesNow(() => 1_000)).toBe(true)
+      await later()
+      expect(asked).toHaveBeenCalledTimes(2)
+      expect(systemProxyAppliesNow(() => 1_000)).toBe(false)
+    } finally {
+      quiet.mockRestore()
+    }
+  })
+
+  it('fails closed: a question that fails, or cannot be asked yet, says a proxy applies', async () => {
+    let clock = 1_000
+    setSystemProxyProbe(async () => { throw new Error('the session is gone') })
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    setSystemProxyProbe(undefined)
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+  })
+})
+
+// Every route decided by that answer is decided again when it moves: the listeners hear of each change, the first answer after the unknown one included.
+describe('a change of the last answer to whether a proxy applies', () => {
+  const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+  const stops: Array<() => void> = []
+  const listen = (listener: () => void): (() => void) => { const stop = onSystemProxyAppliesChanged(listener); stops.push(stop); return stop }
+  afterEach(() => { for (const stop of stops.splice(0)) stop() })
+
+  it('is told to the listeners, the first answer among them when it differs from the unknown one, and not an answer that says what the last one said', async () => {
+    let clock = 1_000
+    let answer = 'DIRECT'
+    setSystemProxyProbe(async () => answer)
+    const heard = vi.fn()
+    const stop = listen(heard)
+    systemProxyAppliesNow(() => clock)
+    expect(heard, 'nothing moved before the first answer').not.toHaveBeenCalled()
+    await later()
+    expect(heard, 'the unknown answer said a proxy applies, the first says none does').toHaveBeenCalledTimes(1)
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'the same answer again').toHaveBeenCalledTimes(1)
+    answer = 'PROXY corp.example:3128'
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard).toHaveBeenCalledTimes(2)
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    stop()
+    answer = 'DIRECT'
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'a listener that was removed').toHaveBeenCalledTimes(2)
+  })
+
+  it('tells the first answer to a listener only while the route it decides is decided by the answer, and each later change whatever it says', async () => {
+    let clock = 1_000
+    let answer = 'DIRECT'
+    let decides = false
+    setSystemProxyProbe(async () => answer)
+    const heard = vi.fn()
+    const noDecision = vi.fn()
+    stops.push(onSystemProxyAppliesChanged(heard, () => decides), onSystemProxyAppliesChanged(noDecision))
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'the first answer decides nothing for this listener').not.toHaveBeenCalled()
+    expect(noDecision, 'a listener that says nothing about what it decides is told').toHaveBeenCalledTimes(1)
+    answer = 'PROXY corp.example:3128'
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'a later change acts').toHaveBeenCalledTimes(1)
+
+    decides = true
+    setSystemProxyProbe(async () => 'DIRECT')
+    heard.mockClear()
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'the first answer after the next start decides the route now').toHaveBeenCalledTimes(1)
+  })
+
+  it('is told when the question starts failing and when it recovers, as a proxy that came and went', async () => {
+    let clock = 1_000
+    let failing = false
+    setSystemProxyProbe(async () => { if (failing) throw new Error('the session is gone'); return 'DIRECT' })
+    systemProxyAppliesNow(() => clock)
+    await later()
+    const heard = vi.fn()
+    listen(heard)
+    failing = true
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard).toHaveBeenCalledTimes(1)
+    failing = false
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+
+  it('is told when the probe is replaced after an answer of "none", since the new one is unknown again, and keeps telling the others when a listener throws', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      setSystemProxyProbe(async () => 'DIRECT')
+      systemProxyAppliesNow()
+      await later()
+      expect(systemProxyAppliesNow()).toBe(false)
+      const broken = vi.fn(() => { throw new Error('boom') })
+      const heard = vi.fn()
+      listen(broken)
+      listen(heard)
+      setSystemProxyProbe(async () => 'DIRECT')
+      expect(broken).toHaveBeenCalledTimes(1)
+      expect(heard).toHaveBeenCalledTimes(1)
+      expect(quiet).toHaveBeenCalledTimes(1)
+    } finally {
+      quiet.mockRestore()
+    }
+  })
+})
+
+// A question that never settles must not freeze the answer: the reader that cannot wait is told what T20 would be told, that a proxy applies.
+describe('a question about the system\'s proxy that never settles', () => {
+  const never = (): Promise<string> => new Promise<string>(() => {})
+
+  it('answers that a proxy applies after the time it may take, says so once however long it goes on, and is asked again for each answer that is old', async () => {
+    vi.useFakeTimers()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const asked = vi.fn(never)
+      setSystemProxyProbe(asked)
+      let clock = 0
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS - 1)
+      expect(said, 'not before the time is up').not.toHaveBeenCalled()
+      clock = SNAPSHOT_ASK_TIMEOUT_MS
+      await vi.advanceTimersByTimeAsync(1)
+      expect(said).toHaveBeenCalledTimes(1)
+      expect(said.mock.calls[0]?.[0]).toMatch(/did not answer within 10 s: a proxy is taken to apply/)
+      for (let again = 0; again < 3; again++) {
+        clock += 6_000
+        systemProxyAppliesNow(() => clock)
+        await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS)
+      }
+      expect(asked, 'it is asked again, never left asking').toHaveBeenCalledTimes(4)
+      expect(said, 'said once').toHaveBeenCalledTimes(1)
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    } finally {
+      said.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('closes an answer that was open, and tells the listeners so, as a proxy that appeared', async () => {
+    vi.useFakeTimers()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      let hang = false
+      setSystemProxyProbe(async () => hang ? await never() : 'DIRECT')
+      let clock = 0
+      systemProxyAppliesNow(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(systemProxyAppliesNow(() => clock)).toBe(false)
+      const heard = vi.fn()
+      const stop = onSystemProxyAppliesChanged(heard)
+      hang = true
+      clock += 6_000
+      systemProxyAppliesNow(() => clock)
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS)
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+      expect(heard).toHaveBeenCalledTimes(1)
+      stop()
+    } finally {
+      said.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('says again when it has answered in between and then stops answering again, and takes a late answer of a question it gave up on for nothing', async () => {
+    vi.useFakeTimers()
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      let mode: 'hang' | 'answer' = 'hang'
+      let release: ((answer: string) => void) | undefined
+      setSystemProxyProbe(async () => mode === 'hang' ? await new Promise<string>((resolve) => { release = resolve }) : 'DIRECT')
+      let clock = 0
+      systemProxyAppliesNow(() => clock)
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS)
+      expect(said).toHaveBeenCalledTimes(1)
+      release?.('DIRECT')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(systemProxyAppliesNow(() => clock), 'the answer the abandoned question gave late changes nothing').toBe(true)
+      mode = 'answer'
+      clock += 6_000
+      systemProxyAppliesNow(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(systemProxyAppliesNow(() => clock)).toBe(false)
+      mode = 'hang'
+      clock += 6_000
+      systemProxyAppliesNow(() => clock)
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_ASK_TIMEOUT_MS)
+      expect(said).toHaveBeenCalledTimes(2)
+    } finally {
+      said.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+})
+
+// The proxy mirror sees the computer's settings change before anything reads the answer: it asks again then, so a node host on steady sockets that opens nothing new is moved too.
+describe('a change the proxy mirror saw in the system\'s settings', () => {
+  const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+  const stops: Array<() => void> = []
+  afterEach(() => { for (const stop of stops.splice(0)) stop() })
+
+  it('asks the question again at once, whatever the age of the last answer, and tells the listeners when the new answer differs', async () => {
+    const clock = 1_000
+    let answer = 'DIRECT'
+    const asked = vi.fn(async () => answer)
+    setSystemProxyProbe(asked)
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(false)
+    const heard = vi.fn()
+    stops.push(onSystemProxyAppliesChanged(heard))
+
+    answer = 'PROXY corp.example:3128'
+    systemProxyChanged(() => clock + 100)
+    await later()
+
+    expect(asked, 'the answer was 100 ms old, far younger than the time it is kept').toHaveBeenCalledTimes(2)
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(systemProxyAppliesNow(() => clock + 100)).toBe(true)
+  })
+
+  it('asks once more when the question that was on its way began before the change, so the answer it gives is not the last', async () => {
+    let clock = 1_000
+    let answer = 'DIRECT'
+    const releases: Array<() => void> = []
+    const asked = vi.fn(async () => await new Promise<string>((resolve) => { releases.push(() => { resolve(answer) }) }))
+    setSystemProxyProbe(asked)
+    systemProxyAppliesNow(() => clock)
+    await later()
+    releases[0]?.()
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(false)
+
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    expect(asked).toHaveBeenCalledTimes(2)
+    answer = 'PROXY corp.example:3128'
+    systemProxyChanged(() => clock)
+    expect(asked, 'one question is already being asked').toHaveBeenCalledTimes(2)
+    releases[1]?.()
+    await later()
+    expect(asked, 'it is asked again once it has answered').toHaveBeenCalledTimes(3)
+    releases[2]?.()
+    await later()
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+  })
+
+  it('does not tell a listener when the new answer is the old one', async () => {
+    setSystemProxyProbe(async () => 'DIRECT')
+    systemProxyAppliesNow(() => 1_000)
+    await later()
+    const heard = vi.fn()
+    stops.push(onSystemProxyAppliesChanged(heard))
+    systemProxyChanged(() => 1_100)
+    await later()
+    expect(heard).not.toHaveBeenCalled()
+  })
+
+  // Chromium's own session answers from the settings it last read, which may be the ones before the change the mirror saw.
+  describe('whose first answer is the old one', () => {
+    /** The answer is `DIRECT` until `proxied` is called, as Chromium's session answers until it has read the change. */
+    async function stale () {
+      vi.useFakeTimers()
+      const clock = 1_000
+      let answer = 'DIRECT'
+      const asked = vi.fn(async () => answer)
+      setSystemProxyProbe(asked)
+      systemProxyAppliesNow(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(systemProxyAppliesNow(() => clock)).toBe(false)
+      const heard = vi.fn()
+      stops.push(onSystemProxyAppliesChanged(heard))
+      return { clock, asked, heard, proxied: () => { answer = 'PROXY corp.example:3128' } }
+    }
+    afterEach(() => { vi.useRealTimers() })
+
+    it('asks once more after the time an answer is kept, and a proxy set meanwhile is applied by the second answer', async () => {
+      const { clock, asked, heard, proxied } = await stale()
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(asked, 'the question the mirror started').toHaveBeenCalledTimes(2)
+      expect(heard, 'it said what the last one said').not.toHaveBeenCalled()
+      expect(systemProxyAppliesNow(() => clock)).toBe(false)
+
+      proxied()
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS - 1)
+      expect(asked, 'not before the answer is that old').toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(asked).toHaveBeenCalledTimes(3)
+      expect(heard).toHaveBeenCalledTimes(1)
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    })
+
+    it('asks no more than once for a change, whatever the answers say, and never loops', async () => {
+      const { clock, asked, heard } = await stale()
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(10 * SNAPSHOT_TTL_MS)
+
+      expect(asked, 'the first question and the one more').toHaveBeenCalledTimes(3)
+      expect(heard).not.toHaveBeenCalled()
+    })
+
+    it('asks once more when the first answer is new too, since it may be the answer to an earlier change, and no more than that', async () => {
+      const { clock, asked, heard, proxied } = await stale()
+      proxied()
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(10 * SNAPSHOT_TTL_MS)
+
+      expect(asked, 'the first question and the one more').toHaveBeenCalledTimes(3)
+      expect(heard, 'the second answer says what the first did').toHaveBeenCalledTimes(1)
+    })
+
+    it('applies the proxy of a change that follows another within the time the session takes to read it: the first answer is the old one, the second the one before the last, and the one more is the last', async () => {
+      vi.useFakeTimers()
+      const clock = 1_000
+      // The session reads one change late: it answers "a proxy" for the removal, "none" once it has read the removal, and "a proxy" once it has read the setting again.
+      const replies = ['PROXY corp.example:3128', 'PROXY corp.example:3128', 'DIRECT', 'PROXY corp.example:3128']
+      const asked = vi.fn(async () => replies.shift() ?? 'PROXY corp.example:3128')
+      setSystemProxyProbe(asked)
+      systemProxyAppliesNow(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(asked).toHaveBeenCalledTimes(3)
+      expect(systemProxyAppliesNow(() => clock), 'the answer the session gave before it read the last change').toBe(false)
+
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS)
+
+      expect(asked, 'one more for the last change, though the answer to it differed from the one before').toHaveBeenCalledTimes(4)
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    })
+
+    it('owes the one more question for the last change only: a newer change takes back the one for the one before, and a new probe takes back every one', async () => {
+      const { clock, asked } = await stale()
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS / 2)
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(asked, 'each change is asked at once').toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS / 2)
+      expect(asked, 'the one for the first change was taken back').toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS / 2)
+      expect(asked, 'the one for the last change came').toHaveBeenCalledTimes(4)
+
+      systemProxyChanged(() => clock)
+      await vi.advanceTimersByTimeAsync(0)
+      setSystemProxyProbe(undefined)
+      await vi.advanceTimersByTimeAsync(10 * SNAPSHOT_TTL_MS)
+      expect(asked, 'a probe that is gone is asked nothing').toHaveBeenCalledTimes(5)
+    })
+
+    it('is owed for the question that follows one already on its way, when the change came while it was', async () => {
+      vi.useFakeTimers()
+      const clock = 1_000
+      let answer = 'DIRECT'
+      const releases: Array<() => void> = []
+      const asked = vi.fn(async () => await new Promise<string>((resolve) => { releases.push(() => { resolve(answer) }) }))
+      setSystemProxyProbe(asked)
+      systemProxyAppliesNow(() => clock)
+      systemProxyChanged(() => clock)
+      expect(asked, 'one question is already being asked').toHaveBeenCalledTimes(1)
+
+      releases[0]?.()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(asked, 'the one that follows it').toHaveBeenCalledTimes(2)
+      releases[1]?.()
+      await vi.advanceTimersByTimeAsync(0)
+      answer = 'PROXY corp.example:3128'
+      await vi.advanceTimersByTimeAsync(SNAPSHOT_TTL_MS)
+      expect(asked, 'and the one more, which says what the first answers did not').toHaveBeenCalledTimes(3)
+      releases[2]?.()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    })
   })
 })

@@ -17,6 +17,7 @@ const HASH = `0x${'aa'.repeat(32)}`
 
 const LABEL: NameCallArg = { role: 'name', as: 'label-bytes32' }
 const DNS: NameCallArg = { role: 'name', as: 'dns-name' }
+const NAMEHASH: NameCallArg = { role: 'name', as: 'namehash' }
 const STRING_NAME: NameCallArg = { role: 'name', as: 'name-string' }
 const KEY: NameCallArg = { role: 'key' }
 const ACCOUNT: NameCallArg = { role: 'account' }
@@ -238,10 +239,15 @@ describe('an argument must have exactly one role the browser can draw', () => {
     expect(checkOne(fn('f3(bytes32,string)', 'set-record', [LABEL, { role: 'value' } as unknown as NameCallArg], RECORD))).toBe('role-type')
   })
 
-  it('refuses a name given as its hash alone', () => {
-    for (const as of ['namehash', 'node']) {
-      expect(checkOne(fn('f4(bytes32)', 'claim-name', [{ role: 'name', as } as unknown as NameCallArg], HOLDER)), as).toBe('namehash-name')
+  it('takes a name given as its hash on a bytes32 and on nothing else', () => {
+    expect(checkOne(fn('f4(bytes32)', 'claim-name', [NAMEHASH], HOLDER))).toBe('ok')
+    for (const [signature, type] of [['f5(bytes)', 'bytes'], ['f6(string)', 'string'], ['f7(address)', 'address'], ['f8(uint256)', 'uint256'], ['f9(bytes16)', 'bytes16']] as const) {
+      expect(checkOne(fn(signature, 'claim-name', [NAMEHASH], HOLDER)), type).toBe('role-type')
     }
+  })
+
+  it('refuses the spelling `node`, which is not a way of reading a name', () => {
+    expect(checkOne(fn('f10(bytes32)', 'claim-name', [{ role: 'name', as: 'node' } as unknown as NameCallArg], HOLDER))).toBe('role-type')
   })
 })
 

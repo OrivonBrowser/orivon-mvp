@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { codeGrantStorageFor, nodeCodeGrantStorage } from '../../../broker/grants/node-code-grant-storage.js'
+import { nodeLedgerStorage } from '../../../broker/grants/node-ledger-storage.js'
 import { originHash } from '../../../broker/grants/origin-hash.js'
+import { createBroker } from '../../../broker/index.js'
+import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import { replaceActive, setState } from '../../../integrations/registry-edit.js'
@@ -21,7 +24,9 @@ import { chooseHandler } from '../../integrations/link-scheme-rows.js'
 import { widgetRow } from '../../newtab/tests/widget-fixtures.js'
 import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, resolverDeclaration } from '../../integrations/tests/support.js'
 import { ACCOUNT_KEYS_FILE, createAccountKeyPins } from '../../wallet/account-key-pins.js'
-import { readPrivateSource } from '../../integrations/private-follow.js'
+import { grantAtInstall } from '../../integrations/principal-grants.js'
+import { registerInstalledPrincipals } from '../../integrations/principal-manifest.js'
+import { followProfile, readPrivateSource } from '../../integrations/private-follow.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
 
 const ORIGIN = 'https://site.example'
@@ -185,18 +190,90 @@ describe('the integrations a private session starts with', () => {
     expect(createAccountKeyPins({ dir: join(grandchild, 'wallet'), writable: false, log }).blocked()).toEqual({ cause: 'form' })
   })
 
-  it('keep the hid grant row of an allowed Account in its private copy', () => {
+  it('copy an allowed Account that declares USB devices as any other, with its record and no device grant of the ledger', () => {
     const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
-    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], hid: [{ vendorId: 0x2c97 }] }
+    const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [descriptor], capabilities: { devices: { hid: [{ vendorId: 0x2c97 }] } } }
     install(ledger, 'account', { allow: true, withCodes: false })
     const service = open(from)
-    const record = service.grants.get(principalOf(ledger))
-    if (record === undefined) throw new Error('no record')
-    service.grants.put({ ...record, grants: [...record.grants, { id: 'hid', on: true, risk: 3, optional: true }] })
+    expect(service.grants.get(principalOf(ledger))).toBeDefined()
     const copied = copyPrivateIntegrations(from, into, { log })
     expect(messages).toEqual([])
     expect(copied).toEqual(['https://site.example#ledger'])
-    expect(open(into, true).grants.get(principalOf(ledger))?.grants.find((item) => item.id === 'hid')).toMatchObject({ on: true })
+    expect(open(into, true).grants.get(principalOf(ledger))).toBeDefined()
+  })
+
+  describe('an Account that asks for USB devices and the camera', () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const signer: AccountIntegration = { type: 'account', id: 'signer', name: 'Signer', descriptors: [descriptor], capabilities: { media: { camera: true }, devices: { hid: [{ vendorId: 0x2c97 }] } } }
+    const rowsOf = (folder: string, declaration: Integration): Record<string, { patterns: readonly string[] }> | undefined => nodeLedgerStorage(folder).readGrants(principalOf(declaration)) as Record<string, { patterns: readonly string[] }> | undefined
+    /** The profile holds the Account as an install leaves it: its record, and its kinds in the ledger. */
+    const holdBoth = async (declaration: Integration = signer): Promise<void> => {
+      install(declaration, 'account', { allow: true, withCodes: false })
+      await grantAtInstall(createBroker(baseDeps({ ledgerStorage: nodeLedgerStorage(from) })), principalOf(declaration), declaration as AccountIntegration, '1.0.0', ['media.camera', 'devices.hid'])
+    }
+
+    it('is carried with the capability grants the ledger holds for it, the kinds and their patterns, and no path the person picked', async () => {
+      await holdBoth()
+      nodeLedgerStorage(from).writePickedPaths(principalOf(signer), { one: { kind: 'file', path: '/home/person/secret.txt', pickedAt: 1 } })
+      expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#signer'])
+      expect(messages).toEqual([])
+      expect(rowsOf(into, signer)).toEqual(rowsOf(from, signer))
+      expect(Object.keys(rowsOf(into, signer) ?? {}).sort()).toEqual(['devices.hid', 'media.camera'])
+      expect(rowsOf(into, signer)?.['devices.hid']?.patterns).toEqual(['vendor=2c97'])
+      expect(nodeLedgerStorage(into).readPickedPaths(principalOf(signer))).toBeUndefined()
+    })
+
+    it('holds in the private window what the profile held, once its broker registers the copy, and nothing the profile did not', async () => {
+      await holdBoth()
+      nodeLedgerStorage(from).writeGrants(principalOf(signer), { 'media.camera': { patterns: [], grantedAt: 1 } })
+      expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#signer'])
+      const broker = createBroker(baseDeps({ ledgerStorage: nodeLedgerStorage(into) }))
+      await registerInstalledPrincipals({ integrations: open(into, true), broker })
+      expect(broker.app.grantedPatternsSync(principalOf(signer), 'media.camera')).toEqual([])
+      expect(broker.app.grantedPatternsSync(principalOf(signer), 'devices.hid')).toBeUndefined()
+    })
+
+    it('carries no ledger row of an integration that stays behind, nor of a site', async () => {
+      await holdBoth()
+      install(node, 'IPFS_0_1', { allow: false })
+      nodeLedgerStorage(from).writeGrants(principalOf(node), { 'fs': { patterns: [], grantedAt: 1 } })
+      nodeLedgerStorage(from).writeGrants(ORIGIN, { 'fs': { patterns: [], grantedAt: 1 } })
+      expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#signer'])
+      expect(rowsOf(into, node)).toBeUndefined()
+      expect(nodeLedgerStorage(into).readGrants(ORIGIN)).toBeUndefined()
+    })
+
+    it('is carried without a row when the ledger holds none for it', () => {
+      install(signer, 'account', { allow: true, withCodes: false })
+      expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#signer'])
+      expect(rowsOf(into, signer)).toBeUndefined()
+    })
+
+    it('is left out whole when its rows cannot be written, and the others are still carried', async () => {
+      install(node, 'IPFS_0_1', { allow: true, withCodes: false })
+      await holdBoth()
+      const copied = copyPrivateIntegrations(from, into, { log, copyRows: (_source, _target, principal) => { if (principal === principalOf(signer)) throw new Error('EBUSY: the file is open in the profile\'s process') } })
+      expect(copied).toEqual(['https://site.example#node'])
+      expect(messages.filter((message) => message.includes('https://site.example#signer'))).toHaveLength(1)
+      expect(existsSync(codesFile(into, principalOf(signer)))).toBe(false)
+    })
+
+    it('has its rows end in the private window when the profile ends them, through the broker that registered the copy', async () => {
+      await holdBoth()
+      expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#signer'])
+      const session = open(into, true)
+      const broker = createBroker(baseDeps({ ledgerStorage: nodeLedgerStorage(into) }))
+      await registerInstalledPrincipals({ integrations: session, broker })
+      const follow = followProfile({ userData: into, integrations: session, ledger: () => broker, log })
+      follow?.check()
+      expect(broker.app.grantedPatternsSync(principalOf(signer), 'media.camera')).toEqual([])
+      expect(broker.app.grantedPatternsSync(principalOf(signer), 'devices.hid')).toEqual(['vendor=2c97'])
+      nodeLedgerStorage(from).writeGrants(principalOf(signer), { 'devices.hid': { patterns: ['vendor=2c97'], grantedAt: 1 } })
+      follow?.check()
+      expect(broker.app.grantedPatternsSync(principalOf(signer), 'media.camera')).toBeUndefined()
+      expect(broker.app.grantedPatternsSync(principalOf(signer), 'devices.hid')).toEqual(['vendor=2c97'])
+      expect(messages).toEqual([])
+    })
   })
 
   describe('an installed Account', () => {

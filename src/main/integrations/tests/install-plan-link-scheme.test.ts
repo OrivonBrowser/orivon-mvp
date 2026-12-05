@@ -25,6 +25,11 @@ describe('a link scheme in a plan', () => {
     expect(codesOf(links(['magnet'], { hosting: 'data' }))).toEqual(['not-runnable'])
   })
 
+  it('needs a page of its own when it opens payments, since that page reads the links', () => {
+    expect(codesOf(links(['bitcoin'], { opens: 'payment' }))).toEqual(['no-page'])
+    expect(codesOf(links(['bitcoin'], { opens: 'payment', entry: 'links.html' }))).toEqual([])
+  })
+
   it.each(['orvint', 'orvints', 'orvint-gui', 'ORVINT', 'orivon', 'orivon-app', 'chrome-extension'])('is refused the scheme %s, which the browser keeps for its own pages and links, so no app can take them', (scheme) => {
     const refusals = checkDeclaration(links(['magnet', scheme]), contextOf())
     expect(refusals.map((refusal) => refusal.code)).toEqual(['reserved-scheme'])

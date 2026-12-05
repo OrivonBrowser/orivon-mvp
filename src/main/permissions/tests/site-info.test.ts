@@ -1,8 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { APP, manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { Grant } from '../../../contracts/index.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { buildSiteInfo, emptySiteInfo } from '../site-info.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // The site-info popover's main page (owner reference: a Chrome-style
 // per-site permissions surface). One row per capability the MANIFEST

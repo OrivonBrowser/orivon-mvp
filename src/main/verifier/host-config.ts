@@ -1,5 +1,5 @@
 // The configuration the shell hands the verifier host each time it starts:
-// what the host may reach, which light client checkpoint it starts from, and
+// what the host may reach, and
 // what the shell remembered for it between runs. Nothing here holds state of
 // its own; the subsystem passes in what it owns.
 
@@ -10,27 +10,22 @@ import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { AnsweredRoute, EthProviderEntry, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
-import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import type { EthServersSource } from './eth-servers-source.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
 import { ipfsNodeEndpoint } from './ipfs-node.js'
-import { lightClientConfig } from './light-client-config.js'
-import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort, routePort } from './loopback-port.js'
-import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
+import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { rowSourcesOf } from './scheme-claims.js'
 import { hostShell } from './shell-serves.js'
-import { beaconJson } from './checkpoint-fetch-net.js'
 import { gnosisConfig } from './gnosis-config.js'
 import type { GnosisConfigDeps } from './gnosis-config.js'
-import { ethTestnetsConfig } from './testnet-config.js'
-import { asksBeaconServers, ethTestSeam } from './test-seam.js'
+import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import type { VerifierStore } from './verifier-store.js'
 
-/** What `buildHostConfig` reads from the subsystem: its settings, routes and store as getters, so a later change reaches the next host start, and the renewal and listening gate it shares. */
+/** What `buildHostConfig` reads from the subsystem: its settings, routes and store as getters, so a later change reaches the next host start. */
 export interface HostConfigInputs {
   readonly loadOrder: () => readonly LoadRow[]
   /** The sources installed integrations brought that load by asking a server, read once for each host built. */
@@ -49,14 +44,8 @@ export interface HostConfigInputs {
   readonly tunnelsAnswered?: () => readonly AnsweredRoute[]
   /** The address schemes integrations claim, with the row that answers each, as the address table holds them. */
   readonly protocolSchemes: () => readonly SchemeClaim[]
-  readonly renewal: CheckpointRenewal
-  /** The Ethereum servers the light client asks, read once for each host built. */
-  readonly ethServers: Pick<EthServersSource, 'forHost'>
   readonly store: () => VerifierStore
-  readonly listeningGate: ListeningGate
   readonly lightClientSwitchedOff: () => boolean
-  /** Whether the person has the Ethereum test networks on (`developer.ethTestnets`), read once for each host built. */
-  ethTestnets?: () => boolean
   /** Gnosis Chain's servers and the files of its light client, read once for each host built. */
   readonly gnosis: { readonly servers: Pick<EthServersSource, 'forHost'>, readonly artifact: GnosisConfigDeps['artifact'], readonly files: GnosisConfigDeps['files'] }
   /** Told whether the host starts behind a tunnel's front, as soon as that is known. */
@@ -128,23 +117,18 @@ export function nodeCardSourcesOf (registry: Pick<IntegrationsService, 'entries'
 }
 
 export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {
-  const { renewal, listeningGate, routesOf } = inputs
-  // Started before anything is awaited, so the requests waiting for the host count their time to start from its end.
-  const renewing = renewal.start()
-  if (renewing !== undefined) listeningGate.hold(renewing)
+  const { routesOf } = inputs
   const seam = ethTestSeam()
   const front = await tunnelFront(routesOf())
   inputs.throughTunnel(front !== undefined)
   const stored = inputs.store()
-  const lightClient = await lightClientConfig({ switchedOff: inputs.lightClientSwitchedOff(), renewing, renewal, servers: inputs.ethServers.forHost() })
   const gateways = DEFAULT_ENDPOINTS.gateways
   const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
   const unproxiedGateways = front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : []
   const ccipDirect = front === undefined && await ccipDirectFor(seam !== undefined)
   const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
   const profileFronts = await tunnelProfileFronts(routesOf())
-  const ethereumOutside = await ethereumOutsideTunnel(front !== undefined)
-  const ethTestnets = inputs.ethTestnets?.() === true ? await ethTestnetsConfig({ switchedOff: inputs.lightClientSwitchedOff(), seam, nowSeconds: Math.floor(Date.now() / 1000), ...(asksBeaconServers(seam) && { get: async (url: string) => await beaconJson(url) }) }) : undefined
+  logRoutes(front !== undefined)
   const gnosis = await gnosisConfig({ switchedOff: inputs.lightClientSwitchedOff(), servers: inputs.gnosis.servers.forHost(), artifact: inputs.gnosis.artifact, files: inputs.gnosis.files })
   const endpointSources = inputs.installedSources.forHost()
   const gatherSources = inputs.installedSources.gatherForHost()
@@ -166,7 +150,8 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     protocolSchemes,
     ...(protocolRows.length > 0 && { protocolRows }),
     protocolPartitionSalt: stored.partitionSalt(),
-    ...lightClient,
+    // Ethereum is read through the nodes of the person's order (`ethProviders`): the host runs no light client of its own for it.
+    lightClient: undefined,
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),
     ...(gatherSources.length > 0 && { gather: { sources: gatherSources, partitionSalt: stored.partitionSalt() } }),
@@ -181,7 +166,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     dnsOverHttps: seam?.dnsOverHttps ?? DEFAULT_ENDPOINTS.dnsOverHttps,
     ipnsSequences: stored.ipnsSequences(),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
-    tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
+    tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }),
     ...(ipfsNodeRowUsed(loadOrder, protocolRows) && (seam === undefined || seam.ipfsNode !== undefined) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     nameSchemes: stored.allNameSchemes(),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
@@ -189,7 +174,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
     ...(seam?.gnosisClockMs !== undefined && { fixtureGnosisClockMs: seam.gnosisClockMs }),
-    ...(ethTestnets !== undefined && { ethTestnets }),
     gnosis,
     ...(ethProviders !== undefined && { ethProviders })
   }

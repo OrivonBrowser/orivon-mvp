@@ -9,6 +9,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE } from '../../protocols/swarm-node/chain-mapper.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { createPageNode, declaredNodeOf } from './page-node.js'
+import type { PortHolder } from './page-node.js'
 import { createNodeBroadcastGate } from './node-broadcast-gate.js'
 import { createNodeChainAnswerer } from './node-chain-answerer.js'
 import { createSwarmStorage } from './swarm-storage.js'
@@ -33,9 +34,13 @@ let lastAllowed = true
 /** The registry's rows, which say whether a node is installed, on, and where it listens. Set once the registry exists. */
 let rows: () => readonly IntegrationEntry[] = () => []
 
-export function configureSwarmNode (options: { enabled: () => boolean, entries?: () => readonly IntegrationEntry[] }): void {
+/** Who listens on a port, read from the broker once it exists. Until it is set the node is ready while it is on. */
+let portHolder: ((principal: string, port: number) => PortHolder | undefined) | undefined
+
+export function configureSwarmNode (options: { enabled: () => boolean, entries?: () => readonly IntegrationEntry[], portHolder?: (principal: string, port: number) => PortHolder | undefined }): void {
   allowedByPerson = options.enabled
   lastAllowed = allowedByPerson()
+  if (options.portHolder !== undefined) portHolder = options.portHolder
   if (options.entries !== undefined) rows = options.entries
   swarmNode.refresh()
 }
@@ -80,7 +85,8 @@ const chain = createNodeChainAnswerer({ router: () => routerOf(), code: GNOSIS_N
 export const swarmNode = createPageNode({
   node: () => declaredNodeOf(rows(), NODE_CODE),
   disabled: () => ethTestSeam() !== undefined ? 'a test build serves Swarm from its own endpoints' : allowedByPerson() ? undefined : SWARM_SWITCHED_OFF,
-  missing: SWARM_NODE_MISSING
+  missing: SWARM_NODE_MISSING,
+  holder: (principal, port) => portHolder?.(principal, port)
 })
 
 /** A buy takes up to five minutes on the node's side, so a request to it is held open that long; each call bounds itself with a signal. */

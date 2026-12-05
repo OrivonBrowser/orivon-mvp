@@ -1,6 +1,5 @@
 // A page's read of Ethereum leaves by the light client of the route its origin travels: a tunnel-profile website's through
-// that tunnel's own client, and every other website's through the shared one, or through a client that leaves by the front
-// while the shared one runs outside the whole browser's tunnel.
+// that tunnel's own client, and every other website's through the shared one.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WebFetch } from '../egress.js'
@@ -20,7 +19,7 @@ function config (overrides: Partial<HostConfig> = {}): HostConfig {
 
 interface Clients { readonly started: (ClientLane | undefined)[], readonly asked: Record<string, number>, readonly fetches: Record<string, WebFetch> }
 
-const ANSWERS: Readonly<Record<string, string>> = { direct: '0x1', nym: '0x2', socks5: '0x3', front: '0x4' }
+const ANSWERS: Readonly<Record<string, string>> = { direct: '0x1', nym: '0x2', socks5: '0x3' }
 
 /** Each light client started answers a balance of its own route's name, so the answer says who gave it. */
 function world (overrides: Partial<HostDeps> = {}): { deps: HostDeps, clients: Clients, posted: FromHost[] } {
@@ -76,32 +75,9 @@ describe('the light client a read goes through', () => {
     expect(clients.started.filter((route) => route === 'nym')).toHaveLength(1)
   })
 
-  it('is the tunnel own client for a tunnel-profile website while the light client runs outside the tunnel: a read leaves by the tunnel, never from this computer\'s address', async () => {
+  it('is the shared one for every other website while the whole browser is on the tunnel: its requests leave by the front', async () => {
     const { deps, clients } = world()
-    const host = await startHost(config({ ethereumOutside: true }), deps)
-    running.push(host)
-    expect(await balance(host, 'nym')).toBe('0x2')
-    expect(await balance(host, 'socks5')).toBe('0x3')
-    expect(clients.asked, 'the shared client answered no read of a tunnel-profile website').toEqual({ nym: 1, socks5: 1 })
-  })
-
-  it('is a client of its own, leaving by the front, for every other website while the shared one proves names outside the whole browser\'s tunnel', async () => {
-    const front = vi.fn(async () => new Response('{}'))
-    const outside = vi.fn(async () => new Response('{}'))
-    const { deps, clients } = world({ fetch: front, outside: { send: outside, resolveHost: async () => ['93.184.216.34'] } })
-    const host = await startHost(config({ front: { port: 1 }, ethereumOutside: true }), deps)
-    running.push(host)
-    expect(clients.started, 'the reads client waits for the first read').toEqual([undefined])
-    expect(await balance(host)).toBe('0x4')
-    expect(clients.asked, 'the shared client answered no read').toEqual({ front: 1 })
-    await clients.fetches['front']?.('https://rpc.example/', { method: 'POST', body: '{}' })
-    expect(front).toHaveBeenCalledTimes(1)
-    expect(outside, 'and nothing of a read left outside').not.toHaveBeenCalled()
-  })
-
-  it('stays the shared one for every other website where the host has no way outside the tunnel to begin with', async () => {
-    const { deps, clients } = world()
-    const host = await startHost(config({ front: { port: 1 }, ethereumOutside: true }), deps)
+    const host = await startHost(config({ front: { port: 1 } }), deps)
     running.push(host)
     expect(await balance(host)).toBe('0x1')
     expect(clients.asked).toEqual({ direct: 1 })
@@ -200,15 +176,14 @@ describe('an offchain lookup a page\'s call reverts with', () => {
   const CALL = { kind: 'eth-rpc', method: 'eth_call', params: [{ to: CONTRACT, data: LOOKUP_CALL }, 'latest'] } as const
 
   /** A light client whose chain names `https://track.example` as the gateway of every lookup; the fetches record where a lookup was sent. */
-  function lookups (): { deps: HostDeps, sent: { fetch: string[], routed: string[], pinned: string[], outside: string[], resolved: string[] } } {
-    const sent = { fetch: [] as string[], routed: [] as string[], pinned: [] as string[], outside: [] as string[], resolved: [] as string[] }
+  function lookups (): { deps: HostDeps, sent: { fetch: string[], routed: string[], pinned: string[], resolved: string[] } } {
+    const sent = { fetch: [] as string[], routed: [] as string[], pinned: [] as string[], resolved: [] as string[] }
     const answered = async (): Promise<Response> => new Response(JSON.stringify({ data: GATEWAY_ANSWER }), { headers: { 'content-type': 'application/json' } })
     const { deps } = world({
       fetch: async (url) => { sent.fetch.push(url); return await answered() },
       resolveHost: async (host) => { sent.resolved.push(host); return ['93.184.216.34'] },
       ccipFetch: async (url) => { sent.pinned.push(url); return await answered() },
       routedFetch: () => async (url) => { sent.routed.push(url); return await answered() },
-      outside: { send: async (url) => { sent.outside.push(url); return await answered() }, resolveHost: async (host) => { sent.resolved.push(host); return ['93.184.216.34'] } },
       startLightClient: () => ({
         serverReads: { request: async () => { throw new Error('no old history is read in this test') } },
         provider: {
@@ -224,30 +199,30 @@ describe('an offchain lookup a page\'s call reverts with', () => {
     return { deps, sent }
   }
 
-  it('goes through the tunnel of a tunnel-profile website while the light client runs outside it, and is never dialled from this computer', async () => {
+  it('goes through the tunnel of a tunnel-profile website, and is never dialled from this computer', async () => {
     const { deps, sent } = lookups()
-    const host = await startHost(config({ ethereumOutside: true, ccipDirect: true }), deps)
+    const host = await startHost(config({ ccipDirect: true }), deps)
     running.push(host)
     expect(await host.answer({ ...CALL, route: 'nym' })).toMatchObject({ ok: true, result: GATEWAY_ANSWER })
     expect(sent.routed).toEqual([LOOKUP_URL])
-    expect(sent).toMatchObject({ fetch: [], pinned: [], outside: [], resolved: [] })
+    expect(sent).toMatchObject({ fetch: [], pinned: [], resolved: [] })
   })
 
-  it('goes through the tunnel the whole browser is on, not the path outside it', async () => {
+  it('goes through the tunnel the whole browser is on', async () => {
     const { deps, sent } = lookups()
-    const host = await startHost(config({ ethereumOutside: true, front: FRONT }), deps)
+    const host = await startHost(config({ front: FRONT }), deps)
     running.push(host)
     expect(await host.answer(CALL)).toMatchObject({ ok: true, result: GATEWAY_ANSWER })
     expect(sent.fetch).toEqual([LOOKUP_URL])
-    expect(sent).toMatchObject({ routed: [], pinned: [], outside: [], resolved: [] })
+    expect(sent).toMatchObject({ routed: [], pinned: [], resolved: [] })
   })
 
   it('is dialled at the address checked for a direct website, as before', async () => {
     const { deps, sent } = lookups()
-    const host = await startHost(config({ ethereumOutside: true, ccipDirect: true }), deps)
+    const host = await startHost(config({ ccipDirect: true }), deps)
     running.push(host)
     expect(await host.answer(CALL)).toMatchObject({ ok: true, result: GATEWAY_ANSWER })
     expect(sent.pinned).toEqual([LOOKUP_URL])
-    expect(sent).toMatchObject({ fetch: [], routed: [], outside: [] })
+    expect(sent).toMatchObject({ fetch: [], routed: [] })
   })
 })

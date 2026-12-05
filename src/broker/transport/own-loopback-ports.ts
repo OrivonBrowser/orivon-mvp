@@ -6,7 +6,7 @@
 
 import { parsePrincipal } from '../policy/principal.js'
 
-/** A range of loopback ports an installed integration's declaration says its page listens on, and the principal that declared it. */
+/** A range of loopback ports an installed integration's declaration says its page holds, and the principal that holds it (`declaredListens` narrows what a declaration says to what it must hold). */
 export interface DeclaredListenRange {
   readonly principal: string
   readonly lo: number
@@ -18,7 +18,7 @@ export interface OwnLoopbackSources {
   readonly verifier: () => ReadonlySet<number>
   /** The ports local nodes hold. */
   readonly nodes: () => ReadonlySet<number>
-  /** The port ranges each installed integration's declaration lists for its page's listeners. Held for the declaring principal and the integrations of its package. */
+  /** The port ranges the installed integrations' declarations hold for their pages' listeners. A port is held for the principals whose ranges cover it and the integrations of their packages, and for no other. */
   readonly declared: () => readonly DeclaredListenRange[]
   /** Whether a route front (an app's, a website's or a temporary tab's) listens on `port`. */
   readonly routeFront: (port: number) => boolean
@@ -36,11 +36,22 @@ function ofSamePackage (declarer: string, caller: string): boolean {
 }
 
 /**
- * Whether `caller` may not dial `port` on this machine. Orivon's own listeners are refused to every caller. A port an installed integration's
- * declaration lists is refused to every caller but that integration and the other integrations of its package (same origin), whatever grant the caller holds: a caller that
- * names no principal is refused it too. That a caller's own `tcp.connect` pattern names the port opens nothing here: the broker checks that grant separately, for any port.
+ * Whether `caller` may not dial or bind `port` on this machine. Orivon's own listeners are refused to every caller. A port an installed integration's
+ * declaration holds is refused to every caller but the integrations whose ranges cover it and the other integrations of their packages (same origin), whatever grant the caller holds: a
+ * caller that names no principal is refused it too. A port two declarations hold is open to both, so neither is kept off its own listener. That a caller's own `tcp.connect` pattern
+ * names the port opens nothing here: the broker checks that grant separately, for any port.
  */
 export function ownLoopbackPortCheck (sources: OwnLoopbackSources): (port: number, caller: string) => boolean {
-  return (port, caller) => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port) ||
-    sources.declared().some((range) => port >= range.lo && port <= range.hi && range.principal !== caller && !ofSamePackage(range.principal, caller))
+  return (port, caller) => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port) || heldAgainst(sources.declared(), port, caller)
+}
+
+/** Whether a range covers `port` and none of the ranges that do is `caller`'s, or its package's. */
+function heldAgainst (ranges: readonly DeclaredListenRange[], port: number, caller: string): boolean {
+  let covered = false
+  for (const range of ranges) {
+    if (port < range.lo || port > range.hi) continue
+    if (range.principal === caller || ofSamePackage(range.principal, caller)) return false
+    covered = true
+  }
+  return covered
 }

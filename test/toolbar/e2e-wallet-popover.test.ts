@@ -1,6 +1,6 @@
 // The wallet popover under the toolbar's Wallet button, in the running shell: the account's three addresses, what each chain
 // holds and who vouched for it, a copy that puts main's own address on the clipboard, a Send button that opens the wallet
-// page's Send view, the Ethereum node row that leads to Settings, the account that needs an OS keyring, a private window that shows one sentence and reads nothing, and the page of
+// page's Send view, the Ethereum node row that leads to Settings, a profile with no account, which is led to the wallet package's setup, a private window that shows one sentence and reads nothing, and the page of
 // payments in progress, sized to its content and scrollable past the window. The Ethereum chain is a JSON-RPC fixture, which a light client could never prove, so its answer is never marked verified; the
 // Bitcoin chain is an Esplora fixture on loopback. The Account holds the published BIP-39 test phrase.
 // RUN THIS WITH:
@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { accountSource } from '../../src/main/wallet/builtins.js'
 import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../../src/main/wallet/wallet-popover-view.js'
 import { pressKey } from '../support/e2e-helpers.js'
 import { startEsploraNames } from '../support/esplora-fixture.js'
@@ -19,7 +18,9 @@ import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { answer, begin, paymentsEnv, payingTab, view } from '../integrations/payments-support.js'
 import { waitConfirm } from '../support/confirm-support.js'
-import { seedInstalled } from '../support/integrations-page-support.js'
+import { waitForPageAt } from '../integrations/panel-support.js'
+import { accountsOf as walletAccountsOf, closeSetup, launchWallet, pressSetup, startWalletSetup } from '../integrations/wallet-package-support.js'
+import { seedAccountRow } from '../support/wallet-types-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { spareBelowContent } from '../support/popover-fit.js'
 import { popupSized } from '../support/qa-visual.js'
@@ -28,7 +29,6 @@ import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
 const ETH_ADDRESS_0 = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const BTC_ADDRESS_0 = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'
-const ACCOUNT_ID = 'builtin:orivon-mnemonic'
 const FAKE_KEYRING = { ORIVON_TEST_PASSWORD_KEYRING: '1' }
 const MAX_ADDRESSES = 20
 
@@ -241,20 +241,48 @@ it('says the Ethereum node is off when nothing answers and leads to Settings, wh
   })
 }, QA_TEST_TIMEOUT_MS)
 
-it.skipIf(process.platform !== 'linux')('says the wallet needs an OS keyring when none was found, and offers the recovery phrase import', async () => {
-  const { app, chrome } = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: '' } })
-  try {
-    const popover = await openPopover(app, chrome)
-    expect(await popover.locator('.notice').textContent()).toBe('Your wallet needs an OS keyring. Orivon could not find one, so it did not create an account.')
-    expect(await popover.locator('[data-key="import"]').textContent()).toBe('Import a recovery phrase')
-    expect(await popover.locator('.row').count()).toBe(0)
-    expect(await popover.locator('[data-key="send"]').count()).toBe(0)
-  } finally {
-    await closeElectron(app)
-  }
-}, QA_TEST_TIMEOUT_MS)
+/** A phrase the person imports in the wallet package's panel when nothing can seal one: the published test phrase of the Hardhat tools. */
+const SETUP_PHRASE = 'test test test test test test test test test test test junk'
 
-const seedAccountRow = (privateWindows: boolean) => (dir: string): void => { seedInstalled(dir, [], privateWindows ? [ACCOUNT_ID] : [], accountSource()) }
+it('leads a profile with no account to the Accounts list, where the wallet package\'s setup imports a phrase that the popover then shows', async () => {
+  const setup = await startWalletSetup()
+  try {
+    await withFixtures(async (fixtures) => {
+      const run = await launchWallet(setup, { keyring: false, env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: fixtures.rpc.url, ...fixtures.names.env } })
+      try {
+        // Nothing can seal a phrase here, so the wallet package's Account made none: the popover says so and offers the way to one, with no addresses and no Send.
+        expect(await walletAccountsOf(run.app)).toEqual([])
+        const popover = await openPopover(run.app, run.chrome)
+        expect(await popover.locator('.notice').textContent()).toBe('You do not have an account yet.')
+        expect(await popover.locator('[data-key="set-up"]').textContent()).toBe('Set up an account')
+        expect(await popover.locator('.row').count()).toBe(0)
+        expect(await popover.locator('[data-key="send"]').count()).toBe(0)
+
+        // The button closes the popover and opens the Accounts list, whose row of the wallet package offers its setup.
+        await popover.locator('[data-key="set-up"]').click()
+        expect(await waitFor(() => popoverOf(run.app) === undefined)).toBe(true)
+        const accounts = await waitForPageAt(run.app, 'orivon://settings/integrations/type/account')
+        await accounts.waitForSelector('.irow')
+        const { sheet, panel } = await pressSetup(run, accounts)
+        await panel.getByLabel('Account name').fill('Imported')
+        await panel.getByLabel('Recovery phrase to import').fill(SETUP_PHRASE)
+        await panel.getByRole('button', { name: 'Import this phrase' }).click()
+        expect(await waitFor(async () => ((await panel.locator('#notice').textContent()) ?? '').includes('for this run only'), 30_000)).toBe(true)
+        await closeSetup(run, sheet)
+
+        // The popover now shows the account the setup made, with its addresses.
+        const again = await openPopover(run.app, run.chrome)
+        await again.locator('.row[data-chain="nostr"]').waitFor()
+        expect(await again.locator('h1').textContent()).toBe('Imported')
+        expect(await again.locator('[data-key="set-up"]').count()).toBe(0)
+      } finally {
+        await closeElectron(run.app)
+      }
+    })
+  } finally {
+    await setup.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
 
 it('in a private window says only that the wallet is not available, tells how to turn it on while the switch is off, and reads nothing', async () => {
   await withFixtures(async (fixtures) => {

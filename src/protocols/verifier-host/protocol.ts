@@ -14,7 +14,7 @@ import type { LightClientNetwork } from './chain-params.js'
 import type { GnosisHostConfig, LightClientConfig, LightClientState } from './light-client-protocol.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
-import type { DnslinkValuesAnswer, NameOwnerAnswer, NamePayToAnswer, NamePayToRequest, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
+import type { DnslinkValuesAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, RequestsCarriedMessage } from './name-resolver-protocol.js'
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
@@ -228,13 +228,6 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
   readonly tunnelSitesReadNodes?: Readonly<Partial<Record<TunnelRoute, boolean>>>
   /** The local nodes run through the tunnel (the whole browser is on it and "Use tunnel to run network nodes" is on): their reads wait as long as the tunnel does. Absent: they are direct, and wait as a direct connection does. */
   readonly nodesRouted?: boolean
-  /**
-   * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a tunnel-profile
-   * website's name is proved by the shared client, while its page reads go to its tunnel's own client, and while the whole browser
-   * is on the tunnel (`front`) the shared client's requests leave through `HostDeps.outside` and every other website's reads go to
-   * a client that leaves by the front. Absent: they follow the tunnel.
-   */
-  readonly ethereumOutside?: boolean
   /** Test builds only: `.eth` and `.og` names mapped to content with no light client: a contenthash, or an object of the name's records. */
   readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
   /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: a record that names a web server may name one on this computer. */
@@ -362,7 +355,6 @@ export type HostRequest =
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute, readonly ccipRead?: false }
   | NameOutcomeRequest
   | PublisherRequest
-  | NamePayToRequest
   /**
    * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
    * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
@@ -384,8 +376,6 @@ export interface HostReplies {
   'name-forget': { readonly forgotten: number }
   'name-records': CodeReply<NameRecordsAnswer>
   'name-outcome': NameOutcome
-  'name-owner': CodeReply<NameOwnerAnswer>
-  'name-pay-to': CodeReply<NamePayToAnswer>
   'dnslink-values': CodeReply<DnslinkValuesAnswer>
   'record-fetch': CodeReply<{
     readonly bytes: Uint8Array
@@ -459,7 +449,8 @@ export type FromHost =
    * The host asks the source of the row `row` (an installed integration that runs as a page) for one step of a load, for the load `onBehalfOf` names
    * in the profile space whose opaque key is `partition` (the same as a mount's), within `deadlineMs`. Main answers with `gather-reply` of the same `id`, and only for a row that is an installed source and not Off.
    * `progress: true`: the host shows the source's lines of what it is doing for this call, so main sends them as `call-progress`.
-   * `origin` and `route`, on a `mount` alone: the website whose space `partition` stands for and the tunnel its profile uses (left out for the direct route), from which main makes the stamp the source is handed, with the generation a Delete of the website raised.
+   * `origin` and `unspaced`, on a `mount` alone: the website whose space `partition` stands for (or that the load has no space), from which main makes the stamp the source is handed, with the generation a Delete of the website raised.
+   * `route`, on every call of the load (left out for the direct route): the tunnel the load is made in, as `protocol-call`'s is, so main asks the source as it asks a name walked in a tunnel's profile and a source that reads through a node reaches no node but the one on that tunnel.
    */
   | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall, readonly origin?: string, readonly route?: TunnelRoute, readonly unspaced?: true, readonly progress?: true }
   /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */

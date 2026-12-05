@@ -3,7 +3,7 @@
 // first line of a spec runs. The rows are read from what the build lists (the packets' origins and ids), never from a list of names kept here, so a packet added to the
 // build is told apart with no change to a spec.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { keysOf } from '../../src/integrations/registry-model.js'
 import type { IntegrationEntry } from '../../src/integrations/registry-model.js'
@@ -11,6 +11,10 @@ import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { PREINSTALLED_FILE } from '../../src/main/preinstalled/record.js'
+import { PACKETS_DIR, readPacketFolder } from '../../src/main/preinstalled/store.js'
+import { listedFiles } from '../../src/main/shipped-bundle/listed-files.js'
+import type { PacketListing } from '../../src/main/shipped-bundle/packet.js'
+import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
 import { EXTENSIONS_PACKET } from '../../src/packages/extensions/main/index.js'
 import { PREINSTALLED_PACKETS } from '../../src/packages/preinstalled.js'
@@ -29,6 +33,16 @@ const PACKET_ROW_IDS: ReadonlySet<string> = new Set(PREINSTALLED_PACKETS.flatMap
  * `<origin>#<declaration id>@<record>`, and belongs to the declaration the packet lists (`declarationIdOf`).
  */
 export const isPacketRow = (entry: Pick<IntegrationEntry, 'id'>): boolean => [...PACKET_ROW_IDS].some((id) => entry.id === id || entry.id.startsWith(`${id}@`))
+
+/**
+ * The identifier a Web3 Score provider files the integration `declarationId` of a packet under: `integration:<bundle hash>#<id>`, the bundle hash read from the files the build embedded for
+ * the packet (`out/main/packets/<name>/`), which is the hash the packet's grant record holds once a profile has added it. Known before a launch, so a provider can be given a verdict on it at once.
+ */
+export async function packetIntegrationId (packet: Pick<PacketListing, 'name' | 'address'>, declarationId: string): Promise<string> {
+  const read = await listedFiles(originOf(packet), await readPacketFolder(resolve('out/main', PACKETS_DIR, packet.name)))
+  if (!read.ok) throw new Error(`${packet.name}: ${read.reason}`)
+  return integrationIdOf({ kind: 'pinned', bundleHash: read.bundleHash, declarationId }) ?? ''
+}
 
 /** The rows of `installed.json` a spec's installs added: every installed row but the packets'. */
 export const installedRows = (userData: string): readonly IntegrationEntry[] => readInstalledEntries(userData).filter((entry) => !isPacketRow(entry))
@@ -57,6 +71,9 @@ export const installedIds = (userData: string): string[] => [...new Set(installe
 
 /** The rows the packets of this build added, each id once, sorted. */
 export const packetRowIds = (userData: string): string[] => [...new Set(readInstalledEntries(userData).filter(isPacketRow).map((entry) => entry.id))].sort()
+
+/** The id of the row `declarationId` of a packet adds at a profile's first start (`<origin>#<declaration id>`), read from the packet's listing, so a spec that names the row never spells the address. */
+export const packetRowId = (packet: Pick<(typeof PREINSTALLED_PACKETS)[number], 'address'>, declarationId: string): string => `${originOf(packet)}#${declarationId}`
 
 /** Whether the extension is one a packet carries: its registry entry names a site the build lists as its source. */
 export const isPacketExtension = (entry: InstalledExtension): boolean => entry.source.kind === 'site' && PACKET_ORIGINS.includes(entry.source.origin)

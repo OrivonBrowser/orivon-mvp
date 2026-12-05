@@ -21,7 +21,7 @@ import { functionsAnsweredBy, hostProvides } from '../integration-host/installed
 import { onTheFlySkipsHostingCheck } from '../dev/dev-on-the-fly.js'
 import { publishOnTheFly } from '../registry.js'
 import type { Subsystem } from '../registry.js'
-import { groupsProvided, hostedChannelsOf } from '../standards/hosted-providers.js'
+import { groupsProvided, hostedChannelsOf, ownRouteOnly } from '../standards/hosted-providers.js'
 import { createIntegrationProvider } from '../standards/integration-provider.js'
 import { holdsPrincipal, keptByNamedRecord, keptPrincipal } from './held-principal.js'
 import { Ordinals, numbered } from './kept-words.js'
@@ -76,6 +76,8 @@ export const onTheFlySubsystem: Subsystem = {
 
     // The log and the report hear of a held integration once each, however many calls of the site it keeps from running.
     const logged = new BoundedNotes()
+    // What the route decided for a call is said once, not at every call.
+    const saidOnce = (line: string): void => { logged.once(line, () => { console.warn(line); return line }) }
     const reported = new BoundedNotes()
     const numbers = new Ordinals()
     const held = (origin: string, principal: Principal): void => {
@@ -126,18 +128,24 @@ export const onTheFlySubsystem: Subsystem = {
       dropAccountUse: (principal) => { walletServices()?.accountSpecific.dropPrincipal(principal) },
       accountUseOf: () => (walletServices()?.accountSpecific.all() ?? []).map((grant) => grant.principal as Principal),
       provides: (declaration) => hostProvides(declaration, functionsAnsweredBy(standards.view), declaration.type === 'crypto' ? providesOf(declaration) : hostCodesOf(declaration)),
-      providerFor: (choice) => createIntegrationProvider({
-        principal: integrationPrincipal(choice.origin, choice.declarationId) ?? '',
-        name: choice.name,
-        where: `a hidden page of ${new URL(choice.origin).host}`,
-        codes: [...new Set(choice.codes.flatMap((code) => moduleCodeOf(code) ?? []))],
-        groups: groupsProvided(choice.codes, standards.view),
-        ...(choice.keys === undefined ? {} : { keys: choice.keys }),
-        channelFor: channelOf,
-        partiesOf: (context) => standards.router.partiesOf(context),
-        registry: standards.view,
-        strike
-      }),
+      providerFor: (choice) => {
+        const principal = integrationPrincipal(choice.origin, choice.declarationId) ?? ''
+        return createIntegrationProvider({
+          principal,
+          // It runs for its site alone and has no instance on a tunnel: a call that serves a tunnel its host does not leave by is left to the providers that have one, and so is one that reaches a program on this
+          // computer while the nodes do not serve the tunnel. Until the host runs its declaration is not known, and it is taken to reach one.
+          ...ownRouteOnly(ctx, principal, () => ctx.onTheFly?.declaredOf(principal)?.reachesNode ?? true, saidOnce),
+          name: choice.name,
+          where: `a hidden page of ${new URL(choice.origin).host}`,
+          codes: [...new Set(choice.codes.flatMap((code) => moduleCodeOf(code) ?? []))],
+          groups: groupsProvided(choice.codes, standards.view),
+          ...(choice.keys === undefined ? {} : { keys: choice.keys }),
+          channelFor: channelOf,
+          partiesOf: (context) => standards.router.partiesOf(context),
+          registry: standards.view,
+          strike
+        })
+      },
       levelOf: async (origin) => {
         const score = await ctx.websiteScore?.(origin, new URL(origin).hostname)
         return score === undefined || score.provider === null ? undefined : score.level

@@ -22,13 +22,14 @@ import { registerPromptApiIpc } from './prompt-api-ipc.js'
 import { setProblemNoter } from './problem-hook.js'
 import { switchNames } from './run-facts.js'
 import type { RunFacts } from './run-facts.js'
-import { childGoneLine, childProcessName, isOrdinaryEnd, rendererEnd } from './shell-console.js'
+import { childGoneLine, childProcessName, isOrdinaryEnd, pageEnd, rendererEnd } from './shell-console.js'
 import { attachShellPageLog } from './shell-page-log.js'
 import { exposeWindowSystemEnd } from './window-end-test-seam.js'
 import { isNetworkServiceEnd } from '../sessions/network-service-restart.js'
+import { isIntegrationHost } from '../integration-host/host-view.js'
 
 let service: DiagnosticsService | undefined
-let classify: (contents: WebContents) => { internalPage: string | undefined, isTab: boolean, isHost?: boolean } = () => ({ internalPage: undefined, isTab: true })
+let classify: (contents: WebContents) => { internalPage: string | undefined, isTab: boolean } = () => ({ internalPage: undefined, isTab: true })
 let quitting = false
 let stalls: StallMonitor | undefined
 
@@ -106,19 +107,23 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
 
     app.on('web-contents-created', (_event, contents) => { attachShellPageLog(contents, (level, text) => { started.log(level, text) }, devOrigin) })
     app.on('render-process-gone', (_event, contents, details) => {
-      if (isOrdinaryEnd('renderer', details.reason, quitting) || contents.isDestroyed() || takeEndedOnPurpose(contents.id)) return
+      const destroyed = contents.isDestroyed()
+      const integrationHost = isIntegrationHost(contents)
+      const end = rendererEnd({ reason: details.reason, quitting, destroyed, endedOnPurpose: !isOrdinaryEnd('renderer', details.reason, quitting) && !destroyed && takeEndedOnPurpose(contents.id), integrationHost })
+      if (end === 'host-end') started.noteHostEnd()
+      if (end !== 'record') return
       const url = contents.getURL()
-      const end = rendererEnd({ ...classify(contents), url, devOrigin: devOrigin() }, details.reason, details.exitCode, runtime.isPrivate)
+      const told = pageEnd({ ...classify(contents), integrationHost, url, devOrigin: devOrigin() }, details.reason, details.exitCode, runtime.isPrivate)
       // Written before the record, which flushes the file: the line is on disk with it.
-      console.error(end.line)
+      console.error(told.line)
       started.record({
         kind: 'renderer',
-        process: end.name,
+        process: told.name,
         reason: details.reason,
         exitCode: details.exitCode,
         message: `The page process ended: ${details.reason}.`,
         stack: '',
-        ...(end.page === undefined ? {} : { page: end.page }),
+        ...(told.page === undefined ? {} : { page: told.page }),
         webContentsId: contents.id
       })
     })

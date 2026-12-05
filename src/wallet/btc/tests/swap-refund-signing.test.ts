@@ -6,9 +6,9 @@ import type { CryptoOperation, PlainValue, SigningSource } from '../../crypto.js
 import { BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload } from '../../sign-payloads/btc.js'
 import type { BtcSigner } from '../../sign-payloads/btc.js'
 import { screenPayload } from '../../policy/sign-screening.js'
-import { createBtcCrypto } from '../btc-crypto.js'
+import { createSwapRefundCrypto } from '../swap-refund-call.js'
 import { createBtcDecoder } from '../btc-decoder.js'
-import { swapRefundPath } from '../btc-address-lists.js'
+import { swapRefundPath } from '../btc-format.js'
 import { ECDSA_SCHEME } from '../btc-paths.js'
 import { BIP84, BIP86, MASTER_FINGERPRINT, ownAddress, ownScript, privateKeyAt, publicKeyAt } from './psbt-fixtures.js'
 import { LOCKUP, swapFixture, withOrigin } from './swap-fixtures.js'
@@ -17,7 +17,7 @@ import type { Origin } from './swap-fixtures.js'
 const swap = swapFixture(4)
 const source: SigningSource = { accountId: 'main', path: BIP84(0), scheme: ECDSA_SCHEME, address: ownAddress(BIP84(0), 'p2wpkh') }
 const home = ownScript(BIP84(0), 'p2wpkh')
-const crypto = createBtcCrypto({ publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: async () => null })
+const crypto = createSwapRefundCrypto({ publicKey: async (_scheme, path) => publicKeyAt(path) })
 const signer: BtcSigner = { fingerprint: MASTER_FINGERPRINT, privateKeyAt: (path) => privateKeyAt(path), auxRand: new Uint8Array(32) }
 const op = (...args: PlainValue[]): CryptoOperation => ({ name: 'signSwapRefund', args })
 
@@ -49,7 +49,7 @@ describe('asking for the refund of a swap', () => {
   })
 
   it('says it failed when the Account will not give the key', async () => {
-    const silent = createBtcCrypto({ publicKey: async () => null, getTransaction: async () => null })
+    const silent = createSwapRefundCrypto({ publicKey: async () => null })
     expect(await silent.prepare(op(swap.refund(home), swap.index), source)).toEqual({ ok: false, reason: 'failed' })
   })
 })
@@ -182,7 +182,7 @@ describe('the address a refund pays is proved by the signer, from its seed', () 
   })
 
   it('is refused by the Crypto, saying it failed, when the Account will not give the key of the path', async () => {
-    const stingy = createBtcCrypto({ publicKey: async (_scheme, path) => path === fresh ? null : publicKeyAt(path), getTransaction: async () => null })
+    const stingy = createSwapRefundCrypto({ publicKey: async (_scheme, path) => path === fresh ? null : publicKeyAt(path) })
     expect(await stingy.prepare(op(swap.refund(ownScript(fresh, 'p2wpkh')), swap.index, fresh), source)).toEqual({ ok: false, reason: 'failed' })
   })
 })

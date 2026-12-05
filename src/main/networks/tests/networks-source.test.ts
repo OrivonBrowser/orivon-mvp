@@ -41,15 +41,17 @@ interface Rig {
   nymState: NymState
   metrics: ProcessMetric[]
   forced: boolean
+  /** Whether a proxy of the system's own applies now, which puts the nodes on the tunnel the whole browser is on whatever the nodes setting says. */
+  proxied: boolean
 }
 
 function rig (): Rig {
-  const values: Record<string, unknown> = { 'web3.lightClient': true, 'network.nym.enabled': true, 'network.route.kind': 'nym' }
+  const values: Record<string, unknown> = { 'web3.nodeLightClient': true, 'network.nym.enabled': true, 'network.route.kind': 'nym' }
   const sets: Array<[string, unknown]> = []
   const settingListeners = new Set<(change: { key: string }) => void>()
   const nodeListeners = new Set<() => void>()
   const orderListeners = new Set<() => void>()
-  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, rowAsked: [] as Array<[string, 'on' | 'off']>, light: { state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false }
+  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, rowAsked: [] as Array<[string, 'on' | 'off']>, light: { state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false, proxied: false }
   const subscribe = (listeners: Set<() => void>) => (listener: () => void) => { const own = (): void => { listener() }; listeners.add(own); return () => { listeners.delete(own) } }
   const env: NetworksEnv = {
     now: () => 5_000_000,
@@ -72,9 +74,10 @@ function rig (): Rig {
       set: (key, value) => { sets.push([key, value]); values[key] = value; return { ok: true } },
       onChange: (listener) => { settingListeners.add(listener); return () => { settingListeners.delete(listener) } }
     },
-    lightClient: { view: () => r.light, forcedOff: () => r.forced, process: () => ({ pid: 11, startedAt: 4_000_000 }), onChange: subscribe(nodeListeners) },
+    lightClient: { view: () => r.light, forcedOff: () => r.forced, onChange: subscribe(nodeListeners) },
     ipfs: { state: () => r.ipfsState, processInfo: () => ({ pid: undefined, startedAt: 4_500_000 }), onChange: subscribe(nodeListeners) },
     swarm: { state: () => ({ state: 'off' }), processInfo: () => undefined, onChange: subscribe(nodeListeners) },
+    nodesThroughTunnel: () => values['network.tunnel.everywhere'] === true && (values['network.tunnel.nodes'] === true || r.proxied),
     traffic: (node) => node === 'ipfs-node' ? { active: 1, bytes: 2048 } : { active: 0, bytes: 0 },
     nym: { state: () => r.nymState, tunnels: () => ({ connecting: 0, ready: 2 }), processInfo: () => undefined, onChange: subscribe(nodeListeners) },
     metrics: () => r.metrics
@@ -87,29 +90,25 @@ describe('the view the popup is drawn from', () => {
     const r = rig()
     let left = false
     const source = createNetworksSource({ ...r.env, swarmPlainKeyLeft: () => left })
-    expect(source.view().cards[2]?.note).not.toContain('unprotected')
+    expect(source.view().cards[1]?.note).not.toContain('unprotected')
     left = true
-    expect(source.view().cards[2]?.note).toContain('still kept unprotected on this computer')
-    expect(createNetworksSource(r.env).view().cards[2]?.note ?? '').not.toContain('unprotected')
+    expect(source.view().cards[1]?.note).toContain('still kept unprotected on this computer')
+    expect(createNetworksSource(r.env).view().cards[1]?.note ?? '').not.toContain('unprotected')
   })
 
   it('matches a process to its card by the process id, and falls back to its service name when the supervisor has none', () => {
     const r = rig()
-    r.light = { ...r.light, state: 'synced', block: 5, headAt: 4_990_000 }
     r.ipfsState = { state: 'ready', peers: 0 }
     r.nymState = { state: 'idle' }
     r.metrics = [
-      { pid: 11, serviceName: 'Orivon verifier', memoryKb: 40_960, cpuPercent: 1.2 },
       { pid: 22, serviceName: 'Orivon IPFS node', memoryKb: 204_800, cpuPercent: undefined },
       { pid: 33, serviceName: 'Orivon Swarm node', memoryKb: 1, cpuPercent: 0 }
     ]
     const view = createNetworksSource(r.env).view()
-    expect(view.cards[0]?.metrics).toContainEqual({ label: 'Memory', value: '40 MB' })
-    expect(view.cards[0]?.metrics).toContainEqual({ label: 'CPU', value: '1%' })
-    expect(view.cards[1]?.metrics).toContainEqual({ label: 'Memory', value: '200 MB' })
-    expect(view.cards[1]?.metrics.map((metric) => metric.label)).not.toContain('CPU')
-    expect(view.cards[1]?.metrics).toContainEqual({ label: 'Data read this session', value: '2.0 KB' })
-    expect(view.cards[3]?.metrics).toEqual([{ label: 'Tunnels open', value: '2' }])
+    expect(view.cards[0]?.metrics).toContainEqual({ label: 'Memory', value: '200 MB' })
+    expect(view.cards[0]?.metrics.map((metric) => metric.label)).not.toContain('CPU')
+    expect(view.cards[0]?.metrics).toContainEqual({ label: 'Data read this session', value: '2.0 KB' })
+    expect(view.cards[2]?.metrics).toEqual([{ label: 'Tunnels open', value: '2' }])
   })
 
   it('measures nothing for the dot', () => {
@@ -151,7 +150,6 @@ describe('the dot on a push', () => {
 
 describe('moving a card\'s switch', () => {
   it('writes the setting Settings uses for the same thing, and the value that means the switch\'s position', () => {
-    expect(switchSetting('light-client', false)).toEqual({ key: 'web3.lightClient', value: false })
     expect(switchSetting('nym', true)).toEqual({ key: 'network.nym.enabled', value: true })
   })
 
@@ -183,30 +181,30 @@ describe('moving a card\'s switch', () => {
     const r = rig()
     let unusable = true
     const source = createNetworksSource({ ...r.env, loadOrder: { ...r.env.loadOrder, unusable: () => unusable } })
-    expect(source.view().cards[1]).toMatchObject({ id: 'ipfs', disabled: true, note: expect.stringContaining('Integrations, Health') as string })
+    expect(source.view().cards[0]).toMatchObject({ id: 'ipfs', disabled: true, note: expect.stringContaining('Integrations, Health') as string })
     expect(source.setSwitch('ipfs', false)).toBe(false)
     expect(r.ipfsAsked).toEqual([])
     unusable = false
-    expect(source.view().cards[1]).toMatchObject({ disabled: false })
+    expect(source.view().cards[0]).toMatchObject({ disabled: false })
     expect(source.setSwitch('ipfs', false)).toBe(true)
   })
 
   it('reports whether the gateways row is On beside the node being the source', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
-    expect(source.view().cards[1]).toMatchObject({ on: true })
+    expect(source.view().cards[0]).toMatchObject({ on: true })
     // The rig's order holds the two rows under the earlier ids only once `withIpfsSource` puts them there: `setMode` leaves an id the order does not hold alone.
     r.order = setMode(setMode(withIpfsSource(DEFAULT_LOAD_ORDER, 'node'), 'ipfs-node', 'off'), 'ipfs-gateways', 'ask')
-    expect(source.view().cards[1]).toMatchObject({ on: false, note: expect.stringContaining('next IPFS row') as string })
+    expect(source.view().cards[0]).toMatchObject({ on: false, note: expect.stringContaining('next IPFS row') as string })
     r.order = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
-    expect(source.view().cards[1]).toMatchObject({ on: false, note: expect.stringContaining('public gateways') as string })
+    expect(source.view().cards[0]).toMatchObject({ on: false, note: expect.stringContaining('public gateways') as string })
   })
 
   it('counts the node as in use while its row is Ask, so the card is on', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
     r.order = setMode(withIpfsSource(DEFAULT_LOAD_ORDER, 'node'), 'ipfs-node', 'ask')
-    expect(source.view().cards[1]).toMatchObject({ on: true })
+    expect(source.view().cards[0]).toMatchObject({ on: true })
   })
 
   it('moves the rows, and the next view shows the card off', () => {
@@ -214,20 +212,20 @@ describe('moving a card\'s switch', () => {
     const source = createNetworksSource(r.env)
     expect(source.setSwitch('ipfs', false)).toBe(true)
     expect(r.order).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-    expect(source.view().cards[1]).toMatchObject({ on: false, status: 'Off' })
+    expect(source.view().cards[0]).toMatchObject({ on: false, status: 'Off' })
   })
 
   it('moves the Swarm switch by setting the row of the package that took over from the Swarm node row, writing no setting and asking nothing else', () => {
     const r = rig()
     r.order = [...DEFAULT_LOAD_ORDER, { id: 'swarm-node', mode: 'on' }]
     const source = createNetworksSource(r.env)
-    expect(source.view().cards[2]).toMatchObject({ id: 'swarm', on: true })
+    expect(source.view().cards[1]).toMatchObject({ id: 'swarm', on: true })
     expect(source.setSwitch('swarm', false)).toBe(true)
     expect(r.order.find((row) => row.id === 'swarm-node')).toEqual({ id: 'swarm-node', mode: 'off' })
-    expect(source.view().cards[2]).toMatchObject({ on: false, status: 'Off' })
+    expect(source.view().cards[1]).toMatchObject({ on: false, status: 'Off' })
     expect(source.setSwitch('swarm', true)).toBe(true)
     expect(r.order.find((row) => row.id === 'swarm-node')).toEqual({ id: 'swarm-node', mode: 'on' })
-    expect(source.view().cards[2]).toMatchObject({ on: true })
+    expect(source.view().cards[1]).toMatchObject({ on: true })
     expect(r.rowAsked).toEqual([['swarm-node', 'off'], ['swarm-node', 'on']])
     expect(r.sets, 'no setting is written for it').toEqual([])
     expect(r.ipfsAsked).toEqual([])
@@ -241,7 +239,7 @@ describe('moving a card\'s switch', () => {
     r.order = [...DEFAULT_LOAD_ORDER, { id: 'swarm-node', mode: 'on' }]
     r.rowAsked.length = 0
     const held = createNetworksSource({ ...r.env, loadOrder: { ...r.env.loadOrder, unusable: () => true } })
-    expect(held.view().cards[2]).toMatchObject({ id: 'swarm', disabled: true })
+    expect(held.view().cards[1]).toMatchObject({ id: 'swarm', disabled: true })
     expect(held.setSwitch('swarm', false)).toBe(false)
     expect(r.rowAsked).toEqual([])
     expect(r.order.find((row) => row.id === 'swarm-node')?.mode).toBe('on')
@@ -254,12 +252,10 @@ describe('moving a card\'s switch', () => {
     expect(r.sets).toEqual([])
   })
 
-  it('refuses the light client while the run forces it off, and Nym while the tunnel is the person\'s own address', () => {
+  it('refuses Nym while the tunnel is the person\'s own address', () => {
     const r = rig()
-    r.forced = true
     r.values['network.route.kind'] = 'socks5'
     const source = createNetworksSource(r.env)
-    expect(source.setSwitch('light-client', true)).toBe(false)
     expect(source.setSwitch('nym', false)).toBe(false)
     expect(r.sets).toEqual([])
   })
@@ -285,14 +281,14 @@ describe('moving a card\'s switch', () => {
     const r = rig()
     r.ipfsState = { state: 'ready', peers: 0 }
     const source = createNetworksSource(r.env)
-    expect(source.view().cards[1]?.note).toBeUndefined()
+    expect(source.view().cards[0]?.note).toBeUndefined()
     r.values['network.tunnel.everywhere'] = true
     // The nodes follow the tunnel only when the person asked them to.
-    expect(source.view().cards[1]?.note).toBeUndefined()
+    expect(source.view().cards[0]?.note).toBeUndefined()
     r.values['network.tunnel.nodes'] = true
-    expect(source.view().cards[1]?.note).toMatch(/^Connected through Nym/)
+    expect(source.view().cards[0]?.note).toMatch(/^Connected through Nym/)
     r.values['network.route.kind'] = 'socks5'
-    expect(source.view().cards[1]?.note).toMatch(/^Connected through your tunnel/)
+    expect(source.view().cards[0]?.note).toMatch(/^Connected through your tunnel/)
     const redraw = vi.fn()
     source.onChange(redraw)
     r.emit.setting('network.tunnel.everywhere')
@@ -300,6 +296,19 @@ describe('moving a card\'s switch', () => {
     redraw.mockClear()
     r.emit.setting('network.tunnel.nodes')
     expect(redraw).toHaveBeenCalled()
+  })
+
+  it('tells the nodes\' cards which tunnel carries them when a proxy of the system puts them there with the nodes setting off, and nothing while no route puts them there', () => {
+    const r = rig()
+    r.ipfsState = { state: 'ready', peers: 0 }
+    const source = createNetworksSource(r.env)
+    r.values['network.tunnel.everywhere'] = true
+    expect(source.view().cards[0]?.note, 'the nodes setting is off and no proxy applies: the nodes run direct').toBeUndefined()
+    r.proxied = true
+    expect(source.view().cards[0]?.note, 'a proxy of the system applies: the nodes run through the tunnel').toMatch(/^Connected through Nym/)
+    r.values['network.tunnel.everywhere'] = false
+    r.values['network.tunnel.nodes'] = true
+    expect(source.view().cards[0]?.note, 'the whole browser is not on a tunnel: the nodes run direct whatever the setting and the proxy say').toBeUndefined()
   })
 
   describe('with a tunnel integration the person installed', () => {
@@ -354,9 +363,10 @@ describe('moving a card\'s switch', () => {
     expect(source.setSwitch('nym', false)).toBe(false)
   })
 
-  it('knows the four cards by id and nothing else', () => {
-    expect(['light-client', 'ipfs', 'swarm', 'nym'].every(isNetworkId)).toBe(true)
+  it('knows the three cards by id and nothing else', () => {
+    expect(['ipfs', 'swarm', 'nym'].every(isNetworkId)).toBe(true)
     expect(isNetworkId('tor')).toBe(false)
+    expect(isNetworkId('light-client')).toBe(false)
   })
 })
 
@@ -368,7 +378,7 @@ describe('what wakes a listener', () => {
     r.emit.nodes()
     expect(heard).toHaveBeenCalledTimes(4)
     heard.mockClear()
-    r.emit.setting('web3.lightClient')
+    r.emit.setting('web3.nodeLightClient')
     r.emit.setting('network.nym.enabled')
     r.emit.setting('toolbar.home')
     expect(heard).toHaveBeenCalledTimes(2)
@@ -378,7 +388,7 @@ describe('what wakes a listener', () => {
     stop()
     heard.mockClear()
     r.emit.nodes()
-    r.emit.setting('web3.lightClient')
+    r.emit.setting('web3.nodeLightClient')
     r.emit.loadOrder()
     expect(heard).not.toHaveBeenCalled()
   })
@@ -494,7 +504,7 @@ describe('noting an integration that failed', () => {
     const asked = noter()
     const source = sourceOf()
     expect(source.dot()).toBe('amber')
-    expect(source.states()).toHaveLength(5)
+    expect(source.states()).toHaveLength(4)
     expect(asked).toEqual([])
     expect(source.reportPath(NODE)).toBeUndefined()
   })
@@ -529,7 +539,7 @@ describe('noting what failed', () => {
     const r = rig()
     r.ipfsState = { state: 'failed', reason: 'the IPFS node exited with code 1' }
     const source = createNetworksSource(r.env)
-    expect(source.view().cards[1]).toMatchObject({ id: 'ipfs', tone: 'bad' })
+    expect(source.view().cards[0]).toMatchObject({ id: 'ipfs', tone: 'bad' })
     expect(asked).toHaveLength(1)
     expect(asked[0]).toMatchObject({ area: 'ipfs-node', summary: 'IPFS node: Not running.', code: 'exit-1' })
   })
@@ -540,7 +550,7 @@ describe('noting what failed', () => {
     r.ipfsState = { state: 'failed', reason: 'it stopped' }
     const source = createNetworksSource(r.env)
     expect(source.dot()).toBe('red')
-    expect(source.states()).toHaveLength(5)
+    expect(source.states()).toHaveLength(4)
     expect(asked).toEqual([])
     r.ipfsState = { state: 'ready', peers: 0 }
     source.view()
@@ -602,12 +612,21 @@ describe('noting what failed', () => {
     for (const id of ['tor', '', 5, undefined, null, { id: 'ipfs' }, '0000000000000001']) expect(source.reportPath(id)).toBeUndefined()
   })
 
+  it('reads Gnosis Chain\'s light client as off while an earlier "off" is not carried, though the mirror of its row never ran and its own setting says on', () => {
+    const r = rig()
+    r.values['web3.lightClient'] = false
+    const gnosis = (): unknown => createNetworksSource(r.env).states().find((card) => card.id === 'gnosis')
+    expect(r.values['web3.nodeLightClient']).toBe(true)
+    expect(gnosis()).toEqual({ id: 'gnosis', status: 'Off', tone: 'idle', on: false })
+    r.values['web3.nodeLightClientCarried'] = true
+    expect(gnosis()).toEqual({ id: 'gnosis', status: 'Asleep', tone: 'idle', on: true })
+  })
+
   it('is read as plain words and flags by a bug report: each card\'s id, status, tone and switch, and nothing else', () => {
     const r = rig()
     r.ipfsState = { state: 'failed', reason: 'it stopped' }
     r.order = [...DEFAULT_LOAD_ORDER, { id: 'swarm-node', mode: 'off' }]
     expect(createNetworksSource(r.env).states()).toEqual([
-      { id: 'light-client', status: 'Asleep', tone: 'idle', on: true },
       { id: 'ipfs', status: 'Not running', tone: 'bad', on: true },
       { id: 'swarm', status: 'Off', tone: 'idle', on: false },
       { id: 'nym', status: 'Asleep', tone: 'idle', on: true },

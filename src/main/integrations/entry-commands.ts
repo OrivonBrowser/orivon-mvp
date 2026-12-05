@@ -130,15 +130,17 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
       // Orivon turned it off for what it did: it gets nothing more. Taking a group away is always the person's.
       if (on && facts?.revocationOf?.(held.row) !== undefined) return INVALID
       const planned = settings.plan(declaration)
-      const row = groupRowsOf(declaration, planned, held.grant.uses, settings.view).get(code)?.find((each) => each.id === group)
+      const row = groupRowsOf(declaration, planned, held.grant.uses, held.row.builtIn, settings.view).get(code)?.find((each) => each.id === group)
       const use = planned.find((each) => each.code === code)
       // A group the integration cannot do without is a label; one the install would not offer now is not a switch to turn on.
       if (row === undefined || use === undefined || row.required || (on && !row.switchable)) return INVALID
-      if (row.on === on) return OK
+      // A group the record already reads off is taken away in the broker all the same, since revoking is idempotent: the person can take back what the entry cannot show them.
+      const unchanged = row.on === on
+      if (unchanged && on) return OK
       // A grant given for a standard the person switched off would serve nothing: it is given once the standard is on. Taking one away is never refused.
       if (on && facts?.standardOff?.(code) === true) return { ok: false, reason: 'standard-off' }
       const groups = held.grant.uses.find((each) => each.code === code)?.groups ?? []
-      const saved = keep({ ...held.grant, uses: withUseGroups(held.grant.uses, use, on ? [...groups, group] : groups.filter((each) => each !== group)) })
+      const saved = unchanged ? OK : keep({ ...held.grant, uses: withUseGroups(held.grant.uses, use, on ? [...groups, group] : groups.filter((each) => each !== group)) })
       if (!saved.ok) return saved
       const change = { principal: held.grant.principal, origin: held.grant.origin, code, group, on, uses: planned }
       try {
@@ -146,11 +148,16 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
         return OK
       } catch (error) {
         log(`[integrations] the group ${group} of ${code} was not turned ${on ? 'on' : 'off'} for ${held.grant.principal}: ${String(error)}`)
+        // The record was not changed: what the broker holds is not put back by turning the group on.
+        if (unchanged) return { ok: false, reason: 'failed' }
         putBack(held.grant)
-        try {
-          settings.apply({ ...change, on: !on })
-        } catch (again) {
-          log(`[integrations] what the browser holds for ${held.grant.principal} was not put back: ${String(again)}`)
+        // A group that was turned on is taken away again. One that was turned off is not given back: the broker dropped it from its memory before its write failed, and the person asked for it to be off.
+        if (on) {
+          try {
+            settings.apply({ ...change, on: false })
+          } catch (again) {
+            log(`[integrations] what the browser holds for ${held.grant.principal} was not put back: ${String(again)}`)
+          }
         }
         return { ok: false, reason: 'failed' }
       }

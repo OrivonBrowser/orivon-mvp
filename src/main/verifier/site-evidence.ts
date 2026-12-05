@@ -20,7 +20,7 @@ import { claimedPageOf } from './claimed-page.js'
 import { protocolScopes } from './protocol-scopes-store.js'
 import type { ServingIntegration } from './document-loads.js'
 import { chooseNameEvidence, withoutReadersCheck } from './name-evidence.js'
-import type { NameEvidence, ResolverRowOf } from './name-evidence.js'
+import type { NameEvidence, NodeRowOf, ResolverRowOf } from './name-evidence.js'
 import { nodeEndpointNames } from './node-endpoints.js'
 import { protocolNameEvidence, provenanceOfDocument } from './protocol-evidence.js'
 import { checkerWordCounts } from './reader-word.js'
@@ -41,6 +41,8 @@ export interface SiteEvidenceInputs {
   readonly installedRows?: () => InstalledRows
   /** The row of the person's name resolvers a mount's handle stands for (`name-resolvers.ts`); without it no handle is a row main holds. */
   readonly nameRowOf?: ResolverRowOf
+  /** The registry row of the Ethereum node a handle of the node list stands for (`ethereum-nodes.ts`); without it no handle is a row main holds, and a name read through a node is held to a node nobody rated. */
+  readonly nodeRowOf?: NodeRowOf
   /** The integration that served the document the tab `webContentsId` shows at `origin` (`document-loads.ts`), which is not the mount the site holds when the scheme is served by another row by now. Absent: the mount's. */
   readonly documentServedBy?: (webContentsId: number, origin: string) => ServingIntegration | undefined
 }
@@ -117,7 +119,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     // again says it was checked again. A tab's grants are not drawn from this: they are recorded under the word its document loaded under (`loadedUnderOrigin`), which gates nothing on the page shown and only picks which
     // grants a later load nobody checked asks about again, so after a rating moves Site info and a grant can say different things until the tab loads again.
     const counted = live !== null && !await checkerWordCounts(live) ? withoutReadersCheck(live) : live
-    return chooseNameEvidence(pin?.content, servedFromCache, counted, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.(), inputs.nameRowOf)
+    return chooseNameEvidence(pin?.content, servedFromCache, counted, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.(), inputs.nameRowOf, inputs.nodeRowOf)
   }
   const loadRouteOf = (origin: string, webContentsId: number): FetchRoute => routeOf(origin, webContentsId).route ?? 'direct'
   return { profileOf, routeOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence }

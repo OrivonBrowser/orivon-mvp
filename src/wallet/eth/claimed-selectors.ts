@@ -2,7 +2,6 @@
 // is computed (the selector of a signature, a lower-case address), never by a name a declaration writes. Noble only, pure data. See
 // README.md's Design notes for what this set bounds and what it cannot.
 import { selectorOf } from './abi-read.js'
-import { SET_CONTENTHASH_SIGNATURES } from './decoders/ens-resolver.js'
 import { ETHFS_CREATE_SIGNATURES, ETHFS_FACTORY, ETHFS_FILE_STORE } from './decoders/ethfs.js'
 import { DEPOSIT_SIGNATURES, THORCHAIN_ROUTERS } from './decoders/thorchain-router.js'
 import { EXECUTE, EXECUTE_WITH_DEADLINE } from './decoders/universal-router-parse.js'
@@ -62,7 +61,7 @@ const AUTHORITY: readonly string[] = [
 
 /** The text of every function a declaration may not claim. */
 export const CLAIMED_SIGNATURES: readonly string[] = [...new Set([
-  ...KNOWN_CALL_SIGNATURES, ...Object.values(SET_CONTENTHASH_SIGNATURES), ...DEPOSIT_SIGNATURES, ...ETHFS_CREATE_SIGNATURES,
+  ...KNOWN_CALL_SIGNATURES, ...DEPOSIT_SIGNATURES, ...ETHFS_CREATE_SIGNATURES,
   ...TOKEN_POWER, ...WALLET_CALLS, ...FORWARDING, ...AUTHORITY
 ])]
 
