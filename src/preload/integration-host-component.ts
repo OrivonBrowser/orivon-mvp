@@ -3,6 +3,7 @@
 import type { OrivonUse } from '../contracts/standards.js'
 import { superviseBackground } from '../integrations/background-run.js'
 import type { ComponentLaunch } from '../main/integration-host/component-launch.js'
+import { createComponentForgetting } from './component-forgetting.js'
 import { createComponentHost } from '@orivon/shim/worker/integration-component-host.js'
 import type { ComponentHost, ComponentWorker, ProvidedCallContext } from '@orivon/shim/worker/integration-component-host.js'
 import { createNetSession } from '@orivon/shim/worker/integration-component-net.js'
@@ -44,17 +45,21 @@ export interface ProvidedComponent {
  * installer a page host gets in its main world, on an object only this isolated world holds: the dispatching, the context a
  * function is handed and the code a failure carries are the same in both. With the Background execution switch on, it also starts the
  * component's background instance and starts it again each time it ends. With `network`, a Worker started while the browser says the
- * integration holds its network is given sockets, and no other is.
+ * integration holds its network is given sockets, and no other is. The stamps the browser retires (`onForget`) are told to the component through its `forgetting` and `clearing` exports, and the browser
+ * stops owing them only once the component has returned (`component-forgetting.ts`).
  */
 export function provideComponent (runtime: Pick<HostRuntime, 'bridge' | 'backgroundEnded'>, launch: ComponentLaunch, createWorker: () => ComponentWorker = defaultWorker, network?: ComponentNetwork): ProvidedComponent {
   const held: { orivonIntegration?: unknown } = {}
   installHostApi(runtime.bridge, held)
-  const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown, unavailable: (words: unknown) => Error }
+  const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown, unavailable: (words: unknown) => Error, onForget: (handler: (partitions: readonly string[], cleared: boolean) => Promise<void>) => void }
   const use = surface.use as OrivonUse
   const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base, ...(launch.libraries === undefined ? {} : { libraries: launch.libraries }) }, use, ...(launch.offline === true ? { offline: true } : {}), ...(network === undefined ? {} : { egress: network.holds, net: () => createNetSession(network.bridge) }) })
+  const forgetting = createComponentForgetting(host, (id, words) => { runtime.bridge.condition(id, words) })
+  surface.onForget(forgetting.hear)
   const implementations = new Map<string, Record<string, ProvidedFunction>>()
   for (const [code, names] of Object.entries(launch.codes)) {
     const implementation: Record<string, ProvidedFunction> = Object.fromEntries(names.map((name) => [name, async (context: ProvidedCallContext, ...args: unknown[]) => {
+      forgetting.handed(context)
       try {
         return await host.call(code, name, args, context)
       } catch (error) {
