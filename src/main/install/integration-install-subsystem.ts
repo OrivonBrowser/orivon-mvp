@@ -60,8 +60,8 @@ import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { integrationWatchPaused } from './watch-paused.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 
-// What the rest of the browser reads of `../preinstalled/`, which only this file imports: the origins the build lists and the names of the preference files its packets list, read-only,
-// and the one helper that copies those files into a private session. None of them adds a site or starts anything on import.
+// What the rest of the browser takes from `../preinstalled/`, which only this file imports: the origins the build lists and the names of the preference files its packets list, which only read,
+// and the one helper that copies those files into a private session, which writes only inside that session's own directory. None of them adds a site or starts anything on import.
 export { preinstalledOrigins } from '../preinstalled/listed.js'
 export { carryPreferencesOrExit, preferenceFilesOf } from '../preinstalled/preference-files.js'
 

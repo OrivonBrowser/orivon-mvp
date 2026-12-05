@@ -17,7 +17,7 @@ const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
 /** Where the system has it, a link in place of the file is refused by the open itself; without it (Windows) the check before the open is all there is. */
 const NO_FOLLOW: number = (constants as { O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0
-/** The open of a pipe swapped in for the file returns at once, to be refused by what it is, instead of waiting for a writer that never comes. Windows has no such flag, and no pipe in a folder. */
+/** The open of a pipe swapped in for the file returns at once, to be refused by what it is, instead of waiting for a writer that never comes. Windows has no such flag; there too the descriptor's own check refuses what is not a regular file before anything is read. */
 const NO_BLOCK: number = (constants as { O_NONBLOCK?: number }).O_NONBLOCK ?? 0
 
 /** The private window is not opened: what is said names the bound or the file, never what a file holds. */
