@@ -7,7 +7,7 @@
 import { fail } from '../../broker/errors.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
 import type { CallContext } from '../../standards/call-context.js'
-import { originOf } from '../standards/builtin-providers/environment.js'
+import { chainContextOf, originOf } from '../standards/builtin-providers/environment.js'
 import type { InternalCallOptions, ProviderContext, ServedParties, StandardRouter } from '../standards/standard-router.js'
 import { rootOf } from './asking-place.js'
 
@@ -87,7 +87,7 @@ export function createNetReads (deps: NetReadDeps): NetReads {
     // routed through a tunnel is not answered.
     mustReachNodes(parties, site)
     if (!take(site)) throw fail('limit', 'too many reads for one site')
-    const serves: CallContext = { caller: parties.caller, onBehalfOf: site, ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: context.depth, deadlineAt: context.deadlineAt }
+    const serves: CallContext = chainContextOf(parties, site, context)
     return await deps.callInternal(WALLET_PRINCIPAL, code, fn, args, { parent: serves, signal: context.signal })
   }
 

@@ -7,7 +7,7 @@ import { NOSTR_SCHEME, createNostrCrypto } from '../../../wallet/nostr/nostr-cry
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
 import { addressListSource, cryptoSource, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID } from '../builtins.js'
 import { pinOfList } from '../../../wallet/address-list.js'
-import { createInstalledCryptos } from '../installed-cryptos.js'
+import { createInstalledCryptos, walletCallInside } from '../installed-cryptos.js'
 import type { InstalledCryptosDeps } from '../installed-cryptos.js'
 
 const nostr: Integration = { type: 'crypto', id: 'test-nostr', name: 'Test Nostr', codes: ['NOSTR_0_1'] }
@@ -178,5 +178,21 @@ describe('the installed Cryptos the wallet reads', () => {
     await cryptosOf(() => active, { call: (principal, code) => async (_fn, _args, serving) => { calls.push({ principal, code, serving }); return null } }).cryptos.cryptoFor('NOSTR_0_1', builtin, context)?.addressFromKey(key, { path: 'm/1' })
     expect(PRINCIPAL).toBe(row.principal)
     expect(calls.map((call) => [call.principal, call.code, call.serving === undefined])).toEqual([[PRINCIPAL, 'CRYPTO_RULES_0_2', true], [PRINCIPAL, 'CRYPTO_RULES_0_2', false]])
+  })
+})
+
+describe('the context the wallet calls an installed Crypto in, inside the call that asked', () => {
+  const SITE = 'https://shop.example'
+  const MIDDLE = 'integration:https://middle.example#middle'
+  const serving = { depth: 1, deadlineAt: Date.now() + 60_000 }
+
+  it('is the wallet\'s call inside the chain of the site an integration serves: the root is the site\'s, never the integration\'s', () => {
+    const inside = walletCallInside({ caller: MIDDLE, root: SITE, onBehalfOf: SITE, sender: 7 }, serving, Date.now(), undefined)
+    expect(inside).toMatchObject({ caller: 'internal:wallet', root: SITE, onBehalfOf: SITE, sender: 7, depth: 2 })
+  })
+
+  it('is rooted at the site that asked itself, and at no root for a chain the browser began', () => {
+    expect(walletCallInside({ caller: SITE, sender: 7 }, serving, Date.now(), undefined)).toMatchObject({ caller: 'internal:wallet', root: SITE, onBehalfOf: SITE })
+    expect(walletCallInside({ caller: 'internal:verifier', onBehalfOf: SITE }, serving, Date.now(), undefined)).toMatchObject({ caller: 'internal:wallet', root: 'internal:verifier' })
   })
 })

@@ -23,7 +23,7 @@ import type { RefusalReason } from '../../protocols/ethfs/refused.js'
 import { planWrite, signable } from '../../protocols/ethfs/write.js'
 import type { PlannedTransaction } from '../../protocols/ethfs/write.js'
 import { chainName } from '../../wallet/eth/eth-known.js'
-import { servedForHost } from '../standards/builtin-providers/environment.js'
+import { chainContextOf, servedForHost } from '../standards/builtin-providers/environment.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import type { CodeProvider, InternalCallOptions, ServedParties, StandardRouter } from '../standards/standard-router.js'
 import { MAX_KEPT_PER_OWNER, MINE_TIMEOUT_MS, createUploadStore } from './ethfs-uploads.js'
@@ -318,7 +318,7 @@ export function createEthfsProvider (deps: EthfsNodeDeps): CodeProvider {
       const parties = servedForHost(deps, context)
       // The nested calls serve whoever the chain began with and the tab that asked, so the Ethereum node follows the route of that site and the
       // sheet opens on that tab.
-      const serves: CallContext = { caller: parties.caller, onBehalfOf: parties.onBehalfOf ?? parties.caller, ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: context.depth, deadlineAt: context.deadlineAt }
+      const serves: CallContext = chainContextOf(parties, parties.onBehalfOf ?? parties.caller, context)
       const options: InternalCallOptions = { parent: serves, signal: context.signal }
       try {
         switch (fn) {

@@ -219,6 +219,14 @@ describe('ETHFS_0_1 reads', () => {
     }
   })
 
+  it('makes the calls inside the chain of the site an integration serves, so the space they keep in is the site\'s, not the integration\'s', async () => {
+    const { call, chain, made } = rig({ parties: { caller: 'integration:https://shop.example#cart', root: SITE, onBehalfOf: SITE, sender: 4 } })
+    chain.addText('a.txt', upload('a', 'a.txt').content)
+    await call('readFile', 'a.txt')
+    expect(made.length).toBeGreaterThan(2)
+    for (const [, , , , options] of made) expect(options.parent).toMatchObject({ caller: 'integration:https://shop.example#cart', root: SITE, onBehalfOf: SITE, sender: 4 })
+  })
+
   it('refuses an integration that stores for a site, before any plan or sheet, and says so in the report', async () => {
     const { call, made, logs } = rig({ parties: { caller: 'integration:https://shop.example#cart', onBehalfOf: SITE, sender: 4 } })
     expect(await code(call('uploadFile', 'a.txt', new Uint8Array([1])))).toBe('denied')

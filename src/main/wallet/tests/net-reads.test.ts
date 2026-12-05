@@ -62,6 +62,15 @@ describe('the reads a Crypto makes while it prepares', () => {
     expect(WALLET_PRINCIPAL).toBe('internal:wallet')
   })
 
+  it('are made inside the chain of the site an integration serves: the root of the chain is the site\'s, not the integration\'s', async () => {
+    const { reads, inside, served } = harness()
+    const integration = 'integration:https://middle.example#middle'
+    await inside(async (context) => await reads.eth(context, { caller: integration, root: SITE, onBehalfOf: SITE, sender: 7 })('chainId', []))
+    await inside(async (context) => await reads.transaction(context, { caller: integration, root: SITE, onBehalfOf: SITE, sender: 7 })('00'.repeat(32)))
+    expect(served).toHaveLength(2)
+    for (const parties of served) expect(parties).toMatchObject({ caller: WALLET_PRINCIPAL, root: SITE, onBehalfOf: SITE, sender: 7 })
+  })
+
   it('cannot reach a function that moves coins: the router refuses it before any provider is asked', async () => {
     const { reads, inside, asked, router } = harness()
     expect(await inside(async (context) => await codeOf(reads.eth(context, { caller: SITE })('sendRawTransaction', ['0x00'])))).toBe('invalid')
