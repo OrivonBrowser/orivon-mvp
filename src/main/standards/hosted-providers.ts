@@ -17,7 +17,7 @@ import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { declaresListener } from '../integrations/declared-sockets.js'
-import { ANSWERS_ON_CALL_ROUTE, REACH_CLASS_BY_TYPE, opensConnection } from '../integrations/reach-tables.js'
+import { ANSWERS_ON_CALL_ROUTE, opensConnection } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
 import { accountDoor } from '../wallet/account-door-seat.js'
 import { createAgentCounts } from '../agent-floor/counts.js'
@@ -80,11 +80,11 @@ export function servedByRoutes (ctx: Pick<SubsystemContext, 'routes'>): Pick<Ser
  */
 function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntry, declaration: Integration, say: (line: string) => void): Pick<IntegrationProviderOptions, 'serves'> {
   const opens = opensConnection({ type: entry.type, declaration })
-  const calls = usesOf(declaration).length > 0
-  if (ANSWERS_ON_CALL_ROUTE.has(entry.type) ? !opens && !calls : !opens || (REACH_CLASS_BY_TYPE[entry.type] !== 'egress' && !calls)) return {}
+  const onCallRoute = ANSWERS_ON_CALL_ROUTE.has(entry.type)
+  // Any type that opens a connection of its own is looked at, whichever kind it is: what it opens leaves by its host's route. A type whose call carries what a website's person looked up is looked at as soon as it calls a code too.
+  if (!opens && !(onCallRoute && usesOf(declaration).length > 0)) return {}
   // A host that answers names is never counted as leaving by a tunnel, whatever its route: a request it makes on its own behalf carries no tunnel, and a node it calls takes the route of the resolver's own
   // site, which is not the route the host leaves by when that is the whole browser's tunnel. Every call that serves a tunnel goes to its instance, whose own requests carry the tunnel (`ChannelDeps.route`).
-  const onCallRoute = ANSWERS_ON_CALL_ROUTE.has(entry.type)
   const base: ServeCheckDeps = {
     ...servedByRoutes(ctx),
     // The setting alone: a host on the tunnel only because a proxy applies would leave directly when the proxy goes, in the middle of a call that serves a website on that tunnel.

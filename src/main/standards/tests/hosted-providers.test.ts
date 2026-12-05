@@ -592,6 +592,43 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(routeAsked).toBeUndefined()
   })
 
+  /** A hosted row of a type that is no node and no resolver, asked one call that serves the load of a website: the route of the host it went to, and whether any host was asked. */
+  async function askedRow (declaration: Integration, call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }, tunnel: TunnelKind | undefined): Promise<{ readonly route: TunnelKind | undefined, readonly reached: boolean }> {
+    const made = setup({ routes: {}, ownerOfPort: integrationPrincipal(ORIGIN, declaration.id) ?? '' })
+    const installedRow = made.service.install(installed(declaration, declaration.type === 'protocol' ? 'x' : declaration.type))
+    expect(installedRow.ok, JSON.stringify(installedRow)).toBe(true)
+    const entry = made.service.entries().find((each) => each.id === `${ORIGIN}#${declaration.id}`)
+    const provider = entry === undefined ? undefined : made.hosted.providerFor(entry)
+    if (provider === undefined) throw new Error('no provider')
+    made.standards.providers.add(provider)
+    made.observers[0]?.(provider.id, made.doc.adapter)
+    made.doc.deliver({ type: 'ready', provides: [call.code] })
+    const walk = made.standards.router.callInternal('internal:verifier', call.code, call.fn, [...call.args], { onBehalfOf: 'load of shop.sol', ...(tunnel === undefined ? {} : { tunnel }) })
+    walk.catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return { route: made.startedRoutes.at(-1), reached: made.doc.sent.some((message) => (message as { type?: string }).type === 'call') }
+  }
+  const SCORE = { code: 'WEB3_SCORE_0_1', fn: 'websiteScore', args: ['shop.sol'] } as const
+  const FACILITATE = { code: 'FACILITATOR_0_1', fn: 'status', args: ['0x1'] } as const
+  const PROTOCOL = { code: 'PROTOCOL_0_1', fn: 'canonical', args: ['x', 'shop'] } as const
+  const scorer = { type: 'web3-score', id: 'rows', name: 'ROWS', hosting: 'page', entry: 'score.html' } as unknown as Integration
+  const payer = { type: 'payment', id: 'rows', name: 'ROWS', hosting: 'page', entry: 'pay.html', legs: ['atomic-swap:BTC>XMR'] } as unknown as Integration
+  const scheme = { type: 'protocol', id: 'rows', name: 'ROWS', hosting: 'page', entry: 'scheme.html', schemes: ['x'] } as unknown as Integration
+
+  it('checks a row of any type that opens a socket of its own, not only the types that reach a network: a payment and a score that serve a tunnelled website are answered by their instance on that tunnel', async () => {
+    expect(await askedRow(withNet(payer), FACILITATE, 'nym')).toEqual({ route: 'nym', reached: true })
+    expect(await askedRow(payer, FACILITATE, 'nym'), 'a payment that declares no socket sends nothing out and is asked as before').toEqual({ route: undefined, reached: true })
+    expect(await askedRow(scorer, SCORE, 'nym'), 'a score is a type that acts as a site does: it opens connections whatever it declares').toEqual({ route: 'nym', reached: true })
+    expect(await askedRow(scorer, SCORE, undefined), 'and a website on no tunnel is answered by its own host').toEqual({ route: undefined, reached: true })
+  })
+
+  it('checks a row of a protocol that calls a code and declares no socket, since the address a tunnelled website opened reaches it: it is answered by its instance on that tunnel', async () => {
+    const uses = { ...scheme, uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as unknown as Integration
+    expect(await askedRow(uses, PROTOCOL, 'nym')).toEqual({ route: 'nym', reached: true })
+    expect(await askedRow(scheme, PROTOCOL, 'nym'), 'one that calls no code and declares no socket sends nothing out').toEqual({ route: undefined, reached: true })
+    expect(await askedRow(withNet(scheme), PROTOCOL, 'nym')).toEqual({ route: 'nym', reached: true })
+  })
+
   it('keeps a node with servers of its own to the tunnel of the walk it is asked for: its own host answers a walk in the tunnel it leaves by, an instance on that tunnel answers one in any other, and its own host serves a walk that is in no tunnel', async () => {
     const walk = { caller: 'internal:verifier', onBehalfOf: 'load of shop.sol', tunnel: 'nym' } as const
     expect(await asked({}, walk)).toEqual({ reached: true, outcome: 'answered' })

@@ -48,7 +48,7 @@ export function opensConnection (row: { readonly type: IntegrationType, readonly
  * it answers leaves by its host's route, so a call in a tunnel is answered by the host that leaves by that tunnel (`hosted-providers.ts`), and a host that does not refuses to make a request on its
  * own behalf meanwhile (`channel.ts`). It is decided by the type, never by which integration it is.
  */
-export const ANSWERS_ON_CALL_ROUTE: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['name-resolution'])
+export const ANSWERS_ON_CALL_ROUTE: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['name-resolution', 'protocol'])
 
 /** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */
 export const SECRET_HOLDERS: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['account', 'crypto', 'address-list'])
