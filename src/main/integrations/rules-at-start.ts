@@ -72,11 +72,11 @@ export interface RuleRefusal {
   readonly turnOffFailed?: string
 }
 
-// The words of a start's hold are the row's health, which a dashboard's site reads through the integration list: none names a window's mode.
+// The words of a hold are the row's health, which a dashboard's site reads through the integration list: none names a window's mode, so a private window's hold has the words of any other
+// (`NOT_TAKEN`). A hold taken during the run is on a host that ran, and one taken at a start on a host that never began: `Stopped for this run` is true of both.
 const NOT_DEFINED = 'Not started in this run: a code it provides has no definition here.'
-const NOT_TAKEN = 'Not started in this run: a rule of this version refused a use it held, and the browser took that use away for this run but could not save that, so the next start takes it away again.'
-const PRIVATE_REFUSED = 'Not started: a rule of this version refused a use it held.'
-const NOT_JUDGED = 'Not started in this run: a rule of this version could not be checked against what it holds.'
+const NOT_TAKEN = 'Stopped for this run: a rule of this version refused a use it held, and the browser took that use away for this run but could not save that, so the next start takes it away again.'
+const NOT_JUDGED = 'Stopped for this run: a rule of this version could not be checked against what it holds.'
 
 /** The groups of `use` that `declaration` may have been given: those the browser lists now and any the record kept. */
 const groupsOf = (use: PlannedUse, kept: readonly string[]): readonly string[] => [...new Set([...use.groups.map((group) => group.id), ...kept])]
@@ -219,7 +219,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       }
       // A private window runs what a normal window runs: an integration whose refused use is optional starts without it, and one that cannot do without it is not started.
       if (integrations.privateSession && needed) {
-        refuseStarts(principal, PRIVATE_REFUSED)
+        refuseStarts(principal, NOT_TAKEN)
         log(`[integrations] ${principal} is not started in this private window: a rule of this version refused a use it cannot do without`)
       }
       // A group whose revoke threw is taken for this run but not saved, so the next start takes it again; a throw does not say the ledger took it, so the hold stays, and no host starts whether or not the row could be turned off.
@@ -251,7 +251,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         refuseStarts(principal, NOT_JUDGED)
         endHost?.(principal)
         log(`[integrations] ${principal} is held back for the run, because it was not held to the rules again after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
-        noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: it was not checked again after a standard changed.`, code: 'rule-recheck-failed', detail: `principal ${principal}\n${failureDetail(error) ?? 'unknown failure'}` })
+        noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is stopped for this run: it was not checked again after a standard changed.`, code: 'rule-recheck-failed', detail: `principal ${principal}\n${failureDetail(error) ?? 'unknown failure'}` })
       }
     }
   }

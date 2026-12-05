@@ -94,7 +94,7 @@ describe('an installed integration held to the rules of this version at start', 
     expect(rowOf(made.service)?.state).toBe('on')
   })
 
-  it('turns the row off when the broker cannot take a group away, optional use or not, keeps the record listing it, and says so in the log and the report', () => {
+  it('turns the row off when the broker could not save a group as taken, optional use or not, keeps the record listing it, and says so in the log and the report', () => {
     const made = rig(priceNode({ code: 'ETH_0_1', optional: true }), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }], 'throws')
     const found = made.run()
     expect(found).toHaveLength(1)
@@ -107,7 +107,7 @@ describe('an installed integration held to the rules of this version at start', 
     expect(made.noted[0]?.detail).toContain('turned off')
   })
 
-  it('refuses the starts of an integration whose row cannot be turned off while the broker still holds a group of it', () => {
+  it('refuses the starts of an integration whose row cannot be turned off when a group of it was not saved as taken, and not of one whose groups were all taken', () => {
     const held = rig(priceNode({ code: 'ETH_0_1', optional: true }), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }], 'throws')
     expect(held.runUnchangeable()).toEqual([PRINCIPAL])
     expect(rig(priceNode('ETH_0_1'), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }]).runUnchangeable()).toEqual([])

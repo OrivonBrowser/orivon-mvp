@@ -68,7 +68,7 @@ describe('a private window holds an installed integration to the rules of this v
     const listed = listIntegrations({ entries: () => made.integrations.entries(), healthOf: (row) => (row.principal === undefined ? undefined : condition(row.principal)) ?? { status: 'working' } })
     const held = listed.filter((each) => each.health === 'needs-setup')
     expect(held).toHaveLength(1)
-    expect(held[0]?.healthReason).toMatch(/^Not started/)
+    expect(held[0]?.healthReason).toMatch(/^Stopped for this run: a rule of this version refused a use it held, and the browser took that use away for this run but could not save that/)
     expect(held[0]?.healthReason).not.toMatch(/private|window|incognito/i)
   })
 

@@ -99,11 +99,13 @@ describe('a standard installed while Orivon runs', () => {
     expect(() => { settle() }).not.toThrow()
     // The one that threw is held for the run, with the words its row and its report say, and the report names it and why.
     expect(refused).toEqual([PRINCIPAL])
-    expect(reasons[0]).toMatch(/^Not started in this run: .*could not be checked/)
+    expect(reasons[0]).toMatch(/^Stopped for this run: .*could not be checked/)
     // Nothing keeps running on a grant that could not be judged.
     expect(ended).toEqual([PRINCIPAL])
     const failed = noted.filter((problem) => problem.code === 'rule-recheck-failed')
     expect(failed).toHaveLength(1)
+    // It ran, so the report says it is stopped and not that it was not started.
+    expect(failed[0]?.summary).toContain('is stopped for this run')
     expect(failed[0]?.detail).toContain(PRINCIPAL)
     expect(failed[0]?.detail).toContain('the declaration could not be read')
     expect(logged.join('\n')).toContain('is held back for the run')
