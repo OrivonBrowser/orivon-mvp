@@ -12,8 +12,9 @@ import type { IntegrationKnown } from '../../../trust/score-mix.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { GNOSIS_LIGHT_CLIENT_ID } from '../../integrations/builtins/network-nodes.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
-import { ETH_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
+import { BTC_CRYPTO_DECLARATION, ETH_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
 import { ENS_PACKET_KEY, ENS_PACKET_PROVIDER, ENS_PACKET_ROW_ID, ensPacketRow } from '../../integrations/tests/ens-packet-row.test-helpers.js'
 import { ORIGIN, grantFor, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 import { markDashboardSession } from '../../newtab/dashboard-sessions.js'
@@ -32,8 +33,8 @@ import { createStandardsService } from '../standards-service.js'
 
 const SITE = 'https://bisq.eth'
 const never = new AbortController().signal
-/** The cryptocurrencies whose rows are on in every profile, by code: the browser's own Bitcoin and the wallet package's Ethereum and Nostr. */
-const BUILT_IN_CRYPTOS = ['BTC_0_1', 'ETH_0_1', 'NOSTR_0_1']
+/** The cryptocurrencies whose rows are on in every profile, by code: the wallet package's Bitcoin, Ethereum and Nostr. */
+const WALLET_CRYPTOS = ['BTC_0_1', 'ETH_0_1', 'NOSTR_0_1']
 const unavailable = { ok: false as const, failure: 'unavailable' as const, reason: 'this node does not keep files' }
 
 /** The two answers of the route hub that decide whether an origin is a routed app. */
@@ -75,7 +76,8 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
   if (withRegistry) {
     publishIntegrations(ctx, integrations)
     seedBuiltins(integrations, { modules: [] })
-    // The Ethereum and Nostr Cryptos are the wallet package's rows, added at a first start as installed ones.
+    // The Bitcoin, Ethereum and Nostr Cryptos are the wallet package's rows, added at a first start as installed ones.
+    expect(integrations.install(installed(BTC_CRYPTO_DECLARATION, 'BTC_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
     expect(integrations.install(installed(ETH_CRYPTO_DECLARATION, 'ETH_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
     expect(integrations.install(installed(NOSTR_CRYPTO_DECLARATION, 'NOSTR_0_1', `https://${WALLET_ADDRESS}`)).ok).toBe(true)
   }
@@ -366,14 +368,14 @@ describe('installing the standards', () => {
 
   it('puts the registry in charge of the nodes: a node answers while its row is on, and the score provider, which has no row, always does', async () => {
     const { standards, integrations } = setup(undefined, undefined, true)
-    const row = { id: 'builtin:helios', key: 'ETH_NET_0_1_READONLY' }
-    expect(standards.useRouter.hasProvider('ETH_NET_0_1_READONLY', SITE)).toBe(true)
+    const row = { id: GNOSIS_LIGHT_CLIENT_ID, key: 'GNOSIS_NET_0_1_READONLY' }
+    expect(standards.useRouter.hasProvider('GNOSIS_NET_0_1', SITE)).toBe(true)
     integrations.change((entries) => setState(entries, row, 'off'))
-    expect(standards.useRouter.hasProvider('ETH_NET_0_1_READONLY', SITE)).toBe(false)
-    expect(standards.providers.providersFor('ETH_NET_0_1_READONLY')).toEqual([])
+    expect(standards.useRouter.hasProvider('GNOSIS_NET_0_1', SITE)).toBe(false)
+    expect(standards.providers.providersFor('GNOSIS_NET_0_1')).toEqual([])
     expect(standards.useRouter.hasProvider('WEB3_SCORE_0_1', SITE)).toBe(true)
     integrations.change((entries) => setState(entries, row, 'on'))
-    expect(standards.useRouter.hasProvider('ETH_NET_0_1_READONLY', SITE)).toBe(true)
+    expect(standards.useRouter.hasProvider('GNOSIS_NET_0_1', SITE)).toBe(true)
     expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
   })
 
@@ -388,11 +390,11 @@ describe('installing the standards', () => {
     integrations.change((entries) => setState(entries, ens, 'on'))
     expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
 
-    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(WALLET_CRYPTOS)
     integrations.seedBuiltIns([{ builtIn: true, id: 'builtin:test-xmr', type: 'crypto', key: 'XMR_0_1', name: 'Monero', installedAt: 0 }])
-    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([...BUILT_IN_CRYPTOS, 'XMR_0_1'])
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([...WALLET_CRYPTOS, 'XMR_0_1'])
     integrations.change((entries) => setState(entries, { id: 'builtin:test-xmr', key: 'XMR_0_1' }, 'off'))
-    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(WALLET_CRYPTOS)
   })
 
   /** The person's dashboard is the integration at `origin`; the returned function chooses another. */
@@ -434,7 +436,7 @@ describe('installing the standards', () => {
   it('does not list a browser-only code among the cryptocurrencies, though its row is on and no page can use it', async () => {
     const { standards, integrations } = setup(undefined, undefined, true)
     expect(integrations.entries().some((row) => row.type === 'crypto' && row.key === 'PASSWORD_0_1' && row.state === 'on')).toBe(true)
-    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(BUILT_IN_CRYPTOS)
+    expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual(WALLET_CRYPTOS)
     expect(standards.useRouter.hasProvider('PASSWORD_0_1', SITE)).toBe(false)
   })
 
