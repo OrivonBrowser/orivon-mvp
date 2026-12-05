@@ -49,8 +49,8 @@ const hubs = new WeakMap<StandardsService, ChannelHub>()
 
 const senders = new WeakMap<StandardsService, ForgetSender>()
 
-/** The sender of what the browser retired to the hosts started for `standards`: a removal tells it the integration is gone, so nothing is owed to it any more. */
-export const hostedForgetsOf = (standards: StandardsService): Pick<ForgetSender, 'released'> | undefined => senders.get(standards)
+/** The sender of what the browser retired to the hosts started for `standards`: a removal tells it the integration is gone, so nothing is owed to it any more, and whether a stamp is still owed can be asked of it. */
+export const hostedForgetsOf = (standards: StandardsService): Pick<ForgetSender, 'released' | 'owes'> | undefined => senders.get(standards)
 
 /** The channels of the hosts started for `standards`: an install tests a node through one, and a test build asks a host directly rather than through the router. */
 export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined => hubs.get(standards)
