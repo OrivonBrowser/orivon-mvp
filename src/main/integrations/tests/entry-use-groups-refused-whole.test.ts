@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import type { DetailReply } from '../entry-commands.js'
-import { judgeUses } from '../left-off-uses.js'
+import { judgeUses, leftOffWords } from '../left-off-uses.js'
 import { plannedUses } from '../planned-uses.js'
 import { installReachRefusals } from '../reach-checks.js'
 import { AGENT, AGENT_ID, ASSISTANT, CHAIN, KEYS, TOKENS, assistantRig } from './use-groups-rig.js'
@@ -26,6 +26,22 @@ describe('an installed row whose declaration is refused whole', () => {
     const reply = await rig.commands.entry(AGENT_ID) as Extract<DetailReply, { entry: unknown }>
     const rows = reply.entry.uses.find((use) => use.code === TOKENS)?.groups ?? []
     expect(rows.find((row) => row.id === 'publish')).toMatchObject({ on: false, switchable: false, leftOff: expect.stringContaining(TOKENS) })
+  })
+
+  it('says of a use no rule is about that it is refused with its integration, and of the use a rule is about that the rule refuses it', async () => {
+    const rig = assistantRig(['spend'], { declaration: KEYS_REQUIRED })
+    const reply = await rig.commands.entry(AGENT_ID) as Extract<DetailReply, { entry: unknown }>
+    const wordsOf = (code: string): readonly (string | undefined)[] => (reply.entry.uses.find((use) => use.code === code)?.groups ?? []).map((row) => row.leftOff)
+    // The keys code is what the rule is about.
+    expect(new Set(wordsOf(KEYS))).toEqual(new Set([leftOffWords(KEYS_REQUIRED.type, KEYS)]))
+    // The optional tokens use and the chain read each break no rule alone: neither is said to be refused by one.
+    for (const code of [TOKENS, CHAIN]) {
+      for (const words of wordsOf(code)) {
+        expect(words, code).toContain('a use it cannot do without')
+        expect(words, code).toContain(code)
+        expect(words, code).not.toBe(leftOffWords(KEYS_REQUIRED.type, code))
+      }
+    }
   })
 
   it('still lets the person take away a group it holds', () => {

@@ -29,12 +29,26 @@ export function leftOffWords (type: Integration['type'], code: StandardCode): st
   return `A rule of this version refuses ${code} to ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind}.`
 }
 
+/** The words of a use that breaks no rule alone, when its integration is refused whole for another use it cannot do without: the use is off with it. */
+function refusedWithWords (type: Integration['type'], code: StandardCode): string {
+  const kind = typeWords(type)
+  return `A rule of this version refuses ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind} a use it cannot do without, so ${code} stays off with it.`
+}
+
 const sameRefusal = (one: Refusal, other: Refusal): boolean => one.code === other.code && one.words === other.words
 
 /** Whether taking `use` out of `uses` ends some refusal `refusals` hold: the refusal is about it, whether it names it alone or beside another use. */
 function isNamedBy (use: PlannedUse, uses: readonly PlannedUse[], refusals: readonly Refusal[], refusalsOf: (uses: readonly PlannedUse[]) => readonly Refusal[]): boolean {
   const without = refusalsOf(uses.filter((other) => other !== use))
   return refusals.some((refusal) => !without.some((left) => sameRefusal(left, refusal)))
+}
+
+/**
+ * What the entry says of each use of a declaration refused whole (`judgeUses` returned refusals): a use some refusal is about reads as that rule's, and any other use, which breaks no rule
+ * alone, reads as refused with its integration, so no use is said to be refused by a rule that is about another.
+ */
+export function refusedWholeWords (declaration: Pick<Integration, 'type'>, uses: readonly PlannedUse[], refusals: readonly Refusal[], refusalsOf: (uses: readonly PlannedUse[]) => readonly Refusal[]): readonly LeftOffUse[] {
+  return uses.map((use): LeftOffUse => ({ code: use.code, words: isNamedBy(use, uses, refusals, refusalsOf) ? leftOffWords(declaration.type, use.code) : refusedWithWords(declaration.type, use.code) }))
 }
 
 /**
