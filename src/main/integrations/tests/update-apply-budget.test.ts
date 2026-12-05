@@ -3,12 +3,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
-import type { BrokerUseMethods } from '../../../broker/use-contracts.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { buildInstallPlan } from '../install-plan.js'
 import { createInstallRunner } from '../install-runner.js'
 import type { ItemAnswer } from '../install-prompt.js'
 import { applyUpdate } from '../update-apply.js'
+import type { ApplyDeps } from '../update-apply.js'
 import { installedOf, planUpdate } from '../update-plan.js'
 import type { UpdatePlan } from '../update-plan.js'
 import { ORIGIN, createRig, standardDeclaration, tradeFile } from './install-rig.js'
@@ -21,7 +21,7 @@ const uses = [{ code: 'LLM_0_1', why: 'To answer.' }]
 const file = tradeFile()
 const files = { 'trade.json': file }
 const principal = integrationPrincipal(ORIGIN, 'trade') ?? ''
-const budgetOf = (use: BrokerUseMethods): unknown => use.budgets.holdings(principal).find((held) => held.code === 'LLM_0_1' && held.group === 'respond')?.budget
+const budgetOf = (use: ApplyDeps['use']): unknown => use.budgets.holdings(principal).find((held) => held.code === 'LLM_0_1' && held.group === 'respond')?.budget
 
 async function setUp () {
   const made = createRig({ site: { integrations: [standardDeclaration(file, { uses })], files } })
@@ -39,7 +39,7 @@ async function setUp () {
 }
 
 /** The ledger refuses the write of the update's answer after taking it, once: the undo that follows is the ledger's own again. */
-const failingOnce = (use: BrokerUseMethods): BrokerUseMethods => {
+const failingOnce = (use: ApplyDeps['use']): ApplyDeps['use'] => {
   let calls = 0
   return { ...use, grantPrincipal: (...args) => { use.grantPrincipal(...args); calls += 1; if (calls === 1) throw new Error('the disk refused') } }
 }
@@ -58,7 +58,7 @@ describe('an update that fails and is undone', () => {
 
   it('does not put back a metered group whose limit cannot be read, and says which in the refusal', async () => {
     const { made, update, deps } = await setUp()
-    const unreadable: BrokerUseMethods = { ...failingOnce(deps.use), budgets: { ...deps.use.budgets, holdings: () => { throw new Error('the ledger could not be read') } } }
+    const unreadable: ApplyDeps['use'] = { ...failingOnce(deps.use), budgets: { ...deps.use.budgets, holdings: () => { throw new Error('the ledger could not be read') } } }
     const result = await applyUpdate({ ...deps, use: unreadable }, update, yes(update), ORIGIN)
     expect(result).toMatchObject({ ok: false, refusal: { code: 'not-saved', words: expect.stringContaining('LLM_0_1.respond') } })
     expect(made.ledger.granted(principal)).toEqual([])
