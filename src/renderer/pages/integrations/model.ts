@@ -221,6 +221,7 @@ export function pendingResolverWords (pending: Extract<RowPending, { kind: 'reso
 
 /** The line under the Orivon row of a closed namespace: off while it is below the resolver, and what placing it above does. */
 export function pendingEngineWords (pending: Extract<RowPending, { kind: 'engine' }>, key: string): string {
+  if (pending.held === true) return `Off while a name resolver this browser carries for ${key} is not added: a name under ${key} that the resolvers above do not answer opens nowhere, and is never looked up in DNS.`
   return pending.first
     ? `Above the resolver: names under ${key} are looked up in DNS, through your proxy or tunnel when you use one. Place it below the resolver to close them again.`
     : `Off while the resolver above is not added: names under ${key} open nowhere, and are never looked up in DNS. Place it above the resolver to look them up in DNS instead.`

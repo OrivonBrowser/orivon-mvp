@@ -278,6 +278,46 @@ describe('the namespaces of the resolvers a build is still adding', () => {
     expect(router.pathOf('shop.eth')).toBe('engine')
   })
 
+  it('stay closed with a second resolver for the namespace: its group keeps the resolver\'s row, and its own engine row is the closed one', () => {
+    const feed = source(seeded(engineRowOf('*'), engineRowOf('.eth'), resolver('names', '.eth')))
+    const pending = createPendingResolvers()
+    pending.set([waiting('.eth', { state: 'given-up', reason: 'it could not be installed' })])
+    const group = nameGroupsOf(feed, new Set(), () => {}, [], pending.packets()).find((each) => each.key === '.eth')
+    expect(group?.rows.map((row) => [row.kind, row.id.split('#')[1] ?? row.id, row.state, row.kind === 'engine' ? row.closed : undefined])).toEqual([
+      ['integration', 'names', 'on', undefined],
+      ['engine', 'builtin:chromium-eth', 'off', 'it could not be installed']
+    ])
+    const router = new NameRouter()
+    followNameRouter(feed, router, () => {}, undefined, pending)
+    expect(router.pathOf('shop.eth')).toBe('integration')
+  })
+
+  it('send nothing to DNS when the second resolver is switched off, or does not hold the name', () => {
+    const [second] = installedRows(seeded(resolver('names', '.eth')))
+    const entries = seeded(engineRowOf('*'), engineRowOf('.eth'), second as IntegrationEntry)
+    const feed = source(entries)
+    const pending = createPendingResolvers()
+    pending.set([waiting('.eth')])
+    const router = new NameRouter()
+    followNameRouter(feed, router, () => {}, undefined, pending)
+    for (const state of ['on', 'off'] as const) {
+      feed.set(entries.map((entry) => entry.id === second?.id ? { ...entry, state } : entry))
+      router.record('shop.eth', 'address', undefined)
+      expect(router.pathOf('shop.eth'), state).toBe('integration')
+      expect(router.answeredBy('shop.eth', undefined).filter((id) => id.startsWith('builtin:chromium')), `${state}: no engine row is asked`).toEqual([])
+    }
+    expect(router.pathOf('shop.example.com'), 'every other name keeps its path').toBe('engine')
+  })
+
+  it('open a namespace a second resolver holds when the person placed the engine row above the resolver not added, and never close \'*\'', () => {
+    const entries = seeded(engineRowOf('*'), engineRowOf('.eth'), resolver('names', '.eth'))
+    const placed = nameGroupsOf(source(entries), new Set(), () => {}, [], [waiting('.eth', { engineFirst: true })]).find((group) => group.key === '.eth')
+    expect(placed?.rows.find((row) => row.kind === 'engine')).toMatchObject({ id: 'builtin:chromium-eth', state: 'on' })
+    expect(placed?.rows.find((row) => row.kind === 'engine')?.closed).toBeUndefined()
+    const other = nameGroupsOf(source(entries), new Set(), () => {}, [], [waiting('*')]).find((group) => group.key === '*')
+    expect(other?.rows.find((row) => row.kind === 'engine')?.closed).toBeUndefined()
+  })
+
   it('are not closed twice when a domain found for a proxy is the same', () => {
     const groups = nameGroupsOf(source(seeded(engineRowOf('*'))), new Set(), () => {}, [foundRecord('.eth')], [waiting('.eth')])
     expect(groups.filter((group) => group.key === '.eth')).toHaveLength(1)

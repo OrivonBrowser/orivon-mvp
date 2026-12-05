@@ -54,9 +54,30 @@ describe('the groups of the resolvers not added', () => {
     expect(list.rows.filter((row) => row.key === '.eth')).toHaveLength(3)
   })
 
-  it('make no group for a namespace the registry holds, since its resolver was added, nor for every other name', () => {
+  it('make no group for a namespace the registry holds, nor for every other name', () => {
     const list = setup([packet('.com'), packet('*')]).commands.withGroups(LIST)
-    expect(list).toEqual(LIST)
+    expect(list.groups).toEqual(LIST.groups)
+    expect(list.rows.filter((row) => row.key === '*')).toEqual([])
+  })
+
+  it('join a group the registry holds for another resolver: the resolver not added follows its rows with Try again, and its engine row reads off, since the router closes it', () => {
+    const rows: PageList['rows'] = [
+      { id: 'https://site.example#names', key: '.eth', type: 'name-resolution', name: 'Names', builtIn: false, state: 'on', order: 0, isDefault: false, health: { status: 'working' }, privateWindows: false },
+      { id: 'builtin:chromium-eth', key: '.eth', type: 'name-resolution', name: 'Orivon', builtIn: true, engine: true, state: 'on', order: 1, isDefault: false, health: { status: 'working' }, privateWindows: true }
+    ]
+    const held: PageList = { ...LIST, groups: [group('.eth'), group('*')], rows }
+    const list = setup([packet('.eth', { state: 'given-up', reason: 'a reason' })]).commands.withGroups(held)
+    expect(list.groups).toEqual(held.groups)
+    expect(list.rows.map(({ id, order, state, pending }) => [id, order, state, pending?.kind])).toEqual([
+      ['https://site.example#names', 0, 'on', undefined],
+      ['builtin:chromium-eth', 1, 'off', 'engine'],
+      [pendingPacketRowId(ORIGIN), 2, 'off', 'resolver']
+    ])
+    expect(list.rows[1]).toMatchObject({ engine: true, health: { status: 'off' }, pending: { kind: 'engine', first: false, canPlace: false, held: true } })
+    expect(list.rows[2]?.pending).toEqual({ kind: 'resolver', state: 'given-up', reason: 'a reason', canTryAgain: true })
+    // Placed first once, the engine row of that group is as the registry has it.
+    const placed = setup([packet('.eth', { engineFirst: true })]).commands.withGroups(held)
+    expect(placed.rows.find((row) => row.id === 'builtin:chromium-eth')).toEqual(rows[1])
   })
 
   it('make none while the install has published nothing', () => {
@@ -110,6 +131,12 @@ describe('placing the engine row among a namespace\'s rows', () => {
     const refused = await move(pendingRowId('.eth'), 0, [packet('.eth', { state: 'private' })], true)
     expect(refused.reply).toEqual({ ok: false, reason: 'private-session' })
     expect(refused.place).not.toHaveBeenCalled()
+  })
+
+  it('places nothing for a resolver not added in a group the registry holds: that group is ordered by the registry', async () => {
+    const made = setup([packet('.eth')])
+    expect(await made.commands.move({ id: pendingPacketRowId(ORIGIN), key: '.eth', toIndex: 0 }, new Set(['.eth']))).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(made.place).not.toHaveBeenCalled()
   })
 
   it('says it failed when the place could not be recorded', async () => {

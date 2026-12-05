@@ -28,6 +28,13 @@ describe('the words of a name resolver that is not added', () => {
     expect(pendingEngineWords({ kind: 'engine', first: true, canPlace: true }, '.eth')).toContain('names under .eth are looked up in DNS')
   })
 
+  it('say, of the engine row of a group another resolver holds, that it is off and never looks a name up in DNS, and offer no place to choose', () => {
+    const words = pendingEngineWords({ kind: 'engine', first: false, canPlace: false, held: true }, '.eth')
+    expect(words).toContain('is not added')
+    expect(words).toContain('never looked up in DNS')
+    expect(words).not.toContain('Place it above')
+  })
+
   it('say what Try again does, with every check an install makes', () => {
     expect(TRY_AGAIN_WORDS).toBe('Try again')
     expect(tryAgainWords({ name: 'Name resolver from packet.example' })).toBe('Try adding Name resolver from packet.example again, with every check an install makes')

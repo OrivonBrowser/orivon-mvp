@@ -1,8 +1,9 @@
 // Feeds the name router (`../../protocols/name-router.ts`) from the registry of integrations: the rows of type `name-resolution`, grouped by
 // namespace and in the person's order, built-in rows among them as any row, and the engine row of each group as the row of the other kind. A domain found for a
 // proxy (`../route/tunnel-domains-service.ts`) that no group of the registry names is a group of its own, holding the engine row alone. A namespace a resolver the build
-// lists and does not hold as added (`pending-resolvers.ts`) and that no group names yet is a group of its own too, closed: its engine row is off and says why (`NameRow.closed`), so a name under it
-// opens nowhere and never reaches DNS, before the resolver is added or after it is given up, unless the person placed the engine row above the resolver's row. The router is the one place that
+// lists and does not hold as added (`pending-resolvers.ts`) is closed: its engine row is off and says why (`NameRow.closed`), so a name under it opens nowhere and never reaches DNS, before the
+// resolver is added or after it is given up, unless the person placed the engine row above the resolver's row. A group of its own holds that row when no group of the registry names the namespace; when
+// one does (another resolver for it was added), that group's own engine row is the closed one, so a second resolver, on or off, never hands the names it does not hold to DNS. The router is the one place that
 // says which path a host takes.
 
 import type { Principal } from '../../broker/policy/principal.js'
@@ -82,14 +83,17 @@ function closedWhyOf (packets: readonly PendingPacket[]): string {
   return (why === '' ? 'it has not been added' : why).slice(0, MAX_CLOSED_WHY)
 }
 
-/** The engine row of a closed namespace: off and saying why, or on and saying nothing once the person placed it above the resolvers' rows. */
+/** Whether the person placed the engine row above the resolvers' rows of a closed namespace, which opens it to the engine path. */
+const placedFirst = (packets: readonly PendingPacket[]): boolean => packets.some(({ engineFirst }) => engineFirst === true)
+
+/** The engine row of a closed namespace no registry group names: off and saying why, or on and saying nothing once the person placed it above the resolvers' rows. */
 function closedEngineRow (namespace: string, packets: readonly PendingPacket[]): NameRow {
   const id = pendingRowId(namespace)
-  return packets.some(({ engineFirst }) => engineFirst === true) ? { kind: 'engine', id, state: 'on' } : { kind: 'engine', id, state: 'off', closed: closedWhyOf(packets) }
+  return placedFirst(packets) ? { kind: 'engine', id, state: 'on' } : { kind: 'engine', id, state: 'off', closed: closedWhyOf(packets) }
 }
 
 /**
- * The groups of the name resolvers in `source`, a closed group for each namespace in `pending` that no group of the registry names, and a group of its own for each domain in `found` that no group of the registry names: the engine row alone, on the engine
+ * The groups of the name resolvers in `source`, the engine row of each group a namespace in `pending` is closed in closed (unless the person placed it first), a closed group for each namespace in `pending` that no group of the registry names, and a group of its own for each domain in `found` that no group of the registry names: the engine row alone, on the engine
  * path, whatever a group of `*` puts above the engine (a name under it is the engine's to look up, on the route the tab is on); off, the engine row alone is the group that
  * answers nothing, so a name under it opens nowhere. A row the router cannot take, or that cannot be read, is left out and said once in `log`
  * (`told` remembers what was said, so a registry that changes often does not repeat a line); it never keeps the others from the router.
@@ -119,9 +123,19 @@ export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: 
     }
   }
   const named = new Set([...keyed.keys()].map((key) => key.toLowerCase()))
-  const closed = [...new Set(pending.map(({ namespace }) => namespace))].filter((namespace) => namespace !== '*' && !named.has(namespace))
+  const listed = [...new Set(pending.map(({ namespace }) => namespace))].filter((namespace) => namespace !== '*')
+  const closed = listed.filter((namespace) => !named.has(namespace))
+  // A namespace a registry group names (a second resolver for it) is as closed as one nothing names: only the engine row's own state is changed, so the resolver's row keeps its place and its switch.
+  const closedIn = (key: string): readonly PendingPacket[] | undefined => {
+    const packets = pending.filter((packet) => packet.namespace === key.toLowerCase())
+    return listed.includes(key.toLowerCase()) && !placedFirst(packets) ? packets : undefined
+  }
+  const shut = (key: string, row: NameRow): NameRow => {
+    const packets = row.kind === 'engine' ? closedIn(key) : undefined
+    return packets === undefined ? row : { ...row, state: 'off', closed: closedWhyOf(packets) }
+  }
   return [
-    ...[...keyed].map(([key, rows]) => ({ key, rows: rows.sort((a, b) => a.order - b.order).map(({ row }) => row) })),
+    ...[...keyed].map(([key, rows]) => ({ key, rows: rows.sort((a, b) => a.order - b.order).map(({ row }) => shut(key, row)) })),
     ...closed.map((namespace): NameGroup => ({ key: namespace, rows: [closedEngineRow(namespace, pending.filter((packet) => packet.namespace === namespace))] })),
     ...found.filter((entry) => !named.has(entry.domain) && !closed.includes(entry.domain)).map((entry): NameGroup => ({ key: entry.domain, rows: [{ kind: 'engine', id: foundRowId(entry.domain), state: entry.state }] }))
   ]

@@ -70,10 +70,10 @@ export interface PageUse {
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
 export type PageFoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
 
-/** What the Name resolution page says of a row of a closed namespace's group (`PageRow.pending`). */
+/** What the Name resolution page says of a row of a closed namespace's group (`PageRow.pending`). `held`: the engine row of a group the registry holds, closed for a resolver not added, which has no place of its own to choose. */
 export type PagePending =
   | { readonly kind: 'resolver', readonly state: PendingState, readonly reason: string, readonly canTryAgain: boolean }
-  | { readonly kind: 'engine', readonly first: boolean, readonly canPlace: boolean }
+  | { readonly kind: 'engine', readonly first: boolean, readonly canPlace: boolean, readonly held?: true }
 
 /** Who holds a grant of a standard that is off, as two counts: a holder is counted once however many of the standard's codes and groups it holds. */
 export interface StandardHolders {
