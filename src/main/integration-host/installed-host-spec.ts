@@ -77,8 +77,8 @@ export const addedLibraries = (integrations: Pick<IntegrationsService, 'entries'
 
 /**
  * What a component's host document runs: its glue, and the functions of each code it provides. Null when a code of the declaration has
- * none. `egress` is whether the host is for a type that reaches the network, which an install's test host never is; `background` is
- * whether the person's Background execution switch is on, which an install's test host never has.
+ * none. `egress` is whether the host is for a type that reaches the network, which an install's test host of a component never is (a page under test is given it when its declaration declares a socket
+ * kind, and its net is then one that refuses every open: `install-check-net.ts`); `background` is whether the person's Background execution switch is on, which an install's test host never has.
  */
 function componentLaunch (origin: string, modulePath: string, declaration: Integration, functionsOf: FunctionsOf, egress: boolean, background: boolean, libraries: LibraryLinks['launch']): ComponentLaunch | null {
   const codes: Record<string, readonly string[]> = {}
@@ -196,8 +196,8 @@ const testIdOf = (id: string): string => `${id.slice(0, 64 - TEST_ID_SUFFIX.leng
 /**
  * The spec of the host an install starts to test a network node or a data source before anything of it is written: the declaration as
  * the site offers it, over the bundle just pinned. A page runs from its declared entry and a component from the host's own document.
- * A page is given `net` when its declaration declares a socket kind, as the host of the installed integration is: nothing is granted yet, so the broker
- * refuses each socket it opens as it refuses a running one's with nothing granted, and a page that holds the network to run starts. It has no reach of its own.
+ * A page is given `net` when its declaration declares a socket kind, as the host of the installed integration is, so a page that holds the network to run starts; the net it is answered by refuses
+ * every socket it opens and every question it asks the network (`netForHost`), whatever the broker holds for its principal. It has no reach of its own.
  * A component's Worker may name sockets in its glue, and every one it opens is refused. It is not the host a later start of the installed integration makes.
  * Null when the origin or the declaration cannot name a host, it names no page, or the module of a component is not one this origin
  * can serve or provides a code the browser knows no function of.
