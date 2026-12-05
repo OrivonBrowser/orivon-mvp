@@ -45,10 +45,10 @@ export async function readerWordNow (row: string): Promise<boolean> {
  * Whether the word of the reader that checked the bytes behind `provenance` counts now: true when no reader's word is what checked them (a page nothing named a reader for is judged by
  * the rest of its load), else `readerWordNow`. Asked at each question by Site info's words (`site-evidence.ts`), which therefore follow the rating now, and by the grant record for a page no tab shows a document of. The host's
  * header is the same rule asked of main through the host's own question (`answerReaderWord`): afresh for a document, a frame, a service worker's script and a principal's code, and answered from the last few seconds for
- * the other files of a page. A tab that shows a document records its grants under the word it loaded under (`loaded-under-origin.ts`) until it loads again, so a reader's rating that moves changes no loaded page's word; that
- * word gates nothing on the page shown, it picks which grants a later load nobody checked asks about again, and `checked` is the strict one. A page a claimed scheme's integration served is recorded `checked` when that
- * integration was uncapped at the load or is at the grant. Site info is the one surface that says what the rating is now, and it can differ from those grants until the tab loads again.
- */
+ * the other files of a page. A tab that shows a document records its grants under the word it loaded under (`loaded-under-origin.ts`) until it loads again; that word gates nothing on the page shown, it picks which grants a
+ * later load nobody checked asks about again, and `checked` is the strict one. So a grant given while a document that loaded under `unchecked-https` is shown is recorded `checked` when something vouches for its bytes at the
+ * grant: the reader's word counting now, or, for a claimed scheme's page, the integration that served it being uncapped at the load or at the grant. A document that loaded `checked` stays recorded `checked` when the rating
+ * falls. Site info is the one surface that says what the rating is now, and it can differ from the load's word until the tab loads again. */
 export async function checkerWordCounts (provenance: SiteProvenance): Promise<boolean> {
   const checker = provenance.servedFrom?.checkedBy
   return checker === undefined || await readerWordNow(checker.id)
