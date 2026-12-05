@@ -65,6 +65,8 @@ export interface SiteRecord {
 export interface FixedLoad {
   readonly names: ResolvedName
   readonly party: string
+  /** Whether the word of the installed reader behind a row counts as the check of its bytes (`WalkRequest.readerCounts`), asked inside the walk so a row whose word does not count is passed over. */
+  readonly readerCounts?: (row: string, signal?: AbortSignal) => Promise<boolean>
 }
 
 export class Sites {
@@ -458,7 +460,7 @@ export class Sites {
         signal: stopped,
         deadlineAt,
         progress,
-        ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const }),
+        ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const, ...(fixed.readerCounts !== undefined && { readerCounts: fixed.readerCounts }) }),
         ...(choice.from !== undefined && { prefer: choice.from }),
         ...(choice.only !== undefined && { only: choice.only }),
         ...(choice.holdUnchecked !== undefined && { holdUnchecked: choice.holdUnchecked }),

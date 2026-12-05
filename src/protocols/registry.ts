@@ -145,6 +145,12 @@ export interface WalkRequest {
   readonly party?: string
   /** A row whose content the core could not check is a failed row, and the next is tried: the answer is for a page, which is told the content's identity. */
   readonly checkedOnly?: true
+  /**
+   * For a `checkedOnly` walk, whether the word of the installed reader behind a row counts as the check of its bytes (main's answer: how the person's providers rate the reader). A row whose only
+   * check is that word, and whose word does not count, is a failed row like one that checked nothing, and the next is tried, so a reader rated Level 1 placed first never denies content a later row
+   * serves checked. Absent: no reader's word counts.
+   */
+  readonly readerCounts?: (row: string, signal?: AbortSignal) => Promise<boolean>
 }
 
 export interface WalkedSite {
@@ -416,6 +422,7 @@ export class ProtocolRegistry {
         const report = checkedReport(mounted, type, step.record)
         const checks = checksOf(mounted.root, type, report, Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity === true)
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
+        if (request.checkedOnly === true && readersWord(mounted.root, checks, step.row, this.installed) && !(await (request.readerCounts?.(step.row, signal) ?? false))) throw new ResolutionError('unavailable', 'the reader it was read through checked the content on its word alone, and the providers in use rate that word too low for a page to be told the content was checked')
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? yesReasonOf(step.row, this.installed) : mounted.servedFrom?.reason
         const { checkedBy: _theirs, ...gathered } = mounted.servedFrom ?? {}
         const servedFrom: ServedFrom = { ...gathered, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), ...(readersWord(mounted.root, checks, step.row, this.installed) && { checkedBy: { id: step.row, name: rowNameOf(step.row, this.installed) } }), failed }
