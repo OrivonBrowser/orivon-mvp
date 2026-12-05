@@ -1,10 +1,11 @@
 // What the Swarm reader keeps of what it verified, in the reader page's own IndexedDB, one space for each stamp the browser hands a call (`IntegrationCallContext.partition`, or a mount's partition). A chunk is
 // written only after the reader checked it against its address, is read back only after the same check is made again (a row that fails it is deleted), and is looked up under the stamp it was kept for, so
 // one site's rows answer no other site. The update a feed was last followed to is kept the same way, and handed back unchecked for `followKept` to verify. Everything here is an optimisation: a store that
-// cannot be opened or written keeps nothing, and the chunk is fetched again. The browser's retirement of a space (`forget`) deletes its rows, queued ones included, and the store takes nothing more for that space: a read or a
-// mount still running for a deleted site writes after the Delete, under a stamp nothing names again.
-import { BlockCache } from '../../../protocols/gateways/cache.js'
-import type { BlockMemory, SharedFetch, StartFetch } from '../../../protocols/gateways/cache.js'
+// cannot be opened or written keeps nothing, and the chunk is fetched again. The browser's retirement of a space (`forget`) deletes its rows, queued ones included, and the store takes nothing more for that space, nor does the memory in front of it: a read or a
+// mount still running for a deleted site keeps no chunk, in the store or in memory, and no fetch is started for its space.
+import { BlockCache, SharedFetch } from '../../../protocols/gateways/cache.js'
+import type { BlockMemory, StartFetch } from '../../../protocols/gateways/cache.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { CHECK_HERE } from '../../../protocols/swarm/chunk-check.js'
 import type { CheckedOn, ChunkChecker } from '../../../protocols/swarm/chunk-check.js'
 import { MAX_CHUNK_BYTES, MAX_SOC_BYTES } from '../../../protocols/swarm/chunk.js'
@@ -53,6 +54,8 @@ export interface KeptStore {
   readonly dropUpdate: (partition: string, feed: FeedId, index: bigint) => Promise<void>
   /** Deletes everything kept for each of `partitions`: chunks, queued ones and feed updates; those partitions are retired, and `put` and `putUpdate` refuse them from then on. */
   readonly forget: (partitions: readonly string[]) => Promise<void>
+  /** Whether `partition` was retired by `forget` and is still remembered as retired (see `MAX_RETIRED_SPACES`). Whatever sits in front of the store takes nothing for it either. */
+  readonly retired: (partition: string) => boolean
   /** Writes what is queued; resolves once every operation made so far has finished. */
   readonly settled: () => Promise<void>
 }
@@ -259,6 +262,7 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
         await done
       })
     },
+    retired: (partition) => retired.has(partition),
     async settled () {
       await flush()
       await chain
@@ -269,6 +273,8 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
 /**
  * The memory a Swarm gatherer keeps chunks in when the reader page also keeps them: the usual cache in front, `store` behind it. What is shared between callers in flight stays in memory alone.
  * `remember` is told only chunks the gatherer checked against their address; `recallKept` checks what it reads from the store again with `checker` and deletes a row that fails.
+ * A space the store has retired takes nothing here: `remember` and `recallKept` leave the memory as it is, and `share` starts no fetch, so work still running for a deleted site keeps nothing in memory
+ * after the Delete either.
  */
 export class KeptChunkMemory implements BlockMemory, KeptFeedUpdates {
   private readonly memory = new BlockCache()
@@ -276,6 +282,7 @@ export class KeptChunkMemory implements BlockMemory, KeptFeedUpdates {
   constructor (private readonly store: KeptStore, private readonly checker: ChunkChecker = CHECK_HERE) {}
 
   remember (partition: string, key: string, block: Uint8Array): void {
+    if (this.store.retired(partition)) return
     this.memory.remember(partition, key, block)
     this.store.put(partition, key, block)
   }
@@ -285,17 +292,22 @@ export class KeptChunkMemory implements BlockMemory, KeptFeedUpdates {
   }
 
   async recallKept (partition: string, key: string, ran?: (on: CheckedOn) => void): Promise<Uint8Array | undefined> {
+    if (this.store.retired(partition)) return undefined
     const kept = await this.store.get(partition, key)
     if (kept === undefined) return undefined
     if (!(await this.checker.verify(key, kept, ran))) {
       await this.store.drop(partition, key)
       return undefined
     }
+    // The space may have been retired while the row was read and checked: the row is gone, and what was read is not put back in memory.
+    if (this.store.retired(partition)) return undefined
     this.memory.remember(partition, key, kept)
     return kept
   }
 
+  /** The fetch in flight for `key`, or a new one; for a retired space, one that fails unavailable without asking anyone. */
   share (partition: string, key: string, start: StartFetch): SharedFetch {
+    if (this.store.retired(partition)) return new SharedFetch(async () => { throw new ResolutionError('unavailable', 'the data of this site was deleted') }, () => {})
     return this.memory.share(partition, key, start)
   }
 

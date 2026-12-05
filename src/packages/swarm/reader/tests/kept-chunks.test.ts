@@ -315,6 +315,71 @@ describe('the Swarm reader keeping what it verified', () => {
     expect(await rowsIn(name)).toEqual({ chunks: [['space-two', address(3)]], updates: [] })
   })
 
+  it('remembers nothing of a chunk read back for a space that was retired while the chunk was being checked', async () => {
+    const name = freshName()
+    const { store } = site()
+    const [address, chunk] = [...store.entries()][0]!
+    const kept = createKeptStore(name)
+    kept.put('space-one', address, chunk)
+    kept.put('space-two', address, chunk)
+    await kept.settled()
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const checker: ChunkChecker = { verify: async (at, bytes) => { await gate; return checkHere(at, bytes) } }
+    const memory = new KeptChunkMemory(kept, checker)
+    // The row is read before the Delete and checked after it.
+    const late = memory.recallKept('space-one', address)
+    const other = memory.recallKept('space-two', address)
+    memory.forget(['space-one'])
+    expect(kept.retired('space-one')).toBe(true)
+    expect(kept.retired('space-two')).toBe(false)
+    release()
+    expect(await late).toBeUndefined()
+    expect(memory.recall('space-one', address)).toBeUndefined()
+    expect(await other).toEqual(chunk)
+    expect(memory.recall('space-two', address)).toEqual(chunk)
+    await kept.settled()
+    expect((await rowsIn(name)).chunks).toEqual([['space-two', address]])
+  })
+
+  it('starts no fetch and keeps nothing for a space after it was retired, and no other space is refused', async () => {
+    const name = freshName()
+    const { store } = site()
+    const [address, chunk] = [...store.entries()][0]!
+    const kept = createKeptStore(name)
+    const memory = new KeptChunkMemory(kept)
+    memory.forget(['space-one'])
+    let started = 0
+    const asked = memory.share('space-one', address, async () => { started++; return chunk })
+    await expect(asked.join(new AbortController().signal, () => {})).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(started).toBe(0)
+    // A fetch of the retired space that ended after the Delete reports its chunk: nothing holds it.
+    memory.remember('space-one', address, chunk)
+    expect(memory.recall('space-one', address)).toBeUndefined()
+    expect(await memory.recallKept('space-one', address)).toBeUndefined()
+    memory.remember('space-two', address, chunk)
+    const fetched = memory.share('space-two', address, async () => chunk)
+    expect(await fetched.join(new AbortController().signal, () => {})).toEqual(chunk)
+    await kept.settled()
+    expect((await rowsIn(name)).chunks).toEqual([['space-two', address]])
+  })
+
+  it('reads nothing for a retired space, from the node or from memory, and keeps no row, while another space reads on', async () => {
+    const name = freshName()
+    const { root, swarm } = site()
+    const first = readerOver(swarm.fetch, name)
+    expect(await readText(first.reader, root, 'space-one')).toBe('<h1>home</h1>')
+    expect(await readText(first.reader, root, 'space-two')).toBe('<h1>home</h1>')
+    await first.kept.settled()
+    first.reader.forget(['space-one'])
+    const asked = swarm.requests.length
+    await expect(readText(first.reader, root, 'space-one')).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(swarm.requests).toHaveLength(asked)
+    expect(await readText(first.reader, root, 'space-two')).toBe('<h1>home</h1>')
+    await first.kept.settled()
+    expect([...new Set((await rowsIn(name)).chunks.map(([partition]) => partition))]).toEqual(['space-two'])
+  })
+
   it('remembers only so many retired spaces, the one retired longest ago going first', async () => {
     const name = freshName()
     const kept = createKeptStore(name, indexedDB, { retired: 2 })
