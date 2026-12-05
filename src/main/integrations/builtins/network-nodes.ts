@@ -13,8 +13,12 @@ export const networkNodesSource = (): readonly NewBuiltIn[] => [
   { builtIn: true, id: GNOSIS_LIGHT_CLIENT_ID, type: 'network-node', key: 'GNOSIS_NET_0_1_READONLY', name: GNOSIS_LIGHT_CLIENT_NAME, provides: ['GNOSIS_NET_0_1_READONLY', 'GNOSIS_NET_0_1'], installedAt: 0 }
 ]
 
-/** The setting that switches the nodes this file lists: their rows follow it, and a person's change of a row is written to it. */
-export const NODE_SWITCH_SETTING = 'web3.lightClient'
+/** The setting that switches the nodes this file lists: their rows follow it, and a person's change of a row is written to it. Nothing else writes it, and nothing it holds is another consumer's. */
+export const NODE_SWITCH_SETTING = 'web3.nodeLightClient'
+/** Whether an earlier version's "off" was carried into the rows this file lists: set once they took it, so a row the person turns on later is not switched off at the next start. */
+export const NODE_CARRIED_SETTING = 'web3.nodeLightClientCarried'
+/** An earlier version's switch of every light client. It is read, never written: each consumer carries an "off" of it once, under a carried flag of its own, so one's carry never settles another's. */
+const EARLIER_SWITCH_SETTING = 'web3.lightClient'
 
 /** The rows this file lists, as the registry names them. */
 const switched = (): readonly EntryRef[] => networkNodesSource().map(({ id, key }) => ({ id, key }))
@@ -38,13 +42,28 @@ export function followNodeSwitch (on: boolean): (entries: readonly IntegrationEn
   }
 }
 
-/**
- * The person's switch of the nodes this file lists, written from their rows. A switch made here is the person's word, so an earlier version's "off" that a package's carry has not
- * read yet (`web3.lightClientCarried`) is settled by it and never read again: the person's own change is not an earlier switch to carry into another row.
- */
-export function nodeSwitchSetting (settings: { readonly set: (key: typeof NODE_SWITCH_SETTING | 'web3.lightClientCarried', value: boolean) => unknown }): (on: boolean) => void {
-  return (on) => {
-    if (!on) settings.set('web3.lightClientCarried', true)
-    settings.set(NODE_SWITCH_SETTING, on)
+/** The settings the switch of the nodes this file lists reads and writes. */
+export interface NodeSwitchSettings {
+  readonly get: (key: typeof NODE_SWITCH_SETTING | typeof NODE_CARRIED_SETTING | typeof EARLIER_SWITCH_SETTING) => unknown
+  readonly set: (key: typeof NODE_SWITCH_SETTING | typeof NODE_CARRIED_SETTING, value: boolean) => unknown
+}
+
+/** What the rows of the nodes this file lists follow and write: their setting, and an earlier version's "off" that they take once. */
+export interface NodeSwitch {
+  readonly on: () => boolean
+  /** Writes the setting from a change the person made to a row. */
+  readonly set: (on: boolean) => void
+  /** Whether an earlier version's "off" waits to be carried into the rows: it was off and the rows have not taken it. */
+  readonly earlierOff: () => boolean
+  /** Records that the rows took it. The earlier setting itself is left as it is, for the consumers that carry it later. */
+  readonly carried: () => void
+}
+
+export function nodeSwitchOf (settings: NodeSwitchSettings): NodeSwitch {
+  return {
+    on: () => settings.get(NODE_SWITCH_SETTING) === true,
+    set: (on) => { settings.set(NODE_SWITCH_SETTING, on) },
+    earlierOff: () => settings.get(EARLIER_SWITCH_SETTING) === false && settings.get(NODE_CARRIED_SETTING) !== true,
+    carried: () => { settings.set(NODE_CARRIED_SETTING, true) }
   }
 }

@@ -28,7 +28,7 @@ interface Rig {
 }
 
 function rig (): Rig {
-  const values: Record<string, unknown> = { 'web3.lightClient': true, 'web3.swarmNode': true, 'network.nym.enabled': true, 'network.route.kind': 'nym' }
+  const values: Record<string, unknown> = { 'web3.nodeLightClient': true, 'web3.swarmNode': true, 'network.nym.enabled': true, 'network.route.kind': 'nym' }
   const sets: Array<[string, unknown]> = []
   const settingListeners = new Set<(change: { key: string }) => void>()
   const nodeListeners = new Set<() => void>()
@@ -316,7 +316,7 @@ describe('what wakes a listener', () => {
     stop()
     heard.mockClear()
     r.emit.nodes()
-    r.emit.setting('web3.lightClient')
+    r.emit.setting('web3.nodeLightClient')
     r.emit.loadOrder()
     expect(heard).not.toHaveBeenCalled()
   })

@@ -346,7 +346,7 @@ export function boot (runtime: Runtime): void {
     const { ethServers, gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
-      lightClientEnabled: () => shell.settings.get('web3.lightClient'),
+      lightClientEnabled: () => shell.settings.get('web3.nodeLightClient'),
       windows: () => shell.windows.all(),
       servedFromCache: needsNoVerifierHost,
       siteKeepsData,
@@ -383,7 +383,7 @@ export function boot (runtime: Runtime): void {
       else if (key === 'web3.ipfsPublishRelay') { publishing?.settingsChanged(); ipfsSettingsChanged('relay') }
       else if (key === 'web3.ipfsKeepAnnounced') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('announce') }
       else if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
-      else if (key === 'web3.lightClient') lightClientSettingChanged()
+      else if (key === 'web3.nodeLightClient') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
       else if (key === 'web3.gnosisServers' || key === 'web3.gnosisRpcs' || key === 'web3.gnosisBeacon') { noteGnosisServers(); gnosisServersChanged() }

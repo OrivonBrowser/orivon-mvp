@@ -7,7 +7,7 @@ import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { paymentsFeed } from '../wallet/payments-feed.js'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
 import type { HealthSettingKey } from '../integrations/builtin-health.js'
-import { NODE_SWITCH_SETTING, nodeSwitchSetting } from '../integrations/builtins/network-nodes.js'
+import { nodeSwitchOf } from '../integrations/builtins/network-nodes.js'
 import { engineSourceOver, enginesSignature, servedOver } from '../integrations/builtins/search.js'
 import type { EngineIcons } from '../integrations/builtins/search.js'
 import { mirrorBuiltins } from '../integrations/seed-builtins.js'
@@ -20,7 +20,7 @@ import { lightClientForcedOff, onVerifierChange, verifierView } from '../verifie
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
 import { nymSourceFor } from './nym-watch.js'
 
-const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.lightClient', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
+const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.nodeLightClient', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
 
 /**
  * Registers the rows that follow a setting and publishes the health every row reports. The search engines the address bar
@@ -47,7 +47,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
   }
   integrations.onChange(() => { announceIfChanged(); readIcons() })
   readIcons()
-  mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), set: (key, value) => { settings.set(key, value) }, onChange: (listener) => settings.onChange(listener) }, lightClient: { on: () => settings.get(NODE_SWITCH_SETTING), set: nodeSwitchSetting(settings) }, ...(ctx.preinstalledAdds === undefined ? {} : { preinstalled: ctx.preinstalledAdds }) })
+  mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), set: (key, value) => { settings.set(key, value) }, onChange: (listener) => settings.onChange(listener) }, lightClient: nodeSwitchOf(settings), ...(ctx.preinstalledAdds === undefined ? {} : { preinstalled: ctx.preinstalledAdds }) })
 
   const nym = nymSourceFor(ctx)
   publishIntegrationHealth(ctx, createBuiltinHealth({
