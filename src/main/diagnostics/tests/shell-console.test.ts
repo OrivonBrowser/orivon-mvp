@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { childGoneLine, childProcessName, isOrdinaryEnd, preloadLine, processName, rendererEnd, rendererGoneLine, rendererLine, shellPageName } from '../shell-console.js'
+import { childGoneLine, childProcessName, INTEGRATION_HOST_PROCESS, isOrdinaryEnd, preloadLine, processName, rendererEnd, rendererGoneLine, rendererLine, shellPageName } from '../shell-console.js'
 
 describe('shellPageName', () => {
   it('names an orivon:// page, an entry of the built shell and the dev server\'s entries', () => {
@@ -40,6 +40,16 @@ describe('processName', () => {
     expect(processName({ ...base, url: 'https://abc.eth/.well-known/orivon/child-host' })).toBe('app-host')
     expect(processName({ ...base, url: 'orivon-shell://renderer/overlay/index.html' })).toBe('shell')
     expect(processName({ ...base, url: 'https://elsewhere.org/' })).toBe('tab')
+  })
+
+  it('names a page the browser holds as an integration host by that record before anything its address or kind says, so a crash of a host that keeps a seed is never read as a tab\'s or a page\'s and given a dump to offer', () => {
+    const host = { ...base, integrationHost: true }
+    expect(processName(host)).toBe(INTEGRATION_HOST_PROCESS)
+    expect(processName({ ...host, isTab: true, url: 'https://shop.example.org/' })).toBe(INTEGRATION_HOST_PROCESS)
+    expect(processName({ ...host, internalPage: 'settings' })).toBe(INTEGRATION_HOST_PROCESS)
+    expect(processName({ ...host, url: 'chrome-extension://abc/background.html' })).toBe(INTEGRATION_HOST_PROCESS)
+    expect(processName({ ...host, url: 'https://abc.eth/.well-known/orivon/child-host' })).toBe(INTEGRATION_HOST_PROCESS)
+    expect(processName({ ...base, integrationHost: false, url: 'https://elsewhere.org/' })).toBe('tab')
   })
 })
 
