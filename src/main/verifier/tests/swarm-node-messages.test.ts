@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { MAX_FAILURE_MESSAGE, failure } from '../../../protocols/local-node/protocol.js'
 import { isFromHost, isFromNode } from '../host-messages.js'
 import { swarmNodeView } from '../status-view.js'
-import { QUIET_PORTS, loopbackPort, swarmNodePort } from '../loopback-port.js'
 
 describe('isFromNode, for a failure message', () => {
   it('accepts one of the longest length the node sends, and refuses a longer one', () => {
@@ -75,16 +74,6 @@ describe('swarmNodeView', () => {
     expect(swarmNodeView({ state: 'starting', peers: 5 }).summary).toBe('Starting: 5 peers found so far.')
     expect(swarmNodeView({ state: 'ready', peers: 27 })).toEqual({ state: 'ready', summary: 'Running, with 27 peers.' })
     expect(swarmNodeView({ state: 'failed', reason: 'it trapped' })).toEqual({ state: 'failed', summary: 'Not running: it trapped. It tries again shortly.' })
-  })
-})
-
-describe('swarmNodePort', () => {
-  it('is a quiet port of its own, the same every time', () => {
-    const port = swarmNodePort()
-    expect(port).not.toBe(loopbackPort())
-    expect(port).toBeGreaterThanOrEqual(QUIET_PORTS.first)
-    expect(port).toBeLessThanOrEqual(QUIET_PORTS.last)
-    expect(swarmNodePort()).toBe(port)
   })
 })
 

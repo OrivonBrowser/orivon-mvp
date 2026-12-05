@@ -527,6 +527,26 @@ describe('putting a host to sleep', () => {
     expect(forks.fork).not.toHaveBeenCalled()
   })
 
+  it('tells a host to leave at once when asked to sleep it at once, though the pool\'s turn is held by a host that will not leave', async () => {
+    const { pool, forks } = setup({ exitWaitMs: 100 })
+    await acquire(pool, 'a')
+    await acquire(pool, 'b')
+    await acquire(pool, 'c')
+    forks.hosts[0]!.destroyOnClose = false
+    const holding = pool.sleep(principalOf('a'))
+    const queued = pool.sleep(principalOf('b'))
+    const atOnce = pool.sleepAtOnce(principalOf('c'))
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+
+    expect(forks.hosts[2]?.closes.count).toBe(1)
+    expect(forks.hosts[1]?.closes.count).toBe(0)
+    await atOnce
+    expect(pool.live()).toEqual([principalOf('a'), principalOf('b')])
+    await expect(holding).rejects.toThrow('did not exit')
+    await queued
+    expect(forks.hosts[1]?.closes.count).toBe(1)
+  })
+
   it('does not wait for ever for a host that will not leave', async () => {
     const { pool, forks } = setup({ exitWaitMs: 20 })
     await acquire(pool, 'a')

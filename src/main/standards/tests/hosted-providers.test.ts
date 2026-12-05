@@ -10,10 +10,13 @@ import { ORIGIN, builtIn, installed, nodeDeclaration, profile, resolverDeclarati
 
 /** A node that declares a socket kind, so it opens connections of its own and its answers are checked against the website's tunnel. */
 const withNet = (declaration: Integration): Integration => ({ ...declaration, capabilities: { net: { https: { connect: ['node.example:443'] } } } })
+/** A node that also declares a port to listen on: it holds a port of its own, so it has one route. */
+const withListen = (declaration: Integration): Integration => ({ ...declaration, capabilities: { net: { ...declaration.capabilities?.net, tcp: { listen: { local: ['4001'] } } } } })
 import type { AcquireResult } from '../../integration-host/host-pool.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createHostedProviders, hostedChannelsOf } from '../hosted-providers.js'
+import type { TunnelKind } from '../../route/route-state.js'
 import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import { createStandardsService } from '../standards-service.js'
 import { createAgentModeStore } from '../../agent-floor/mode-store.js'
@@ -55,45 +58,50 @@ interface Routes {
   readonly kinds?: Readonly<Record<string, string>>
 }
 
-function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes } = {}) {
+function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true } = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
-  service.install(installed(withNet(nodeDeclaration('mine', [READ])), READ))
+  service.install(installed(options.listens === true ? withListen(withNet(nodeDeclaration('mine', [READ]))) : withNet(nodeDeclaration('mine', [READ])), READ))
   const standards = createStandardsService({ now: Date.now })
   const doc = document()
-  const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
+  const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown> = []
   const started: Principal[] = []
+  const startedRoutes: Array<'nym' | 'socks5' | 'integration' | undefined> = []
+  let routeStarted: 'nym' | 'socks5' | 'integration' | undefined
   const lacks: Array<{ principal: Principal, code: string, missing: readonly string[] }> = []
   const log: string[] = []
   const levels: string[] = []
   const ctx = {
     integrations: service,
-    broker: { use: { handleForPrincipal: () => null, authorizePrincipal: () => { throw new Error('not reached') }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
+    broker: { use: { handleForPrincipal: () => null, authorizePrincipal: (caller: Principal, code: string, fn: string) => { if (options.authorized !== true) throw new Error('not reached'); return { caller, code, fn, deadlineAt: Infinity, stillGranted: () => true, signal: new AbortController().signal, release: () => {} } }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
     ...(options.routes === undefined ? {} : {
       routes: {
         hub: {
           isApp: (origin: string) => options.routes?.apps?.includes(origin) === true,
           isRouted: (origin: string) => options.routes?.apps?.includes(origin) === true || options.routes?.kinds?.[origin] !== undefined,
           profileFor: (origin: string) => options.routes?.profiles?.[origin],
-          kindOf: (origin: string) => options.routes?.kinds?.[origin]
+          kindOf: (origin: string) => options.routes?.kinds?.[origin],
+          // An integration's own host leaves where its offering origin does; the test's integrations are all offered from `ORIGIN`.
+          hostKindOf: (principal: string) => options.routes?.kinds?.[principal.slice('integration:'.length, principal.indexOf('#'))]
         }
       }
     }),
     integrationHost: {
-      onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => { observers.push(observer) },
+      onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown) => { observers.push(observer) },
       functionsFrom: () => {},
       lifetime: {
         noteLack: (principal: Principal, code: string, missing: readonly string[]) => { lacks.push({ principal, code, missing }) },
         backgroundEnded: () => {},
         strike: (principal: Principal, _kind: string, reason: string) => { log.push(`[integration-host] ${principal}: ${reason}`) }
       },
-      start: async (principal: Principal): Promise<AcquireResult> => { started.push(principal); return { ok: true, adapter: doc.adapter } },
-      principalOfPort: () => 'ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL
+      start: async (principal: Principal, route?: 'nym' | 'socks5' | 'integration'): Promise<AcquireResult> => { started.push(principal); startedRoutes.push(route); routeStarted = route; return { ok: true, adapter: doc.adapter } },
+      principalOfPort: () => 'ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL,
+      routeOfPort: () => routeStarted
     }
   } as unknown as SubsystemContext
   const hosted = createHostedProviders(ctx, standards, (message, level) => { log.push(message); levels.push(level ?? 'warn') })
   const row = (id: string) => service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
-  return { hosted, standards, doc, observers, started, lacks, log, levels, row, service }
+  return { hosted, standards, doc, observers, started, startedRoutes, lacks, log, levels, row, service }
 }
 
 describe('the providers of integrations that run in a host of their own', () => {
@@ -254,54 +262,132 @@ describe('a call the tunnel of its party cannot carry', () => {
   const APP = 'https://app.example'
   const OPEN = 'https://open.example'
   const never = new AbortController().signal
+  /** The route of the host the last call was sent to: the tunnel of an instance, none for the integration's own host. */
+  let routeAsked: 'nym' | 'socks5' | 'integration' | undefined
 
   /** The router's walk over the one hosted provider, with the host ready: whether the host was asked, and what the page is told. */
-  async function asked (routes: Routes | undefined, who: { readonly caller: string, readonly onBehalfOf?: string, readonly sender?: number, readonly tunnel?: 'nym' | 'socks5' | 'integration' }, declaration: 'node' | 'resolver' | 'plain-resolver' = 'node') {
-    const made = setup({ ...(routes === undefined ? {} : { routes }), ownerOfPort: integrationPrincipal(ORIGIN, declaration === 'node' ? 'mine' : 'res') ?? '' })
-    if (declaration !== 'node') {
+  async function asked (routes: Routes | undefined, who: { readonly caller: string, readonly onBehalfOf?: string, readonly sender?: number, readonly tunnel?: 'nym' | 'socks5' | 'integration' }, declaration: 'node' | 'listening-node' | 'resolver' | 'plain-resolver' = 'node') {
+    const isNode = declaration === 'node' || declaration === 'listening-node'
+    const made = setup({ ...(routes === undefined ? {} : { routes }), ownerOfPort: integrationPrincipal(ORIGIN, isNode ? 'mine' : 'res') ?? '', ...(declaration === 'listening-node' ? { listens: true } : {}) })
+    if (!isNode) {
       const resolver = declaration === 'resolver' ? { ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as const : resolverDeclaration('res', ['.sol'])
       expect(made.service.install(installed(resolver, '.sol')).ok).toBe(true)
     }
-    const id = declaration === 'node' ? 'mine' : 'res'
+    const id = isNode ? 'mine' : 'res'
     const entry = made.row(id)
     const provider = entry === undefined ? undefined : made.hosted.providerFor(entry)
     if (provider === undefined) throw new Error('no provider')
     made.standards.providers.add(provider)
     made.observers[0]?.(provider.id, made.doc.adapter)
     made.doc.deliver({ type: 'ready', provides: provider.codes.includes('NAMES_0_1') ? ['NAMES_0_1'] : [READ] })
-    const code = declaration === 'node' ? 'ETH_NET_0_1' : 'NAMES_0_1'
+    const code = isNode ? 'ETH_NET_0_1' : 'NAMES_0_1'
     const walk = who.onBehalfOf === undefined
-      ? made.standards.router.forBroker.call({ caller: who.caller, depth: 1, deadlineAt: Date.now() + 5_000, code, fn: declaration === 'node' ? 'chainId' : 'resolve', args: declaration === 'node' ? [] : ['shop.sol'] }, never)
-      : made.standards.router.callInternal(who.caller, code, declaration === 'node' ? 'chainId' : 'resolve', declaration === 'node' ? [] : ['shop.sol'], { onBehalfOf: who.onBehalfOf, ...(who.sender === undefined ? {} : { sender: who.sender }), ...(who.tunnel === undefined ? {} : { tunnel: who.tunnel }) })
+      ? made.standards.router.forBroker.call({ caller: who.caller, depth: 1, deadlineAt: Date.now() + 5_000, code, fn: isNode ? 'chainId' : 'resolve', args: isNode ? [] : ['shop.sol'] }, never)
+      : made.standards.router.callInternal(who.caller, code, isNode ? 'chainId' : 'resolve', isNode ? [] : ['shop.sol'], { onBehalfOf: who.onBehalfOf, ...(who.sender === undefined ? {} : { sender: who.sender }), ...(who.tunnel === undefined ? {} : { tunnel: who.tunnel }) })
     const outcome = walk.then(() => 'answered', (error: { code?: string }) => error.code ?? 'failed')
     await new Promise((resolve) => setTimeout(resolve, 20))
     const sent = made.doc.sent.filter((message) => (message as { type?: string }).type === 'call')
-    if (sent.length > 0) made.doc.deliver({ type: 'reply', id: (sent[0] as { id: number }).id, ok: true, value: declaration === 'node' ? 1 : { ownerDefault: null, records: [{ type: 'https', value: 'https://shop.example' }], provenance: { by: 'x', proven: false } } })
+    if (sent.length > 0) made.doc.deliver({ type: 'reply', id: (sent[0] as { id: number }).id, ok: true, value: isNode ? 1 : { ownerDefault: null, records: [{ type: 'https', value: 'https://shop.example' }], provenance: { by: 'x', proven: false } } })
+    routeAsked = made.startedRoutes.at(-1)
     return { reached: sent.length > 0, outcome: await outcome }
   }
 
-  it('is not sent to a node on its own route for a website on a tunnel the node does not leave by', async () => {
+  it('answers what an instance asks on its own behalf on the instance\'s route: the provider of the code it reads through is its instance on that tunnel, never its own host, which may be direct', async () => {
+    const made = setup({ routes: {}, authorized: true, ownerOfPort: integrationPrincipal(ORIGIN, 'mine') ?? '' })
+    const resolver = { ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as const
+    expect(made.service.install(installed(resolver, '.sol')).ok).toBe(true)
+    const nodeEntry = made.row('mine')
+    const resolverEntry = made.row('res')
+    const nodeProvider = nodeEntry === undefined ? undefined : made.hosted.providerFor(nodeEntry)
+    if (nodeProvider === undefined || resolverEntry === undefined) throw new Error('no provider')
+    made.standards.providers.add(nodeProvider)
+    made.observers[0]?.(nodeProvider.id, made.doc.adapter)
+    made.doc.deliver({ type: 'ready', provides: [READ] })
+    // The resolver's host is an instance on a SOCKS5 route: the pool tells the hub so when it forks it.
+    const instance = document()
+    made.observers[0]?.(integrationPrincipal(ORIGIN, 'res') ?? '', instance.adapter, 'socks5')
+    instance.deliver({ type: 'ready', provides: [] })
+    instance.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [] })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const sent = made.doc.sent.filter((message) => (message as { type?: string }).type === 'call')
+    expect(sent).toHaveLength(1)
+    expect(made.startedRoutes).toEqual(['socks5'])
+    made.doc.deliver({ type: 'reply', id: (sent[0] as { id: number }).id, ok: true, value: 1 })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(instance.sent.filter((message) => (message as { type?: string }).type === 'answer')).toEqual([{ type: 'answer', id: 5, ok: true, value: 1 }])
+  })
+
+  it('answers what the own host asks on its own behalf by the own host: no route is put on it', async () => {
+    const made = setup({ routes: {}, authorized: true, ownerOfPort: integrationPrincipal(ORIGIN, 'mine') ?? '' })
+    const resolver = { ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as const
+    expect(made.service.install(installed(resolver, '.sol')).ok).toBe(true)
+    const nodeEntry = made.row('mine')
+    const nodeProvider = nodeEntry === undefined ? undefined : made.hosted.providerFor(nodeEntry)
+    if (nodeProvider === undefined) throw new Error('no provider')
+    made.standards.providers.add(nodeProvider)
+    made.observers[0]?.(nodeProvider.id, made.doc.adapter)
+    made.doc.deliver({ type: 'ready', provides: [READ] })
+    const own = document()
+    made.observers[0]?.(integrationPrincipal(ORIGIN, 'res') ?? '', own.adapter)
+    own.deliver({ type: 'ready', provides: [] })
+    own.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [] })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(made.doc.sent.filter((message) => (message as { type?: string }).type === 'call')).toHaveLength(1)
+    expect(made.startedRoutes).toEqual([undefined])
+  })
+
+  it('is refused for a node that declares a port to listen on, "the node has one route": no instance is made, the node is not asked, and the router walks on', async () => {
     const routes: Routes = { profiles: { [SHOP]: 'nym' } }
-    expect(await asked(routes, { caller: SHOP })).toEqual({ reached: false, outcome: 'unavailable' })
-    expect(await asked(routes, { caller: 'internal:verifier', onBehalfOf: SHOP })).toEqual({ reached: false, outcome: 'unavailable' })
+    expect(await asked(routes, { caller: SHOP }, 'listening-node')).toEqual({ reached: false, outcome: 'unavailable' })
+    expect(routeAsked).toBeUndefined()
+    expect(await asked(routes, { caller: 'internal:verifier', onBehalfOf: SHOP }, 'listening-node')).toEqual({ reached: false, outcome: 'unavailable' })
+    expect(await asked({ profiles: { [SHOP]: 'nym' }, kinds: { [ORIGIN]: 'socks5' } }, { caller: SHOP }, 'listening-node')).toEqual({ reached: false, outcome: 'unavailable' })
+    expect(await asked({}, { caller: 'internal:verifier', onBehalfOf: 'load of shop.sol', tunnel: 'nym' }, 'listening-node')).toEqual({ reached: false, outcome: 'unavailable' })
   })
 
-  it('is sent to a node whose own site leaves by that same tunnel, and to one for a website that is on no tunnel', async () => {
+  it('answers a node that declares a port to listen on by its own host, for a website on no tunnel and for one on the tunnel the node leaves by', async () => {
+    expect(await asked({}, { caller: SHOP }, 'listening-node')).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
+    expect(await asked({ profiles: { [SHOP]: 'nym' }, kinds: { [ORIGIN]: 'nym' } }, { caller: SHOP }, 'listening-node')).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
+  })
+
+  it('is answered by an instance of the node on that tunnel\'s route for a website on a tunnel the node does not leave by, never by the node\'s own host', async () => {
+    const routes: Routes = { profiles: { [SHOP]: 'nym' } }
+    expect(await asked(routes, { caller: SHOP })).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBe('nym')
+    expect(await asked(routes, { caller: 'internal:verifier', onBehalfOf: SHOP })).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBe('nym')
+    expect(await asked({ profiles: { [SHOP]: 'nym' }, kinds: { [ORIGIN]: 'socks5' } }, { caller: SHOP })).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBe('nym')
+  })
+
+  it('is answered by the node\'s own host when its site leaves by that same tunnel, and for a website that is on no tunnel', async () => {
     expect(await asked({ profiles: { [SHOP]: 'nym' }, kinds: { [ORIGIN]: 'nym' } }, { caller: SHOP })).toEqual({ reached: true, outcome: 'answered' })
-    expect(await asked({ profiles: { [SHOP]: 'nym' }, kinds: { [ORIGIN]: 'socks5' } }, { caller: SHOP })).toEqual({ reached: false, outcome: 'unavailable' })
+    expect(routeAsked).toBeUndefined()
     expect(await asked({ profiles: { [OPEN]: 'direct' } }, { caller: OPEN })).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
     expect(await asked({}, { caller: OPEN })).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
   })
 
-  it('is not sent to a node for a website in a tab with a tunnel choice, though the website has no tunnel of its own', async () => {
+  it('is answered by an instance on the tunnel of a tab\'s choice for a website that has no tunnel of its own, and by the own host for a tab with no choice', async () => {
     setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined, choiceShowing: () => undefined })
     try {
-      expect(await asked({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 })).toEqual({ reached: false, outcome: 'unavailable' })
+      expect(await asked({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 })).toEqual({ reached: true, outcome: 'answered' })
+      expect(routeAsked).toBe('nym')
       expect(await asked({ kinds: { [ORIGIN]: 'nym' } }, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 7 })).toEqual({ reached: true, outcome: 'answered' })
+      expect(routeAsked).toBeUndefined()
       expect(await asked({}, { caller: 'internal:verifier', onBehalfOf: SHOP, sender: 8 })).toEqual({ reached: true, outcome: 'answered' })
+      expect(routeAsked).toBeUndefined()
     } finally {
       setTabTunnelSource(undefined)
     }
+  })
+
+  it('is asked of no host when its two parties are on two tunnels, which no one instance serves', async () => {
+    const routes: Routes = { profiles: { [SHOP]: 'nym' } }
+    expect(await asked(routes, { caller: 'internal:verifier', onBehalfOf: SHOP, tunnel: 'socks5' })).toEqual({ reached: false, outcome: 'unavailable' })
   })
 
   it('is not sent to a node for an app the person routed, whatever route the node has', async () => {
@@ -312,8 +398,10 @@ describe('a call the tunnel of its party cannot carry', () => {
 
   it('is looked at for a node, which opens connections, and not for a resolver that opens none, whatever codes the resolver calls: each of those is asked for the same website', async () => {
     const routes: Routes = { profiles: { [SHOP]: 'nym' } }
-    expect(await asked(routes, { caller: SHOP }, 'node')).toEqual({ reached: false, outcome: 'unavailable' })
+    expect(await asked(routes, { caller: SHOP }, 'node')).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBe('nym')
     expect(await asked(routes, { caller: SHOP }, 'resolver')).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
     expect(await asked(routes, { caller: SHOP }, 'plain-resolver')).toEqual({ reached: true, outcome: 'answered' })
     expect(await asked({ profiles: { [SHOP]: 'nym' }, kinds: { [ORIGIN]: 'nym' } }, { caller: SHOP }, 'resolver')).toEqual({ reached: true, outcome: 'answered' })
   })
@@ -325,12 +413,16 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(await asked({}, walk, 'plain-resolver')).toEqual({ reached: true, outcome: 'answered' })
   })
 
-  it('keeps a node with servers of its own to the tunnel of the walk it is asked for: it answers a walk in the tunnel it leaves by, refuses one in any other, and serves a walk that is in no tunnel', async () => {
+  it('keeps a node with servers of its own to the tunnel of the walk it is asked for: its own host answers a walk in the tunnel it leaves by, an instance on that tunnel answers one in any other, and its own host serves a walk that is in no tunnel', async () => {
     const walk = { caller: 'internal:verifier', onBehalfOf: 'load of shop.sol', tunnel: 'nym' } as const
-    expect(await asked({}, walk)).toEqual({ reached: false, outcome: 'unavailable' })
-    expect(await asked({ kinds: { [ORIGIN]: 'socks5' } }, walk)).toEqual({ reached: false, outcome: 'unavailable' })
+    expect(await asked({}, walk)).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBe('nym')
+    expect(await asked({ kinds: { [ORIGIN]: 'socks5' } }, walk)).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBe('nym')
     expect(await asked({ kinds: { [ORIGIN]: 'nym' } }, walk)).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
     expect(await asked({}, { caller: 'internal:verifier', onBehalfOf: 'load of shop.sol' })).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBeUndefined()
   })
 })
 

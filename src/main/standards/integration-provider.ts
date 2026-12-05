@@ -17,6 +17,7 @@ import { noteWrongForm } from './answer-form-notes.js'
 import { failedSaying } from './failure-words.js'
 import { isPageLimit, reportedWords, wasUnsent } from '../integration-host/channel-words.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
 
 export interface IntegrationProviderOptions {
@@ -30,14 +31,16 @@ export interface IntegrationProviderOptions {
   /** For each of those codes, the groups of its functions the pinned declaration provides: a call outside them is never routed here. */
   readonly groups?: CodeProvider['groups']
   /** The channel of the integration's host, starting the host when none runs. */
-  readonly channelFor: (principal: Principal) => Promise<IntegrationChannel>
+  /** The channel of the host of `principal`, started when none runs: its instance on `route` when one is given. */
+  readonly channelFor: (principal: Principal, route?: TunnelKind) => Promise<IntegrationChannel>
   /** Whom a context the router handed out serves. Only main code that holds the router has it, and what it returns never leaves this file. */
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
   /**
    * Throws `unavailable` for a call whose parties this integration's own route cannot serve: its requests would leave by a route that is
    * not the one of the site or app the call serves. Asked before the host is, so nothing has been sent and the router walks on.
    */
-  readonly checkServed?: (parties: ServedParties) => void
+  /** Which host answers a call that serves `parties`: the tunnel of the instance it must be, none for the integration's own host. Throws `unavailable` when no host can (`serveRoute`). */
+  readonly serves?: (parties: ServedParties) => TunnelKind | undefined
   readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
   readonly strike: (principal: Principal, reason: string) => void
 }
@@ -126,11 +129,11 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
     async call (code, fn, args, context) {
       // Nothing has left yet, so a refusal is `unavailable` even for a write: `timeout` would end the router's walk before a provider that can carry the call.
       const parties = options.partiesOf(context)
-      if (parties !== undefined) options.checkServed?.(parties)
+      const route = parties === undefined ? undefined : options.serves?.(parties)
       try {
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
-        const channel = await options.channelFor(principal)
+        const channel = await options.channelFor(principal, route)
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)

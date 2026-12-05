@@ -8,10 +8,9 @@ import { createWalletProviders } from '../../wallet/code-providers.js'
 import { BUILTIN_ROW_PROVIDERS } from '../builtin-providers/builtin-connection.js'
 import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
 import { createEnsNamesProvider } from '../builtin-providers/names.js'
-import { createSwarmProvider } from '../builtin-providers/swarm.js'
 import type { CodeProvider } from '../standard-router.js'
 
-/** Every provider the browser ships for a row of the registry (the IPFS provider answers for the package's page, not for a row). None is called: only the name each one gives itself is read. */
+/** Every provider the browser ships for a row of the registry (the IPFS and Swarm providers answer for their packages' pages, not for a row). None is called: only the name each one gives itself is read. */
 function shippedProviders (): readonly CodeProvider[] {
   const unused = {} as never
   // The wallet's providers read the sheet's decoder when they are made.
@@ -19,7 +18,6 @@ function shippedProviders (): readonly CodeProvider[] {
   return [
     createGnosisNetProvider(unused, unused),
     createEnsNamesProvider(unused, unused),
-    createSwarmProvider(unused, unused),
     createPasswordsProvider({ env: unused, accounts: async () => [] }),
     ...createWalletProviders(walletDeps)
   ]

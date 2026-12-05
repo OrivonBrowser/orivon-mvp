@@ -1,4 +1,4 @@
-// Whom a hosted integration may answer: the site or app a call serves is looked at as well as the integration that asks.
+// Whom a hosted integration may answer, and on which route: the site or app a call serves is looked at as well as the integration that asks.
 
 import { fail } from '../../broker/errors.js'
 import type { TunnelKind } from '../route/route-state.js'
@@ -9,26 +9,31 @@ import type { ServedParties } from './standard-router.js'
 export interface ServeCheckDeps extends Pick<BuiltinEnvironment, 'routedApp'> {
   /** The tunnel the website at `origin` has of its own, if it has one. */
   readonly siteTunnel: (origin: string) => TunnelKind | undefined
-  /** Whether the integration may serve a website on `tunnel`: its own requests leave by that tunnel (`hosted-providers.ts`). */
-  readonly mayServeTunnelSite: (tunnel: TunnelKind) => boolean
+  /** The tunnel the integration's own host leaves by now, or undefined when it leaves directly (`RouteHub.hostKindOf`). */
+  readonly ownTunnel: () => TunnelKind | undefined
 }
 
 const refuse = (): never => { throw fail('unavailable', 'no provider can answer this call now') }
 
 /**
- * Throws `unavailable` when a party of the call cannot be answered from here: an app the person routed through a tunnel, since the
- * integration would leave by its own route and not the app's, or a website on a tunnel of its own while the integration is not on that
- * tunnel. A party with no origin, such as the browser's own payments, is not looked at. A chain that serves the load of a website in a tunnel's
- * profile (`parties.tunnel`) is held to that tunnel as a call the website itself made is.
+ * Says which host answers a call: undefined for the integration's own host, or the tunnel whose instance of the host must, because the call serves a website
+ * on a tunnel of its own (or in a tab with a tunnel choice, or a name walked in a tunnel's profile) that the own host's requests do not leave by. Throws
+ * `unavailable` when no host can answer: a call that serves an app the person routed through a tunnel, since the integration would leave by its own route
+ * and not the app's, or two parties on two tunnels, which one instance cannot serve. A party with no origin, such as the browser's own payments, is not looked
+ * at. A chain that serves the load of a website in a tunnel's profile (`parties.tunnel`) is held to that tunnel as a call the website itself made is.
  */
-export function checkServed (deps: ServeCheckDeps, parties: ServedParties): void {
-  const check = (origin: string | undefined): void => {
+export function serveRoute (deps: ServeCheckDeps, parties: ServedParties): TunnelKind | undefined {
+  const tunnels = new Set<TunnelKind>()
+  if (parties.tunnel !== undefined) tunnels.add(parties.tunnel)
+  const look = (origin: string | undefined): void => {
     if (origin === undefined) return
     if (deps.routedApp(origin)) refuse()
     const tunnel = deps.siteTunnel(origin)
-    if (tunnel !== undefined && !deps.mayServeTunnelSite(tunnel)) refuse()
+    if (tunnel !== undefined) tunnels.add(tunnel)
   }
-  if (parties.tunnel !== undefined && !deps.mayServeTunnelSite(parties.tunnel)) refuse()
-  check(originOf(parties.caller))
-  if (parties.onBehalfOf !== undefined) check(originOf(parties.onBehalfOf))
+  look(originOf(parties.caller))
+  if (parties.onBehalfOf !== undefined) look(originOf(parties.onBehalfOf))
+  if (tunnels.size > 1) return refuse()
+  const [tunnel] = tunnels
+  return tunnel === undefined || tunnel === deps.ownTunnel() ? undefined : tunnel
 }

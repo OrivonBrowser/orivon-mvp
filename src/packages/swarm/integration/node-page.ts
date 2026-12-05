@@ -4,15 +4,16 @@
 import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
 import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
 import { NODE_CHAIN_IMPORT } from '@orivon/shim/wasi-p2/jco-output.js'
+import { scrubbedOf } from '../../../protocols/local-node/secret-scrub.js'
 import { loadComponentFrom } from '../../../protocols/local-node/component-source.js'
 import type { LoaderSeams, ReadChecked } from '../../../protocols/local-node/component-source.js'
 import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
 import type { Fetcher } from '../../../protocols/local-node/kind.js'
-import type { FromNode, LocalNodeState } from '../../../protocols/local-node/protocol.js'
-import { createChainImport } from '../../../protocols/swarm-node/chain-import.js'
-import { CONFIG_FILE, PROGRAM_NAME, nodeArguments, nodeYaml } from '../../../protocols/swarm-node/config.js'
+import type { FromNode, LocalNodeState, NodeSecret } from '../../../protocols/local-node/protocol.js'
+import { createChainImport } from '../node/chain-import.js'
+import { CONFIG_FILE, PROGRAM_NAME, nodeArguments, nodeYaml } from '../node/config.js'
 import { PLAIN_KEY_FILES, SESSION_DIR } from '../../../protocols/swarm-node/key-files.js'
-import { peerCountOfLog, watchReadiness } from '../../../protocols/swarm-node/readiness.js'
+import { peerCountOfLog, watchReadiness } from '../node/readiness.js'
 import { SWARM_API_PORT } from './declaration.js'
 import { createNodeChain } from './chain-use.js'
 import type { ChainCall, NodeChain } from './chain-use.js'
@@ -31,6 +32,10 @@ export interface SwarmNodePageDeps {
   readonly read: ReadChecked
   /** One function of the chain's code, on the package's own grant. */
   readonly call: ChainCall
+  /** The password that opens the node's keystore, and whether the key it opens is kept across runs. None: a password for this run alone and a key that dies with it. */
+  readonly secret?: NodeSecret
+  /** The node's wallet address, once its keystore is known: the broadcast gate checks who signed against it. */
+  readonly wallet?: () => string | undefined
   /** Reads the node's own API for its peers; the page's `fetch` by default. */
   readonly fetcher?: Fetcher
   readonly onState?: (state: LocalNodeState) => void
@@ -63,7 +68,9 @@ const describe = (error: unknown): string => error instanceof Error ? error.mess
 /** Starts the node and resolves once its component is loaded and running; rejects, after saying why through `onState`, when it cannot be set up. */
 export async function startSwarmNode (deps: SwarmNodePageDeps): Promise<RunningSwarmNode> {
   const port = deps.apiPort ?? SWARM_API_PORT
-  const tell = (state: LocalNodeState): void => { deps.onState?.(state) }
+  // The password stands in the node's arguments, so a line it writes or a reason it fails with may hold it: nothing leaves this page without it taken out.
+  const scrub = scrubbedOf(deps.secret?.value)
+  const tell = (state: LocalNodeState): void => { deps.onState?.(state.state === 'failed' ? { ...state, reason: scrub(state.reason) } : state) }
   const post = (message: FromNode): void => {
     if (message.type === 'listening') tell({ state: 'starting' })
     else if (message.type === 'peers') tell({ state: 'starting', peers: message.count })
@@ -73,26 +80,27 @@ export async function startSwarmNode (deps: SwarmNodePageDeps): Promise<RunningS
   tell({ state: 'starting' })
   const tail: string[] = []
   let logPeers: number | undefined
-  const onLine = (line: string): void => {
+  const onLine = (raw: string): void => {
+    const line = scrub(raw)
     tail.push(line)
     if (tail.length > 40) tail.shift()
     logPeers = peerCountOfLog(line) ?? logPeers
     deps.onLog?.(line)
   }
 
-  const chain = createNodeChain(deps.call)
+  const chain = createNodeChain(deps.call, deps.wallet)
   const sockets = swarmNodeNet(deps.net)
   let loaded
   try {
     const config = await deps.files.fs.open(CONFIG_FILE, 'w')
-    await config.write({ position: 0, data: new TextEncoder().encode(nodeYaml(port, false)) })
+    await config.write({ position: 0, data: new TextEncoder().encode(nodeYaml(port, deps.secret?.kept === true)) })
     await config.close()
     const imports = {
       ...componentImports({
         fs: deps.files.fs,
         sockets: sockets.net,
         preopens: { [GUEST_DATA_DIR]: '/orivon/app' },
-        args: nodeArguments({}),
+        args: nodeArguments(deps.secret === undefined ? {} : { secret: deps.secret }),
         env: {},
         stdin: new InputStream(async () => new Uint8Array(0)),
         stdout: lineSink(onLine),

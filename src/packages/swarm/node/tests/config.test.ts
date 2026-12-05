@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { GUEST_DATA_DIR } from '../../local-node/kind.js'
+import { GUEST_DATA_DIR } from '../../../../protocols/local-node/kind.js'
 import { CHAIN_ENDPOINT_PLACEHOLDER, CONFIG_FILE, chainConfigured, nodeArguments, nodeYaml } from '../config.js'
 import { prepareDataDir } from '../data-dir.js'
-import { KEYS_DIR, KEYSTORE_FILE, SESSION_DIR, newSecretKey, openKey, sealKey } from '../node-key.js'
+import { KEYS_DIR, KEYSTORE_FILE, SESSION_DIR, newSecretKey, openKey, sealKey } from '../../../../protocols/swarm-node/node-key.js'
 
 let directory: string
 

@@ -24,14 +24,16 @@ function rig (overrides: Parameters<typeof stubBroker>[1] = {}) {
   let mainFrame = event.senderFrame
   const broker = stubBroker(calls, { connect: async () => socket.socket, ...overrides })
   const logged: string[] = []
+  const running = { on: true }
   const net = createHostNet({
     principal: PRINCIPAL,
+    runs: () => running.on,
     mainFrame: () => mainFrame,
     net: broker.net,
     createPortPair: () => ports.pair,
     log: (message) => { logged.push(message) }
   })
-  return { calls, socket, ports, event, net, broker, logged, moveMainFrame: () => { mainFrame = frameFor('https://site.example').senderFrame } }
+  return { calls, socket, ports, event, net, broker, logged, running, moveMainFrame: () => { mainFrame = frameFor('https://site.example').senderFrame } }
 }
 
 describe('a host that asks for a socket', () => {
@@ -78,6 +80,7 @@ describe('a host that asks for a socket', () => {
     }
     const net = createHostNet({
       principal: PRINCIPAL,
+      runs: () => true,
       mainFrame: () => event.senderFrame,
       net: stubBroker([], { connect: connect as never, connectSecure: connect as never, lookup: async () => { throw fail('denied', 'no') } }).net,
       createPortPair: () => fakePortPair().pair,
@@ -113,6 +116,7 @@ describe('a host that asks for a socket', () => {
     const event = frameFor('https://site.example')
     const net = createHostNet({
       principal: PRINCIPAL,
+      runs: () => true,
       mainFrame: () => event.senderFrame,
       net: stubBroker(calls, { connect: async () => fakeTcpSocket().socket }).net,
       createPortPair: () => ports.pair,
@@ -180,7 +184,7 @@ describe('a host that ends while a dial is in flight', () => {
         return socket.socket
       }
     })
-    const net = createHostNet({ principal: PRINCIPAL, mainFrame: () => (gone ? null : event.senderFrame), net: broker.net, createPortPair: () => ports.pair })
+    const net = createHostNet({ principal: PRINCIPAL, runs: () => true, mainFrame: () => (gone ? null : event.senderFrame), net: broker.net, createPortPair: () => ports.pair })
     const pending = net.handle(event, request('net.connect', CONNECT))
     await tick()
 
@@ -281,6 +285,7 @@ function bindRig (overrides: Parameters<typeof stubBroker>[1] = {}) {
   const broker = stubBroker(calls, { listen: async () => server.server, listenSecure: async () => server.server, udpBind: async () => udp.socket, ...overrides })
   const net = createHostNet({
     principal: PRINCIPAL,
+    runs: () => true,
     mainFrame: () => mainFrame,
     net: broker.net,
     createPortPair: (): PortPair => {
@@ -398,7 +403,7 @@ describe('a host that listens or binds a datagram socket', () => {
 
   it('has the port of nothing delivered once its document is gone, and the listener the broker opened is closed', async () => {
     const { event, net, server } = bindRig()
-    const gone = createHostNet({ principal: PRINCIPAL, mainFrame: () => null, net: stubBroker([], { listen: async () => server.server }).net, createPortPair: () => fakePortPair().pair })
+    const gone = createHostNet({ principal: PRINCIPAL, runs: () => true, mainFrame: () => null, net: stubBroker([], { listen: async () => server.server }).net, createPortPair: () => fakePortPair().pair })
 
     expect(await gone.handle(event, request('net.listen', { port: 8333 }))).toMatchObject({ ok: false, code: 'denied' })
     expect(server.closeSpy).not.toHaveBeenCalled()
@@ -436,6 +441,7 @@ describe('a host that listens or binds a datagram socket', () => {
     const event = frameFor('https://site.example')
     const net = createHostNet({
       principal: PRINCIPAL,
+      runs: () => true,
       mainFrame: () => event.senderFrame,
       net: stubBroker(calls, { listen: async () => fakeTcpServer().server }).net,
       createPortPair: () => fakePortPair().pair,
@@ -444,6 +450,56 @@ describe('a host that listens or binds a datagram socket', () => {
 
     expect(await net.handle(event, request('net.listen', { port: 8333 }))).toMatchObject({ ok: false, code: 'limit' })
     expect(await net.handle(event, request('net.udpBind', { port: 6881 }, 'r2'))).toMatchObject({ ok: false, code: 'limit' })
+    expect(calls).toEqual([])
+  })
+})
+
+// The integration's row is the check, read at every request: the grants the broker holds for the principal stay while it is off, so refusing here is what keeps it from connecting.
+describe('a host of an integration that is switched off', () => {
+  const OPENING: ReadonlyArray<readonly [string, unknown]> = [
+    ['net.connect', CONNECT],
+    ['net.connectSecure', CONNECT],
+    ['net.lookup', { hostname: 'esplora.example' }],
+    ['net.listen', { port: 8333 }],
+    ['net.listenSecure', { port: 8333 }],
+    ['net.udpBind', { port: 6881 }]
+  ]
+
+  it('is refused every call that opens a socket, a listener or a lookup, and the broker is never asked', async () => {
+    const { calls, event, net, running } = rig()
+    running.on = false
+
+    for (const [method, payload] of OPENING) {
+      expect(await net.handle(event, request(method, payload, method)), method).toMatchObject({ ok: false, code: 'denied', message: 'this integration is off' })
+    }
+    expect(calls).toEqual([])
+  })
+
+  it('is served again once the row is back on, under the grants the broker kept, and a call before that is not remembered', async () => {
+    const { calls, event, net, running } = rig()
+    running.on = false
+    await net.handle(event, request('net.connect', CONNECT, 'r1'))
+    running.on = true
+
+    expect(await net.handle(event, request('net.connect', CONNECT, 'r2'))).toMatchObject({ ok: true })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('may still close what it opened while it was on, and cancel a dial, since ending it is what the person asked', async () => {
+    const { event, net, running } = rig()
+    const opened = await net.handle(event, request('net.connect', CONNECT, 'r1'))
+    expect(opened).toMatchObject({ ok: true })
+    running.on = false
+
+    expect(await net.handle(event, request('net.close', { id: 'handle-1' }, 'c1'))).toMatchObject({ ok: true })
+    expect(await net.handle(event, request('net.cancel', { requestId: 'r1' }, 'c2'))).toMatchObject({ ok: true })
+  })
+
+  it('is refused whether or not its host has left: nothing here asks the pool', async () => {
+    const { calls, event, net, running } = rig()
+    running.on = false
+    // The main frame is still the host's: the document is up and sending, as a host is while the browser waits for its exit.
+    expect(await net.handle(event, request('net.connect', CONNECT))).toMatchObject({ ok: false, code: 'denied' })
     expect(calls).toEqual([])
   })
 })

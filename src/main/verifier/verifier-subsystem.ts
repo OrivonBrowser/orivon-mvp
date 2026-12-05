@@ -163,7 +163,7 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
   configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.ipfsOpenPort !== undefined && { openPort: options.ipfsOpenPort }), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
-  if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
+  if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled, ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }) })
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
   if (options.gnosisServers !== undefined) gnosis.servers.configure(options.gnosisServers)
   lightClientSwitches.enableBy(options.lightClientEnabled)
@@ -195,7 +195,11 @@ export function loadOrderChanged (): void {
 }
 
 /** The person's integrations changed: the installed node is read again, and the host sleeps when where it is or whether it is there changed. */
-export function installedNodesChanged (): void { if (ipfsNode.refresh()) { idleHost(); changed() } }
+export function installedNodesChanged (): void {
+  const ipfs = ipfsNode.refresh()
+  const swarm = swarmNode.refresh()
+  if (ipfs || swarm) { idleHost(); changed() }
+}
 
 /**
  * The person changed an IPFS setting: applied at once. The source decides the host's config, so the host sleeps and its next
@@ -332,14 +336,10 @@ export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
 const ledger = new TrafficLedger(new Set(NODES.keys()))
 
-export function nodeTraffic (node: string): { readonly active: number, readonly bytes: number } {
-  return ledger.read(node)
-}
+export function nodeTraffic (node: string): { readonly active: number, readonly bytes: number } { return ledger.read(node) }
 
 /** The verifier host's process while it runs, for the popup's memory and uptime rows. */
-export function verifierProcessInfo (): ProcessInfo | undefined {
-  return supervisor?.processInfo()
-}
+export function verifierProcessInfo (): ProcessInfo | undefined { return supervisor?.processInfo() }
 
 /** The light client's state in words, for the Settings section and the site-info popover. */
 export const verifierView = createVerifierView({ lightClient: () => lightClient, gnosis: gnosis.state, renewal, ethServers, gnosisServers: gnosis.servers, hostAsleep: () => hostAsleep, hostDown: () => hostDown, switchedOff: lightClientSwitchedOff, loadOrder: hostLoadOrder, ipfsLookupService: () => ipfsLookupServiceChoice() })

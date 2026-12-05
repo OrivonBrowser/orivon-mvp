@@ -10,7 +10,6 @@ const ORIVON = 'orivon'
 const MARK_OF_ROW: Readonly<Record<string, string>> = {
   'builtin:load-ipfs-node': 'ipfs',
   'builtin:load-ipfs-gateways': 'ipfs',
-  'builtin:swarm-node': 'swarm',
   'builtin:load-swarm-node': 'swarm',
   'builtin:ethfs': 'ethereum',
   'builtin:thorchain': 'thorchain',

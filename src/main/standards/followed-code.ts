@@ -1,7 +1,7 @@
-// Which network code an integration's level follows, read from its declaration. A node that declares no network kind and reads one
-// network code reaches nothing but what that code's provider reaches for it, so it is never shown better connected than that provider. A node
-// that declares a network kind reaches servers of its own and follows nothing. Plain TypeScript: no Electron.
-import { declaresSocketKind } from '../integrations/declared-sockets.js'
+// Which network code an integration's level follows, read from its declaration. A node that declares no network capability (`NETWORK_CAPABILITIES`: `net`, `fetch`, `web`)
+// and reads one network code reaches nothing but what that code's provider reaches for it, so it is never shown better connected than that provider. A node that declares one
+// reaches servers of its own and follows nothing. Plain TypeScript: no Electron.
+import { asksForNetwork } from '../integrations/reach-checks.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Integration } from '../../contracts/index.js'
 import { usesOf } from '../../integrations/dependency-graph.js'
@@ -19,11 +19,11 @@ export interface FollowedCode {
 }
 
 /**
- * The one network code `declaration` uses, when it opens connections of its own (a network node, a tunnel, data gathering or a protocol) yet declares no network kind, and exactly one module of the codes it uses is a network node's (`nodeKind`); undefined otherwise.
+ * The one network code `declaration` uses, when it opens connections of its own (a network node, a tunnel, data gathering or a protocol) yet declares no network capability, and exactly one module of the codes it uses is a network node's (`nodeKind`); undefined otherwise.
  * Codes of one module count once, whichever profiles of it are used: a declaration that reads `ETH_NET_0_1_READONLY` and `ETH_NET_0_1` reads one network code.
  */
 export function followedCodeOf (declaration: Integration, view: Pick<StandardRegistryView, 'lookup' | 'groupsFor'>): FollowedCode | undefined {
-  if (!OPENS_CONNECTIONS.has(declaration.type) || declaresSocketKind(declaration)) return undefined
+  if (!OPENS_CONNECTIONS.has(declaration.type) || asksForNetwork(declaration)) return undefined
   const read = new Map<string, Set<string>>()
   for (const { code } of usesOf(declaration)) {
     const module = moduleCodeOf(code)

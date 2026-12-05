@@ -75,6 +75,8 @@ export interface RigOptions {
   readonly standardSwitch?: StandardSwitch
   /** The channel is given the groups of each code, so a document may leave a whole group out: BTC_NET_0_1 has `read` and `broadcast`. */
   readonly groups?: true
+  /** The route of the instance the host is: its calls on its own behalf carry it as their tunnel. */
+  readonly route?: ChannelDeps['route']
   /** The module that defines BTC_NET_0_1, in place of the plain one; `streamModuleJson()` adds `watchBlocks`, a function that streams its result. */
   readonly module?: Record<string, any>
 }
@@ -109,6 +111,7 @@ export function rig (options: RigOptions = {}): Rig {
   const conditions: Rig['conditions'] = []
   const channel = createChannel({
     principal,
+    ...(options.route === undefined ? {} : { route: options.route }),
     send: options.send ?? ((message) => { sent.push(message) }),
     router: router.forBroker,
     doors: {

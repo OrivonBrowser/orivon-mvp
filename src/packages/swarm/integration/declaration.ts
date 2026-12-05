@@ -1,5 +1,5 @@
 // How the Swarm package declares its node, as any network node a site offers declares itself: in the manifest of its own bundle, with the sockets and the secrets it asks for as capabilities
-// the person grants at install. Imported by the build (which writes the manifest) and by the page (which reads the ports).
+// the person grants at install (`secrets` seals the password of the node's keystore). Imported by the build (which writes the manifest) and by the page (which reads the ports).
 import type { NetworkNodeIntegration } from '../../../contracts/index.js'
 
 export const SWARM_PACKAGE = 'swarm'
@@ -41,7 +41,8 @@ export const SWARM_NODE_DECLARATION: NetworkNodeIntegration = {
       },
       udp: { bind: { local: [SWARM_UDP_PORTS], network: [SWARM_UDP_PORTS] }, send: ['*:*'] },
       concurrentSockets: SWARM_CONCURRENT_SOCKETS
-    }
+    },
+    secrets: {}
   }
 }
 

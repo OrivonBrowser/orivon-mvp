@@ -63,6 +63,23 @@ describe('one run of the Swarm node in the page', () => {
     await node.finished
   })
 
+  it('opens the keystore with the password it is handed and keeps its identity in the data directory only when that key is kept, and the password is in no file', async () => {
+    for (const kept of [true, false]) {
+      const parts = await rig()
+      const password = 'ab'.repeat(24)
+      const node = await startSwarmNode({ ...parts.deps, secret: { value: password, kept } })
+      const args = (parts.imports()['wasi:cli/environment']?.['getArguments'] as () => string[])()
+      expect(args).toContain(`--password=${password}`)
+      expect(args.includes('--peers-file=/data/peers.json')).toBe(!kept)
+      const yaml = new TextDecoder().decode(await (await parts.deps.files.fs.open('swarm-node.yaml', 'r')).read({ position: 0, length: 4096 }))
+      expect(yaml).toContain(kept ? 'data-dir: /data\n' : 'data-dir: /data/session\n')
+      expect(yaml).not.toContain(password)
+      await node.stop()
+      for (const path of await parts.store.keys()) expect(new TextDecoder().decode(await parts.store.get(path))).not.toContain(password)
+      parts.end()
+    }
+  })
+
   it('says it is starting, then ready once the peers its API counts reach the bar, and off when stopped, with the files written back', async () => {
     const parts = await rig({}, 8)
     const node = await startSwarmNode(parts.deps)
@@ -73,6 +90,30 @@ describe('one run of the Swarm node in the page', () => {
     expect(parts.states.at(-1)).toEqual({ state: 'off' })
     expect([...await parts.store.keys()]).toEqual(expect.arrayContaining(['peers.json', 'swarm-node.yaml']))
     parts.end()
+  })
+
+  it('takes the password out of every line the node writes, the last lines of a failed run and a reason it fails with, so a node that echoes its arguments puts none in the report', async () => {
+    const password = 'ab'.repeat(24)
+    const lines: string[] = []
+    const parts = await rig({ onLog: (line) => { lines.push(line) } })
+    const node = await startSwarmNode({ ...parts.deps, secret: { value: password, kept: true } })
+    const out = (parts.imports()['wasi:cli/stdout']?.['getStdout'] as () => { blockingWriteAndFlush: (bytes: Uint8Array) => Promise<void> })()
+    await out.blockingWriteAndFlush(new TextEncoder().encode(`swarm-node --config=/data/swarm-node.yaml --password=${password}\nopened the keystore\n`))
+    parts.end()
+    await node.finished
+    expect(lines).toContain('swarm-node --config=/data/swarm-node.yaml --password=[secret]')
+    expect(lines.join('\n')).not.toContain(password)
+    const reason = (parts.states.at(-1) as { reason?: string }).reason ?? ''
+    expect(reason).toMatch(/stopped with exit code 0/)
+    expect(reason).toContain('--password=[secret]')
+    expect(reason).not.toContain(password)
+  })
+
+  it('takes the password out of the reason a start that cannot be set up fails with', async () => {
+    const password = 'cd'.repeat(24)
+    const parts = await rig({ read: async () => { throw new Error(`the program could not be read (opened with ${password})`) } })
+    await expect(startSwarmNode({ ...parts.deps, secret: { value: password, kept: true } })).rejects.toThrow()
+    expect(parts.states.at(-1)).toEqual({ state: 'failed', reason: 'the node could not be set up: the program could not be read (opened with [secret])' })
   })
 
   it('says why when the node ends by itself, and not when it was stopped', async () => {

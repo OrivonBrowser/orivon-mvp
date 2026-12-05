@@ -70,6 +70,16 @@ describe('the Account through the channel of a site\'s own integration', () => {
     expect(seat.calls[0]?.fn).toBe('accountGetKey')
   })
 
+  it('tells the door the route of an instance in the chain it serves: the Account is asked on that route, and an own host\'s chain carries none', async () => {
+    const seat = door()
+    const instance = rig({ account: seat.door, route: 'socks5' })
+    await send(instance, { serving: await serving(instance) })
+    expect(seat.calls[0]?.serves?.tunnel).toBe('socks5')
+    const own = rig({ account: seat.door })
+    await send(own, { serving: await serving(own) })
+    expect(seat.calls[1]?.serves?.tunnel).toBeUndefined()
+  })
+
   it('tells the door of no one a call made on its own behalf serves', async () => {
     const seat = door()
     const r = rig({ account: seat.door })

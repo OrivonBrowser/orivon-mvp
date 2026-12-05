@@ -24,11 +24,13 @@ export type SecretsDoor = (method: string, payload: unknown) => Promise<unknown>
 
 /**
  * The door of `principal`'s secrets, counted against `limiter` as any control call of the principal is. `broker` is read at each call: the
- * subsystems that make a door start before the broker is published.
+ * subsystems that make a door start before the broker is published. `runs` is read at each call too: an integration that is switched off, or whose
+ * rows are gone, opens nothing here whatever grants the broker holds for it, and whether or not its host has left.
  */
-export function secretsDoor (principal: Principal, broker: () => Pick<Broker, 'secrets'> | undefined, limiter?: ControlLimiter): SecretsDoor {
+export function secretsDoor (principal: Principal, broker: () => Pick<Broker, 'secrets'> | undefined, limiter: ControlLimiter | undefined, runs: () => boolean): SecretsDoor {
   return async (method, payload) => {
     if (!METHODS.has(method)) throw fail('invalid', `unknown secrets method: ${method}`)
+    if (!runs()) throw fail('denied', 'this integration is off')
     if (!(await admitControlCall(limiter, principal, method, payload))) throw fail('limit', 'this integration is calling too frequently; wait and retry')
     const live = broker()
     if (live === undefined) throw fail('internal', 'the broker is not published yet')

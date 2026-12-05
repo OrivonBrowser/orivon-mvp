@@ -1,6 +1,7 @@
 // Wires the providers of integrations that run in a host of their own, as a page or as a component: one channel hub over the
 // integration host's pool, the broker's doors for an integration's principal and the router, and the factory the registry's table
 // asks for the provider of an installed row.
+import { fail } from '../../broker/errors.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Integration } from '../../contracts/index.js'
 import { hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../../integrations/dependency-graph.js'
@@ -14,6 +15,7 @@ import type { HostLogSink } from '../integration-host/channel.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
+import { declaresListener } from '../integrations/declared-sockets.js'
 import { REACH_CLASS_BY_TYPE, opensConnection } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
 import { accountDoor } from '../wallet/account-door-seat.js'
@@ -21,7 +23,7 @@ import { createAgentCounts } from '../agent-floor/counts.js'
 import { createAgentGate } from '../agent-floor/gate.js'
 import { agentAsks, agentReads, modeOf, seatAgentFloors, setMode } from '../agent-floor/seat.js'
 import { decodeFacts } from './builtin-decoders.js'
-import { checkServed } from './serve-check.js'
+import { serveRoute } from './serve-check.js'
 import type { ServeCheckDeps } from './serve-check.js'
 import { firstAnswering, followedCodeOf } from './followed-code.js'
 import { createIntegrationProvider } from './integration-provider.js'
@@ -65,25 +67,30 @@ export function servedByRoutes (ctx: Pick<SubsystemContext, 'routes'>): Pick<Ser
 }
 
 /**
- * The check on whom a hosted integration may answer. Its requests leave by the route of the site that offered it, so a website on a tunnel of its
- * own, or in a tab with a tunnel choice, is served only while that is the same tunnel, and a routed app is not served at all. An integration that
+ * Which host of a hosted integration answers a call, and whom it may answer. Its own host's requests leave by its own route (`RouteHub.hostKindOf`), so a website on
+ * a tunnel of its own, or in a tab with a tunnel choice, is answered by an instance of the host on that tunnel's route when its own route is another, and a routed
+ * app is not served at all. An integration that
  * opens no connection of its own (`opensConnection`) has no request of its own to route: what it reads it reads through the providers of the codes it uses,
  * and each nested call it makes while serving a call carries that call's parties, tab and tunnel (`nested` in `standards/call-context.ts`, which the channel
  * and the hosted provider keep), so each of those providers checks the same website. It is served whoever asks, as is one that sends nothing out and calls
  * no other code.
  */
-function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntry, declaration: Integration): Pick<IntegrationProviderOptions, 'checkServed'> {
+function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntry, declaration: Integration): Pick<IntegrationProviderOptions, 'serves'> {
   if (!opensConnection({ type: entry.type, declaration })) return {}
   if (REACH_CLASS_BY_TYPE[entry.type] !== 'egress' && usesOf(declaration).length === 0) return {}
   const base: ServeCheckDeps = {
     ...servedByRoutes(ctx),
-    mayServeTunnelSite: (tunnel) => entry.origin !== undefined && ctx.routes?.hub.kindOf(entry.origin) === tunnel
+    ownTunnel: () => entry.principal === undefined ? undefined : ctx.routes?.hub.hostKindOf(entry.principal)
   }
   // A tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so the check follows the tab the call serves.
+  // A node (a page that declares a port to listen on) has one route and no instance on another: a call that needs one is refused here, before the node is asked.
+  const oneRoute = declaresListener(declaration)
   return {
-    checkServed: (parties) => {
+    serves: (parties) => {
       const choice = parties.sender === undefined ? undefined : allowedTabChoice(tabChoiceOfContents(parties.sender))
-      checkServed({ ...base, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }, parties)
+      const route = serveRoute({ ...base, siteTunnel: (origin) => tunnelForTab(choice, origin, ctx.routes?.hub.profileFor(origin)) }, parties)
+      if (route !== undefined && oneRoute) throw fail('unavailable', 'the node has one route')
+      return route
     }
   }
 }
@@ -111,8 +118,9 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   })
   seatAgentFloors({ gate, counts })
   const hub = createChannelHub({
-    start: async (principal) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal),
+    start: async (principal, route) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal, route),
     principalOfPort: (port) => ctx.integrationHost?.principalOfPort(port),
+    routeOfPort: (port) => ctx.integrationHost?.routeOfPort(port),
     broker: () => ctx.broker?.use,
     router: () => standards.useRouter,
     declared: (principal) => {

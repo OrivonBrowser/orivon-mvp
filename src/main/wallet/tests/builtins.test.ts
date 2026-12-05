@@ -7,7 +7,7 @@ import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
 import { profile } from '../../integrations/tests/support.js'
-import { SWARM_NODE_ID } from '../../integrations/builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID } from '../../integrations/builtins/network-nodes.js'
 import { BUILTIN_ROW_PROVIDERS } from '../../standards/builtin-providers/builtin-connection.js'
 import { COIN_FILES } from '../../../standards/coins/index.js'
 import { BTC_CRYPTO_ID, BTC_CRYPTO_NAME, CRYPTO_REQUIRES, builtinCryptoBy, ETH_CRYPTO_ID, ETH_CRYPTO_NAME, MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, NIP06_LIST_ID, NOSTR_CRYPTO_ID, NOSTR_CRYPTO_NAME, WALLET_LISTS, accountSource, addressListSource } from '../builtins.js'
@@ -44,7 +44,7 @@ describe('a private session', () => {
     const userData = profile()
     const normal = open(userData)
     normal.seedBuiltIns(describeBuiltins(env))
-    expect(normal.change((entries) => setState(entries, { id: SWARM_NODE_ID, key: 'SWARM_0_1' }, 'off')).ok).toBe(true)
+    expect(normal.change((entries) => setState(entries, { id: GNOSIS_LIGHT_CLIENT_ID, key: 'GNOSIS_NET_0_1_READONLY' }, 'off')).ok).toBe(true)
     return userData
   }
 
@@ -54,7 +54,7 @@ describe('a private session', () => {
     const session = open(userData, true)
     session.seedBuiltIns(describeBuiltins(env))
     expect(accountRows(session)).toEqual([])
-    expect(session.entries().some((entry) => entry.id === SWARM_NODE_ID)).toBe(true)
+    expect(session.entries().some((entry) => entry.id === GNOSIS_LIGHT_CLIENT_ID)).toBe(true)
     expect(session.entries().length).toBeGreaterThan(5)
   })
 

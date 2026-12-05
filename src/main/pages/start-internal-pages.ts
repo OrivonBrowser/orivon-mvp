@@ -383,7 +383,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       view: verifierView
     }),
     ...ipfsPackageDomains(ctx, { publish: publishToPages }),
-    ...registerSwarmPackage({ isPrivate: services.profiles.isPrivate, publish: publishToPages }),
+    ...registerSwarmPackage({ isPrivate: services.profiles.isPrivate, publish: publishToPages, folder: app.getPath('userData'), broker: () => ctx.broker }),
     app: appDomain(app, services.profiles.isPrivate),
     os: osDomain(defaultBrowserHost, services.profiles.isPrivate, async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }),
     tasks: tasksDomain({

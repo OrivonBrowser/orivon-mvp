@@ -43,6 +43,11 @@ its own, so `createBroker`'s fixed dependency shape and its stub tests do not ch
 capability moves here
 ([`ADR-0035`](../../../docs/decisions/ADR-0035-src-source-directories-are-organised-by-job.md)).
 
+### `net.ts`: `netOn` gives a host instance its own route and loopback rule
+`createBroker` builds `net` once for every principal, and `netOn({ routeFor, loopbackGate })` builds another over the same grants, handles, allowance and listeners for a host
+instance: its connections leave by `routeFor`'s route, never by a test's stand-in server (`testServer`), and `loopbackGate(port)` refusing a loopback port makes `connect`,
+`connectSecure` and a UDP send to it `denied` before anything is dialled. The gate answers for a port another route's host listens on.
+
 ### `net-connect-secure.ts`: an option that unbinds the name adds the address check
 
 The grant is matched against the name the app asked for, because default certificate

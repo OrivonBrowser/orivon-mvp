@@ -21,6 +21,7 @@ import { withoutIntegrationNames, withoutNames } from '../../main/route/integrat
 import { systemProxyForApp } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, verifierPorts } from '../../main/verifier/loopback-port.js'
+import { declaredListens } from '../../main/verifier/page-node.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
 import { integrationTestServers } from '../../main/route/integration-test-seam.js'
 import { liveRegistry } from '../../main/standards/live-registry.js'
@@ -123,10 +124,12 @@ export const brokerIpcSubsystem: Subsystem = {
       // proxy", refusing every app the person left off the tunnel. It is one
       // question for every net capability, not an app-scoped one.
       proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url)),
-      // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12).
+      // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12). So are the ports an installed integration's declaration lists for its page's listeners,
+      // held for that integration alone: another principal's `localhost:*` never reaches them. The rows are read at every ask, and a registry that is not up holds none.
       ownLoopbackPort: ownLoopbackPortCheck({
         verifier: verifierPorts,
         nodes: heldNodePorts,
+        declared: () => declaredListens(ctx.integrations?.entries() ?? []),
         routeFront: (port) => routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port }) !== undefined
       }),
       now: realNow,

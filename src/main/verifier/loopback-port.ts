@@ -1,5 +1,4 @@
 import { createServer } from 'node:net'
-import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import { TUNNEL_KINDS } from '../route/route-state.js'
 import type { TunnelKind } from '../route/route-state.js'
 
@@ -110,8 +109,3 @@ export function renewNodePort (name: string): void {
   if (taken !== undefined) avoided.add(taken)
   chosenNodePorts.set(name, choosePort(Math.random, (candidate) => !avoided.has(candidate) && bindsNow(candidate), anyFreePort))
 }
-
-/** The Swarm node's port. */
-export const swarmNodePort = (): number => nodePort(SWARM_NODE_IDENTITY.name)
-
-export const renewSwarmNodePort = (): void => { renewNodePort(SWARM_NODE_IDENTITY.name) }

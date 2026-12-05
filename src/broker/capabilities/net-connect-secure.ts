@@ -89,6 +89,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     // Only a peer other than this machine goes through it.
     const route = deps.routeFor?.(key)
     const viaRoute = route !== undefined && !isLoopbackTarget(hostArg)
+    if (isLoopbackTarget(hostArg) && deps.loopbackGate?.(port) === false) throw fail('denied', 'the secure connection was not authorised')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let dialed: DialedSecureSocket
@@ -100,14 +101,14 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         // never `servername`. An unbound handshake adds the address check on
         // top, so an option can only ever narrow what this reaches.
         const decision = checkConnectSecure(current.patterns, hostArg, port)
-        if (!decision.allowed || reachesOwnLoopbackPort([decision.host], port, deps.ownLoopbackPort)) throw fail('denied', 'the secure connection was not authorised')
+        if (!decision.allowed || reachesOwnLoopbackPort([decision.host], port, deps.ownLoopbackPort, key)) throw fail('denied', 'the secure connection was not authorised')
         host = decision.host
         bound = bindsGrantedName(host, options)
         // Test builds only (`CreateBrokerOptions.testServer`), and only after the name's own pattern check above: a loopback port answers for the
         // granted name, which stays the handshake's (`servername` and the certificate identity). It never widens a pattern: a name no pattern names never gets here.
         standIn = deps.testServer?.(`${host}:${String(port)}`)
         if (standIn !== undefined) {
-          if (reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort)) throw fail('denied', 'the secure connection was not authorised')
+          if (reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key)) throw fail('denied', 'the secure connection was not authorised')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await deps.dialSecure({ host, port: standIn, addresses: ['127.0.0.1'] }, options, signal)

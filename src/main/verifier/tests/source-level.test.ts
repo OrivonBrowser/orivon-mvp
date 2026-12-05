@@ -31,6 +31,9 @@ describe('entryIdOfRow', () => {
     ['https://pinning.example#gateway', 'https://pinning.example#gateway'],
     ['https://pinning.example#gateway@ipfs', 'https://pinning.example#gateway'],
     ['https://pinning.example#gateway@bzz', 'https://pinning.example#gateway'],
+    ['https://pinning.example#gateway@arw', 'https://pinning.example#gateway'],
+    ['https://pinning.example#gateway@magnet', 'https://pinning.example#gateway'],
+    ['https://pinning.example#gateway@ethfs', 'https://pinning.example#gateway'],
     ['ipfs-node', 'ipfs-node']
   ])('reads the integration behind %s', (row, entry) => {
     expect(entryIdOfRow(row)).toBe(entry)
@@ -108,7 +111,7 @@ describe('sourceLevelOf for a row Orivon ships', () => {
     expect(integrationKnown).toHaveBeenCalledWith({ kind: 'builtin', rowId: 'builtin:load-ipfs-gateways' })
   })
 
-  it.each(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', 'http'])('files the %s row under the id of its registry row', async (row) => {
+  it.each(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'http'])('files the %s row under the id of its registry row', async (row) => {
     const { levelFor, integrationFor } = asked({ level: 4, by: 'Attila' })
     await levelFor(row, 10)
     expect(integrationFor).toHaveBeenCalledWith({ kind: 'builtin', rowId: `builtin:load-${row}` }, 10)

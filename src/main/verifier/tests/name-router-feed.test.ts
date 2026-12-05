@@ -7,6 +7,7 @@ import { engineRowOf } from '../../../integrations/engine-order.js'
 import { builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { followNameRouter, nameGroupsOf } from '../name-router-feed.js'
 import type { FoundSource, NameRouterSource } from '../name-router-feed.js'
+import { createPendingResolvers, pendingRowId } from '../pending-resolvers.js'
 import type { FoundDomain } from '../../../protocols/found-domains.js'
 
 function resolver (id: string, namespace: string, origin?: string): ReturnType<typeof installed> {
@@ -229,5 +230,52 @@ describe('the domains found for a proxy', () => {
     router.onRowsChange(heard)
     found.set([])
     expect(heard).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the namespaces of the resolvers a build is still adding', () => {
+  it('fall to the engine of every other name when nothing closes them: the lookup a resolver should have answered goes to DNS', () => {
+    const router = new NameRouter()
+    followNameRouter(source(seeded(engineRowOf('*'))), router, () => {})
+    expect(router.pathOf('shop.eth')).toBe('engine')
+  })
+
+  it('are closed until the resolver\'s row is in the registry: no name under one opens, and none reaches DNS', () => {
+    const feed = source(seeded(engineRowOf('*')))
+    const pending = createPendingResolvers()
+    pending.set(['.eth', '.og'])
+    const router = new NameRouter()
+    followNameRouter(feed, router, () => {}, undefined, pending)
+    for (const host of ['shop.eth', 'shop.og', 'a.b.eth']) {
+      expect(router.pathOf(host), host).toBe('integration')
+      router.record(host, 'address', undefined)
+      expect(router.answeredBy(host, undefined), `${host} asks no row`).toEqual([])
+    }
+    expect(router.pathOf('shop.example.com'), 'every other name keeps its path').toBe('engine')
+    expect(nameGroupsOf(feed, new Set(), () => {}, [], ['.eth']).find((group) => group.key === '.eth')?.rows).toEqual([{ kind: 'engine', id: pendingRowId('.eth'), state: 'off' }])
+  })
+
+  it('open as the registry says once the resolver is added, and when the list ends, and `*` is never closed', () => {
+    const feed = source(seeded(engineRowOf('*')))
+    const pending = createPendingResolvers()
+    pending.set(['.eth', '*'])
+    const router = new NameRouter()
+    followNameRouter(feed, router, () => {}, undefined, pending)
+    expect(router.pathOf('shop.example.com')).toBe('engine')
+    expect(router.pathOf('shop.eth')).toBe('integration')
+    // The resolver's row arrives while the namespace is still listed: the registry's group answers, with the engine row the install gave it.
+    feed.set(seeded(engineRowOf('*'), engineRowOf('.eth'), resolver('names', '.eth')))
+    expect(rowsOf(nameGroupsOf(feed, new Set(), () => {}, [], ['.eth']), '.eth').map(([id]) => id.split('#')[1] ?? id)).toEqual(['names', 'builtin:chromium-eth'])
+    expect(router.pathOf('shop.eth')).toBe('integration')
+    // The list is the install's, told as each pass ends, so a namespace stays closed only until then.
+    feed.set(seeded(engineRowOf('*')))
+    expect(router.pathOf('shop.eth'), 'still listed').toBe('integration')
+    pending.set([])
+    expect(router.pathOf('shop.eth')).toBe('engine')
+  })
+
+  it('are not closed twice when a domain found for a proxy is the same', () => {
+    const groups = nameGroupsOf(source(seeded(engineRowOf('*'))), new Set(), () => {}, [foundRecord('.eth')], ['.eth'])
+    expect(groups.filter((group) => group.key === '.eth')).toHaveLength(1)
   })
 })

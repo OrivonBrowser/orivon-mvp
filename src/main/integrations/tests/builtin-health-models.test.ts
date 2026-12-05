@@ -12,7 +12,6 @@ function healthOf (condition: () => RowCondition | undefined, entries: readonly 
   const health = createBuiltinHealth({
     settings: { get: () => undefined },
     lightClient: { view: () => ({ state: 'synced', summary: '' }), forcedOff: () => false },
-    swarm: { state: () => ({ state: 'ready', peers: 1 }) },
     nym: { state: () => ({ state: 'idle' }) },
     entries: () => entries,
     revocationOf: () => undefined,
