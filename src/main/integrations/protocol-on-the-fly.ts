@@ -8,8 +8,10 @@ import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { PROTOCOL_CODE } from '../../integrations/dependency-graph.js'
 import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
 import { ADD_TO_BROWSER_FRAGMENT } from '../../protocols/verifier-host/protocol.js'
+import type { ProtocolIntegration } from '../../contracts/index.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
+import { reachesNode } from './declared-sockets.js'
 import type { OnTheFly, OnTheFlyOffer } from './on-the-fly.js'
 
 const PROTOCOL_MODULE = moduleCodeOf(PROTOCOL_CODE)
@@ -59,6 +61,16 @@ export function withProtocolScopes (inner: OnTheFly, scopes: ProtocolScopes, isI
         if (principal !== null && isInstalled(principal)) scopes.endDeclaration(scope.origin, scope.declarationId)
       }
     }
+  }
+}
+
+/** What an offer says of a protocol declaration: the schemes, the words and names rule of each, and whether it reaches a program on this computer (`reachesNode`), read from the declaration alone. */
+export function protocolSummaryOf (declaration: ProtocolIntegration): NonNullable<OnTheFlyOffer['protocol']> {
+  return {
+    schemes: declaration.schemes,
+    ...(declaration.followsNames === undefined ? {} : { followsNames: declaration.followsNames }),
+    ...(declaration.loadingScreen === undefined ? {} : { loadingScreen: declaration.loadingScreen }),
+    ...(reachesNode(declaration) ? { reachesNode: true as const } : {})
   }
 }
 
