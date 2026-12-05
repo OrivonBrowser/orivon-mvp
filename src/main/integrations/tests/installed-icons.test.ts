@@ -73,12 +73,12 @@ describe('createInstalledIcons.urlsFor', () => {
   })
 
   it('never draws a picture one byte from a built-in\'s mark beside a name that only looks like a built-in\'s', async () => {
-    const mark = readFileSync(new URL('../../../renderer/assets/integrations/ledger.png', import.meta.url))
+    const mark = readFileSync(new URL('../../../renderer/assets/integrations/swarm.png', import.meta.url))
     const changed = new Uint8Array([...mark, 0])
-    const icons = createInstalledIcons(bundlesOver({ 'ledger.png': changed }))
-    const names = ['L\u0435dger', 'L\u0435dger Connect', 'Ledger Connect', 'H\u0435lios']
-    for (const name of names) expect((await icons.urlsFor(rows(withIcon('a', name, 'ledger.png')))).size, name).toBe(0)
-    expect((await icons.urlsFor(rows(withIcon('a', 'Ledgerlike feed', 'ledger.png')))).size).toBe(1)
+    const icons = createInstalledIcons(bundlesOver({ 'swarm.png': changed }))
+    const names = ['Sw\u0430rm', 'Sw\u0430rm Connect', 'Swarm Connect', 'H\u0435lios']
+    for (const name of names) expect((await icons.urlsFor(rows(withIcon('a', name, 'swarm.png')))).size, name).toBe(0)
+    expect((await icons.urlsFor(rows(withIcon('a', 'Swarmlike feed', 'swarm.png')))).size).toBe(1)
   })
 
   it('draws no picture of a file whose work has no bound', async () => {
@@ -146,13 +146,13 @@ describe('createInstalledIcons.fromFetched', () => {
   })
 
   it('gives nothing for a changed copy of a built-in\'s mark beside a lookalike name, and for a file whose work has no bound', async () => {
-    const mark = readFileSync(new URL('../../../renderer/assets/integrations/ledger.png', import.meta.url))
+    const mark = readFileSync(new URL('../../../renderer/assets/integrations/swarm.png', import.meta.url))
     const levels = Array.from({ length: 10 }, (_, level) => `<g id="g${level + 1}">${`<use href="#g${level}"/>`.repeat(10)}</g>`).join('')
-    const icons = createInstalledIcons(bundlesOver({ 'ledger.png': new Uint8Array([...mark, 0]), 'bomb.svg': text(svgOf(`<defs><g id="g0"><rect width="1" height="1"/></g>${levels}</defs><use href="#g10"/>`)) }))
-    expect(await icons.fromFetched(fetched, withIcon('a', 'L\u0435dger', 'ledger.png'), entries)).toBeUndefined()
-    expect(await icons.fromFetched(fetched, withIcon('a', 'Ledger Connect', 'ledger.png'), entries)).toBeUndefined()
+    const icons = createInstalledIcons(bundlesOver({ 'swarm.png': new Uint8Array([...mark, 0]), 'bomb.svg': text(svgOf(`<defs><g id="g0"><rect width="1" height="1"/></g>${levels}</defs><use href="#g10"/>`)) }))
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Sw\u0430rm', 'swarm.png'), entries)).toBeUndefined()
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Swarm Connect', 'swarm.png'), entries)).toBeUndefined()
     expect(await icons.fromFetched(fetched, withIcon('a', 'Acme', 'bomb.svg'), entries)).toBeUndefined()
-    expect(await icons.fromFetched(fetched, withIcon('a', 'Acme', 'ledger.png'), entries)).toMatch(/^data:image\/png;base64,/)
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Acme', 'swarm.png'), entries)).toMatch(/^data:image\/png;base64,/)
   })
 
   it('draws no icon when the file cannot be read', async () => {

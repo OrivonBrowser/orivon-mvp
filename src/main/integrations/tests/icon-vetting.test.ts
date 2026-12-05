@@ -218,7 +218,8 @@ describe('the marks the build bundles', () => {
 })
 
 describe('takesBuiltInPlace', () => {
-  const builtIns = builtInNamesOf([{ name: 'Helios' }, { name: 'Boltz swaps' }, { name: "Orivon's ENS resolver" }], MARK_IDS)
+  // The reading is of whatever names it is given. The marks core lists are the ones it draws itself; Bitcoin and Ledger are marks a package carries, named here as a list that holds them would.
+  const builtIns = builtInNamesOf([{ name: 'Helios' }, { name: 'Boltz swaps' }, { name: "Orivon's ENS resolver" }], [...MARK_IDS, 'bitcoin', 'ledger'])
   const own = digestOf(pngOf(16, 16))
 
   it('lets a name and an icon of its own be drawn', () => {
