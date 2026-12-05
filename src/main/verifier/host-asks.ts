@@ -5,6 +5,7 @@
 
 import type { CallRow } from '../../contracts/index.js'
 import type { EthNodeState, EthTestNetwork, FetchRoute, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import { partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { mirrorSiteOf } from '../route/cookie-mirror/mirror-site.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { createCodeCallAnswerer } from './code-call-answerer.js'
@@ -38,6 +39,8 @@ export interface HostAsksOptions {
   readonly checkpoints?: { readonly fresh: (network: EthTestNetwork | 'gnosis') => Promise<string | undefined> }
   /** The stamp of the space the browser keeps for the page at `origin` on `route`, which a protocol row is handed for a load of it (`verifierMountSpace`); without it a row is handed the host's key. */
   readonly mountSpace?: (origin: string, route: FetchRoute) => string
+  /** The partition salt the host was given, which a mount's key is made with: a mount that names an origin is stamped only when its key is the one this salt makes of that origin and route (`keyOf` of `protocol-answerer.ts`). Without it no page load is stamped. */
+  readonly partitionSalt?: () => string
 }
 
 export interface HostAsks {
@@ -74,7 +77,7 @@ export interface HostAsks {
 
 export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   const send = options.send ?? (() => undefined)
-  const { mountSpace } = options
+  const { mountSpace, partitionSalt } = options
   const checkpoints = options.checkpoints ?? { fresh: async () => undefined }
   let standards: () => StandardsService | undefined = () => undefined
   let sourceOf: SourceOf = () => undefined
@@ -117,7 +120,10 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     },
     providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope),
     rowOf: (handle, scheme) => protocolRowOf(handle, scheme),
-    ...(mountSpace === undefined ? {} : { spaceOf: (origin: string, route: FetchRoute) => ({ space: mountSpace(origin, route), site: mirrorSiteOf(origin) ?? origin }) }),
+    ...(mountSpace === undefined || partitionSalt === undefined ? {} : {
+      spaceOf: (origin: string, route: FetchRoute) => ({ space: mountSpace(origin, route), site: mirrorSiteOf(origin) ?? origin }),
+      keyOf: (origin: string, route: FetchRoute) => partitionStoreKey(partitionSalt(), partitionOnRoute(route, origin))
+    }),
     handed: (provider, space, site) => { retiredSpaces.hand(provider, space, site) }
   })
   return {

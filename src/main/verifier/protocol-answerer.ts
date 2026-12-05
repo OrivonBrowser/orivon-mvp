@@ -40,6 +40,11 @@ export interface ProtocolAnswererDeps {
    */
   readonly spaceOf?: (origin: string, route: FetchRoute) => { readonly space: string, readonly site?: string }
   /**
+   * The key the host holds the mount of the page at `origin` on `route` to, as it makes it from the salt main gave it (`partitionStoreKey` of `partitionOnRoute`). A mount that names an origin
+   * is stamped only when the key it carries is this one, so the call's own partition must be the key of the origin it names. Without it no mount that names an origin is stamped.
+   */
+  readonly keyOf?: (origin: string, route: FetchRoute) => string
+  /**
    * Told of each space a `mount` hands `provider` (never an empty one), with the site it counts for when it names one, so the provider hears when the browser retires it. A throw refuses the mount:
    * the sender cannot keep more for the site, so no space goes out that a Delete could not find.
    */
@@ -68,7 +73,7 @@ const codeOf = (error: unknown): GatherFailure => {
   return GATHER_FAILURES.find((known) => known === code) ?? 'unavailable'
 }
 
-export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, handed }: ProtocolAnswererDeps): ProtocolAnswerer {
+export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyOf, handed }: ProtocolAnswererDeps): ProtocolAnswerer {
   const open = new Map<number, AbortController>()
   /** The mounts of each provider, by id, the one read or minted least recently first; a provider's table is the one its own mounts fill. */
   const bound = new Map<string, Map<string, Bound>>()
@@ -128,7 +133,12 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, hand
         let site: string | undefined
         // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
         if (message.origin !== undefined && spaceOf !== undefined) {
-          try { ({ space, site } = spaceOf(message.origin, message.route ?? 'direct')) } catch { return { ok: false, code: 'unavailable' } }
+          const route = message.route ?? 'direct'
+          // The origin is stamped only when the call's own partition is the key the host holds that origin's mounts to on this route: a call that names one site's origin under another key is refused, and nothing is handed.
+          let key: string | undefined
+          try { key = keyOf?.(message.origin, route) } catch { return { ok: false, code: 'unavailable' } }
+          if (key === undefined || message.partition !== key) return { ok: false, code: 'denied' }
+          try { ({ space, site } = spaceOf(message.origin, route)) } catch { return { ok: false, code: 'unavailable' } }
         }
         if (space !== '') {
           try { handed?.(provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
