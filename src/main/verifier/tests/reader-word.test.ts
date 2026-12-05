@@ -4,7 +4,8 @@ import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import type { SourceLevelFor, SourceRating } from '../../browsing/site-trust.js'
 import { ORIGIN, grantFor, installed, seeded } from '../../integrations/tests/support.js'
-import { answerReaderWord, readerCountsOf, readerWordCounts } from '../reader-word.js'
+import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
+import { answerReaderWord, checkerWordCounts, readerCountsOf, readerWordCounts, useReaderWordRule } from '../reader-word.js'
 
 const ROW = 'https://reader.example#ipfs@ipfs'
 const ratedAs = (rating: SourceRating): SourceLevelFor => async () => rating
@@ -73,5 +74,19 @@ describe('a third-party reader of Swarm content, the only fence being its rating
     for (const level of [2, 3, 4]) expect(await readerCountsOf(world({ level, by: 'Attila' }).ctx, world({ level, by: 'Attila' }).scores)(BZZ_ROW), `Level ${String(level)}`).toBe(true)
     const { ctx, scores } = world(undefined)
     expect(await readerCountsOf(ctx, scores)(BZZ_ROW)).toBe(true)
+  })
+})
+
+describe('whether the word of the reader behind a page counts, asked of the page\'s own load', () => {
+  const served = (checkedBy: { id: string, name: string } | undefined): SiteProvenance => ({
+    host: 'x.ipfs.orivon', resolver: 'pclaim000001', pointers: [], ddoc: { status: 'unchecked', refusals: [] }, mountedAt: 1,
+    servedFrom: { source: 'pclaim000001', checks: checkedBy === undefined ? 'unchecked' : 'verified', ...(checkedBy === undefined ? {} : { checkedBy }) }
+  })
+
+  it('asks the rule for the reader that checked the bytes, and counts a page no reader\'s word was relied on for', async () => {
+    useReaderWordRule(async (row) => row !== ROW)
+    expect(await checkerWordCounts(served({ id: ROW, name: 'Reader' }))).toBe(false)
+    expect(await checkerWordCounts(served({ id: 'another-row', name: 'Other' }))).toBe(true)
+    expect(await checkerWordCounts(served(undefined))).toBe(true)
   })
 })

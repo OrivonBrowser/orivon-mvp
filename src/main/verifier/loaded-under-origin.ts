@@ -5,7 +5,7 @@ import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { documentLoads } from './document-loads-store.js'
 import type { ShownDocument } from './document-loads.js'
 import { loadedUnder } from './name-evidence.js'
-import { readerWordNow } from './reader-word.js'
+import { checkerWordCounts } from './reader-word.js'
 import { siteProvenance, uncheckedSourceNow } from './verifier-subsystem.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
@@ -43,8 +43,7 @@ export function onPlainHttp (origin: string, id: number | undefined): boolean {
  */
 async function underOf (provenance: SiteProvenance): Promise<GivenUnder> {
   const under = loadedUnder(provenance)
-  const checker = provenance.servedFrom?.checkedBy
-  return under === 'checked' && checker !== undefined && !(await readerWordNow(checker.id)) ? 'unchecked-https' : under
+  return under === 'checked' && !(await checkerWordCounts(provenance)) ? 'unchecked-https' : under
 }
 
 /**

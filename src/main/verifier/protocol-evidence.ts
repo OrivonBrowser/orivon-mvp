@@ -29,13 +29,17 @@ export function provenanceOfDocument (mount: SiteProvenance, document: ServingIn
   return { ...rest, source: { id: document.row, name: document.name }, servedFrom: { source: document.row, checks: 'unchecked' } }
 }
 
-/** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. */
-export function protocolNameEvidence (provenance: SiteProvenance, page: ServedPage, now: number, kept: boolean): NameEvidence {
+/**
+ * `kept`: the verifier could not be asked now, so `provenance` is the last time it was. `wordCounts`: whether the word of the reader that checked the bytes counts (`checkerWordCounts`): a reader whose
+ * word does not count checked nothing the page may rest on, so its words are those of a page nobody checked, while the reader stays named, so that what it is rated at still limits the page.
+ */
+export function protocolNameEvidence (provenance: SiteProvenance, page: ServedPage, now: number, kept: boolean, wordCounts = true): NameEvidence {
   const address = `${page.scheme}://${page.name}`
   const identity = identityOf(provenance)
   const served = provenance.servedFrom
   // A word of `verified` that names no row is not taken: nothing would then limit what the page shows to what that row is rated at.
-  const checkedBy = served?.checks === 'verified' ? served.checkedBy : undefined
+  const named = served?.checks === 'verified' ? served.checkedBy : undefined
+  const checkedBy = wordCounts ? named : undefined
   const words = CHECK_WORDS[checkedBy === undefined ? 'unchecked' : 'verified']
   const loaded: LoadedFrom = {
     row: served?.source ?? provenance.source?.id ?? '',
@@ -46,7 +50,7 @@ export function protocolNameEvidence (provenance: SiteProvenance, page: ServedPa
     failed: [],
     faulty: [],
     protocol: { scheme: page.scheme, address },
-    ...(checkedBy === undefined ? {} : { checkedBy: { row: checkedBy.id, name: checkedBy.name } })
+    ...(named === undefined ? {} : { checkedBy: { row: named.id, name: named.name } })
   }
   const when = ago(now - provenance.mountedAt)
   return {

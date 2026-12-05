@@ -5,7 +5,7 @@
 import type { SourceLevelFor } from '../browsing/site-trust.js'
 import { protocolRowsOfContext } from './protocol-trust.js'
 import { sourceLevelOf } from './source-level.js'
-import type { ReaderWordAnswer } from '../../protocols/verifier-host/protocol.js'
+import type { ReaderWordAnswer, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
 /** How long a read waits for the providers' word on its reader before it goes by what they last said: as long as a page's trust waits for the rating of its source (`site-trust-reader.ts`). */
 export const READER_RATING_WAIT_MS = 3_000
@@ -39,6 +39,15 @@ export function useReaderWordRule (counts: (row: string) => Promise<boolean>): v
 /** Whether the word of the installed reader behind `row` counts now as the check of the bytes it served (`readerWordCounts`), asked as each question needs it. */
 export async function readerWordNow (row: string): Promise<boolean> {
   return rule !== undefined && await rule(row)
+}
+
+/**
+ * Whether the word of the reader that checked the bytes behind `provenance` counts now: true when no reader's word is what checked them (a page nothing named a reader for is judged by
+ * the rest of its load), else `readerWordNow`. The one place a page's grants, its Site info words and the host's header ask it, so they never say different things of one load.
+ */
+export async function checkerWordCounts (provenance: SiteProvenance): Promise<boolean> {
+  const checker = provenance.servedFrom?.checkedBy
+  return checker === undefined || await readerWordNow(checker.id)
 }
 
 /** What `readerWordCounts` is asked through for the host's reads of a principal's code: the person's providers rate every row as they rate a page's source (`sourceLevelOf`), read at each ask. */

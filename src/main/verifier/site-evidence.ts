@@ -23,6 +23,7 @@ import { chooseNameEvidence } from './name-evidence.js'
 import type { NameEvidence, ResolverRowOf } from './name-evidence.js'
 import { nodeEndpointNames } from './node-endpoints.js'
 import { protocolNameEvidence, provenanceOfDocument } from './protocol-evidence.js'
+import { checkerWordCounts } from './reader-word.js'
 
 /** What the evidence reads from the subsystem. */
 export interface SiteEvidenceInputs {
@@ -107,7 +108,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     if (page !== undefined && live !== null && pin === null) {
       const document = tab === undefined ? undefined : inputs.documentServedBy?.(tab, origin)
       const mount = provenanceOfDocument(live, document)
-      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept)
+      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept, await checkerWordCounts(mount))
     }
     const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
