@@ -406,6 +406,8 @@ export interface DetailUseGroup {
   readonly on: boolean
   /** Whether the row is a switch. */
   readonly switchable: boolean
+  /** The words of the rule of this version that leaves the use off the integration, when one does. */
+  readonly leftOff?: string
 }
 
 export interface DetailUse {

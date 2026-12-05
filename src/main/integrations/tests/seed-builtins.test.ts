@@ -55,7 +55,7 @@ describe('seeding the built-ins', () => {
     seedBuiltins(service, env)
     expect(heard).toBe(1)
     expect(service.install(ensPacketRow()).ok).toBe(true)
-    expect(entry(service, ENS_PACKET_ROW_ID)).toMatchObject({ builtIn: false, type: 'name-resolution', key: ENS_PACKET_KEY, declaration: { codes: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }, { code: 'ETH_0_1', optional: true }, { code: 'ETH_NET_0_1', optional: true }] } })
+    expect(entry(service, ENS_PACKET_ROW_ID)).toMatchObject({ builtIn: false, type: 'name-resolution', key: ENS_PACKET_KEY, declaration: { codes: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }] } })
   })
 
   it('keeps the person\'s order and switches across a restart, and describes the same rows each time', () => {

@@ -386,6 +386,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     grant: (origin, plan, answer, context = {}) => { record(canonical(origin), plan, answer, context) },
 
     grantPrincipal: (principal, plan, answer, context = {}) => { record(integrationOnly(principal), plan, answer, context) },
+    grantedPrincipal: (principal) => ledger.granted(integrationOnly(principal)),
 
     forgetPrincipal: (principal) => { ledger.forgetPrincipal(integrationOrExtension(principal)) },
 
@@ -477,7 +478,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     calls.add(held)
     open.set(principal, calls)
     let released = false
-    const authorization: UseAuthorization = {
+    return {
       caller: principal,
       code,
       fn,
@@ -494,7 +495,6 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
         else inFlight.set(key, left)
       }
     }
-    return authorization
   }
   return methods
 }

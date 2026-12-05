@@ -44,9 +44,9 @@ describe('the groups of a code an installed integration uses', () => {
 
   it('shows a group an install of this declaration would be refused as off and not a switch, and one already on as a switch that can only go off', async () => {
     const rig = assistantRig(['spend'])
-    expect(groupsOf(await usesOf(rig), KEYS)).toEqual([{ id: 'sign', words: 'Sign with your keys', rowWords: 'Keys (sign)', risk: 'high', required: false, on: false, switchable: false }])
+    expect(groupsOf(await usesOf(rig), KEYS)).toEqual([{ id: 'sign', words: 'Sign with your keys', rowWords: 'Keys (sign)', risk: 'high', required: false, on: false, switchable: false, leftOff: 'A rule of this version refuses KEYS_0_1@keys.eth to a network node.' }])
     rig.service.grants.put({ ...(rig.record() as NonNullable<ReturnType<Rig['record']>>), uses: [...(rig.record()?.uses ?? []), { code: KEYS, groups: ['sign'] }] })
-    expect(groupsOf(await usesOf(rig), KEYS)).toEqual([{ id: 'sign', words: 'Sign with your keys', rowWords: 'Keys (sign)', risk: 'high', required: false, on: true, switchable: true }])
+    expect(groupsOf(await usesOf(rig), KEYS)).toEqual([{ id: 'sign', words: 'Sign with your keys', rowWords: 'Keys (sign)', risk: 'high', required: false, on: true, switchable: true, leftOff: 'A rule of this version refuses KEYS_0_1@keys.eth to a network node.' }])
   })
 
   it('follows what a change made, with no restart', async () => {

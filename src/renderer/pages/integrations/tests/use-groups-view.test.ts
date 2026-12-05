@@ -129,9 +129,29 @@ describe('the rows of a code in an integration\'s entry', () => {
     expect(badge.getAttribute('aria-label')).toBe('Tokens (sign) is off and cannot be turned on for this kind of integration')
   })
 
+  it('says in the words of the rule that left a group off why it is Off, to a screen reader and on hover', () => {
+    const words = 'A rule of this version refuses TOKENS_0_1@tokens.eth to a name resolution.'
+    const [row] = draw(use([group('sign', { switchable: false, leftOff: words })]))
+    expect(switchOf(row as FakeNode)).toBeNull()
+    const badge = row?.querySelector('.grant-state') as FakeNode
+    expect(badge.textContent).toBe('Off')
+    expect(badge.getAttribute('aria-label')).toBe(`Tokens (sign) is off. ${words}`)
+    expect(badge.getAttribute('title')).toBe(words)
+  })
+
   it('draws a switch that is on even where the group could not be turned on again, so the person can take it away', () => {
     const [row] = draw(use([group('sign', { on: true, switchable: true })]))
     expect(switchOf(row as FakeNode)?.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('says on that switch, to a screen reader and on hover, that a rule left the group off and it cannot be given back once it is taken away', () => {
+    const words = 'A rule of this version refuses TOKENS_0_1@tokens.eth to a name resolution.'
+    const [row] = draw(use([group('sign', { on: true, switchable: true, leftOff: words })]))
+    const toggle = switchOf(row as FakeNode)
+    expect(toggle?.getAttribute('title')).toBe(`${words} Once it is off it cannot be turned on again.`)
+    expect(toggle?.getAttribute('aria-label')).toContain(`${words} Once it is off it cannot be turned on again.`)
+    const [plain] = draw(use([group('sign', { on: true, switchable: true })]))
+    expect(switchOf(plain as FakeNode)?.getAttribute('title')).toBeNull()
   })
 
   it('draws no switch at all for an integration Orivon turned off, only what each group is now', () => {

@@ -2,8 +2,8 @@
 // said of its proof. A call that follows no offchain lookup, which is what the judgement of a name needs of the chain.
 import { bytesToHex, hexToBytes } from 'viem'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
-import type { ChainRead } from './chain-read.js'
-import type { Handle } from './use-nodes.js'
+import type { ChainRead } from '../integration/chain-read.js'
+import type { Handle } from '../integration/use-nodes.js'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 

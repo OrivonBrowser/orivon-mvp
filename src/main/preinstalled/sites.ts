@@ -12,6 +12,8 @@ export interface PreinstalledSite {
   readonly folder: string
   /** The declaration ids to add; the site's other integrations are left for the person to add. */
   readonly ids: readonly string[]
+  /** The ids among `ids` the site may do without (`PacketListing.optional`). */
+  readonly optional?: readonly string[]
   /** How the rows of some of those ids start (`PacketListing.starts`). */
   readonly starts?: Readonly<Record<string, PacketRowStart>>
   /** The bundle hash of the site's files, which every integration added from them is judged under. */

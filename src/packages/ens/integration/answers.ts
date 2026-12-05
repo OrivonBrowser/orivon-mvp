@@ -6,9 +6,6 @@ import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/resolution/pay-to-word
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { ETHEREUM_CODE } from './declaration.js'
 import { ensNameFromHost } from './name.js'
-import { setRecord } from './set-record.js'
-import type { SetRecordAnswer } from './set-record.js'
-import { bytesToHex } from 'viem'
 import { readNameOwner } from './owner.js'
 import { readNamePayTo } from './pay-to.js'
 import { createEnsResolver } from './resolver.js'
@@ -25,6 +22,9 @@ const HOST_NAME = /^[a-z0-9.-]{1,253}$/
 
 /** What a resolution may take when nothing says otherwise, in milliseconds. */
 const DEFAULT_BUDGET_MS = 45_000
+
+/** What a site asking this resolver to change a name is told: the change is the person's, made on the package's record page, one confirmed change at a time. */
+export const RECORD_CHANGE_ELSEWHERE = 'this resolver only reads names: the record page of the ENS package changes where a name points'
 
 /** What a lookup of the names that hold nothing says: nothing, and nobody who vouches for it. */
 const NOTHING: TextAnswer = { ownerDefault: null, records: [] }
@@ -49,7 +49,7 @@ export interface EnsNames {
   readonly resolve: (context: IntegrationCallContext, name: unknown) => Promise<NamesAnswer>
   readonly payTo: (context: IntegrationCallContext, name: unknown, coinType: unknown) => Promise<PayToAnswer>
   readonly owner: (context: IntegrationCallContext, name: unknown) => Promise<OwnerAnswer>
-  readonly setRecord: (context: IntegrationCallContext, name: unknown, recordType: unknown, value: unknown) => Promise<SetRecordAnswer>
+  readonly setRecord: (context: IntegrationCallContext, name: unknown, recordType: unknown, value: unknown) => Promise<never>
 }
 
 /**
@@ -135,16 +135,13 @@ export function createEnsNames (options: EnsNamesOptions): EnsNames {
       }
     },
 
-    async setRecord (context, name, recordType, value) {
-      const host = nameOf(name)
+    async setRecord (_context, name, recordType, value) {
+      nameOf(name)
       if (recordType !== 'contenthash' || typeof value !== 'string') throw options.refusal('only a contenthash can be set')
       const encoded = encodeContenthash(value)
       if (!encoded.ok) throw options.refusal('a contenthash is an ipfs://, ipns:// or bzz:// address with no path')
-      try {
-        return await setRecord(context, { nodes: async () => { const handle = await context.use(ETHEREUM_CODE, { proof: 'with' }); if (handle === null) throw new ResolutionError('unavailable', 'no Ethereum node is set to answer'); return handle as Handle }, refusal: options.refusal, unavailable: options.unavailable, log }, host, bytesToHex(encoded.bytes), encoded.address)
-      } catch (error) {
-        throw error instanceof ResolutionError ? ended(error, context) : error
-      }
+      // The resolver reads only: it holds no key and sends nothing, so it can never put a person's address into an answer to a site. A name is changed on the record page of this package.
+      throw options.unavailable(RECORD_CHANGE_ELSEWHERE)
     }
   }
 }

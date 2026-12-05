@@ -567,6 +567,50 @@ describe('CodeGrantLedger persistence', () => {
     expect(ledger.has(SITE, SCORE, 'read')).toBe(true)
   })
 
+  it('writes the file again when a revoke is repeated after the disk refused it, though memory no longer holds the row', () => {
+    const storage = memoryStorage()
+    let refusing = false
+    const flaky: CodeGrantStorage = { ...storage, write: (principal, grants) => { if (refusing) throw new Error('EACCES'); storage.write(principal, grants) } }
+    const ledger = ledgerWith(flaky)
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(INTEGRATION, BTC, ['read'], { duration: 'remembered' })
+    refusing = true
+    expect(() => ledger.revoke(INTEGRATION, SCORE, 'read')).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(ledger.has(INTEGRATION, SCORE, 'read')).toBe(false)
+    expect(ledgerWith(storage).has(INTEGRATION, SCORE, 'read'), 'the file still holds it').toBe(true)
+
+    refusing = false
+    expect(ledger.revoke(INTEGRATION, SCORE, 'read')).toBe(false)
+
+    expect(ledgerWith(storage).has(INTEGRATION, SCORE, 'read')).toBe(false)
+    expect(ledgerWith(storage).has(INTEGRATION, BTC, 'read')).toBe(true)
+  })
+
+  it('writes the file again when the revoke of a code is repeated after the disk refused it', () => {
+    const storage = memoryStorage()
+    let refusing = false
+    const flaky: CodeGrantStorage = { ...storage, write: (principal, grants) => { if (refusing) throw new Error('EACCES'); storage.write(principal, grants) } }
+    const ledger = ledgerWith(flaky)
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    ledger.grant(INTEGRATION, BTC, ['read'], { duration: 'remembered' })
+    refusing = true
+    expect(() => ledger.revokeCode(INTEGRATION, SCORE)).toThrow(expect.objectContaining({ code: 'internal' }))
+    refusing = false
+    expect(ledger.revokeCode(INTEGRATION, SCORE)).toBe(0)
+    expect(ledgerWith(storage).granted(INTEGRATION).map((row) => row.code)).toEqual([BTC])
+  })
+
+  it('does not write a file for a revoke of a row that was never held', () => {
+    let writes = 0
+    const storage = memoryStorage()
+    const ledger = ledgerWith({ ...storage, write: (principal, grants) => { writes += 1; storage.write(principal, grants) } })
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    writes = 0
+    expect(ledger.revoke(INTEGRATION, BTC, 'read')).toBe(false)
+    expect(ledger.revokeCode(INTEGRATION, BTC)).toBe(0)
+    expect(writes).toBe(0)
+  })
+
   it('reads a principal from storage once, and a failing read gives an empty set', () => {
     let reads = 0
     const storage = { ...memoryStorage(), read: () => { reads += 1; throw new Error('EIO') } }

@@ -1,17 +1,22 @@
-// `setRecord` of `NAMES_0_2` for a `.eth` name, as this resolver does it: it reads who controls the name and whether the person's account may change it (`manager.ts`), builds the
-// resolver's `setContenthash` in the form that resolver takes, asks the person's wallet to sign it as an ordinary call of a contract this declaration lists (`declaration.ts`
-// `contracts`), sends what was signed through the person's nodes, and reads the name again once a block the nodes verified holds the transaction. It says, with the call it asks
-// the wallet to sign, what the name's other records are (`UseOptions.otherRecords`), which the sheet draws as this resolver's own word. It holds no key and no node.
+// The change of where a `.eth` name points, as the record page makes it: it reads who controls the name and whether the person's account may change it (`manager.ts`), builds the
+// resolver's `setContenthash` in the form that resolver takes, asks the person's wallet to sign it as an ordinary call of a contract the resolver's declaration lists (`../integration/declaration.ts`
+// `contracts`, which is how the sheet words it), sends what was signed through the person's nodes, and reads the name again once the nodes report the transaction as mined. A read through a site's `use` (the record page's) carries no proof and no block, so it is not ordered after the block that holds the transaction; one through an integration's own `use` is. It says, with
+// the call it asks the wallet to sign, what the name's other records are (`UseOptions.otherRecords`): an integration's own `use` honours it, a site's ignores it, and the sheet then draws the
+// cautious words as the browser's own. It holds no key and no node.
 import { keccak256, parseTransaction } from 'viem'
 import type { Hex } from 'viem'
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { contenthashAddress } from '../../../protocols/ens/contenthash-encode.js'
-import { ensNameFromHost } from './name.js'
+import { ensNameFromHost } from '../integration/name.js'
 import { readContenthash, readManagement } from './manager.js'
 import { chainReadOf } from './use-chain-read.js'
-import type { Handle } from './use-nodes.js'
+import type { Handle } from '../integration/use-nodes.js'
 
 const MAINNET = 1
+/** The groups of `ETH_0_1` the page asks for: the person's addresses and the one signature of a change. The series, the plan and the batch of the code are never asked. */
+export const KEYS_GROUPS: readonly string[] = ['addresses', 'sign']
+/** The group of `ETH_NET_0_1` the page asks for: sending the signed change. Reading the chain is the other code's, asked without proof of its own. */
+export const SEND_GROUPS: readonly string[] = ['broadcast']
 /** How often it asks for the receipt, and how long before the call's end it stops, so the answer still arrives. */
 const POLL_MS = 3_000
 const FINISH_MARGIN_MS = 4_000
@@ -38,7 +43,7 @@ export interface SetRecordDeps {
   readonly wait?: (ms: number, signal: AbortSignal) => Promise<void>
 }
 
-type Use = (code: string, options?: { readonly otherRecords?: 'inherited' | 'set' | 'unknown' }) => Promise<Record<string, ((...args: unknown[]) => Promise<unknown>) | undefined> | null>
+type Use = (code: string, options?: { readonly groups?: readonly string[], readonly otherRecords?: 'inherited' | 'set' | 'unknown' }) => Promise<Record<string, ((...args: unknown[]) => Promise<unknown>) | undefined> | null>
 
 const codeOf = (error: unknown): string | undefined => {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
@@ -52,18 +57,18 @@ const wait = async (ms: number, signal: AbortSignal): Promise<void> => await new
 })
 
 /** One function of a code the person granted this integration, or the failure that says it is not available. */
-async function functionOf (context: IntegrationCallContext, deps: SetRecordDeps, code: string, name: string, options?: Parameters<Use>[1]): Promise<(...args: unknown[]) => Promise<unknown>> {
+async function functionOf (context: Pick<IntegrationCallContext, 'use'>, deps: SetRecordDeps, code: string, name: string, options?: Parameters<Use>[1]): Promise<(...args: unknown[]) => Promise<unknown>> {
   const handle = await (context.use as unknown as Use)(code, options)
   const fn = handle?.[name]
   if (fn === undefined) throw deps.unavailable('no account or node is set to change a name')
   return fn
 }
 
-export async function setRecord (context: IntegrationCallContext, deps: SetRecordDeps, rawName: string, hash: Hex, valueAddress: string): Promise<SetRecordAnswer> {
+export async function setRecord (context: Pick<IntegrationCallContext, 'use' | 'signal' | 'deadlineAt'>, deps: SetRecordDeps, rawName: string, hash: Hex, valueAddress: string): Promise<SetRecordAnswer> {
   const name = ensNameFromHost(rawName)
   const now = deps.now ?? Date.now
   const sleep = deps.wait ?? wait
-  const getAddresses = await functionOf(context, deps, 'ETH_0_1', 'getAddresses')
+  const getAddresses = await functionOf(context, deps, 'ETH_0_1', 'getAddresses', { groups: KEYS_GROUPS })
   const addresses = await getAddresses()
   const account = Array.isArray(addresses) ? addresses[0] : undefined
   if (typeof account !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(account)) throw deps.unavailable('no account is set to change a name')
@@ -73,7 +78,7 @@ export async function setRecord (context: IntegrationCallContext, deps: SetRecor
   if (managed.kind === 'no-resolver' || managed.kind === 'not-manager') return { status: managed.kind }
   if (managed.kind === 'unjudged') throw deps.unavailable(managed.words)
   // What this resolver knows of the name's other records, said with the call: the wallet draws it as this resolver's own word.
-  const signTransaction = await functionOf(context, deps, 'ETH_0_1', 'signTransaction', { otherRecords: managed.otherRecords ?? 'set' })
+  const signTransaction = await functionOf(context, deps, 'ETH_0_1', 'signTransaction', { groups: KEYS_GROUPS, otherRecords: managed.otherRecords ?? 'set' })
   let signed: unknown
   try {
     signed = await signTransaction({ from: account, to: managed.resolver, data: managed.data, chainId: MAINNET })
@@ -84,7 +89,7 @@ export async function setRecord (context: IntegrationCallContext, deps: SetRecor
   const sentBytes = signed instanceof Uint8Array ? signed : undefined
   const sent = sentBytes === undefined ? null : (() => { try { return parseTransaction(`0x${Buffer.from(sentBytes).toString('hex')}`) } catch { return null } })()
   if (sentBytes === undefined || sent === null || sent.chainId !== MAINNET || sent.to?.toLowerCase() !== managed.resolver.toLowerCase() || (sent.value ?? 0n) !== 0n || sent.data?.toLowerCase() !== managed.data.toLowerCase()) throw deps.unavailable('the wallet signed something else than was asked')
-  const send = await functionOf(context, deps, 'ETH_NET_0_1', 'sendRawTransaction')
+  const send = await functionOf(context, deps, 'ETH_NET_0_1', 'sendRawTransaction', { groups: SEND_GROUPS })
   let reached = true
   try {
     await send(sentBytes)

@@ -24,6 +24,7 @@ import { describeInstall, fits, readInstallAnswer, readsStartOnOf } from './inst
 import type { ItemAnswer, PromptAnswer, PromptItem, PromptSource } from './install-prompt.js'
 import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
+import { reportLeftOff } from './left-off-uses.js'
 import type { InstalledIcons } from './installed-icons.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -60,7 +61,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
   readonly icons?: Pick<InstalledIcons, 'fromFetched'>
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
-  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'grantedPrincipal' | 'revokePrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
   /** The grant ledger the capability kinds a declaration lists are written to, under the integration's principal. */
   readonly broker: PrincipalBroker
   readonly provider: ProviderCheckDeps
@@ -418,6 +419,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       type: item.declaration.type,
       grants: item.grants,
       uses: item.uses,
+      ...(item.leftOff.length === 0 ? {} : { leftOff: item.leftOff.map((left) => left.words) }),
       titles: titlesOf(beside.standards, item.uses),
       conformance: checked.reports.get(item.id),
       ...readsStartOnOf(item.declaration.type),
@@ -438,8 +440,11 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       const publisher = deps.publisher === undefined ? undefined : await deps.publisher(plan.origin, request.signal)
       const result = await write(deps, { plan, items: beside.items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
-      // Whoever adds an agent has chosen to have one: the question said so, and its Add turns them on.
-      else if (items.some((item) => item.declaration.type === 'ai-agent')) deps.agentSwitch?.turnOn()
+      else {
+        for (const item of items) if (item.principal !== null) reportLeftOff(item.principal, item.declaration.type, item.leftOff)
+        // Whoever adds an agent has chosen to have one: the question said so, and its Add turns them on.
+        if (items.some((item) => item.declaration.type === 'ai-agent')) deps.agentSwitch?.turnOn()
+      }
       return done(result, items)
     } catch (error) {
       console.warn(`[integrations] an install was taken back: ${String(error)}`)

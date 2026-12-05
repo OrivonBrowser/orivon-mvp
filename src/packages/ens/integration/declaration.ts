@@ -1,5 +1,5 @@
-// How the ENS package declares itself: one `name-resolution` integration in the manifest of a site, as any site that resolves a namespace declares itself. The browser reads
-// the declaration as it reads every other, and the files come from the build instead of the network. Imported by the build (which writes the manifest) and by the page (which
+// How the ENS package declares its resolver: one `name-resolution` integration in the manifest of a site, as any site that resolves a namespace declares itself. The browser reads
+// the declaration as it reads every other, and the files come from the build instead of the network. Imported by the manifest (`../manifest.ts`) and by the page (which
 // provides the code the declaration lists).
 import type { NameCallContract, NameResolutionIntegration } from '../../../contracts/index.js'
 
@@ -17,7 +17,7 @@ export const ENS_ENTRY = 'ens.html'
 export const ENS_SCRIPT_PATH = '/host.js'
 export const ENS_ICON = 'icon.svg'
 
-/** The names codes the page answers, and the Ethereum codes it reads and, for a change of a name, signs and sends with. */
+/** The names codes the page answers, and the one Ethereum code it reads with: the resolver only reads, so it holds no key, no signing and no broadcast. */
 export const NAMES_CODES = ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'] as const
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'
 
@@ -27,7 +27,8 @@ export const ENS_GATEWAYS = [{ host: 'eth.limo', namespace: ENS_NAMESPACE }, { h
 /**
  * The three ENS public resolvers a name change is signed at, each with the hash of its code (the browser compares the code at the address against it at install and at every sheet,
  * and the walk of the code proves each contains no delegation to another contract). One setter and one read are declared for each: the ones each resolver's code holds. `multicall`
- * is declared by none, which the browser refuses for any declaration.
+ * is declared by none, which the browser refuses for any declaration. They only describe the call, so that the sheet words a change of a record made by whoever asks (the record page of
+ * this package): this resolver signs and sends nothing.
  */
 const PUBLIC_RESOLVERS = [
   { address: '0xf29100983e058b709f3d539b0c765937b804ac15', codeHash: '0x186d03e26f6e0224269c8f7f13a6334d625f1b83812db2045ac7de4f292e9336' },
@@ -58,25 +59,8 @@ export const ENS_DECLARATION: NameResolutionIntegration = {
   namespaces: [ENS_NAMESPACE],
   codes: [...NAMES_CODES],
   uses: [
-    { code: ETHEREUM_CODE, why: 'Reads ENS from Ethereum, through your Ethereum nodes: the records of a name, the account it is paid to and the account that controls it.' },
-    { code: 'ETH_0_1', optional: true, why: 'Signs the change of where a name points with your Ethereum account.' },
-    { code: 'ETH_NET_0_1', optional: true, why: 'Sends the change of where a name points through your Ethereum nodes.' }
+    { code: ETHEREUM_CODE, why: 'Reads ENS from Ethereum, through your Ethereum nodes: the records of a name, the account it is paid to and the account that controls it.' }
   ],
   gateways: ENS_GATEWAYS,
   contracts: ENS_CONTRACTS
-}
-
-/** The manifest of the site: `assets` lists every file but the entry and the manifest, as a site's does. */
-export function ensManifest (paths: readonly string[]): string {
-  return JSON.stringify({
-    orivonApiVersion: 0,
-    id: ENS_PACKAGE,
-    name: ENS_TITLE,
-    version: ENS_VERSION,
-    entry: ENS_ENTRY,
-    assets: paths.filter((path) => path !== ENS_ENTRY),
-    capabilities: {},
-    package: { summary: ENS_SUMMARY },
-    integrations: [ENS_DECLARATION]
-  }, null, 2)
 }

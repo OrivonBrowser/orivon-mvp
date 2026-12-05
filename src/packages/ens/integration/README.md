@@ -1,17 +1,16 @@
 # `src/packages/ens/integration/`: the `.eth` resolver
 
-**What lives here.** The resolver's reads and its page, as the hidden page of the integration runs them.
+**What lives here.** The resolver's reads and its page, as the hidden page of the integration runs them. The resolver only reads: it uses `ETH_NET_0_1_READONLY` and no other code, so it holds no key, no address and no broadcast, and a site's `setRecord` is answered `unavailable`. Changing a record is the record page in `../records/`.
 
 | File | What it is |
 |---|---|
-| `declaration.ts` | The `name-resolution` declaration: its codes, what it uses, `.eth`, the gateways; the manifest the packet is built with |
+| `declaration.ts` | The `name-resolution` declaration: its codes, what it uses, `.eth`, the gateways, and the contracts of the resolvers a change is signed at (which only describe the call to the sheet) |
 | `host.ts`, `pages.ts` | The page and the script that provides the four name codes through `window.orivonIntegration` |
 | `answers.ts` | `NAMES_0_1`, `NAMES_0_2`, `NAMES_PAY_0_1` and `NAMES_OWNER_0_1` over the reads below, with the answer's proof word |
 | `use-nodes.ts` | The person's Ethereum nodes as one entry of an `EthNetSelection`, read through the `ETH_NET_0_1_READONLY` handle of the call, and the tally of which reads were proven |
 | `resolver.ts`, `resolver-pick.ts`, `chain-read.ts`, `contenthash-forms.ts`, `name.ts` | The records of a name: ENSIP-15 normalisation, the Universal Resolver, the contenthash decoded |
 | `pay-to.ts`, `owner.ts` | The account a name is paid to on a coin, and the account that controls it |
 | `records-answer.ts` | The records as `NAMES_0_1` writes them |
-| `manager.ts`, `manager-words.ts` | The reads and words of changing a record; not served by the page yet |
 
 **Not tied to Electron.** Durable. **What it may import.** Core's generic machinery (`src/protocols/resolution/`, `src/contracts/`); never `electron`, `node:*`, `src/main/` or another package.
 

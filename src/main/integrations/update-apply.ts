@@ -21,6 +21,8 @@ import type { ItemAnswer } from './install-prompt.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { movesKeptBundle } from './kept-bundle.js'
+import { reportLeftOff } from './left-off-uses.js'
+import type { LeftOffUse } from './left-off-uses.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { plannedUses } from './planned-uses.js'
@@ -42,7 +44,7 @@ export interface ApplyDeps extends CheckDeps {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
-  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'grantedPrincipal' | 'revokePrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
   /** The grant ledger the capability kinds of an integration are held in, under its principal. */
   readonly broker: PrincipalBroker
   readonly now: () => number
@@ -95,11 +97,17 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     version,
     // What the ledger holds for a kind, and the row that asks again for a declaration that holds keys, are not the record's.
     grants: typeChanged ? keptInRecord(given?.grants ?? []) : withoutDroppedGateways(withoutDroppedBrowserCalls(mergedGrants(held.grants, keptInRecord(given?.grants ?? [])), next.grants), next.declaration),
-    uses: typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? []),
+    // A use the new declaration leaves off is not held, whatever the record held of it before: the report and the question say it is off.
+    uses: (typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? [])).filter((use) => !next.leftOff.some((left) => left.code === use.code)),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
     ...(report === undefined ? {} : { conformance: { ...report, at } }),
     ...(pins === undefined ? {} : { listPins: pins })
   }
+}
+
+/** Takes from the broker the groups `held` records of each use `leftOff` names: they go from it as they go from the record, and the answer given is only for the uses that stay. */
+function revokeLeftOff (use: Pick<BrokerUseMethods, 'revokePrincipal'>, principal: Principal, held: IntegrationGrant | undefined, leftOff: readonly LeftOffUse[]): void {
+  for (const left of leftOff) for (const group of held?.uses.find((each) => each.code === left.code)?.groups ?? []) use.revokePrincipal(principal, left.code, group)
 }
 
 /** The code of a standard the integration defined that the new declaration no longer defines under that code, or undefined. */
@@ -211,12 +219,52 @@ function heldStandards (deps: ApplyDeps, codes: readonly string[]): ReadonlyMap<
   return new Map(codes.map((code) => [code, deps.standards.view.lookup(code)]))
 }
 
+/** What a failed update must put back: the records as they were, and each item whose principal's code grants it changed. */
+interface Touched {
+  before: readonly IntegrationGrant[] | undefined
+  readonly written: UpdateItem[]
+}
+
+/**
+ * Puts each principal in `written` back to exactly the uses its stored record lists, after the records were put back or could not be, and never forgets the principal: a row the ledger still holds is not touched, so the daily budget the person set and the figures
+ * it carries stay. A group the record does not list is taken away, as the off switch does; a group it lists that the ledger lacks is given again, except a metered one: the figure the person set for it went with its row, and a group given back with none would
+ * read as no limit, so it stays off and the log names it. The plan holds the codes of both declarations, since the record lists those of the one it was last written for.
+ */
+function putCodeGrantsBack (deps: ApplyDeps, origin: string, written: readonly UpdateItem[]): void {
+  for (const item of written) {
+    const { principal } = item
+    try {
+      const record = deps.integrations.grants.get(principal)
+      const listed = record?.uses ?? []
+      const held = deps.use.grantedPrincipal(principal)
+      for (const row of held) {
+        if (listed.some((use) => use.code === row.code && use.groups.includes(row.group))) continue
+        try {
+          deps.use.revokePrincipal(principal, row.code, row.group)
+        } catch (revoking) {
+          console.warn(`[integrations] the group ${row.group} of ${row.code} was not taken from ${principal}, which its record does not list: ${String(revoking)}`)
+        }
+      }
+      const planned = [...plannedUses(item.installed, deps.standards), ...(item.next?.uses ?? [])]
+      const lacking = listed.map((use) => ({ code: use.code, groups: use.groups.filter((group) => !held.some((row) => row.code === use.code && row.group === group)) })).filter((use) => use.groups.length > 0)
+      const metered = (code: string, group: string): boolean => planned.some((use) => use.code === code && use.groups.some((each) => each.id === group && each.meterUnit !== undefined))
+      const given = lacking.map((use) => ({ code: use.code, groups: use.groups.filter((group) => !metered(use.code, group)) })).filter((use) => use.groups.length > 0)
+      for (const use of lacking) {
+        for (const group of use.groups.filter((each) => metered(use.code, each))) console.warn(`[integrations] the group ${group} of ${use.code} stays off for ${principal}: its record lists it, but the daily budget the person set for it was lost with its row, and a group given back with none would be unlimited`)
+      }
+      if (given.length > 0) deps.use.grantPrincipal(principal, offered(planned, origin), { decision: 'remembered', groups: given }, { askedAtInstall: true })
+    } catch (restoring) {
+      console.warn(`[integrations] the code grants of ${principal} were not put back: ${String(restoring)}`)
+    }
+  }
+}
+
 async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked): Promise<ApplyResult> {
   const { origin, items } = update
   const installer = { official: false, host: origin }
   const retired = items.flatMap((item) => retiredCode(item) ?? [])
   const held = heldStandards(deps, [...retired, ...[...checked.modules.values()].map((module) => module.code)])
-  let before: readonly IntegrationGrant[] | undefined
+  const touched: Touched = { before: undefined, written: [] }
   const undo = (): void => {
     for (const [code, module] of held) {
       try {
@@ -226,17 +274,19 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
         console.warn(`[integrations] the standard ${code} was not put back: ${String(error)}`)
       }
     }
-    if (before === undefined) return
+    if (touched.before === undefined) return
     try {
-      deps.integrations.grants.putAll(before)
+      deps.integrations.grants.putAll(touched.before)
     } catch (error) {
-      console.warn(`[integrations] the records of ${origin} were not put back: ${String(error)}`)
+      console.warn(`[integrations] the records of ${origin} were not put back (${String(touched.before.length)} of them): ${String(error)}; the code grants follow the records as they stand`)
     }
+    // Whichever records the store holds now, the broker holds what they list and no more: the record, the entry and the broker agree.
+    putCodeGrantsBack(deps, origin, touched.written)
   }
   const unsaved = (): ApplyResult => failed('Orivon could not save the change, so the integrations were not updated.')
   let result: ApplyResult
   try {
-    result = await commit(deps, update, answers, pin, checked, retired, (records) => { before = records })
+    result = await commit(deps, update, answers, pin, checked, retired, touched)
   } catch (error) {
     console.warn(`[integrations] an update of ${origin} stopped: ${String(error)}`)
     result = unsaved()
@@ -245,7 +295,7 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
   return result
 }
 
-async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], keepBefore: (records: readonly IntegrationGrant[]) => void): Promise<ApplyResult> {
+async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], touched: Touched): Promise<ApplyResult> {
   const { origin, items } = update
   const installer = { official: false, host: origin }
   // Read before anything is changed: the system may take a moment to say, and the registry's change must not wait for it.
@@ -280,7 +330,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     before.push(held)
     after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id), update.offered.read.manifest.version))
   }
-  keepBefore(before)
+  touched.before = before
   deps.integrations.grants.putAll(after)
   let rowsBefore: Parameters<Parameters<IntegrationsService['change']>[0]>[0] | undefined
   const changed = deps.integrations.change((rows) => {
@@ -303,7 +353,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   })
   if (!changed.ok) return failed('Orivon could not save the change, so the integrations were not updated.')
   // The change is saved: what the person accepted is written to the ledger now, so a change that failed had nothing to undo there.
-  const written: UpdateItem[] = []
+  const written = touched.written
   const putBack: Array<() => Promise<void>> = []
   try {
     for (const item of items) {
@@ -312,6 +362,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       if (record === undefined) continue
       written.push(item)
       if (item.kind === 'type-changed') deps.use.forgetPrincipal(item.principal)
+      revokeLeftOff(deps.use, item.principal, before.find((candidate) => candidate.principal === item.principal), item.next?.leftOff ?? [])
       if (given !== undefined && item.next !== undefined) deps.use.grantPrincipal(item.principal, offered(item.uses, origin), answerOf(given), { askedAtInstall: true })
       // The capability kinds: the new declaration is registered only now, after the answer, and a kind asked about again is granted as it was accepted.
       if (item.next !== undefined) {
@@ -331,22 +382,14 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   } catch (error) {
     console.warn(`[integrations] the grants of ${origin} were not written, so the update is undone: ${String(error)}`)
     for (const restore of putBack.reverse()) await restore().catch((restoring: unknown) => { console.warn(`[integrations] the capability grants of ${origin} were not put back: ${String(restoring)}`) })
-    // The rows go back to what they were, and each principal the ledger was changed for holds the uses its record listed before.
+    // The rows go back to what they were. The code grants of each principal the ledger was changed for are put back by the undo, from the record as the store holds it by then.
     if (rowsBefore !== undefined) {
       const earlier = rowsBefore
       deps.integrations.change(() => ({ ok: true, entries: earlier }))
     }
-    for (const item of written) {
-      const record = before.find((candidate) => candidate.principal === item.principal)
-      try {
-        deps.use.forgetPrincipal(item.principal)
-        if (record !== undefined && record.uses.length > 0) deps.use.grantPrincipal(item.principal, offered(plannedUses(item.installed, deps.standards), origin), { decision: 'remembered', groups: record.uses.map((use) => ({ code: use.code, groups: [...use.groups] })) }, { askedAtInstall: true })
-      } catch (restoring) {
-        console.warn(`[integrations] the code grants of ${item.principal} were not put back: ${String(restoring)}`)
-      }
-    }
     return failed('Orivon could not save the change, so the integrations were not updated.')
   }
+  for (const item of written) if (item.next !== undefined) reportLeftOff(item.principal, item.next.declaration.type, item.next.leftOff)
   // No record names the files that were replaced now.
   await deps.bundles.prune(origin).catch((error: unknown) => { console.warn(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
   deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })

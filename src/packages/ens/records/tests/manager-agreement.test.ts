@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Address, Hex } from 'viem'
 import { contenthashAddress } from '../../../../protocols/ens/contenthash-encode.js'
 import { readContenthash } from '../manager.js'
-import { createEnsResolver } from '../resolver.js'
+import { createEnsResolver } from '../../integration/resolver.js'
 import type { CcipRequest } from '../../../../protocols/resolution/eth-call.js'
 import { lightClientOnly } from '../../../../protocols/verifier-host/lookup-following.js'
-import { GRAVEYARD, LEGACY, ME, MIRROR, OTHER, PERMISSIONED, PUBLIC_V2, chainNode, chainRead, ethEntries, labelOf } from './ens-chain-model.test-helpers.js'
-import type { World } from './ens-chain-model.test-helpers.js'
+import { GRAVEYARD, LEGACY, ME, MIRROR, OTHER, PERMISSIONED, PUBLIC_V2, chainNode, chainRead, ethEntries, labelOf } from '../../integration/tests/ens-chain-model.test-helpers.js'
+import type { World } from '../../integration/tests/ens-chain-model.test-helpers.js'
 
 // One world, answered by one model of ENS's contracts, read two ways: the manager's (`readContenthash`, over a `ChainRead`) and resolution's
 // (`createEnsResolver`, over an Eip1193 node that records which resolver answered the records). The resolver the manager asks and the contenthash
