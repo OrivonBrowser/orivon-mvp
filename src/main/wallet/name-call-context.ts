@@ -43,6 +43,9 @@ export interface NameCallInput {
   readonly deadlineMs: number
 }
 
+/** What one more read of the declared `now` found, after a call that sets or clears a record was signed: the record the call leaves, still another, or no answer. */
+export type NameCallLanding = 'landed' | 'pending' | 'unread'
+
 /** A declared function the call names, found among the installed integrations that answer for its namespace. */
 export interface NameCallCandidate {
   readonly entry: NameCallContract
@@ -63,6 +66,8 @@ export interface NameCallCandidate {
   readonly otherRecords?: OtherRecordsWord
   /** Asks the node for the code and for what the call changes, once, within the deadline. Never throws. */
   read (input: NameCallInput): Promise<NameCallChain>
+  /** Reads the declared `now` once more and tells whether it answers the record the call leaves. Only for a call that sets or clears a record the browser can spell; never throws. */
+  readonly landed?: (input: Pick<NameCallInput, 'origin' | 'signal' | 'deadlineMs'>) => Promise<NameCallLanding>
   /** Whether the reader of the sheet words the call under `context`: it may still refuse a call whose answers it cannot use. */
   reads (context: NameCallContext): boolean
 }
@@ -145,6 +150,20 @@ async function readChain (entry: NameCallContract, fn: NameCallFunction, views: 
   }
 }
 
+/** One read of the declared `now`, to tell whether the call that was signed has been mined: the node's answer is the record the call leaves, or it is not. */
+async function readLanding (entry: NameCallContract, now: Uint8Array, landed: (answer: Uint8Array) => boolean, chain: NameChain, input: Pick<NameCallInput, 'origin' | 'signal' | 'deadlineMs'>): Promise<NameCallLanding> {
+  const deadlineMs = Math.min(chain.deadlineMs ?? NAME_CALL_SHEET_MS, Math.max(1, input.deadlineMs))
+  const { reading, close } = openReading({ ...chain, deadlineMs }, input.origin, { caller: WALLET_PRINCIPAL, signal: input.signal })
+  try {
+    const got = await callContract(entry, now, reading)
+    return got === undefined ? 'unread' : landed(got.data) ? 'landed' : 'pending'
+  } catch {
+    return 'unread'
+  } finally {
+    close()
+  }
+}
+
 export function createNameCalls (deps: NameCallDeps): NameCalls {
   return {
     start ({ payload, caller, signer, names = [], otherRecords }) {
@@ -165,6 +184,8 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
       const said = otherRecords !== undefined && fn.shape === 'set-record' && caller === answering.row.principal ? otherRecords : undefined
       const plan = planNameCall(to, tx.chainId, tx.data, tx.value, shell)
       if (!plan.ok) return { kind: 'not-read', why: plan.why }
+      const { now, landed } = plan
+      const landing = now === undefined || landed === undefined ? undefined : async (input: Pick<NameCallInput, 'origin' | 'signal' | 'deadlineMs'>) => await readLanding(contract, now, landed, deps.chain, input)
       return {
         kind: 'candidate',
         candidate: {
@@ -178,6 +199,7 @@ export function createNameCalls (deps: NameCallDeps): NameCalls {
           names,
           ...(said === undefined ? {} : { otherRecords: said }),
           read: async (input) => await readChain(contract, fn, plan, deps.chain, deps.published, input),
+          ...(landing === undefined ? {} : { landed: landing }),
           reads: (context) => readNameCall(to, tx.chainId, tx.data, tx.value, NO_FEE, context) !== null
         }
       }

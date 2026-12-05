@@ -32,20 +32,20 @@ const plan = (call: Uint8Array, value = 0n) => planNameCall(CONTRACT, 1n, call, 
 
 describe('what the browser asks the node about a declared call', () => {
   it('writes each declared read from the arguments of the call being signed and from the signer, and from nothing else', () => {
-    expect(plan(data('reserve', [label('alice')]))).toEqual({ ok: true, now: data('holderOf', [label('alice')]) })
-    expect(plan(data('setTextRecord', [label('alice'), 'url', 'https://new.example']))).toEqual({ ok: true, now: data('textOf', [label('alice'), 'url']) })
+    expect(plan(data('reserve', [label('alice')]))).toEqual({ ok: true, name: 'alice.fixturens', now: data('holderOf', [label('alice')]) })
+    expect(plan(data('setTextRecord', [label('alice'), 'url', 'https://new.example']))).toEqual({ ok: true, name: 'alice.fixturens', now: data('textOf', [label('alice'), 'url']), landed: expect.any(Function) })
     expect(plan(data('clearPrimary'))).toEqual({ ok: true, now: data('primaryOf', [SIGNER]) })
     expect(plan(data('unwrap', [42n]))).toEqual({ ok: true, nameOf: data('nameOfToken', [42n]) })
   })
 
   it('asks nothing for a function that declares no read', () => {
-    expect(plan(data('settle', [label('alice')]))).toEqual({ ok: true })
+    expect(plan(data('settle', [label('alice')]))).toEqual({ ok: true, name: 'alice.fixturens' })
   })
 
   it('asks nothing it could not write: a read whose arguments are not the types the call has', () => {
     const wire = Uint8Array.from([5, 97, 108, 105, 99, 101, 9, 102, 105, 120, 116, 117, 114, 101, 110, 115, 0])
     const call = hexToBytes(encodeFunctionData({ abi, functionName: 'setContent', args: [`0x${Buffer.from(wire).toString('hex')}`, '0x'] } as never).slice(2))
-    expect(plan(call)).toEqual({ ok: true })
+    expect(plan(call)).toEqual({ ok: true, name: 'alice.fixturens' })
   })
 
   it('says why a call to a declared function is not read: coin sent, data that is not the canonical encoding, a name outside the namespace', () => {

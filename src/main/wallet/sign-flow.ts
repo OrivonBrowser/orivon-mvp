@@ -30,6 +30,8 @@ import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, wit
 import type { FactsStyle } from './confirm-facts.js'
 import { applyWords, readCall, sayWords } from './explained-sheet.js'
 import { readNamedCall, withChangedCodeDanger } from './name-call-sheet.js'
+import { landingOf } from './name-change-forget.js'
+import type { NameLandingRead } from './name-change-forget.js'
 import { rateOperationFully } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
 import type { DecodeRequest } from './wallet-decode.js'
@@ -58,9 +60,9 @@ export interface SignFlowDeps {
   readonly say?: (line: string) => void
   /**
    * Told the names a declared name call carries once the person confirmed it and the Account signed it, so what the browser kept of each name (its cached walk and the mount of its site) is dropped and
-   * the next load reads the new record. Left out, nothing is dropped.
+   * the next load reads the new record; with it, how to read the record the call leaves once more, when the browser can spell it. Left out, nothing is dropped.
    */
-  readonly nameChanged?: (names: readonly string[]) => void
+  readonly nameChanged?: (names: readonly string[], landing: NameLandingRead | undefined) => void
   readonly now: () => number
 }
 
@@ -463,7 +465,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
     }
   })
   // The call is a declared name call the person confirmed and the Account signed: the names it carries are not what the browser kept of them.
-  if (job.nameCall?.kind === 'candidate') deps.nameChanged?.(job.nameCall.candidate.names ?? [])
+  if (job.nameCall?.kind === 'candidate') deps.nameChanged?.(job.nameCall.candidate.names ?? [], landingOf(job.nameCall.candidate, session.root))
   return signed
 }
 
