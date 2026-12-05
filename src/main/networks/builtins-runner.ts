@@ -7,6 +7,7 @@ import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { paymentsFeed } from '../wallet/payments-feed.js'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
 import type { HealthSettingKey } from '../integrations/builtin-health.js'
+import { lightClientSwitch } from '../integrations/builtins/network-nodes.js'
 import { engineSourceOver, enginesSignature, servedOver } from '../integrations/builtins/search.js'
 import type { EngineIcons } from '../integrations/builtins/search.js'
 import { mirrorBuiltins } from '../integrations/seed-builtins.js'
@@ -46,7 +47,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
   }
   integrations.onChange(() => { announceIfChanged(); readIcons() })
   readIcons()
-  mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), set: (key, value) => { settings.set(key, value) }, onChange: (listener) => settings.onChange(listener) }, ...(ctx.preinstalledAdds === undefined ? {} : { preinstalled: ctx.preinstalledAdds }) })
+  mirrorBuiltins(integrations, { settings: { get: (key) => settings.get(key), set: (key, value) => { settings.set(key, value) }, onChange: (listener) => settings.onChange(listener) }, lightClient: { on: () => settings.get('web3.lightClient'), set: lightClientSwitch(settings) }, ...(ctx.preinstalledAdds === undefined ? {} : { preinstalled: ctx.preinstalledAdds }) })
 
   const nym = nymSourceFor(ctx)
   publishIntegrationHealth(ctx, createBuiltinHealth({
