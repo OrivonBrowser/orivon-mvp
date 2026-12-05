@@ -9,6 +9,7 @@ import { loadFactsOf } from '../../../integrations/load-rows.js'
 import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { serverUnread } from '../unread-server.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, loadEntryId, loadTableOf, rowNameOf, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import type { InstalledRow, InstalledRows, LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
@@ -86,8 +87,8 @@ export function installedRowsOf (entries: readonly IntegrationEntry[]): Installe
     const pageOnly = declaration?.type === 'data-gathering' && declaration.endpoint === undefined && effectiveHosting(declaration) === 'page'
     if (pageOnly && gatherRecordOf(source.key) === undefined) continue
     if (source.builtIn || !(RECORD_TYPES as readonly string[]).includes(source.key)) continue
-    // A server named for Swarm content is read by no reader of this build (install refuses it): one already installed lists no row.
-    if (declaration?.type === 'data-gathering' && declaration.endpoint !== undefined && source.key === 'bzz') continue
+    // A server named for a record type whose reader reads this computer alone is read by no reader of this build (install refuses it): one already installed lists no row, and says why in its health.
+    if (serverUnread(declaration, entries)) continue
     const facts = loadFactsOf(source)
     const reader = declaration?.type === 'protocol' ? declaration.name : undefined
     const site = offeringSite(source)

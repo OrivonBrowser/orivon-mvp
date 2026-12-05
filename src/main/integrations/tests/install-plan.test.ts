@@ -358,7 +358,7 @@ describe('the refusals on an item', () => {
       const reader = (record: string, over: Record<string, unknown> = {}): IntegrationEntry => ({ declaration: { type: 'protocol', id: 'reader', name: 'Reader', schemes: ['rdr'], loadRows: [{ record }], ...over } } as unknown as IntegrationEntry)
       const check = (source: Integration, entries: readonly IntegrationEntry[]) => checkDeclaration(source, { origin: ORIGIN, entries, standards: standardsWith(), revocationFor: () => undefined })
       const served = gatherer({ id: 'far', name: 'Example Far', records: ['arw', 'zed'], hosting: 'page', endpoint: 'https://far.example' })
-      expect(check(served, [reader('zed')]).map((refusal) => [refusal.code, refusal.words])).toEqual([['not-runnable', 'Example Far names a server to read from, and this build reads that content only from the node on this computer, so it cannot add this source.']])
+      expect(check(served, [reader('zed')]).map((refusal) => [refusal.code, refusal.words])).toEqual([['not-runnable', 'Example Far names a server to read from. This build reads that content only from the node on this computer, so this server is never asked. It cannot add this source.']])
       expect(check(served, [reader('zed', { readsEndpoints: ['zed'] })])).toEqual([])
       expect(check(served, [reader('yak')])).toEqual([])
       expect(check(gatherer({ id: 'far', records: ['zed'], entry: 'source.html' }), [reader('zed')]).map((refusal) => refusal.code)).not.toContain('not-runnable')

@@ -13,6 +13,7 @@ import { STOP_WORDS } from '../../integrations/publisher.js'
 import { servingRows } from '../../integrations/serving.js'
 import type { PublisherStop } from '../../integrations/publisher.js'
 import { turnedOffWords } from '../../integrations/revoked-rows.js'
+import { UNREAD_SERVER_WORDS, serverUnread } from './unread-server.js'
 import { declarationIdOf } from '../../integrations/load-rows.js'
 import type { NymState } from '../route/nym-status.js'
 import type { LightClientView } from '../verifier/status-view.js'
@@ -274,6 +275,11 @@ function healthReader (sources: HealthSources): BuiltinHealth['healthOf'] {
     if (entry.state === 'off' || entry.state === 'idle') {
       failingSince.delete(entry.id)
       return entry.state === 'off' ? { status: 'off' } : { status: 'off', reason: 'Not the one in use' }
+    }
+    // A server named for content whose reader reads this computer alone stays in the person's order and is never asked: the row says so.
+    if (serverUnread(entry.declaration, sources.entries())) {
+      failingSince.delete(entry.id)
+      return { status: 'off', reason: UNREAD_SERVER_WORDS }
     }
     const own = ownHealth(entry, sources)
     if (own.status !== 'failing') failingSince.delete(entry.id)

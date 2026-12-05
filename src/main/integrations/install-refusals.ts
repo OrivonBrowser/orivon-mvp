@@ -2,6 +2,7 @@
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import type { LegRefusal } from '../../payments/declared-legs.js'
 import type { ModuleKind } from '../../standards/module-format.js'
+import { UNREAD_SERVER_WORDS } from './unread-server.js'
 import { SET_ASIDE_WAY, keptBundleWords } from './kept-words.js'
 import type { KeptBundleKind } from './kept-words.js'
 
@@ -168,7 +169,7 @@ export const pageHostedContentRecords = (name: string): Refusal =>
 
 /** A source that names a server to read from, for a record type whose reader reads it from the node on this computer alone: no row of it would load anything. */
 export const serverNotRead = (name: string): Refusal =>
-  refusal('not-runnable', `${name} names a server to read from, and this build reads that content only from the node on this computer, so it cannot add this source.`)
+  refusal('not-runnable', `${name} names a server to read from. ${UNREAD_SERVER_WORDS} It cannot add this source.`)
 
 export const onlyDatagrams = (): Refusal =>
   refusal('not-runnable', 'This version of Orivon cannot run a tunnel integration that carries only datagrams yet: it opens TCP connections through a tunnel.')

@@ -20,6 +20,7 @@ import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
+import { UNREAD_SERVER_WORDS } from '../unread-server.js'
 import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
 import { BTC_CRYPTO_ID, MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
@@ -126,6 +127,24 @@ describe('the health of a row Orivon turned off', () => {
     expect(of(HELIOS_ID).status).toBe('off')
     w.revoked = new Map()
     expect(of(HELIOS_ID)).toEqual({ status: 'working' })
+  })
+})
+
+describe('the health of a row that names a Swarm server', () => {
+  const BEE = { type: 'data-gathering', id: 'bee', name: 'Example Bee', records: ['bzz'], endpoint: 'https://bee.example' } as const
+  const BEE_ID = 'https://source.example#bee'
+  const reader = (): NewInstalled[] => [installed(SWARM_PROTOCOL_DECLARATION, SWARM_SCHEME, SWARM_ORIGIN), installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, SWARM_ORIGIN, { row: { record: SWARM_RECORD } })]
+
+  it('is off with the words that say why, so a row an earlier version installed that nothing asks never shows as working', () => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }), ...reader(), installed(BEE, 'bzz', 'https://source.example'))
+    expect(healthOver(w)(BEE_ID)).toEqual({ status: 'off', reason: UNREAD_SERVER_WORDS })
+  })
+
+  it('is the row\'s own while no reader of that content is installed, since then the row is not known to load nothing', () => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(BEE, 'bzz', 'https://source.example'))
+    expect(healthOver(w)(BEE_ID).status).not.toBe('off')
   })
 })
 

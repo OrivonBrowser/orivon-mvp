@@ -119,9 +119,12 @@ describe('the sources that load by asking a server', () => {
 
   it('lists no row of a Swarm server that is already installed, so no row shows that loads nothing', () => {
     const made = service()
+    installSwarmReader(made)
     made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
     made.install(installed(BEE, 'bzz', 'https://source.example'))
-    expect(Object.keys(installedRowsOf(made.entries()))).toEqual([MIRROR_ID])
+    const listed = Object.keys(installedRowsOf(made.entries()))
+    expect(listed).toContain(MIRROR_ID)
+    expect(listed).not.toContain(BEE_ID)
   })
 
   it('lists a source in any mode, so one set Off is in place when the person turns it On', () => {
