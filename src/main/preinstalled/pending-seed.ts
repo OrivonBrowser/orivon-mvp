@@ -9,8 +9,10 @@ import type { ListedSite } from './listed.js'
 import { resolverPacketsOf } from './pending.js'
 import type { PacketsRegistry } from './pending.js'
 
-/** The registry as the pre-install reads it: its files cannot be used when one is blocked, and when there is no registry at all. */
-export const registryOf = (integrations: SubsystemContext['integrations']): PacketsRegistry => ({ blocked: () => integrations === undefined || integrations.blockedFiles().length > 0 })
+/** The registry as the pre-install reads it: it cannot show a packet's row when a file is blocked, when a row it keeps unread or past the cap may be the packet's, and when there is no registry at all. */
+export const registryOf = (integrations: SubsystemContext['integrations']): PacketsRegistry => ({
+  blocked: (origin) => integrations === undefined || integrations.blockedFiles().length > 0 || integrations.holdsUnreadable(origin)
+})
 
 /** Tells `PENDING_RESOLVERS` which listed resolvers the record does not say were added, with each one's state, before any pass has run. */
 export async function seedPendingResolvers (ctx: Pick<SubsystemContext, 'app' | 'privateSession' | 'integrations'>, packets: readonly ListedSite[] = listedSites().packets): Promise<void> {

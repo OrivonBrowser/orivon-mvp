@@ -19,6 +19,8 @@ export const INTEGRATIONS_DIR = 'integrations'
 export const BUILTINS_FILE = 'builtins.json'
 export const INSTALLED_FILE = 'installed.json'
 export const GRANTS_FILE = 'grants.json'
+/** The packages this browser carries that this profile added, which the registry's rows are read against (`../preinstalled/record.ts`): "Start with a new list" sets it aside with `installed.json`. */
+export const PREINSTALLED_FILE = 'preinstalled-sites.json'
 /** The newest revocation list fetched, and when the fetch last got an answer. */
 export const REVOCATIONS_FILE = 'revocations.json'
 export const REVOCATIONS_CHECKED_FILE = 'revocations-checked.json'

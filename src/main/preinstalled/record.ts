@@ -6,10 +6,10 @@
 import { join } from 'node:path'
 import { createOwedList } from '../integrations/releases-owed.js'
 import type { OwedList, OwedWords } from '../integrations/releases-owed.js'
-import { INTEGRATIONS_DIR } from '../integrations/stored-file.js'
+import { INTEGRATIONS_DIR, PREINSTALLED_FILE } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
 
-export const PREINSTALLED_FILE = 'preinstalled-sites.json'
+export { PREINSTALLED_FILE }
 
 const WORDS: OwedWords = { store: 'preinstalled-sites', what: 'The pre-installed sites already tried', file: PREINSTALLED_FILE, maxEntry: 400 }
 

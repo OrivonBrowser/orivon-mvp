@@ -1,13 +1,17 @@
 // The namespaces of the resolvers the build lists are closed to the name router from its first table: before the install subsystem has read a packet or told the list once, a
 // name under one is a name the router sends nowhere, and the report says why.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { engineRowOf } from '../../../integrations/engine-order.js'
-import { seeded } from '../../integrations/tests/support.js'
+import { MAX_ROWS } from '../../integrations/entry-codec.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { RegistryStore } from '../../integrations/registry-store.js'
+import { setAsideList } from '../../integrations/set-aside-list.js'
+import { installed, resolverDeclaration, seeded, widgetRows } from '../../integrations/tests/support.js'
 import type { ClaimSource } from '../../verifier/claim-source.js'
 import type { NameRouterSource } from '../../verifier/name-router-feed.js'
 import { nameRouterSubsystem } from '../../verifier/name-router-subsystem.js'
@@ -22,8 +26,8 @@ vi.mock('electron', () => ({ app: {}, net: {}, session: {}, utilityProcess: {} }
 const ORIGIN = 'https://packet.example'
 const packet = (namespaces: readonly string[]): ListedSite => ({ site: { address: 'packet.example', folder: 'ens', ids: ['ens'], bundleHash: `sha256:${'a'.repeat(64)}`, publisher: { kind: 'fixed' } }, read: undefined, namespaces })
 
-function registry (entries: readonly IntegrationEntry[], blocked: readonly string[] = []): ClaimSource & NameRouterSource & { readonly blockedFiles: () => readonly string[] } {
-  return { entries: () => entries, revocationOf: () => undefined, grants: { stopped: () => new Set(), get: () => undefined, onChange: () => () => {} }, onChange: () => () => {}, blockedFiles: () => blocked }
+function registry (entries: readonly IntegrationEntry[], blocked: readonly string[] = []): ClaimSource & NameRouterSource & { readonly blockedFiles: () => readonly string[], readonly holdsUnreadable: (origin: string) => boolean } {
+  return { entries: () => entries, revocationOf: () => undefined, grants: { stopped: () => new Set(), get: () => undefined, onChange: () => () => {} }, onChange: () => () => {}, blockedFiles: () => blocked, holdsUnreadable: () => false }
 }
 
 let userData = ''
@@ -35,7 +39,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const ctxOf = (integrations: ReturnType<typeof registry> | undefined, privateSession = false) => ({ app: { getPath: () => userData }, privateSession, integrations }) as never
+const ctxOf = (integrations: unknown, privateSession = false) => ({ app: { getPath: () => userData }, privateSession, integrations }) as never
 
 describe('the resolvers the build lists, before the install subsystem has told the list', () => {
   it('close a name under a listed namespace in the router\'s first table, so it opens nowhere and never reaches DNS', async () => {
@@ -74,5 +78,59 @@ describe('the resolvers the build lists, before the install subsystem has told t
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     await pendingSeedSubsystem.afterReady?.({} as never)
     expect(said).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a packet the record says was added, while the registry cannot show its row', () => {
+  const added = (): void => {
+    const record = createPreinstallRecord({ userData, log: () => {} })
+    record.start(ORIGIN)
+    record.finish(ORIGIN, 'installed', true)
+  }
+  const serviceOver = (rows: string | readonly ReturnType<typeof seeded>[number][]) => {
+    if (typeof rows === 'string') {
+      mkdirSync(join(userData, 'integrations'), { recursive: true })
+      writeFileSync(join(userData, 'integrations', 'installed.json'), rows)
+    } else {
+      new RegistryStore(userData, { writable: true, log: () => {} }).save([], rows)
+    }
+    return createIntegrationsService({ userData, privateSession: false, log: () => {} })
+  }
+  const names = installed(resolverDeclaration('names', ['.eth']), '.eth', ORIGIN)
+
+  it('opens the namespace when the row is read', async () => {
+    added()
+    await seedPendingResolvers(ctxOf(serviceOver(seeded(names))), [packet(['.eth'])])
+    expect(PENDING_RESOLVERS.list()).toEqual([])
+  })
+
+  it('keeps the namespace closed while the row is one this build cannot read', async () => {
+    added()
+    const unread = `{"version":1,"entries":[{"id":"${ORIGIN}#names","origin":"${ORIGIN}","type":"teleport"}]}`
+    await seedPendingResolvers(ctxOf(serviceOver(unread)), [packet(['.eth'])])
+    expect(PENDING_RESOLVERS.packets().map(({ namespace, state }) => [namespace, state])).toEqual([['.eth', 'unreadable']])
+  })
+
+  it('keeps the namespace closed while the row is past the rows this build reads', async () => {
+    added()
+    await seedPendingResolvers(ctxOf(serviceOver([...seeded(names), ...widgetRows(MAX_ROWS)])), [packet(['.eth'])])
+    expect(PENDING_RESOLVERS.packets().map(({ namespace, state }) => [namespace, state])).toEqual([['.eth', 'unreadable']])
+  })
+
+  it('keeps the namespace closed after a new list and a restart, until the packet is added again', async () => {
+    added()
+    // A list another version wrote cannot be used; the person starts a new one, and the next start finds an empty registry that can be read.
+    const folder = join(userData, 'integrations')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'installed.json'), '{"version":2,"entries":[]}')
+    expect(createIntegrationsService({ userData, privateSession: false, log: () => {} }).blockedFiles()).toEqual(['installed.json'])
+    expect(setAsideList(userData, 'installed.json', Date.UTC(2026, 11, 5, 8, 0, 0))).toMatchObject({ ok: true })
+    const restarted = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    expect(restarted.blockedFiles(), 'the new list can be read').toEqual([])
+    await seedPendingResolvers(ctxOf(restarted), [packet(['.eth'])])
+    expect(PENDING_RESOLVERS.packets().map(({ namespace, state }) => [namespace, state])).toEqual([['.eth', 'installing']])
+    added()
+    await seedPendingResolvers(ctxOf(restarted), [packet(['.eth'])])
+    expect(PENDING_RESOLVERS.list(), 'added again').toEqual([])
   })
 })

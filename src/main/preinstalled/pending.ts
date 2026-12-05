@@ -5,7 +5,7 @@
 // A packet given up is tried again at the next start (`reopen`) and the report names it; each is told to the page with its state and its reason (`pending`), and the person may place the engine row
 // above it in Name resolution (`place`), the one way to open the namespace before the packet is added. A private session adds nothing and reads no record of the profile, so it cannot tell a packet
 // the person removed from one not added: it keeps every namespace closed, and the namespaces the registry names open as it says. A registry file that cannot be used makes the registry look empty, so
-// the person's removal cannot be told from it either: while one is blocked no packet counts as added and every listed namespace stays closed. What a packet declares is what the build embedded for it
+// the person's removal cannot be told from it either: while one is blocked no packet counts as added and every listed namespace stays closed, and so does the namespace of a packet a row this build keeps unread, or past the cap, may belong to. What a packet declares is what the build embedded for it
 // (`listed.ts`), read from its checked manifest when the build made it, so a packet whose files fail their check at run time still closes its namespaces and says why.
 import { join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
@@ -67,8 +67,8 @@ export interface ResolverPackets {
 
 /** What the pre-install reads of the registry of integrations. */
 export interface PacketsRegistry {
-  /** Whether a file of the registry cannot be used: the registry then lists no row of any packet, whoever removed it, and no packet counts as added. */
-  readonly blocked: () => boolean
+  /** Whether the registry cannot show if the packet of `origin` has a row: a file of it cannot be used, or a row it keeps unread or past the cap may be the packet's. The absence of a row is then no removal, and the packet does not count as added. */
+  readonly blocked: (origin: string) => boolean
 }
 
 /**
@@ -98,8 +98,8 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
   }))
   const standing = async () => (await declared).flat().filter(({ namespaces }) => namespaces.length > 0)
   const recordNow = () => createPreinstallRecord({ userData, log: () => {} })
-  // Whether the packet counts as added: the record says it was, and the registry can be read, so the absence of its row is the person's removal and not a file this build could not use.
-  const addedIn = (record: ReturnType<typeof recordNow>, origin: string): boolean => record.added(origin) && registry?.blocked() !== true
+  // Whether the packet counts as added: the record says it was, and the registry can be read for it, so the absence of its row is the person's removal and not a file or a row this build could not use.
+  const addedIn = (record: ReturnType<typeof recordNow>, origin: string): boolean => record.added(origin) && registry?.blocked(origin) !== true
   // A private session keeps the list in memory and never places: it reads no profile file, so the namespace stays closed there.
   const placed = createOwedList(privateSession ? undefined : join(userData, INTEGRATIONS_DIR, ENGINE_PLACED_FILE), PLACED_WORDS, () => {})
   return {
