@@ -15,12 +15,14 @@ import { isReached, linesOf } from '../integration/server-checks.js'
 import type { PendingField } from '../integration/servers.js'
 
 /** The browser's settings an earlier version kept for Helios. They stay in its schema as long as this carry reads them. */
-export type EarlierKey = 'web3.ethServers' | 'web3.ethRpcs' | 'web3.ethBeacon' | 'web3.lightClient'
+export type EarlierKey = 'web3.ethServers' | 'web3.ethRpcs' | 'web3.ethBeacon' | 'web3.lightClient' | 'web3.lightClientCarried'
 
 export interface EarlierSettings {
   readonly get: (key: EarlierKey) => string | boolean
   /** Puts the setting back to its default: how the browser forgets its copy. */
   readonly reset: (key: EarlierKey) => void
+  /** Records that a switch was carried, in the setting kept for that. */
+  readonly set: (key: EarlierKey, value: boolean) => void
 }
 
 export interface CarryDeps {
@@ -123,13 +125,14 @@ export interface SwitchDeps {
 }
 
 /**
- * Carries the earlier switch: Helios was switched off, so its rows are. The earlier setting is forgotten once every row of the package is off, which is what makes it happen once: a
- * profile whose packet is not added yet keeps the setting, and the next start carries it.
+ * Carries the earlier switch: Helios was switched off, so its rows are. The earlier setting is not reset, because core's own client of Gnosis Chain still reads it: it stays as the person
+ * had it. That the carry happened is recorded apart, once every row of the package is off, which is what makes it happen once (a row the person turns on later is never switched off again);
+ * a profile whose packet is not added yet records nothing, and the next start carries it.
  */
 export function carryEarlierSwitch (deps: SwitchDeps): void {
-  if (deps.settings.get('web3.lightClient') !== false) return
+  if (deps.settings.get('web3.lightClient') !== false || deps.settings.get('web3.lightClientCarried') === true) return
   const rows = deps.rows().filter((row) => row.origin === deps.origin && !row.builtIn)
   if (rows.length === 0 || !rows.every((row) => deps.switchOff(row))) return
-  deps.settings.reset('web3.lightClient')
+  deps.settings.set('web3.lightClientCarried', true)
   deps.say('[orivon][helios] the earlier switch was carried: the package starts off')
 }

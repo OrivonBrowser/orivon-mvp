@@ -18,7 +18,7 @@ afterEach(() => {
 /** Settings an earlier version kept: the person's own servers. No row is given, as before the standards have installed. */
 const inputs: CarryInputs = {
   isPrivate: false,
-  settings: { get: (key) => ({ 'web3.ethServers': 'custom', 'web3.ethRpcs': 'https://rpc.example.com/key', 'web3.ethBeacon': '', 'web3.lightClient': true })[key], reset: () => {} },
+  settings: { get: (key) => ({ 'web3.ethServers': 'custom', 'web3.ethRpcs': 'https://rpc.example.com/key', 'web3.ethBeacon': '', 'web3.lightClient': true, 'web3.lightClientCarried': false })[key], reset: () => {}, set: () => {} },
   say: () => {},
   refuse: () => {},
   rows: () => [],
