@@ -5,7 +5,7 @@
 
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import type { Profile } from '../route/site-partition.js'
-import { EVERY_PARTITION } from './code-partitions.js'
+import { EVERY_PARTITION, originOfKeeper } from './code-partitions.js'
 import type { CodePartitions } from './code-partitions.js'
 import type { HeldByOthers, OthersHolding } from './copy-holders.js'
 
@@ -133,7 +133,8 @@ export function createProfileFilesForgetter (deps: CodeFilesDeps): (principal: s
   return async (principal, profile) => {
     const partitions = deps.partitions()
     const kept = partitions.hasKept(principal)
-    if (!kept && !partitions.hasRead(principal)) return
+    // A site's own principal is retired whatever it kept or read: its page loads are handed a stamp of its partition without being recorded (`verifierMountSpace`).
+    if (!kept && originOfKeeper(principal) !== principal && !partitions.hasRead(principal)) return
     let remains: Remains | undefined
     try {
       if (kept) remains = await letGoOfPins(principal, profile, [profile], deps)

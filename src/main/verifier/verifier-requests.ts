@@ -307,8 +307,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   }
 
   function verifierMountSpace (origin: string, route: FetchRoute = 'direct'): string {
-    // Recorded before the stamp is handed out: a Delete of the site finds the partitions to retire only for a principal it knows read or kept something.
-    inputs.noteRead?.(origin)
+    // The site's own principal is not recorded as having read: a Delete retires it whatever it read (`CodePartitions.principalsOf` lists the origin itself), so a page that mounts many origins fills no list of who read.
     const profile = inputs.profileOf(origin)
     return stampOf(partitionOnRoute(route, codePartition(origin, inputs.generationOf(origin, profile), profile)))
   }

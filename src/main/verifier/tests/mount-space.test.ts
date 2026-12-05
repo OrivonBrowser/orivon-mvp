@@ -53,11 +53,11 @@ describe('the space a page load is handed', () => {
     expect(direct).toMatch(/^[A-Za-z0-9_-]{43}$/)
   })
 
-  it('records the site as one whose partitions a Delete retires, before the space is handed out', () => {
+  it('does not record the site as one that read: a Delete retires its own principal whatever it read, so no list of who read is spent on a page load', () => {
     const noted: string[] = []
     const requests = requestsOver(() => 0, () => undefined, (principal) => { noted.push(principal) })
     requests.verifierMountSpace(PAGE)
-    expect(noted).toEqual([PAGE])
+    expect(noted).toEqual([])
   })
 
   it('is refused, naming nothing, when the store cannot name the site\'s partition', () => {

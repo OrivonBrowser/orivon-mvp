@@ -490,10 +490,16 @@ describe('forgetting what a principal kept inside one profile', () => {
     expect(parts.generationOf(SITE)).toBe(0)
   })
 
-  it('does not rename the partition of a principal that kept nothing', async () => {
+  it('does not rename the partition of an integration that kept and read nothing', async () => {
+    const { parts } = fresh()
+    await createProfileFilesForgetter({ partitions: () => parts, pins: vi.fn(), unpin: vi.fn() })(INTEGRATION, 'nym')
+    expect(parts.generationOf(INTEGRATION, 'nym')).toBe(0)
+  })
+
+  it('renames the partition of a site\'s own principal that kept nothing: its page loads are handed a stamp of it without being recorded', async () => {
     const { parts } = fresh()
     await createProfileFilesForgetter({ partitions: () => parts, pins: vi.fn(), unpin: vi.fn() })(SITE, 'nym')
-    expect(parts.generationOf(SITE, 'nym')).toBe(0)
+    expect(parts.generationOf(SITE, 'nym')).toBe(1)
   })
 })
 
