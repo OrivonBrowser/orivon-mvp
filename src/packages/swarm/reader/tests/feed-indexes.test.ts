@@ -208,6 +208,44 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect(lines).toEqual([])
   })
 
+  it('answers a space held open at the higher of its floor and its row, so a floor the other page committed is never answered below, whether this page followed the feed or not', async () => {
+    const name = freshName()
+    const first = partitionedFeedIndexes(pageStorage(), { name })
+    const second = partitionedFeedIndexes(pageStorage(), { name })
+    // The first page holds the space open: with the floor 5 of one feed, and with no floor of another.
+    first.of('space-1').record(OWNER, TOPIC, 5n)
+    await first.settled()
+    expect(await first.of('space-1').highest(OWNER, topicOf(2))).toBeUndefined()
+    // The second page commits 9 for the feed the first followed, and 4 for the feed it never did.
+    second.of('space-1').record(OWNER, TOPIC, 9n)
+    second.of('space-1').record(OWNER, topicOf(2), 4n)
+    await second.settled()
+    expect(await first.of('space-1').highest(OWNER, TOPIC)).toBe(9n)
+    expect(await first.of('space-1').highest(OWNER, topicOf(2))).toBe(4n)
+    // A floor this page raised and no write has committed is still answered when the row holds a lower one.
+    first.of('space-1').record(OWNER, TOPIC, 12n)
+    expect(await first.of('space-1').highest(OWNER, TOPIC)).toBe(12n)
+  })
+
+  it('answers unavailable when the row of a space held open cannot be read, and answers its floor at the next read', async () => {
+    const name = freshName()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
+    const store = indexes.of('space-1')
+    // Reading the space holds it open, with the floor 5 once it is raised.
+    expect(await store.highest(OWNER, TOPIC)).toBeUndefined()
+    store.record(OWNER, TOPIC, 5n)
+    await indexes.settled()
+    const reading = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementationOnce(() => { throw new Error('the row cannot be read') })
+    try {
+      await expect(store.highest(OWNER, TOPIC)).rejects.toMatchObject({ name: 'ResolutionError', failure: 'unavailable' })
+    } finally {
+      reading.mockRestore()
+    }
+    expect(lines.filter((line) => line.includes('a row could not be read'))).toHaveLength(1)
+    expect(await store.highest(OWNER, TOPIC)).toBe(5n)
+  })
+
   it('holds the bound between the pages when they write at once', async () => {
     const name = freshName()
     const reader = partitionedFeedIndexes(pageStorage(), { name, bounds: { spaces: 3 } })

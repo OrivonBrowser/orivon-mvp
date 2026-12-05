@@ -5,11 +5,12 @@
 // are bounded too, the fullest row losing its oldest floors first, so a site that follows few feeds keeps all of them until every site's row is as full. The bound on rows is the order of the keeps the browser holds for one
 // integration (65,536 stamps), and the floors it allows are what 16 MiB of rows hold at 128 bytes each. A party whose calls carry that many spaces (a call carries the space of the page that makes it, a tab load the space of its site) can still push the oldest rows out: the first line of the log says so, once for each run, in counts.
 // A feed is never read without its floor: a floor that cannot be read (the database does not open, a row does not read) makes `highest` reject as unavailable, nothing is remembered of the failure, and the next read tries again.
-// The node's page shares the database: the floors it saved are taken into the ones this page holds when this page raises one, and a space whose raised floors no write has committed is never let go of from memory.
+// The node's page shares the database: every answer for a space is the higher of the floors this page holds and the row read at that moment (unavailable when the row cannot be read), the floors the other page saved are taken into the
+// ones this page holds when this page raises one, and a space whose raised floors no write has committed is never let go of from memory.
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
 import { MAX_FEEDS_PER_SPACE, SPACES, connect, rowOf, transact } from './floor-database.js'
-import type { Dropped, Held } from './floor-database.js'
+import type { Dropped, Held, Row } from './floor-database.js'
 import { MAX_RETIRED_SPACES, request } from './kept-chunks.js'
 import { readLegacyFloors, removeLegacyFloors, removeLegacySpaces, removeSharedFloors } from './legacy-feed-indexes.js'
 import type { IndexStorage } from './legacy-feed-indexes.js'
@@ -61,8 +62,8 @@ export function memoryFeedIndexes (): FeedIndexStore {
 /** The indexes seen in each space, and the means to drop them when the browser retires or clears the space. */
 export interface PartitionedFeedIndexes {
   /**
-   * The store of `space`: its indexes alone, and none of another's. `highest` answers with a promise for a space whose row is not in memory yet, and the promise rejects as `unavailable` when the row cannot be
-   * read: a feed is not read from zero. A `record` that cannot be written leaves the floors held in memory raised for the run.
+   * The store of `space`: its indexes alone, and none of another's. `highest` answers with a promise for the higher of the floor this page holds and the one the row of the space holds now, so it is never below a floor the
+   * other page committed, and the promise rejects as `unavailable` when the row cannot be read: a feed is not read from zero. A `record` that cannot be written leaves the floors held in memory raised for the run.
    */
   readonly of: (space: string) => FeedIndexStore
   /**
@@ -199,10 +200,27 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     }
   }
 
-  /** The floors of `space`, held open: read from its row when they are not in memory. A row that cannot be read throws, and nothing is held open for it: the next read tries again. */
+  /** The row of `space` as the database holds it now, read in a readonly transaction. Throws when it cannot be read. */
+  const rowNow = async (space: string, found: IDBDatabase): Promise<Row | undefined> => {
+    try {
+      return rowOf(await request(found.transaction(SPACES, 'readonly').objectStore(SPACES).get(space)))
+    } catch (error) {
+      trouble('read')
+      throw error
+    }
+  }
+
+  /**
+   * The floors of `space`, each at the higher of the index this page holds and the one its row holds now, so the answer is never below a floor the other page of the origin has committed, a feed this page never
+   * followed included. A space not held open is read from its row and held open. A row that cannot be read throws, and nothing is held open for it: the next read tries again.
+   */
   const floorsOf = async (space: string, found: IDBDatabase): Promise<Map<string, bigint>> => {
     const floors = open.get(space)
-    if (floors !== undefined) return floors
+    if (floors !== undefined) {
+      const row = await rowNow(space, found)
+      if (row !== undefined) takeIn(floors, row.feeds)
+      return floors
+    }
     if (unwritten.size >= MAX_UNWRITTEN_SPACES) {
       await writeAgain(found)
       if (unwritten.size >= MAX_UNWRITTEN_SPACES) {
@@ -211,14 +229,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       }
     }
     const born = generation
-    let row: ReturnType<typeof rowOf>
-    try {
-      row = rowOf(await request(found.transaction(SPACES, 'readonly').objectStore(SPACES).get(space)))
-    } catch (error) {
-      trouble('read')
-      throw error
-    }
-    const read = new Map(row?.feeds)
+    const read = new Map((await rowNow(space, found))?.feeds)
     // Every space was cleared while the row was read: what it held is not held open.
     if (born === generation) touched(space, read)
     return read
@@ -302,9 +313,11 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
         highest: (owner, topic) => {
           if (dead()) return undefined
           const feed = `${owner}/${topic}`
-          const floors = open.get(space)
-          if (floors !== undefined) return floors.get(feed)
-          return run<bigint | undefined>(async (found) => dead() ? undefined : (await floorsOf(space, found)).get(feed))
+          return run<bigint | undefined>(async (found) => {
+            if (dead()) return undefined
+            const floors = await floorsOf(space, found)
+            return dead() ? undefined : floors.get(feed)
+          })
             .catch(() => { throw new ResolutionError('unavailable', 'the floors of the feeds this site followed cannot be read, and a feed is not read without its floor') })
         },
         record: (owner, topic, index) => {
