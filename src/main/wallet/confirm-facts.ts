@@ -14,6 +14,7 @@ const HEADLINE_CHARS = 160
 const ROW_CHARS = 200
 const MAX_ROWS = 12
 const MAX_CHIPS = 4
+const CUT = '...'
 
 /** The decoder gave nothing: the person is told so, and the request is rated for it by the caller. */
 export const UNREADABLE_FACTS: ConfirmFacts = {
@@ -91,12 +92,21 @@ export function withWarnings (facts: ConfirmFacts, warnings: readonly string[]):
   return { ...facts, chips: fitChips([...warnings.map((text): ConfirmChip => ({ kind: 'danger', text })), ...facts.chips]) }
 }
 
-/** `cautions` the shell adds, as caution chips after every danger chip and before the decoder's own cautions, so a full strip cuts the decoder's last chips and never these; the chips of an installed Crypto come last of all. */
+/** Whether a chip's `text` says what the browser's `ours` says: the same words, or those words cut short with `...` by a facts line too long for the Crypto to write whole. */
+const sameWords = (text: string, ours: string): boolean => text === ours || (text.length > CUT.length && text.endsWith(CUT) && ours.startsWith(text.slice(0, -CUT.length)))
+
+/**
+ * `cautions` the shell adds, as caution chips after every danger chip and before the decoder's own cautions, so a full strip cuts the decoder's last chips and never these; the chips of an installed Crypto come last of all.
+ * A caution that a chip the browser wrote already says is not drawn twice, and a chip (a Crypto's, or a decoder's cut short) that says the same words gives way to the browser's, which stands whatever the Crypto wrote or left out.
+ */
 export function withCautions (facts: ConfirmFacts, cautions: readonly string[]): ConfirmFacts {
-  if (cautions.length === 0) return facts
-  const own = cautions.map((text): ConfirmChip => ({ kind: 'caution', text }))
-  const browser = facts.chips.filter((chip) => chip.quoted !== true)
-  const chips = [...browser.filter((chip) => chip.kind === 'danger'), ...own, ...browser.filter((chip) => chip.kind !== 'danger'), ...facts.chips.filter((chip) => chip.quoted === true)]
+  const said = new Set(facts.chips.filter((chip) => chip.quoted !== true).map((chip) => chip.text))
+  const added = [...new Set(cautions)].filter((text) => !said.has(text))
+  if (added.length === 0) return facts
+  const own = added.map((text): ConfirmChip => ({ kind: 'caution', text }))
+  const kept = facts.chips.filter((chip) => !added.some((text) => sameWords(chip.text, text)))
+  const browser = kept.filter((chip) => chip.quoted !== true)
+  const chips = [...browser.filter((chip) => chip.kind === 'danger'), ...own, ...browser.filter((chip) => chip.kind !== 'danger'), ...kept.filter((chip) => chip.quoted === true)]
   return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
 }
 

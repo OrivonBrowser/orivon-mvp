@@ -100,3 +100,16 @@ export function isOrdinaryEnd (scope: 'renderer' | 'child' | 'network-service', 
   if (reason !== 'killed') return false
   return scope === 'child' || quitting
 }
+
+/** What the end of a page's renderer asks of diagnostics: nothing, a record, or (for an integration host that no record will name) the note that its dump is not to be kept. */
+export type RendererEnd = 'ignore' | 'record' | 'host-end'
+
+/**
+ * Decides what a renderer's end asks of diagnostics. A page whose end is no crash (an ordinary end, a page already destroyed, one Orivon ended itself on the person's word) is not recorded; but a host that Orivon ended itself
+ * or that was destroyed first may still have left a dump, written by the crash `forcefullyCrashRenderer` makes, and a host's memory may hold the seed of an Account, so no record naming it is no reason to keep that dump.
+ */
+export function rendererEnd (end: { readonly reason: string, readonly quitting: boolean, readonly destroyed: boolean, readonly endedOnPurpose: boolean, readonly integrationHost: boolean }): RendererEnd {
+  if (isOrdinaryEnd('renderer', end.reason, end.quitting)) return 'ignore'
+  if (end.destroyed || end.endedOnPurpose) return end.integrationHost ? 'host-end' : 'ignore'
+  return 'record'
+}

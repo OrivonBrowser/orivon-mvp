@@ -126,6 +126,23 @@ describe('cautions the shell adds', () => {
     const mixed = { headline: 'h', rows: [], chips: [theirs[0] as typeof theirs[0], chip('danger', 'browser danger'), chip('caution', 'browser caution')] }
     expect(withCautions(mixed, ['mine']).chips).toEqual([chip('danger', 'browser danger'), chip('caution', 'mine'), chip('caution', 'browser caution'), theirs[0]])
   })
+
+  it('draw a caution the browser\'s own chips already say once, and let an installed Crypto\'s chip of the same words give way to it', () => {
+    const decoder = { headline: 'h', rows: [], chips: [chip('caution', 'said'), chip('danger', 'd1')] }
+    expect(withCautions(decoder, ['said', 'said'])).toBe(decoder)
+    expect(withCautions(decoder, ['said', 'new']).chips).toEqual([chip('danger', 'd1'), chip('caution', 'new'), chip('caution', 'said')])
+    const theirs = (text: string) => ({ ...chip('caution', text), quoted: true as const })
+    const crypto = { headline: 'h', rows: [], chips: [theirs('said'), theirs('only theirs')] }
+    expect(withCautions(crypto, ['said']).chips).toEqual([chip('caution', 'said'), theirs('only theirs')])
+  })
+
+  it('count a chip cut short with three dots as the words it was cut from, whoever cut it, and no other chip that begins the same', () => {
+    const long = 'This token is not one the browser knows: the amount is in its smallest unit'
+    const theirs = (text: string) => ({ ...chip('caution', text), quoted: true as const })
+    const facts = { headline: 'h', rows: [], chips: [theirs('This token is not one the browser knows: the amount is in its...'), theirs('This token is not one the browser knows: a different end'), theirs('...')] }
+    expect(withCautions(facts, [long]).chips).toEqual([chip('caution', long), theirs('This token is not one the browser knows: a different end'), theirs('...')])
+    expect(withCautions({ headline: 'h', rows: [], chips: [chip('caution', 'This token is not one the browser knows: the amount is in its...')] }, [long]).chips).toEqual([chip('caution', long)])
+  })
 })
 
 describe('notes that came with the request', () => {

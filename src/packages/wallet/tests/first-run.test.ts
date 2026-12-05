@@ -21,6 +21,17 @@ describe('the first run of the Account', () => {
     expect(NEEDS_SETUP_WORDS.length).toBeLessThanOrEqual(80)
   })
 
+  it('makes no account in a private window, whose secrets seal nothing: available() is false and encrypt refuses, even if the answer to available() were yes', async () => {
+    // The broker answers a private session so (`src/broker/tests/secrets-lent-seed.test.ts`): the Account's host there cannot keep a phrase, so its empty book stays empty.
+    const sealsNothing = fakeSecrets(false)
+    const book = rig({ secrets: sealsNothing })
+    expect(await runFirst({ book: book.book, provider: book.provider })).toBe('needs-setup')
+    const stale = rig({ secrets: Object.assign(fakeSecrets(false), { available: async () => await Promise.resolve(true) }) })
+    expect(await runFirst({ book: stale.book, provider: stale.provider })).toBe('needs-setup')
+    expect(await stale.store.list()).toEqual([])
+    expect(stale.secrets.sealed).toEqual([])
+  })
+
   it('keeps a test build\'s phrase in memory instead, sealing nothing and writing nothing', async () => {
     const { book, provider, store, secrets, call } = rig({ secrets: fakeSecrets(false) })
     expect(await runFirst({ book, provider, testPhrase: HARDHAT })).toBe('test-account')

@@ -178,6 +178,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
           if (spec.route === undefined) backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
             open: async () => {
+              const packageName = ctx.integrationInstall?.packageNames.of(spec.origin)?.name
               const host = await openHostView({
                 origin: spec.origin,
                 declarationId: spec.declarationId,
@@ -191,6 +192,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 egress: spec.egress,
                 tunnel: spec.tunnel,
                 ...(spec.agent === true ? { agent: true } : {}),
+                // A test build hands a page host the value it was given under the name of its own package, and no other (`orivonIntegration.testValue`).
+                ...(packageName === undefined ? {} : { packageName }),
                 ...(spec.component === undefined ? {} : { component: spec.component }),
                 beforeLoad: (contents) => {
                   hostContents = contents

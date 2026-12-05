@@ -11,19 +11,26 @@ async function seam (enabled: boolean) {
 }
 
 describe('the test values of an integration host', () => {
-  it('are read from the variable in a build with the developer grant, as the text entries of a JSON object', async () => {
+  it('are read from the variable in a build with the developer grant: the text a host\'s own package was given, and no other entry', async () => {
     const { testValuesOf } = await seam(true)
-    expect(testValuesOf({ ORIVON_TEST_INTEGRATION_VALUES: VALUES })).toEqual({ 'orivon.fixture': 'a phrase' })
+    expect(testValuesOf({ ORIVON_TEST_INTEGRATION_VALUES: VALUES }, 'orivon.fixture')).toEqual({ 'orivon.fixture': 'a phrase' })
+  })
+
+  it('never hand a host the value of another package, a name it inherits, a value that is not text, or any when it names no package', async () => {
+    const { testValuesOf } = await seam(true)
+    const env = { ORIVON_TEST_INTEGRATION_VALUES: VALUES }
+    for (const own of ['orivon.other', 'nested', 'toString', '__proto__', 'orivon.absent', '']) expect(testValuesOf(env, own), own).toBeUndefined()
+    expect(testValuesOf(env, undefined)).toBeUndefined()
   })
 
   it('are none for a variable that is unset, empty, not JSON or not an object', async () => {
     const { testValuesOf } = await seam(true)
-    for (const value of [undefined, '', '  ', '{', '[]', '"text"', 'null']) expect(testValuesOf({ ORIVON_TEST_INTEGRATION_VALUES: value }), String(value)).toBeUndefined()
+    for (const value of [undefined, '', '  ', '{', '[]', '"text"', 'null']) expect(testValuesOf({ ORIVON_TEST_INTEGRATION_VALUES: value }, 'orivon.fixture'), String(value)).toBeUndefined()
   })
 
   it('are none in a build without the developer grant, whatever the variable holds', async () => {
     const { testValuesOf } = await seam(false)
-    expect(testValuesOf({ ORIVON_TEST_INTEGRATION_VALUES: VALUES })).toBeUndefined()
+    expect(testValuesOf({ ORIVON_TEST_INTEGRATION_VALUES: VALUES }, 'orivon.fixture')).toBeUndefined()
   })
 
   it('stand one function that answers a name it holds and nothing else, never one an object inherits', async () => {

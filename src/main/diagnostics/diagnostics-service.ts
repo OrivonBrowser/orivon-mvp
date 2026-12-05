@@ -37,6 +37,9 @@ export type LogSource = 'current' | 'previous' | 'none'
 /** The one line a report carries in place of a log that is gone, so a reader knows it is not missing by mistake. */
 export const LOG_GONE_LINE = '--- the log of that run is no longer kept ---'
 
+/** How many ends of an integration host with no record are remembered: ends are rare, and a dump a few minutes late is the one they are kept for. */
+const HOST_ENDS_KEPT = 32
+
 export interface NewCrash {
   readonly kind: CrashKind
   readonly process: string
@@ -61,6 +64,8 @@ export class DiagnosticsService {
   private running: RunMarker | undefined
   private ended = false
   private windowEnd = false
+  /** When integration hosts ended with no record to name it (the newest `HOST_ENDS_KEPT`), so a dump written about then is still taken for a host's. */
+  private readonly hostEnds: number[] = []
 
   constructor (private readonly env: ServiceEnv) {
     this.sessionId = idFromBytes(env.randomBytes(8))
@@ -154,15 +159,22 @@ export class DiagnosticsService {
     }
     this.store.add(record, this.env.now())
     this.logFile.flush()
-    if (isHostCrash(record)) this.dropHostDumps()
+    this.dropHostDumps()
     return record
   }
 
   /** Deletes the dumps of an integration host's crashes, which may hold the seeds of an Account: the record stays, with no dump to offer. Crashpad writes a dump before the process is reported gone, but a late one is found at the next ask or start. */
   private dropHostDumps (): void {
     const records = this.store.list()
-    if (!records.some(isHostCrash)) return
-    removeDumps(hostDumps(records, listDumps(this.env.crashDumpsDir)))
+    if (this.hostEnds.length === 0 && !records.some(isHostCrash)) return
+    removeDumps(hostDumps(records, listDumps(this.env.crashDumpsDir), this.hostEnds))
+  }
+
+  /** An integration host ended and no crash record names it (Orivon ended it, or its page was already gone): the dumps written about now are deleted as a host's, since nothing else would class them. */
+  noteHostEnd (): void {
+    this.hostEnds.push(this.env.now())
+    if (this.hostEnds.length > HOST_ENDS_KEPT) this.hostEnds.shift()
+    this.dropHostDumps()
   }
 
   /** An error that ends the process. Written synchronously, because nothing runs after it; only the first of a run is kept. */

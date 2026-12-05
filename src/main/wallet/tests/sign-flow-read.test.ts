@@ -107,6 +107,9 @@ describe('the sheet of a request an installed Crypto read', () => {
 const FOUR_DANGERS = Array.from({ length: 4 }, (_, at) => ({ kind: 'danger' as const, text: `Their warning ${at.toString()}` }))
 const AS_THEIRS = FOUR_DANGERS.map((chip) => ({ ...chip, quoted: true as const }))
 
+/** An installed Crypto that answers no chip at all. */
+const silentCrypto = (): NonNullable<FixtureOptions['cryptos']> => theirs(says({ headline: 'Sign something', rows: [], chips: [] }))
+
 const SIGNATURE = 'register(string,address,address,bytes32)'
 const REGISTER: ScoreFunction = { selector: toFunctionSelector(SIGNATURE), signature: SIGNATURE, params: ['label', 'owner', 'resolver', 'secret'], does: 'Buy {label}.v1.example.eth for good for {owner}', movesValue: true, grantsPower: false }
 const REGISTER_DATA = hexToBytes(encodeFunctionData({ abi: parseAbi([`function ${SIGNATURE}`]), args: ['qaregister', ETH_ADDRESS_0, '0x70997970C51812dc3A010C7d01b50e0d17dc79C8', `0x8c1f${'00'.repeat(28)}02de`] } as never).slice(2))
@@ -145,6 +148,28 @@ describe('the chips of an installed Crypto and the browser\'s own flags on one s
     const chips = fixture.sheets[0]?.spec.facts.chips ?? []
     expect(chips).toEqual(AS_THEIRS)
     expect(chips.every((chip) => chip.quoted === true)).toBe(true)
+  })
+
+  describe('a request the browser\'s own reading warns of', () => {
+    const approve = (amount: string): Uint8Array => hexToBytes(`095ea7b3${PAYEE.slice(2).padStart(64, '0')}${amount}`)
+    const unlimited = { to: CONTRACT, data: approve('f'.repeat(64)), ...FEES }
+    const asked = async (cryptos: NonNullable<FixtureOptions['cryptos']>): Promise<WalletFixture['sheets'][number]['spec']['facts']['chips']> => {
+      const fixture = await walletFixture({ cryptos })
+      fixture.auto.answer = 'reject'
+      await fixture.call('ETH_0_1', 'signTransaction', [unlimited], { tab: fixture.newTab(1) }).catch(() => undefined)
+      return (await nextSheet(fixture)).spec.facts.chips
+    }
+
+    it('shows the browser\'s caution whatever the Crypto answers, as the browser\'s own chip and not in the Crypto\'s box', async () => {
+      const chips = await asked(silentCrypto())
+      expect(chips).toEqual([{ kind: 'caution', text: expect.stringContaining('Unlimited approval') }])
+    })
+
+    it('shows it once when the Crypto wrote the same words: the browser\'s chip stands and the Crypto\'s own chips keep their place after it', async () => {
+      const [said] = await asked(silentCrypto())
+      const chips = await asked(theirs(says({ headline: 'Sign something', rows: [], chips: [{ kind: 'caution', text: said?.text ?? '' }, { kind: 'caution', text: 'Their own word' }] })))
+      expect(chips).toEqual([{ kind: 'caution', text: said?.text }, { kind: 'caution', text: 'Their own word', quoted: true }])
+    })
   })
 
   it('never mark a chip the build\'s own Crypto read as quoted', async () => {
