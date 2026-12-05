@@ -98,6 +98,17 @@ function componentHost (origin: string, declaration: Integration, functionsOf: F
   return component === null ? null : { entryUrl: `${origin}${COMPONENT_DOCUMENT_PATH}`, component, module: { module: declaration.module, hash: declaration.hash, ...(libraries.sources.length === 0 ? {} : { libraries: libraries.sources }) } }
 }
 
+/** Whether a row of `principal` and its record of what was accepted hold different declarations: the files the record pins were made for its declaration, so a host over the pair would run another one. */
+function rowsSplitFromRecord (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, principal: Principal): boolean {
+  const grant = integrations.grants.get(principal)
+  return grant !== undefined && integrations.entries().some((row) => !row.builtIn && row.principal === principal && row.declarationHash !== grant.declarationHash)
+}
+
+/** Why a start that read no spec for `principal` read none, when its row and its record hold different declarations: the words name no principal and no site, since a private session's line says them. */
+export function whyHostsSplit (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, principal: Principal): string | undefined {
+  return rowsSplitFromRecord(integrations, principal) ? 'its row and its record of what was accepted hold different declarations, so it stays off until it is removed and added again' : undefined
+}
+
 /** What `installedHostSpec` is told of a row and a record that hold different declarations: one line for each principal for the run, however often its spec is read. */
 export function sayHostsSplitOnce (say: (message: string) => void): (principal: Principal) => void {
   const told = new Set<Principal>()
@@ -129,7 +140,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (grant?.bundleHash === undefined) return null
   // The files the record pins were made for its declaration: a row that holds another one (an update taken back that left the rows or the records as it wrote them) would run that declaration over them.
   // The same test as `gateways-in-force.ts` makes of a record before it takes the grant on, so no write of the record or start after a stop can run the pair.
-  if (rows.some((row) => row.declarationHash !== grant.declarationHash)) {
+  if (rowsSplitFromRecord(integrations, principal)) {
     mixed(principal)
     return null
   }

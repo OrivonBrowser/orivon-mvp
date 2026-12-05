@@ -7,7 +7,7 @@ import type { LoaderStorage } from '../../../loader/index.js'
 import { GrantStore } from '../../integrations/grant-store.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
 import { ORIGIN, grantFor, installed, profile, seeded } from '../../integrations/tests/support.js'
-import { installedHostSpec, sayHostsSplitOnce } from '../installed-host-spec.js'
+import { installedHostSpec, sayHostsSplitOnce, whyHostsSplit } from '../installed-host-spec.js'
 
 const HASH = 'b'.repeat(64)
 const BUNDLES = {} as unknown as LoaderStorage
@@ -62,5 +62,27 @@ describe('the line a host that does not start over such a pair is told by', () =
     say(integrationPrincipal(ORIGIN, 'other')!)
     expect(lines).toHaveLength(2)
     expect(lines[0]).toContain(principal)
+  })
+})
+
+describe('the reason a start gives when it reads no spec over such a pair', () => {
+  const view = (grants: GrantStore, entries: ReturnType<typeof seeded>) => ({ entries: () => entries, grants } as unknown as Pick<IntegrationsService, 'entries' | 'grants'>)
+
+  it('says the split, whichever of the two went back, in words that name no principal and no site', () => {
+    const rowsEarlier = mixed()
+    const words = whyHostsSplit(view(rowsEarlier.grants, seeded(installed(earlier, 'BTC_NET_0_1'))), principal)
+    expect(words).toContain('hold different declarations')
+    expect(words).not.toContain(principal)
+    expect(words).not.toContain(ORIGIN)
+    const grants = new GrantStore(profile(), { writable: false, log: () => {} })
+    grants.put(grantFor(earlier, ORIGIN, { bundleHash: HASH }))
+    expect(whyHostsSplit(view(grants, seeded(installed(update, 'BTC_NET_0_1'))), principal)).toBe(words)
+  })
+
+  it('says nothing for a row and a record that hold the same declaration, or an integration with no record', () => {
+    const grants = new GrantStore(profile(), { writable: false, log: () => {} })
+    expect(whyHostsSplit(view(grants, seeded(installed(earlier, 'BTC_NET_0_1'))), principal)).toBeUndefined()
+    grants.put(grantFor(earlier, ORIGIN, { bundleHash: HASH }))
+    expect(whyHostsSplit(view(grants, seeded(installed(earlier, 'BTC_NET_0_1'))), principal)).toBeUndefined()
   })
 })

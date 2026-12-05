@@ -33,7 +33,7 @@ import { createHidRevocation } from './hid-revoke.js'
 import { panelMayUseCamera } from './account-panel.js'
 import { bindIntegrationCamera } from '../sessions/integration-camera.js'
 import { openedHostOf, openHostView } from './host-view.js'
-import { installedHostSpec, sayHostsSplitOnce } from './installed-host-spec.js'
+import { installedHostSpec, sayHostsSplitOnce, whyHostsSplit } from './installed-host-spec.js'
 import { panelOpen } from './panel-open.js'
 import { closePanelsOf } from './panel-view.js'
 import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
@@ -257,7 +257,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       manager = createLifetimeManager({
         pool: made,
         specOf: lifetimeSpecOf,
-        whyNone: (principal) => removal.holds(principal) ? removal.whyHeld(principal) ?? 'its removal is under way' : undefined,
+        whyNone: (principal) => removal.holds(principal) ? removal.whyHeld(principal) ?? 'its removal is under way' : whyHostsSplit(integrations, principal),
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         live: (principal) => made.live().includes(principal),
         installed: installedPrincipals,
