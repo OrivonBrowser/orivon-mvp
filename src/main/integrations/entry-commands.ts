@@ -134,7 +134,7 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
       const use = planned.find((each) => each.code === code)
       // A group the integration cannot do without is a label; one the install would not offer now is not a switch to turn on.
       if (row === undefined || use === undefined || row.required || (on && !row.switchable)) return INVALID
-      // A group the record already reads off is taken away in the broker all the same: a failed undo of an update leaves the groups it narrowed there, and revoking is idempotent.
+      // A group the record already reads off is taken away in the broker all the same, since revoking is idempotent: the person can take back what the entry cannot show them.
       const unchanged = row.on === on
       if (unchanged && on) return OK
       // A grant given for a standard the person switched off would serve nothing: it is given once the standard is on. Taking one away is never refused.
