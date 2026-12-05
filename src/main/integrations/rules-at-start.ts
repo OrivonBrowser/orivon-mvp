@@ -76,7 +76,7 @@ function note (principal: string, type: Integration['type'], refusal: RuleRefusa
  * cannot serve the code and what it reaches is not known, so no host of it runs to answer a site with what it holds; its grants, record and rows stay as they are for a
  * start that holds the definition.
  * A private session is judged the same way and writes nothing: its stores keep a change in memory over the copy of the profile it was given, so the grants a rule refuses are not live in
- * the window, and no start is allowed of an integration that has a refusal there whatever its row says.
+ * the window, and no start is allowed of an integration that cannot do without a refused use there whatever its row says; one whose refused use is optional starts without the use, as in a normal window.
  */
 export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, leftAlone, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
   const found: RuleRefusal[] = []
@@ -132,7 +132,11 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         log(`[integrations] the record of ${principal} was not changed, so the next start takes the groups away again: ${String(error)}`)
       }
     }
-    if (integrations.privateSession && refused.size > 0) refuseStarts(principal, PRIVATE_REFUSED)
+    // A private window runs what a normal window runs: an integration whose refused use is optional starts without it, and one that cannot do without it is not started.
+    if (integrations.privateSession && needed) {
+      refuseStarts(principal, PRIVATE_REFUSED)
+      log(`[integrations] ${principal} is not started in this private window: a rule of this version refused a use it cannot do without`)
+    }
     // A group the broker still holds is live for whatever runs, and the person may switch the row back on: no host starts whether or not the row could be turned off.
     if (unremoved) {
       notRegistered.add(principal)

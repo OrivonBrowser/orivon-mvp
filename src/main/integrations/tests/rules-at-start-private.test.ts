@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { setPrivateWindows } from '../../../integrations/registry-edit.js'
+import { createRemovalHold, heldCondition } from '../../integration-host/removal-hold.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { recheckInstalledRules } from '../rules-at-start.js'
 import { withUses } from './plan-support.js'
@@ -36,16 +37,17 @@ function privateWindow (declaration: Integration, key: string, uses: ReadonlyArr
   for (const { code, groups } of uses) made.ledger.grant(PRINCIPAL, code, groups, { duration: 'remembered', askedAtInstall: true })
   const refused: string[] = []
   const logged: string[] = []
+  const hold = createRemovalHold()
   const run = (): ReturnType<typeof recheckInstalledRules> =>
-    recheckInstalledRules({ integrations: made.integrations, standards: { view: made.registry.view }, use: made.use, refuseStarts: (principal) => refused.push(principal), log: (message) => logged.push(message) })
-  return { profile, made, before, refused, logged, run }
+    recheckInstalledRules({ integrations: made.integrations, standards: { view: made.registry.view }, use: made.use, refuseStarts: (principal, why) => { refused.push(principal); hold.refuse(principal, why) }, log: (message) => logged.push(message) })
+  return { profile, made, before, refused, logged, hold, run }
 }
 
 describe('a private window holds an installed integration to the rules of this version', () => {
   const declaration = { ...withUses(nodeDeclaration('price', ['ETH_PRICE_0_1']), 'ETH_0_1'), capabilities: {} }
 
   it('has a grant a rule refuses taken from the broker, and the row turned off, in the window', () => {
-    const { made, refused, run } = privateWindow(declaration, 'ETH_PRICE_0_1', [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
+    const { made, refused, logged, run } = privateWindow(declaration, 'ETH_PRICE_0_1', [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
     expect(made.integrations.entries().find((entry) => entry.principal === PRINCIPAL)?.state).toBe('on')
     expect(ADDRESS_GROUPS.every((group) => made.ledger.has(PRINCIPAL, 'ETH_0_1', group))).toBe(true)
     const { refusals } = run()
@@ -53,8 +55,22 @@ describe('a private window holds an installed integration to the rules of this v
     expect(refusals[0]).toMatchObject({ principal: PRINCIPAL, code: 'ETH_0_1', turnedOff: true })
     expect(ADDRESS_GROUPS.some((group) => made.ledger.has(PRINCIPAL, 'ETH_0_1', group))).toBe(false)
     expect(made.integrations.entries().find((entry) => entry.principal === PRINCIPAL)?.state).toBe('off')
-    // Nothing of it starts in the window, whatever the row says.
+    // Nothing of it starts in the window, whatever the row says, and the log says so.
     expect(refused).toEqual([PRINCIPAL])
+    expect(logged.join('\n')).toContain(`${PRINCIPAL} is not started in this private window`)
+  })
+
+  it('starts an integration whose refused use is optional without that use, as a normal window does, and its row does not say a use was held', () => {
+    const optional = { ...withUses(nodeDeclaration('price', ['ETH_PRICE_0_1']), { code: 'ETH_0_1', optional: true }), capabilities: {} }
+    const { made, refused, logged, hold, run } = privateWindow(optional, 'ETH_PRICE_0_1', [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
+    const { refusals, notRegistered } = run()
+    expect(refusals[0]).toMatchObject({ principal: PRINCIPAL, code: 'ETH_0_1', turnedOff: false })
+    expect(ADDRESS_GROUPS.some((group) => made.ledger.has(PRINCIPAL, 'ETH_0_1', group))).toBe(false)
+    expect(made.integrations.entries().find((entry) => entry.principal === PRINCIPAL)?.state).toBe('on')
+    expect(refused).toEqual([])
+    expect([...notRegistered]).toEqual([])
+    expect(heldCondition(hold, () => undefined)(PRINCIPAL)).toBeUndefined()
+    expect(logged.join('\n')).not.toContain('is not started')
   })
 
   it('writes nothing of it to the profile: its files, and the grants a normal session reads from them, are as they were', () => {
