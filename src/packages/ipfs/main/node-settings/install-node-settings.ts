@@ -3,11 +3,11 @@
 // its own directory, so a private session started from that window starts from it as it starts from the settings. A private session writes the file only in a directory made as a private
 // session's is, never the profile's. Tied to Electron only through the folder it is given.
 import { mkdirSync, readFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../../../broker/adapters/atomic-write.js'
 import { setNodeSettings } from '../../../../main/announce/node-settings-hook.js'
 import { PACKAGE_PREFERENCES_DIR } from '../../../../main/launch/package-preferences.js'
-import { isPrivateDirName } from '../../../../main/launch/private-session.js'
+import { isPrivateDir } from '../../../../main/launch/private-session.js'
 import { NODE_SETTINGS_FILE } from '../../node-settings-file.js'
 import { createNodeSettings } from './node-settings.js'
 import type { InstalledNodeSettings, NodeSettingsFile } from './node-settings.js'
@@ -18,6 +18,8 @@ export interface NodeSettingsInputs {
   /** The profile's folder, or in a private session its own directory; without it, or in a private session handed a directory that is not one made for it, the values last for the run. */
   readonly folder: string | undefined
   readonly isPrivate: boolean
+  /** The temp folder a private session's directory is made in, the system's by default. */
+  readonly tmp?: string
   readonly log?: (line: string) => void
 }
 
@@ -44,11 +46,11 @@ function fileIn (folder: string): NodeSettingsFile {
 }
 
 /** Makes the package's settings and gives core's readers the way to them. */
-export function installNodeSettings ({ folder, isPrivate, log = (line) => { console.log(line) } }: NodeSettingsInputs): InstalledNodeSettings {
+export function installNodeSettings ({ folder, isPrivate, tmp, log = (line) => { console.log(line) } }: NodeSettingsInputs): InstalledNodeSettings {
   const file = folder === undefined ? undefined : fileIn(folder)
   // A private session's folder is its own directory, deleted when it ends: the file there is its copy of the profile's, and its changes go into that copy. Handed any other folder it
   // keeps them in memory, started from what the folder holds, so nothing it holds can reach a profile.
-  const writesHere = !isPrivate || (folder !== undefined && isPrivateDirName(basename(folder)))
+  const writesHere = !isPrivate || (folder !== undefined && isPrivateDir(folder, tmp))
   const settings = writesHere ? createNodeSettings(file, log) : createNodeSettings(undefined, log, file?.read())
   setNodeSettings(settings)
   return settings

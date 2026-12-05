@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { everywhereBeforeReady, readSettingBeforeReady, settingsFileProblem } from '../../settings/settings-file.js'
 import { MAX_PREFERENCE_BYTES, PACKAGE_PREFERENCES_DIR } from '../package-preferences.js'
-import { GRACE_MS, createPrivateDir, isPrivateDirName, markPrivate, removeAfterExit, removePrivateDir, sweepPrivateDirs } from '../private-session.js'
+import { GRACE_MS, createPrivateDir, isPrivateDir, isPrivateDirName, markPrivate, removeAfterExit, removePrivateDir, sweepPrivateDirs } from '../private-session.js'
 
 let root: string
 let tmp: string
@@ -27,6 +27,15 @@ describe('a private session\'s directory', () => {
     expect(isPrivateDirName(dir.slice(tmp.length + 1))).toBe(true)
     if (process.platform !== 'win32') expect((await stat(dir)).mode & 0o777).toBe(0o700)
     expect(createPrivateDir(home, home, tmp)).not.toBe(dir)
+  })
+
+  it('is told by its place and its name together: a name shaped like one, or a place that is the temp folder, is not enough', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    expect(isPrivateDir(dir, tmp)).toBe(true)
+    expect(isPrivateDir(join(home, dir.slice(tmp.length + 1)), tmp), 'a name shaped like a private directory, elsewhere').toBe(false)
+    expect(isPrivateDir(join(tmp, 'Downloads'), tmp), 'in the temp folder, with another name').toBe(false)
+    expect(isPrivateDir(join(dir, 'inner'), tmp), 'below one').toBe(false)
+    expect(isPrivateDir(dir, home), 'beside another temp folder').toBe(false)
   })
 
   it('begins with the settings, shortcuts and search engines of the profile that opened it and the light client\'s checkpoint, and nothing else', async () => {

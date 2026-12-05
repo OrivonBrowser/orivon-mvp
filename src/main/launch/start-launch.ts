@@ -6,7 +6,7 @@
 // could not be moved.
 import { existsSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { join } from 'node:path'
 import type { App } from 'electron'
 import { parseLaunch, switchesOf } from './launch-context.js'
 import { SOURCE_PROGRAM } from './program-names.js'
@@ -14,7 +14,7 @@ import type { Launch } from './launch-context.js'
 import { launchData, requestFromArgv } from './launch-request.js'
 import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
 import { copyPrivateIntegrations } from './private-integrations.js'
-import { createPrivateDir, isPrivateDirName, markPrivate } from './private-session.js'
+import { createPrivateDir, isPrivateDir, markPrivate } from './private-session.js'
 import { ProfileStore } from './profile-store.js'
 import type { PeerSource } from './peer-spawn.js'
 
@@ -84,7 +84,7 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
     profileId = launch.id
   } else if (launch.kind === 'private') {
     // The directory of a private session is deleted when it ends, so one named on a command line must be one this browser made.
-    if (launch.dir !== null && (dirname(resolve(launch.dir)) !== resolve(tmp) || !isPrivateDirName(basename(launch.dir)) || !existsSync(launch.dir))) {
+    if (launch.dir !== null && (!isPrivateDir(launch.dir, tmp) || !existsSync(launch.dir))) {
       return fail('that is not the directory of a private session')
     }
     if (launch.dir === null) {

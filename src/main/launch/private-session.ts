@@ -76,10 +76,16 @@ export function markPrivate (dir: string, pid: number, now = Date.now(), uptimeS
 
 export const isPrivateDirName = (name: string): boolean => NAME.test(name)
 
+/** Whether `path` is where and as a private session's directory is made: directly in the temp folder `tmp`, named as mkdtemp names it. A name alone is no proof, as one can be given to any folder. */
+export const isPrivateDir = (path: string, tmp = tmpdir()): boolean => {
+  const target = resolve(path)
+  return dirname(target) === resolve(tmp) && isPrivateDirName(basename(target))
+}
+
 /** Removes a private directory: only one made here (named as mkdtemp names it, directly under the temp directory, no link). */
 export function removePrivateDir (dir: string, tmp = tmpdir()): boolean {
   const target = resolve(dir)
-  if (dirname(target) !== resolve(tmp) || !isPrivateDirName(basename(target))) return false
+  if (!isPrivateDir(target, tmp)) return false
   try {
     if (!lstatSync(target).isDirectory()) return false
     // Retried: on Windows a file Chromium has just closed is briefly still open.
@@ -98,7 +104,7 @@ const CLEANER = 'n=0; while kill -0 "$1" 2>/dev/null && [ "$n" -lt 60 ]; do n=$(
  * not one made here; the caller then removes it itself and the sweep takes what is left. */
 export function removeAfterExit (dir: string, pid: number, tmp = tmpdir(), platform: NodeJS.Platform = process.platform, spawn: typeof nodeSpawn = nodeSpawn): boolean {
   const target = resolve(dir)
-  if (platform === 'win32' || dirname(target) !== resolve(tmp) || !isPrivateDirName(basename(target))) return false
+  if (platform === 'win32' || !isPrivateDir(target, tmp)) return false
   try {
     const cleaner = spawn('/bin/sh', ['-c', CLEANER, 'orivon-private-cleanup', String(pid), target], { detached: true, stdio: 'ignore' })
     cleaner.on('error', () => {})
