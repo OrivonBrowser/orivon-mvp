@@ -34,6 +34,8 @@ export interface HostProcessDeps {
   readonly open: () => Promise<OpenedHost>
   readonly channel: () => HostChannel
   readonly log?: (message: string) => void
+  /** Writes `text` for a log and for the caller of `opened`: the engine's reason for a host that did not open quotes the address it was asked to load, which a private session must not keep. */
+  readonly hide?: (text: string) => string
 }
 
 /** How a start ended: the document is up and holds its channel, or the host could not be made. */
@@ -108,6 +110,8 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
     for (const message of queued.splice(0)) channel.port1.postMessage(message)
   }
 
+  const hidden = (text: string): string => deps.hide?.(text) ?? text
+
   const result = deps.open().then(
     (host): HostOpened => {
       opened = host
@@ -120,14 +124,14 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
       return { ok: true }
     },
     (error: unknown): HostOpened => {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = hidden(error instanceof Error ? error.message : String(error))
       deps.log?.(`[integration-host] a host could not be opened: ${reason}`)
       finish(FAILED_EXIT_CODE)
       return { ok: false, reason }
     }
   ).catch((error: unknown): HostOpened => {
     finish(FAILED_EXIT_CODE)
-    return { ok: false, reason: String(error) }
+    return { ok: false, reason: hidden(String(error)) }
   })
 
   return {

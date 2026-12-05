@@ -38,6 +38,7 @@ import { panelOpen } from './panel-open.js'
 import { closePanelsOf } from './panel-view.js'
 import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
 import { createOffSwitch, integrationNotOff } from './integration-off.js'
+import { hideSite } from './host-label.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
@@ -192,6 +193,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
               return openedHostOf(host)
             },
             channel: () => new MessageChannelMain() as unknown as HostChannel,
+            hide: (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession),
             log: (message) => { console.warn(message) }
           })
           if (spec.tunnel) {
@@ -257,6 +259,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         installed: installedPrincipals,
         nameOf: (principal) => integrations.entries().find((entry) => entry.principal === principal)?.name,
         ...(testIdleMs() === undefined ? {} : { idleMs: testIdleMs() as number }),
+        privateSession: ctx.privateSession,
         log: (message) => { console.warn(message) }
       })
       lifetime = manager

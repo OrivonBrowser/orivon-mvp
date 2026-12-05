@@ -10,6 +10,7 @@ import type { HostedCondition, LifetimeEvent, LifetimeState } from '../../integr
 import { RETRY_AFTER_MS, createStrikes, failingWords } from '../../integrations/strikes.js'
 import type { Failing, ProviderOutcomes, StrikeKind, Strikes } from '../../integrations/strikes.js'
 import { createConditionReports } from './condition-reports.js'
+import { hostLabelsIn } from './host-label.js'
 import type { AcquireResult, HostEvent, HostPool, HostSpec } from './host-pool.js'
 
 /** A code the host's document refused to take because its implementation lacks `missing`, functions of the standard that were added after it was built. */
@@ -80,6 +81,8 @@ export interface LifetimeDeps {
   readonly now?: () => number
   /** Calls `run` once after `ms`; returns the stop. */
   readonly setTimer?: (run: () => void, ms: number) => () => void
+  /** This process is a private session: every principal a line of the log names is written as its kind and a hash of the run (`host-label.ts`), never with the site that offered it. */
+  readonly privateSession?: boolean
   readonly log?: (message: string) => void
 }
 
@@ -110,7 +113,10 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const now = deps.now ?? Date.now
   const idleMs = deps.idleMs ?? IDLE_MS
   const setTimer = deps.setTimer ?? realTimer
-  const log = deps.log ?? (() => {})
+  const write = deps.log ?? (() => {})
+  const privateSession = deps.privateSession === true
+  // Every line passes here, the condition reports' too, so no line of a private session names a site, whoever built its words.
+  const log = (message: string): void => { write(hostLabelsIn(message, privateSession)) }
   const lives = new Map<Principal, Life>()
   /** The functions the document of a host lacked, by code, as the host told. */
   const lacks = new Map<Principal, Map<string, readonly string[]>>()
