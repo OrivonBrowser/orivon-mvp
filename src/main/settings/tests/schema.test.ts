@@ -129,10 +129,11 @@ describe('the settings schema', () => {
     expect(describeSettings().find((d) => d.key === 'appearance.newTabBrightness')).toEqual({ key: 'appearance.newTabBrightness', kind: 'int', default: 80, min: 20, max: 180 })
   })
 
+  // The browser's own order holds no IPFS row: the package that serves IPFS declares its node row On and its gateways row asked (`carried-modes.test.ts`, the package's `declaration.test.ts`).
   it('leaves the load order to the registry, and reads IPFS from a lookup service unless told otherwise', () => {
     expect('web3.loadOrder' in SETTINGS).toBe(false)
     expect('web3.ipfsSource' in SETTINGS).toBe(false)
-    expect(ipfsSourceOf(DEFAULT_LOAD_ORDER)).toBe('node')
+    expect(ipfsSourceOf(DEFAULT_LOAD_ORDER)).toBeUndefined()
     expect(SETTINGS['web3.ipfsLookupService']).toEqual({ kind: 'bool', default: true })
   })
 

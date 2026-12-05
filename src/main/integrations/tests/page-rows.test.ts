@@ -5,6 +5,7 @@ import type { IntegrationHealth } from '../../../integrations/health.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import type { Integration } from '../../../contracts/index.js'
 import { addWidget } from '../../../integrations/registry-edit.js'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { engineRowOf } from '../../../integrations/engine-order.js'
 import { OTHER_ORIGIN, ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, resolverDeclaration, seeded } from './support.js'
 
@@ -50,8 +51,9 @@ describe('expectedKeys', () => {
     expect(expectedKeys('name-resolution', MODULES)).toEqual([])
   })
 
-  it('lists the record types a site can be loaded from for the sources of the load order', () => {
-    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http'])
+  // The browser carries no IPFS source: the package that serves it declares its rows, and a record type is listed from the rows the registry holds (`carried-modes.test.ts`).
+  it('lists the record types a site can be loaded from for the sources of the load order the browser carries or a page can bring', () => {
+    expect(expectedKeys('data-gathering', MODULES)).toEqual(['bzz', 'arw', 'magnet', 'https', 'http'])
   })
 })
 
@@ -267,9 +269,11 @@ describe('pageList', () => {
 
   it('sends what a search row is to the address bar, on a row of the search type alone', () => {
     const web3 = builtIn('search-web3-x', 'search', 'search', { hosted: { origin: 'https://search.orivon.invalid', declaration: { type: 'search', id: 'x', name: 'X', url: 'ipfs://x.eth/?q=%s', mode: 'web3' }, declarationHash: 'a'.repeat(64) } })
-    const rows = pageList(seeded(web3, builtIn('plain', 'network-node', 'IPFS_0_1')), MODULES).rows
+    // The address is sent once the address bar can open its scheme, which a row of the package that serves it claims; with no row claiming it none is sent.
+    const rows = pageList(seeded(web3, builtIn('plain', 'network-node', 'IPFS_0_1'), installed(IPFS_DECLARATION, 'ipfs')), MODULES).rows
     expect(rows.find((row) => row.type === 'search')?.search).toEqual({ mode: 'web3', engine: 'builtin:search-web3-x', address: 'ipfs://x.eth/?q=%s' })
     expect(rows.find((row) => row.type === 'network-node')).not.toHaveProperty('search')
+    expect(pageList(seeded(web3), MODULES).rows.find((row) => row.type === 'search')?.search).toEqual({ mode: 'web3', engine: 'builtin:search-web3-x' })
   })
 
   it('does not send a mark an installed row somehow holds', () => {
