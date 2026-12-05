@@ -28,7 +28,7 @@ import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../prein
 import { createHolds } from '../preinstalled/holds.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
 import { noteClosed, resolverPacketsOf } from '../preinstalled/pending.js'
-import { registryOf } from '../preinstalled/pending-seed.js'
+import { pendingOrKept, registryOf } from '../preinstalled/pending-seed.js'
 import { createTryAgain } from '../preinstalled/try-again.js'
 import type { ResolverRows } from '../integrations/pending-rows.js'
 import { retryPreinstalls, startPreinstalls } from '../preinstalled/start.js'
@@ -187,7 +187,8 @@ export const integrationInstallSubsystem: Subsystem = {
     // not even once the packet is given up: read now, told again whenever a pass has ended. Each packet not added, whatever its state, is named in the report with its reason.
     const toldClosed = new Set<string>()
     const markPending = async (): Promise<void> => {
-      const pending = await resolverPackets.pending().catch(() => [])
+      // A list that cannot be made keeps the one in force (`pendingOrKept`): an empty one would hand every listed namespace to DNS.
+      const pending = await pendingOrKept(async () => await resolverPackets.pending(), listed.packets, ctx.privateSession, PENDING_RESOLVERS.packets())
       PENDING_RESOLVERS.set(pending)
       noteClosed(pending, toldClosed)
     }

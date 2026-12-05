@@ -6,7 +6,7 @@
 // above it in Name resolution (`place`), the one way to open the namespace before the packet is added. A private session adds nothing and reads no record of the profile, so it cannot tell a packet
 // the person removed from one not added: it keeps every namespace closed, except where the registry it runs holds the packet's own row of that namespace, a row the person let into private windows, and then the registry says. A registry file that cannot be used makes the registry look empty, so
 // the person's removal cannot be told from it either: while one is blocked no packet counts as added and every listed namespace stays closed, and so does the namespace of a packet a row this build keeps unread, or past the cap, may belong to. What a packet declares is what the build embedded for it
-// (`listed.ts`), read from its checked manifest when the build made it, so a packet whose files fail their check at run time still closes its namespaces and says why.
+// (`listed.ts`), read from its checked manifest when the build made it, so a packet whose files fail their check at run time still closes its namespaces and says why. When the list itself cannot be made, `closedByBuild` closes every embedded namespace.
 import { join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { INTEGRATIONS_DIR } from '../integrations/stored-file.js'
@@ -35,6 +35,9 @@ const CODE = /^[a-z0-9:_.-]{1,64}$/
 
 /** What a packet the record says was added stands as while a file of the registry cannot be used. */
 const UNREADABLE_WORDS = 'the list of integrations this profile added cannot be used'
+
+/** What a packet stands as when the list of the packets not added could not be made: nothing says it was added. */
+const UNKNOWN_WORDS = 'the browser could not tell whether it was added'
 
 /** How a packet that is not added stands, from the record's last outcome (`undefined` when none can be read), in the words that follow "not added (". Never more than a code the browser wrote. */
 export function reasonOf (outcome: string | undefined): string {
@@ -86,6 +89,24 @@ async function namespacesOf ({ site, read, namespaces }: ListedSite): Promise<re
   } catch {
     return []
   }
+}
+
+/**
+ * The list of packets not added when it could not be made at all: every namespace the build embedded for `packets`, `*` left out, closed, as the namespaces of a packet nothing says was added. It reads no file and never throws,
+ * so what a failure leaves is a closed namespace and never an open one. A private session lists each as `private`, as it does with a list it can make.
+ */
+export function closedByBuild (packets: readonly ListedSite[], privateSession: boolean): readonly PendingPacket[] {
+  return packets.flatMap((packet) => {
+    try {
+      const origin = originOf(packet.site)
+      return (packet.namespaces ?? []).filter((namespace) => namespace !== '*').map((namespace): PendingPacket => privateSession
+        ? { namespace, origin, state: 'private', reason: 'a private window adds nothing' }
+        : { namespace, origin, state: 'installing', reason: UNKNOWN_WORDS })
+    } catch {
+      // An address no site can have is refused where the packet is tried; it adds nothing.
+      return []
+    }
+  })
 }
 
 /** Reads what `packets` declare, then answers, each time it is asked, from the profile's record and the registry's state: a private session reads none and writes none. */

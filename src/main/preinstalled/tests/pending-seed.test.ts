@@ -18,8 +18,11 @@ import { nameGroupsOf } from '../../verifier/name-router-feed.js'
 import type { NameRouterSource } from '../../verifier/name-router-feed.js'
 import { nameRouterSubsystem } from '../../verifier/name-router-subsystem.js'
 import { PENDING_RESOLVERS } from '../../verifier/pending-resolvers.js'
+import type { PendingPacket } from '../../verifier/pending-resolvers.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { ListedSite } from '../listed.js'
-import { pendingSeedSubsystem, seedPendingResolvers } from '../pending-seed.js'
+import { pendingOrKept, pendingSeedSubsystem, seedPendingResolvers } from '../pending-seed.js'
 import { createPreinstallRecord } from '../record.js'
 
 // The test seam of the name router's subsystem makes requests through Electron's modules, which a unit run has none of.
@@ -172,5 +175,55 @@ describe('a private window, which reads no record', () => {
     const withUnread = { ...service, holdsUnreadable: () => true }
     await seedPendingResolvers(ctxOf(withUnread, true), [packet(['.eth'])])
     expect(PENDING_RESOLVERS.packets().map(({ namespace, state }) => [namespace, state])).toEqual([['.eth', 'private']])
+  })
+})
+
+describe('a list of the resolvers not added that cannot be made', () => {
+  const unreadable = { ...registry(seeded(engineRowOf('*'))), blockedFiles: () => { throw new Error('the registry threw') } }
+  const noted: NewProblem[] = []
+  // The record says the packet was added, so the list asks the registry, which throws.
+  beforeEach(() => {
+    noted.length = 0
+    setProblemNoter((problem) => { noted.push(problem); return 'id' })
+    const record = createPreinstallRecord({ userData, log: () => {} })
+    record.start(ORIGIN)
+    record.finish(ORIGIN, 'installed', true)
+  })
+  afterEach(() => { setProblemNoter(() => undefined) })
+
+  it('closes every namespace the build embedded at the seed, never opens one, and says so in the log and the report', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await seedPendingResolvers(ctxOf(unreadable), [packet(['*', '.eth', '.og'])])
+    expect(PENDING_RESOLVERS.packets().map(({ namespace, origin, state }) => [namespace, origin, state])).toEqual([['.eth', ORIGIN, 'installing'], ['.og', ORIGIN, 'installing']])
+    expect(PENDING_RESOLVERS.packets()[0]?.reason).toBe('the browser could not tell whether it was added')
+    expect(said).toHaveBeenCalledOnce()
+    expect(noted.map(({ code, area }) => [area, code])).toEqual([['integration', 'preinstall-pending-unread']])
+    expect(noted[0]?.detail).toContain('the registry threw')
+    await nameRouterSubsystem.afterReady?.({ integrations: registry(seeded(engineRowOf('*'))) } as never)
+    expect(NAME_ROUTER.pathOf('shop.eth'), 'a name under a listed namespace opens nowhere').toBe('integration')
+    NAME_ROUTER.record('shop.eth', 'address', undefined)
+    expect(NAME_ROUTER.answeredBy('shop.eth', undefined)).toEqual([])
+  })
+
+  it('closes them as private ones in a private window', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await seedPendingResolvers(ctxOf(unreadable, true), [packet(['.eth'])])
+    expect(PENDING_RESOLVERS.packets().map(({ namespace, state }) => [namespace, state])).toEqual([['.eth', 'private']])
+  })
+
+  it('keeps the list in force when one is, whatever it holds', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = async (): Promise<readonly PendingPacket[]> => { throw new Error('no list') }
+    const last: readonly PendingPacket[] = [{ namespace: '.og', origin: ORIGIN, state: 'refused', reason: 'it could not be installed' }]
+    expect(await pendingOrKept(failing, [packet(['.eth'])], false, last)).toBe(last)
+    expect(await pendingOrKept(failing, [packet(['.eth'])], false, [])).toEqual([])
+    expect(noted.map(({ summary }) => summary)).toEqual(Array(2).fill('The name resolvers this browser carries that are not added could not be listed again, so the last list stands.'))
+    expect((await pendingOrKept(failing, [packet(['.eth'])], false, undefined)).map(({ namespace }) => namespace), 'no list in force').toEqual(['.eth'])
+  })
+
+  it('says nothing and takes the list as made when it can be made', async () => {
+    const made: readonly PendingPacket[] = [{ namespace: '.eth', origin: ORIGIN, state: 'refused', reason: 'it could not be installed' }]
+    expect(await pendingOrKept(async () => made, [packet(['.eth', '.og'])], false, undefined)).toBe(made)
+    expect(noted).toEqual([])
   })
 })

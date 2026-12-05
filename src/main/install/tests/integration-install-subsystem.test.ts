@@ -62,6 +62,7 @@ vi.mock('../../integrations/integration-install.js', () => ({
 }))
 
 const { integrationInstallSubsystem } = await import('../integration-install-subsystem.js')
+const { PENDING_RESOLVERS } = await import('../../verifier/pending-resolvers.js')
 const { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } = await import('../../registry.js')
 const { RELEASES_OWED_FILE } = await import('../../integrations/releases-owed.js')
 const { unpackedSlot } = await import('../../unpacked/registry-unpacked.js')
@@ -72,11 +73,11 @@ const folders: string[] = []
 afterEach(() => { built.deps = undefined; built.calls.length = 0; built.listed = { packets: [], sites: [] }; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
 
 // The registry holds no row unless a test gives it some; the broker answers `registerApp` as the real one does, with nothing.
-function started (privateSession: boolean, installed: { rows?: unknown[], registerApp?: unknown } = {}) {
+function started (privateSession: boolean, installed: { rows?: unknown[], registerApp?: unknown, service?: unknown } = {}) {
   const userData = mkdtempSync(join(tmpdir(), 'orivon-subsystem-'))
   folders.push(userData)
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, privateSession)
-  publishIntegrations(ctx, { entries: () => installed.rows ?? [], grants: { list: () => [], get: () => ({ version: '1.2.3' }), put: () => { built.calls.push('grant written') } } } as never)
+  publishIntegrations(ctx, (installed.service ?? { entries: () => installed.rows ?? [], grants: { list: () => [], get: () => ({ version: '1.2.3' }), put: () => { built.calls.push('grant written') } } }) as never)
   publishLoader(ctx, {} as never)
   publishStandards(ctx, { view: {}, registry: {}, router: { callInternal: built.callInternal } } as never)
   publishBroker(ctx, { registerApp: installed.registerApp ?? (async () => {}) } as never)
@@ -184,6 +185,29 @@ describe('the integration install subsystem', () => {
     } finally {
       if (before === undefined) delete process.env['ORIVON_DEFAULT_PROFILE']
       else process.env['ORIVON_DEFAULT_PROFILE'] = before
+    }
+  })
+
+  it('keeps the list of the name resolvers not added when it cannot be made again, never an empty one that would hand their domains to DNS', async () => {
+    // A registry that cannot say whether it can be read; the record says the packet was added, so the list asks it.
+    const service = { entries: () => [], blockedFiles: () => { throw new Error('the registry threw') }, grants: { list: () => [], get: () => ({ version: '1.2.3' }), put: () => {} } }
+    const { ctx, userData } = started(false, { service })
+    const origin = 'https://one.orivon.eth'
+    const { createPreinstallRecord } = await import('../../preinstalled/record.js')
+    const record = createPreinstallRecord({ userData, log: () => {} })
+    record.start(origin)
+    record.finish(origin, 'installed', true)
+    built.listed = { packets: [{ site: { address: 'one.orivon.eth', folder: 'one', ids: ['one-id'], bundleHash: `sha256:${'a'.repeat(64)}`, publisher: { kind: 'fixed' } }, read: undefined, namespaces: ['.eth'] }] as never, sites: [] }
+    const last = [{ namespace: '.eth', origin, state: 'refused' as const, reason: 'it could not be installed' }]
+    PENDING_RESOLVERS.set(last)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await integrationInstallSubsystem.afterReady?.(ctx)
+      expect(PENDING_RESOLVERS.packets(), 'the list in force stands').toEqual(last)
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('could not be listed'), expect.any(Error))
+    } finally {
+      error.mockRestore()
+      PENDING_RESOLVERS.set([])
     }
   })
 
