@@ -164,7 +164,8 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const judgedId = providerIdFor(trust)
       // The integrations that sent the name to the server's address, when one did: the page rests on them, and the source cap is theirs. For as long as the document shows, so
       // an answer the router forgets lifts no cap; one nothing names holds the page to the cap of an unrated source. A page loaded from a record rests on the name resolver
-      // that chose the record as much as on the source that fetched its files, and is held to the lower of the two.
+      // that chose the record as much as on the source that fetched its files, and is held to the lower of the two; a name an Ethereum node answered rests on that node too, so the
+      // node's rating holds the page as well, whichever node the person put above the others.
       const answerers = trustSources.addressAnswerersFor?.(origin, webContentsId) ?? []
       const resolver = answerers.length === 0 ? name?.resolvedBy : undefined
       const unproven = answerers.length === 0 ? trustSources.unprovenAnswerFor?.(origin, webContentsId) : undefined
@@ -175,7 +176,7 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const loadedFrom = name?.loadedFrom
       const bytesFrom = loadedFrom?.via
       const loadRow = loadedFrom !== undefined && (answerers.length === 0 || bytesFrom !== undefined) ? [loadedFrom] : []
-      const capping = [...answerers, ...(resolver === undefined ? [] : [resolver]), ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom])]
+      const capping = [...answerers, ...(resolver === undefined ? [] : [resolver]), ...(name?.provedBy ?? []), ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom])]
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),

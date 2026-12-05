@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { EthProviderEntry } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
-import { createEthereumNodes, ethNodeStateFrom } from '../ethereum-nodes.js'
+import { createEthereumNodes, ethNodeStateFrom, rowOfProvider } from '../ethereum-nodes.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 
 const provider = (id: string, name: string, change: Partial<CodeProvider> = {}): CodeProvider => ({ id, name, where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => null, ...change })
@@ -123,5 +123,20 @@ describe('the Ethereum nodes the host is told of', () => {
     expect(ethNodeStateFrom(row, health('failing'))).toBeUndefined()
     expect(ethNodeStateFrom(undefined, health('starting'))).toBeUndefined()
     expect(ethNodeStateFrom(row, undefined)).toBeUndefined()
+  })
+})
+
+describe('the registry row behind a handle', () => {
+  it('is an installed node\'s origin and declaration, the row its rating is filed under', () => {
+    const { nodes } = setup([provider('integration:https://node.example#node', 'Added node'), HELIOS])
+    const handle = (nodes.entries()?.[0] as { handle: string }).handle
+    expect(nodes.rowOf(handle)).toBe('https://node.example#node')
+    expect(rowOfProvider('builtin:eth-net')).toBe('builtin:eth-net')
+  })
+
+  it('is none for a handle the last list did not give', () => {
+    const { nodes } = setup([provider('integration:https://node.example#node', 'Added node')])
+    nodes.entries()
+    expect(nodes.rowOf('nffffffffffff')).toBeUndefined()
   })
 })

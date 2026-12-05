@@ -3,6 +3,7 @@
 // learns a provider's id: it is handed a short handle for each node, and main maps a handle back only for the list it last sent (`code-call-answerer.ts`).
 
 import { createHash } from 'node:crypto'
+import { parsePrincipal } from '../../broker/policy/principal.js'
 import { installedNodeName } from '../../protocols/resolution/records.js'
 import { MAX_ETH_PROVIDERS } from '../../protocols/verifier-host/protocol.js'
 import type { EthNodeState, EthProviderEntry } from '../../protocols/verifier-host/protocol.js'
@@ -29,6 +30,14 @@ export interface EthereumNodes {
   readonly changed: () => void
   /** The provider behind a handle of the list last handed out. */
   readonly providerOf: (handle: string) => string | undefined
+  /** The registry row of the node behind a handle of the list last handed out, for the rating that holds a page to the node that proved its name. */
+  readonly rowOf: (handle: string) => string | undefined
+}
+
+/** The registry row a provider id stands for: `<origin>#<declarationId>` for an installed integration, the id itself for a row Orivon ships. */
+export function rowOfProvider (providerId: string): string {
+  const parsed = parsePrincipal(providerId)
+  return parsed?.kind === 'integration' ? `${parsed.origin}#${parsed.declarationId}` : providerId
 }
 
 /** Why the node behind `row` cannot answer yet, read from its health: still starting, or needing something done before it answers (a node still syncing). */
@@ -95,6 +104,10 @@ export function createEthereumNodes (deps: EthereumNodesDeps): EthereumNodes {
       keep(found)
       deps.send(found.list)
     },
-    providerOf: (handle) => behind.get(handle)
+    providerOf: (handle) => behind.get(handle),
+    rowOf: (handle) => {
+      const id = behind.get(handle)
+      return id === undefined ? undefined : rowOfProvider(id)
+    }
   }
 }
