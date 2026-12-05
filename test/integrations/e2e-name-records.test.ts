@@ -135,7 +135,7 @@ async function nothingHappened (name: string, held: string, mined: number, befor
 }
 
 // provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
-it('[app:names-code-set-record-confirmed-in-the-wallet] answers unavailable, in the words that send the person to the record page, for a name the main address manages, with no sheet and nothing signed or sent', async () => {
+it('[app:names-code-set-record-points-to-the-record-page] answers unavailable, in the words that send the person to the record page, for a name the main address manages, with no sheet and nothing signed or sent', async () => {
   const before = await counts()
   const mined = chain.mined.length
   const sends = chain.sends.length
@@ -148,7 +148,7 @@ it('[app:names-code-set-record-confirmed-in-the-wallet] answers unavailable, in 
 }, QA_TEST_TIMEOUT_MS)
 
 // provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
-it('[app:names-code-set-record-confirmed-in-the-wallet] answers unavailable the same way for an address this browser did not publish for the site, with no sheet to say it', async () => {
+it('[app:names-code-set-record-points-to-the-record-page] answers unavailable the same way for an address this browser did not publish for the site, with no sheet to say it', async () => {
   const before = await counts()
   const mined = chain.mined.length
   const { site, view } = await siteWithKey('names-declined')
@@ -157,7 +157,7 @@ it('[app:names-code-set-record-confirmed-in-the-wallet] answers unavailable the 
 }, QA_TEST_TIMEOUT_MS)
 
 // provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
-it('[app:names-code-set-record-confirmed-in-the-wallet] answers unavailable for the manifest of a Swarm feed the browser made for the site, as for any address', async () => {
+it('[app:names-code-set-record-points-to-the-record-page] answers unavailable for the manifest of a Swarm feed the browser made for the site, as for any address', async () => {
   const before = await counts()
   const mined = chain.mined.length
   const opened = await openSite(app, chrome, 'names-swarm', [{ code: 'NAMES_0_2', groups: GROUPS }, { code: 'SWARM_0_2', groups: ['read', 'publish'] }])
@@ -196,7 +196,7 @@ it('[app:names-code-set-record-refuses-what-the-person-does-not-manage] gives a 
 }, QA_TEST_TIMEOUT_MS)
 
 // provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
-it('[app:publish-judges-an-ensv2-name-by-its-resolver] answers unavailable for a name on ENSv2, with no sheet, no setter taken and no judgement counted', async () => {
+it('[app:names-code-set-record-of-an-ensv2-name-points-to-the-record-page] answers unavailable for a name on ENSv2, with no sheet, no setter taken and no judgement counted', async () => {
   const before = await judgements()
   const counted = await counts()
   const mined = chain.mined.length
@@ -212,7 +212,7 @@ it('[app:publish-judges-an-ensv2-name-by-its-resolver] answers unavailable for a
 }, QA_TEST_TIMEOUT_MS)
 
 // provisional: a site's setRecord answers unavailable until it is settled whether a site may change a record
-it('[app:publish-judges-an-ensv2-name-by-its-resolver] answers unavailable in the same words for a name on ENSv2 whose resolver refuses its owner, with no sheet and nothing signed', async () => {
+it('[app:names-code-set-record-of-an-ensv2-name-points-to-the-record-page] answers unavailable in the same words for a name on ENSv2 whose resolver refuses its owner, with no sheet and nothing signed', async () => {
   const before = await judgements()
   const counted = await counts()
   const mined = chain.mined.length
