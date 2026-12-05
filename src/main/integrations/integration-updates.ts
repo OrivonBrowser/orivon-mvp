@@ -181,7 +181,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       deps.integrations.grants.put({ ...grant, stopped: { reason, at: deps.now(), ...(seen === undefined ? {} : { seen }) } })
     } catch (error) {
       console.warn(`[integrations] the stop of ${grant.principal} could not be written, so it is held in memory: ${String(error)}`)
-      deps.integrations.grants.forceStopped(grant.principal)
+      deps.integrations.grants.forceStopped(grant.principal, reason)
     }
   }
 
@@ -402,7 +402,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     return await turns(async () => {
       const fresh = deps.integrations.grants.get(principal)
       if (fresh === undefined || !deps.integrations.grants.stopped().has(fresh.principal) || !deps.integrations.entries().some((entry) => entry.id === id && entry.principal === fresh.principal)) return { outcome: 'unknown' } as const
-      if (rowsMixed(fresh)) return { outcome: 'kept-off' } as const
+      if (rowsMixed(fresh) || deps.integrations.grants.forcedStop(principal) === 'update-undone') return { outcome: 'kept-off' } as const
       const { stopped: _stopped, ...rest } = fresh
       deps.integrations.grants.put({ ...rest, ...(publisher === undefined ? {} : { publisher }) })
       deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
@@ -416,7 +416,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     if (row?.origin === undefined || grant === undefined || row.principal === undefined || !deps.integrations.grants.stopped().has(row.principal)) return { outcome: 'unknown' }
     const { origin, principal } = row
     // Nothing lifts a stop while the row holds a declaration the record does not: the host would run it over the files the record names, and Accept would be a press on a question that does not name the problem.
-    if (rowsMixed(grant)) {
+    // The same holds for a stop kept only in memory after an update was taken back: the ledger, the standards and the kinds went back while the record holds what the update wrote.
+    if (rowsMixed(grant) || deps.integrations.grants.forcedStop(principal) === 'update-undone') {
       await deps.ask(callerOf(origin, caller), notice(`${row.name} stays off`, UPDATE_UNDONE), signal).catch(() => undefined)
       return { outcome: 'kept-off' }
     }

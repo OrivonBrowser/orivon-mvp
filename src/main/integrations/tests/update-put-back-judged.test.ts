@@ -244,3 +244,55 @@ describe('an update that fails and whose records cannot be put back', () => {
     expect(row(made)?.state).not.toBe('off')
   })
 })
+
+describe('an update that fails and leaves both the rows and the records as it wrote them', () => {
+  /** The update is applied and fails at the ledger; the write that puts the earlier records back and the change that puts the earlier rows back are both refused. */
+  async function undoneWithNothingBack () {
+    const set = await setUp()
+    const { made, update, deps } = set
+    const grants = made.integrations.grants
+    const realPutAll = grants.putAll.bind(grants)
+    let writes = 0
+    grants.putAll = (records) => { writes += 1; if (writes > 1) throw new Error('the disk refused'); realPutAll(records) }
+    const real = made.integrations.change.bind(made.integrations)
+    let changes = 0
+    made.integrations.change = (edit) => { changes += 1; return changes === 1 ? real(edit) : { ok: false, reason: 'not-saved' } }
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      expect(await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
+    } finally {
+      spy.mockRestore()
+    }
+    made.integrations.change = real
+    return set
+  }
+
+  it('stays stopped when the person presses Accept: the ledger, the standards and the kinds went back while the rows and the records hold the update, and no publisher is asked about', async () => {
+    const { made } = await undoneWithNothingBack()
+    expect(made.integrations.entries().find((entry) => entry.principal === principal)?.name).toBe('Trade, renamed')
+    expect(made.integrations.grants.stopped().has(principal)).toBe(true)
+    const up = updatesRig(made)
+    made.asked.length = 0
+    made.script.press = 1
+    expect(await up.updates.review(idOf(made))).toEqual({ outcome: 'kept-off' })
+    expect(made.asked.map((question) => question.title)).toEqual(['Trade, renamed stays off'])
+    expect(made.asked[0]?.message).toContain('Remove it and add it again')
+    expect(made.integrations.grants.stopped().has(principal)).toBe(true)
+    expect(up.relaunch).not.toHaveBeenCalled()
+  })
+
+  it('stays stopped when another write of the record clears a stop held only in memory, and only removing the integration ends it', async () => {
+    const { made } = await undoneWithNothingBack()
+    const grants = made.integrations.grants
+    const record = grants.get(principal)
+    expect(record).toBeDefined()
+    grants.put({ ...record!, grantedAt: record!.grantedAt + 1 })
+    expect(grants.stopped().has(principal)).toBe(true)
+    const up = updatesRig(made)
+    made.script.press = 1
+    expect(await up.updates.review(idOf(made))).toEqual({ outcome: 'kept-off' })
+    expect(grants.delete(principal)).toBe(true)
+    expect(grants.stopped().has(principal)).toBe(false)
+  })
+})
+

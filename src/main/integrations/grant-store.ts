@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { StopReason } from '../../integrations/publisher.js'
 import { hasOwnPrincipal } from '../../integrations/grant-record.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import { MAX_ROWS } from './entry-codec.js'
@@ -63,8 +64,8 @@ export class GrantStore {
   /** The file is there and this build cannot use it as a whole: it is copied beside itself, read as empty, and never written over. */
   #blocked = false
   #stopped: ReadonlySet<Principal> | undefined
-  /** Principals stopped in memory because the disk refused the record that says so; they read as stopped until a record is kept for them. */
-  readonly #forced = new Set<Principal>()
+  /** Principals stopped in memory because the disk refused the record that says so, with the reason; they read as stopped until a record is kept for them, or for good when the reason is an update taken back. */
+  readonly #forced = new Map<Principal, StopReason>()
   readonly #listeners = new Set<(principal: Principal) => void>()
 
   constructor (userData: string, options: GrantStoreOptions) {
@@ -105,12 +106,20 @@ export class GrantStore {
     this.#commit(next, grant.principal)
   }
 
-  /** Reads `principal` as stopped though its record could not be written; the next record kept for it replaces this. */
-  forceStopped (principal: Principal): void {
+  /**
+   * Reads `principal` as stopped though its record could not be written; the next record kept for it replaces this, but for a stop whose reason is `update-undone`: the ledger, the standards and the
+   * kinds went back while the record holds what the update wrote, so no write of the record ends that stop, and only forgetting the record does.
+   */
+  forceStopped (principal: Principal, reason: StopReason): void {
     if (!this.#loaded().has(principal)) return
-    this.#forced.add(principal)
+    this.#forced.set(principal, reason)
     this.#stopped = undefined
     for (const listener of [...this.#listeners]) listener(principal)
+  }
+
+  /** Why `principal` reads as stopped when only memory says so, or undefined when it is not, or a record says so. */
+  forcedStop (principal: Principal): StopReason | undefined {
+    return this.#forced.get(principal)
   }
 
   /** Keeps every record of `grants` in one write: all of them change or none does. Throws `GrantStoreError`, having changed nothing, when it cannot be written. */
@@ -278,7 +287,7 @@ export class GrantStore {
     this.#grants = next
     this.#stopped = undefined
     for (const changed of [principal, ...others]) {
-      this.#forced.delete(changed)
+      if (this.#forced.get(changed) !== 'update-undone' || !next.has(changed)) this.#forced.delete(changed)
       for (const listener of [...this.#listeners]) listener(changed)
     }
   }

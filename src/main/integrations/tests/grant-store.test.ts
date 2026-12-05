@@ -229,10 +229,26 @@ describe('the publisher and the stop a record carries', () => {
     const store = new GrantStore(profile(), { writable: true, log: quiet })
     const grant = grantFor(monero)
     store.put(grant)
-    store.forceStopped(grant.principal)
+    store.forceStopped(grant.principal, 'new-publisher')
     expect(store.stopped().has(grant.principal)).toBe(true)
+    expect(store.forcedStop(grant.principal)).toBe('new-publisher')
     store.put(grant)
     expect(store.stopped().has(grant.principal)).toBe(false)
+    expect(store.forcedStop(grant.principal)).toBeUndefined()
+  })
+
+  it('keeps a principal stopped in memory for an update taken back through every write of its record, and ends that stop only when the record is forgotten', () => {
+    const store = new GrantStore(profile(), { writable: true, log: quiet })
+    const grant = grantFor(monero)
+    store.put(grant)
+    store.forceStopped(grant.principal, 'update-undone')
+    store.put(grant)
+    store.putAll([{ ...grant, grantedAt: 9 }])
+    expect(store.stopped().has(grant.principal)).toBe(true)
+    expect(store.forcedStop(grant.principal)).toBe('update-undone')
+    expect(store.delete(grant.principal)).toBe(true)
+    expect(store.stopped().has(grant.principal)).toBe(false)
+    expect(store.forcedStop(grant.principal)).toBeUndefined()
   })
 
   it('drops a record whose publisher or stop is not what this build writes', () => {

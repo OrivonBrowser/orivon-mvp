@@ -258,9 +258,9 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
     try {
       deps.integrations.grants.putAll(before)
     } catch (error) {
-      // The records still hold what the update wrote while the rows, the ledger and the files went back: nothing may run from that, so each stops in memory, as a stop whose record cannot be written does.
+      // The records still hold what the update wrote while the ledger, the standards and the files went back (and the rows too, unless they were put back): nothing may run from that, so each stops in memory, and no write of its record ends that stop; removing the integration does.
       console.warn(`[integrations] the records of ${origin} were not put back, so their integrations are stopped: ${String(error)}`)
-      for (const record of before) deps.integrations.grants.forceStopped(record.principal)
+      for (const record of before) deps.integrations.grants.forceStopped(record.principal, 'update-undone')
       noteProblem({ area: 'integration', summary: 'An update that failed could not put the earlier records of an integration back, so the integration is stopped until it is removed and added again.', code: 'update-records-not-put-back', detail: `${String(before.length)} record(s)` })
     }
   }
