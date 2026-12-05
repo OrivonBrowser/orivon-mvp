@@ -124,7 +124,12 @@ function copyPackageNames (from: string, into: string, copy: (from: string, to: 
 /** Whether `entry` is the dashboard in use and its site no longer holds the integration list in the profile: it stays behind, as a private window would otherwise give back a grant the person took away. */
 function lacksListGrant (from: string, entry: IntegrationEntry, log: (message: string) => void): boolean {
   if (entry.type !== 'dashboard' || entry.state !== 'on' || entry.origin === undefined) return false
-  if (holdsListGrant(nodeCodeGrantStorage(from).read(entry.origin))) return false
+  // A file that could not be read says nothing of the list, so the dashboard stays behind as it does when its site holds none.
+  try {
+    if (holdsListGrant(nodeCodeGrantStorage(from).read(entry.origin))) return false
+  } catch {
+    // Left to the line below.
+  }
   log(`[private] ${entry.id} is the dashboard in use but its site does not hold the integration list, so it does not run in this private window`)
   return true
 }

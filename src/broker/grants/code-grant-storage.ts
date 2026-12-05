@@ -145,7 +145,7 @@ export const MAX_CODE_GRANTS_PER_PRINCIPAL = 512
 
 /** Synchronous for the reason `LedgerStorage` is: a caller must not see a change before it is on disk. */
 export interface CodeGrantStorage {
-  /** The stored rows of a principal; undefined for none, or for a file that could not be read as rows. */
+  /** The stored rows of a principal; undefined for none. Throws for a file that is there and could not be read as rows: its rows are unknown, which is not none, so nothing may be written over it. */
   readonly read: (principal: Principal) => readonly PersistedCodeGrant[] | undefined
   readonly write: (principal: Principal, grants: readonly PersistedCodeGrant[]) => void
   /** A no-op for a principal with nothing stored. */

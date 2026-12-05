@@ -64,14 +64,31 @@ describe('nodeCodeGrantStorage', () => {
     expect(storage.read(SITE)).toBeUndefined()
   })
 
-  it('reads a corrupt file, a wrong version and a wrong shape as empty', () => {
+  it('throws for a file that is there and is corrupt, of another version or of the wrong shape: its rows are unknown, which is not none', () => {
     const root = userData()
     const storage = nodeCodeGrantStorage(root)
     mkdirSync(join(root, 'grants', originHash(SITE)), { recursive: true })
     for (const text of ['{not json', '[]', '"x"', JSON.stringify({ version: 2, principal: SITE, grants: [ROW] }), JSON.stringify({ version: 1, principal: SITE, grants: 'x' })]) {
       writeFileSync(codesPath(root, SITE), text)
-      expect(storage.read(SITE)).toBeUndefined()
+      expect(() => storage.read(SITE)).toThrow()
     }
+  })
+
+  it('says of a file of a newer version only its version, and quotes nothing of the file', () => {
+    const root = userData()
+    mkdirSync(join(root, 'grants', originHash(SITE)), { recursive: true })
+    writeFileSync(codesPath(root, SITE), JSON.stringify({ version: 2, principal: SITE, grants: [ROW] }))
+    expect(() => nodeCodeGrantStorage(root).read(SITE)).toThrow('version 2')
+    writeFileSync(codesPath(root, SITE), `{"principal": "${SITE}", nope`)
+    expect(() => nodeCodeGrantStorage(root).read(SITE)).toThrow(/^(?!.*bisq).*$/s)
+  })
+
+  it('reads a principal whose folder or file is missing as holding none', () => {
+    const root = userData()
+    const storage = nodeCodeGrantStorage(root)
+    expect(storage.read(SITE)).toBeUndefined()
+    mkdirSync(join(root, 'grants', originHash(SITE)), { recursive: true })
+    expect(storage.read(SITE)).toBeUndefined()
   })
 
   it('drops a file that names another principal than the one it was read for', () => {
@@ -106,12 +123,12 @@ describe('nodeCodeGrantStorage', () => {
     expect(readdirSync(join(root, 'grants', originHash(SITE)))).toEqual(['codes.json'])
   })
 
-  it.skipIf(isRoot)('reads empty, not a throw, when the file cannot be opened', () => {
+  it.skipIf(isRoot)('throws, and does not read empty, when the file cannot be opened', () => {
     const root = userData()
     const storage = nodeCodeGrantStorage(root)
     storage.write(SITE, [ROW])
     chmodSync(codesPath(root, SITE), 0o000)
-    expect(storage.read(SITE)).toBeUndefined()
+    expect(() => storage.read(SITE)).toThrow()
   })
 })
 

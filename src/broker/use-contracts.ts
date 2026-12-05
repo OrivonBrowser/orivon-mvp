@@ -367,7 +367,7 @@ export interface BrokerUseMethods {
   revokePrincipal (principal: Principal, code: string, group: string): boolean
   /**
    * Every code grant the integration holds, with the daily budget each row holds (absent where the person set none, which reads as the default of an integration, no limit). Read before
-   * `revokePrincipal` takes a row, so that `restorePrincipal` can put it back as it was. Main's alone; throws `internal` for any other principal. No transport calls it.
+   * `revokePrincipal` takes a row, so that `restorePrincipal` can put it back as it was. Main's alone; throws `internal` for any other principal, and when the integration's stored file is there and could not be read: an empty answer from it would read as no grants, and a caller that judges the person's record by it would drop what the file holds. No transport calls it.
    */
   grantedPrincipal (principal: Principal): readonly CodeGrant[]
   /**

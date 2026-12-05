@@ -27,18 +27,25 @@ function isStorable (principal: Principal): boolean {
   return kind === 'site' || kind === 'integration' || kind === 'extension'
 }
 
+/**
+ * The rows of a file read for `principal`: undefined for a file that names another principal, which holds none of its rows. A file that is not JSON, is not an object, holds a version
+ * other than this one (a newer browser's, which this one cannot read without losing what it does not know) or holds no list of rows throws: its rows are unknown, which is not none.
+ * The messages quote nothing of the file, so a line that carries one names no site.
+ */
 function parseFile (text: string, principal: Principal): readonly PersistedCodeGrant[] | undefined {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
   } catch {
-    return undefined
+    throw new Error('the file is not JSON')
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('the file is not an object')
   const file = parsed as Record<string, unknown>
-  if (file.version !== FILE_VERSION || file.principal !== principal) return undefined
+  if (file.version !== FILE_VERSION) throw new Error(`the file is of version ${typeof file.version === 'number' ? String(file.version) : 'unknown'}, which this browser does not read`)
+  if (file.principal !== principal) return undefined
   const rows = parsePersistedCodeGrants(file.grants)
-  return rows === undefined || file.chosenBudgets === true ? rows : withoutUnchosenBudgets(principal, rows)
+  if (rows === undefined) throw new Error('the file holds no list of grants')
+  return file.chosenBudgets === true ? rows : withoutUnchosenBudgets(principal, rows)
 }
 
 /**
@@ -83,11 +90,14 @@ export function nodeCodeGrantStorage (userDataPath: string): CodeGrantStorage {
   return {
     read: (principal) => {
       if (!isStorable(principal)) return undefined
+      let text: string
       try {
-        return parseFile(readFileSync(pathOf(principal), 'utf8'), principal)
-      } catch {
-        return undefined
+        text = readFileSync(pathOf(principal), 'utf8')
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+        throw error
       }
+      return parseFile(text, principal)
     },
     write: (principal, grants) => {
       if (!isStorable(principal)) throw new Error('only a site, an integration or an extension principal is stored')
