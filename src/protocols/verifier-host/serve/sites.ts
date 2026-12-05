@@ -19,49 +19,19 @@ import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
-import { forgetHost, forgetHostsWhere, forgetServedVia } from './site-entry.js'
+import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor } from './site-entry.js'
 import type { Entry } from './site-entry.js'
 import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
 import type { SchemeMounter } from './scheme-mount.js'
 import type { SiteLane } from './site-source.js'
+import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
 
 export type { ProgressPost, TunnelOfTable }
 export type { FixedSites, ServedSites, SiteLane, SiteSource } from './site-source.js'
+export { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM, MAX_MOUNTS_PER_PRINCIPAL, MAX_CONCURRENT_CODE_MOUNTS } from './site-limits.js'
 
-/** How long a proven name stays fresh -- served with no re-check at all. */
-export const SITE_TTL_MS = 2 * 60_000
-/** Past `SITE_TTL_MS` but within this age, a name that once proved keeps
- * being served (a background re-prove runs to refresh it) rather than
- * making every request past the TTL wait on one, or fail outright because
- * a single re-prove attempt hit a transient RPC blip. Real browser caching
- * already works this way (`stale-while-revalidate`); this gives `.eth` the
- * same tolerance instead of a hard cliff at `SITE_TTL_MS`. */
-export const STALE_SERVE_MS = 10 * 60_000
-/** A failed re-prove is not retried instantly -- this paces the retries a
- * burst of requests past the TTL would otherwise each trigger. */
-export const FAILURE_TTL_MS = 5_000
-/** A light client fed a lie it keeps rejecting retries for over a minute; a tab gets its answer sooner. */
-export const MOUNT_TIMEOUT_MS = 45_000
-/** Names kept at once, the least recently used dropped first: any page can make the host look up any number of names. */
-export const MAX_SITES = 64
 /** After the deadline aborts a mount, how long the mount has to say why it stopped before the deadline answers for it. */
 const ABORT_GRACE_MS = 200
-/** Names being proven at once. The rest wait, inside their own deadline. */
-export const MAX_CONCURRENT_MOUNTS = 4
-/**
- * Of `MAX_CONCURRENT_MOUNTS`, the places only the mount of a page the person asked to open may take: the names a page's own files or frames ask for
- * stop at the rest, so a page that names many slow names cannot keep the person's next page waiting behind them. Provisional: one in four is what
- * keeps the others' pace close to what it was, and a measured load of a busy page would settle it.
- */
-export const PAGE_MOUNT_ROOM = 1
-/**
- * How many names one principal's reads may have being proven at once, in a table that gives each partition a share: the share of a source's block fetches that one
- * partition holds (a source answers a third of the fetches its twelve slots allow one partition), so a principal that reads alone proves as many names as it has
- * fetches. The names it asks for that nobody serves fill its own share and no more. *Provisional*: the share a reader gives one partition is that reader's to say.
- */
-export const MAX_MOUNTS_PER_PRINCIPAL = 4
-/** The mounts a table of principals' reads proves at once: three shares, so three principals that each ask for names nobody serves fill it and no two do. */
-export const MAX_CONCURRENT_CODE_MOUNTS = 3 * MAX_MOUNTS_PER_PRINCIPAL
 
 /** Why the wait of a mount for the others' places was ended: a page asked for the name it is for. */
 const PROMOTED = new Error('a page asked for this name')
@@ -183,7 +153,7 @@ export class Sites {
     if (current !== undefined && current.expires > now && !(retry && current.failed)) {
       if (lane === 'page') current.toPage?.abort(PROMOTED)
       this.use(key, current)
-      const record = await this.holding(key, current, fresh ? this.steps.forDocument(current.progress, current.settled, host, partition) : current.settled, signal)
+      const record = await holdFor(this.entries, key, current, fresh ? this.steps.forDocument(current.progress, current.settled, host, partition) : current.settled, signal)
       if (fresh) this.tellRow(host, record)
       return record
     }
@@ -230,30 +200,7 @@ export class Sites {
         entry.expires = this.now() + FAILURE_TTL_MS
       }
     ).catch(() => {}) // the .then() above never itself throws; belt only
-    return await this.holding(key, entry, fresh ? this.steps.forDocument(progress, entry.settled, host, partition) : entry.settled, signal)
-  }
-
-  /**
-   * Waits for `waited`, which is `entry`'s mount or a load that follows it, on behalf of one caller. A caller with a signal stops waiting when it fires. When the last
-   * caller of a mount still being made has stopped waiting, the mount stops with it and is forgotten (never remembered as a failure, which would be served to the next
-   * ask), so the places it holds are free at once.
-   */
-  private async holding (key: string, entry: Entry, waited: Promise<SiteRecord>, signal: AbortSignal | undefined): Promise<SiteRecord> {
-    entry.waiters++
-    try {
-      if (signal === undefined) return await waited
-      return await new Promise<SiteRecord>((resolve, reject) => {
-        const stopped = (): void => { reject(signal.reason) }
-        signal.addEventListener('abort', stopped, { once: true })
-        waited.then(resolve, reject).finally(() => { signal.removeEventListener('abort', stopped) }).catch(() => {})
-      })
-    } finally {
-      entry.waiters--
-      if (entry.waiters === 0 && entry.pending && signal?.aborted === true) {
-        entry.stop.abort(signal.reason)
-        if (this.entries.get(key) === entry) this.entries.delete(key)
-      }
-    }
+    return await holdFor(this.entries, key, entry, fresh ? this.steps.forDocument(progress, entry.settled, host, partition) : entry.settled, signal)
   }
 
   /**

@@ -84,3 +84,26 @@ export function forgetServedVia (entries: Map<string, Entry>, rows: ReadonlySet<
   }
   return forgotten
 }
+
+/**
+ * Waits for `waited`, which is `entry`'s mount or a load that follows it, on behalf of one caller. A caller with a signal stops waiting when it fires. When the last
+ * caller of a mount still being made has stopped waiting, the mount stops with it and is forgotten (never remembered as a failure, which would be served to the next
+ * ask), so the places it holds are free at once.
+ */
+export async function holdFor (entries: Map<string, Entry>, key: string, entry: Entry, waited: Promise<SiteRecord>, signal: AbortSignal | undefined): Promise<SiteRecord> {
+  entry.waiters++
+  try {
+    if (signal === undefined) return await waited
+    return await new Promise<SiteRecord>((resolve, reject) => {
+      const stopped = (): void => { reject(signal.reason) }
+      signal.addEventListener('abort', stopped, { once: true })
+      waited.then(resolve, reject).finally(() => { signal.removeEventListener('abort', stopped) }).catch(() => {})
+    })
+  } finally {
+    entry.waiters--
+    if (entry.waiters === 0 && entry.pending && signal?.aborted === true) {
+      entry.stop.abort(signal.reason)
+      if (entries.get(key) === entry) entries.delete(key)
+    }
+  }
+}
