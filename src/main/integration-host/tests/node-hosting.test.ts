@@ -127,6 +127,14 @@ describe('a page node started for the tests of an install', () => {
     ])
   })
 
+  it('is started with the network its declaration declares, so a page that holds the network to run starts', async () => {
+    const { hosting, events } = rig()
+    const reaching: NetworkNodeIntegration = { ...declaration, capabilities: { net: { tcp: { listen: { local: ['4001'] } }, https: { connect: ['node.example:443'] } } } }
+    const started = await hosting.start({ origin: ORIGIN, declaration: reaching, bundleHash: HASH })
+    expect(started.ok).toBe(true)
+    expect(events).toContain(`start install-check ${ORIGIN}/node.html egress=true`)
+  })
+
   it('calls the module code with the deadline of the function, as a call the node itself has no part in', async () => {
     const { hosting, calls } = rig()
     const started = await hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })

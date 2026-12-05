@@ -170,7 +170,7 @@ export function addReports (a: ConformanceReport, b: ConformanceReport): Conform
 
 /**
  * A node (a page or a component) or a data source that runs as a page, tested through its host: the host is started over the pinned
- * bundle with no network and no grant, the vectors of each code it provides go through its channel, and the host is ended before the
+ * bundle with no grant (a page holds the network its declaration declares, and every socket is refused until something is granted), the vectors of each code it provides go through its channel, and the host is ended before the
  * answer, whatever the answer is. One whose host cannot be ended is refused, since what it kept could not be cleared.
  */
 export async function checkNode (declaration: PageIntegration, deps: ConformanceDeps): Promise<{ readonly report: ConformanceReport | undefined } | { readonly refusal: RunRefusal }> {

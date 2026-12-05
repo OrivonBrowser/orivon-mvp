@@ -152,7 +152,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
         memory: { read: () => readMemory() },
         fork: (spec) => {
           let hostContents: WebContents | undefined
-          netAtFork.set(spec.principal, spec.egress)
+          // A node an install is testing is given the network its declaration declares for the length of the test; no row says what it should hold, so nothing here ends it for what the rows say.
+          if (spec.kind !== 'install-check') netAtFork.set(spec.principal, spec.egress)
           backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
             open: async () => {
