@@ -151,6 +151,8 @@ export interface WalkedSite {
   readonly site: MountedSite
   /** Every (row, record) pair the order could load, for a caller that compares sources. */
   readonly candidates: WalkPlan['candidates']
+  /** The row the walk would stop at, to ask, after the one that served this site, for the very content it served: where the person is offered a way on when that row cannot give the page. */
+  readonly askAfter?: string
 }
 
 /** The record types whose content the host hashes itself, so a source's word that it checked the bytes is never the check. */
@@ -407,7 +409,8 @@ export class ProtocolRegistry {
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? yesReasonOf(step.row, this.installed) : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), failed }
         listed?.done(CHECK_WORDS[checks].words)
-        return { site: { ...mounted, servedFrom }, candidates: plan.candidates }
+        const next = plan.steps.slice(index + 1).find((later) => later.kind === 'ask' && later.records.some((offered) => pointerKey(offered.pointer) === key))
+        return { site: { ...mounted, servedFrom }, candidates: plan.candidates, ...(next !== undefined && { askAfter: next.row }) }
       } catch (error) {
         const thrown = attemptOf(step.row, error)
         const attempt: Attempt = timed.timeout.aborted && !signal.aborted && !thrown.sourceFault

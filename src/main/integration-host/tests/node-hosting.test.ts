@@ -36,7 +36,7 @@ function rig (over: { start?: AcquireResult, channel?: () => Promise<Integration
     call: async (call) => { calls.push(call); return await (over.answer ?? (async () => 'answer'))(call) },
     receive: () => {},
     close: () => {},
-    provided: () => [],
+    forget: () => true, provided: () => [],
     leftOut: async () => new Set(over.left ?? [])
   }
   const hub: Pick<ChannelHub, 'channelFor' | 'expecting'> = {

@@ -18,7 +18,7 @@ import { NODES_DECLARATIONS, NODES_ORIGIN } from '../integration/declaration.js'
 
 const HASH = `sha256:${'a'.repeat(64)}`
 const registry = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
-const channel: IntegrationChannel = { call: async () => 'answer', receive: () => {}, close: () => {}, provided: () => [], leftOut: async () => new Set() }
+const channel: IntegrationChannel = { call: async () => 'answer', receive: () => {}, close: () => {}, forget: () => true, provided: () => [], leftOut: async () => new Set() }
 const hub: Pick<ChannelHub, 'channelFor' | 'expecting'> = { expecting: () => () => {}, channelFor: async () => channel }
 
 function hostingOver (fork: Parameters<typeof createHostPool>[0]['fork']) {

@@ -4,7 +4,7 @@
 
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http'
 import { VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
-import { SourceOffered } from '../../resolution/records.js'
+import { ResolutionError, SourceOffered } from '../../resolution/records.js'
 import { CONSENT_PATH } from '../gateway-consent.js'
 import type { SourceConsent } from '../gateway-consent.js'
 import type { SourceOffer, VerifierPage } from './error-pages.js'
@@ -40,11 +40,12 @@ export function answerConsent (consent: SourceConsent, headers: IncomingHttpHead
 }
 
 /**
- * The error page's offer of a source, for a failure that "could not get it": the walk stopped at a row set to Ask (a `SourceOffered`). Only for a page
+ * The error page's offer of a source, for a failure that "could not get it": the walk stopped at a row set to Ask (a `SourceOffered`), or the row that served
+ * the site could not give its page (`unavailable`) and the person's order asks about another row for the same content (`askAfter`). Only for a page
  * the person is looking at: a script's fetch or a frame of the same origin could read the token.
  */
-export function gatewayOffer (consent: SourceConsent, headers: IncomingHttpHeaders, url: URL, partition: string | undefined, error: unknown, tunnelled: boolean): SourceOffer | undefined {
-  const row = error instanceof SourceOffered ? error.row : undefined
+export function gatewayOffer (consent: SourceConsent, headers: IncomingHttpHeaders, url: URL, partition: string | undefined, error: unknown, askAfter: string | undefined, tunnelled: boolean): SourceOffer | undefined {
+  const row = error instanceof SourceOffered ? error.row : error instanceof ResolutionError && error.failure === 'unavailable' ? askAfter : undefined
   if (row === undefined || partition === undefined || headers['sec-fetch-dest'] !== 'document') return undefined
   const query = new URLSearchParams({ source: row, token: consent.tokenFor(partition, row), to: `${url.pathname}${url.search}` })
   return { row, href: `${CONSENT_PATH}?${query.toString()}`, tunnelled, ...(error instanceof SourceOffered && error.server !== undefined && { server: error.server }) }

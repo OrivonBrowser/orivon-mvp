@@ -2,7 +2,9 @@
 // itself. It serves `ipfs://` and `ipns://`, brings the two rows of "Load sites from" that read IPFS content, and reaches the node on loopback and the gateways it names as
 // patterns. Imported by the build (which writes the manifest) and by the reader's page.
 import type { ProtocolIntegration } from '../../../contracts/index.js'
-import { NODE_API_PORT } from '../node/declaration.js'
+import { NODE_API_PORT, NODE_ENDPOINT } from '../node/declaration.js'
+
+export { NODE_ENDPOINT }
 
 export const IPFS_DECLARATION_ID = 'ipfs'
 export const IPFS_READER_NAME = 'IPFS'
@@ -18,8 +20,6 @@ export const READER_ENTRY = 'reader.html'
 /** The one script of the reader's page, as the path it is served at. */
 export const READER_SCRIPT_PATH = '/reader.js'
 
-/** The node's trustless-gateway endpoint on loopback: the page reaches it by the `tcp.connect` pattern below, and a port another program holds leaves the node off. */
-export const NODE_ENDPOINT = `http://localhost:${String(NODE_API_PORT)}`
 
 /** The public gateways, asked in this order while all are healthy: each is trusted for availability only, since every block is hashed against its address. *Provisional*: the order of measured speed. */
 export const GATEWAYS: readonly string[] = ['https://ipfs.orbitor.dev', 'https://ipfs.filebase.io', 'https://trustless-gateway.link']

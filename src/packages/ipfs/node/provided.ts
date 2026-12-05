@@ -1,0 +1,117 @@
+// The functions the node's page provides for `IPFS_0_1` and `IPFS_0_2`'s read and store groups, over the reads (`read.ts`) and the keeps (`keep.ts`): the answers of the node's own provider, now an
+// installed integration's. A call serves a site through `context.partition`, the stamp of the space the browser keeps for it: reads work without one (the node keeps nothing for them), and every
+// keep needs one. What a function declines on purpose is `refusal`; what it cannot answer is `unavailable`, with words only when they are one of the closed set a site can act on (`keepWordsOf`),
+// never a content id, a key, a name or a path. An integration cannot answer `limit`, so a bound reached is `unavailable` and says which.
+import type { IntegrationCallContext, IntegrationImplementation } from '../../../contracts/index.js'
+import { carRoot } from '../../../protocols/ipfs/car-root.js'
+import { keepWordsOf } from '../../../protocols/verifier-host/keep-words.js'
+import { MAX_CODE_READ_BYTES } from '../../../protocols/verifier-host/protocol.js'
+import type { CodeFailure } from '../../../protocols/verifier-host/protocol.js'
+import { IMPORT_CHUNK_BYTES, ImportBook } from './imports.js'
+import type { Keeps } from './keep.js'
+import { canonicalCid } from './read.js'
+import type { Reads } from './read.js'
+
+export interface ProvidedDeps {
+  readonly reads: Reads
+  readonly keeps: Keeps
+  readonly imports: ImportBook
+  /** `orivonIntegration.refusal` and `orivonIntegration.unavailable`. */
+  readonly refusal: (reason: string) => Error
+  readonly unavailable: (words: string) => Error
+}
+
+type Reply = { readonly ok: boolean, readonly failure?: CodeFailure, readonly reason?: string }
+type Failed = { readonly ok: false, readonly failure: CodeFailure, readonly reason: string }
+
+export interface Provided {
+  readonly IPFS_0_1: IntegrationImplementation
+  readonly IPFS_0_2: IntegrationImplementation
+}
+
+/** The time left of the call, for a pin that must end with it; none when the function has no deadline. */
+const msLeft = (context: IntegrationCallContext): number | undefined => Number.isFinite(context.deadlineAt) ? Math.max(1, context.deadlineAt - Date.now()) : undefined
+
+export function createProvided (deps: ProvidedDeps): Provided {
+  /** What a failed reply says to the asker. A refusal is the page's to fix; any other failure leaves the next provider to try, the words of the closed set told when there are some. */
+  const fails = (reply: Failed, keep: boolean): never => {
+    if (reply.failure === 'refused') throw deps.refusal(reply.reason)
+    const words = keep || reply.failure === 'limit' ? keepWordsOf(reply.reason) ?? (reply.failure === 'limit' ? reply.reason : undefined) : undefined
+    throw deps.unavailable(words ?? '')
+  }
+  const space = (context: IntegrationCallContext): string | undefined => context.partition
+  const spaceOf = (context: IntegrationCallContext): string => {
+    const named = space(context)
+    if (named === undefined) throw deps.refusal('a node keeps content only in the space of a site that asks')
+    return named
+  }
+  const text = (value: unknown): string => typeof value === 'string' ? value : ''
+  const optional = (value: unknown): string | undefined => value === undefined ? undefined : text(value)
+
+  const read: IntegrationImplementation = {
+    get: async (context: IntegrationCallContext, cid: unknown, path?: unknown) => {
+      const reply = await deps.reads.get(space(context), text(cid), optional(path), MAX_CODE_READ_BYTES, context.signal)
+      return reply.ok ? reply.bytes : fails(reply, false)
+    },
+    // A path is a file or a folder by its own node: nothing here reads a file to measure it. What a mount cannot say, this provider cannot answer, and the next provider in the person's order may.
+    stat: async (context: IntegrationCallContext, cid: unknown, path?: unknown) => {
+      if (canonicalCid(text(cid)) === undefined) throw deps.refusal('the CID is not a base32 CIDv1')
+      const reply = await deps.reads.stat(space(context), text(cid), optional(path), context.signal)
+      if (reply.ok) return { size: reply.size, kind: reply.kind }
+      return reply.failure === 'refused' || reply.failure === 'limit' ? fails({ ...reply, failure: 'unavailable' }, false) : fails(reply, false)
+    }
+  }
+
+  const store: IntegrationImplementation = {
+    add: async (context: IntegrationCallContext, bytes: unknown) => {
+      const reply = await deps.keeps.add(spaceOf(context), bytes as Uint8Array, context.signal)
+      return reply.ok ? { cid: reply.cid } : fails(reply, true)
+    },
+    pin: async (context: IntegrationCallContext, cid: unknown) => {
+      const reply = await deps.keeps.pin(spaceOf(context), text(cid), false, context.signal, msLeft(context))
+      return reply.ok ? { cid: reply.pin.cid, bytes: reply.pin.bytes ?? 0 } : fails(reply, true)
+    },
+    unpin: async (context: IntegrationCallContext, cid: unknown) => {
+      const reply = await deps.keeps.pin(spaceOf(context), text(cid), true, context.signal, msLeft(context))
+      if (!reply.ok && reply.failure === 'not-found') return false
+      return reply.ok ? true : fails(reply, true)
+    },
+    pins: async (context: IntegrationCallContext) => {
+      const reply = await deps.keeps.pins(spaceOf(context), context.signal)
+      return reply.ok ? reply.pins.map((pin) => pin.cid) : fails(reply, true)
+    }
+  }
+
+  /** The three steps of a folder's import, kept by the caller's own space and the id it gave; the CAR goes to the node only when every declared byte is here and its header names one root. */
+  const importing: IntegrationImplementation = {
+    importBegin: (context: IntegrationCallContext, id: unknown, declared: unknown) => {
+      deps.imports.begin(spaceOf(context), text(id), declared as number)
+      return { chunkBytes: IMPORT_CHUNK_BYTES }
+    },
+    importChunk: (context: IntegrationCallContext, id: unknown, bytes: unknown) => ({ received: deps.imports.chunk(spaceOf(context), text(id), bytes as Uint8Array) }),
+    importEnd: async (context: IntegrationCallContext, id: unknown) => {
+      const caller = spaceOf(context)
+      const car = deps.imports.end(caller, text(id))
+      if (!carRoot(car).ok) {
+        deps.imports.close(caller, text(id), { refused: 'the CAR does not decode' })
+        throw deps.refusal('the CAR does not decode')
+      }
+      try {
+        const reply = await deps.keeps.importCar(caller, car, context.signal)
+        if (!reply.ok) {
+          deps.imports.close(caller, text(id), { refused: `the node side answered ${reply.failure}` })
+          return fails(reply, true)
+        }
+        deps.imports.close(caller, text(id), { kept: { bytes: reply.imported.bytes, blocks: reply.imported.blocks } })
+        return { cid: reply.imported.cid, bytes: reply.imported.bytes }
+      } catch (error) {
+        deps.imports.close(caller, text(id), { refused: 'the node did not answer' })
+        throw error
+      }
+    }
+  }
+
+  return { IPFS_0_1: { ...read, ...store }, IPFS_0_2: { ...read, ...store, ...importing } }
+}
+
+export type { Reply }

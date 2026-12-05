@@ -178,6 +178,14 @@ describe('ProtocolRegistry.walk', () => {
     expect(consent).not.toHaveBeenCalled()
   })
 
+  it('names the Ask row it would stop at next for the very content a row served, and none when no Ask row follows it', async () => {
+    const node = source('ipfs-node')
+    const registry = registryOf({ 'ipfs-node': node, 'ipfs-gateways': source('ipfs-gateways') })
+    expect((await registry.walk('a.eth', [contenthash()], request())).askAfter).toBe('ipfs-gateways')
+    expect((await registry.walk('a.eth', [contenthash()], request({ order: setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'off') }))).askAfter).toBeUndefined()
+    expect((await registry.walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON }))).askAfter).toBeUndefined()
+  })
+
   it('cuts a stalled first row at its share of the time, and loads the second before the overall deadline', async () => {
     const node = source('ipfs-node', hangs)
     const gateways = source('ipfs-gateways')

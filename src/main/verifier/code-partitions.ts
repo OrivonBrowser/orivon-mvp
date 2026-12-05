@@ -16,6 +16,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import { partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { isRecord, readStoredFile, setAside } from '../integrations/stored-file.js'
 import type { Log, Unusable } from '../integrations/stored-file.js'
 import { NO_KEPT, keepsUnreadable, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
@@ -134,6 +135,9 @@ export class CodePartitions {
 
   /** @param salt the partition salt (`VerifierStore.partitionSalt`); the generations are keyed by a hash made with it, so the file is not a list of the sites deleted */
   private readonly log: Log
+
+  /** Called with the stamp of each space `retire` names anew, for the sender of what the browser retired (`retired-spaces.ts`). */
+  onRetired: ((stamp: string) => void) | undefined
 
   constructor (private readonly dir: string, private readonly salt: () => string, private readonly sink: Log = (message) => { console.warn(message) }) {
     this.log = prefixed(sink, STORE)
@@ -258,9 +262,12 @@ export class CodePartitions {
     const key = this.keyOf(principal, profile)
     const { generations, kept, announced, read } = this.loaded()
     this.assertNamed(key)
+    const retiring = codePartition(principal, generations.get(key) ?? 0, profile)
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
     generations.delete(key)
     generations.set(key, next)
+    // The integrations that were handed the stamp of the old space (`partitionStoreKey` of its name, which names no origin) are told it is retired.
+    this.onRetired?.(partitionStoreKey(this.salt(), retiring))
     this.trimTo('generations', generations, MAX_RETIRED_PARTITIONS)
     if (profile === undefined) {
       kept.delete(principal)

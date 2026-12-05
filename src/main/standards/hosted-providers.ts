@@ -10,6 +10,8 @@ import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
+import { createForgetSender } from '../integration-host/forget-sender.js'
+import { retiredSpaces } from '../verifier/retired-spaces.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
 import type { HostLogSink } from '../integration-host/channel.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
@@ -117,7 +119,10 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     modes: { modeOf, switchTo: (principal, mode) => setMode(principal, mode, 'plan-card').ok }
   })
   seatAgentFloors({ gate, counts })
+  const forgets = createForgetSender()
+  retiredSpaces.listen((spaces) => { forgets.retired(spaces) })
   const hub = createChannelHub({
+    forgets,
     start: async (principal, route) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal, route),
     principalOfPort: (port) => ctx.integrationHost?.principalOfPort(port),
     routeOfPort: (port) => ctx.integrationHost?.routeOfPort(port),
@@ -177,7 +182,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         groups: groupsProvided(provided, standards.view),
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
-        ...(partitionOf === undefined ? {} : { partitionOf }),
+        ...(partitionOf === undefined ? {} : { partitionOf, handed: forgets.handed }),
         ...checkFor(ctx, entry, declaration),
         registry: standards.view,
         strike: (who, reason) => { strike(who, reason) }

@@ -19,44 +19,20 @@ import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
-import { forgetHost, forgetHostsWhere, forgetServedVia } from './site-entry.js'
+import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor } from './site-entry.js'
 import type { Entry } from './site-entry.js'
 import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
 import { dnsRecordOf } from './scheme-dns-name.js'
 import type { SchemeMounter } from './scheme-mount.js'
 import type { SiteLane } from './site-source.js'
+import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
 
 export type { ProgressPost, TunnelOfTable }
 export type { FixedSites, ServedSites, SiteLane, SiteSource } from './site-source.js'
+export { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM, MAX_MOUNTS_PER_PRINCIPAL, MAX_CONCURRENT_CODE_MOUNTS } from './site-limits.js'
 
-/** How long a proven name stays fresh -- served with no re-check at all. */
-export const SITE_TTL_MS = 2 * 60_000
-/** Past `SITE_TTL_MS` but within this age, a name that once proved keeps
- * being served (a background re-prove runs to refresh it) rather than
- * making every request past the TTL wait on one, or fail outright because
- * a single re-prove attempt hit a transient RPC blip. Real browser caching
- * already works this way (`stale-while-revalidate`); this gives `.eth` the
- * same tolerance instead of a hard cliff at `SITE_TTL_MS`. */
-export const STALE_SERVE_MS = 10 * 60_000
-/** A failed re-prove is not retried instantly -- this paces the retries a
- * burst of requests past the TTL would otherwise each trigger. */
-export const FAILURE_TTL_MS = 5_000
-/** A light client fed a lie it keeps rejecting retries for over a minute; a tab gets its answer sooner. */
-export const MOUNT_TIMEOUT_MS = 45_000
-/** Names kept at once, the least recently used dropped first: any page can make the host look up any number of names. */
-export const MAX_SITES = 64
 /** After the deadline aborts a mount, how long the mount has to say why it stopped before the deadline answers for it. */
 const ABORT_GRACE_MS = 200
-/** Names being proven at once. The rest wait, inside their own deadline. */
-export const MAX_CONCURRENT_MOUNTS = 4
-/**
- * Of `MAX_CONCURRENT_MOUNTS`, the places only the mount of a page the person asked to open may take: the names a page's own files or frames ask for
- * stop at the rest, so a page that names many slow names cannot keep the person's next page waiting behind them. Provisional: one in four is what
- * keeps the others' pace close to what it was, and a measured load of a busy page would settle it.
- */
-export const PAGE_MOUNT_ROOM = 1
-/** How many names one principal's reads may have being proven at once, in a table that gives each partition a share: a principal that asks for many names nobody serves fills its own queue, not the slots every other principal's reads wait for. */
-export const MAX_MOUNTS_PER_PRINCIPAL = 1
 
 /** Why the wait of a mount for the others' places was ended: a page asked for the name it is for. */
 const PROMOTED = new Error('a page asked for this name')
@@ -74,6 +50,8 @@ export interface SiteRecord {
   readonly candidates: WalkedSite['candidates']
   /** The types of the name's records some row could load, loaded or not: the rows a person may choose for this site. */
   readonly recordTypes: readonly RecordType[]
+  /** The row the person's order asks about after the row that served this site, for the content it served (`WalkedSite.askAfter`). */
+  readonly askAfter?: string
   /** Present when the person has the cross-check on for the site: compares the files it serves with a second source's. */
   readonly crossCheck?: CrossCheck
   /** The steps of the load that made this mount, still open when the mount ends: the server lists the document's own step in it and ends it. Absent where nothing is recorded (see `PageLoadSteps.recorded`) and for a record a re-prove made. */
@@ -92,9 +70,9 @@ export interface FixedLoad {
 export class Sites {
   /** In order of last use, oldest first. */
   private readonly entries = new Map<string, Entry>()
-  private readonly mounting = new Slots(MAX_CONCURRENT_MOUNTS)
+  private readonly mounting: Slots
   /** The mounts of anything but a page the person opened, in front of `mounting`: they leave its last `PAGE_MOUNT_ROOM` places free. */
-  private readonly otherMounting = new Slots(MAX_CONCURRENT_MOUNTS - PAGE_MOUNT_ROOM)
+  private readonly otherMounting: Slots
   /** The queue in front of `mounting` of each partition that has a mount running or waiting, when each partition has a share of it. */
   private readonly turns = new Map<string, { readonly slots: Slots, users: number }>()
   /** `proveNow` asks one name at a time: a round of update checks holds one of the mount slots however many apps are open, so a page load never waits behind it. */
@@ -129,9 +107,13 @@ export class Sites {
     /** The tunnel this table's loads leave through, when it is one: a load that finds it has carried nothing yet lists the wait for it. Absent: a direct table. */
     tunnel?: TunnelOfTable,
     /** Mounts a host under a scheme an integration claims through that scheme's row. Absent: such a host is mounted as any other, which finds no resolver for it. */
-    private readonly schemes?: SchemeMounter
+    private readonly schemes?: SchemeMounter,
+    /** The names the table proves at once. */
+    mounts = MAX_CONCURRENT_MOUNTS
   ) {
     this.steps = new PageLoadSteps(post, tunnel)
+    this.mounting = new Slots(mounts)
+    this.otherMounting = new Slots(mounts - PAGE_MOUNT_ROOM)
   }
 
   /** The person changed the order: no mount made under the old one is served again. */
@@ -154,9 +136,13 @@ export class Sites {
    * `lane` is `'page'` for a page the person asked to open: the mount it starts proves the name in the places kept for it, and asks an installed
    * resolver for room as such. A request for a page that joins a mount still waiting for one of the places of the other mounts takes it over,
    * since the shell reads the name before it loads the page; one that joins a mount which holds its place keeps the lane it started with.
+   * `signal` ends this caller's wait for the mount, with its reason. A mount nobody waits for any more is ended and forgotten, so the places it holds are free at
+   * once and the next ask makes it anew: when the last caller of a mount still being made has stopped waiting, or at once for a mount kept in no partition. A
+   * caller with no signal waits for as long as the mount runs, and keeps it alive for the others.
    */
-  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane): Promise<SiteRecord> {
-    if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane)
+  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane, signal?: AbortSignal): Promise<SiteRecord> {
+    signal?.throwIfAborted()
+    if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, signal)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
     if (fresh && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
@@ -168,7 +154,7 @@ export class Sites {
     if (current !== undefined && current.expires > now && !(retry && current.failed)) {
       if (lane === 'page') current.toPage?.abort(PROMOTED)
       this.use(key, current)
-      const record = fresh ? await this.steps.forDocument(current.progress, current.settled, host, partition) : await current.settled
+      const record = await holdFor(this.entries, key, current, fresh ? this.steps.forDocument(current.progress, current.settled, host, partition) : current.settled, signal)
       if (fresh) this.tellRow(host, record)
       return record
     }
@@ -192,7 +178,8 @@ export class Sites {
     const progress = this.steps.recorded(fixed === undefined)
     if (fresh && progress !== NO_PROGRESS) this.steps.claim(progress, host, partition) // a page load starts this mount: main sees it from its first step
     const toPage = lane === undefined ? new AbortController() : undefined
-    const mounted = this.mount(host, partition, choice, fixed, progress, lane, toPage?.signal)
+    const stop = new AbortController()
+    const mounted = this.mount(host, partition, choice, fixed, progress, lane, toPage?.signal, stop.signal)
     const settled = open?.good === undefined ? mounted : mounted.then((found) => {
       if (open.good === undefined || servedAs(found) === servedAs(open.good)) return found
       open.moved = found
@@ -201,16 +188,20 @@ export class Sites {
       this.entries.set(key, open)
       throw moved()
     })
-    const entry: Entry = { host, settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, ...(progress !== NO_PROGRESS && { progress }), ...(choice.only !== undefined && { held: { host, partition } }), ...(toPage !== undefined && { toPage }) }
+    const entry: Entry = { host, settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, stop, waiters: 0, pending: true, ...(progress !== NO_PROGRESS && { progress }), ...(choice.only !== undefined && { held: { host, partition } }), ...(toPage !== undefined && { toPage }) }
     this.use(key, entry)
     entry.settled.then(
-      (record) => { entry.good = record },
+      (record) => {
+        entry.pending = false
+        entry.good = record
+      },
       () => {
+        entry.pending = false
         entry.failed = true
         entry.expires = this.now() + FAILURE_TTL_MS
       }
     ).catch(() => {}) // the .then() above never itself throws; belt only
-    return fresh ? await this.steps.forDocument(progress, entry.settled, host, partition) : await entry.settled
+    return await holdFor(this.entries, key, entry, fresh ? this.steps.forDocument(progress, entry.settled, host, partition) : entry.settled, signal)
   }
 
   /**
@@ -429,9 +420,11 @@ export class Sites {
   }
 
   /** `progress`: where the mount lists its steps (`PageLoadSteps.recorded`); an update check's re-prove and a mount nobody records list none. */
-  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, progress: LoadProgress, lane?: SiteLane, toPage?: AbortSignal): Promise<SiteRecord> {
+  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, progress: LoadProgress, lane?: SiteLane, toPage?: AbortSignal, stop?: AbortSignal): Promise<SiteRecord> {
     const stopConnecting = this.steps.listConnecting(progress)
     const controller = new AbortController()
+    // What ends the mount: its own deadline, and the caller (or the last of the callers) that no longer waits for it.
+    const stopped = stop === undefined ? controller.signal : AbortSignal.any([controller.signal, stop])
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
     // The walk's own deadline falls after the abort below, so the row that runs out of time is ended by the abort and keeps its own words.
     const deadlineAt = Date.now() + timeoutMs + ABORT_GRACE_MS
@@ -440,7 +433,7 @@ export class Sites {
     let stage: MountStage = 'waiting for a free slot'
     // The requests of the proof and the walk are this load's own, so a tunnel that has answered nothing yet is waited on by this load alone.
     const work = this.steps.asLoad(progress, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
-      controller.signal.throwIfAborted()
+      stopped.throwIfAborted()
       const claimed = fixed === undefined && this.schemes !== undefined ? schemeHostOf(this.registry.addresses, host) : undefined
       // A typed DNS name is the record it leaves for the host to look up, loaded through the rows as any name's record is: the row is never asked about the DNS name.
       const named = claimed === undefined ? undefined : dnsRecordOf(this.registry.addresses, claimed.claim, claimed.name)
@@ -448,18 +441,18 @@ export class Sites {
         const held = schemeHold(claimed, choice.holdUnchecked)
         if (held !== undefined) throw held
         stage = 'loading its content'
-        return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, controller.signal, progress, choice.scope), claimed, this.now(), progress)
+        return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope), claimed, this.now(), progress)
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
-      const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: [named] } : undefined) ?? await this.registry.resolve(host, controller.signal, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
-        if (!controller.signal.aborted) this.tellRow(host, undefined)
+      const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: [named] } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
+        if (!stopped.aborted) this.tellRow(host, undefined)
         throw error
       })
       stage = 'loading its content'
-      const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
+      const { site, candidates, askAfter } = await this.registry.walk(resolved.name, resolved.records, {
         order,
-        signal: controller.signal,
+        signal: stopped,
         deadlineAt,
         progress,
         ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const }),
@@ -469,12 +462,12 @@ export class Sites {
         ...(choice.holdsSiteData === true && { holdsSiteData: true }),
         ...(partition !== undefined && { partition, consent: (row: string) => this.takeConsent(partition, row) }),
         loading: (row) => {
-          if (!controller.signal.aborted) this.tellRow(host, row)
+          if (!stopped.aborted) this.tellRow(host, row)
         }
       })
       // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
       const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice) : undefined
-      return { site, resolver: resolved.resolver, ...(resolved.row !== undefined && { nameRow: resolved.row }), mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
+      return { site, resolver: resolved.resolver, ...(resolved.row !== undefined && { nameRow: resolved.row }), mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(askAfter !== undefined && { askAfter }), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
     }, toPage)))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {

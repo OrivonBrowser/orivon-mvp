@@ -1,0 +1,238 @@
+// What a page's code asks Orivon's IPFS node to keep (`IPFS_0_1`'s add, pin, unpin and pins, and `IPFS_0_2`'s import of a CAR): bytes added to the node, a CID fetched and held, a folder imported,
+// in the space of the site the call serves (`IntegrationCallContext.partition`) and nowhere else. This page trusts the node for storing and for nothing else: an added CID is read back from the node
+// alone, through the verifying gatherer, and its bytes compared with what was sent before the CID is handed to anyone, an imported root is the one the CAR's own header names and is read back the same
+// way, and a node that does not advertise `add`, `pin` or `car` in `x-orivon-node-features` answers `unavailable`. The node pins one DAG at a time for every space, so a space has one pin or import
+// running or waiting (`PinTurns`).
+import { readCapped } from '../../../protocols/gateways/gateways.js'
+import { carRoot } from '../../../protocols/ipfs/car-root.js'
+import { PARTITION_HEADER } from '../../../protocols/ipfs-node/protocol.js'
+import type { DataGatherer } from '../../../protocols/resolution/providers.js'
+import { Slots } from '../../../protocols/resolution/slots.js'
+import { NODE_DOWN_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../../../protocols/verifier-host/keep-words.js'
+import type { NodeFeature } from '../../../protocols/verifier-host/keep-words.js'
+import { MAX_ADD_BYTES, MAX_IMPORT_BYTES, MAX_PINS } from '../../../protocols/verifier-host/keep-protocol.js'
+import type { IpfsImport, IpfsPin } from '../../../protocols/verifier-host/keep-protocol.js'
+import { clipMessage } from '../../../protocols/verifier-host/protocol.js'
+import type { CodeFailure, CodeReply } from '../../../protocols/verifier-host/protocol.js'
+import { SPACE, canonicalCid, codeFailure, readSiteFile } from './read.js'
+
+/** The most a node's answer to a keep request is read to. */
+const MAX_ANSWER_BYTES = 1024 * 1024
+const KEEP_DEADLINE_MS = 120_000
+
+/** The node pins one DAG at a time for every space and answers 429 to a second, so a site that loops pins of content nobody serves would keep the others' pins from ever reaching it. A space has one pin running or waiting, and spaces are served in the order they asked. */
+export class PinTurns {
+  private readonly slot = new Slots(1)
+  private readonly queued = new Set<string>()
+
+  /** The result of `pin`, run in `space`'s turn; undefined when the space already has a pin running or waiting. Gives up its place in the queue when `signal` aborts. */
+  async run (space: string, pin: () => Promise<Response>, signal: AbortSignal): Promise<Response | undefined> {
+    if (this.queued.has(space)) return undefined
+    this.queued.add(space)
+    try {
+      return await this.slot.run(pin, signal)
+    } finally {
+      this.queued.delete(space)
+    }
+  }
+}
+
+export type Send = (url: string, init: RequestInit) => Promise<Response>
+
+export interface KeepDeps {
+  /** The node's endpoint, `http://localhost:<port>`. */
+  readonly endpoint: string
+  /** Reaches the node's endpoint and nothing else: the page's `fetch`, which the browser holds to the pattern the declaration lists. */
+  readonly send: Send
+  /** The node's row alone, which the read-back after an add is made through: a gatherer with the node's endpoint and no gateway, so no public source can vouch for an added CID. */
+  readonly readBack: Pick<DataGatherer, 'mount'>
+  readonly pinTurns: PinTurns
+}
+
+export const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason: clipMessage(reason) })
+
+function sameBytes (a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let at = 0; at < a.length; at++) if (a[at] !== b[at]) return false
+  return true
+}
+
+export interface Prepared {
+  readonly endpoint: string
+  readonly headers: Readonly<Record<string, string>>
+  readonly signal: AbortSignal
+}
+
+/** The time a request may take: what its caller was given, and never more than the page waits for the node. */
+const deadlineOf = (asked: number | undefined): number => asked !== undefined && Number.isFinite(asked) && asked > 0 ? Math.min(asked, KEEP_DEADLINE_MS) : KEEP_DEADLINE_MS
+
+/** The node, up and able to do every one of `features`, or the reply that says it is not. Every request made through the result ends when the time the caller was given passes or `cancelled` fires. */
+export async function prepare (deps: KeepDeps, space: string, features: NodeFeature | readonly NodeFeature[], cancelled: AbortSignal | undefined, deadlineMs?: number): Promise<Prepared | CodeReply<never>> {
+  if (!SPACE.test(space)) return fail('refused', 'a node keeps content only in the space of the site that asks')
+  const timeout = AbortSignal.timeout(deadlineOf(deadlineMs))
+  const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
+  try {
+    // The connection wakes the node when it sleeps: the page takes the first connection it is given and runs the component for it.
+    const health = await deps.send(`${deps.endpoint}/health`, { headers: {}, signal })
+    await health.body?.cancel()
+    // A node that is not well says so apart from one that is well and lacks a feature.
+    if (!health.ok) return fail('unavailable', `${NODE_DOWN_WORDS}: it answered ${String(health.status)} to its health check`)
+    const advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
+    const missing = [features].flat().find((feature) => !advertised.includes(feature))
+    if (missing !== undefined) return fail('unavailable', lacksWords(missing))
+  } catch (error) {
+    const failed = codeFailure(error)
+    // A node that would not start or answer is down, in words a page may be told; what it said stays after them. A call that was stopped or ran out of time says nothing of the node.
+    return failed.failure === 'unavailable' && !signal.aborted ? fail('unavailable', `${NODE_DOWN_WORDS}: ${failed.reason}`) : failed
+  }
+  return { endpoint: deps.endpoint, headers: { [PARTITION_HEADER]: space }, signal }
+}
+
+export const isFailure = (value: Prepared | CodeReply<never>): value is CodeReply<never> => 'ok' in value
+
+/** The pages in which the node says the space kept for every site together is used up, not one site's own cap: a pin over the budget, and an add whose file and pins would pass it. */
+const SHARED_BUDGET_PAGE = /across all partitions|bytes of the store, over the budget/
+/** Longer than any page the node sends for a status. */
+const MAX_STATUS_PAGE_BYTES = 8 * 1024
+
+/** What a node's status says about a request that did not succeed. A 507 is a limit of the one site unless its page says the shared budget is what ran out, which is nothing the site did alone. */
+export async function statusFailure (response: Response, what: string): Promise<CodeReply<never>> {
+  const { status } = response
+  if (status === 507) {
+    const page = await readCapped(response, MAX_STATUS_PAGE_BYTES).then((bytes) => new TextDecoder().decode(bytes), () => '')
+    if (SHARED_BUDGET_PAGE.test(page)) return fail('unavailable', SPACE_FULL_WORDS)
+    return fail('limit', `the node would not keep that: ${what} is over what it keeps for one site`)
+  }
+  await response.body?.cancel()
+  if (status === 413) return fail('limit', `the node would not keep that: ${what} is over what it keeps for one site`)
+  if (status === 404) return fail('not-found', `the node has no such ${what}`)
+  return fail('unavailable', `the node answered ${String(status)} to ${what}`)
+}
+
+/** What a node's status says about a pin that did not succeed: a block it could not find (404) or a fetch, or the whole pin, that ran out of time (504) is content it could not fetch, which a site can say. */
+async function pinFailure (response: Response): Promise<CodeReply<never>> {
+  const failed = await statusFailure(response, 'the content')
+  if (failed.failure === 'not-found') return fail('not-found', NOT_ON_NETWORK_WORDS)
+  return response.status === 504 ? fail('unavailable', NOT_ON_NETWORK_WORDS) : failed
+}
+
+export async function jsonOf (response: Response): Promise<unknown> {
+  return JSON.parse(new TextDecoder().decode(await readCapped(response, MAX_ANSWER_BYTES))) as unknown
+}
+
+export const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+function pinOf (value: unknown): IpfsPin | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { cid, blocks, bytes } = value as Record<string, unknown>
+  const canonical = typeof cid === 'string' ? canonicalCid(cid) : undefined
+  if (canonical === undefined || (blocks !== undefined && !isCount(blocks)) || (bytes !== undefined && !isCount(bytes))) return undefined
+  return { cid: canonical, ...(blocks !== undefined && { blocks }), ...(bytes !== undefined && { bytes }) }
+}
+
+function importedOf (value: unknown): IpfsImport | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { cid, blocks, bytes } = value as Record<string, unknown>
+  const canonical = typeof cid === 'string' ? canonicalCid(cid) : undefined
+  return canonical === undefined || !isCount(blocks) || !isCount(bytes) ? undefined : { cid: canonical, blocks, bytes }
+}
+
+export interface Keeps {
+  readonly add: (space: string, bytes: Uint8Array, cancelled?: AbortSignal) => Promise<CodeReply<{ cid: string }>>
+  readonly importCar: (space: string, bytes: Uint8Array, cancelled?: AbortSignal) => Promise<CodeReply<{ imported: IpfsImport }>>
+  readonly pin: (space: string, cid: string, unpin: boolean, cancelled?: AbortSignal, deadlineMs?: number) => Promise<CodeReply<{ pin: IpfsPin }>>
+  readonly pins: (space: string, cancelled?: AbortSignal) => Promise<CodeReply<{ pins: readonly IpfsPin[] }>>
+}
+
+export function createKeeps (deps: KeepDeps): Keeps {
+  return {
+    async add (space, bytes, cancelled) {
+      if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_ADD_BYTES) return fail('refused', `what is added is between 1 byte and ${String(MAX_ADD_BYTES)} bytes`)
+      const ready = await prepare(deps, space, 'add', cancelled)
+      if (isFailure(ready)) return ready
+      try {
+        const response = await deps.send(`${ready.endpoint}/orivon/add`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/octet-stream' }, body: new Uint8Array(bytes), signal: ready.signal })
+        if (!response.ok) return await statusFailure(response, 'the content')
+        const cid = canonicalCid(String((await jsonOf(response) as { cid?: unknown } | null)?.cid))
+        if (cid === undefined) return fail('unverifiable', 'the node answered an add with something that is not a CID')
+        // The node is trusted to store, not to name: read the bytes back from the node alone, through the path that checks every block, and compare.
+        const mounted = await deps.readBack.mount(cid, [{ type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'address' } }], ready.signal, space)
+        const back = await readSiteFile(mounted, undefined, MAX_ADD_BYTES, ready.signal)
+        if (!back.ok) return back
+        if (!sameBytes(back.bytes, bytes)) return fail('unverifiable', 'the CID the node returned names other bytes than were added')
+        return { ok: true, cid }
+      } catch (error) {
+        return codeFailure(error)
+      }
+    },
+
+    /** The CAR of a folder (at most `MAX_IMPORT_BYTES`) kept, pinned, in the caller's space. The node checks every block and that the blocks are the DAG under one root; this page checks that the root it answers is the CAR's own, and that the node serves it. */
+    async importCar (space, bytes, cancelled) {
+      if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_IMPORT_BYTES) return fail('refused', `what is imported is between 1 byte and ${String(MAX_IMPORT_BYTES)} bytes`)
+      const named = carRoot(bytes)
+      if (!named.ok) return fail('refused', named.reason)
+      const ready = await prepare(deps, space, 'car', cancelled)
+      if (isFailure(ready)) return ready
+      try {
+        const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/import`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/vnd.ipld.car' }, body: new Uint8Array(bytes), signal: ready.signal })
+        const response = await deps.pinTurns.run(space, send, ready.signal)
+        if (response === undefined) return fail('limit', 'this site already has a pin or an import running or waiting: the node keeps one thing at a time, and a site has one turn')
+        // A 400 is the node saying the CAR is not a complete folder under its root: the page's to fix.
+        if (response.status === 400) {
+          await response.body?.cancel()
+          return fail('refused', 'the node would not take that CAR')
+        }
+        if (!response.ok) return await statusFailure(response, 'the import')
+        const imported = importedOf(await jsonOf(response))
+        if (imported === undefined) return fail('unavailable', 'the node answered an import with something unexpected')
+        if (imported.cid !== named.cid) return fail('unverifiable', 'the node kept other content than the CAR names')
+        // The node is trusted to store, not to name: its root block is read back from the node alone, through the path that checks every block.
+        const mounted = await deps.readBack.mount(imported.cid, [{ type: 'contenthash', pointer: { kind: 'ipfs', cid: imported.cid }, provenance: { via: 'address' } }], ready.signal, space)
+        const root = await mounted.open('/', undefined, ready.signal)
+        await root.body[Symbol.asyncIterator]().return?.()
+        return { ok: true, imported }
+      } catch (error) {
+        if (ready.signal.aborted) return fail('unavailable', 'the import was stopped, or did not finish in the time this call was given')
+        return codeFailure(error)
+      }
+    },
+
+    async pin (space, cidText, unpin, cancelled, deadlineMs) {
+      const cid = canonicalCid(cidText)
+      if (cid === undefined) return fail('refused', 'the CID is not a base32 CIDv1')
+      const ready = await prepare(deps, space, 'pin', cancelled, deadlineMs)
+      if (isFailure(ready)) return ready
+      try {
+        const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/pin/${cid}`, { method: unpin ? 'DELETE' : 'POST', headers: ready.headers, signal: ready.signal })
+        // Only a pin takes the node's one pin slot; letting go of one does not wait for it.
+        const response = unpin ? await send() : await deps.pinTurns.run(space, send, ready.signal)
+        if (response === undefined) return fail('limit', 'this site already has a pin running or waiting: the node pins one thing at a time, and a site has one turn')
+        if (!response.ok) return unpin ? await statusFailure(response, 'the content') : await pinFailure(response)
+        if (unpin) { await response.body?.cancel(); return { ok: true, pin: { cid } } }
+        const pin = pinOf(await jsonOf(response))
+        if (pin === undefined || pin.cid !== cid) return fail('unavailable', 'the node answered a pin with something unexpected')
+        return { ok: true, pin }
+      } catch (error) {
+        if (ready.signal.aborted) return fail('unavailable', 'the pin was stopped, or did not finish in the time this call was given')
+        return codeFailure(error)
+      }
+    },
+
+    async pins (space, cancelled) {
+      const ready = await prepare(deps, space, 'pin', cancelled)
+      if (isFailure(ready)) return ready
+      try {
+        const response = await deps.send(`${ready.endpoint}/orivon/pins`, { method: 'GET', headers: ready.headers, signal: ready.signal })
+        if (!response.ok) return await statusFailure(response, 'the list')
+        const body = await jsonOf(response)
+        const list = Array.isArray(body) ? body as unknown[] : (body as { pins?: unknown } | null)?.pins
+        if (!Array.isArray(list)) return fail('unavailable', 'the node answered the list of pins with something unexpected')
+        const pins = list.slice(0, MAX_PINS).map(pinOf)
+        if (pins.some((pin) => pin === undefined)) return fail('unavailable', 'the node answered the list of pins with something unexpected')
+        return { ok: true, pins: pins as IpfsPin[] }
+      } catch (error) {
+        return codeFailure(error)
+      }
+    }
+  }
+}

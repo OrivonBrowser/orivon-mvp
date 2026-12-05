@@ -128,7 +128,7 @@ function boundedFile ({ bytes, servedPath, contentType }: ServedFile): ServedFil
 /** The file at `path` (the content's root when there is none) of the site `host` names, read in `partition` and held to `maxBytes`. */
 export async function readCodeFile (sites: SiteSource, host: string, partition: string, route: FetchRoute | undefined, path: string | undefined, maxBytes: number, signal = AbortSignal.timeout(CODE_READ_DEADLINE_MS)): Promise<CodeReply<ServedFile>> {
   try {
-    const { site } = await sites.get(host, partition, route)
+    const { site } = await sites.get(host, partition, route, undefined, undefined, undefined, undefined, signal)
     const read = await readSiteFile(site, path, maxBytes, signal)
     return read.ok ? { ok: true, ...boundedFile(read) } : read
   } catch (error) {
@@ -166,7 +166,7 @@ export async function ipfsFolder (request: IpfsFolder, sites: SiteSource, cancel
   if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
   const signal = readSignal(cancelled)
   try {
-    const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route)
+    const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route, undefined, undefined, undefined, undefined, signal)
     if (site.folder === undefined) return { ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' }
     return { ok: true, ...(await site.folder(targetOf(request.path), signal)) }
   } catch (error) {
@@ -182,7 +182,7 @@ export async function ipfsStat (request: IpfsStat, sites: SiteSource, cancelled?
   if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
   const signal = readSignal(cancelled)
   try {
-    const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route)
+    const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route, undefined, undefined, undefined, undefined, signal)
     if (site.stat === undefined) {
       const read = await readSiteFile(site, request.path, MAX_CODE_READ_BYTES, signal)
       return read.ok ? { ok: true, kind: 'file', size: read.bytes.byteLength } : read
