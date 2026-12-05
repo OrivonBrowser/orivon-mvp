@@ -11,6 +11,7 @@ import type { ScoreFunction } from '../../../trust/operation-functions.js'
 import type { CryptoProvider, ReadResult } from '../../../wallet/crypto.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 
+import { nostrFacts } from '../../../packages/wallet/nostr/facts.js'
 import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { ownSendPayer } from '../own-send-origin.js'
 import { createSendBook } from '../send-book.js'
@@ -210,6 +211,17 @@ describe('the chips of an installed Crypto and the browser\'s own flags on one s
     it('shows it once when the Crypto wrote the same words, and keeps the Crypto\'s own chips after it', async () => {
       const chips = await asked(theirs(says({ headline: 'Sign something', rows: [], chips: [{ kind: 'caution', text: 'It lets another key sign for this key' }, { kind: 'caution', text: 'Their own word' }] })))
       expect(chips).toEqual([{ kind: 'caution', text: 'It lets another key sign for this key' }, { kind: 'caution', text: 'Their own word', quoted: true }])
+    })
+
+    it('shows the sentence once when the Crypto wrote it as a row, as the wallet package\'s Nostr Crypto does: the browser\'s chip stands and the Crypto\'s row keeps only the rest', async () => {
+      const fixture = await walletFixture({ cryptos: theirs(async (request) => ({ ok: true, facts: nostrFacts(request.payload) ?? { headline: 'unread', rows: [], chips: [] } })) })
+      fixture.auto.answer = 'reject'
+      await fixture.call('NOSTR_0_1', 'signEvent', [delegated], { tab: fixture.newTab(1) }).catch(() => undefined)
+      const { facts } = (await nextSheet(fixture)).spec
+      expect(facts.chips).toEqual([{ kind: 'caution', text: 'It lets another key sign for this key' }])
+      expect(facts.rows.length).toBeGreaterThan(0)
+      expect(facts.rows.every((row) => row.payload === true && !row.value.includes('It lets another key sign for this key'))).toBe(true)
+      expect(facts.rows.map((row) => row.value).join(' ')).toContain('Text: "hello"')
     })
   })
 
