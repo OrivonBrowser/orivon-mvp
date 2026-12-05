@@ -27,7 +27,8 @@ const refused = (reason: string): Error => new Error(`a package preference canno
  * Copies the files `names` lists out of the preference folder of the profile directory `from` into `into`: each is a regular file directly in the folder, within the bound on size. A name
  * with no file, or a profile with no such folder, gives none. Throws, so the private session is refused, when the folder is a link, when more names are listed than the bound or one is not a plain
  * file name, when a listed entry is not a regular file or is over the size bound, and when a file cannot be copied, or the session already holds the folder to copy into. Two listed names that differ only in case are one file on a disk that does not tell them
- * apart, and are copied once there. Where the system has `O_NOFOLLOW` (Linux and macOS) each file is opened without following a link and checked by the descriptor it was opened as, so a file swapped for a link, or grown, after it was looked at is refused as well; on Windows a link swapped in between the check and the open is followed.
+ * apart, and are copied once there: the second name finds a file at its place, and takes it only when it is the very file the first made, which this holds open until the last name is done (an open file keeps its inode
+ * number from being given to another, so a file deleted and put back at that name is never taken for the one made here). Where the system has `O_NOFOLLOW` (Linux and macOS) each file is opened without following a link and checked by the descriptor it was opened as, so a file swapped for a link, or grown, after it was looked at is refused as well; on Windows a link swapped in between the check and the open is followed.
  * The folder copied into is made here once, never over one that exists, but each file is then created by its path, which Node cannot make relative to a directory descriptor: a folder swapped for a link by another
  * process of the user after it is made receives the files that follow, which that process could write there directly.
  */
@@ -41,10 +42,22 @@ export function copyPackagePreferences (from: string, into: string, names: reado
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
     throw error
   }
-  const target = join(into, PACKAGE_PREFERENCES_DIR)
-  // The files this copy made, by device and inode: on a disk that does not tell `A.json` from `a.json` two listed names are one file, and the second finds the file the first made. Told by the file
-  // and not by its name, so a file that was not made here is never taken for one that was.
-  const made = new Set<string>()
+  // The files this copy made, by the descriptor each was created through, held open until the copy ends (at most `MAX_PREFERENCE_FILES`). On a disk that does not tell `A.json` from `a.json` two listed
+  // names are one file, and the second finds the file the first made. A file is told by its device and inode, and an inode is the same file only while one is held on it: a descriptor keeps the inode from being
+  // given to another file, so the one put at that name after the made file was deleted never has it.
+  const held: number[] = []
+  try {
+    copyEach(source, join(into, PACKAGE_PREFERENCES_DIR), names, held, log)
+  } catch (error) {
+    closeAll(held)
+    throw error
+  }
+  const failed = closeAll(held)
+  if (failed !== undefined) throw failed
+}
+
+/** Copies each named file into `target`, made here the first time one is, and appends the descriptor of every file made to `held`, which the caller closes. */
+function copyEach (source: string, target: string, names: readonly string[], held: number[], log: (line: string) => void): void {
   let folderMade = false
   let linked = 0
   for (const name of names) {
@@ -57,34 +70,52 @@ export function copyPackagePreferences (from: string, into: string, names: reado
     folderMade = true
     const path = join(target, name)
     try {
-      made.add(createFile(path, bytes))
+      held.push(createFile(path, bytes))
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !isOneMade(path, made)) throw error
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !isOneMade(path, held)) throw error
     }
   }
   // A file with a second name (a hard link, which a tool that removes duplicates or keeps backups makes) is copied as any other: its bytes go into the same user's own folder, within the bound, and cross no boundary. Only how many is said, never which.
   if (linked > 0) log(`[private] ${String(linked)} package preference file${linked === 1 ? ' has' : 's have'} another name on this computer (a hard link) and ${linked === 1 ? 'was' : 'were'} copied as ${linked === 1 ? 'it is' : 'they are'}`)
 }
 
-/** Creates `path` new, never over a file or through a link, and writes `bytes` into it. Which file it made is returned as its device and inode. */
-function createFile (path: string, bytes: Buffer): string {
+/** Creates `path` new, never over a file or through a link, and writes `bytes` into it. The descriptor it was made through is returned open, for the caller to hold and close. */
+function createFile (path: string, bytes: Buffer): number {
   const fd = openSync(path, 'wx', 0o600)
   try {
     for (let at = 0; at < bytes.length;) at += writeSync(fd, bytes, at, bytes.length - at)
-    return identityOf(fstatSync(fd, { bigint: true }))
-  } finally {
+  } catch (error) {
     closeSync(fd)
+    throw error
   }
+  return fd
+}
+
+/** Closes each descriptor, and returns the first failure, if any, once every one has been tried. */
+function closeAll (fds: readonly number[]): Error | undefined {
+  let failed: Error | undefined
+  for (const fd of fds) {
+    try {
+      closeSync(fd)
+    } catch (error) {
+      failed ??= error as Error
+    }
+  }
+  return failed
 }
 
 /** A file by its device and inode. A file system that gives no inode (zero) gives no identity, so no file is taken for one made here on its account. */
 const identityOf = (stat: { readonly dev: bigint, readonly ino: bigint }): string => stat.ino === 0n ? 'none' : `${String(stat.dev)}:${String(stat.ino)}`
 
-/** Whether the file at `path`, which exists, is one this copy made. */
-function isOneMade (path: string, made: ReadonlySet<string>): boolean {
+/** Whether the file at `path`, which exists, is one this copy made: the file a descriptor in `held` is open on, and one that still has a name, since a file deleted since is not the one at `path` whatever number it has. */
+function isOneMade (path: string, held: readonly number[]): boolean {
   try {
     const found = identityOf(lstatSync(path, { bigint: true }))
-    return found !== 'none' && made.has(found)
+    if (found === 'none') return false
+    return held.some((fd) => {
+      const made = fstatSync(fd, { bigint: true })
+      return made.nlink > 0n && identityOf(made) === found
+    })
   } catch {
     return false
   }

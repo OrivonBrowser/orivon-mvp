@@ -1,13 +1,13 @@
 // The copy of the packages' preference files, where a file is replaced between the check and the copy. The check of the folder and of each file reads the real files; the unit
 // swaps one after `lstatSync` has looked at it, which a plain copy would follow.
 import { execFileSync } from 'node:child_process'
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_PREFERENCE_BYTES, PACKAGE_PREFERENCES_DIR, copyPackagePreferences } from '../package-preferences.js'
 
-const after = vi.hoisted(() => ({ lstat: undefined as ((path: string) => void) | undefined, create: undefined as ((path: string) => void) | undefined, caseless: false }))
+const after = vi.hoisted(() => ({ lstat: undefined as ((path: string) => void) | undefined, create: undefined as ((path: string) => void) | undefined, caseless: false, made: 0, open: new Set<number>(), identity: undefined as { path: string, dev: bigint, ino: bigint } | undefined }))
 vi.mock('node:fs', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs')>()
   /** The entry of `path`'s folder that `path` names on a disk that does not tell `A.json` from `a.json`. */
@@ -18,7 +18,13 @@ vi.mock('node:fs', async (importOriginal) => {
   }
   return {
     ...real,
-    lstatSync: ((...args: Parameters<typeof real.lstatSync>) => { const stat = real.lstatSync(folded(args[0]) as string, args[1] as never); after.lstat?.(String(args[0])); return stat }) as typeof real.lstatSync,
+    lstatSync: ((...args: Parameters<typeof real.lstatSync>) => {
+      const path = folded(args[0]) as string
+      const stat = real.lstatSync(path, args[1] as never)
+      after.lstat?.(String(args[0]))
+      const told = after.identity
+      return told !== undefined && path === told.path ? { ...stat, dev: told.dev, ino: told.ino } : stat
+    }) as typeof real.lstatSync,
     openSync: ((...args: Parameters<typeof real.openSync>) => {
       const [path, flags] = args
       // A blocking open of a pipe with no writer never returns, which in a unit would hang the worker: it is refused here as what it would be.
@@ -30,8 +36,11 @@ vi.mock('node:fs', async (importOriginal) => {
           throw Object.assign(new Error(`EEXIST: file already exists, open '${path}'`), { code: 'EEXIST' })
         }
       }
-      return real.openSync(...args)
-    }) as typeof real.openSync
+      const fd = real.openSync(...args)
+      if (flags === 'wx') { after.made += 1; after.open.add(fd) }
+      return fd
+    }) as typeof real.openSync,
+    closeSync: ((fd: number) => { after.open.delete(fd); real.closeSync(fd) }) as typeof real.closeSync
   }
 })
 
@@ -67,6 +76,9 @@ beforeEach(() => {
   after.lstat = undefined
   after.create = undefined
   after.caseless = false
+  after.made = 0
+  after.open = new Set()
+  after.identity = undefined
 })
 afterEach(() => { rmSync(root, { recursive: true, force: true }) })
 
@@ -145,6 +157,50 @@ describe('copying the packages\' preference files', () => {
     }
     expect(() => { copyPackagePreferences(from, into, ['A.json', 'a.json']) }).toThrow(/EEXIST/)
     expect(readFileSync(planted, 'utf8')).toBe('planted')
+  })
+
+  it('refuses a name whose file was deleted and another put at its path that the system gave the inode the made one freed: that file is not one this copy made', () => {
+    const folder = join(from, PACKAGE_PREFERENCES_DIR)
+    writeFileSync(join(folder, 'A.json'), '{"a":1}')
+    writeFileSync(join(folder, 'a.json'), '{"a":2}')
+    const made = join(into, PACKAGE_PREFERENCES_DIR, 'A.json')
+    after.caseless = true
+    after.create = (path) => {
+      if (path !== join(into, PACKAGE_PREFERENCES_DIR, 'a.json')) return
+      after.create = undefined
+      const freed = lstatSync(made, { bigint: true })
+      rmSync(made)
+      writeFileSync(made, 'planted')
+      // The system may hand a freed inode to the next file made (ext4 does); the planted file is told to have it, as that would make it.
+      after.identity = { path: made, dev: freed.dev, ino: freed.ino }
+    }
+    expect(() => { copyPackagePreferences(from, into, ['A.json', 'a.json']) }).toThrow(/EEXIST/)
+    expect(readFileSync(made, 'utf8')).toBe('planted')
+  })
+
+  it('holds the descriptor of each file it made open until the last is made, and closes every one, whether the copy ends or is refused', () => {
+    const folder = join(from, PACKAGE_PREFERENCES_DIR)
+    writeFileSync(join(folder, 'a.json'), '{"a":1}')
+    writeFileSync(join(folder, 'b.json'), '{"a":2}')
+    let openAtSecond = -1
+    after.create = (path) => {
+      if (path !== join(into, PACKAGE_PREFERENCES_DIR, 'b.json')) return
+      after.create = undefined
+      openAtSecond = after.open.size
+    }
+    copyPackagePreferences(from, into, ['a.json', 'b.json'])
+    expect(after.made).toBe(2)
+    expect(openAtSecond, 'the first file\'s descriptor is still open when the second is made').toBe(1)
+    expect(after.open.size, 'every descriptor closed once the copy ends').toBe(0)
+
+    const refusing = mkdtempSync(join(root, 'again-'))
+    after.create = (path) => {
+      if (path !== join(refusing, PACKAGE_PREFERENCES_DIR, 'b.json')) return
+      after.create = undefined
+      writeFileSync(path, 'planted')
+    }
+    expect(() => { copyPackagePreferences(from, refusing, ['a.json', 'b.json']) }).toThrow(/EEXIST/)
+    expect(after.open.size, 'every descriptor closed after a refusal').toBe(0)
   })
 
   it('still refuses a file already in the session\'s folder, which is a real collision', () => {
