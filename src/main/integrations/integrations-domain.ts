@@ -259,8 +259,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'setAsidePaymentRules':
           return await setAsidePaymentRules({ settings: deps.paymentRules, ask: deps.ask, caller, privateSession: service.privateSession })
         case 'move': {
-          // A row of a namespace closed for a resolver not added is placed in that record, not in the registry.
-          const placed = await pending.move(request, new Set(service.entries().filter((row) => row.type === 'name-resolution').map((row) => row.key.toLowerCase())))
+          const placed = await pending.move(request, new Set(service.entries().filter((row) => row.type === 'name-resolution').map((row) => row.key.toLowerCase()))) // a row of a namespace closed for a resolver not added is placed in that record, not in the registry
           if (placed !== undefined) return placed
           const ref = refOf(request)
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID

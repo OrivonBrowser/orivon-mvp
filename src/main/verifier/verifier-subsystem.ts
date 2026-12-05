@@ -19,6 +19,7 @@ import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sess
 import { guardsWorkerScripts } from '../sessions/app-workers.js'
 import { noteUncheckedAnswer, takeUncheckedAnswer } from '../../loader/electron/unchecked-answers.js'
 import { createVerifierRequests } from './verifier-requests.js'
+import { PENDING_RESOLVERS } from './pending-resolvers.js'
 import { createKeptInTheNode } from './kept-in-the-node.js'
 import { releaseAtService } from '../announce/release-hook.js'
 import { hostFieldsOf, LoadChoicesStore, rowKnownIn } from './load-choices.js'
@@ -117,6 +118,8 @@ export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
 
 /** The person's integrations changed (a name resolver added, moved, turned off or removed): the host is told the resolvers its names are asked of, if they changed. */
 export const nameResolversChanged = hostAsks.nameResolvers.changed
+// The namespaces a resolver not added closes, and why, are the host's to know as well: its table follows the list of those resolvers as it follows the registry.
+PENDING_RESOLVERS.onChange(nameResolversChanged)
 
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
