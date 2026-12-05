@@ -27,6 +27,8 @@ import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
 import { noteGivenUp, resolverPacketsOf } from '../preinstalled/pending.js'
+import { createTryAgain } from '../preinstalled/try-again.js'
+import type { ResolverRows } from '../integrations/pending-rows.js'
 import { retryPreinstalls, startPreinstalls } from '../preinstalled/start.js'
 import type { StartPreinstallsDeps } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
@@ -184,6 +186,17 @@ export const integrationInstallSubsystem: Subsystem = {
       PENDING_RESOLVERS.set(await resolverPackets.pending().catch(() => []))
       noteGivenUp(await resolverPackets.givenUp().catch(() => []), toldGivenUp)
     }
+    // What Name resolution lists of the resolvers not added: the person's placing of the engine row, and Try again, which runs the same pre-install a start does for that one packet, with
+    // every check, after it is given a fresh run of tries (`../preinstalled/try-again.ts`).
+    const resolverRows: ResolverRows = {
+      packets: () => PENDING_RESOLVERS.packets(),
+      place: async (namespace, first) => {
+        const placed = await resolverPackets.place(namespace, first)
+        if (placed) await markPending()
+        return placed
+      },
+      tryAgain: createTryAgain({ packets: resolverPackets, sites: listed.packets, run: async (sites) => await startPreinstalls(preinstallOf(sites)), ended: markPending })
+    }
     await resolverPackets.reopen().catch((error: unknown) => { console.error('[preinstalled] a name resolver this browser carries that was given up was not set to be tried again:', error) })
     const marked = markPending()
     markStartup('packetsStart')
@@ -195,7 +208,7 @@ export const integrationInstallSubsystem: Subsystem = {
     await marked
     void packets.then(markPending)
     markStartup('packetsAdded')
-    publishIntegrationInstall(ctx, { ...install, listedDeclarations: await listedDeclarations(listed.packets) })
+    publishIntegrationInstall(ctx, { ...install, listedDeclarations: await listedDeclarations(listed.packets), resolverRows })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })

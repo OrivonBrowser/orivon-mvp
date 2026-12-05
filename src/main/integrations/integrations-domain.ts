@@ -23,6 +23,8 @@ import { blockedWords, isBlockedFile } from './blocked-lists.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import { entryCommands } from './entry-commands.js'
 import { foundCommands } from './found-commands.js'
+import { pendingCommands } from './pending-rows.js'
+import type { ResolverRows } from './pending-rows.js'
 import type { FoundRecord } from './found-commands.js'
 import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
@@ -135,6 +137,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommand
   readonly standardHolders?: HoldersFacts
   /** The record of the domains found for a proxy or a tunnel integration, which Name resolution lists. Read at each ask: it exists once the browser is ready. Without it the page lists none. */
   readonly found?: () => FoundRecord | undefined
+  /** The name resolvers the build lists that the profile has not added, which Name resolution lists with Try again and the engine row's place. Read at each ask: the install publishes it once the packets are tried. Without it the page lists none. */
+  readonly resolverRows?: () => ResolverRows | undefined
 }
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
@@ -147,6 +151,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const kept = keptCommands(service, deps)
   const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }), ...(deps.detail?.folderName === undefined ? {} : { folderName: deps.detail.folderName }) }, deps.addCarried)
   const found = foundCommands(service, deps.found ?? (() => undefined))
+  const pending = pendingCommands(service, deps.resolverRows ?? (() => undefined))
   const linkChoices = linkChoiceCommands(service, (row) => deps.revocationOf?.(row) !== undefined, deps.linkChosen)
   const unpacked = unpackedCommands(service, deps)
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
@@ -220,7 +225,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)
           return {
-            ...found.withGroups(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters), entries),
+            ...pending.withGroups(found.withGroups(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters), entries)),
             ...listSettings(deps),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
             ...kept.fields(),
@@ -253,6 +258,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'setAsidePaymentRules':
           return await setAsidePaymentRules({ settings: deps.paymentRules, ask: deps.ask, caller, privateSession: service.privateSession })
         case 'move': {
+          // A row of a namespace closed for a resolver not added is placed in that record, not in the registry.
+          const placed = await pending.move(request)
+          if (placed !== undefined) return placed
           const ref = refOf(request)
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID
           const toIndex = request.toIndex
@@ -484,7 +492,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return await packaged.handle(request, caller) ?? found.handle(request) ?? linkChoices.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
+          return await packaged.handle(request, caller) ?? found.handle(request) ?? await pending.handle(request) ?? linkChoices.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
       }
     }
   }

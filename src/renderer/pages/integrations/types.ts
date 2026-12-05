@@ -43,6 +43,11 @@ export interface RowUse {
   readonly notAnswering?: string
 }
 
+/** What the page says of a row of a closed namespace's group; a copy of `PagePending` in `src/main/integrations/page-rows.ts`. */
+export type RowPending =
+  | { readonly kind: 'resolver', readonly state: 'installing' | 'refused' | 'given-up' | 'private', readonly reason: string, readonly canTryAgain: boolean }
+  | { readonly kind: 'engine', readonly first: boolean, readonly canPlace: boolean }
+
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
 export type FoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
 
@@ -83,6 +88,8 @@ export interface IntegrationRow {
   readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration: its switch and Forget act on that record, it has no grip and no page, and its key is the domain. */
   readonly found?: { readonly carrier: FoundCarrier }
+  /** Set on the rows of a group made for a namespace whose name resolver the build lists and the profile has not added: the resolver's row (where it stands, why, and whether Try again is offered) and the engine row (whether the person placed it above the resolver, and whether this window may). Neither has a page; their order and Try again act on that record. */
+  readonly pending?: RowPending
   /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */
   readonly uses?: readonly RowUse[]
   /** The `data:` URL of the icon an installed integration names, vetted by main (`Snapshot.icons`, set on the row by `withIcons`); never set on a built-in. */

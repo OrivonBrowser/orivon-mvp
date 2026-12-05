@@ -24,6 +24,7 @@ import { searchFactsOf, servedBy } from './builtins/search.js'
 import type { SearchFacts } from './builtins/search.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
+import type { PendingState } from '../verifier/pending-resolvers.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseVia, UsesSource } from './uses-facts.js'
@@ -69,6 +70,11 @@ export interface PageUse {
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
 export type PageFoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
 
+/** What the Name resolution page says of a row of a closed namespace's group (`PageRow.pending`). */
+export type PagePending =
+  | { readonly kind: 'resolver', readonly state: PendingState, readonly reason: string, readonly canTryAgain: boolean }
+  | { readonly kind: 'engine', readonly first: boolean, readonly canPlace: boolean }
+
 /** Who holds a grant of a standard that is off, as two counts: a holder is counted once however many of the standard's codes and groups it holds. */
 export interface StandardHolders {
   readonly sites: number
@@ -110,6 +116,8 @@ export interface PageRow {
   readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration (`found-rows.ts`). It has no grip and no page, and its switch and Forget act on the record of found domains, not on the registry. */
   readonly found?: { readonly carrier: PageFoundCarrier }
+  /** Set on the rows of a group made for a namespace whose name resolver the build lists and the profile has not added (`pending-rows.ts`): the resolver's row, with where it stands, why and whether Try again is offered, and the engine row, with whether the person placed it first. Neither has a page, and their order and Try again act on the record of those resolvers, not on the registry. */
+  readonly pending?: PagePending
   /** The codes the row uses, each with who answers it for the row; absent for a row that uses none. */
   readonly uses?: readonly PageUse[]
   /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
