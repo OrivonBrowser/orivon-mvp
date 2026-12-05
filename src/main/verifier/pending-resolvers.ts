@@ -1,7 +1,8 @@
-// The namespaces of the name resolvers this build adds to a profile that are not added yet. Until a resolver's row is in the registry its namespace has no group, and a name
-// under it would fall to the group of every other name, whose engine row looks it up in DNS: a `.eth` lookup asked of the computer's resolver. The name router
-// (`name-router-feed.ts`) therefore closes each of these namespaces, so a name under it opens nowhere until the resolver's row arrives. Written by the install subsystem as the
-// pre-install passes end, read by the router's feed. No Electron.
+// The namespaces of the name resolvers this build lists that the profile's record does not say were added: not tried yet, under way, refused, or given up. Until a resolver's row is
+// in the registry its namespace has no group, and a name under it would fall to the group of every other name, whose engine row looks it up in DNS: a `.eth` lookup asked of the
+// computer's resolver. The name router (`name-router-feed.ts`) therefore closes each of these namespaces, so a name under it opens nowhere until the resolver's row arrives; a resolver
+// given up keeps its namespace closed, and only an added one the person removed hands it to DNS. Written by the install subsystem as the pre-install passes end, read by the router's
+// feed. No Electron.
 
 export interface PendingResolvers {
   /** The namespaces, in namespace form (`.eth`, lower case); never `*`. */

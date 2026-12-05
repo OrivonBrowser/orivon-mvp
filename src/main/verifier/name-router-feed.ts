@@ -1,8 +1,8 @@
 // Feeds the name router (`../../protocols/name-router.ts`) from the registry of integrations: the rows of type `name-resolution`, grouped by
 // namespace and in the person's order, built-in rows among them as any row, and the engine row of each group as the row of the other kind. A domain found for a
 // proxy (`../route/tunnel-domains-service.ts`) that no group of the registry names is a group of its own, holding the engine row alone. A namespace a resolver the build
-// adds will serve (`pending-resolvers.ts`) and that no group names yet is a group of its own too, closed: its engine row is off, so a name under it opens nowhere and never
-// reaches DNS before the resolver is added. The router is the one place that says which path a host takes.
+// lists and does not hold as added (`pending-resolvers.ts`) and that no group names yet is a group of its own too, closed: its engine row is off, so a name under it opens nowhere and
+// never reaches DNS, before the resolver is added or after it is given up. The router is the one place that says which path a host takes.
 
 import type { Principal } from '../../broker/policy/principal.js'
 import { isEngineRow } from '../../integrations/registry-model.js'
@@ -28,7 +28,7 @@ export interface NameRouterSource {
   readonly onChange: (listener: () => void) => () => void
 }
 
-/** What the feed reads of the namespaces of the resolvers still to be added (`PendingResolvers`). */
+/** What the feed reads of the namespaces of the resolvers not added (`PendingResolvers`). */
 export interface PendingSource {
   readonly list: () => readonly string[]
   readonly onChange: (listener: () => void) => () => void

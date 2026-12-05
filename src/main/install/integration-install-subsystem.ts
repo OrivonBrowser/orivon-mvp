@@ -26,7 +26,7 @@ import { registerInstalledPrincipals } from '../integrations/principal-manifest.
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
-import { pendingNamespacesOf } from '../preinstalled/pending.js'
+import { noteGivenUp, resolverPacketsOf } from '../preinstalled/pending.js'
 import { retryPreinstalls, startPreinstalls } from '../preinstalled/start.js'
 import type { StartPreinstallsDeps } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
@@ -176,10 +176,15 @@ export const integrationInstallSubsystem: Subsystem = {
     // but not past PACKETS_LAUNCH_WAIT_MS, so a host that never answers does not hold the launch; the pass then goes on in the background.
     // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
     const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit })
-    // The namespaces of the name resolvers the packages add stay closed to the router until their rows are in the registry, so no name under one is looked up in DNS meanwhile: read now,
-    // told again whenever a pass has ended.
-    const namespacesToAdd = pendingNamespacesOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession)
-    const markPending = async (): Promise<void> => { PENDING_RESOLVERS.set(await namespacesToAdd().catch(() => [])) }
+    // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
+    // not even once the packet is given up: read now, told again whenever a pass has ended. A packet given up is tried again at this start and named in the report.
+    const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession)
+    const toldGivenUp = new Set<string>()
+    const markPending = async (): Promise<void> => {
+      PENDING_RESOLVERS.set(await resolverPackets.closed().catch(() => []))
+      noteGivenUp(await resolverPackets.givenUp().catch(() => []), toldGivenUp)
+    }
+    await resolverPackets.reopen().catch((error: unknown) => { console.error('[preinstalled] a name resolver this browser carries that was given up was not set to be tried again:', error) })
     const marked = markPending()
     markStartup('packetsStart')
     const packets = startPreinstalls(preinstallOf(listed.packets)).catch((error: unknown) => {

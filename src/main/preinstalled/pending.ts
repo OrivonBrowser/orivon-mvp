@@ -1,11 +1,30 @@
-// The namespaces of the name resolvers the packets this build lists will add, for the ones not added yet. A packet is not added yet while the record still allows a try of it
-// (`PreinstallRecord.mayTry`): one never tried, one a quit or a crash cut short, one refused for a reason that comes and goes, or one refused fewer than `MAX_PREINSTALL_TRIES` times; an
-// added packet, one the profile already held, and one given up are not. The router closes these namespaces until their rows are in the registry (`../verifier/pending-resolvers.ts`), so a name under
-// one never reaches DNS while its resolver is still being added. What a packet declares is read once, from its checked files, and a packet whose files cannot be read declares nothing.
+// The namespaces of the name resolvers the packets this build lists add, and what the profile's record says of those packets. A namespace stays closed to the router until its
+// resolver is added (`../verifier/pending-resolvers.ts`): a name under it opens nowhere and never reaches DNS. It is closed for every packet the record does not say was added
+// (`PreinstallRecord.added`): one never tried, one a quit or a crash cut short, one refused, and one given up, whose tries are spent or whose starts were cut short five times in a row.
+// Only an added packet opens its namespace, and the person's removal of it then hands the namespace to the engine row of `*`: the record keeps saying added, so a removal stays removed.
+// A packet given up is tried again at the next start (`reopen`) and the report names it. What a packet declares is read once, from its checked files, and a packet whose files
+// cannot be read declares nothing.
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { ListedSite } from './listed.js'
 import { createPreinstallRecord } from './record.js'
 import { checkSnapshot, originOf } from './snapshot.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
+
+/** A packet the record gives up: not added, and no try left. `outcome` is how its last try ended (`unreadable` when the record cannot be read). */
+export interface GivenUp {
+  readonly origin: string
+  readonly namespaces: readonly string[]
+  readonly outcome: string
+}
+
+export interface ResolverPackets {
+  /** The namespaces kept closed now: those of every listed packet the record does not say was added. */
+  readonly closed: () => Promise<readonly string[]>
+  /** The packets that declare a namespace and that the record gives up. */
+  readonly givenUp: () => Promise<readonly GivenUp[]>
+  /** Gives each packet that declares a namespace and that the record gives up a fresh run of tries; the origins it did so for. It reads no file when no packet is given up. */
+  readonly reopen: () => Promise<readonly string[]>
+}
 
 /** The namespaces `site` declares for the integrations its listing names, `*` left out: it is the group of every other name, which the engine row always holds. */
 async function namespacesOf ({ site, read }: ListedSite): Promise<readonly string[]> {
@@ -20,10 +39,10 @@ async function namespacesOf ({ site, read }: ListedSite): Promise<readonly strin
 }
 
 /**
- * Reads what `packets` declare, then answers, each time it is called, the namespaces of the packets the profile's record still allows a try of. A private session adds nothing,
- * so it has none.
+ * Reads what `packets` declare, then answers, each time it is asked, from the profile's record. A private session adds nothing, so it has no closed namespace, no packet given
+ * up and nothing to try again.
  */
-export function pendingNamespacesOf (packets: readonly ListedSite[], userData: string, privateSession: boolean): () => Promise<readonly string[]> {
+export function resolverPacketsOf (packets: readonly ListedSite[], userData: string, privateSession: boolean): ResolverPackets {
   const declared = privateSession
     ? undefined
     : Promise.all(packets.map(async (packet) => {
@@ -34,9 +53,45 @@ export function pendingNamespacesOf (packets: readonly ListedSite[], userData: s
         return []
       }
     }))
-  return async () => {
-    if (declared === undefined) return []
-    const record = createPreinstallRecord({ userData, log: () => {} })
-    return (await declared).flat().filter(({ origin }) => record.mayTry(origin)).flatMap(({ namespaces }) => namespaces)
+  const standing = async () => declared === undefined ? [] : (await declared).flat().filter(({ namespaces }) => namespaces.length > 0)
+  const recordNow = () => createPreinstallRecord({ userData, log: () => {} })
+  return {
+    closed: async () => {
+      const record = recordNow()
+      return (await standing()).filter(({ origin }) => !record.added(origin)).flatMap(({ namespaces }) => namespaces)
+    },
+    givenUp: async () => {
+      const record = recordNow()
+      return (await standing()).filter(({ origin }) => !record.added(origin) && !record.mayTry(origin)).map(({ origin, namespaces }) => ({ origin, namespaces, outcome: record.outcomeOf(origin) ?? 'unreadable' }))
+    },
+    reopen: async () => {
+      if (declared === undefined) return []
+      const record = recordNow()
+      const spent = new Set(packets.flatMap((packet) => {
+        try {
+          const origin = originOf(packet.site)
+          return !record.added(origin) && !record.mayTry(origin) && record.outcomeOf(origin) !== undefined ? [origin] : []
+        } catch {
+          return []
+        }
+      }))
+      if (spent.size === 0) return []
+      return (await standing()).filter(({ origin }) => spent.has(origin) && record.reopen(origin)).map(({ origin }) => origin)
+    }
+  }
+}
+
+/** Notes in a report, once for each packet and outcome in `told`, that the names under a packet's namespaces cannot be opened until the packet is added. */
+export function noteGivenUp (given: readonly GivenUp[], told: Set<string>): void {
+  for (const { origin, namespaces, outcome } of given) {
+    const line = `${origin} ${outcome}`
+    if (told.has(line)) continue
+    told.add(line)
+    noteProblem({
+      area: 'integration',
+      code: 'preinstall-resolver-closed',
+      summary: `Names under ${namespaces.join(', ')} cannot be opened yet: the name resolver this browser carries for them, from ${new URL(origin).host}, was not added.`,
+      detail: `${origin}: ${outcome}. No name under these domains is looked up in DNS or anywhere else meanwhile. A name resolver the browser carries is tried again each time it starts, whatever an earlier report says of its tries.`
+    })
   }
 }
