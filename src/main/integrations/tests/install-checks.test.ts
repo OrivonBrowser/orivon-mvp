@@ -4,6 +4,7 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { checkDeclaration, filesOf, runFilesOf } from '../install-plan.js'
+import { answersOthers } from '../reach-checks.js'
 import type { DeclarationContext } from '../install-plan.js'
 import type { RefusalCode } from '../install-refusals.js'
 import { SHA, standardsWith, withUses } from './plan-support.js'
@@ -344,12 +345,10 @@ describe('an integration that has the network', () => {
     expect(refusedFor(protocol('ETH_NET_0_1_READONLY'))).toEqual([])
   })
 
-  it('may use the wallet\'s codes when it opens no connection of its own: it declares no socket kind, as a node that reads Ethereum through the person\'s nodes', () => {
+  it('may use what the person confirms on every call when it opens no connection of its own: it declares no socket kind, as a node that reads Ethereum through the person\'s nodes', () => {
     const quiet = (...uses: string[]): Integration => withUses<Integration>({ type: 'network-node', id: 'n', name: 'N', codes: ['ETH_NET_0_1'] }, ...uses)
-    expect(refusedFor(quiet('ETH_0_1'))).toEqual([])
-    expect(refusedFor(quiet('XMR_0_1@bisq.eth', 'PAY_0_1@bisq.eth'))).toEqual([])
-    // What a quiet node uses cannot carry data out by the node itself, so a code nobody defines yet is a logic type's to use as well.
-    expect(refusedFor(quiet('UNHEARD_0_1@bisq.eth'))).toEqual([])
+    expect(refusedFor(quiet('ETH_0_1_PLAN'))).toEqual([])
+    expect(refusedFor(quiet('SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth'))).toEqual([])
   })
 
   it('cannot use them once it declares a socket kind, whatever else it declares: only a declaration with none gives the connections up', () => {
@@ -400,7 +399,10 @@ describe('an integration whose output a tab loads', () => {
   // A tab is a site with the network, so what such an integration puts in a page or a record can leave, whatever its declaration asks for.
   const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable' && code !== 'no-page' && code !== 'unroutable-namespace')
   const protocol = (...uses: string[]): Integration => withUses<Integration>({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' }, ...uses)
-  const KEY_CODES = ['ETH_0_1', 'NOSTR_0_1', 'XMR_0_1@bisq.eth', 'LIST_0_1@bisq.eth', 'SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth']
+  // The codes that give standing knowledge of the person's address, or are a Crypto's: refused to what passes data on. The rest are confirmed on a sheet at every call.
+  const ADDRESS_CODES = ['ETH_0_1', 'NOSTR_0_1', 'XMR_0_1@bisq.eth', 'LIST_0_1@bisq.eth']
+  const CONFIRMED_CODES = ['ETH_0_1_PLAN', 'SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth']
+  const KEY_CODES = [...ADDRESS_CODES, ...CONFIRMED_CODES]
 
   it('refuses a protocol that declares no network every code that reaches keys or payments, in the words of the type', () => {
     for (const code of KEY_CODES) expect(refusedFor(protocol(code)), code).toEqual(['egress-keys'])
@@ -421,11 +423,8 @@ describe('an integration whose output a tab loads', () => {
     expect(refusedFor(withUses(nodeDeclaration('n', ['BTC_NET_0_1', 'IPFS_0_2']), 'ETH_0_1'))).toEqual(['egress-keys'])
   })
 
-  it('lets one whose output no tab loads use the wallet\'s codes: a node that answers chain reads and prices, a tunnel', () => {
-    for (const code of KEY_CODES) {
-      expect(refusedFor(withUses(nodeDeclaration('n', ['BTC_NET_0_1', 'ETH_NET_0_1', 'ETH_PRICE_0_1']), code)), code).toEqual([])
-      expect(refusedFor(withUses<Integration>({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] }, code)), code).toEqual([])
-    }
+  it('lets a tunnel, which provides nothing, use the wallet\'s codes', () => {
+    for (const code of KEY_CODES) expect(refusedFor(withUses<Integration>({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] }, code)), code).toEqual([])
   })
 
   it('lets one that reads through the codes that reach no key use them, whatever it provides', () => {
@@ -435,6 +434,52 @@ describe('an integration whose output a tab loads', () => {
 
   it('refuses a code nobody defines yet to one a tab loads, since what it reaches is not known', () => {
     expect(refusedFor(protocol('UNHEARD_0_1@bisq.eth'))).toEqual(['unknown-reach'])
+  })
+})
+
+describe('an integration whose answers other principals may call', () => {
+  // A site or an integration that calls it names itself, so what the provider knows can be put into the answer a price, bytes or text has room for.
+  const refusedFor = (declaration: Integration): RefusalCode[] => codesOf(declaration).filter((code) => code !== 'not-runnable' && code !== 'no-page')
+  const price = (...uses: string[]): Integration => withUses(nodeDeclaration('p', ['ETH_PRICE_0_1']), ...uses)
+  const view = standardsWith().view
+
+  it('is refused the codes that give it the person\'s address with no sheet: a price node using the wallet\'s Ethereum code or the Nostr code', () => {
+    expect(refusedFor(price('ETH_0_1'))).toEqual(['egress-keys'])
+    expect(refusedFor(price('NOSTR_0_1'))).toEqual(['egress-keys'])
+    expect(checkDeclaration(price('ETH_0_1'), CTX).find((refusal) => refusal.code === 'egress-keys')?.words).toBe('A network node cannot use your keys or payments (ETH_0_1).')
+  })
+
+  it('is refused any code of a Crypto a third party defines, and a code the browser does not define', () => {
+    expect(refusedFor(price('XMR_0_1@bisq.eth'))).toEqual(['egress-keys'])
+    expect(refusedFor(price('LIST_0_1@bisq.eth'))).toEqual(['egress-keys'])
+    expect(refusedFor(price('UNHEARD_0_1@bisq.eth'))).toEqual(['unknown-reach'])
+  })
+
+  it('may use what the person confirms on every call, and the plan a site pays from its own address', () => {
+    expect(refusedFor(price('ETH_0_1_PLAN'))).toEqual([])
+    expect(refusedFor(price('SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth'))).toEqual([])
+    expect(refusedFor(price('ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1'))).toEqual([])
+  })
+
+  it('is refused every key code once it also declares a network kind', () => {
+    const connects = { net: { https: { connect: ['relay.example:443'] } } }
+    for (const code of ['ETH_0_1_PLAN', 'SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth']) expect(refusedFor({ ...price(code), capabilities: connects } as Integration), code).toEqual(['egress-keys'])
+  })
+
+  it('leaves the types that hold keys as they were: a Crypto using the wallet\'s code is judged by the secret holder rules, not these', () => {
+    expect(codesOf(crypto('c', 'ETH_0_1'))).not.toContain('egress-keys')
+    expect(codesOf(crypto('c', 'ETH_NET_0_1_READONLY'))).toEqual([])
+  })
+
+  it('counts a provided code the browser holds no definition of as one others may call, and one the browser alone calls as not', () => {
+    expect(answersOthers(nodeDeclaration('n', ['ETH_PRICE_0_1']), view)).toBe(true)
+    expect(answersOthers(nodeDeclaration('n', ['UNHEARD_0_1@bisq.eth']), view)).toBe(true)
+    expect(answersOthers(nodeDeclaration('n', ['HOODI_NET_0_1']), view)).toBe(false)
+    expect(answersOthers({ type: 'account', id: 'a', name: 'A', descriptors: [] }, view)).toBe(false)
+    expect(answersOthers({ type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }, view)).toBe(false)
+    expect(answersOthers({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] }, view)).toBe(false)
+    expect(refusedFor(withUses(nodeDeclaration('n', ['HOODI_NET_0_1']), 'ETH_0_1'))).toEqual([])
+    expect(refusedFor(withUses(nodeDeclaration('n', ['UNHEARD_0_1@bisq.eth']), 'ETH_0_1'))).toEqual(['egress-keys'])
   })
 })
 
@@ -486,34 +531,33 @@ describe('a code that reaches keys, beside a code that can send data out', () =>
   const wordsOf = (declaration: Integration): string[] => checkDeclaration(declaration, CTX).filter((refusal) => refusal.code === 'sends-out').map((refusal) => refusal.words)
 
   it('is refused to a node that opens no connection: its keys are not beside a code that can place what it learns on a network', () => {
-    expect(refusedFor(quiet('ETH_0_1', 'IPFS_0_1'))).toEqual(['sends-out', 'sends-out'])
-    expect(wordsOf(quiet('ETH_0_1', 'IPFS_0_1'))).toEqual([
-      'A network node cannot use IPFS_0_1, which can send what it sees out through IPFS reads, while it uses your keys or payments (ETH_0_1).',
-      'A network node cannot use IPFS_0_1, which can send data out through IPFS (add), while it uses your keys or payments (ETH_0_1).'
+    expect(refusedFor(quiet('PAY_0_1@bisq.eth', 'IPFS_0_1'))).toEqual(['sends-out', 'sends-out'])
+    expect(wordsOf(quiet('PAY_0_1@bisq.eth', 'IPFS_0_1'))).toEqual([
+      'A network node cannot use IPFS_0_1, which can send what it sees out through IPFS reads, while it uses your keys or payments (PAY_0_1@bisq.eth).',
+      'A network node cannot use IPFS_0_1, which can send data out through IPFS (add), while it uses your keys or payments (PAY_0_1@bisq.eth).'
     ])
-    expect(refusedFor(quiet('ETH_0_1', 'ETH_NET_0_1'))).toEqual(['sends-out'])
-    expect(refusedFor(quiet('BTC_NET_0_1', 'ETH_0_1'))).toEqual(['sends-out'])
+    expect(refusedFor(quiet('PAY_0_1@bisq.eth', 'ETH_NET_0_1'))).toEqual(['sends-out'])
+    expect(refusedFor(quiet('BTC_NET_0_1', 'SIGN_0_1@bisq.eth'))).toEqual(['sends-out'])
   })
 
   it('is refused whichever code is the key: the wallet\'s own groups that carry data out (a plan) count as data out beside another key code', () => {
-    const words = wordsOf(quiet('XMR_0_1@bisq.eth', 'ETH_0_1'))
+    const words = wordsOf(quiet('PAY_0_1@bisq.eth', 'ETH_0_1_PLAN'))
     expect(words).toEqual([
-      'A network node cannot use ETH_0_1, which can send data out through Ethereum (a series of transactions you confirm), while it uses your keys or payments (XMR_0_1@bisq.eth).',
-      'A network node cannot use ETH_0_1, which can send data out through the wallet (store data in transactions you confirm), while it uses your keys or payments (XMR_0_1@bisq.eth).'
+      'A network node cannot use ETH_0_1_PLAN, which can send data out through the wallet (store data in transactions you confirm), while it uses your keys or payments (PAY_0_1@bisq.eth).'
     ])
   })
 
   it('is read from the same list for any other type that is not asked about as a site: a name resolver, a payment, a protocol', () => {
-    expect(refusedFor(withUses(resolverDeclaration('r', ['fix']), 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
+    expect(refusedFor(withUses(resolverDeclaration('r', ['fix']), 'PAY_0_1@bisq.eth', 'IPFS_0_1'))).toContain('sends-out')
     expect(refusedFor(withUses({ type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }, 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
-    expect(refusedFor(withUses<Integration>({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' }, 'ETH_0_1', 'IPFS_0_1'))).toContain('sends-out')
+    expect(refusedFor(withUses<Integration>({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' }, 'PAY_0_1@bisq.eth', 'IPFS_0_1'))).toContain('sends-out')
   })
 
   it('is allowed beside nothing that can send data out: the wallet\'s code alone, with reads, or no keys at all', () => {
-    expect(refusedFor(quiet('ETH_0_1'))).toEqual([])
-    expect(refusedFor(quiet('ETH_0_1', 'ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1'))).toEqual([])
+    expect(refusedFor(quiet('ETH_0_1_PLAN'))).toEqual([])
+    expect(refusedFor(quiet('ETH_0_1_PLAN', 'ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1'))).toEqual([])
     expect(refusedFor(quiet('IPFS_0_1', 'ETH_NET_0_1'))).toEqual([])
-    expect(refusedFor(quiet('XMR_0_1@bisq.eth', 'PAY_0_1@bisq.eth'))).toEqual([])
+    expect(refusedFor(quiet('SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth'))).toEqual([])
   })
 })
 

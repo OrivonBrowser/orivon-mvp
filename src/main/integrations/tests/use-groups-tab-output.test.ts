@@ -1,4 +1,4 @@
-// A group of a key code is a switch only where an install would still offer it: an integration whose output a tab loads is offered none, as one that declares a network is.
+// A group of a key code is a switch only where an install would still offer it: an integration whose output a tab loads, or that answers a group other principals may call, is offered none of an address code, as one that declares a network is.
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { plannedUses } from '../planned-uses.js'
@@ -12,10 +12,16 @@ const rowsOf = (declaration: Integration): ReadonlyArray<{ readonly id: string, 
   groupRowsOf(declaration, plannedUses(declaration, read), [], read.view).get('ETH_0_1') ?? []
 
 describe('the switches of a key code an integration uses', () => {
-  it('are offered to one whose output no tab loads', () => {
-    const rows = rowsOf(withUses(nodeDeclaration('n', ['ETH_NET_0_1']), optional))
+  it('are offered to one that passes no data on: a tunnel provides nothing', () => {
+    const rows = rowsOf(withUses<Integration>({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] }, optional))
     expect(rows.length).toBeGreaterThan(0)
     expect(rows.every((row) => row.switchable)).toBe(true)
+  })
+
+  it('are not offered to a node that answers chain reads, which any site or integration may call', () => {
+    const rows = rowsOf(withUses(nodeDeclaration('n', ['ETH_NET_0_1']), optional))
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.some((row) => row.switchable)).toBe(false)
   })
 
   it('are not offered to a protocol, a name resolver or a node that answers the reads of IPFS, which a tab loads', () => {
