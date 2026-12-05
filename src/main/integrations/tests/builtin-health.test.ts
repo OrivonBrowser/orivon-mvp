@@ -188,7 +188,7 @@ describe('a row turned off while failing', () => {
     const of = healthOver(w, () => clock)
     const ref = { id: GNOSIS_LIGHT_CLIENT_ID, key: 'GNOSIS_NET_0_1_READONLY' }
     const switchTo = (state: 'on' | 'off'): void => { w.entries = (setState(w.entries, ref, state) as { entries: readonly IntegrationEntry[] }).entries }
-    w.light = { state: 'failed', summary: 'it stopped' }
+    w.light = { state: 'synced', summary: '', gnosis: { state: 'failed', summary: 'it stopped' } }
     expect(of(GNOSIS_LIGHT_CLIENT_ID)).toMatchObject({ status: 'failing', since: 1000 })
     switchTo('off')
     expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'off' })
