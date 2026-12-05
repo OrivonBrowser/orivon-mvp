@@ -28,6 +28,7 @@ function world (options: { readonly nodes?: boolean, readonly proxied?: boolean 
   const settings = new Set<(change: { readonly key: string }) => void>()
   const proxy = new Set<() => void>()
   const told: Array<(principal: string) => boolean> = []
+  const toldEnds: string[] = []
   const leave: Array<() => void> = []
   const store = new RouteStore(null)
   const read: ProxySettings = {
@@ -45,8 +46,8 @@ function world (options: { readonly nodes?: boolean, readonly proxied?: boolean 
   routes.followSettings(read)
   const tell = (key: string): void => { for (const listener of [...settings]) listener({ key }) }
   return {
-    routes, store, told, leave,
-    hostsListen: (): void => { routes.onHostsMoved(async (match) => { told.push(match); await new Promise<void>((resolve) => { leave.push(resolve) }) }) },
+    routes, store, told, toldEnds, leave,
+    hostsListen: (): void => { routes.onHostsMoved(async (match, ends) => { told.push(match); toldEnds.push(ends); await new Promise<void>((resolve) => { leave.push(resolve) }) }) },
     setNodes: (next: boolean) => { nodes = next; tell('network.tunnel.nodes') },
     setEverywhere: (next: boolean) => { everywhere = next; tell('network.tunnel.everywhere') },
     flip: () => { for (const listener of [...proxy]) listener() }
@@ -70,6 +71,46 @@ describe('the hosts end when the route they leave by moves', () => {
     leave[0]?.()
     await later()
     expect(routes.hub.routeFor(NODE_HOST), 'once they have left, the route is the one the setting gives').toBeUndefined()
+  })
+
+  it('ends every running node host when the nodes setting moves while the whole browser is on a tunnel, whether the host holds a call handed for a tunnel or not: a call it began on the old route keeps what it was handed', async () => {
+    const { routes, told, toldEnds, leave, hostsListen, setNodes } = world({ nodes: false })
+    hostsListen()
+    expect(routes.hub.hostKindOf(NODE_HOST), 'the nodes setting is off and no proxy applies: the host leaves directly').toBeUndefined()
+
+    setNodes(true)
+
+    expect(told).toHaveLength(1)
+    expect(toldEnds, 'every running host, not only one that holds a call for a tunnel').toEqual(['running'])
+    expect([NODE_HOST, NOT_A_NODE, SITE, 'internal:browser'].filter((principal) => told[0]?.(principal) === true)).toEqual([NODE_HOST])
+    expect(routes.hub.hostKindOf(NODE_HOST), 'what it opens next leaves by the tunnel').toBe('socks5')
+    await expect(routes.hub.routeFor(NODE_HOST)?.provider.connect('x.test', 443, never), 'but nothing leaves while the host is being ended').rejects.toThrow(/being ended/)
+    leave[0]?.()
+    await later()
+  })
+
+  it('ends every running node host when the nodes setting is turned off as well', async () => {
+    const { told, toldEnds, hostsListen, setNodes } = world()
+    hostsListen()
+
+    setNodes(false)
+
+    expect(told).toHaveLength(1)
+    expect(toldEnds).toEqual(['running'])
+  })
+
+  it('ends no host for a move of the nodes setting while the whole browser is off the tunnel: the node leaves directly either way, and what a call began on is still true', async () => {
+    const { told, leave, hostsListen, setNodes, setEverywhere } = world({ nodes: false })
+    hostsListen()
+    setEverywhere(false)
+    leave[0]?.()
+    await later()
+    const toldBefore = told.length
+
+    setNodes(true)
+    setNodes(false)
+
+    expect(told.length).toBe(toldBefore)
   })
 
   it('is told when the whole browser goes off the tunnel', async () => {

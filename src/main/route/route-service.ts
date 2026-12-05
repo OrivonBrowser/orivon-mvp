@@ -26,6 +26,9 @@ import type { ActiveTunnel, ThirdPartyTunnels } from './third-party-tunnels.js'
 import type { TunnelIntegration } from './tunnel-integration.js'
 
 /** The part of the settings store the proxy, the choice of tunnel, the browser-wide setting and the name relay's switch and provider are read from. */
+/** Which hosts a move of the route ends: those that hold a call handed for a tunnel, or every one that runs. */
+export type HostsEnded = 'holding' | 'running'
+
 export interface ProxySettings {
   get: ((key: 'network.route.proxy') => string) & ((key: 'network.route.kind') => TunnelKind) & ((key: 'network.tunnel.everywhere') => boolean) & ((key: 'network.tunnel.nodes') => boolean) & ((key: 'network.nym.privacy') => NymPrivacy) & ((key: 'network.nym.enabled') => boolean) & ((key: 'privacy.resolveBehindProxy') => boolean) & ((key: 'privacy.secureDns') => SecureDnsValue)
   onChange: (listener: (change: { readonly key: string }) => void) => () => void
@@ -55,10 +58,11 @@ export interface RouteService {
   onNodeRouteMoved: (listener: () => void) => () => void
   /**
    * Called when the route some hosts leave by moves (an entry, the tunnel the whole browser is on, the nodes setting, the answer about a proxy of the system's own): `match` says which principals it moved. A socket keeps the
-   * route it was opened on and a call that goes on opens its next one on the new route, so the listener ends the hosts that hold a call for a tunnel and answers once they have left; until every answer is in, the hub refuses
-   * everything those hosts open (`RouteHub.holdHosts`). Returns the removal.
+   * route it was opened on and a call that goes on opens its next one on the new route, so the listener ends the hosts that hold a call for a tunnel (`ends` is `holding`) and answers once they have left; until every answer
+   * is in, the hub refuses everything those hosts open (`RouteHub.holdHosts`). A move of the nodes setting ends every running node host (`running`), since a call it began on the old route carries the tunnel it was handed then,
+   * which was none when the node left directly, and a read inside it would follow the profile of the node's site. Returns the removal.
    */
-  onHostsMoved: (listener: (match: (principal: string) => boolean) => Promise<void>) => () => void
+  onHostsMoved: (listener: (match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>) => () => void
   /** The Nym tunnel: asked for by every route that leaves through it. */
   readonly nym: NymSubsystem
   /** An app was taken away: its route is cleared, and its front and sessions are let go. A route that cannot be cleared stays. */
@@ -191,18 +195,18 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   }
   const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow, ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
-  const hostListeners = new Set<(match: (principal: string) => boolean) => Promise<void>>()
-  const onHostsMoved = (listener: (match: (principal: string) => boolean) => Promise<void>): (() => void) => {
+  const hostListeners = new Set<(match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>>()
+  const onHostsMoved = (listener: (match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>): (() => void) => {
     hostListeners.add(listener)
     return () => { hostListeners.delete(listener) }
   }
-  /** Ends the hosts `match` names that hold a call for a tunnel: each keeps the route its calls were served on, so the hub refuses what they open until every listener says they have left, whatever happened to them. */
-  const endHosts = (match: (principal: string) => boolean): void => {
+  /** Ends the hosts `match` names that hold a call for a tunnel, or every one that runs (`ends`): each keeps the route its calls were served on, so the hub refuses what they open until every listener says they have left, whatever happened to them. */
+  const endHosts = (match: (principal: string) => boolean, ends: HostsEnded = 'holding'): void => {
     if (hostListeners.size === 0) return
     const release = hub.holdHosts(match)
     void Promise.all([...hostListeners].map(async (listener) => {
       try {
-        await listener(match)
+        await listener(match, ends)
       } catch (error) {
         console.error('[route] the hosts holding a call for a tunnel did not all leave after their route moved:', error)
       }
@@ -231,13 +235,25 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
    * them on it. Otherwise a change of the answer moves none of them: with the setting on they stay on the tunnel it names, and with the whole browser off the tunnel they leave directly either way.
    */
   const proxyDecidesNodes = (): boolean => everywhere() && !nodesFollow()
+  const endNodeSockets = (): void => {
+    options.integrationBroker?.()?.revokeIntegrations(isNodeHost).catch((error: unknown) => { console.error('[route] could not end the sockets of the nodes on a moved route:', error) })
+  }
   /**
    * The route of the nodes' hosts moved without the shared identity's: their sockets end, each holds the route it was opened on, and so do the hosts that hold a call for a tunnel, when the move is one of the route
    * the call was handed for (a proxy of the system that decides the nodes' route came or went).
    */
   const nodeRouteMoved = (): void => {
     if (proxyDecidesNodes()) endHosts(isNodeHost)
-    options.integrationBroker?.()?.revokeIntegrations(isNodeHost).catch((error: unknown) => { console.error('[route] could not end the sockets of the nodes on a moved route:', error) })
+    endNodeSockets()
+  }
+  /**
+   * The nodes setting moved. While the whole browser is on a tunnel the tunnel a call of a node's host is handed moved with it, and a call the host began before carries the one it had: none when the node left directly, so a
+   * read of the browser's own providers inside it follows the profile of the node's site, which may be direct. Every running node host ends, as a move of a route ends the hosts it moves, and what it was answering ends
+   * `unavailable` and is asked again on the tunnel. With the whole browser off the tunnel the node leaves directly either way, and nothing a call began on is untrue.
+   */
+  const nodesSettingMoved = (): void => {
+    if (everywhere()) endHosts(isNodeHost, 'running')
+    endNodeSockets()
   }
   // A node host's route reads whether a proxy of the system applies, and nothing else tells it that moved.
   options.onSystemProxyChange?.(nodeRouteMoved)
@@ -329,7 +345,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         const next = settings.get(NODES_KEY)
         if (next === nodesNow) return
         nodesNow = next
-        nodeRouteMoved()
+        nodesSettingMoved()
       }
       const readNym = (): void => { options.nym.setEnabled(settings.get(NYM_KEY)) }
       read()

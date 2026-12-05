@@ -16,7 +16,7 @@ function world (hosts: readonly HostReading[], holding: readonly Principal[] = h
   const slept: string[] = []
   const restarted: string[] = []
   const logged: string[] = []
-  const heard: Array<(match: (principal: string) => boolean) => Promise<void>> = []
+  const heard: Array<(match: (principal: string) => boolean, ends: 'holding' | 'running') => Promise<void>> = []
   const holds = createTunnelHolds()
   const ended: Principal[] = []
   for (const principal of holding) holds.begin(principal, () => { ended.push(principal) })
@@ -31,7 +31,7 @@ function world (hosts: readonly HostReading[], holding: readonly Principal[] = h
     restart: async (principal) => { restarted.push(principal) },
     log: (message) => { logged.push(message) }
   })
-  return { slept, restarted, logged, holds, ended, moved: async (match: (principal: string) => boolean): Promise<void> => { await heard[0]?.(match) }, leaving: (next: (principal: Principal) => Promise<void>) => { leaves = next } }
+  return { slept, restarted, logged, holds, ended, moved: async (match: (principal: string) => boolean, ends: 'holding' | 'running' = 'holding'): Promise<void> => { await heard[0]?.(match, ends) }, leaving: (next: (principal: Principal) => Promise<void>) => { leaves = next } }
 }
 
 const nodes = (principal: string): boolean => principal === NODE || principal === OTHER_NODE
@@ -55,6 +55,25 @@ describe('what a move of the route an integration\'s host leaves by does to a ho
 
     expect(slept).toEqual([OTHER_NODE])
     expect(restarted).toEqual([OTHER_NODE])
+  })
+
+  it('puts to sleep every running host the move names when it ends every running host, whether the host holds a call for a tunnel or not: a call it answers or makes on its own behalf began on the old route', async () => {
+    const { slept, restarted, ended, moved } = world([host(NODE), host(OTHER_NODE), host(SHOP)], [OTHER_NODE])
+
+    await moved(nodes, 'running')
+
+    expect(slept, 'the node that holds nothing leaves with the one that holds a call; a host the move did not name stays').toEqual([NODE, OTHER_NODE])
+    expect(restarted).toEqual([NODE, OTHER_NODE])
+    expect(ended, 'the call the held host was handed is told as ever').toEqual([OTHER_NODE])
+  })
+
+  it('leaves a host that is not running when it ends every running host: only a call waiting for it is told, and it starts on the new route', async () => {
+    const { slept, ended, moved } = world([host(SHOP)], [NODE])
+
+    await moved(nodes, 'running')
+
+    expect(slept).toEqual([])
+    expect(ended).toEqual([NODE])
   })
 
   it('answers once the hosts have left, not before: the hub refuses what they open until then', async () => {
