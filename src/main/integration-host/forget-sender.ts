@@ -87,6 +87,11 @@ export interface ForgetSender {
   readonly retiredAll: () => void
   /** Whether some integration has still to be told `space` is retired: a space that is, is not handed to a site again. */
   readonly owes: (space: string) => boolean
+  /**
+   * `principal` was removed with everything it held: nothing is owed to any of its hosts (its own and each instance on a route) and it is remembered as handed no space, so an integration installed
+   * again under the same principal starts with nothing to be told and hears only what is retired after it. The other integrations keep what they are owed.
+   */
+  readonly released: (principal: Principal) => void
 }
 
 /** The spaces handed to one integration, the oldest first, and the ones among them it may hold data under. */
@@ -287,6 +292,15 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     owes (space) {
       for (const spaces of owed.values()) if (spaces.has(space)) return true
       return false
+    },
+    released (principal) {
+      for (const host of hostsOf(principal)) {
+        owed.delete(host)
+        owedAll.delete(host)
+      }
+      handedTo.delete(principal)
+      instances.delete(principal)
+      write()
     }
   }
 }

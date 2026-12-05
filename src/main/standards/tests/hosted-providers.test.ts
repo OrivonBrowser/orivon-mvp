@@ -15,7 +15,7 @@ const withListen = (declaration: Integration): Integration => ({ ...declaration,
 import type { AcquireResult } from '../../integration-host/host-pool.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
-import { createHostedProviders, hostedChannelsOf } from '../hosted-providers.js'
+import { createHostedProviders, hostedChannelsOf, hostedForgetsOf } from '../hosted-providers.js'
 import type { TunnelKind } from '../../route/route-state.js'
 import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import { createStandardsService } from '../standards-service.js'
@@ -140,6 +140,14 @@ describe('the providers of integrations that run in a host of their own', () => 
     const row = service.entries().find((entry) => entry.id === `${ORIGIN}#wasm`)
     expect(row).toBeDefined()
     expect(hosted.providerFor(row!)).toMatchObject({ id: integrationPrincipal(ORIGIN, 'wasm'), name: 'WASM', codes: ['CALC_0_1@site.eth'], where: 'a hidden program of site.example' })
+  })
+})
+
+describe('the sender of what the browser retired', () => {
+  it('is found for the standards the providers were made for, so a removal can tell it the integration is gone', () => {
+    const { standards } = setup()
+    expect(hostedForgetsOf(standards)?.released).toBeTypeOf('function')
+    expect(hostedForgetsOf(createStandardsService({ now: Date.now }))).toBeUndefined()
   })
 })
 

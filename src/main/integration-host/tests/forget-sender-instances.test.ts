@@ -91,3 +91,71 @@ describe('a retirement owed to the hosts of one integration', () => {
     expect(fileLedger(path).load().instances?.[SWARM]).toHaveLength(3)
   })
 })
+
+describe('an integration that was removed', () => {
+  const IPFS = 'integration:orivon.ipfs' as Principal
+
+  /** Two integrations asleep that were each handed `one`, with an instance of SWARM on a route, a retirement and a clear owed to every host, and a stamp each was handed since. */
+  function owing (path?: string): ReturnType<typeof createForgetSender> {
+    const sender = createForgetSender(path === undefined ? undefined : fileLedger(path))
+    sender.attach(SWARM, host().send)()
+    sender.attach(SWARM, host().send, 'nym')()
+    sender.attach(IPFS, host().send)()
+    sender.handed(SWARM, 'one', true)
+    sender.handed(IPFS, 'one', true)
+    sender.retired(['one'])
+    sender.handed(SWARM, 'two', true)
+    sender.retiredAll()
+    sender.handed(SWARM, 'four', true)
+    sender.handed(IPFS, 'five', true)
+    return sender
+  }
+
+  it('is owed nothing on its own host or on an instance, and a reinstall is told nothing from before', () => {
+    const sender = owing()
+    expect(sender.owes('one')).toBe(true)
+    sender.released(SWARM)
+    const reinstalled = host()
+    const instance = host()
+    sender.attach(SWARM, reinstalled.send)
+    sender.attach(SWARM, instance.send, 'nym')
+    expect(reinstalled.told).toEqual([])
+    expect(instance.told).toEqual([])
+  })
+
+  it('leaves what another integration is owed', () => {
+    const sender = owing()
+    sender.released(SWARM)
+    expect(sender.owes('one')).toBe(true)
+    const other = host()
+    sender.attach(IPFS, other.send)
+    expect(other.told).toEqual([['one'], 'all'])
+  })
+
+  it('is owed nothing after a restart of the browser, and the ledger holds no record of it', () => {
+    const path = fresh()
+    owing(path).released(SWARM)
+    const ledger = fileLedger(path).load()
+    expect(Object.keys(ledger.handed)).toEqual([IPFS])
+    expect(Object.keys(ledger.owed)).toEqual([IPFS])
+    expect(ledger.owedAll).toEqual([IPFS])
+    expect(ledger.instances).toBeUndefined()
+    const restarted = createForgetSender(fileLedger(path))
+    const own = host()
+    const instance = host()
+    restarted.attach(SWARM, own.send)
+    restarted.attach(SWARM, instance.send, 'nym')
+    expect(own.told).toEqual([])
+    expect(instance.told).toEqual([])
+  })
+
+  it('is told only what is retired after it was removed, as an integration that never ran is', () => {
+    const sender = owing()
+    sender.released(SWARM)
+    const reinstalled = host()
+    sender.attach(SWARM, reinstalled.send)
+    sender.handed(SWARM, 'three')
+    sender.retired(['one', 'three'])
+    expect(reinstalled.told).toEqual([['three']])
+  })
+})

@@ -14,6 +14,7 @@ import { keepsThrough, unowedPartitionOf } from './hosted-partition.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import { fileLedger } from '../integration-host/forget-ledger.js'
 import { createForgetSender } from '../integration-host/forget-sender.js'
+import type { ForgetSender } from '../integration-host/forget-sender.js'
 import { forgetEvents } from '../verifier/forget-events.js'
 import { retiredSpaces } from '../verifier/retired-spaces.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
@@ -44,6 +45,11 @@ export interface HostedProviders {
 }
 
 const hubs = new WeakMap<StandardsService, ChannelHub>()
+
+const senders = new WeakMap<StandardsService, ForgetSender>()
+
+/** The sender of what the browser retired to the hosts started for `standards`: a removal tells it the integration is gone, so nothing is owed to it any more. */
+export const hostedForgetsOf = (standards: StandardsService): Pick<ForgetSender, 'released'> | undefined => senders.get(standards)
 
 /** The channels of the hosts started for `standards`: an install tests a node through one, and a test build asks a host directly rather than through the router. */
 export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined => hubs.get(standards)
@@ -162,6 +168,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     log
   })
   hubs.set(standards, hub)
+  senders.set(standards, forgets)
   ctx.integrationHost?.onFork(hub.attach)
   // What a component's host document is to provide: the functions of the groups the browser does not answer itself.
   ctx.integrationHost?.functionsFrom((code) => {
