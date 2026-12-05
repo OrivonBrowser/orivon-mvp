@@ -16,6 +16,7 @@ import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
+import { btcTestCryptoOffer } from './btc-package-support.js'
 import { ethTestCryptoOffer } from './eth-package-support.js'
 import { TEST_LISTS } from './wallet-lists.js'
 
@@ -46,7 +47,7 @@ async function twoAccounts (label = 'Savings', order = 50) {
     triage: fixture.triage,
     kindOf: () => undefined,
     events: createWalletEvents(),
-    installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: TEST_LISTS })
+    installed: async () => ({ cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer()], lists: TEST_LISTS })
   })
   const connections = createConnections({ triage: fixture.triage, log: () => {} })
   const connect = createWalletConnect({ service, triage: fixture.triage, connections })

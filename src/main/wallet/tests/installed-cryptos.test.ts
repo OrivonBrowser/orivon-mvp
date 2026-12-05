@@ -5,7 +5,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE, createConformanceAccount } from '../../../wallet/nostr/conformance.js'
 import { NOSTR_SCHEME, createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
-import { BTC_CRYPTO_ID, cryptoSource, NOSTR_CRYPTO_ID } from '../builtins.js'
+import { cryptoSource, NOSTR_CRYPTO_ID } from '../builtins.js'
 import { pinOfList } from '../../../wallet/address-list.js'
 import { createInstalledCryptos } from '../installed-cryptos.js'
 import type { InstalledCryptosDeps } from '../installed-cryptos.js'
@@ -74,10 +74,13 @@ describe('the installed Cryptos the wallet reads', () => {
       }
     })
 
-    it('leaves the build\'s Crypto of another coin alone', () => {
-      const active = replaced(registry(installed(nostr, 'NOSTR_0_1')), NOSTR_ROW, 'NOSTR_0_1')
-      const rows = cryptosOf(() => active, { skipped: () => true }).cryptos.effective(active)
-      expect(rows.find((row) => row.id === BTC_CRYPTO_ID)?.state).toBe('on')
+    it('leaves the active Crypto of another coin alone', () => {
+      const bitcoin: Integration = { type: 'crypto', id: 'test-bitcoin', name: 'Test Bitcoin', codes: ['BTC_0_1'] }
+      const first = replaced(registry(installed(nostr, 'NOSTR_0_1'), installed(bitcoin, 'BTC_0_1')), NOSTR_ROW, 'NOSTR_0_1')
+      const active = replaced(first, `${ORIGIN}#test-bitcoin`, 'BTC_0_1')
+      const rows = cryptosOf(() => active, { skipped: (principal) => principal === PRINCIPAL }).cryptos.effective(active)
+      expect(rows.find((row) => row.id === NOSTR_ROW)?.state).toBe('idle')
+      expect(rows.find((row) => row.id === `${ORIGIN}#test-bitcoin`)?.state).toBe('on')
     })
   })
 

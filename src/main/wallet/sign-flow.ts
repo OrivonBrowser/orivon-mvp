@@ -6,6 +6,7 @@
 import { fail } from '../../broker/errors.js'
 import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS } from '../../broker/policy/principal.js'
 import type { AccountRefusal, CipherRequest, CipherResult, SignRequest } from '../../wallet/account.js'
+import { answeredKeysOf } from '../../wallet/answer-check.js'
 import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
 import type { CryptoFacts, CryptoIdentity, CryptoProvider, PlainValue, ReadHints } from '../../wallet/crypto.js'
 import type { EthDecoderContext } from '../../wallet/eth/eth-decoder.js'
@@ -391,13 +392,13 @@ export const BROWSER_READER: ReadBy = { name: 'Orivon', level: null, quoted: fal
  * A request the browser confirmed something of is read by the browser's own decoder, whichever installed Crypto prepared it (the test is the hints the browser holds, never which Crypto it is), and
  * the sheet names the browser as its reader: it states what the browser confirmed and no Crypto's words stand in for it.
  */
-async function readFacts (deps: SignFlowDeps, job: Pick<SignJob, 'code' | 'request' | 'style' | 'crypto'>, hints: ReadHints): Promise<{ readonly facts: ConfirmFacts, readonly readBy?: ReadBy } | undefined> {
+async function readFacts (deps: SignFlowDeps, job: Pick<SignJob, 'session' | 'code' | 'request' | 'style' | 'crypto'>, hints: ReadHints): Promise<{ readonly facts: ConfirmFacts, readonly readBy?: ReadBy } | undefined> {
   const { crypto, request } = job
   if (crypto === undefined || (!crypto.by.browser && confirmedByBrowser(hints))) {
     const outcome = await deps.decode(job.code, request.payload, hints.btc, hints.eth)
     return outcome.ok ? { facts: factsFromLine(outcome.facts, job.style), ...(crypto === undefined ? {} : { readBy: BROWSER_READER }) } : undefined
   }
-  const read = await crypto.read(request, hints)
+  const read = await crypto.read(request, hints, answeredKeysOf(request, job.session))
   if (!read.ok) return undefined
   return { facts: crypto.by.browser ? read.facts : quoted(read.facts), readBy: readByOf(deps, crypto.by) }
 }

@@ -6,13 +6,12 @@ import type { AccountDescriptor } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { choiceFor, counterOf, ensureIndex, MAIN_GROUP_ID, spendableOwnIndexesOf, takeUnusedIndex } from '../../wallet/address-groups.js'
-import { BTC_REQUIRES } from '../../wallet/btc/btc-crypto.js'
 import { NOSTR_REQUIRES } from '../../wallet/nostr/nostr-crypto.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
 import { pathForIndex } from '../../wallet/key-list.js'
 import { compatibleAccounts, listsFor, listVerdicts, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddress, type SiteAddressRefusal, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
 import type { ModuleKind } from '../../standards/module-format.js'
-import { BTC_CRYPTO_ID, NOSTR_CRYPTO_ID } from './builtins.js'
+import { NOSTR_CRYPTO_ID } from './builtins.js'
 import type { TriageStore } from './triage-store.js'
 import type { WalletEvents } from './wallet-events.js'
 
@@ -35,7 +34,6 @@ export interface WalletServiceDeps {
 }
 
 const CRYPTOS: readonly CryptoOffer[] = [
-  { id: BTC_CRYPTO_ID, code: 'BTC_0_1', requires: BTC_REQUIRES },
   { id: NOSTR_CRYPTO_ID, code: 'NOSTR_0_1', requires: NOSTR_REQUIRES }
 ]
 
