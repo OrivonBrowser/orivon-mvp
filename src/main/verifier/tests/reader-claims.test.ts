@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { UNNAMED_READER } from '../../../protocols/verifier-host/protocol.js'
 import type { HostRequest, SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
-import { MAX_REPLIED_NAMES, createRepliedReaders, handleForm, heldToReplied, nameAskedOf } from '../reader-claims.js'
+import { MAX_REPLIED_NAMES, createRepliedReaders, creditsUnaskedRow, handleForm, heldToReplied, nameAskedOf } from '../reader-claims.js'
 import type { RepliedClaims, Unreplied } from '../reader-claims.js'
 
 // The host's word of which providers a resolver's reads went through is held to the handles main replied with for the name asked about: a handle main gave no reply for is held as the
@@ -223,5 +223,43 @@ describe('a claim held because main keeps the replies of a bounded number of nam
     readers.note(HOST, ROW, [OTHER])
     heldToReplied(mountRequest, mount([REAL]), readers, (what) => { told.push(what) })
     expect(told).toEqual([{ kind: 'handle', handle: REAL, bounded: false }])
+  })
+})
+
+describe('a mount whose row main did not ask about the name, while main holds every reply it gave', () => {
+  const claims = (): ReturnType<typeof createRepliedReaders> => { const readers = createRepliedReaders(); readers.note(HOST, 'rowA', [REAL]); return readers }
+  const noRow = (): SiteProvenance => { const { nameRow: _row, ...rest } = mount([REAL]); return rest }
+
+  it('is refused when it names no row, and when it names a row main gave no reply for on this name: the page would be held to no row, above a row rated lower', () => {
+    expect(creditsUnaskedRow(mountRequest, noRow(), claims())).toBe(true)
+    expect(creditsUnaskedRow(mountRequest, { ...mount([REAL]), nameRow: 'rowC' }, claims())).toBe(true)
+    expect(creditsUnaskedRow({ kind: 'provenance', host: HOST, partition: 'p' } as HostRequest, noRow(), claims())).toBe(true)
+  })
+
+  it('is refused whether or not it names a provider, since the row alone says whose rating the page is held to', () => {
+    expect(creditsUnaskedRow(mountRequest, noRow(), NONE)).toBe(true)
+    expect(creditsUnaskedRow(mountRequest, { ...mount(undefined), nameRow: 'rowC' }, claims())).toBe(true)
+  })
+
+  it('is not refused when it names a row main replied for, even one that named no provider', () => {
+    expect(creditsUnaskedRow(mountRequest, { ...mount([REAL]), nameRow: 'rowA' }, claims())).toBe(false)
+    const quiet = createRepliedReaders()
+    quiet.note(HOST, 'rowB', [])
+    expect(creditsUnaskedRow(mountRequest, { ...mount(undefined), nameRow: 'rowB' }, quiet)).toBe(false)
+  })
+
+  it('is not refused once main has forgotten names, since the name may be one it replied for: the mount is held lower instead', () => {
+    const readers = createRepliedReaders()
+    for (let at = 0; at <= MAX_REPLIED_NAMES; at++) readers.note(`n${String(at)}.eth`, ROW, [REAL])
+    expect(creditsUnaskedRow(mountRequest, noRow(), readers)).toBe(false)
+    expect(creditsUnaskedRow(mountRequest, { ...mount([REAL]), nameRow: 'rowC' }, readers)).toBe(false)
+  })
+
+  it('is not refused for a record no integration gave, for no mount, for an address outcome or for another reply', () => {
+    const chain = { ...noRow(), pointers: mount(undefined, 'chain').pointers }
+    expect(creditsUnaskedRow(mountRequest, chain, NONE)).toBe(false)
+    expect(creditsUnaskedRow({ kind: 'provenance', host: HOST, partition: 'p' } as HostRequest, null, NONE)).toBe(false)
+    expect(creditsUnaskedRow(outcomeRequest, outcome([REAL]), NONE)).toBe(false)
+    expect(creditsUnaskedRow({ kind: 'status' }, { state: 'off' }, NONE)).toBe(false)
   })
 })

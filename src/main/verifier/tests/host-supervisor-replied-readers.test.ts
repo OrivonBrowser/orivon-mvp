@@ -90,16 +90,23 @@ describe('the row a mount says chose its records', () => {
     expect(provedByOf(await mountOf(harness(repliedFor('r1')), mount([REAL], 'r1')))).toEqual([REAL])
   })
 
-  it('holds a mount that names no row, and one that names a row main gave no reply for, as proved by a provider nobody rated, and says which once', async () => {
+  it('refuses a mount that names no row, and one that names a row main gave no reply for, and says which once: a page is never shown at the level of no row above a row rated lower', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const setup = harness(repliedFor('r1'))
-    expect(provedByOf(await mountOf(setup, mount([REAL])))).toEqual([UNNAMED_READER])
-    expect(provedByOf(await mountOf(setup, mount([REAL], 'r2')))).toEqual([UNNAMED_READER])
+    await expect(mountOf(setup, mount([REAL]))).rejects.toThrow('main did not ask')
+    await expect(mountOf(setup, mount([REAL], 'r2'))).rejects.toThrow('main did not ask')
+    await expect(mountOf(setup, mount([REAL], 'r1'))).resolves.toBeDefined()
     expect(error).toHaveBeenCalledTimes(1)
     const line = String(error.mock.calls[0]?.[0])
     expect(line).toContain('internal:verifier')
     expect(line).toContain('row')
     expect(line).not.toContain(HOST)
+  })
+
+  it('holds, once the bound of names main keeps was reached, a mount that names no row as proved by a provider nobody rated, since the name may be one main forgot', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const setup = harness({ of: () => undefined, bounded: () => true })
+    expect(provedByOf(await mountOf(setup, mount([REAL])))).toEqual([UNNAMED_READER])
   })
 
   it('says, once the bound of names main keeps was reached, that it was, and does not say the host lied', async () => {
