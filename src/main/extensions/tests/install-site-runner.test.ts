@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +14,11 @@ import { installFromSite, updateFromSite } from '../install-site-runner.js'
 import type { SiteCrx } from '../install-site-runner.js'
 import { readRegistry, writeRegistry } from '../registry-runner.js'
 import { ALWAYS_ALLOW, ALWAYS_DENY, fakeSession, withTempDir } from './install-runner-fixtures.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ORIGIN = 'https://bisq.eth'
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
