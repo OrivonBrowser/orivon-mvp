@@ -41,7 +41,8 @@ describe('a port an integration declares is listened on by that integration alon
   })
 
   it('serves the declaring integration its own port, and every caller the ports next to it and any free port', async () => {
-    const listen = vi.fn(async () => okListenedServer({ localPort: DECLARED }))
+    // A listener lands where its ranges start: on the declared port when that is the port named, on a free one when the call names none.
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
     const broker = await holders({ listen })
 
     await broker.net.listen(NODE, { port: DECLARED, scope: 'local' })
@@ -61,5 +62,44 @@ describe('a port an integration declares is listened on by that integration alon
     held.add(DECLARED)
     expect((await rejection(broker.net.listen(PEER, { port: DECLARED, scope: 'local' }))).code).toBe('denied')
     expect(listen).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Port 0 is any port in the granted ranges, picked at random, so a call that names no port can still land on the one an integration declares: the
+// listener is then closed and refused as a named held port is, and the declaring integration is given it.
+describe('a listener that asks for any port is not left on a port an integration declares', () => {
+  /** A listener that lands on the declared port whenever the ranges it is asked to bind within include it, as a random pick eventually does. */
+  function landing (destroy = vi.fn()) {
+    return vi.fn(async (ranges: ReadonlyArray<{ lo: number, hi: number }>) => okListenedServer({ localPort: ranges.some((range) => range.lo <= DECLARED && DECLARED <= range.hi) ? DECLARED : ranges[0]!.lo, destroy }))
+  }
+
+  it.each([['a site', APP], ['another integration', PEER]])('closes %s\'s listener and refuses it, local or network, plain or secure', async (_who, holder) => {
+    for (const scope of ['local', 'network'] as const) {
+      const destroy = vi.fn()
+      const secureDestroy = vi.fn()
+      const listen = landing(destroy)
+      const listenSecure = vi.fn(async () => okListenedSecureServer({ localPort: DECLARED, destroy: secureDestroy }))
+      const broker = await holders({ listen, listenSecure })
+
+      expect((await rejection(broker.net.listen(holder, { port: 0, scope }))).code).toBe('denied')
+      expect((await rejection(broker.net.listenSecure(holder, { port: 0, scope, ...TLS }))).code).toBe('denied')
+      expect(destroy, 'the listener the pick opened is closed').toHaveBeenCalledTimes(1)
+      expect(secureDestroy).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('gives the declaring integration the port it declared, and opens nothing it must close', async () => {
+    const destroy = vi.fn()
+    const broker = await holders({ listen: landing(destroy) })
+    expect((await broker.net.listen(NODE, { port: 0, scope: 'local' })).localPort).toBe(DECLARED)
+    expect(destroy).not.toHaveBeenCalled()
+  })
+
+  it('refuses a listener a host opens through its own route as it refuses one the broker opens', async () => {
+    const destroy = vi.fn()
+    const broker = await holders({ listen: landing(destroy) })
+    const host = broker.netOn({})
+    expect((await rejection(host.listen(PEER, { port: 0, scope: 'local' }))).code).toBe('denied')
+    expect(destroy).toHaveBeenCalledTimes(1)
   })
 })

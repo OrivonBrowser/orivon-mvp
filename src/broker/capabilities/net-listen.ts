@@ -82,7 +82,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     if (routed && scope === 'network') throw fail('denied', 'a routed app cannot listen on a network-reachable socket')
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
     // A port held for another principal is not listened on here, so a listener cannot take the place of the one it was declared for, which main and the
-    // declaring integration's own page reach. Port 0 asks for any free one.
+    // declaring integration's own page reach. Port 0 names none, so it is checked again at the port the listener got, below.
     if (opts.port !== 0 && deps.ownLoopbackPort?.(opts.port, key) === true) throw fail('denied', 'the listener was not authorised')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
@@ -107,6 +107,13 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         // wrong for a listener that is actually bound and holding a port.
         await listened.destroy('revoked')
         throw fail('revoked', 'the grant authorising this listen was withdrawn')
+      }
+
+      // Port 0 is any port in the granted ranges, picked at random, so a caller that asks for it and closes the listener can go on until the pick lands on a held port. A listener
+      // that landed on one is closed at once and refused as a named held port is, and it is never registered or handed back.
+      if (deps.ownLoopbackPort?.(listened.localPort, key) === true) {
+        await listened.destroy('failed')
+        throw fail('denied', 'the listener was not authorised')
       }
 
       // Forgotten from the resource's own teardown, which every close path
