@@ -4,13 +4,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MeterLedger } from '../../../broker/grants/meter-ledger.js'
 import type { CodeGrantLedgerOptions } from '../../../broker/grants/code-grant-ledger.js'
-import type { CodeGrantStorage, PersistedCodeGrant } from '../../../broker/grants/code-grant-storage.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { ORIGIN, createRig, refusingNodes } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { resolverOf } from './name-call-world.js'
+import { memoryDisk } from './support.js'
 import { updatesRig } from './updates-rig.js'
 import type { UpdatesRig } from './updates-rig.js'
 
@@ -26,22 +26,6 @@ afterEach(() => { for (const made of rigs.splice(0)) made.dispose(); vi.restoreA
 
 const use = (code: string, optional: boolean): { code: string, optional?: true, why: string } => ({ code, ...(optional ? { optional: true as const } : {}), why: 'Needed.' })
 const resolver = (...optional: readonly string[]): Integration => resolverOf(undefined, { entry: 'resolver.html', uses: [use(READ, false), ...optional.map((code) => use(code, true))] }) as Integration
-
-/** A ledger file that takes every write until `refuse` is called, and refuses each one after. */
-function refusingDisk (): { readonly storage: CodeGrantStorage, readonly refuse: () => void } {
-  const files = new Map<string, readonly PersistedCodeGrant[]>()
-  let refusing = false
-  const storage: CodeGrantStorage = {
-    read: (principal) => files.get(principal),
-    write: (principal, rows) => {
-      if (refusing) throw new Error('disk refused')
-      files.set(principal, rows)
-    },
-    delete: (principal) => { files.delete(principal) },
-    listPrincipals: () => [...files.keys()]
-  }
-  return { storage, refuse: () => { refusing = true } }
-}
 
 /** The integration installed from `first`, over a ledger made with `codeGrants`, and the rig that updates it. */
 async function installed (first: Integration, codeGrants?: Partial<CodeGrantLedgerOptions>): Promise<{ readonly made: Rig, readonly up: UpdatesRig }> {
@@ -108,12 +92,12 @@ describe('the undo of an update that failed', () => {
   })
 
   it('narrows every group it takes back when the disk refuses each write, and says which it could not save', async () => {
-    const disk = refusingDisk()
+    const disk = memoryDisk()
     const { made, up } = await installed(resolver(KEYS), { storage: disk.storage })
     const strays = groupsOf(made, SEND)
     expect(strays.length).toBeGreaterThan(1)
     made.ledger.grant(PRINCIPAL, SEND, strays, { duration: 'remembered', askedAtInstall: true })
-    disk.refuse()
+    disk.refusing.on = true
 
     const warned = await failingUpdate(made, up, resolver(KEYS, SEND))
 

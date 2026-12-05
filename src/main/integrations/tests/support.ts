@@ -6,6 +6,7 @@ import { add } from '../../../integrations/registry-edit.js'
 import type { NewBuiltIn, NewInstalled } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import type { CodeGrantStorage, PersistedCodeGrant } from '../../../broker/grants/code-grant-storage.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 
@@ -54,6 +55,25 @@ export function grantFor (declaration: Integration, origin = ORIGIN, extra: Part
     grantedAt: 3,
     ...extra
   }
+}
+
+/** A ledger file held in memory, whose writes the disk refuses while `refusing.on` is set. */
+export function memoryDisk (): { readonly storage: CodeGrantStorage, readonly refusing: { on: boolean } } {
+  const files = new Map<string, readonly PersistedCodeGrant[]>()
+  const refusing = { on: false }
+  const storage: CodeGrantStorage = {
+    read: (principal) => files.get(principal),
+    write: (principal, rows) => {
+      if (refusing.on) throw new Error('disk refused')
+      files.set(principal, rows)
+    },
+    delete: (principal) => {
+      if (refusing.on) throw new Error('disk refused')
+      files.delete(principal)
+    },
+    listPrincipals: () => [...files.keys()]
+  }
+  return { storage, refusing }
 }
 
 /** `count` distinct widget rows of `origin`: the cheapest rows that read back as rows, for a registry that is full. */
