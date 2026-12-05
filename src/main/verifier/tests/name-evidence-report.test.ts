@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { buildSiteTrust, providerIdFor } from '../../browsing/site-trust.js'
 import { liveNameEvidence, loadedUnder } from '../name-evidence.js'
+import { IPFS_INSTALLED_ROWS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 // What a source reports it loaded is read again here, as the host read it (`../../../standards/record-identity.ts`): the host is the process that
 // parses what sources send, so a page's evidence never rests on its word alone.
@@ -89,7 +90,7 @@ describe('a source that reported what its record does not allow', () => {
 
 describe('loadedUnder, whether a load was one Orivon checked', () => {
   it('is checked for bytes checked against hashes, whichever source sent them', () => {
-    expect(loadedUnder(provenance({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' } }))).toBe('checked')
+    expect(loadedUnder(provenance({ servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified' } }))).toBe('checked')
     expect(loadedUnder(provenance({ servedFrom: { source: 'https', record: 'https', checks: 'ddoc' } }))).toBe('checked')
     expect(loadedUnder(arweave(`arw:${ARWEAVE_ID}`))).toBe('checked')
   })
@@ -100,20 +101,20 @@ describe('loadedUnder, whether a load was one Orivon checked', () => {
   })
 
   it('is unchecked when the name was answered by a node that cannot prove it, whatever the bytes check against', () => {
-    const viaNode = provenance({ pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: chain(unproven) }], servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' } })
+    const viaNode = provenance({ pointers: [{ step: 'contenthash', name: 'site.eth', pointer: { kind: 'ipfs', cid: CID }, provenance: chain(unproven) }], servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified' } })
     expect(loadedUnder(viaNode)).toBe('unchecked-https')
   })
 
   it('is checked for a name Helios proved, and for an address that names its own content', () => {
-    expect(loadedUnder(provenance({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' } }))).toBe('checked')
-    expect(loadedUnder(provenance({ pointers: [{ step: 'contenthash', name: CID, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }], servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' } }))).toBe('checked')
+    expect(loadedUnder(provenance({ servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified' } }))).toBe('checked')
+    expect(loadedUnder(provenance({ pointers: [{ step: 'contenthash', name: CID, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'address' } }], servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified' } }))).toBe('checked')
   })
 })
 
 describe('the source that loaded a page, as the popover names it', () => {
   it('names the row and the source as the person reads it, for a row Orivon ships and for one an installed integration brought alike', () => {
-    const installed = { [ROW]: { type: 'arw', name: 'Arweave mirror' } } as const
+    const installed = { ...IPFS_INSTALLED_ROWS, [ROW]: { type: 'arw', name: 'Arweave mirror' } } as const
     expect(liveNameEvidence(arweave(`arw:${ARWEAVE_ID}`), NOW, {}, false, installed).loadedFrom).toMatchObject({ row: ROW, name: 'Arweave mirror' })
-    expect(liveNameEvidence(provenance({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' } }), NOW).loadedFrom).toMatchObject({ row: 'ipfs-node' })
+    expect(liveNameEvidence(provenance({ servedFrom: { source: IPFS_NODE, record: 'ipfs', checks: 'verified' } }), NOW, {}, false, installed).loadedFrom).toMatchObject({ row: IPFS_NODE, name: IPFS_WORDS.node.name })
   })
 })

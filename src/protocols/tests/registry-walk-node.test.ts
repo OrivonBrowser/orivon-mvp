@@ -2,13 +2,14 @@
 // checked, whatever the row that would serve it: the node chose the content, so nothing a source checks says anything about the name.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LOAD_ORDER } from '../resolution/load-order.js'
+import { DEFAULT_WITH_IPFS } from '../resolution/load-order.js'
 import { SourceHeld } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType } from '../resolution/records.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { WalkRequest } from '../registry.js'
+import { DEFAULT_WITH_IPFS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
@@ -37,10 +38,10 @@ function source (row: string, behaviour: () => Promise<MountedSite> = async () =
 }
 
 const registryOf = (sources: Record<string, Source>): ProtocolRegistry =>
-  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer })) })])
+  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asIpfsRow(row) })) })])
 
 const request = (overrides: Partial<WalkRequest> = {}): WalkRequest =>
-  ({ order: DEFAULT_LOAD_ORDER, signal: signal(), deadlineAt: Date.now() + 10_000, loading: (row) => { events.push(`loading ${row}`) }, ...overrides })
+  ({ order: DEFAULT_WITH_IPFS, signal: signal(), deadlineAt: Date.now() + 10_000, loading: (row) => { events.push(`loading ${row}`) }, ...overrides })
 
 describe('a load an Ethereum node that does not prove its answers pointed at', () => {
   const by = (provider: string, proven: boolean): NameRecord['provenance'] => ({ via: 'chain', block: 1, offchain: false, answeredBy: { id: 'n1', provider, proven } })
@@ -48,10 +49,10 @@ describe('a load an Ethereum node that does not prove its answers pointed at', (
   const nodeHeld = request({ holdUnchecked: ['node'] })
 
   it('ends in SourceHeld naming the node at a source that is checked in itself, and fetches nothing from it', async () => {
-    const ipfs = source('ipfs-node')
-    const error = await registryOf({ 'ipfs-node': ipfs }).walk('a.eth', [unproven(contenthash())], nodeHeld).catch((e: unknown) => e)
+    const ipfs = source(IPFS_NODE)
+    const error = await registryOf({ [IPFS_NODE]: ipfs }).walk('a.eth', [unproven(contenthash())], nodeHeld).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(SourceHeld)
-    expect(error).toMatchObject({ failure: 'unavailable', row: 'ipfs-node', node: 'dRPC' })
+    expect(error).toMatchObject({ failure: 'unavailable', row: IPFS_NODE, node: 'dRPC' })
     expect((error as SourceHeld).message).toContain('dRPC')
     expect(ipfs.calls).toEqual([])
     expect(events).toEqual([])
@@ -72,34 +73,34 @@ describe('a load an Ethereum node that does not prove its answers pointed at', (
   })
 
   it('loads what the light client proved, a fixed address, and a node when the node is not held', async () => {
-    const ipfs = source('ipfs-node')
+    const ipfs = source(IPFS_NODE)
     const proved = contenthash()
-    expect((await registryOf({ 'ipfs-node': ipfs }).walk('a.eth', [proved], nodeHeld)).site.servedFrom?.source).toBe('ipfs-node')
+    expect((await registryOf({ [IPFS_NODE]: ipfs }).walk('a.eth', [proved], nodeHeld)).site.servedFrom?.source).toBe(IPFS_NODE)
     const address: NameRecord = { ...contenthash(), provenance: { via: 'address' } }
-    expect((await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [address], nodeHeld)).site.servedFrom?.source).toBe('ipfs-node')
-    const unheld = source('ipfs-node')
-    expect((await registryOf({ 'ipfs-node': unheld }).walk('a.eth', [unproven(contenthash())], request({ holdUnchecked: ['https', 'http'] }))).site.servedFrom?.source).toBe('ipfs-node')
-    expect((await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [unproven(contenthash())], request())).site.servedFrom?.source).toBe('ipfs-node')
+    expect((await registryOf({ [IPFS_NODE]: source(IPFS_NODE) }).walk('a.eth', [address], nodeHeld)).site.servedFrom?.source).toBe(IPFS_NODE)
+    const unheld = source(IPFS_NODE)
+    expect((await registryOf({ [IPFS_NODE]: unheld }).walk('a.eth', [unproven(contenthash())], request({ holdUnchecked: ['https', 'http'] }))).site.servedFrom?.source).toBe(IPFS_NODE)
+    expect((await registryOf({ [IPFS_NODE]: source(IPFS_NODE) }).walk('a.eth', [unproven(contenthash())], request())).site.servedFrom?.source).toBe(IPFS_NODE)
   })
 
   it('holds a record an installed name resolver said the same way, and says that a resolver, not a node, chose it', async () => {
-    const ipfs = source('ipfs-node')
+    const ipfs = source(IPFS_NODE)
     const said: NameRecord = { ...contenthash(), provenance: { via: 'integration', provider: 'Fixture names', proven: false } }
-    const error = await registryOf({ 'ipfs-node': ipfs }).walk('a.eth', [said], nodeHeld).catch((e: unknown) => e)
+    const error = await registryOf({ [IPFS_NODE]: ipfs }).walk('a.eth', [said], nodeHeld).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(SourceHeld)
-    expect(error).toMatchObject({ row: 'ipfs-node', node: 'Fixture names', resolver: true })
+    expect(error).toMatchObject({ row: IPFS_NODE, node: 'Fixture names', resolver: true })
     expect((error as SourceHeld).message).toContain('name resolver Fixture names')
     expect((error as SourceHeld).message).not.toContain('Ethereum node')
     expect(ipfs.calls).toEqual([])
-    expect((await registryOf({ 'ipfs-node': source('ipfs-node') }).walk('a.eth', [said], request({ holdUnchecked: ['https', 'http'] }))).site.servedFrom?.source).toBe('ipfs-node')
+    expect((await registryOf({ [IPFS_NODE]: source(IPFS_NODE) }).walk('a.eth', [said], request({ holdUnchecked: ['https', 'http'] }))).site.servedFrom?.source).toBe(IPFS_NODE)
   })
 
   it('holds the cross-check\'s second source the same way', async () => {
-    const ipfs = source('ipfs-node')
+    const ipfs = source(IPFS_NODE)
     const record = unproven(contenthash())
-    await expect(registryOf({ 'ipfs-node': ipfs }).mountCandidate('a.eth', { row: 'ipfs-node', record }, [record], { signal: signal(), holdUnchecked: ['node'] })).rejects.toMatchObject({ node: 'dRPC' })
+    await expect(registryOf({ [IPFS_NODE]: ipfs }).mountCandidate('a.eth', { row: IPFS_NODE, record }, [record], { signal: signal(), holdUnchecked: ['node'] })).rejects.toMatchObject({ node: 'dRPC' })
     expect(ipfs.calls).toEqual([])
-    await registryOf({ 'ipfs-node': ipfs }).mountCandidate('a.eth', { row: 'ipfs-node', record }, [record], { signal: signal(), holdUnchecked: ['https', 'http'] })
+    await registryOf({ [IPFS_NODE]: ipfs }).mountCandidate('a.eth', { row: IPFS_NODE, record }, [record], { signal: signal(), holdUnchecked: ['https', 'http'] })
     expect(ipfs.calls).toHaveLength(1)
   })
 })
