@@ -1,13 +1,14 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { loadTarget } from '../../browsing/load-target.js'
 import { typedAddress } from '../../browsing/typed-address.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import { gatewayRedirectFor } from '../../name-gateways/gateway-rule.js'
 import { partitionChanged, partitionForTab } from '../../shell/tab-partition.js'
+import { claimPackageSchemes, fixtureProtocol } from '../../verifier/tests/package-claims.js'
 import { planFetch, planHop } from '../plan.js'
 import type { PlanDeps } from '../plan.js'
 import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
@@ -51,7 +52,10 @@ const GATEWAYS: ReadonlyArray<[string, ((url: string) => string | undefined) | u
 
 /** What a read never sends is left out of what the tab loads: the fragment. */
 const withoutFragment = (url: string): string => { const parsed = new URL(url); parsed.hash = ''; return parsed.href }
-const claim = (on: boolean): void => { BUILTIN_ADDRESSES.claimSchemes(on ? [{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }] : []) }
+// The schemes the browser knows besides its own: none, or the two a package's row and a fixture's row claim as a running browser claims them (`ipfs` is the IPFS package's, not the browser's).
+let release: (() => void) | undefined
+const claim = (on: boolean): void => { release?.(); release = on ? claimPackageSchemes(IPFS_DECLARATION, fixtureProtocol('fixproto')) : undefined }
+const CLAIMS = [['no scheme claimed', false], ['the ipfs and fixproto schemes claimed', true]] as const
 const depsFor = (choice: TabTunnelChoice | undefined, gateway: PlanDeps['gateway']): PlanDeps => ({ typedAddress, loadTarget, partitionForTab, gateway, choice })
 
 beforeEach(() => { setSiteRoutes({ profileFor: () => undefined }); repartitionForTarget.mockClear(); repartitionView.mockClear() })
@@ -67,16 +71,17 @@ function tabTypes (raw: string, choice: TabTunnelChoice | undefined, gatewayTarg
   return { target, partition: partitionChanged(target, SENTINEL, choice)?.to }
 }
 
-describe.each([['no scheme claimed', false], ['fixproto claimed', true]])('what a read loads for typed text, with %s', (_label, claimed) => {
+describe.each(CLAIMS)('what a read loads for typed text, with %s', (_label, claimed) => {
   // What the tab opens and a read refuses as written: this computer, credentials, a port the engine does not take.
   const FENCED = ['localhost:3000', 'http://127.0.0.1/', 'https://user@example.com/', 'https://example.com:8443/', 'https://192.168.1.1/']
   // What the tab turns into a search or a blank page, which a read never searches for or opens.
   const NOT_AN_ADDRESS = ['two words', '? example.com', 'javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', '   ']
   const OPENED = [
-    'vitalik.eth', 'https://vitalik.eth/x', 'name.alt', 'dev.eth', 'example.com', 'http://example.com', `ipfs://${CID}/a`, 'ipfs://vitalik.eth/', `bzz://${HASH}/`,
+    'vitalik.eth', 'https://vitalik.eth/x', 'name.alt', 'dev.eth', 'example.com', 'http://example.com', `bzz://${HASH}/`,
     'vitalik.eth.limo', 'https://vitalik.eth.limo/page?q=1#f', 'https://vitalik.eth.link/', 'https://example.com/a?b=1#c', 'example.com/path'
   ]
-  const SCHEME_ADDRESSES = ['fixproto://hello/']
+  // An address of a scheme a row claims: the tab loads it while the row claims it, and searches for the text when none does; a read cannot search, so it says the scheme may yet be served.
+  const SCHEME_ADDRESSES = [`ipfs://${CID}/a`, 'ipfs://vitalik.eth/', 'fixproto://hello/']
 
   describe.each(GATEWAYS)('with %s', (_gateway, gatewayTarget) => {
     describe.each(CHOICES)('in a tab with the tunnel choice %s', (choice) => {
@@ -110,12 +115,14 @@ describe.each([['no scheme claimed', false], ['fixproto claimed', true]])('what 
   })
 })
 
-describe.each([['no scheme claimed', false], ['fixproto claimed', true]])('what a read loads for a redirect\'s address, with %s', (_label, claimed) => {
+describe.each(CLAIMS)('what a read loads for a redirect\'s address, with %s', (_label, claimed) => {
   const BASE = 'https://example.com/dir/page'
   const LOCATIONS = [
-    '/next', 'next', 'https://example.com/a', 'http://example.com/a', 'https://vitalik.eth/x', 'https://name.alt/x', `ipfs://${CID}/a`, 'ipfs://vitalik.eth/p', `bzz://${HASH}/`,
-    'fixproto://hello/', 'https://vitalik.eth.limo/page?q=1#f', 'https://vitalik.eth.link/', `https://${CID.slice(0, 20)}.ipfs.orivon/a`, 'https://ipfs.orivon/name/x'
+    '/next', 'next', 'https://example.com/a', 'http://example.com/a', 'https://vitalik.eth/x', 'https://name.alt/x', `bzz://${HASH}/`,
+    'https://vitalik.eth.limo/page?q=1#f', 'https://vitalik.eth.link/', `https://${CID.slice(0, 20)}.ipfs.orivon/a`, 'https://ipfs.orivon/name/x'
   ]
+  // A link or redirect to a scheme a row claims: the tab's handlers load it while the row claims it, and leave it as written when none does.
+  const SCHEME_LOCATIONS = [`ipfs://${CID}/a`, 'ipfs://vitalik.eth/p', 'fixproto://hello/']
   const FENCED = ['http://localhost:3000/', 'https://user:pw@example.com/', 'https://10.0.0.1/', 'http://[::1]/']
 
   /** What the handlers of a tab load for a link or a redirect to `location`: the address, and the session a redirect moves the tab to. */
@@ -141,11 +148,11 @@ describe.each([['no scheme claimed', false], ['fixproto claimed', true]])('what 
 
   describe.each(GATEWAYS)('with %s', (_gateway, gatewayTarget) => {
     describe.each(CHOICES)('in a tab with the tunnel choice %s', (choice) => {
-      it.each(LOCATIONS)('plans for %j the address the tab\'s handlers load', async (location) => {
+      it.each([...LOCATIONS, ...SCHEME_LOCATIONS])('plans for %j the address the tab\'s handlers load', async (location) => {
         claim(claimed)
         const tab = await tabFollows(location, choice, gatewayTarget)
         const planned = planHop(location, BASE, depsFor(choice, gatewayTarget))
-        if (location === 'fixproto://hello/' && !claimed) {
+        if (SCHEME_LOCATIONS.includes(location) && !claimed) {
           expect(tab.url).toBe(location)
           expect(planned).toEqual({ kind: 'unavailable' })
           return

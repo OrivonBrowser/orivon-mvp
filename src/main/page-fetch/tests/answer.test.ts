@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { CONTENT_ROOT_HEADER, FAILURE_HEADER, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { errorPageHeaders } from '../../../protocols/verifier-host/serve/error-pages.js'
 import type { ErrorPage } from '../../../protocols/verifier-host/serve/error-pages.js'
+import { claimPackageSchemes, fixtureProtocol } from '../../verifier/tests/package-claims.js'
 import { readAnswer } from '../answer.js'
 import type { AnswerHead } from '../answer.js'
 
@@ -11,7 +13,8 @@ const head = (init: Partial<Omit<AnswerHead, 'headers'>> & { headers?: HeadersIn
   status: 200, statusText: 'OK', url: 'https://vitalik.eth/x', redirected: false, method: 'GET', ...init, headers: new Headers(init.headers)
 })
 const verifierPage = (kind: Parameters<typeof errorPageHeaders>[0], facts?: Parameters<typeof errorPageHeaders>[1]): HeadersInit => errorPageHeaders(kind, facts)
-afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+let release: (() => void) | undefined
+afterEach(() => { release?.(); release = undefined; BUILTIN_ADDRESSES.claimSchemes([]) })
 
 describe('an answer that is the content', () => {
   it('is the head as the server sent it, with the address as the page writes it', () => {
@@ -35,7 +38,8 @@ describe('an answer that is the content', () => {
   })
 
   it('writes a scheme\'s address in the scheme, and a name under a top-level domain as it is', () => {
-    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'rfixproto', name: 'Fixture' } }])
+    // The IPFS package's rows claim `ipfs`, as in a running browser; the fixture claims a scheme no package serves.
+    release = claimPackageSchemes(IPFS_DECLARATION, fixtureProtocol('fixproto'))
     expect(readAnswer(head({ url: `https://${CID.slice(0, 20)}.ipfs.orivon/a?b=1` }), 'content')).toMatchObject({ url: `ipfs://${CID.slice(0, 20)}/a?b=1` })
     expect(readAnswer(head({ url: `https://ipfs.orivon/${CID}/a` }), 'content')).toMatchObject({ url: `ipfs://${CID}/a` })
     expect(readAnswer(head({ url: 'https://fixproto.orivon/hello/' }), 'content')).toMatchObject({ url: 'fixproto://hello/' })
