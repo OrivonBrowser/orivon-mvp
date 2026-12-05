@@ -8,6 +8,9 @@ import { applyLoadOrder, endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, 
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { installed, profile } from './support.js'
+import { ipfsNodeRowUsed } from '../../verifier/host-config.js'
+import { rowSourcesOf } from '../../verifier/scheme-claims.js'
+import { ipfsNodeInUse } from '../../../renderer/pages/shared/load-order-model.js'
 import { installIpfsPacket, IPFS_CARRIES as CARRIES, IPFS_GATEWAYS_ROW as GATEWAYS, IPFS_NODE_ROW as NODE } from './ipfs-packet.test-helpers.js'
 
 const MINE: Integration = { type: 'data-gathering', id: 'mine', name: 'Mine', records: ['arw'] }
@@ -98,6 +101,25 @@ describe('what a surface summarises', () => {
     expect(facts.find((fact) => fact.id === NODE)).toMatchObject({ name: "Orivon's IPFS node", mode: 'on' })
     expect(facts.find((fact) => fact.id === GATEWAYS)).toMatchObject({ name: 'Public gateways', mode: 'ask' })
     expect(facts[0]).toMatchObject({ id: 'owner', mode: 'on' })
+    expect(facts[0]).not.toHaveProperty('reachesNode')
+  })
+
+  it('says which rows reach a node from their declarations alone, and the Settings page and the host agree on whether the node is in use', () => {
+    const made = withPackage()
+    const facts = (): ReturnType<typeof loadOrderFacts> => loadOrderFacts(made.entries(), made.revocationOf)
+    expect(facts().filter((fact) => fact.reachesNode === true).map((fact) => [fact.id, fact.record])).toEqual([[NODE, 'ipfs']])
+    const hostSays = (): boolean => ipfsNodeRowUsed(loadOrderOf(made.entries()), rowSourcesOf(made))
+    for (const mode of ['on', 'ask', 'off'] as const) {
+      expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), NODE, mode))).ok).toBe(true)
+      expect(ipfsNodeInUse(facts()), `the node row ${mode}`).toBe(mode !== 'off')
+      expect(hostSays(), `the node row ${mode}, as the host reads it`).toBe(mode !== 'off')
+    }
+    expect(ipfsNodeInUse(loadOrderFacts([])), 'no package, no node').toBe(false)
+  })
+
+  it('leaves the rows of a source Orivon has turned off out of what reaches a node', () => {
+    const made = withPackage()
+    expect(loadOrderFacts(made.entries(), () => 'turned off').some((fact) => fact.reachesNode === true)).toBe(false)
   })
 })
 

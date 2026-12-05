@@ -15,7 +15,7 @@ import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { ProtocolSchemesMessage } from '../../protocols/verifier-host/protocol.js'
 import { integrationIdOf } from '../../trust/integration-subject.js'
-import { reachesNode } from '../integrations/declared-sockets.js'
+import { reachesNode, rowReachesNode } from '../integrations/declared-sockets.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
 import type { ClaimSource } from './claim-source.js'
 import { protocolScopes } from './protocol-scopes-store.js'
@@ -73,7 +73,7 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     name: found.endpoint?.name ?? found.reader.name,
     ...(found.endpoint === undefined ? (offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }) : (found.endpoint.site === undefined ? {} : { site: found.endpoint.site })),
     // Decided per row: a row of a declaration that reaches a node reaches it unless the row says it reads only the network. A row another integration brought reads only the server it declared.
-    ...(found.reader.declaration !== undefined && found.endpoint === undefined && found.networkOnly !== true && reachesNode(found.reader.declaration) ? { reachesNode: true as const } : {}),
+    ...(rowReachesNode(found) ? { reachesNode: true as const } : {}),
     ...(found.words === undefined ? {} : { words: found.words })
   }))
 }

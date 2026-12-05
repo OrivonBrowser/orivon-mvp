@@ -20,6 +20,7 @@ import { PAGE_SOURCE_RECORD_TYPES } from '../../../protocols/verifier-host/proto
 import type { EndpointSource, GatherSource, PageSourceRecordType } from '../../../protocols/verifier-host/protocol.js'
 import { effectiveHosting } from '../../../loader/manifest/integrations.js'
 import type { GatherSourceFacts } from '../../verifier/gather-answerer.js'
+import { rowReachesNode } from '../declared-sockets.js'
 
 export { loadEntryId }
 
@@ -75,9 +76,18 @@ export const loadingGapsSource = (): readonly NewBuiltIn[] => {
 /** The person's load order as the registry holds it: every source in its place, with its mode. */
 export const loadOrderOf = (entries: readonly IntegrationEntry[]): LoadRow[] => loadTableOf(entries).map((each) => each.row)
 
-/** The load order with the names its sources go by, for a surface that summarises it. */
-export const loadOrderFacts = (entries: readonly IntegrationEntry[]): Array<LoadRow & { readonly name: string }> =>
-  loadTableOf(entries).map(({ row, source }) => ({ ...row, name: source.name }))
+/** A row of the load order as a surface that summarises it is told: its name, the record type it loads, and whether it reaches a node on this computer (`rowReachesNode`). */
+export interface LoadOrderFact extends LoadRow {
+  readonly name: string
+  readonly record: string
+  readonly reachesNode?: true
+}
+
+/** The load order with the names its sources go by, for a surface that summarises it; `revocationOf` leaves out the rows of a source Orivon has turned off, as the host does. */
+export function loadOrderFacts (entries: readonly IntegrationEntry[], revocationOf: RevocationOf = () => undefined): LoadOrderFact[] {
+  const reaching = new Set(claimedRows(entries, revocationOf).filter(rowReachesNode).map((found) => found.row))
+  return loadTableOf(entries).map(({ row, source }) => ({ ...row, name: source.name, record: source.key, ...(reaching.has(row.id) ? { reachesNode: true as const } : {}) }))
+}
 
 /** What an installed row is called and loads, for every row an installed integration brought whose record type this Orivon defines. */
 export function installedRowsOf (entries: readonly IntegrationEntry[]): InstalledRows {

@@ -128,6 +128,10 @@ export function loaderCount (rows: readonly Pick<LoadOrderRow, 'id' | 'gap' | 'm
 /** The rows a surface summarises: Settings reads these from main, the Loading view from the registry. */
 export interface SummaryRow extends LoadRow {
   readonly name: string
+  /** The record type the row loads. */
+  readonly record?: string
+  /** Set by main when the row reads through a node on this computer, from what its integration declares. */
+  readonly reachesNode?: true
 }
 
 /** The sources in use, in the person's order, as one line: a row that is Off is left out and one set to Ask says it asks first. */
@@ -138,5 +142,10 @@ export function loadOrderSummary (rows: readonly SummaryRow[]): string {
     .join(', then ')
 }
 
-/** Whether the settings of the node Orivon runs are shown: always, since its row is the IPFS package's and this page names no integration's row. */
-export const ipfsNodeInUse = (_rows: readonly LoadRow[]): boolean => true
+/**
+ * Whether the settings of the IPFS node Orivon runs apply: a row that reads IPFS through a node on this computer stands in the person's order and is not Off. Which rows
+ * reach a node is main's word, from what each row's integration declares; no row's id or integration is named here. No such row (the package is removed, or its row is not
+ * in the registry yet) means no node is read.
+ */
+export const ipfsNodeInUse = (rows: ReadonlyArray<Pick<SummaryRow, 'mode' | 'record' | 'reachesNode'>>): boolean =>
+  rows.some((row) => row.reachesNode === true && row.record === 'ipfs' && row.mode !== 'off')

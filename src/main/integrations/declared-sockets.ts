@@ -4,6 +4,7 @@
 import { LOCALHOST, LOOPBACK_LITERALS, parsePattern } from '../../broker/policy/connect-patterns.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
+import type { ClaimedRow } from '../../integrations/claimed-schemes.js'
 import type { IntegrationsService } from './integrations-service.js'
 
 /** A connect, a listen, a datagram bind or a send, as a site's manifest declares them in `capabilities.net`. */
@@ -39,6 +40,15 @@ function connectsToLoopback (declaration: Pick<Integration, 'capabilities'>): bo
  */
 export function reachesNode (declaration: Pick<Integration, 'capabilities'>): boolean {
   return declaresListener(declaration) || connectsToLoopback(declaration)
+}
+
+/**
+ * Whether a row a protocol brought reaches a node, a program on this computer: its reader's declaration does (`reachesNode`), unless the row says it reads only the network
+ * (`networkOnly`), or is a server another integration brought, which the reader reaches over the network alone. The one answer the host's rows (`rowSourcesOf`) and the Settings
+ * summary of the load order (`loadOrderFacts`) both give, so what is read from a node and what the page says about it never differ.
+ */
+export function rowReachesNode (found: Pick<ClaimedRow, 'reader' | 'endpoint' | 'networkOnly'>): boolean {
+  return found.reader.declaration !== undefined && found.endpoint === undefined && found.networkOnly !== true && reachesNode(found.reader.declaration)
 }
 
 /** What `principal`'s row says of its sockets now: `net` while a row of it that is not off declares a socket kind, else `none`. One word, equal while the answer is, so a change of it can be told. */

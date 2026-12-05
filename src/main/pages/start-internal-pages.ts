@@ -379,7 +379,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
     route: afterStartTail(routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym', thirdParty: () => thirdPartyTunnelView(routes.activeTunnel()), thirdPartyFailing: () => activeTunnelFailing(() => integrations.entries(), health === undefined ? undefined : (entry) => health.healthOf(entry), routes.activeTunnel()), removed: () => routes.routeSwitch.fallback(), carrier: () => routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym' })),
     web3: web3Domain({
-      loadOrder: () => loadOrderFacts(integrations.entries()),
+      loadOrder: () => loadOrderFacts(integrations.entries(), integrations.revocationOf),
       view: verifierView,
       enabled: () => services.settings.get('web3.lightClient'),
       forcedOff: lightClientForcedOff
@@ -415,7 +415,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === 'ai.agent' || change.key === 'developer.unpackedIntegrations' || change.key === 'network.tunnel.everywhere' || change.key === 'network.route.kind' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
   services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
-  watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
+  watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries(), integrations.revocationOf), ['settings']) })
   // Reaches 'import' too, whose history box follows 'history.remember'.
   services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'import']) })
   // An app's route switch is on its card in Apps: it follows the switch itself, and whether there is a proxy to turn it on for.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { badgeOf, installedNote, isLoader, leadOf, loadOrderRowsOf, loaderCount, noteOf, originOf, servesOf, sourceNameOf } from '../shared/load-order-model.js'
+import { badgeOf, installedNote, ipfsNodeInUse, isLoader, leadOf, loadOrderRowsOf, loaderCount, noteOf, originOf, servesOf, sourceNameOf } from '../shared/load-order-model.js'
+import type { SummaryRow } from '../shared/load-order-model.js'
 import type { LoadOrderRow } from '../shared/load-order-model.js'
 
 const row = (over: Partial<LoadOrderRow> = {}): LoadOrderRow => ({ id: 'https://source.example#mirror', mode: 'on', name: 'Example mirror', kind: 'ipfs', site: 'source.example', endpoint: 'https://gateway.example', builtIn: false, ...over })
@@ -26,8 +27,38 @@ describe('what the table says of a row an installed integration brought', () => 
   })
 })
 
+describe('whether the IPFS node is in use', () => {
+  const fact = (id: string, mode: SummaryRow['mode'], extra: Partial<SummaryRow> = {}): SummaryRow => ({ id, mode, name: id, ...extra })
+  const NODE = 'https://reader.example#ipfs@ipfs.node'
+  const GATEWAYS = 'https://reader.example#ipfs@ipfs.gateways'
+  /** The rows of an IPFS reader as main summarises them: the node row reaches a node, the gateways row reads only the network. */
+  const rows = (node: SummaryRow['mode'], gateways: SummaryRow['mode']): SummaryRow[] => [fact('owner', 'on'), fact(NODE, node, { record: 'ipfs', reachesNode: true }), fact(GATEWAYS, gateways, { record: 'ipfs' }), fact('https', 'on')]
+
+  it('is in use while a row that reaches a node is On or Ask, whatever its id', () => {
+    expect(ipfsNodeInUse(rows('on', 'ask'))).toBe(true)
+    expect(ipfsNodeInUse(rows('ask', 'on'))).toBe(true)
+    expect(ipfsNodeInUse([fact('https://another.example#ipfs@node-only', 'on', { record: 'ipfs', reachesNode: true })])).toBe(true)
+  })
+
+  it('is not in use with the node row Off, the gateways On or not', () => {
+    expect(ipfsNodeInUse(rows('off', 'on'))).toBe(false)
+    expect(ipfsNodeInUse(rows('off', 'ask'))).toBe(false)
+  })
+
+  it('is not in use when no row reaches a node: the package is removed or its row is not in the registry yet, and a row that only reads the network is no node', () => {
+    expect(ipfsNodeInUse([])).toBe(false)
+    expect(ipfsNodeInUse([fact('owner', 'on'), fact('swarm-node', 'on'), fact('https', 'on')])).toBe(false)
+    expect(ipfsNodeInUse([fact(GATEWAYS, 'on', { record: 'ipfs' })])).toBe(false)
+    expect(ipfsNodeInUse([fact('ipfs-node', 'on')]), 'a word of an earlier build says nothing of the rows now').toBe(false)
+  })
+
+  it('is not the IPFS node when the row that reaches a node loads another kind of record', () => {
+    expect(ipfsNodeInUse([fact('https://reader.example#bzz', 'on', { record: 'bzz', reachesNode: true })])).toBe(false)
+  })
+})
+
 describe('loadOrderRowsOf', () => {
-  const builtIn = { id: 'builtin:load-ipfs-node', key: 'ipfs', type: 'data-gathering', state: 'on', order: 1, builtIn: true, name: "Orivon's IPFS node" }
+  const builtIn = { id: 'builtin:load-swarm-node', key: 'bzz', type: 'data-gathering', state: 'on', order: 1, builtIn: true, name: "Orivon's Swarm node" }
 
   it('carries the mark the providers gave a source, so the table draws it beside the source', () => {
     const mark = { level: 4, by: 'Attila' } as const
@@ -53,13 +84,13 @@ describe('loadOrderRowsOf', () => {
 
 describe('loadOrderRowsOf with a health', () => {
   const sources = [
-    { id: 'builtin:load-ipfs-node', key: 'ipfs', type: 'data-gathering', state: 'on', order: 1, builtIn: true, name: "Orivon's IPFS node" },
+    { id: 'builtin:load-swarm-node', key: 'bzz', type: 'data-gathering', state: 'on', order: 1, builtIn: true, name: "Orivon's Swarm node" },
     { id: 'gap:arw', key: 'arw', type: 'data-gathering', state: 'off', order: 2, builtIn: true, name: 'Arweave', placeholder: true as const }
   ]
 
   it('words each source with the function it is given, and none of the place of a record type no source gathers', () => {
     const rows = loadOrderRowsOf(sources, (source) => ({ words: `${source.name} works`, tone: 'ok' }))
-    expect(rows[0]?.health).toEqual({ words: "Orivon's IPFS node works", tone: 'ok' })
+    expect(rows[0]?.health).toEqual({ words: "Orivon's Swarm node works", tone: 'ok' })
     expect(rows[1]?.gap).toBe('arw')
     expect('health' in (rows[1] ?? {})).toBe(false)
   })
@@ -70,22 +101,29 @@ describe('loadOrderRowsOf with a health', () => {
 })
 
 describe('what a step of the ladder says', () => {
-  const row = (over: Partial<LoadOrderRow>): LoadOrderRow => ({ id: 'ipfs-node', mode: 'on', name: 'Orivon IPFS', builtIn: true, ...over })
+  const row = (over: Partial<LoadOrderRow>): LoadOrderRow => ({ id: 'swarm-node', mode: 'on', name: 'Orivon Swarm', builtIn: true, ...over })
+  /** A row of the IPFS package, which is an installed row like any other. */
+  const packageRow = (over: Partial<LoadOrderRow> = {}): LoadOrderRow => row({ id: 'https://ipfs.orivon.eth#ipfs@ipfs.node', name: 'IPFS', builtIn: false, kind: 'ipfs', site: 'ipfs.orivon.eth', ...over })
   const settings = { swarmOff: false, lookupOn: true }
 
   it('names the source as the built-in words do, and an installed row by the name the registry gave it', () => {
-    expect(sourceNameOf(row({}))).toBe("Orivon's IPFS node")
+    expect(sourceNameOf(row({}))).toBe("Orivon's Swarm node")
     expect(sourceNameOf(row({ id: 'https://source.example#mirror', name: 'Example mirror', builtIn: false }))).toBe('Example mirror')
   })
 
   it('serves the records of its type, by its badge, and the owner\'s default record for the row that has none', () => {
-    expect(servesOf(row({}))).toEqual({ badge: 'IPFS', text: 'records' })
-    expect(servesOf(row({ id: 'ipfs-gateways' }))).toEqual({ badge: 'IPFS', text: 'records' })
+    expect(servesOf(row({}))).toEqual({ badge: 'Swarm', text: 'records' })
+    expect(servesOf(packageRow())).toEqual({ badge: 'IPFS', text: 'records' })
+    expect(servesOf(packageRow({ id: 'https://ipfs.orivon.eth#ipfs@ipfs.gateways' }))).toEqual({ badge: 'IPFS', text: 'records' })
     expect(servesOf(row({ id: 'https://ethfs.example#eth@ethfs', kind: 'ethfs', builtIn: false }))).toEqual({ badge: 'EthFS', text: 'records' })
     expect(servesOf(row({ id: 'https://source.example#mirror', kind: 'arw', builtIn: false }))).toEqual({ badge: 'Arweave', text: 'records' })
     expect(servesOf(row({ id: 'owner' }))).toEqual({ badge: null, text: "the owner's default record" })
     expect(badgeOf(row({ id: 'owner' }))).toBeNull()
   })
+
+  // What the IPFS node's row said under it while it was built in (the peers and the lookup services see which content is opened, the gateways see which sites are) is the declared
+  // `note` of the package's rows now, which this page does not carry yet; `ipfsNodeNote` keeps the words and web3-section.test.ts holds them.
+  it.todo('says under the IPFS package\'s node row that the IPFS peers and the lookup services see which content is opened, and under its gateways row that the gateways see which sites are')
 
   it('says where it came from: Orivon, or the site that brought it', () => {
     expect(originOf(row({}))).toBe('Built in')
@@ -97,8 +135,7 @@ describe('what a step of the ladder says', () => {
     expect(noteOf(row({ id: 'http' }), settings)).toBe('Anyone on the network can change what it sends')
     expect(noteOf(row({ id: 'swarm-node' }), settings)).toBe('Verified. Runs on this computer')
     expect(noteOf(row({ id: 'swarm-node' }), { ...settings, swarmOff: true })).toBe('The Swarm node is switched off below, so this row loads nothing')
-    expect(noteOf(row({}), settings)).toContain('delegated-ipfs.dev')
-    expect(noteOf(row({}), { ...settings, lookupOn: false })).toBe('Verified. Runs on this computer; the IPFS peers it asks see which content you open')
+    expect(noteOf(packageRow(), settings), 'an IPFS row is an installed row: the page names who brought it').toBe('Brought by ipfs.orivon.eth')
     expect(noteOf(row({ id: 'https://source.example#mirror', builtIn: false, site: 'source.example', kind: 'arw' }), settings)).toBe('Brought by source.example')
   })
 })
