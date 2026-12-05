@@ -46,6 +46,36 @@ describe('the line a refused answer leaves in the report', () => {
     expect(lines).toHaveLength(2)
   })
 
+  it('says an own address of a fake-IP proxy in a line of its own, after any other refusal, once for each host', () => {
+    const lines: string[] = []
+    const say = createAnswerRefusalLine((message) => { lines.push(message) })
+    say('no-pattern-match')
+    say('own-address')
+    say('own-address')
+    say('empty-resolution')
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).not.toContain('fake-IP proxy')
+    expect(lines[1]).toContain('fake-IP proxy')
+    const other: string[] = []
+    createAnswerRefusalLine((message) => { other.push(message) })('own-address')
+    expect(other).toHaveLength(1)
+  })
+
+  it('leaves the line of an own address after a private answer was refused, through the broker, and names no address in it', async () => {
+    const lines: string[] = []
+    const answers = ['192.168.1.20']
+    const broker = createBroker(baseDeps({ dialSecure: async () => okSecureSocket(), resolve: async () => answers }))
+    broker.registerApp(APP, manifestWith({ net: { https: { connect: GRANTED } } }))
+    await broker.grant(APP, 'https.connect', GRANTED)
+    const net = broker.netOn({ checkResolvedAnswers: true, ownAddress: (address) => address === '198.18.0.1', answerRefused: createAnswerRefusalLine((message) => { lines.push(message) }) })
+    await rejection(net.connectSecure(APP, { host: 'rpc.example', port: 443 }))
+    answers.splice(0, 1, '198.18.0.1')
+    await rejection(net.connectSecure(APP, { host: 'rpc.example', port: 443 }))
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toContain('fake-IP proxy')
+    for (const secret of ['rpc.example', '198.18.0.1', '192.168.1.20', APP]) for (const line of lines) expect(line).not.toContain(secret)
+  })
+
   it('says of a refused address that it may be the one the host asked for, and not only one a name answered: a literal address is checked on a route too', () => {
     const lines: string[] = []
     createAnswerRefusalLine((message) => { lines.push(message) })('no-pattern-match')

@@ -1,5 +1,5 @@
 // The one line a host instance's refused dial leaves in the report (orivon://report). The broker refuses a name-bound dial as `denied` and tells the app nothing more, so what
-// the person (or a tester) can read of why is this line: the broker's own reason in words, naming no host, address or origin, said once for each host since it started, so
+// the person (or a tester) can read of why is this line: the broker's own reason in words, naming no host, address or origin, said once for each host since it started (and once more for an own address of a fake-IP proxy), so
 // a host that dials a refused name in a loop fills no log.
 import type { ConnectDenialReason } from '../../broker/policy/connect.js'
 
@@ -18,12 +18,16 @@ const WORDS: Readonly<Record<ConnectDenialReason, string>> = {
   'own-address': 'the name answered an address of a fake-IP proxy that this computer itself holds, which reaches this computer and no proxy'
 }
 
-/** The line a host says of its refused dial: `say(reason)` writes it the first time and nothing after, so each host (and so each run of it) says one. */
+/**
+ * The line a host says of its refused dial: `say(reason)` writes it the first time and nothing after, so each host (and so each run of it) says one, and one more for the answer of a
+ * fake-IP proxy that this computer holds. That refusal has a line of its own because it is what a person with such a proxy meets first, and one refusal said earlier must not hide it.
+ */
 export function createAnswerRefusalLine (log: (message: string) => void): (reason: ConnectDenialReason) => void {
-  let said = false
+  const said = new Set<'own' | 'other'>()
   return (reason) => {
-    if (said) return
-    said = true
-    log(`[integration-host] a connection an integration asked for was refused because ${WORDS[reason]}; this is said once for each host, and names none`)
+    const kind = reason === 'own-address' ? 'own' : 'other'
+    if (said.has(kind)) return
+    said.add(kind)
+    log(`[integration-host] a connection an integration asked for was refused because ${WORDS[reason]}; this is said once for each host, and once more for an address this computer itself holds, and names none`)
   }
 }
