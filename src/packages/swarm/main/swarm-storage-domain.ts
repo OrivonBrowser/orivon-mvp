@@ -8,6 +8,8 @@ export interface StorageDomainDeps {
   readonly storage: SwarmStorage
   /** A private window has no storage of its own to buy: it would show that this computer has a node wallet. */
   readonly isPrivate: boolean
+  /** Whether an earlier version's node wallet was left where it was, because the move into the node's page failed. */
+  readonly earlierWalletLeft: () => boolean
   readonly ask: (caller: InternalCaller, spec: QuestionSpec) => Promise<QuestionResult>
 }
 
@@ -41,7 +43,8 @@ export function swarmStorageDomain (deps: StorageDomainDeps): InternalDomain {
       if (type !== 'view' && type !== 'read' && type !== 'start' && type !== 'quote' && type !== 'buy') return undefined
       if (deps.isPrivate) return { unavailable: 'private' }
       switch (type) {
-        case 'view': return deps.storage.view()
+        // The first look says, when it is so, that the wallet of an earlier version's node was left where it was: the page then tells the person.
+        case 'view': return deps.earlierWalletLeft() ? { ...deps.storage.view(), earlierWalletLeft: true } : deps.storage.view()
         case 'read': return await deps.storage.read()
         case 'start': return await deps.storage.start()
         default: {

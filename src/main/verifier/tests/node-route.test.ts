@@ -14,13 +14,13 @@ afterEach(() => {
 
 describe('where the local nodes leave', () => {
   const cases = [
-    // whole browser on the tunnel, nodes asked to follow it
+    // whole browser on the tunnel, nodes asked to follow it: they run through that tunnel, so a website on it may read them
     { everywhere: true, follow: true, through: true, tunnelSites: true },
-    // whole browser on the tunnel, nodes direct (the default): the nodes serve a website with its own tunnel too
-    { everywhere: true, follow: false, through: false, tunnelSites: true },
+    // whole browser on the tunnel, nodes direct (the default): a direct node would show this computer's address for a website with a tunnel of its own
+    { everywhere: true, follow: false, through: false, tunnelSites: false },
     // no tunnel for the browser: nodes direct, and a site with a tunnel of its own is not served by a node that would show its address
     { everywhere: false, follow: true, through: false, tunnelSites: false },
-    { everywhere: false, follow: false, through: false, tunnelSites: true }
+    { everywhere: false, follow: false, through: false, tunnelSites: false }
   ]
   for (const { everywhere, follow, through, tunnelSites } of cases) {
     it(`browser-wide tunnel ${everywhere ? 'on' : 'off'}, nodes follow it ${follow ? 'on' : 'off'}: ${through ? 'through the tunnel' : 'direct'}, a tunnel-profile website ${tunnelSites ? 'may' : 'may not'} read them`, () => {
@@ -36,9 +36,16 @@ describe('where the local nodes leave', () => {
     configureNodeRoute({ followTunnel: () => true, nodesTunnel: () => 'socks5' })
     expect(nodesMayServeTunnelSites('socks5')).toBe(true)
     expect(nodesMayServeTunnelSites('nym')).toBe(false)
-    configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'socks5' })
-    expect(nodesMayServeTunnelSites('nym'), 'direct nodes the person accepted serve both').toBe(true)
-    expect(nodesMayServeTunnelSites('socks5')).toBe(true)
+  })
+
+  it('serves no tunnelled website while the nodes run direct, whichever tunnel it is on and whatever tunnel the nodes would use', () => {
+    for (const everywhere of [true, false]) {
+      setOwnRequests(routes(everywhere))
+      for (const nodes of ['nym', 'socks5', 'integration'] as const) {
+        configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => nodes })
+        for (const tunnel of ['nym', 'socks5', 'integration'] as const) expect(nodesMayServeTunnelSites(tunnel), `everywhere ${String(everywhere)}, nodes' tunnel ${nodes}, website on ${tunnel}`).toBe(false)
+      }
+    }
   })
 
   it('runs direct until the setting is read, whatever the tunnel does', () => {
@@ -77,6 +84,6 @@ describe('where a source that runs as a page may serve', () => {
     configureNodeRoute({ followTunnel: () => false, nodesTunnel: () => 'socks5' })
     expect(integrationsMayServeTunnelSites('socks5')).toBe(true)
     expect(integrationsMayServeTunnelSites('nym')).toBe(false)
-    expect(nodesMayServeTunnelSites('nym'), 'while the nodes the person left direct serve both').toBe(true)
+    expect(nodesMayServeTunnelSites('nym'), 'a node left direct serves no tunnelled website').toBe(false)
   })
 })

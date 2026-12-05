@@ -715,6 +715,26 @@ describe('ProtocolRegistry.walk, through a source an installed integration broug
     expect((error as ResolutionError).message).toContain('IPFS Fast gateway: unavailable here')
   })
 
+  const asking: LoadRow[] = order.map((row) => row.id === FAST ? { id: FAST, mode: 'ask' } : row)
+
+  it('gives the reason of a row the person said yes to as the integration\'s words, named and quoted, never as the browser\'s', async () => {
+    const worded = { type: 'ipfs', name: "Orivon's IPFS node", site: 'fast.example', source: "Orivon's IPFS node", note: 'verified', yes: 'you asked for it' } as const
+    const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
+      sources: [{ row: 'ipfs-node', gatherer: source('ipfs-node') }, { row: FAST, gatherer: source(FAST), installed: worded }]
+    })])
+    const walked = await registry.walk('a.eth', [contenthash()], request({ order: asking, consent: (row) => row === FAST }))
+    expect(walked.site.servedFrom).toMatchObject({ source: FAST, reason: `Orivon's IPFS node from fast.example says: "you asked for it"` })
+  })
+
+  it('gives the browser\'s own line as the reason of a row the integration did not word a yes for', async () => {
+    const worded = { type: 'ipfs', name: 'Fast gateway', note: 'verified' } as const
+    const registry = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, {
+      sources: [{ row: 'ipfs-node', gatherer: source('ipfs-node') }, { row: FAST, gatherer: source(FAST), installed: worded }]
+    })])
+    const walked = await registry.walk('a.eth', [contenthash()], request({ order: asking, consent: (row) => row === FAST }))
+    expect(walked.site.servedFrom?.reason).toBe(GENERIC_YES)
+  })
+
   it('moves on from a row that sent bytes failing their check, and loads from the next', async () => {
     const lying = source(FAST, fails('unverifiable', true))
     const https = source('https', async () => mounted('https', null))

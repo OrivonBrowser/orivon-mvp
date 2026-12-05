@@ -47,6 +47,13 @@ describe('starting the node in the page', () => {
     expect(posted).toEqual([{ type: 'failed', stage: 'artifact', message: expect.stringContaining('is not the file this build pins') as string }])
   })
 
+  it('takes the secret out of a reason it posts, so a failure that names it puts none in the report', async () => {
+    const { post, backend, posted } = rig()
+    const secret = 'cd'.repeat(24)
+    await expect(startPageNode({ apiPort: 24_451, secret: { value: secret, kept: true } }, { fs: createPageFs(backend), net: NO_NET, read: async () => { throw new Error(`could not read the program (started with ${secret})`) }, post, loader: seams })).rejects.toThrow()
+    expect(posted).toEqual([{ type: 'failed', stage: 'compile', message: 'could not read the program (started with [secret])' }])
+  })
+
   it('posts a compile failure for glue that is not a component\'s output', async () => {
     const { post, backend, posted } = rig()
     const bytes = new TextEncoder().encode('console.log(1)')

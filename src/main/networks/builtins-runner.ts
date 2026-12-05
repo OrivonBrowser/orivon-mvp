@@ -15,13 +15,12 @@ import { claudeCodeSlot } from '../registry-claude-code.js'
 import { modelsSlot } from '../registry-models.js'
 import type { SubsystemContext } from '../registry.js'
 import type { SettingsStore } from '../settings/settings-store.js'
-import { swarmNode } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
 import { walletHealth } from '../wallet/wallet-health.js'
 import { nymSourceFor } from './nym-watch.js'
 
-const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.lightClient', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
+const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.lightClient', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
 
 /**
  * Registers the rows that follow a setting and publishes the health every row reports. The search engines the address bar
@@ -54,7 +53,6 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
   publishIntegrationHealth(ctx, createBuiltinHealth({
     settings: { get: (key) => settings.get(key) },
     lightClient: { view: verifierView, forcedOff: lightClientForcedOff },
-    swarm: swarmNode,
     nym,
     wallet: walletHealth,
     entries: () => integrations.entries(),
@@ -71,7 +69,6 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
       const stops = [
         settings.onChange(({ key }) => { if (HEALTH_SETTINGS.has(key)) listener() }),
         onVerifierChange(listener),
-        swarmNode.onChange(listener),
         nym.onChange(listener),
         walletHealth.onChange(listener),
         integrations.onChange(listener),

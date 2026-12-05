@@ -12,7 +12,7 @@ the refusal memory) is [`../../main/verifier/local-node-controller.ts`](../../ma
 and its neighbours.
 
 **What a kind supplies.** A `NodeKind` ([`kind.ts`](kind.ts)) and nothing else. A kind lives in its own folder
-(`../swarm-node/`) and is one line in `kinds.ts`:
+and is one line in `kinds.ts`, which lists no kind in this build:
 
 ```ts
 interface NodeIdentity {
@@ -29,13 +29,12 @@ interface NodeKind extends NodeIdentity {
 }
 ```
 
-The kind is `swarm-node` ([`../swarm-node/`](../swarm-node/)): the IPFS node is an installed integration's page now, and its arguments are built by the page
-([`config.ts`](../../packages/ipfs/node/config.ts)). What the person chose that a kind turns into arguments travels in the start config's
-`options`, plain strings that main reads at each start, so a changed choice reaches the next start. A secret a kind needs (the
-Swarm node's key password) travels in the same message as `secret`, which main makes or unseals at each start from the system's
+Both nodes are an installed integration's page now, and their arguments are built by the pages ([`config.ts`](../../packages/ipfs/node/config.ts),
+[`config.ts`](../../packages/swarm/node/config.ts)). What the person chose that a kind turns into arguments travels in the start config's
+`options`, plain strings that main reads at each start, so a changed choice reaches the next start. A secret a kind needs (a key's
+password) travels in the same message as `secret`, which main makes or unseals at each start from the system's
 secret store: it reaches `prepare` and `arguments` and goes nowhere else, so it is never in the data directory in plain text, in
-an environment or in a log line, and `kept: false` says it lives for this run only and what it protects dies with the run. The Swarm node
-turns it into a file for the key.
+an environment or in a log line, and `kept: false` says it lives for this run only and what it protects dies with the run.
 
 The environment variables `ORIVON_<NAME>_DIR` (a directory of files to run, still hash-checked) and
 `ORIVON_<NAME>_LOG` (`1` prints the node's log, and writes all of the host's output to the browser's log, uncapped and uncollapsed:
@@ -142,8 +141,8 @@ already inside the profile.
 
 **A kind may give its component one import of the browser, and only that kind gets it.** `imports` hands the glue what the world imports
 beyond WASI 0.2, by interface name, from what the host can ask of the browser (`BrowserAsks`: today the chain, as one function of a standard
-code at a time). The Swarm node's is `orivon:node/chain` ([`../swarm-node/`](../swarm-node/), [`../../../resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit));
-the IPFS node's kind has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
+code at a time). The Swarm node's is `orivon:node/chain` ([`../../packages/swarm/node/chain-import.ts`](../../packages/swarm/node/chain-import.ts), [`../../../resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit));
+the IPFS node's has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
 [`component-source.ts`](component-source.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
 JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `@orivon/shim`). The
 process posts `chain-call` on its parent port and main answers with a `chain-reply` carrying the same `id` ([`chain-source.ts`](chain-source.ts));

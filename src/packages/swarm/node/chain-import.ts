@@ -3,9 +3,9 @@
 // stopped, and an answer that comes later is dropped. Nothing here retries: a transaction is asked once, and its outcome after a timeout is
 // the reason's to say.
 
-import { CHAIN_CALL_TIMEOUT_MS } from '../local-node/protocol.js'
-import type { ChainAnswer } from '../local-node/protocol.js'
-import { answerRpc, requestedMethod } from './chain-mapper.js'
+import { CHAIN_CALL_TIMEOUT_MS } from '../../../protocols/local-node/protocol.js'
+import type { ChainAnswer } from '../../../protocols/local-node/protocol.js'
+import { answerRpc, requestedMethod } from '../../../protocols/swarm-node/chain-mapper.js'
 
 /** The import's own error: the glue lowers a thrown value that has a `payload` as the function's `err`, and a plain `Error` as a trap. */
 function reason (words: string): Error {

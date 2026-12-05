@@ -106,6 +106,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     // is not the app's, and nothing leaves the computer.
     const route = deps.routeFor?.(key)
     const viaRoute = route !== undefined && !isLoopbackTarget(opts.host)
+    if (isLoopbackTarget(opts.host) && deps.loopbackGate?.(opts.port) === false) throw fail('denied', 'the connection was not authorised')
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       // `checkConnect` calls `deps.resolve` internally and does not catch
@@ -139,7 +140,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; tcp.connect refuses to bypass it')
           }
           const decision = await checkConnect(current.patterns, opts.host, opts.port, route === undefined ? deps.resolve : NO_RESOLVER)
-          if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort)) throw fail('denied', 'the connection was not authorised')
+          if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort, key)) throw fail('denied', 'the connection was not authorised')
           // Checked here too, not only after `dial` resolves below: without
           // this, a grant revoked while resolve was still pending would still
           // reach `deps.dial`, and correctness would depend entirely on the

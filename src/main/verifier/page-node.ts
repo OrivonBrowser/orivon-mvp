@@ -3,6 +3,8 @@
 // its own start and runs the node at the first connection (the integration's own lifecycle), so asking for the node is connecting to the port, and `ensure` has
 // nothing to wait for. Generic over the node: the code that names it is the caller's.
 
+import { MIN_UNPRIVILEGED_PORT } from '../../broker/policy/canonical-host.js'
+import { parsePortSpec } from '../../broker/policy/connect-patterns.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
@@ -27,6 +29,32 @@ export function declaredLoopbackPort (entry: Pick<IntegrationEntry, 'declaration
     if (Number.isInteger(port) && port >= 1024 && port <= 65_535) return port
   }
   return undefined
+}
+
+/** A range of loopback ports one installed integration's declaration says its page listens on. */
+export interface DeclaredListen {
+  /** The integration's principal: the only caller of `orivon.net` that may reach the range. */
+  readonly principal: string
+  readonly lo: number
+  readonly hi: number
+}
+
+/**
+ * Every port range a row's declaration lists in `tcp.listen.local` or `tcp.listen.network`, with the principal of the row. A network listener answers on loopback too, so both
+ * scopes hold. A pattern a listen grant could never carry (`*`, a port under 1024, one that does not parse) holds nothing. A row is read whatever its state, because the page may
+ * start at any moment and what the declaration says is what it will hold: nothing here names a package or a port.
+ */
+export function declaredListens (entries: ReadonlyArray<Pick<IntegrationEntry, 'principal' | 'declaration'>>): readonly DeclaredListen[] {
+  const found: DeclaredListen[] = []
+  for (const { principal, declaration } of entries) {
+    const listen = declaration?.capabilities?.net?.tcp?.listen
+    if (principal === undefined || listen === undefined) continue
+    for (const pattern of [...(listen.local ?? []), ...(listen.network ?? [])]) {
+      const spec = typeof pattern === 'string' ? parsePortSpec(pattern.trim()) : null
+      if (spec !== null && spec !== 'any' && spec.lo >= MIN_UNPRIVILEGED_PORT) found.push({ principal, lo: spec.lo, hi: spec.hi })
+    }
+  }
+  return found
 }
 
 /**

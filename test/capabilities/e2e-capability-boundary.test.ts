@@ -82,6 +82,7 @@ import {
   killChild, navigateToFixture, runPhase, waitForAddressBarStable, waitForTcpReady
 } from '../support/e2e-helpers.js'
 import { clearFixtureAsPageScript, setFixtureAsPageScript, AS_PAGE_SCRIPT_URL } from './fixture-as-page.js'
+import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureIpfsNode } from '../integrations/ipfs-port-listing.js'
 import { HOST, ECHO_PORT, STATIC_PORT } from '../apps/fixture/config.mjs'
 import { parseManifest } from '../../src/loader/manifest/manifest.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -566,6 +567,34 @@ it('Phase 2: a real grant, issued through the dev-only path rather than test cod
         false,
         String((e as Error)?.stack ?? e)
       )
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('Phase 3: a site granted every loopback port is refused the port an installed integration\'s declaration lists, with the same grant that reaches another loopback port', async () => {
+  await runPhase('Phase 3', async (check) => {
+    // The packet the launch lists declares one loopback port its page listens on and nothing holds it: the broker refuses that port to every principal but the declaring one, by what the
+    // declaration says and not by whether anything listens, so the refusal is a `denied` and a port with no listener behind it would otherwise answer `unreachable`.
+    const listing = await listFixtureIpfsNode()
+    try {
+      const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
+      try {
+        const view = await navigateToFixture(app, FIXTURE_URL, 'Orivon fixture app')
+        await grantLoopbackReach(app, FIXTURE_ORIGIN, ['127.0.0.1', 'localhost'])
+        const toEcho = await connectAsPage(view, setFixtureAsPageScript, AS_PAGE_SCRIPT_FULL_URL, '127.0.0.1', ECHO_PORT)
+        const toNode = await connectAsPage(view, setFixtureAsPageScript, AS_PAGE_SCRIPT_FULL_URL, '127.0.0.1', FIXTURE_NODE_PORT)
+        const toNodeByName = await connectAsPage(view, setFixtureAsPageScript, AS_PAGE_SCRIPT_FULL_URL, 'localhost', FIXTURE_NODE_PORT)
+        check(`the grant of every loopback port reaches the echo server (${JSON.stringify(toEcho)})`, toEcho.ok)
+        check(`the same grant is refused the port the declaration lists, by address (${JSON.stringify(toNode)}) and by name (${JSON.stringify(toNodeByName)})`,
+          !toNode.ok && toNode.code === 'denied' && !toNodeByName.ok && toNodeByName.code === 'denied')
+      } finally {
+        await closeElectronApp(app)
+        clearFixtureAsPageScript()
+      }
+    } catch (e) {
+      check('Phase 3 (a loopback grant against a declared port, over the real IPC pipe) ran without an unexpected failure', false, String((e as Error)?.stack ?? e))
+    } finally {
+      listing.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)

@@ -133,7 +133,7 @@ describe('the sources that load by asking a server', () => {
     const made = service()
     made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
     made.install(installed(MINE, 'arw', 'https://source.example'))
-    expect(installedRowsOf(made.entries())).toEqual({ [MIRROR_ID]: { type: 'ipfs', name: 'Example mirror' }, [MINE_ID]: { type: 'arw', name: 'Mine' } })
+    expect(installedRowsOf(made.entries())).toEqual({ [MIRROR_ID]: { type: 'ipfs', name: 'Example mirror', site: 'source.example' }, [MINE_ID]: { type: 'arw', name: 'Mine', site: 'source.example' } })
     expect(installedRowsOf(service().entries())).toEqual({})
   })
 })

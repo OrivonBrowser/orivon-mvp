@@ -5,7 +5,7 @@ import { createChannelHub } from '../channel-hub.js'
 import type { ChannelHub } from '../channel-hub.js'
 import { createHostPool } from '../host-pool.js'
 import type { HostPool, HostSpec } from '../host-pool.js'
-import { createOffSwitch, integrationNotOff } from '../integration-off.js'
+import { createOffSwitch, integrationNotOff, integrationRuns } from '../integration-off.js'
 import type { OffSwitch } from '../integration-off.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import { ACCOUNT_CODE } from '../../../integrations/dependency-graph.js'
@@ -57,6 +57,7 @@ function world (seed: (rows: Row[]) => void = () => {}): World {
   const hub = createChannelHub({
     start,
     principalOfPort: pool.principalOfPort,
+    routeOfPort: pool.routeOfPort,
     broker: () => r.use,
     router: () => r.router.forBroker,
     declared: () => ({ provides: [NET], uses: [NET] }),
@@ -103,6 +104,43 @@ describe('an integration is not off unless it has rows and all of them are off',
     expect(integrationNotOff([row(NODE, 'idle', false, 'ai-agent')], NODE, false)).toBe(false)
     expect(integrationNotOff([row(NODE, 'on', false, 'network-node')], NODE, false)).toBe(true)
     expect(integrationNotOff([row(NODE, 'on', false, 'crypto')], NODE, false)).toBe(true)
+  })
+})
+
+describe('whether the doors of the network and of the secrets serve an integration', () => {
+  it('is true only while a row of the integration lets it run, and never for one that has no row at all', () => {
+    expect(integrationRuns([row(NODE, 'on')], NODE, true)).toBe(true)
+    expect(integrationRuns([row(NODE, 'ask')], NODE, true)).toBe(true)
+    expect(integrationRuns([row(NODE, 'off')], NODE, true)).toBe(false)
+    expect(integrationRuns([row(NODE, 'off'), row(NODE, 'on')], NODE, true)).toBe(true)
+    expect(integrationRuns([], NODE, true)).toBe(false)
+    expect(integrationRuns([row(OTHER_NODE, 'on')], NODE, true)).toBe(false)
+    expect(integrationNotOff([], NODE, true)).toBe(true)
+  })
+
+  it('counts an AI agent as running only while it is the one in use and the switch for AI agents is on', () => {
+    expect(integrationRuns([row(NODE, 'on', false, 'ai-agent')], NODE, true)).toBe(true)
+    expect(integrationRuns([row(NODE, 'idle', false, 'ai-agent')], NODE, true)).toBe(false)
+    expect(integrationRuns([row(NODE, 'on', false, 'ai-agent')], NODE, false)).toBe(false)
+    expect(integrationRuns([row(NODE, 'on', false, 'network-node')], NODE, false)).toBe(true)
+  })
+})
+
+describe('the switch tells a host to leave as the row turns off', () => {
+  it('in the same call, not at the pool\'s next turn, and the check does not wait for it: a host that does not leave is logged, and the row still says it does not run', async () => {
+    const rows: Row[] = [row(NODE, 'on')]
+    const sleepAtOnce = vi.fn(async (_principal: string) => { throw new Error('the host did not exit') })
+    const logged: string[] = []
+    const off = createOffSwitch({ pool: { live: () => [NODE], sleepAtOnce }, installed: () => [NODE], isOn: (principal) => integrationNotOff(rows, principal, true), resumed: vi.fn(), log: (message) => { logged.push(message) } })
+
+    rows[0] = row(NODE, 'off')
+    off.settle()
+    expect(sleepAtOnce).toHaveBeenCalledWith(NODE)
+    await later()
+
+    expect(logged).toHaveLength(1)
+    expect(logged[0]).toContain('did not leave')
+    expect(integrationRuns(rows, NODE, true)).toBe(false)
   })
 })
 
@@ -252,6 +290,7 @@ describe('the channel of a node an install is testing', () => {
     const hub = createChannelHub({
       start: async () => ({ ok: false, reason: 'unknown' }),
       principalOfPort: () => undefined,
+      routeOfPort: () => undefined,
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => undefined,
@@ -318,6 +357,7 @@ describe('the door of an AI agent\'s host', () => {
     const hub = createChannelHub({
       start: async () => ({ ok: false, reason: 'unknown' }),
       principalOfPort: () => undefined,
+      routeOfPort: () => undefined,
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => ({ provides: [NET], uses: [NET] }),
@@ -346,6 +386,7 @@ describe('the door of an AI agent\'s host', () => {
     const hub = createChannelHub({
       start: async () => ({ ok: false, reason: 'unknown' }),
       principalOfPort: () => undefined,
+      routeOfPort: () => undefined,
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => ({ provides: [NET], uses: [NET] }),
@@ -379,6 +420,7 @@ describe('the Account\'s door of a site\'s own integration, through the hub', ()
     const hub = createChannelHub({
       start: async () => ({ ok: false, reason: 'unknown' }),
       principalOfPort: () => undefined,
+      routeOfPort: () => undefined,
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => ({ provides: [NET], uses: [NET, ACCOUNT_CODE] }),

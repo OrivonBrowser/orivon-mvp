@@ -204,6 +204,9 @@ it('the packets and sites the build lists are added at a first start, one row fo
   await runPhase('preinstalled-listed', async (check) => {
     check('the build lists at least one site', PREINSTALLED_SITES.length > 0)
     check('the build lists the .og package', PREINSTALLED_PACKETS.some((packet) => packet.name === 'og' && packet.address === 'og.orivon.eth'))
+    check('the build lists the nodes package', PREINSTALLED_PACKETS.some((packet) => packet.name === 'nodes' && packet.address === 'nodes.orivon.eth'))
+    const listed = PREINSTALLED_PACKETS.map((packet) => packet.name)
+    check('the build lists the Swarm package after IPFS and before web3', listed.indexOf('ipfs') < listed.indexOf('swarm') && listed.indexOf('swarm') < listed.indexOf('web3') && PREINSTALLED_PACKETS.some((packet) => packet.name === 'swarm' && packet.address === 'swarm.orivon.eth'))
     const rig = await startRig({}, {})
     const env = { ORIVON_TEST_PREINSTALLED_SITES: 'list' }
     const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_SITES.map((site) => [site.folder, { rows: siteRows(userData, originOf(site)), records: siteRecords(userData, originOf(site)), tries: recordedTries(userData, originOf(site)) }]))
@@ -252,6 +255,8 @@ it('the packets and sites the build lists are added at a first start, one row fo
 it('the packets the build carries are added before the first window is drawn, each under the package name its listing pairs with its origin, off in a private window, and a second start adds nothing again', async () => {
   await runPhase('preinstalled-built-packets', async (check) => {
     check('the build lists at least one packet', PREINSTALLED_PACKETS.length > 0)
+    const nodes = PREINSTALLED_PACKETS.find((packet) => packet.name === 'nodes')
+    check('the build lists the nodes package', nodes !== undefined)
     const rig = await startRig({}, {})
     const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_PACKETS.map((packet) => [packet.name, { rows: siteRows(userData, originOf(packet)), records: siteRecords(userData, originOf(packet)), tries: recordedTries(userData, originOf(packet)) }]))
     let app: ElectronApplication | undefined
@@ -269,6 +274,8 @@ it('the packets the build carries are added before the first window is drawn, ea
         check(`${packet.name}: each id has the record an add writes, with the publisher the listing names`, packet.ids.every((id) => siteRecords(userData, origin).some((record) => record.declarationId === id)) && readStoredGrants(userData).filter((record) => record.origin === origin).every((record) => JSON.stringify(record.publisher) === JSON.stringify(packet.publisher)))
         check(`${packet.name}: it holds the package name the listing pairs with its origin`, packageNameOf(userData, origin) === `orivon.${packet.name}`, String(packageNameOf(userData, origin)))
       }
+      // The nodes package is added by the first pass itself, never by a later round: its hosts start under the install's tests, and a refusal of that start (it is recorded with its code) is a failure here, not a try left for the next start.
+      if (nodes !== undefined) check('the nodes package is added by the first start, with one counted try and no refusal of its hosts', recordedOutcome(userData, originOf(nodes)) === 'installed' && recordedTries(userData, originOf(nodes)) === 1, `${String(recordedOutcome(userData, originOf(nodes)))} ${String(recordedTries(userData, originOf(nodes)))}`)
       check('no question was asked', await questionGone(app))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       const first = held(userData)

@@ -15,6 +15,7 @@ const eventFrom = (senderFrame: PortDeliveryFrame | null): ControlEvent => ({ se
 const request = (method: string, payload?: unknown, id = 'r1'): unknown => ({ id, method, payload, timeoutMs: 5_000 })
 
 function setup (options: { principal?: string, broker?: boolean } = {}) {
+  const running = { on: true }
   const calls: Array<[string, string, unknown]> = []
   const secrets = {
     available: async (origin: string) => { calls.push(['available', origin, undefined]); return true },
@@ -23,9 +24,9 @@ function setup (options: { principal?: string, broker?: boolean } = {}) {
   }
   const main = frame()
   const state = { main: main as PortDeliveryFrame | null }
-  const door = secretsDoor(options.principal ?? ACCOUNT, () => (options.broker === false ? undefined : { secrets }), createControlLimiter(() => 0))
+  const door = secretsDoor(options.principal ?? ACCOUNT, () => (options.broker === false ? undefined : { secrets }), createControlLimiter(() => 0), () => running.on)
   const host = createHostSecrets({ mainFrame: () => state.main, door })
-  return { host, calls, main, state }
+  return { host, calls, main, state, running }
 }
 
 describe('a host\'s secrets', () => {
@@ -85,5 +86,25 @@ describe('a host\'s secrets', () => {
   it('fails as internal while the broker is not published, and says no more', async () => {
     const { host, main } = setup({ broker: false })
     expect(await host.handle(eventFrom(main), request('secrets.available'))).toMatchObject({ ok: false, code: 'internal' })
+  })
+
+  // The grants the broker holds for the principal stay while its row is off, so the row is what keeps a switched-off integration from opening a secret.
+  it('opens nothing for an integration that is off, the broker is never asked, and it answers again once the row is back on', async () => {
+    const { host, calls, main, running } = setup()
+    running.on = false
+    for (const [method, payload] of [['secrets.available', undefined], ['secrets.encrypt', { plaintext: BYTES }], ['secrets.decrypt', { ciphertext: BYTES }]] as const) {
+      expect(await host.handle(eventFrom(main), request(method, payload)), method).toMatchObject({ ok: false, code: 'denied', message: 'this integration is off' })
+    }
+    expect(calls).toEqual([])
+
+    running.on = true
+    expect(await host.handle(eventFrom(main), request('secrets.available'))).toMatchObject({ ok: true, result: true })
+  })
+
+  it('reads the row at every call, so a call after the switch-off is refused though the door was made while it was on', async () => {
+    const { host, main, running } = setup()
+    expect(await host.handle(eventFrom(main), request('secrets.available'))).toMatchObject({ ok: true })
+    running.on = false
+    expect(await host.handle(eventFrom(main), request('secrets.available', undefined, 'r2'))).toMatchObject({ ok: false, code: 'denied' })
   })
 })

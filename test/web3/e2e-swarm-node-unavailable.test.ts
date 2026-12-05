@@ -1,15 +1,12 @@
-// A bzz:// address in a build that serves Swarm from the node Orivon runs, when that node's files are not
-// there: the page says in plain words that Swarm is off and why, and nothing is loaded from anywhere else.
-// No test endpoint is named, so the shell takes its ordinary path; ORIVON_SWARM_NODE_DIR names an empty
-// directory so the answer does not depend on whether this checkout has fetched the node.
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+// A bzz:// address in a build that serves Swarm from the node Orivon runs, when no installed integration is that node: the page says in plain words that Swarm is off and why,
+// and nothing is loaded from anywhere else. No test endpoint is named, so the shell takes its ordinary path; the launch is given a list of pre-installed packets that holds
+// none, so the profile holds no Swarm node however this checkout was built.
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { referenceCid } from '../../src/protocols/swarm/reference.js'
+import { writeListing } from '../integrations/preinstalled-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS + 60_000
 const REFERENCE = 'ab'.repeat(32)
@@ -20,10 +17,10 @@ afterAll(async () => {
 
 it('says Swarm is off, and why, when the node it loads from is not installed', async () => {
   await runPhase('swarm-node-unavailable', async (check) => {
-    const empty = await mkdtemp(join(tmpdir(), 'orivon-no-swarm-node-'))
+    const listing = writeListing([], [])
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_SWARM_NODE_DIR: empty } })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: listing.env })
       const running = app
       await waitFor(() => running.windows().length === 2)
       const chrome = findChrome(app)
@@ -38,11 +35,11 @@ it('says Swarm is off, and why, when the node it loads from is not installed', a
       let words = ''
       await waitFor(async () => { words = await evaluateRetrying(view, () => document.body.innerText); return words.includes('Swarm') })
       check(`it says Swarm loads only from the node Orivon runs and that it is off (${JSON.stringify(words.slice(0, 400))})`, words.includes('Swarm node Orivon runs on this computer, and it is off'))
-      check('it names the missing file', words.includes('swarm-node.js is missing'))
-      expect(shown.ok && words.includes('and it is off') && words.includes('swarm-node.js is missing')).toBe(true)
+      check('it says no Swarm node is installed', words.includes('Swarm node is not installed'))
+      expect(shown.ok && words.includes('and it is off') && words.includes('Swarm node is not installed')).toBe(true)
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await rm(empty, { recursive: true, force: true })
+      listing.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)

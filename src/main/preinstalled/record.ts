@@ -13,23 +13,35 @@ export const PREINSTALLED_FILE = 'preinstalled-sites.json'
 
 const WORDS: OwedWords = { store: 'preinstalled-sites', what: 'The pre-installed sites already tried', file: PREINSTALLED_FILE, maxEntry: 400 }
 
-/** The tries a site gets in all, the one a crash cut short included. */
+/** The counted tries a site gets in all. */
 export const MAX_PREINSTALL_TRIES = 3
 
-/** `started` until the try is over; then `installed`, `present` (the profile already held every integration the site adds, so nothing was added), `cancelled` (the install was asked to stop), or `refused-<code>` for the first reason it gave. */
-export type PreinstallOutcome = 'started' | 'installed' | 'present' | 'cancelled' | `refused-${string}`
+/** How many starts in a row the browser may stop in the middle of a site's try before the site is given up: an answer ends the run of them. Only a stop the browser did not choose counts (`release`): a quit never does. */
+export const MAX_CUT_SHORT = 5
+
+/**
+ * `started` while the try is under way (`started-<n>` when it is the nth in a row that follows one the browser stopped in the middle of); then `installed`, `present` (the profile
+ * already held every integration the site adds, so nothing was added), `cancelled` (the install was asked to stop), or `refused-<code>` for the first reason it gave.
+ */
+export type PreinstallOutcome = 'started' | `started-${string}` | 'installed' | 'present' | 'cancelled' | `refused-${string}`
 
 export interface PreinstallRecord {
-  /** Whether the site may be tried now: it was never tried, or its last try neither added it nor found it held and fewer than `MAX_PREINSTALL_TRIES` were made. False for every site while the file cannot be read. */
+  /** Whether the site may be tried now: it was never tried, or its last try neither added it nor found it held, fewer than `MAX_PREINSTALL_TRIES` counted and fewer than `MAX_CUT_SHORT` were cut short in a row. False for every site while the file cannot be read. */
   readonly mayTry: (origin: string) => boolean
   /** How the last try of the site ended, or undefined when the file holds none that it reads. */
   readonly outcomeOf: (origin: string) => string | undefined
-  /** How many tries of the site the file holds, started ones included; 0 when it holds none that it reads. */
+  /** How many tries of the site count toward `MAX_PREINSTALL_TRIES`; 0 when the file holds none that it reads. */
   readonly triesOf: (origin: string) => number
-  /** Writes the next try of the site down as started. False when the file could not be written, and then nothing is added. */
+  /** How many tries in a row the browser stopped in the middle of, when the site's last entry is one that was started and not ended; else 0. */
+  readonly cutShortOf: (origin: string) => number
+  /** Writes the next try of the site down as started, keeping the count. False when the file could not be written, and then nothing is added. */
   readonly start: (origin: string) => boolean
-  /** Replaces the site's entry with the outcome of the try that was started, keeping its count. False when the file could not be written; the site stays started. */
-  readonly finish: (origin: string, outcome: PreinstallOutcome) => boolean
+  /** The browser itself ended a try that was started (a quit): the entry goes back to what stood before `start`, so that stop is not one of the `MAX_CUT_SHORT`. Nothing changes when the site's last entry is not a started one. False when the file could not be written. */
+  readonly release: (origin: string) => boolean
+  /** Replaces the site's entry with the outcome of the try that was started; `counts` says whether the try is one of the `MAX_PREINSTALL_TRIES`. False when the file could not be written; the site stays started. */
+  readonly finish: (origin: string, outcome: PreinstallOutcome, counts: boolean) => boolean
+  /** Replaces the site's entry with `outcome` and every try spent, so it is not tried again. False when the file could not be written. */
+  readonly giveUp: (origin: string, outcome: PreinstallOutcome) => boolean
 }
 
 export interface PreinstallRecordOptions {
@@ -41,6 +53,12 @@ export interface PreinstallRecordOptions {
 interface Entry {
   readonly outcome: string
   readonly tries: number
+}
+
+/** How many tries in a row the browser stopped in the middle of, as a `started` outcome says: 0 for any other. */
+function cutShortIn (outcome: string): number {
+  const read = /^started(?:-(\d{1,3}))?$/.exec(outcome)
+  return read === null ? 0 : read[1] === undefined ? 1 : Number(read[1])
 }
 
 /** `<outcome> <tries>`, or an outcome alone as an earlier build wrote it (one try). An entry that is neither counts as spent, so it is never tried again. */
@@ -58,14 +76,21 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
   }
   const triesOf = (origin: string): number => lastOf(origin)?.tries ?? 0
   const write = (origin: string, outcome: PreinstallOutcome, tries: number): boolean => list.replace(entriesOf(origin), `${origin} ${outcome.replace(/\s+/g, '-')} ${String(tries)}`)
+  const cutShortOf = (origin: string): number => cutShortIn(lastOf(origin)?.outcome ?? '')
   return {
     mayTry: (origin) => {
       const last = lastOf(origin)
-      return last === undefined ? !list.holds(origin) : last.outcome !== 'installed' && last.outcome !== 'present' && last.tries < MAX_PREINSTALL_TRIES
+      return last === undefined ? !list.holds(origin) : last.outcome !== 'installed' && last.outcome !== 'present' && last.tries < MAX_PREINSTALL_TRIES && cutShortIn(last.outcome) < MAX_CUT_SHORT
     },
     outcomeOf: (origin) => lastOf(origin)?.outcome,
     triesOf,
-    start: (origin) => write(origin, 'started', triesOf(origin) + 1),
-    finish: (origin, outcome) => write(origin, outcome, Math.max(1, triesOf(origin)))
+    cutShortOf,
+    start: (origin) => write(origin, cutShortOf(origin) === 0 ? 'started' : `started-${String(cutShortOf(origin) + 1)}`, triesOf(origin)),
+    release: (origin) => {
+      const before = cutShortOf(origin) - 1
+      return before < 0 || write(origin, before === 0 ? 'cancelled' : before === 1 ? 'started' : `started-${String(before)}`, triesOf(origin))
+    },
+    finish: (origin, outcome, counts) => write(origin, outcome, triesOf(origin) + (counts ? 1 : 0)),
+    giveUp: (origin, outcome) => write(origin, outcome, MAX_PREINSTALL_TRIES)
   }
 }

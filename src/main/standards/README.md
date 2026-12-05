@@ -26,7 +26,7 @@ the subsystem that starts them:
 | `followed-code.ts` | `followedCodeOf`: the one network code a node with no network kind reads; `firstAnswering`: who answers it for the browser now, the cap of the node's level. No Electron |
 | `hosted-providers.ts` | `createHostedProviders`: builds the channel hub over the integration host's pool and the factory that makes the provider of an installed row that runs as a page or a component (or of a site's own integration, whose declaration it reads from `ctx.onTheFly`); `hostedChannelsOf` finds the hub for a test build |
 | `fixture-node.ts` | test builds only: the nodes a suite lists (`ORIVON_TEST_NODE_RPC`) answer their module codes from a loopback JSON-RPC endpoint, asked before every row (`add(provider, { ahead: true })`, `ProviderTable.aheadFor`); why: [DESIGN.md](DESIGN.md) |
-| `serve-check.ts` | `checkServed`: whom a hosted integration may answer |
+| `serve-check.ts` | `serveRoute`: the host of a hosted integration that answers a call, by the route its parties are on |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
 | `routed-proven-read.ts` | the browser's own read of an Ethereum network through the router, asking for proof: the node that answered says whether it checked the answer |
 | `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), Helios, the Ethereum light client (the Ethereum and test-network reads, and one send), the ENS resolver for `NAMES_0_1`, `NAMES_0_2` and `NAMES_PAY_0_1` (a `.eth` name's records and the account it is paid to), the IPFS node and the Swarm node, over the host's requests, the core providers of `CRYPTO_ACCESS_0_1` and of the `fetch` group of `DATA_GATHERING_0_1`, the count of how log reads end, for the report (`log-reads.ts`), and the connection level of what is shipped |
@@ -127,11 +127,7 @@ pauses an app's update checks, and `install-standards.ts` says which origins are
 call: a read an integration makes inside an app's call is refused as the app's own is. A website in a tunnel's
 profile is not refused: its reads travel its tunnel.
 
-**A hosted node or resolver is asked only for a call its own route can carry.** `hosted-providers.ts` gives the provider of a hosted
-row `serve-check.ts` before the host is asked: a call that serves a
-routed app is `unavailable`, and so is one that serves a website on a tunnel (its own, a tab's choice, or a walked name's, `ServedParties.tunnel`)
-unless the integration's own requests leave by that same tunnel (`RouteHub.kindOf`); the router walks on. A row that
-opens no connection of its own (`opensConnection`) is not looked at, and a chain in a tunnel's profile is asked only of providers with `servesTunnel`: [DESIGN.md](DESIGN.md).
+**A hosted node or resolver is asked by the host whose route the call can use.** `serve-check.ts` refuses a call that serves a routed app or two different tunnels, and sends one that serves a website on a tunnel to the integration's own host when that host leaves by the same tunnel, else to its instance on that tunnel's route; a row that opens no connection of its own (`opensConnection`) is not looked at, and a chain in a tunnel's profile is asked only of providers with `servesTunnel`: [DESIGN.md](DESIGN.md).
 
 **A refusal of the host is the request's fault or the source's.** `builtin-providers/environment.ts` maps a
 refusal to `invalid` (except a log query over its range, which is `limit`, and `feeHistory`, which a light client

@@ -10,6 +10,7 @@ import { packedReader } from './packed.js'
 import { NODE_PINS } from './pins.js'
 import { KEY_SECRET_NAME } from './import-offered.js'
 import { importWhenReady } from './import-when-ready.js'
+import { nodeMayStart } from '../../../integrations/offer-wait.js'
 import { keySecretOf } from './secret.js'
 import { startPageNode } from './start.js'
 import { createPageFs } from './storage/page-fs.js'
@@ -51,7 +52,9 @@ const lifecycle = createNodeLifecycle({
 })
 
 // An earlier node's files, when the browser lends them, are copied in before the node ever runs on this storage. While the browser has an earlier node it cannot lend
-// yet the page waits and asks again; otherwise the node then starts, and the browser, which was told how the copy ended, is the one that says so on the report.
+// yet the page waits and asks again; the node then starts only when the earlier node was carried or there is none, and the browser, which was told how the copy ended, is
+// the one that says so on the report. After a carry that failed the node stays down and the port is not held (the condition says why), so no identity is made beside an
+// earlier one still owed; the next start asks again.
 void importWhenReady({
   fetch: async (input, init) => await fetch(input, init),
   fs,
@@ -59,5 +62,5 @@ void importWhenReady({
   forget: (name) => { window.localStorage.removeItem(name) },
   sleep: async (ms) => await new Promise<void>((resolve) => { setTimeout(resolve, ms) }),
   condition: (id, words) => { host.condition(id, words) }
-}).then(() => undefined, () => undefined).then(() => lifecycle.hold())
+}).then(async (end) => { if (nodeMayStart(end)) await lifecycle.hold() })
 window.addEventListener('pagehide', () => { void lifecycle.close() })

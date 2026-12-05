@@ -6,8 +6,9 @@
 
 import { PLAIN_ORIGIN, ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
-import { CHECK_WORDS, GENERIC_YES, badgeOfType, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load-order.js'
+import { CHECK_WORDS, badgeOfType, rowNameOf, rowTypeOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
+import { yesReasonOf } from './row-says.js'
 import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ResolveOptions, ServedFrom } from './resolution/providers.js'
@@ -403,7 +404,7 @@ export class ProtocolRegistry {
         const report = checkedReport(mounted, type, step.record)
         const checks = checksOf(mounted.root, type, report)
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
-        const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row, this.installed)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
+        const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? yesReasonOf(step.row, this.installed) : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), failed }
         listed?.done(CHECK_WORDS[checks].words)
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }

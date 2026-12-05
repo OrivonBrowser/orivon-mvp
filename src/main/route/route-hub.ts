@@ -113,6 +113,13 @@ export interface RouteHubOptions {
    * no route to ask the chain on, so they refuse these hosts as they refuse every name the verifier serves. Left out, no front carries one.
    */
   readonly integrationOpen?: TunnelIntegration
+  /**
+   * Whether the host of the integration `principal` is a network node, which the person's setting for nodes decides the route of, whatever route its offering
+   * site has (`nodesFollow`). The registry says what an integration is (its declared type), never an id or a package. Left out, none is.
+   */
+  readonly nodeHost?: (principal: string) => boolean
+  /** Whether the person asked the network nodes to follow the tunnel the whole browser is on (`network.tunnel.nodes`), read on every use. Off when left out. */
+  readonly nodesFollow?: () => boolean
 }
 
 export interface RouteHub {
@@ -123,6 +130,17 @@ export interface RouteHub {
   isApp: (origin: string) => boolean
   /** The tunnel the traffic of `origin` goes through now, or undefined when it is not routed. */
   kindOf: (origin: string) => TunnelKind | undefined
+  /**
+   * The tunnel the requests of the host of the integration `principal` leave by now, or undefined when they leave directly. A network node's follow the person's
+   * setting for nodes alone (the default tunnel while the whole browser is on it and the nodes follow it, else direct); any other integration goes where its
+   * offering origin goes (`kindOf`).
+   */
+  hostKindOf: (principal: string) => TunnelKind | undefined
+  /**
+   * For `CreateBrokerOptions.routeFor` of a host instance that runs on the route of `kind`: the integration it runs for goes through that tunnel, whatever route its
+   * offering site has, signing in as itself. Refuses for anything but an integration principal, and never falls back to a direct route: a tunnel with no address refuses.
+   */
+  routeVia: (kind: TunnelKind) => RouteFor
   /** The route the front that carries `origin`'s requests asks the name chain on, and files its decisions under (`askRouteOfIdentity`); undefined for an origin whose front carries no host on the integration path. */
   askRouteOf: (origin: string) => FrontAskRoute | undefined
   /** The tunnels something goes through now: the default one while the whole browser is on a tunnel or the list cannot be read, and the ones origins have an entry for. */
@@ -247,11 +265,8 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
    * so its connections never share a circuit or a log line with its site's tabs, the shared identity or another declaration.
    * It is keyed by the principal, never read as an origin: `identityOf` would file it under the shared identity or its site's.
    */
-  const integrationTable = createRouteFor({
-    targetFor: (principal) => {
-      const integration = integrationOf(principal)
-      return integration === undefined ? undefined : targetFor(integration.origin)
-    },
+  const hostTable = (targetOfIntegration: (principal: string) => RouteTarget | undefined): RouteFor => createRouteFor({
+    targetFor: targetOfIntegration,
     providerFor: (principal, target) => {
       const integration = integrationOf(principal)
       if (integration === undefined) return REFUSING_PROVIDER
@@ -259,14 +274,38 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       return tracked(identity, build(identity, target))
     }
   })
-  const integrationRoute = (principal: string, offering: string): Route | undefined => {
-    const kind = kindOf(offering)
+  /** The tunnel an integration's own host leaves by (`RouteHub.hostKindOf`). */
+  const hostKindOf = (principal: string): TunnelKind | undefined => {
+    const integration = integrationOf(principal)
+    if (integration === undefined) return undefined
+    // The person's setting decides a node, as it decided the built-in nodes: the default tunnel while the whole browser is on it and the nodes were asked to follow, else direct.
+    if (options.nodeHost?.(principal) === true) return everywhere() && options.nodesFollow?.() === true ? present(defaultKind()) : undefined
+    return kindOf(integration.origin)
+  }
+  const integrationTable = hostTable((principal) => {
+    const kind = hostKindOf(principal)
+    return kind === undefined ? undefined : options.targetOf(kind)
+  })
+  const integrationRoute = (principal: string): Route | undefined => {
+    const kind = hostKindOf(principal)
     if (kind === undefined || options.activeTunnelPrincipal?.(kind) === principal) return undefined
     return integrationTable(principal) ?? REFUSING_ROUTE
   }
+  const viaTables = new Map<TunnelKind, RouteFor>()
+  const routeVia = (asked: TunnelKind): RouteFor => (principal) => {
+    if (integrationOf(principal) === undefined) return REFUSING_ROUTE
+    // The third-party tunnel is carried by the built-in one while no integration is active: the route follows what carries it now.
+    const kind = present(asked) ?? asked
+    if (options.activeTunnelPrincipal?.(kind) === principal) return undefined
+    let viaTable = viaTables.get(kind)
+    if (viaTable === undefined) {
+      viaTable = hostTable(() => options.targetOf(kind))
+      viaTables.set(kind, viaTable)
+    }
+    return viaTable(principal) ?? REFUSING_ROUTE
+  }
   const routeFor: RouteFor = (key) => {
-    const integration = integrationOf(key)
-    if (integration !== undefined) return integrationRoute(key, integration.origin)
+    if (integrationOf(key) !== undefined) return integrationRoute(key)
     return routed(key) ? table(identityOf(key)) ?? REFUSING_ROUTE : undefined
   }
 
@@ -296,6 +335,8 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     isRouted: routed,
     isApp,
     kindOf,
+    hostKindOf,
+    routeVia,
     askRouteOf: (origin) => askRouteOfIdentity(identityOf(origin)),
     kindsInUse: () => {
       const kinds = new Set<TunnelKind>()

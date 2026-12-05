@@ -2,15 +2,19 @@
 // its answers would learn which sites this computer has opened. The node is an installed integration's page, so the port
 // is the one its declaration lists, and the install grants the node that listener: a fixture node that only declares a port is listed, the install's grant
 // serves the node's host that port and refuses it the next one, a stand-in server takes the port, and a page in a tab asks it, and asks a control server
-// beside it. Only the control answers; the stand-in never sees the page.
+// beside it. Only the control answers; the stand-in never sees the page. The same page, granted `tcp.connect` to every loopback port, asks through `orivon.net` as well: the broker holds the
+// node's declared port against every principal but the node's own, so the control connects and the stand-in is never connected to.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPageScripts, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import type { Page } from 'playwright'
-import { FIXTURE_NODE_PORT, listFixtureIpfsNode, probeFixtureGrants } from '../integrations/ipfs-port-listing.js'
+import { FIXTURE_NODE_PORT, connectAsPage, grantLoopbackReach, listFixtureIpfsNode, probeFixtureGrants } from '../integrations/ipfs-port-listing.js'
+
+/** Where the page's own server returns the script `asPage` hands it. */
+const AS_PAGE_SCRIPT = '__as-page-script.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 6 + APP_CLOSE_RACE_MS + 60_000
 
@@ -23,18 +27,31 @@ const listen = async (server: Server, port = 0): Promise<number> => {
   return (server.address() as AddressInfo).port
 }
 
-const answering = (seen: string[]): Server => createServer((request, response) => {
-  seen.push(`${request.headers['sec-fetch-site'] ?? 'direct'} ${request.url ?? ''}`)
-  response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }).end('ok')
-})
+/** A server that records each request, and each connection made to it whether or not it sends one: a socket from `orivon.net` sends nothing. */
+const answering = (seen: string[], connections: { count: number } = { count: 0 }): Server => {
+  const server = createServer((request, response) => {
+    seen.push(`${request.headers['sec-fetch-site'] ?? 'direct'} ${request.url ?? ''}`)
+    response.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }).end('ok')
+  })
+  server.on('connection', () => { connections.count += 1 })
+  return server
+}
 
 it('cancels a page\'s request to the port the IPFS node holds, and no other loopback request', async () => {
   await runPhase('local-node-port-gate', async (check) => {
-    const pageServer = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>port gate fixture</title><body>page</body>') })
+    const scripts = asPageScripts()
+    const pageServer = createServer((request, response) => {
+      if ((request.url ?? '').startsWith(`/${AS_PAGE_SCRIPT}`)) {
+        response.writeHead(200, { 'content-type': 'text/javascript' }).end(scripts.read(request.url))
+        return
+      }
+      response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>port gate fixture</title><body>page</body>')
+    })
     const controlSeen: string[] = []
     const control = answering(controlSeen)
     const standInSeen: string[] = []
-    const standIn = answering(standInSeen)
+    const standInConnections = { count: 0 }
+    const standIn = answering(standInSeen, standInConnections)
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     const listing = await listFixtureIpfsNode()
     try {
@@ -79,7 +96,20 @@ it('cancels a page\'s request to the port the IPFS node holds, and no other loop
       check(`the page reached the control server (${toControl}) and not the node's port (${toNode}, ${toNodeByName})`, toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed')
       await new Promise((resolve) => setTimeout(resolve, 500))
       check(`the stand-in saw nothing from the page (${JSON.stringify(standInSeen)}), and the control saw the page (${JSON.stringify(controlSeen)})`, standInSeen.length === 0 && controlSeen.length > 0)
-      expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && standInSeen.length === 0).toBe(true)
+
+      // The same page holds the widest loopback grant a person can accept and asks through the broker: an ordinary loopback port is reached, the port the node's declaration lists is not,
+      // by address or by name, and the stand-in is never connected to. Nothing here names the node: the port is the one its declaration lists.
+      const pageOrigin = `http://127.0.0.1:${String(pagePort)}`
+      await grantLoopbackReach(app, pageOrigin, ['127.0.0.1', 'localhost'])
+      const scriptUrl = `${pageOrigin}/${AS_PAGE_SCRIPT}`
+      const viaControl = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', controlPort)
+      const viaNode = await connectAsPage(view, scripts.set, scriptUrl, '127.0.0.1', nodePort)
+      const viaNodeByName = await connectAsPage(view, scripts.set, scriptUrl, 'localhost', nodePort)
+      check(`orivon.net reached the control (${JSON.stringify(viaControl)}) and was refused the node's port by address (${JSON.stringify(viaNode)}) and not given it by name (${JSON.stringify(viaNodeByName)})`,
+        viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok)
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      check(`the stand-in on the node's port was never connected to by the page's socket (${String(standInConnections.count)} connections)`, standInConnections.count === 0)
+      expect(toControl === 'answered' && toNode === 'failed' && toNodeByName === 'failed' && standInSeen.length === 0 && viaControl.ok && !viaNode.ok && viaNode.code === 'denied' && !viaNodeByName.ok && standInConnections.count === 0).toBe(true)
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
       listing.dispose()

@@ -27,13 +27,13 @@ export function nodesRunThroughTunnel (): boolean {
 }
 
 /**
- * Whether the nodes may serve a website whose profile is the tunnel `tunnel`: not when they run outside the tunnel and the person
- * asked them to follow it, since the networks they ask would then see the address the tunnel hides for that website; and, when they
- * do run through a tunnel, only a website on that same tunnel, since one on the other would be read from the exit the nodes use.
+ * Whether the nodes may serve a website whose profile is the tunnel `tunnel`: only when they run through that same tunnel. A node that connects directly (the setting off, its
+ * default, or the browser not on a tunnel) shows its peers this computer's address and the blocks a site asks for, which the tunnel hides for that website; and a node on
+ * another tunnel would read from the exit the nodes use. A website refused here reads IPFS through gateways that go through its own tunnel, and Swarm is refused
+ * (`tunnel-protocols.ts`, `ipfs-keep.ts`). The one rule every reader of the nodes for a tunnelled website asks: a package that reads `ipfs://` or `bzz://` consults this and adds no rule of its own.
  */
 export function nodesMayServeTunnelSites (tunnel: TunnelKind): boolean {
-  if (!followTunnel()) return true
-  return ownRequestsTunnelled() && nodesTunnel() === tunnel
+  return nodesRunThroughTunnel() && nodesTunnel() === tunnel
 }
 
 /**

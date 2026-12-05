@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
+import type { CarryFailure } from '../../../../integrations/offer-wait.js'
 import { IMPORTING_MARK, KEY_SECRET_NAME, importOffered } from '../import-offered.js'
 import type { ImportDeps } from '../import-offered.js'
 import { createPageFs } from '../storage/page-fs.js'
@@ -9,7 +10,7 @@ import { memoryBackend } from './memory-backend.test-helpers.js'
 const text = (value: string): Uint8Array => new TextEncoder().encode(value)
 
 interface Lent {
-  readonly offered: Offered | 404 | 'garbage' | 'not-ready' | 'busy'
+  readonly offered: Offered | 404 | 'garbage' | 'not-ready' | 'busy' | `failed:${string}` | 'failed-garbled'
   readonly files: Readonly<Record<string, Uint8Array>>
   readonly words: Imported[]
   /** The status the word is answered with. */
@@ -27,6 +28,8 @@ function fetchOf (lent: Lent): ImportDeps['fetch'] {
       if (lent.offered === 'garbage') return respond(200, '{"files": 3}')
       if (lent.offered === 'not-ready') return respond(503, '{"state":"not-ready"}')
       if (lent.offered === 'busy') return respond(503, 'try later')
+      if (typeof lent.offered === 'string' && lent.offered.startsWith('failed:')) return respond(OFFER_FAILED_STATUS, JSON.stringify({ state: OFFER_FAILED, why: lent.offered.slice('failed:'.length) }))
+      if (lent.offered === 'failed-garbled') return respond(OFFER_FAILED_STATUS, 'not json')
       return respond(200, JSON.stringify(lent.offered))
     }
     if (input.startsWith(OFFER_FILE)) {
@@ -86,28 +89,87 @@ describe('importing what the browser offers', () => {
     expect(words).toEqual([])
   })
 
+  it('leaves the node down, writes nothing and says nothing back, when the door says the browser refused the earlier node, with the door\'s code as the reason', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered: 'failed:key-locked', files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
+    expect(why).toEqual(['refused-key-locked'])
+    expect(backend.files.size).toBe(0)
+    expect(kept.size).toBe(0)
+    expect(words).toEqual([])
+  })
+
+  it('makes a door\'s reason that is no code "refused", and reads a "failed" status without the door\'s word as no answer it can use: both leave the node down', async () => {
+    const { backend, deps } = page()
+    const words: Imported[] = []
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered: 'failed:/home/person/.config', files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
+    expect(await importOffered({ ...deps({ offered: 'failed-garbled', files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
+    expect(why).toEqual(['refused-refused', 'offer-unreadable'])
+    expect(backend.files.size).toBe(0)
+  })
+
   it('reads a 503 that is not the door\'s word as a failure, never as a wait', async () => {
     const { backend, deps } = page()
     const words: Imported[] = []
-    expect(await importOffered(deps({ offered: 'busy', files, words }))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered: 'busy', files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
     expect(backend.files.size).toBe(0)
+    expect(why).toEqual(['offer-unreadable'])
+  })
+
+  it('takes a door that cannot be reached for no "none": it says it failed and writes nothing, since an earlier node may be lent', async () => {
+    const { backend, deps } = page()
+    const why: CarryFailure[] = []
+    const unreachable = async (): Promise<never> => { throw new Error('the door is gone') }
+    expect(await importOffered({ ...deps({ offered, files, words: [] }), fetch: unreachable, onFailure: (reason) => { why.push(reason) } })).toBe('failed')
+    expect(backend.files.size).toBe(0)
+    expect(why).toEqual(['offer-unreadable'])
   })
 
   it('leaves nothing behind when a file does not arrive whole, and says it did not import', async () => {
     const { backend, kept, deps } = page()
     const words: Imported[] = []
-    expect(await importOffered(deps({ offered, files, words, failing: 'sub/keys.db' }))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered, files, words, failing: 'sub/keys.db' }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
     expect([...backend.files.keys()]).toEqual([])
     expect(kept.size).toBe(0)
     expect(words).toEqual([{ ok: false }])
+    expect(why).toEqual(['copy-failed'])
+  })
+
+  it('leaves the storage empty, folders included, so the next start carries the earlier node into it once', async () => {
+    const { fs, kept, deps } = page()
+    const words: Imported[] = []
+    expect(await importOffered(deps({ offered, files, words, failing: 'sub/keys.db' }))).toBe('failed')
+    expect(await fs.readdir('.')).toEqual([])
+    expect(kept.size).toBe(0)
+    // The next start: the browser lends the same files, the copy now finishes, and the earlier node is in the storage once.
+    expect(await importOffered(deps({ offered, files, words }))).toBe('imported')
+    expect([...(await fs.readdir('.'))].sort()).toEqual(['blocks.db', 'sub'])
+    expect(kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
+    expect(words.map((word) => word.ok)).toEqual([false, true])
+  })
+
+  it('takes away nothing from storage it could not look at: nothing there is this attempt\'s', async () => {
+    const { backend, fs, deps } = page()
+    const own = await fs.open('blocks.db', 'w')
+    await own.write({ position: 0, data: text('mine') })
+    await own.close()
+    const unreadable = { ...fs, stat: async (): Promise<never> => { throw new Error('the storage is not readable') } } as unknown as ImportDeps['fs']
+    expect(await importOffered({ ...deps({ offered, files, words: [] }), fs: unreadable })).toBe('failed')
+    expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('mine')
   })
 
   it('leaves nothing behind when the browser does not accept the word', async () => {
     const { backend, kept, deps } = page()
     const words: Imported[] = []
-    expect(await importOffered(deps({ offered, files, words, answers: 500 }))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered, files, words, answers: 500 }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
     expect([...backend.files.keys()]).toEqual([])
     expect(kept.size).toBe(0)
+    expect(why).toEqual(['browser-not-told'])
   })
 
   it('never writes over the node\'s own files, and says it did not import', async () => {
@@ -116,10 +178,12 @@ describe('importing what the browser offers', () => {
     await own.write({ position: 0, data: text('mine') })
     await own.close()
     const words: Imported[] = []
-    expect(await importOffered(deps({ offered, files, words }))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered({ ...deps({ offered, files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
     expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('mine')
     expect(kept.size).toBe(0)
     expect(words).toEqual([{ ok: false }])
+    expect(why).toEqual(['storage-not-empty'])
   })
 
   it('redoes a copy a quit cut short, from nothing', async () => {

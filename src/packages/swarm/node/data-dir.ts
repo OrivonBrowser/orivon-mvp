@@ -3,9 +3,9 @@
 
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { NodeSecret } from '../local-node/protocol.js'
+import type { NodeSecret } from '../../../protocols/local-node/protocol.js'
 import { CONFIG_FILE, nodeYaml, passwordOf, runSecret } from './config.js'
-import { prepareKey } from './node-key.js'
+import { prepareKey } from '../../../protocols/swarm-node/node-key.js'
 
 /** Makes the data directory, the node's key (`node-key.ts`) and the YAML for this run's port. */
 export async function prepareDataDir (dataDir: string, apiPort: number, secret?: NodeSecret): Promise<void> {

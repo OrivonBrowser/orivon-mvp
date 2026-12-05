@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MAX_PREINSTALL_TRIES, PREINSTALLED_FILE, createPreinstallRecord } from '../record.js'
+import { MAX_CUT_SHORT, MAX_PREINSTALL_TRIES, PREINSTALLED_FILE, createPreinstallRecord } from '../record.js'
 import type { PreinstallOutcome } from '../record.js'
 
 const SITE = 'https://site.example'
@@ -13,21 +13,22 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 const open = (userData: string | undefined) => createPreinstallRecord({ userData, log: () => {} })
 const fileOf = (userData: string): string => join(userData, 'integrations', PREINSTALLED_FILE)
 
-/** One try as a start makes it: written down as started, then ended with `outcome`. */
-function tryOnce (userData: string, origin: string, outcome: PreinstallOutcome): void {
+/** One try as a start makes it: written down as started, then ended with `outcome`, which counts unless `counts` says it does not. */
+function tryOnce (userData: string, origin: string, outcome: PreinstallOutcome, counts = true): void {
   const record = open(userData)
   expect(record.start(origin)).toBe(true)
-  expect(record.finish(origin, outcome)).toBe(true)
+  expect(record.finish(origin, outcome, counts)).toBe(true)
 }
 
 describe('the sites a profile has tried to add', () => {
-  it('may try a site it never saw, and counts the try from the moment it is written down as started', () => {
+  it('may try a site it never saw, and writes the try down as started without counting it until it ends', () => {
     const record = open(profile())
     expect(record.mayTry(SITE)).toBe(true)
     expect(record.triesOf(SITE)).toBe(0)
     expect(record.start(SITE)).toBe(true)
     expect(record.outcomeOf(SITE)).toBe('started')
-    expect(record.triesOf(SITE)).toBe(1)
+    expect(record.triesOf(SITE)).toBe(0)
+    expect(record.cutShortOf(SITE)).toBe(1)
     expect(record.mayTry(OTHER)).toBe(true)
   })
 
@@ -52,7 +53,7 @@ describe('the sites a profile has tried to add', () => {
   it('tries a site again after a refusal, a cancel or a try a crash left as started, and keeps the last outcome', () => {
     const userData = profile()
     tryOnce(userData, SITE, 'refused-already-added')
-    tryOnce(userData, OTHER, 'cancelled')
+    tryOnce(userData, OTHER, 'cancelled', false)
     open(userData).start('https://crashed.example')
     const restarted = open(userData)
     expect(restarted.outcomeOf(SITE)).toBe('refused-already-added')
@@ -75,15 +76,87 @@ describe('the sites a profile has tried to add', () => {
     expect(JSON.parse(readFileSync(fileOf(userData), 'utf8')).origins).toEqual([`${SITE} refused-error 3`])
   })
 
-  it('stops after three tries when the third was left as started by a crash', () => {
+  it('does not count a try that ended in a passing refusal or a cancel, so a site is tried at every start however many of them there were', () => {
     const userData = profile()
-    tryOnce(userData, SITE, 'cancelled')
-    tryOnce(userData, SITE, 'cancelled')
+    for (let start = 1; start <= MAX_PREINSTALL_TRIES * 4; start++) {
+      expect(open(userData).mayTry(SITE)).toBe(true)
+      tryOnce(userData, SITE, start % 2 === 0 ? 'cancelled' : 'refused-node-not-started', false)
+    }
+    expect(open(userData).triesOf(SITE)).toBe(0)
+    tryOnce(userData, SITE, 'refused-error')
+    expect(open(userData).triesOf(SITE)).toBe(1)
+    expect(open(userData).mayTry(SITE)).toBe(true)
+  })
+
+  it('does not count a try the browser stopped in the middle of, and gives the site up after MAX_CUT_SHORT of them in a row', () => {
+    const userData = profile()
+    tryOnce(userData, SITE, 'refused-error')
+    for (let start = 1; start <= MAX_CUT_SHORT; start++) {
+      const record = open(userData)
+      expect(record.mayTry(SITE)).toBe(true)
+      expect(record.start(SITE)).toBe(true)
+      expect(open(userData).outcomeOf(SITE)).toBe(start === 1 ? 'started' : `started-${String(start)}`)
+      expect(open(userData).cutShortOf(SITE)).toBe(start)
+      expect(open(userData).triesOf(SITE)).toBe(1)
+    }
+    const restarted = open(userData)
+    expect(restarted.mayTry(SITE)).toBe(false)
+    expect(restarted.giveUp(SITE, 'refused-interrupted')).toBe(true)
+    expect(open(userData).outcomeOf(SITE)).toBe('refused-interrupted')
+    expect(open(userData).cutShortOf(SITE)).toBe(0)
+    expect(open(userData).mayTry(SITE)).toBe(false)
+  })
+
+  it('puts a try the browser itself ended back as it stood, so a quit is never one of the cut-short starts', () => {
+    const userData = profile()
+    tryOnce(userData, SITE, 'refused-error')
+    for (let quit = 0; quit < MAX_CUT_SHORT * 2; quit++) {
+      expect(open(userData).start(SITE)).toBe(true)
+      expect(open(userData).release(SITE)).toBe(true)
+      expect(open(userData).cutShortOf(SITE)).toBe(0)
+      expect(open(userData).mayTry(SITE)).toBe(true)
+      expect(open(userData).triesOf(SITE)).toBe(1)
+    }
+    // A stop the browser did not choose still counts, and a quit after it leaves that one counted and no more.
+    open(userData).start(SITE)
+    open(userData).start(SITE)
+    expect(open(userData).cutShortOf(SITE)).toBe(2)
+    expect(open(userData).release(SITE)).toBe(true)
+    expect(open(userData).outcomeOf(SITE)).toBe('started')
+    expect(open(userData).cutShortOf(SITE)).toBe(1)
+    open(userData).start(SITE)
+    expect(open(userData).release(SITE)).toBe(true)
+    expect(open(userData).cutShortOf(SITE)).toBe(1)
+  })
+
+  it('leaves an entry that is not a started one as it is when the browser ends a try', () => {
+    const userData = profile()
+    tryOnce(userData, SITE, 'installed')
+    expect(open(userData).release(SITE)).toBe(true)
+    expect(open(userData).outcomeOf(SITE)).toBe('installed')
+    expect(open(userData).release(OTHER)).toBe(true)
+    expect(open(userData).outcomeOf(OTHER)).toBeUndefined()
+  })
+
+  it('ends a run of cut-short tries with any answer, so the next one is counted afresh', () => {
+    const userData = profile()
+    for (let start = 1; start < MAX_CUT_SHORT; start++) open(userData).start(SITE)
+    tryOnce(userData, SITE, 'refused-node-not-started', false)
+    expect(open(userData).cutShortOf(SITE)).toBe(0)
+    expect(open(userData).mayTry(SITE)).toBe(true)
+    open(userData).start(SITE)
+    expect(open(userData).outcomeOf(SITE)).toBe('started')
+  })
+
+  it('stops after three counted tries when the third was left as started by a crash only on the next start: the crash itself is not counted', () => {
+    const userData = profile()
+    tryOnce(userData, SITE, 'refused-error')
+    tryOnce(userData, SITE, 'refused-error')
     open(userData).start(SITE)
     const restarted = open(userData)
     expect(restarted.outcomeOf(SITE)).toBe('started')
-    expect(restarted.triesOf(SITE)).toBe(3)
-    expect(restarted.mayTry(SITE)).toBe(false)
+    expect(restarted.triesOf(SITE)).toBe(2)
+    expect(restarted.mayTry(SITE)).toBe(true)
   })
 
   it('reads an entry an earlier build wrote with no count as one try, and one it cannot read as spent', () => {
@@ -111,6 +184,7 @@ describe('the sites a profile has tried to add', () => {
   it('is kept in memory only when there is no profile folder', () => {
     const record = open(undefined)
     expect(record.start(SITE)).toBe(true)
+    expect(record.finish(SITE, 'installed', true)).toBe(true)
     expect(record.triesOf(SITE)).toBe(1)
     expect(open(undefined).triesOf(SITE)).toBe(0)
   })

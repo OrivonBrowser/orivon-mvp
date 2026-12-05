@@ -11,7 +11,7 @@ const CALLER = { contents: {} } as unknown as InternalCaller
 
 interface Harness { readonly calls: string[], readonly asked: QuestionSpec[], readonly domain: ReturnType<typeof swarmStorageDomain> }
 
-function harness (answer: QuestionResult, isPrivate = false): Harness {
+function harness (answer: QuestionResult, isPrivate = false, earlierWalletLeft = false): Harness {
   const calls: string[] = []
   const asked: QuestionSpec[] = []
   const storage: SwarmStorage = {
@@ -22,7 +22,7 @@ function harness (answer: QuestionResult, isPrivate = false): Harness {
     buy: async (size, days, confirm) => { calls.push(`buy ${size} ${String(days)}`); calls.push(`sure ${String(await confirm(FACTS))}`); return VIEW },
     reading: () => ({ purchases: {} as never, batch: 'none' })
   }
-  return { calls, asked, domain: swarmStorageDomain({ storage, isPrivate, ask: async (_caller, spec) => { asked.push(spec); return answer } }) }
+  return { calls, asked, domain: swarmStorageDomain({ storage, isPrivate, earlierWalletLeft: () => earlierWalletLeft, ask: async (_caller, spec) => { asked.push(spec); return answer } }) }
 }
 
 describe('the question before a purchase', () => {
@@ -58,6 +58,14 @@ describe('the storage domain', () => {
     expect(await domain.handle({ type: 'quote', size: 'medium', days: 30 }, CALLER)).toBe(VIEW)
     expect(calls).toEqual(['view', 'read', 'start', 'quote medium 30'])
     for (const command of [undefined, null, 'view', { type: 'sell' }, {}]) expect(await domain.handle(command, CALLER)).toBeUndefined()
+  })
+
+  it('says in its first view, and only there, that an earlier version\'s wallet was left where it was, when the move into the node\'s page failed', async () => {
+    const left = harness({ response: 1, checkboxChecked: false }, false, true)
+    expect(await left.domain.handle({ type: 'view' }, CALLER)).toEqual({ ...VIEW, earlierWalletLeft: true })
+    expect(await left.domain.handle({ type: 'read' }, CALLER)).toBe(VIEW)
+    const carried = harness({ response: 1, checkboxChecked: false })
+    expect(await carried.domain.handle({ type: 'view' }, CALLER)).toBe(VIEW)
   })
 
   it('refuses a quote or a purchase that does not name a size and a whole number of days', async () => {

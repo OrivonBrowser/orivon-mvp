@@ -14,6 +14,8 @@ export class SwarmStoragePart implements SettingsPart {
   view: StorageView | null = null
   /** A private window has no storage to buy. */
   isPrivate = false
+  /** Whether main said the wallet of an earlier version's node was left where it was, because moving it here failed. It stays said for as long as the page is open. */
+  earlierWalletLeft = false
   size = 'medium'
   days = 30
   private asked = false
@@ -61,6 +63,9 @@ export class SwarmStoragePart implements SettingsPart {
 
   private take (reply: unknown): void {
     if (isPrivate(reply)) { this.isPrivate = true; return }
-    if (isView(reply)) this.view = reply
+    if (isView(reply)) {
+      this.view = reply
+      if ((reply as { earlierWalletLeft?: unknown }).earlierWalletLeft === true) this.earlierWalletLeft = true
+    }
   }
 }

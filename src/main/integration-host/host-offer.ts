@@ -2,11 +2,12 @@
 // one-time move into its principal's storage, since main cannot write a partition's file system and the host's page has no other door to main. The offer is
 // served by the host's own session as three same-origin paths under `OFFER_PATH`, to the one document that session runs: the page reads the list, reads each file,
 // and says what it imported, which is what lets the package that made the offer finish. A package that has an offer it cannot fill yet says so, and the list is then
-// answered "not ready" (503) and the package asked again at each ask, apart from "none" (404), so a page never mistakes an offer that is coming for no offer. Nothing
+// answered "not ready" (503) and the package asked again at each ask, apart from "none" (404), so a page never mistakes an offer that is coming for no offer. A package whose
+// earlier node is owed and cannot be carried says so (`offerFailed`): the list is answered "failed" (409) with a closed code, never "none", so the page leaves its node down. Nothing
 // here knows what is offered, who made it or where the files lie; a text is whatever the package sealed for the principal, so only that principal can open it. No
 // Electron, so the rules run under plain vitest.
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS, OFFER_PATH, importedOf } from '../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS, OFFER_PATH, failureCode, importedOf } from '../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../integrations/host-offer-wire.js'
 import type { AppRequestHandler } from '../../loader/serve/serve.js'
 
@@ -20,11 +21,25 @@ export interface HostOffer {
   readonly imported: (said: Imported) => Promise<void>
 }
 
+/** What a package answers when the earlier node it lends is owed and cannot be carried: `why` is a closed code (`failureCode`), never a path, a secret or a thrown message. */
+export interface OfferFailed {
+  readonly failed: string
+}
+
+/** The answer of a package whose earlier node cannot be carried, for the reason `why` (any other word than a code is made `refused`). */
+export const offerFailed = (why: string): OfferFailed => ({ failed: failureCode(why) })
+
+const isFailed = (offer: HostOffer | OfferFailed): offer is OfferFailed => 'failed' in offer
+
+/** What a maker that throws is answered as: its package has no word, so the node is not started over whatever it owes. */
+const MAKER_ERROR = 'offer-error'
+
 /**
  * The offer of a host that starts now; `OFFER_NOT_READY` while the package has an offer it cannot fill yet (it is asked again at each ask of the list, until it answers
- * anything else); undefined for a host with none. Read at each start, so a finished offer is not made again.
+ * anything else); `offerFailed` while its earlier node is owed and cannot be carried (the list says so, and the page's node stays down); undefined for a host with none.
+ * Read at each start, so a finished offer is not made again.
  */
-export type OfferMaker = () => Promise<HostOffer | typeof OFFER_NOT_READY | undefined>
+export type OfferMaker = () => Promise<HostOffer | OfferFailed | typeof OFFER_NOT_READY | undefined>
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
@@ -44,17 +59,17 @@ function isOwnFetch (request: Request, origin: string): boolean {
 
 /**
  * `next` with the offer answered ahead of it, for requests to `origin` only. `first` is what the maker answered at the host's start; while it is `OFFER_NOT_READY` the
- * list is answered "not ready" and `make` is asked again at each ask of the list (one ask at a time), until it answers an offer, which is then served, or none, after
- * which the paths fall through to `next`. The offer ends with the page's word: after it every path under `OFFER_PATH` falls through to `next` as a path nobody
+ * list is answered "not ready" and `make` is asked again at each ask of the list (one ask at a time), until it answers an offer, which is then served, a failure, which is
+ * answered "failed" for the rest of the start (no file is served and no word taken), or none, after which the paths fall through to `next`. The offer ends with the page's word: after it every path under `OFFER_PATH` falls through to `next` as a path nobody
  * serves. Only a GET of the list, a GET of an offered file and a POST of the word are answered, and only to the page's own fetch.
  */
-export function withOffer (next: AppRequestHandler, origin: string, first: HostOffer | typeof OFFER_NOT_READY, make: OfferMaker = async () => OFFER_NOT_READY): AppRequestHandler {
-  let offer: HostOffer | typeof OFFER_NOT_READY | undefined = first
+export function withOffer (next: AppRequestHandler, origin: string, first: HostOffer | OfferFailed | typeof OFFER_NOT_READY, make: OfferMaker = async () => OFFER_NOT_READY): AppRequestHandler {
+  let offer: HostOffer | OfferFailed | typeof OFFER_NOT_READY | undefined = first
   let ended = false
   let asking: ReturnType<OfferMaker> | undefined
-  /** The maker's next answer. A maker that throws has no offer: the package that lent it records why. */
+  /** The maker's next answer. A maker that throws answers "failed": the package that lent it records why, and the page's node is never started over what it may owe. */
   const askAgain = async (): ReturnType<OfferMaker> => {
-    asking ??= make().catch((): undefined => undefined).then((made) => {
+    asking ??= make().catch((): OfferFailed => offerFailed(MAKER_ERROR)).then((made) => {
       offer = made
       asking = undefined
       return made
@@ -69,6 +84,7 @@ export function withOffer (next: AppRequestHandler, origin: string, first: HostO
     const current = offer === OFFER_NOT_READY && isList ? await askAgain() : offer
     if (current === OFFER_NOT_READY) return isList ? json(OFFER_NOT_READY_STATUS, { state: OFFER_NOT_READY }) : refused(404)
     if (current === undefined) return await next(request)
+    if (isFailed(current)) return isList ? json(OFFER_FAILED_STATUS, { state: OFFER_FAILED, why: current.failed }) : refused(404)
     if (isList) return json(200, current.offered)
     if (url.pathname === OFFER_FILE && request.method === 'GET') {
       const path = url.searchParams.get('path')
