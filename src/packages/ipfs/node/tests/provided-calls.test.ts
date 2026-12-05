@@ -260,23 +260,49 @@ describe('the import of a folder by the node page', () => {
     expect(imports.counts.begun).toBe(0)
   })
 
-  it('passes the module\'s behaviour vectors, an import of a CAR included', async () => {
+  it('passes the vectors of IPFS_0_2 when the call carries no space, as the install tests the node: the browser makes those calls, and they carry none, so the vectors of an import, which need a site\'s space, are live ones and are left out', async () => {
+    const module = OFFICIAL_MODULES.find((found) => found.code === 'IPFS_0_2')
+    if (module === undefined) throw new Error('IPFS_0_2 is not an official module')
+    const importCar = vi.fn(async () => imported)
+    const pins = vi.fn(async () => ({ ok: true as const, pins: [{ cid: GOOD_ROOT }] }))
+    const { page } = pageOf({ reads: { get: async () => failed('refused', 'the CID is not a base32 CIDv1') }, keeps: { pins, importCar } })
+    const report = await runConformance(module, async (fn, args) => {
+      const answer = page.IPFS_0_2[fn]
+      if (answer === undefined) throw coded('unavailable')('no provider can answer this call now')
+      return await answer(context(null), ...args)
+    })
+    expect(report.failed).toEqual([])
+    expect(report).toMatchObject({ ran: 2, passed: 2, skipped: 24 })
+    expect(importCar).not.toHaveBeenCalled()
+    expect(pins).not.toHaveBeenCalled()
+  })
+
+  it('marks live every vector of an import and no other, so that none of them is left to pass by a refusal that only happens to match', () => {
+    const module = OFFICIAL_MODULES.find((found) => found.code === 'IPFS_0_2')
+    if (module === undefined) throw new Error('IPFS_0_2 is not an official module')
+    const imports = module.behaviour.vectors.filter((vector) => ['importBegin', 'importChunk', 'importEnd'].includes(vector.fn))
+    expect(imports).toHaveLength(14)
+    expect(imports.filter((vector) => vector.live !== true)).toEqual([])
+    expect(module.behaviour.vectors.filter((vector) => vector.live === true && !imports.includes(vector)).map((vector) => vector.fn)).toEqual(['stat'])
+  })
+
+  it('passes the vectors of IPFS_0_2 that need a space, an import of a CAR included, when they are run in one', async () => {
     const module = OFFICIAL_MODULES.find((found) => found.code === 'IPFS_0_2')
     if (module === undefined) throw new Error('IPFS_0_2 is not an official module')
     const importCar = vi.fn(async (_space: string, bytes: Uint8Array): Promise<CodeReply<{ imported: { cid: string, blocks: number, bytes: number } }>> =>
       // The node takes the CAR whose root block it carries and refuses the one that lacks it.
       Buffer.from(bytes).toString('hex') === GOOD_CAR ? imported : failed('refused', 'the node would not take that CAR'))
     const { page } = pageOf({
-      reads: { get: async () => failed('refused', 'the CID is not a base32 CIDv1') },
+      reads: { get: async () => failed('refused', 'the CID is not a base32 CIDv1'), stat: async () => ({ ok: true as const, kind: 'file' as const, size: 1 }) },
       keeps: { pins: async () => ({ ok: true as const, pins: [] }), importCar }
     })
     const report = await runConformance(module, async (fn, args) => {
       const answer = page.IPFS_0_2[fn]
       if (answer === undefined) throw coded('unavailable')('no provider can answer this call now')
       return await answer(context(), ...args)
-    })
+    }, { includeLive: true })
     expect(report.failed).toEqual([])
-    expect(report).toMatchObject({ ran: 16, passed: 16, skipped: 10 })
+    expect(report).toMatchObject({ ran: 17, passed: 17, skipped: 9 })
     expect(importCar).toHaveBeenCalledTimes(2)
   })
 

@@ -1044,7 +1044,8 @@
         "expect": {
           "kind": "error",
           "code": "invalid"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importBegin",
@@ -1054,7 +1055,8 @@
         ],
         "expect": {
           "kind": "shape"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importChunk",
@@ -1065,7 +1067,8 @@
         "expect": {
           "kind": "error",
           "code": "limit"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importEnd",
@@ -1075,7 +1078,8 @@
         "expect": {
           "kind": "error",
           "code": "invalid"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importEnd",
@@ -1085,7 +1089,8 @@
         "expect": {
           "kind": "error",
           "code": "invalid"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importBegin",
@@ -1095,7 +1100,8 @@
         ],
         "expect": {
           "kind": "shape"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importChunk",
@@ -1105,7 +1111,8 @@
         ],
         "expect": {
           "kind": "shape"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importEnd",
@@ -1115,7 +1122,8 @@
         "expect": {
           "kind": "error",
           "code": "invalid"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importBegin",
@@ -1125,7 +1133,8 @@
         ],
         "expect": {
           "kind": "shape"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importChunk",
@@ -1135,7 +1144,8 @@
         ],
         "expect": {
           "kind": "shape"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importEnd",
@@ -1145,7 +1155,8 @@
         "expect": {
           "kind": "error",
           "code": "invalid"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importBegin",
@@ -1155,7 +1166,8 @@
         ],
         "expect": {
           "kind": "shape"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importChunk",
@@ -1165,7 +1177,8 @@
         ],
         "expect": {
           "kind": "shape"
-        }
+        },
+        "live": true
       },
       {
         "fn": "importEnd",
@@ -1178,7 +1191,8 @@
             "cid": "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq",
             "bytes": 5
           }
-        }
+        },
+        "live": true
       },
       {
         "fn": "previewOpen",
