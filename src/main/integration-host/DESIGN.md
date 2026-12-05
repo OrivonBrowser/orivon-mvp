@@ -68,8 +68,10 @@ rather than started beside an old one. `clearHostPartition` makes no session for
 
 A host keeps things under the stamps the browser hands its calls and its protocol mounts, and is told only of the stamps it was handed. A sender that remembered that in memory alone told nothing of a space handed in an
 earlier run, so what an integration's page kept in its own storage (the Swarm reader's verified chunks) outlived the Delete or the clear that was to drop it. The ledger (`forget-ledger.ts`) keeps what each integration
-was handed and what it is still owed in `integration-spaces.json` of the profile: only the salted stamps, never an origin, bounded (4,096 stamps for each of 1,024 integrations), written a second after a new stamp and at once
-after a retirement. Clearing cached data replaces the salt every stamp is made with, so it retires every space ever handed (`retiredAll`) and then the file holds none. A private session writes no ledger: its pages and their
+was handed and what it is still owed in `integration-spaces.json` of the profile: only the salted stamps, never an origin, bounded (4,096 stamps for each of 1,024 integrations), written inside the call that hands a new stamp, before the integration can see it, and after a retirement. The
+write is not delayed: a write a second later was lost when the browser quit within that second, and a Delete in the next run never reached what the integration kept under the stamp. The other way to close that,
+treating on start every space the integration kept that the ledger lacks as retired, needs the integration to list what it kept, a new member of the host contract; writing first costs one small write for each
+stamp handed for the first time, and none for a stamp already known. Clearing cached data replaces the salt every stamp is made with, so it retires every space ever handed (`retiredAll`) and then the file holds none. A private session writes no ledger: its pages and their
 storage go with it. A stamp handed past the bound is not told of, and what its integration kept under it ages out in that integration's own store.
 
 ## A host per route

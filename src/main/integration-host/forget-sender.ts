@@ -12,8 +12,6 @@ export const MAX_OWED = 4096
 
 /** The most integrations whose handed spaces are kept between runs: the one handed to least recently is let go of past it. */
 export const MAX_LEDGER_PRINCIPALS = 1024
-/** How long a newly handed space waits to be written down: a burst of page loads is one write. */
-const LEDGER_DELAY_MS = 1000
 
 /** Sends one message of at most `MAX_FORGET_PARTITIONS` stamps to a live host; false when it could not be sent. */
 export type ForgetSend = (spaces: readonly string[]) => boolean
@@ -31,7 +29,7 @@ export interface ForgetLedger {
 }
 
 export interface ForgetSender {
-  /** `space` was handed to `principal` in a call's context. */
+  /** `space` was handed to `principal` in a call's context: a space not handed to it before is written down in the ledger before this returns, so before the integration can see it. */
   readonly handed: (principal: Principal, space: string) => void
   /** A host of `principal` is live: it is sent what it missed, then every retirement. Returns the call that ends it, for the host that exits. */
   readonly attach: (principal: Principal, send: ForgetSend) => () => void
@@ -52,23 +50,16 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   const handedTo = held(loaded?.handed ?? {})
   const owed = held(loaded?.owed ?? {})
   const live = new Map<Principal, Set<ForgetSend>>()
-  let writing: ReturnType<typeof setTimeout> | undefined
 
   const record = (from: Map<Principal, Set<string>>): Record<string, string[]> => Object.fromEntries([...from].map(([principal, spaces]) => [principal, [...spaces]]))
   /** Writes what is held down now; a ledger that cannot be written leaves the sender as it was, which still tells every host it has. */
   function write (): void {
     if (ledger === undefined) return
-    if (writing !== undefined) { clearTimeout(writing); writing = undefined }
     try {
       ledger.save({ handed: record(handedTo), owed: record(owed) })
     } catch {
       // Told of at this run's retirements all the same.
     }
-  }
-  function writeLater (): void {
-    if (ledger === undefined || writing !== undefined) return
-    writing = setTimeout(() => { writing = undefined; write() }, LEDGER_DELAY_MS)
-    writing.unref?.()
   }
 
   function deliver (send: ForgetSend, spaces: readonly string[]): boolean {
@@ -108,7 +99,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       handedTo.delete(principal)
       handedTo.set(principal, held)
       while (handedTo.size > MAX_LEDGER_PRINCIPALS) handedTo.delete(handedTo.keys().next().value as Principal)
-      if (!known) writeLater()
+      if (!known) write()
     },
     attach (principal, send) {
       const senders = live.get(principal) ?? new Set<ForgetSend>()
