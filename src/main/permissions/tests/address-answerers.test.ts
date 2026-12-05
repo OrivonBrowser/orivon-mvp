@@ -268,6 +268,16 @@ describe('readsThroughNodeFor, through the integrations that provide the codes a
     expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3'])))('R')).toBe(true)
   })
 
+  it('holds a resolver whose only provider of a code it uses is itself: a cache it filled under that code has nothing to look at', () => {
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3'], ['NAMES_0_3'])))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3'], ['NAMES_0_3']), reading('P', [], ['NAMES_0_3'])))('R')).toBe(false)
+  })
+
+  it('holds a resolver whose provider uses a code that only that provider itself provides, and does not when another integration provides it too', () => {
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['ADDRESS_LIST_0_1'], ['NAMES_0_3', 'ADDRESS_LIST_0_1'])))('R')).toBe(true)
+    expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['ADDRESS_LIST_0_1'], ['NAMES_0_3']), reading('Q', [], ['ADDRESS_LIST_0_1'])))('R')).toBe(false)
+  })
+
   it('holds a resolver whose provider reads a code nothing provides, at any depth within the bound', () => {
     expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['IPFS_0_1'], ['NAMES_0_3'])))('R')).toBe(true)
     expect(readsThroughNodeFor(ctxOf(reading('R', ['NAMES_0_3']), reading('P', ['ADDRESS_LIST_0_1'], ['NAMES_0_3']), reading('Q', ['IPFS_0_1'], ['ADDRESS_LIST_0_1'])))('R')).toBe(true)

@@ -161,7 +161,9 @@ const MAX_CODE_DEPTH = 3
  * node, or is a node itself (it provides a code of one), to `MAX_CODE_DEPTH` integrations deep. A resolver that reads a chain through another integration's code answers from its cache without a node in its own declaration, so its
  * answer is held as the nodes it may have read through are. Decided from the codes the declarations use and provide, never from who a row is; each integration is followed once, so a loop ends.
  * A chain longer than the bound is held as a node read: providers the walk reached and did not look at are not known to read through none. So is a used code that no installed integration
- * provides, optional or not: the resolver's cache may have been filled while a provider that read through a node was installed, and removing it leaves the cache and nothing to look at.
+ * provides, optional or not: the resolver's cache may have been filled while a provider that read through a node was installed, and removing it leaves the cache and nothing to look at. A code
+ * whose only provider is the integration that uses it is such a code: it names no other integration the walk could look at. A loop back to the resolver the walk began with is not: nothing
+ * in it reads a node, or an integration of the loop that does is found when the walk reaches it.
  * Such a page is held at Level 2 at most for as long as a use is unmet.
  */
 export function readsThroughNodeVia (entry: IntegrationEntry, entries: readonly IntegrationEntry[], view: Pick<StandardRegistryView, 'lookup'> | undefined): boolean {
@@ -174,7 +176,8 @@ export function readsThroughNodeVia (entry: IntegrationEntry, entries: readonly 
     for (const each of level) {
       for (const { code } of entryUses(each)) {
         const providers = entries.filter((provider) => entryProvides(provider).some((provided) => satisfiesCode(provided, code)))
-        if (providers.length === 0) return true
+        // A code nobody but the integration that uses it provides is unmet, the resolver the walk began with included: it is no provider to look at, and a cache filled under the code may have come through a node.
+        if (providers.every((provider) => provider.id === each.id)) return true
         for (const provider of providers) {
           if (seen.has(provider.id)) continue
           seen.add(provider.id)
