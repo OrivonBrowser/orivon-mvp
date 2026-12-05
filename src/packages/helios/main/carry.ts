@@ -23,6 +23,8 @@ export interface EarlierSettings {
   readonly reset: (key: EarlierKey) => void
   /** Records that a switch was carried, in the setting kept for that. */
   readonly set: (key: EarlierKey, value: boolean) => void
+  /** Whether the settings file has been read: before that every setting reads as its default, so the switch is not carried. */
+  readonly loaded: () => boolean
 }
 
 export interface CarryDeps {
@@ -127,10 +129,11 @@ export interface SwitchDeps {
 /**
  * Carries the earlier switch: Helios was switched off, so its rows are. The earlier setting is not reset, because core's own client of Gnosis Chain still reads it: it stays as the person
  * had it. That the carry happened is recorded apart, once every row of the package is off, which is what makes it happen once (a row the person turns on later is never switched off again);
- * a profile whose packet is not added yet records nothing, and the next start carries it.
+ * a profile whose packet is not added yet records nothing, and the next start carries it. Before the settings file is read every setting reads as its default (the light client on), so nothing
+ * is carried and nothing recorded until it is: a carry that ran earlier would leave the rows on for a person who had them off.
  */
 export function carryEarlierSwitch (deps: SwitchDeps): void {
-  if (deps.settings.get('web3.lightClient') !== false || deps.settings.get('web3.lightClientCarried') === true) return
+  if (!deps.settings.loaded() || deps.settings.get('web3.lightClient') !== false || deps.settings.get('web3.lightClientCarried') === true) return
   const rows = deps.rows().filter((row) => row.origin === deps.origin && !row.builtIn)
   if (rows.length === 0 || !rows.every((row) => deps.switchOff(row))) return
   deps.settings.set('web3.lightClientCarried', true)

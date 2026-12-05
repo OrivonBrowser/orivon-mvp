@@ -21,7 +21,7 @@ afterEach(() => {
 /** Settings an earlier version kept: the person's own servers. No row is given, as before the standards have installed. */
 const inputs: CarryInputs = {
   isPrivate: false,
-  settings: { get: (key) => ({ 'web3.ethServers': 'custom', 'web3.ethRpcs': 'https://rpc.example.com/key', 'web3.ethBeacon': '', 'web3.lightClient': true, 'web3.lightClientCarried': false })[key], reset: () => {}, set: () => {} },
+  settings: { get: (key) => ({ 'web3.ethServers': 'custom', 'web3.ethRpcs': 'https://rpc.example.com/key', 'web3.ethBeacon': '', 'web3.lightClient': true, 'web3.lightClientCarried': false })[key], reset: () => {}, set: () => {}, loaded: () => true },
   say: () => {},
   refuse: () => {},
   rows: () => [],
@@ -52,6 +52,21 @@ describe('the lend of an earlier version\'s settings, and the host that must fin
     expect(lend).toBeGreaterThan(-1)
     expect(lend).toBeLessThan(install)
     expect(install).toBeLessThan(switches)
+  })
+
+  it('carries the switch only after the stores are read, since before that every setting reads as its default and the earlier switch is not there to carry', () => {
+    const boot = readFileSync(new URL('../../main/index.ts', import.meta.url), 'utf8')
+    const load = boot.indexOf('shell.settings.load()')
+    const loaded = boot.indexOf("markStartup('storesLoaded')")
+    const switches = boot.indexOf('carryOn()')
+    expect(load).toBeGreaterThan(-1)
+    expect(load).toBeLessThan(loaded)
+    expect(loaded).toBeLessThan(switches)
+  })
+
+  it('is given the settings store\'s own word on whether it is read, which the carry waits for', () => {
+    const boot = readFileSync(new URL('../../main/index.ts', import.meta.url), 'utf8')
+    expect(boot).toContain('loaded: () => shell.settings.isLoaded()')
   })
 })
 

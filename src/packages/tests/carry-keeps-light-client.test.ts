@@ -22,7 +22,7 @@ function profile (held: Partial<Record<EarlierKey, string | boolean>>) {
   const switched: string[] = []
   const inputs: HeliosInputs = {
     isPrivate: false,
-    settings: { get: (key) => values[key], reset: (key) => { values[key] = DEFAULTS[key] }, set: (key, value) => { values[key] = value } },
+    settings: { get: (key) => values[key], reset: (key) => { values[key] = DEFAULTS[key] }, set: (key, value) => { values[key] = value }, loaded: () => true },
     say: () => {},
     refuse: () => {},
     rows: () => [ROW],
