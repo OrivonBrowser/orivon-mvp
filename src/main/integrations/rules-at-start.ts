@@ -351,7 +351,7 @@ function tellLacking (lacking: ReadonlyMap<string, Lacking>, privateSession: boo
     else log(`[integrations] ${label}: its record lists groups the browser does not hold and could not be changed, so a call needing one is refused as not granted until it is given again: ${said}`)
     lines[saved ? 'off' : 'listed'].push(`principal ${label}`, said)
   }
-  if (lines.off.length > 0) noteProblem({ area: 'integration', summary: 'An integration you installed held permissions that the browser no longer holds, with the daily limit you set for each. They are switched off: switch one on again in the integration\'s page, and set its daily limit.', code: 'listed-groups-not-held', detail: lines.off.join('\n') })
+  if (lines.off.length > 0) noteProblem({ area: 'integration', summary: 'An integration you installed held permissions that the browser no longer holds, with the daily limit you set for each. They are switched off: switch one on again in the integration\'s page, and set its daily limit; one it cannot do without has no switch, so remove the integration and add it again.', code: 'listed-groups-not-held', detail: lines.off.join('\n') })
   if (lines.listed.length > 0) noteProblem({ area: 'integration', summary: 'An integration you installed lists permissions that the browser no longer holds, and its record could not be changed, so a call that needs one is refused as not granted until you give it again.', code: 'listed-groups-not-held', detail: lines.listed.join('\n') })
 }
 

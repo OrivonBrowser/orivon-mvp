@@ -86,6 +86,14 @@ describe('a start that finds the record listing a group the ledger lacks', () =>
     expect(made.use.budgets.holdings(principal).find((held) => held.code === 'LLM_0_1' && held.group === 'respond')?.budget).toBe(NO_DAILY_LIMIT)
   })
 
+  it('says in the report that a group the integration cannot do without has no switch, and is given again by removing the integration and adding it', async () => {
+    const { rules, noted } = await lostGroup(false, false)
+    recheckInstalledRules(rules)
+    const summary = noted.find((problem) => problem.code === 'listed-groups-not-held')?.summary ?? ''
+    expect(summary).toContain('switch one on again')
+    expect(summary).toContain('has no switch, so remove the integration and add it again')
+  })
+
   it('shows a group the integration cannot do without as a required label that is off, which no switch turns on: the entry never lists it on', async () => {
     const { made, rules } = await lostGroup(false, false)
     expect(rowOf(made, declarationOf(false))?.on).toBe(true)

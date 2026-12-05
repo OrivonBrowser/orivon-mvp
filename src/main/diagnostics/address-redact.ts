@@ -74,8 +74,8 @@ function keptEntry (scheme: string, authority: string, rest: string): string {
   return scheme.toLowerCase() === 'https' && ENTRY.test(rest) && isUnpackedHost(hostAndPort(authority).host) ? rest : ''
 }
 
-/** The host a system error names after its code, written without a scheme: `getaddrinfo ENOTFOUND bank.example`, `connect ECONNREFUSED 203.0.113.9:443`. The next word must read as a host or an address (a dot, a colon or a bracket in it), so `read ECONNRESET at` loses nothing. */
-const SYSTEM_ERROR_HOST = /\b(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH)(\s+)((?=[^\s'"<>`,;]*[.:[])[^\s'"<>`,;]+)/g
+/** The host a system error names after its code, written without a scheme: `getaddrinfo ENOTFOUND bank.example`, `connect ECONNREFUSED 203.0.113.9:443`, and a DNS query's (`queryTxt ENODATA _dnslink.bank.example`, which Node's resolver throws for a DNSLink look). The next word must read as a host or an address (a dot, a colon or a bracket in it), so `read ECONNRESET at` loses nothing. */
+const SYSTEM_ERROR_HOST = /\b(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENODATA|ESERVFAIL|EREFUSED|ETIMEOUT)(\s+)((?=[^\s'"<>`,;]*[.:[])[^\s'"<>`,;]+)/g
 
 /**
  * `text` with every `scheme://` address cut to its scheme and the kind of its site: `https://example.org/a?b=1` is
