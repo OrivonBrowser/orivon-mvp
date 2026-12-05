@@ -3,8 +3,8 @@ import { GatewayPool } from '../../gateways/gateways.js'
 import type { Fetch } from '../../gateways/gateways.js'
 import type { Refusal } from '../../resolution/providers.js'
 import type { ChunkDeps } from '../chunk-fetch.js'
-import { feedOf, resolveFeed } from '../feed.js'
-import type { FeedId, FeedIndexStore } from '../feed.js'
+import { feedOf, followKept, resolveFeed } from '../feed.js'
+import type { FeedId, FeedIndexStore, KeptFeedUpdates } from '../feed.js'
 import { DEFAULT_LIMITS } from '../limits.js'
 import { referenceCid } from '../reference.js'
 import { cacAddress } from '../chunk.js'
@@ -26,6 +26,12 @@ function memoryStore (initial: Record<string, bigint> = {}): FeedIndexStore & { 
       if (current === undefined || index > current) saved.set(`${owner}/${topic}`, index)
     }
   }
+}
+
+/** A store that reads its floors from storage: `highest` answers with a promise, as the Swarm reader's own does for a space it has not read yet. */
+function laterStore (initial: Record<string, bigint> = {}): FeedIndexStore & { saved: Map<string, bigint> } {
+  const inner = memoryStore(initial)
+  return { saved: inner.saved, highest: async (owner, topic) => { await Promise.resolve(); return inner.highest(owner, topic) }, record: inner.record }
 }
 
 /** A feed with updates 0..last, update i naming the file `site i`. */
@@ -97,6 +103,22 @@ describe('resolveFeed, over /chunks alone', () => {
     await expect(resolveFeed(FEED, deps(), store, signal, noteRefusal)).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringMatching(/update 9.*seen before/) })
     expect(chunks.size).toBeGreaterThan(0)
     expect(store.saved.get(`${OWNER}/${TOPIC}`)).toBe(9n)
+  })
+
+  it('waits for a floor the store answers later, and does not serve an older update than it', async () => {
+    const { deps, chunks } = await feedWith(5)
+    const store = laterStore({ [`${OWNER}/${TOPIC}`]: 9n })
+    await expect(resolveFeed(FEED, deps(), store, signal, noteRefusal)).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringMatching(/update 9.*seen before/) })
+    expect(chunks.size).toBeGreaterThan(0)
+    expect(store.saved.get(`${OWNER}/${TOPIC}`)).toBe(9n)
+  })
+
+  it('does not follow a kept update below a floor the store answers later, and follows one at it', async () => {
+    const { targets } = await feedWith(3)
+    const update = await signFeedUpdate({ privateKey: TEST_KEY, topic: TOPIC, index: 1, wrapped: legacyUpdate(targets[1]!, 1n) })
+    const kept: KeptFeedUpdates = { recallUpdate: async () => ({ index: 1n, chunk: update.chunk }), rememberUpdate: () => {}, forgetUpdate: () => {} }
+    expect(await followKept(FEED, 'space', kept, laterStore({ [`${OWNER}/${TOPIC}`]: 2n }))).toBeUndefined()
+    expect((await followKept(FEED, 'space', kept, laterStore({ [`${OWNER}/${TOPIC}`]: 1n })))?.index).toBe(1n)
   })
 
   it('is unavailable for a feed nobody has an update of', async () => {
