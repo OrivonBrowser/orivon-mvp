@@ -59,18 +59,21 @@ const heldOf = (value: unknown): Held | undefined => {
   return [spaces, floors, clock].every((each) => typeof each === 'number' && Number.isSafeInteger(each) && each >= 0) ? { spaces: spaces as number, floors: floors as number, clock: clock as number } : undefined
 }
 
-/** Whether `database` has the stores and indexes this store reads by. */
-function shaped (database: IDBDatabase): boolean {
+/** Whether `database` has the stores and indexes this store reads by; undefined when the browser failed while it was looked at (a full quota, a connection that is closing), which says nothing of its shape. */
+function shaped (database: IDBDatabase): boolean | undefined {
   try {
     if (!database.objectStoreNames.contains(SPACES) || !database.objectStoreNames.contains(META)) return false
     const indexes = database.transaction(SPACES, 'readonly').objectStore(SPACES).indexNames
     return indexes.contains('at') && indexes.contains('room')
   } catch {
-    return false
+    return undefined
   }
 }
 
-/** The database, made as this store shapes it: one that exists without its stores or indexes (made by anything else) is deleted and made again. */
+/**
+ * The database, made as this store shapes it: one that exists without its stores or indexes (made by anything else) is deleted and made again, and only one that is found so. A database that could not be looked at,
+ * opened, or deleted is left as it is and none is returned, so a failure of the browser never costs the floors in it.
+ */
 export function connect (factory: IDBFactory, name: string, remake = true): Promise<IDBDatabase | undefined> {
   return new Promise<IDBDatabase | undefined>((resolve) => {
     try {
@@ -83,9 +86,10 @@ export function connect (factory: IDBFactory, name: string, remake = true): Prom
       }
       opening.onsuccess = () => {
         const database = opening.result
-        if (shaped(database)) { resolve(database); return }
+        const found = shaped(database)
+        if (found === true) { resolve(database); return }
         database.close()
-        if (!remake) { resolve(undefined); return }
+        if (found === undefined || !remake) { resolve(undefined); return }
         const deleting = factory.deleteDatabase(name)
         deleting.onsuccess = () => { void connect(factory, name, false).then(resolve) }
         deleting.onerror = () => { resolve(undefined) }
