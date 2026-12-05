@@ -299,6 +299,39 @@ describe('the Swarm reader keeping what it verified', () => {
     expect((await rowsIn(name)).chunks).toEqual([])
   })
 
+  it('takes nothing written for a space after it was retired, and no other space is refused', async () => {
+    const name = freshName()
+    const kept = createKeptStore(name)
+    const feed = { owner: ownerOf(TEST_KEY), topic: TOPIC }
+    const address = (n: number): string => n.toString(16).padStart(64, '0')
+    kept.put('space-one', address(1), new Uint8Array([1]))
+    await kept.putUpdate('space-one', feed, 1n, new Uint8Array([1]))
+    await kept.forget(['space-one'])
+    // A read or a mount still running for the deleted site writes after the Delete.
+    kept.put('space-one', address(2), new Uint8Array([2]))
+    await kept.putUpdate('space-one', feed, 2n, new Uint8Array([2]))
+    kept.put('space-two', address(3), new Uint8Array([3]))
+    await kept.settled()
+    expect(await kept.get('space-one', address(1))).toBeUndefined()
+    expect(await kept.get('space-one', address(2))).toBeUndefined()
+    expect(await kept.getUpdate('space-one', feed)).toBeUndefined()
+    expect(await rowsIn(name)).toEqual({ chunks: [['space-two', address(3)]], updates: [] })
+  })
+
+  it('remembers only so many retired spaces, the one retired longest ago going first', async () => {
+    const name = freshName()
+    const kept = createKeptStore(name, indexedDB, { retired: 2 })
+    const address = (n: number): string => n.toString(16).padStart(64, '0')
+    await kept.forget(['space-one'])
+    await kept.forget(['space-two', 'space-three'])
+    kept.put('space-one', address(1), new Uint8Array([1]))
+    kept.put('space-two', address(2), new Uint8Array([2]))
+    kept.put('space-three', address(3), new Uint8Array([3]))
+    await kept.settled()
+    // The bound let space-one go: a space is retired once and never named again, so nothing writes for it.
+    expect((await rowsIn(name)).chunks).toEqual([['space-one', address(1)]])
+  })
+
   it('keeps at most its bound, the oldest written going first, and only chunks of a size a chunk has', async () => {
     const name = freshName()
     const kept = createKeptStore(name, indexedDB, { chunks: 10 })

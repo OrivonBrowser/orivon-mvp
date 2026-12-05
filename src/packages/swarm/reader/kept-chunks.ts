@@ -1,7 +1,8 @@
 // What the Swarm reader keeps of what it verified, in the reader page's own IndexedDB, one space for each stamp the browser hands a call (`IntegrationCallContext.partition`, or a mount's partition). A chunk is
 // written only after the reader checked it against its address, is read back only after the same check is made again (a row that fails it is deleted), and is looked up under the stamp it was kept for, so
 // one site's rows answer no other site. The update a feed was last followed to is kept the same way, and handed back unchecked for `followKept` to verify. Everything here is an optimisation: a store that
-// cannot be opened or written keeps nothing, and the chunk is fetched again. The browser's retirement of a space (`forget`) deletes its rows, queued ones included.
+// cannot be opened or written keeps nothing, and the chunk is fetched again. The browser's retirement of a space (`forget`) deletes its rows, queued ones included, and the store takes nothing more for that space: a read or a
+// mount still running for a deleted site writes after the Delete, under a stamp nothing names again.
 import { BlockCache } from '../../../protocols/gateways/cache.js'
 import type { BlockMemory, SharedFetch, StartFetch } from '../../../protocols/gateways/cache.js'
 import { CHECK_HERE } from '../../../protocols/swarm/chunk-check.js'
@@ -16,6 +17,11 @@ import type { FeedId, KeptFeedUpdates, KeptUpdate } from '../../../protocols/swa
 export const MAX_KEPT_CHUNKS = 65_536
 /** The feed updates kept at most (one for each feed and space), the oldest written going first. */
 export const MAX_KEPT_UPDATES = 4096
+/**
+ * The retired spaces remembered at most, the one retired longest ago going first. The sender keeps up to 4,096 stamps for an integration and a Clear retires them all, so the bound is twice that: a write for a space
+ * retired by that Clear is still refused. A stamp is never named again once retired, so a space that falls out of the set is one nothing writes for.
+ */
+export const MAX_RETIRED_SPACES = 8192
 /** Eviction stops at this share of the bound, so the next write does not evict again. */
 const KEPT_AFTER_EVICTION = 0.9
 const FLUSH_ROWS = 64
@@ -34,17 +40,18 @@ interface Row {
 
 /** What a store of kept chunks does. Every method resolves and none rejects: a store that fails answers as an empty one. */
 export interface KeptStore {
-  /** Queues `bytes`, a chunk the reader checked, under `address` for `partition`; written within a moment or once enough are queued. */
+  /** Queues `bytes`, a chunk the reader checked, under `address` for `partition`; written within a moment or once enough are queued. Nothing is queued for a retired `partition`. */
   readonly put: (partition: string, address: string, bytes: Uint8Array) => void
   /** The chunk kept for `address` in `partition`, unchecked; a queued one is answered too. */
   readonly get: (partition: string, address: string) => Promise<Uint8Array | undefined>
   /** Deletes the chunk kept for `address` in `partition`. */
   readonly drop: (partition: string, address: string) => Promise<void>
+  /** Keeps `chunk` as the update `feed` was followed to in `partition`, in place of an older one; nothing is kept for a retired `partition`. */
   readonly putUpdate: (partition: string, feed: FeedId, index: bigint, chunk: Uint8Array) => Promise<void>
   readonly getUpdate: (partition: string, feed: FeedId) => Promise<KeptUpdate | undefined>
   /** Deletes what is kept for `feed` in `partition` while it is still update `index`. */
   readonly dropUpdate: (partition: string, feed: FeedId, index: bigint) => Promise<void>
-  /** Deletes everything kept for each of `partitions`: chunks, queued ones and feed updates. */
+  /** Deletes everything kept for each of `partitions`: chunks, queued ones and feed updates; those partitions are retired, and `put` and `putUpdate` refuse them from then on. */
   readonly forget: (partitions: readonly string[]) => Promise<void>
   /** Writes what is queued; resolves once every operation made so far has finished. */
   readonly settled: () => Promise<void>
@@ -70,10 +77,12 @@ function bytesOf (value: unknown, limit: number): Uint8Array | undefined {
 }
 
 /** The store over `factory`'s database `name`, opened at the first use. */
-export function createKeptStore (name: string, factory: IDBFactory = indexedDB, bounds: { readonly chunks?: number, readonly updates?: number } = {}): KeptStore {
+export function createKeptStore (name: string, factory: IDBFactory = indexedDB, bounds: { readonly chunks?: number, readonly updates?: number, readonly retired?: number } = {}): KeptStore {
   const maxChunks = bounds.chunks ?? MAX_KEPT_CHUNKS
   const maxUpdates = bounds.updates ?? MAX_KEPT_UPDATES
+  const maxRetired = bounds.retired ?? MAX_RETIRED_SPACES
   const queued = new Map<string, Row>()
+  const retired = new Set<string>()
   let clock = 0
   let opened: Promise<IDBDatabase | undefined> | undefined
   /** Every operation runs after the one before it, so a forget never overtakes a write it was made after. */
@@ -175,7 +184,7 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
 
   return {
     put (partition, address, bytes) {
-      if (!ADDRESS.test(address) || partition === '' || bytes.length > MAX_CHUNK_BYTES) return
+      if (!ADDRESS.test(address) || partition === '' || retired.has(partition) || bytes.length > MAX_CHUNK_BYTES) return
       queued.set(`${partition}\n${address}`, { partition, address, bytes: new Uint8Array(bytes) })
       later()
     },
@@ -198,7 +207,7 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
       })
     },
     async putUpdate (partition, feed, index, chunk) {
-      if (partition === '' || chunk.length > MAX_SOC_BYTES) return
+      if (partition === '' || retired.has(partition) || chunk.length > MAX_SOC_BYTES) return
       await run<void>(undefined, async (database) => {
         const transaction = database.transaction(UPDATES, 'readwrite')
         const done = finished(transaction)
@@ -234,6 +243,11 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
     },
     async forget (partitions) {
       const gone = new Set(partitions.filter((partition) => partition !== ''))
+      for (const partition of gone) {
+        retired.delete(partition)
+        retired.add(partition)
+        while (retired.size > maxRetired) retired.delete(retired.keys().next().value as string)
+      }
       for (const [id, row] of queued) if (gone.has(row.partition)) queued.delete(id)
       await run<void>(undefined, async (database) => {
         const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
