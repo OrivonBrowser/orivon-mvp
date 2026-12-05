@@ -64,6 +64,13 @@ describe('the lend of an earlier version\'s settings, and the host that must fin
     expect(loaded).toBeLessThan(switches)
   })
 
+  it('is carried again as each pass that adds the packets ends, which the install subsystem tells at the end of the first pass and of each round that tries again', () => {
+    const boot = readFileSync(new URL('../../main/index.ts', import.meta.url), 'utf8')
+    expect(boot).toContain('afterPreinstallPass(carryOn)')
+    const subsystem = readFileSync(new URL('../../main/install/integration-install-subsystem.ts', import.meta.url), 'utf8')
+    expect(subsystem).toMatch(/const switchOff = \(results[^\n]*\n\s+try \{\n[^\n]*switchOffNamed\([^\n]*\n\s+\} finally \{\n\s+preinstallPassEnded\(\)/)
+  })
+
   it('is given the settings store\'s own word on whether it is read, which the carry waits for', () => {
     const boot = readFileSync(new URL('../../main/index.ts', import.meta.url), 'utf8')
     expect(boot).toContain('loaded: () => shell.settings.isLoaded()')
