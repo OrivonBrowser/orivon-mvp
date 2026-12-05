@@ -704,6 +704,38 @@ describe('the log line of a refused start', () => {
   })
 })
 
+describe('a host the pool stops while it opens', () => {
+  it('uses up no line of the host that did not open: the cause of a later failure of the same host is written', async () => {
+    const logs: string[] = []
+    let openFirst: () => void = () => {}
+    let forked = 0
+    const pool = createHostPool({
+      privateSession: false,
+      fork: () => {
+        forked += 1
+        const first = forked === 1
+        return createHostProcess({
+          open: first ? async () => { await new Promise<void>((resolve) => { openFirst = resolve }); return fakeHost().opened } : async () => { throw new Error('cause X') },
+          channel: () => ({ port1: fakePort(), port2: 'port2' })
+        })
+      },
+      clearStorage: async () => {},
+      setTimer: () => 0,
+      log: (message) => { logs.push(message) }
+    })
+    const starting = acquire(pool, 'node')
+    await vi.waitFor(() => { expect(forked).toBe(1) })
+    // The pool ends the host while its view is still opening, as a switch-off or an update does.
+    const ending = pool.end(principalOf('node'))
+    openFirst()
+    await ending
+    expect((await starting).ok).toBe(false)
+    expect(logs.filter((line) => line.includes('its host was not started'))).toEqual([])
+    expect(await acquire(pool, 'node')).toEqual({ ok: false, reason: 'failed', detail: 'cause X' })
+    expect(logs.filter((line) => line.includes('its host was not started'))).toEqual([`[integration-host] ${principalOf('node')}: its host was not started (failed): its host did not open: cause X`])
+  })
+})
+
 describe('a host whose start is refused again and again', () => {
   const refusals = (logs: readonly string[]): string[] => logs.filter((line) => line.includes('its host was not started'))
 

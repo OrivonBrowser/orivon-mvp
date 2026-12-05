@@ -297,7 +297,8 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           // A start that fails is told here, for the acquire that awaited it and for the restart nobody awaited: the supervisor's backoff would otherwise write a line for each.
           adapter.opened.then((opened) => {
             if (opened.ok) deps.onEvent?.(entry.spec.principal, { kind: 'up' })
-            else tellNotStarted(entry.spec.principal, 'failed', `its host did not open: ${opened.reason}`)
+            // Only a host that failed to open is told: one the pool stopped while it opened is the pool's own act, and would use up the line a later real failure of the same host is owed.
+            else if (adapter.openFailure !== undefined) tellNotStarted(entry.spec.principal, 'failed', `its host did not open: ${adapter.openFailure}`)
           }).catch((error: unknown) => { deps.log?.(`[integration-host] ${named(entry.spec.principal)}: a listener of its start failed: ${String(error)}`) })
           return adapter
         },
