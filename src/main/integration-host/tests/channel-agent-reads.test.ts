@@ -9,8 +9,6 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import { createAgentReads } from '../../agent-floor/reads.js'
 import type { ComposedQuestion, ReadAnswer } from '../../agent-floor/reads.js'
-import type { BuiltinVerifier } from '../../standards/builtin-providers/environment.js'
-import { createIpfsProvider } from '../../standards/builtin-providers/ipfs.js'
 import { createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, StandardRouter } from '../../standards/standard-router.js'
 import { createChannel } from '../channel.js'
@@ -59,8 +57,10 @@ function world (options: { readonly standInFirst?: boolean, readonly standInAnsw
     ask: async (question) => { questions.push(question); return answer }
   })
   let router: StandardRouter | undefined
-  const verifier = { verifierIpfsGet: vi.fn(async (_caller: string, ...rest: unknown[]) => { node.push({ fn: 'get', args: rest }); return { ok: true, bytes: new Uint8Array([9]) } }) } as unknown as BuiltinVerifier
-  const builtin = createIpfsProvider(verifier, { now: () => Date.now(), partiesOf: (context) => router?.partiesOf(context), routedApp: () => false })
+  const builtin: CodeProvider = {
+    id: 'node', name: "Orivon's IPFS node", where: 'this computer', codes: ['IPFS_0_2'],
+    call: async (_code, fn, args) => { node.push({ fn, args }); return new Uint8Array([9]) }
+  }
   const strange: CodeProvider = {
     id: 'stand-in', name: 'Someone else\'s node', where: 'elsewhere', codes: ['IPFS_0_2'],
     call: async (_code, fn, args) => { standIn.push({ fn, args }); return options.standInAnswer?.(fn) ?? new Uint8Array([1]) }
