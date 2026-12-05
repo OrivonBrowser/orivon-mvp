@@ -41,7 +41,10 @@ export interface IntegrationProviderOptions {
    */
   /** Which host answers a call that serves `parties`: the tunnel of the instance it must be, none for the integration's own host. Throws `unavailable` when no host can (`serveRoute`). */
   readonly serves?: (parties: ServedParties) => TunnelKind | undefined
-  /** The stamp of the space the browser keeps for the site `parties` is, handed on as `IntegrationCallContext.partition`; none for a call the browser or an integration made on its own behalf. */
+  /**
+   * The stamp of the space the browser keeps for the site `parties` is, handed on as `IntegrationCallContext.partition`; none for a call the browser or an integration made on its own behalf.
+   * Asked before the host is, and a throw refuses the call `unavailable`: a call its site cannot be named a space for starts nothing and the router walks on.
+   */
   readonly partitionOf?: (parties: ServedParties, call: { readonly code: string, readonly writes: boolean }) => string | undefined
   /** Told each stamp `partitionOf` hands `principal`, so the one sender of what the browser retired (`../integration-host/forget-sender.ts`) tells it of those and no other. */
   readonly handed?: (principal: Principal, partition: string) => void
@@ -50,6 +53,15 @@ export interface IntegrationProviderOptions {
 }
 
 const unavailable = (message: string): Error => fail('unavailable', message)
+
+/** The stamp of the space `parties` serve, or `unavailable` when the browser cannot name one: nothing has left yet, so the walk goes on even for a write, and the host is not started for it. */
+function spaceOf (options: IntegrationProviderOptions, parties: ServedParties, call: { readonly code: string, readonly writes: boolean }): string | undefined {
+  try {
+    return options.partitionOf?.(parties, call)
+  } catch {
+    throw unavailable('the space of the site this call serves cannot be named')
+  }
+}
 
 /** Whether the function sends something out: its group is a write section, whoever defined the code, or the official table says so. */
 function writes (registry: IntegrationProviderOptions['registry'], code: string, fn: string): boolean {
@@ -137,11 +149,11 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
       // Nothing has left yet, so a refusal is `unavailable` even for a write: `timeout` would end the router's walk before a provider that can carry the call.
       const parties = options.partiesOf(context)
       const route = parties === undefined ? undefined : options.serves?.(parties)
+      const partition = parties === undefined ? undefined : spaceOf(options, parties, { code, writes: writes(options.registry, code, fn) })
       try {
         if (parties === undefined) throw unavailable('the call is not one the browser made')
-        const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
+        const serves: CallContext = { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal, route)
-        const partition = options.partitionOf?.(parties, { code, writes: writes(options.registry, code, fn) })
         if (partition !== undefined) options.handed?.(principal, partition)
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.

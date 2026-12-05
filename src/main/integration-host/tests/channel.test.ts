@@ -464,7 +464,7 @@ describe('a request the integration makes while it answers', () => {
     expect(r.seen).toHaveLength(1)
     expect(r.seen[0]?.context.depth).toBe(2)
     expect(r.seen[0]?.context.deadlineAt).toBe(deadlineAt - HOP_MARGIN_MS)
-    expect(r.seen[0]?.parties).toEqual({ caller: NODE, onBehalfOf: SITE })
+    expect(r.seen[0]?.parties).toEqual({ caller: NODE, root: SITE, onBehalfOf: SITE })
     expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: 7 }])
   })
 
@@ -472,13 +472,13 @@ describe('a request the integration makes while it answers', () => {
     const r = rig()
     const root = await ask(r, { serves: { caller: SITE, sender: 7, tunnel: 'nym' } })
     await request(r, { serving: root.id })
-    expect(r.seen[0]?.parties).toEqual({ caller: NODE, onBehalfOf: SITE, sender: 7, tunnel: 'nym' })
+    expect(r.seen[0]?.parties).toEqual({ caller: NODE, root: SITE, onBehalfOf: SITE, sender: 7, tunnel: 'nym' })
     const walk = await ask(r, { serves: { caller: 'internal:verifier', onBehalfOf: 'load of bisq.eth', tunnel: 'socks5' } })
     await request(r, { id: 2, serving: walk.id })
-    expect(r.seen[1]?.parties).toEqual({ caller: NODE, onBehalfOf: 'load of bisq.eth', tunnel: 'socks5' })
+    expect(r.seen[1]?.parties).toEqual({ caller: NODE, root: 'internal:verifier', onBehalfOf: 'load of bisq.eth', tunnel: 'socks5' })
     const direct = await ask(r, { serves: { caller: SITE } })
     await request(r, { id: 3, serving: direct.id })
-    expect(r.seen[2]?.parties).toEqual({ caller: NODE, onBehalfOf: SITE })
+    expect(r.seen[2]?.parties).toEqual({ caller: NODE, root: SITE, onBehalfOf: SITE })
   })
 
   it('puts the route of an instance on every call it makes: on its own behalf or inside a call it serves, the tunnel is the instance\'s, and a chain\'s own tunnel is kept', async () => {
@@ -490,10 +490,10 @@ describe('a request the integration makes while it answers', () => {
     expect(r.seen[0]?.parties).toEqual({ caller: NODE, tunnel: 'socks5' })
     const site = await ask(r, { serves: { caller: SITE, sender: 7 } })
     await request(r, { id: 2, serving: site.id })
-    expect(r.seen[1]?.parties).toEqual({ caller: NODE, onBehalfOf: SITE, sender: 7, tunnel: 'socks5' })
+    expect(r.seen[1]?.parties).toEqual({ caller: NODE, root: SITE, onBehalfOf: SITE, sender: 7, tunnel: 'socks5' })
     const walk = await ask(r, { serves: { caller: 'internal:verifier', onBehalfOf: 'load of bisq.eth', tunnel: 'nym' } })
     await request(r, { id: 3, serving: walk.id })
-    expect(r.seen[2]?.parties).toEqual({ caller: NODE, onBehalfOf: 'load of bisq.eth', tunnel: 'nym' })
+    expect(r.seen[2]?.parties).toEqual({ caller: NODE, root: 'internal:verifier', onBehalfOf: 'load of bisq.eth', tunnel: 'nym' })
   })
 
   it('keeps the root of the chain at every depth, and refuses the fifth level as limit without reaching the router', async () => {
@@ -635,7 +635,7 @@ describe('a request the integration makes while it answers', () => {
     const before = r.seen.length
     await request(r, { id: 60, serving: b.id })
     expect(r.seen.length).toBe(before + 1)
-    expect(r.seen.at(-1)?.parties).toEqual({ caller: NODE, onBehalfOf: OTHER_SITE })
+    expect(r.seen.at(-1)?.parties).toEqual({ caller: NODE, root: OTHER_SITE, onBehalfOf: OTHER_SITE })
   })
 
   it('asks no off-chain lookup of ETH_NET_0_1.call, whatever the integration wrote: the option is set false, and a lookup answer is passed on as an answer', async () => {

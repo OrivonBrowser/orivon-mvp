@@ -8,7 +8,7 @@ const STAMP = 'a'.repeat(43)
 
 function supplier () {
   const verifierCodePartition = vi.fn((_principal: string, _origin?: string, _sender?: number, _keeping?: boolean) => STAMP)
-  return { verifierCodePartition, partitionOf: codePartitionOf({ verifierCodePartition }) }
+  return { verifierCodePartition, partitionOf: codePartitionOf({ verifierCodePartition }, () => {}) }
 }
 
 describe('codePartitionOf', () => {

@@ -65,10 +65,32 @@ describe('the imports a site has open with the IPFS node', () => {
     for (let index = 0; index < MAX_OPEN_PER_CALLER; index += 1) book.begin(SITE, `own-${String(index)}`, 10)
     expect(codeOf(() => { book.begin(SITE, 'one-more', 10) })).toBe('limit')
     for (let index = 0; index < MAX_OPEN_IMPORTS - MAX_OPEN_PER_CALLER; index += 1) book.begin(`https://site-${String(index)}.example`, 'folder', 10)
-    expect(codeOf(() => { book.begin('https://late.example', 'folder', 10) })).toBe('limit')
+    expect(codeOf(() => { book.begin('https://late.example', 'folder', 10) })).toBe('unavailable')
     const { book: greedy } = bookOf()
     for (let index = 0; index < MAX_OPEN_IMPORT_BYTES / MAX_IMPORT_BYTES; index += 1) greedy.begin(`https://site-${String(index)}.example`, 'folder', MAX_IMPORT_BYTES)
-    expect(codeOf(() => { greedy.begin('https://late.example', 'folder', 1) })).toBe('limit')
+    expect(codeOf(() => { greedy.begin('https://late.example', 'folder', 1) })).toBe('unavailable')
+  })
+
+  it('answers a bound the sites share `unavailable` with no words, so a site never learns what others hold open, and a bound of its own `limit` with its reason', () => {
+    const { book, lines } = bookOf()
+    const thrown = (action: () => unknown): { code?: string, message: string } => {
+      try { action() } catch (error) { return error as { code?: string, message: string } }
+      throw new Error('expected a refusal')
+    }
+    for (let index = 0; index < MAX_OPEN_IMPORTS; index += 1) book.begin(`https://site-${String(index)}.example`, 'folder', 10)
+    // This site holds none of them: the computer is full of the others' imports.
+    const shared = thrown(() => { book.begin(SITE, 'mine', 10) })
+    expect(shared).toMatchObject({ code: 'unavailable', message: '' })
+    // The same reached by bytes alone.
+    const { book: heavy } = bookOf()
+    for (let index = 0; index < MAX_OPEN_IMPORT_BYTES / MAX_IMPORT_BYTES; index += 1) heavy.begin(`https://site-${String(index)}.example`, 'folder', MAX_IMPORT_BYTES)
+    expect(thrown(() => { heavy.begin(SITE, 'mine', 1) })).toMatchObject({ code: 'unavailable', message: '' })
+    // Its own bound is its own to know.
+    const { book: own } = bookOf()
+    for (let index = 0; index < MAX_OPEN_PER_CALLER; index += 1) own.begin(SITE, `own-${String(index)}`, 10)
+    expect(thrown(() => { own.begin(SITE, 'one-more', 10) })).toMatchObject({ code: 'limit', message: expect.stringContaining('a site holds at most') })
+    // The report still says which bound it was.
+    expect(lines.some((line) => line.includes('too many imports are open on this computer'))).toBe(true)
   })
 
   it('ends an import whose chunk is empty, too large, or passes the declared size, and lets its place go', () => {
