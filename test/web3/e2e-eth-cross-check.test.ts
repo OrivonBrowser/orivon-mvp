@@ -16,7 +16,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
 const LOAD_TIMEOUT_MS = 45_000
@@ -78,8 +78,8 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
       two: { 'index.html': index('two'), 'app.js': app('two ipfs') },
       same: { 'index.html': index('same'), 'app.js': app('same both') }
     }
-    const node = await startFixtureGateway(sites)
-    const publicGateway = await startFixtureGateway(sites)
+    const node = await startNamedGateway(sites)
+    const publicGateway = await startNamedGateway(sites)
     const swarm = await startSwarmFixture()
     const twoSwarm = swarm.addSite({ 'index.html': index('two'), 'app.js': app('two swarm') })
     const sameSwarm = swarm.addSite({ 'index.html': index('same'), 'app.js': app('same both') })
@@ -95,7 +95,7 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
             'two.eth': { contenthash: `ipfs://${node.roots['two']!}`, 'content.bzz': `bzz://${twoSwarm}` },
             'same.eth': { contenthash: `ipfs://${node.roots['same']!}`, 'content.bzz': `bzz://${sameSwarm}` }
           }),
-          ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+          ...ipfsGatewayEnv(publicGateway),
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: node.url,
           ORIVON_TEST_SWARM_ENDPOINTS: swarm.url

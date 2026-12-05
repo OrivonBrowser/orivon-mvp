@@ -10,7 +10,7 @@ import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -31,13 +31,13 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 for (const scheme of SCHEMES) {
   it(`the preview of a kept folder says Preview and the folder's short form, not published, beside the site's own tab (${scheme})`, async () => {
-    const node = await startFixtureGateway({}, { features: 'add,pin,car' })
-    const publicGateway = await startFixtureGateway({})
+    const node = await startNamedGateway({}, { features: 'add,pin,car' })
+    const publicGateway = await startNamedGateway({})
     const { app, chrome } = await launchShell({
       scheme,
       env: {
         ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-        ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+        ...ipfsGatewayEnv(publicGateway),
         ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
         ORIVON_TEST_IPFS_NODE: node.url,
         ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'

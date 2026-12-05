@@ -18,6 +18,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { carOf, carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { launchShell } from '../support/qa-helpers.js'
@@ -83,12 +84,12 @@ const folderOf = (script: string): Record<string, string> => ({
 
 beforeAll(async () => {
   tripwire = await startTripwire()
-  node = await startFixtureGateway({}, { features: 'add,pin,car' })
-  publicGateway = await startFixtureGateway({})
+  node = await startNamedGateway({}, { features: 'add,pin,car' })
+  publicGateway = await startNamedGateway({})
   const launched = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-      ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+      ...ipfsGatewayEnv(publicGateway),
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'

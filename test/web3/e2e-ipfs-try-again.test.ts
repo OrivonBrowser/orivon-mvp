@@ -5,7 +5,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 8 + APP_CLOSE_RACE_MS + 90_000
 
@@ -15,7 +15,7 @@ afterAll(async () => {
 
 it('offers Try again on the unavailable page, and one click loads the site once its gateway recovers', async () => {
   await runPhase('ipfs-try-again', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>recovered fixture</title><body>recovered</body>' }
     })
     const site = gateway.roots['site']!
@@ -25,7 +25,7 @@ it('offers Try again on the unavailable page, and one click loads the site once 
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway)}
       })
       const running = app
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)

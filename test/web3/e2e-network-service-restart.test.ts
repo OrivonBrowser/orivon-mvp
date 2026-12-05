@@ -14,6 +14,7 @@ import { closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { NETWORK_SERVICE, networkServicePid, seamOf, startCountedPage } from '../support/network-service-restart.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const SITE = (name: string): Record<string, string> => ({ 'index.html': `<!doctype html><meta charset="utf-8"><title>${name} fixture</title><body>${name}</body>` })
 const NAMES = ['first', 'held', 'later'] as const
@@ -88,7 +89,7 @@ async function launched (gateway: Awaited<ReturnType<typeof startFixtureGateway>
     seedProfile: seed,
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify(Object.fromEntries(NAMES.map((name) => [`${name}.eth`, `ipfs://${gateway.roots[name]!}`]))),
-      ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+      ...ipfsGatewayEnv(gateway),
       ...env
     }
   })
@@ -98,7 +99,7 @@ async function launched (gateway: Awaited<ReturnType<typeof startFixtureGateway>
 }
 
 it('sends the certificate check and secure DNS again, holds a request started after the service ended, and reports it', async () => {
-  const gateway = await startFixtureGateway(Object.fromEntries(NAMES.map((name) => [name, SITE(name)])))
+  const gateway = await startNamedGateway(Object.fromEntries(NAMES.map((name) => [name, SITE(name)])))
   let app: ElectronApplication | undefined
   try {
     const started = await launched(gateway, { ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS: String(REAPPLY_DELAY_MS) })
@@ -156,7 +157,7 @@ it('sends the certificate check and secure DNS again, holds a request started af
 }, QA_TEST_TIMEOUT_MS)
 
 it('loads a verifier page started as the new service answers, with no padding, and again after a second restart', async () => {
-  const gateway = await startFixtureGateway(Object.fromEntries(NAMES.map((name) => [name, SITE(name)])))
+  const gateway = await startNamedGateway(Object.fromEntries(NAMES.map((name) => [name, SITE(name)])))
   let app: ElectronApplication | undefined
   try {
     const started = await launched(gateway, {})
@@ -194,7 +195,7 @@ it('loads a verifier page started as the new service answers, with no padding, a
 }, QA_TEST_TIMEOUT_MS)
 
 it('lets a request that waited go at the bound when the settings cannot be sent, and the report says so', async () => {
-  const gateway = await startFixtureGateway(Object.fromEntries(NAMES.map((name) => [name, SITE(name)])))
+  const gateway = await startNamedGateway(Object.fromEntries(NAMES.map((name) => [name, SITE(name)])))
   const plain = await startCountedPage(() => 'plain fixture')
   let app: ElectronApplication | undefined
   try {

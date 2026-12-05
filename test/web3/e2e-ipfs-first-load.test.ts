@@ -6,7 +6,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 // Well under the gate's 10 s bound less a slow host start (~3 s): longer, and a slow machine releases the request before the host listens.
 const START_DELAY_MS = 4_000
@@ -18,7 +18,7 @@ afterAll(async () => {
 
 it('loads an ipfs:// address typed before the verifier host listens', async () => {
   await runPhase('ipfs-first-load', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>first load fixture</title><body>first</body>' }
     })
     const site = gateway.roots['site']!
@@ -29,7 +29,7 @@ it('loads an ipfs:// address typed before the verifier host listens', async () =
         args: [HERMETIC_RESOLVER],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+          ...ipfsGatewayEnv(gateway),
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`,
           ORIVON_TEST_VERIFIER_START_DELAY_MS: String(START_DELAY_MS)
         }

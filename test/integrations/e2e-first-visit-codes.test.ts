@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, launchElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
@@ -80,7 +80,7 @@ async function useOutcome (app: Running, url: string): Promise<{ handles?: Array
 
 it('[app:first-visit-declared-codes] asks for the groups of the codes a site declares in the first-visit question, grants the rows Grant all or Close allows as remembered, and leaves a group switched off askable by the site', async () => {
   await runPhase('first-visit-declared-codes', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       all: await withDeclaredTree(files('All app', 'first.visit.codes.all', { fs: { quotaBytes: 1_048_576 } }, STANDARDS)),
       partial: await withDeclaredTree(files('Partial app', 'first.visit.codes.partial', { fs: { quotaBytes: 1_048_576 } }, STANDARDS)),
       only: await withDeclaredTree(files('Codes app', 'first.visit.codes.only', {}, STANDARDS))
@@ -90,7 +90,7 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)

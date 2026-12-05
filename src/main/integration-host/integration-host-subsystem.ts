@@ -50,6 +50,7 @@ import type { HostNetDeps } from './net-bridge.js'
 import { createTunnelBridge } from './tunnel-bridge.js'
 import type { TunnelBridge } from './tunnel-bridge.js'
 import { createTunnelConditions } from './tunnel-conditions.js'
+import { nodesMayServeTunnelSites } from '../verifier/node-route.js'
 import { createLoopbackRule, createRouteInstances } from './route-instances.js'
 import type { RouteInstances, RouteLabel } from './route-instances.js'
 import type { TunnelKind } from '../route/route-state.js'
@@ -115,7 +116,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         return ctx.broker
       }
       /** The local ports each route's hosts listen on: a host never connects to one that a host on another route holds. */
-      const loopback = createLoopbackRule()
+      const loopback = createLoopbackRule(nodesMayServeTunnelSites)
       /**
        * The sockets of a host on `route` (the declaration's own host when none): the broker's own, read when asked, with the route the host runs on and the loopback
        * rule; a listener or a datagram socket the host opens holds its local port for its route until it closes.
@@ -123,6 +124,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const netOf = (route: TunnelKind | undefined): HostNetDeps['net'] => {
         const label: RouteLabel = route ?? 'own'
         const live = (): Broker['net'] => liveBroker().netOn({ ...(route === undefined ? {} : { routeFor: routes.hub.routeVia(route) }), loopbackGate: loopback.gateFor(label) })
+        /** A host on a tunnel's route the nodes do not run through opens no listener: nothing there is a node, and a listener could start one. */
+        const mayListen = (): void => {
+          if (!loopback.mayListen(label)) throw fail('denied', 'a listener is not allowed on a tunnel the nodes do not run through')
+        }
         const holding = <S extends { readonly localPort: number, onUnlink: (listener: () => void) => void }>(socket: S): S => {
           socket.onUnlink(loopback.hold(label, socket.localPort))
           return socket
@@ -132,8 +137,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
           connectSecure: async (...args) => await live().connectSecure(...args),
           lookup: async (...args) => await live().lookup(...args),
           udpBind: async (...args) => holding(await live().udpBind(...args)),
-          listen: async (...args) => holding(await live().listen(...args)),
-          listenSecure: async (...args) => holding(await live().listenSecure(...args))
+          listen: async (...args) => { mayListen(); return holding(await live().listen(...args)) },
+          listenSecure: async (...args) => { mayListen(); return holding(await live().listenSecure(...args)) }
         }
       }
       const limiter = createControlLimiter(() => Date.now())

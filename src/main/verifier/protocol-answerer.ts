@@ -122,7 +122,9 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf }: ProtocolAns
         args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length]
       }
       // Only the two calls that name an address serve a row; a read serves the mount a call of one made.
-      const row = asked.fn === 'read' ? undefined : rowOf?.(message.row, scheme)
+      // The channel carries data to a document: what a call is told of its row is the id and the integration's own word, and the fetch an endpoint row holds stays in main.
+      const found = asked.fn === 'read' ? undefined : rowOf?.(message.row, scheme)
+      const row = found === undefined ? undefined : { id: found.id, ...(found.own === undefined ? {} : { own: found.own }) }
       const space = `${provider}\n${message.partition}`
       const busy = counted.get(space) ?? 0
       if (busy >= MAX_PARTITION_PROTOCOL_CALLS) return { ok: false, code: 'limit' }
@@ -135,7 +137,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf }: ProtocolAns
         ? (detail: string, fraction?: number): void => { if (open.get(message.id) === controller) line({ type: 'call-progress', kind: 'protocol', id: message.id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
         : undefined
       try {
-        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }) })
+        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }), ...(message.route === undefined ? {} : { tunnel: message.route }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.

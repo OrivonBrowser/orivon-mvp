@@ -9,7 +9,7 @@ type Message = Extract<FromHost, { type: 'protocol-call' }>
 const HANDLE = 'p0123456789ab'
 const PRINCIPAL = 'integration:https://fix.example#fix'
 
-interface Seen { readonly principal: string, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly provider: string | undefined, readonly onBehalfOf: string | undefined, readonly row: unknown, readonly signal: AbortSignal | undefined, readonly progress: ((detail: string, fraction?: number) => void) | undefined }
+interface Seen { readonly principal: string, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly provider: string | undefined, readonly onBehalfOf: string | undefined, readonly tunnel: string | undefined, readonly row: unknown, readonly signal: AbortSignal | undefined, readonly progress: ((detail: string, fraction?: number) => void) | undefined }
 
 function harness (answers: (seen: Seen) => unknown = () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null }), rowOf?: (handle: string, scheme: string) => { readonly id: string, readonly own?: string } | undefined) {
   const seen: Seen[] = []
@@ -18,7 +18,7 @@ function harness (answers: (seen: Seen) => unknown = () => ({ mountId: 'm1', ide
   const scopes = new Map<string, string>()
   const answerer = createProtocolAnswerer({
     call: async (principal, code, fn, args, options) => {
-      const entry: Seen = { principal, code, fn, args, provider: options.provider, onBehalfOf: options.onBehalfOf, row: options.row, signal: options.signal, progress: options.progress }
+      const entry: Seen = { principal, code, fn, args, provider: options.provider, onBehalfOf: options.onBehalfOf, tunnel: options.tunnel, row: options.row, signal: options.signal, progress: options.progress }
       seen.push(entry)
       const answer = answers(entry)
       if (answer instanceof Error) throw answer
@@ -55,6 +55,15 @@ describe('answering the verifier host about the row of an address scheme', () =>
       ['internal:verifier', 'PROTOCOL_0_1', 'mount', ['fixproto', 'hello', 'space-a'], PRINCIPAL, 'load of fixproto://hello'],
       ['internal:verifier', 'PROTOCOL_0_1', 'read', ['m1', '/a', 'x=1', 5, 1024], PRINCIPAL, 'load of fixproto://hello']
     ])
+  })
+
+  it('asks on the tunnel the host names for every call of the load, the read of a mount included, and on no tunnel for a load that names none', async () => {
+    const { answerer, seen } = harness()
+    for (const message of [canonical({ route: 'nym' }), mount({ route: 'nym' }), read({ route: 'nym' })]) await answerer.answer(message, 1)
+    expect(seen.map((call) => [call.fn, call.tunnel])).toEqual([['canonical', 'nym'], ['mount', 'nym'], ['read', 'nym']])
+    seen.length = 0
+    for (const message of [canonical(), mount({ id: 4 }), read({ id: 5 })]) await answerer.answer(message, 1)
+    expect(seen.map((call) => call.tunnel)).toEqual([undefined, undefined, undefined])
   })
 
   it('tells the integration the row a canonical and a mount serve, and a read none, and a scheme\'s own claim no row at all', async () => {

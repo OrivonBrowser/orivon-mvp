@@ -8,7 +8,7 @@ import { rm } from 'node:fs/promises'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { partitionFor } from '../../src/broker/grants/origin-hash.js'
 import type { PageFacts } from './first-visit-support.js'
@@ -29,7 +29,7 @@ afterAll(async () => {
 
 it('[app:first-visit-pins-in-the-background] pins the whole app once it is cached and allowed, so the next visit needs no gateway', async () => {
   await runPhase('first-visit-background', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       good: await withDeclaredTree(files('Pinned app', 'first.visit.pinned'))
     })
     let gatewayOpen = true
@@ -39,7 +39,7 @@ it('[app:first-visit-pins-in-the-background] pins the whole app once it is cache
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' }
       })
       const running = app
       await stubNativeDialogs(running)
@@ -84,7 +84,7 @@ it('[app:first-visit-pins-in-the-background] pins the whole app once it is cache
 it('[app:first-visit-background-mismatch-blocks] blocks an allowed app whose file differs from the declared tree when its page asks for it after it ran, taking permissions and keeping what the app stored', async () => {
   await runPhase('first-visit-late-mismatch', async (check) => {
     const bad = files('Late app', 'first.visit.late', 'localStorage.setItem("mine", "kept-by-person"); document.body.dataset.app = "ran"; setTimeout(() => { fetch("later.js").catch(() => {}) }, 500)')
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       late: await withDeclaredTree(bad, { ...bad, 'later.js': 'document.title = "what was declared"' })
     })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
@@ -94,7 +94,7 @@ it('[app:first-visit-background-mismatch-blocks] blocks an allowed app whose fil
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)
@@ -130,13 +130,13 @@ it('[app:first-visit-background-mismatch-blocks] blocks an allowed app whose fil
 it('[app:first-visit-resumes-after-a-restart] serves an app that was allowed and not yet pinned again after a restart, every file still checked, asks nothing, and finishes its pin for the root that was allowed', async () => {
   await runPhase('first-visit-resume', async (check) => {
     const bad = files('Late app', 'first.visit.late.resume')
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       good: await withDeclaredTree(files('Resumed app', 'first.visit.resumed')),
       late: await withDeclaredTree(bad, { ...bad, 'later.js': 'document.title = "what was declared"' })
     })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     let profile: string | undefined
-    const env = (delay: string): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: delay })
+    const env = (delay: string): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: delay })
     const startVerifier = async (running: Awaited<ReturnType<typeof launchElectron>>): Promise<void> => {
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')
@@ -209,13 +209,13 @@ it('[app:first-visit-follows-a-new-version] follows an app whose name is republi
       'app.js': script,
       '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: 'first.visit.moving', name, version: number, entry: 'index.html', assets: ['app.js'], capabilities: { fs: { quotaBytes: 1_048_576 } } })
     })
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       first: await withDeclaredTree(version('Moving app', 'localStorage.setItem("mine", "kept-by-person"); document.body.dataset.app = "v1"', '1.0.0')),
       second: await withDeclaredTree(version('Moving app', 'document.body.dataset.app = "v2"; document.body.dataset.kept = localStorage.getItem("mine") || "lost"', '1.1.0'))
     }, { ipnsKeys: ['first'] })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     let profile: string | undefined
-    const env = (delay: string): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: delay })
+    const env = (delay: string): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: delay })
     const startVerifier = async (running: Awaited<ReturnType<typeof launchElectron>>): Promise<void> => {
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')

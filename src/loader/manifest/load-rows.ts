@@ -9,7 +9,7 @@ import { describeValue, reject } from './manifest.js'
 import { listOf, strict } from './name-call-contracts.js'
 
 /** The parity guard (scripts/guards/manifest-parity.mjs) reads this list against `contracts/integration-protocols.ts`. */
-export const LOAD_ROW_KEYS = ['id', 'record', 'place', 'mode', 'source', 'note', 'offer', 'yes']
+export const LOAD_ROW_KEYS = ['id', 'record', 'place', 'mode', 'source', 'note', 'offer', 'yes', 'networkOnly']
 
 /** The record types a row never loads: the web server rows are the browser's own. */
 const SERVER_RECORDS: readonly string[] = ['https', 'http']
@@ -29,6 +29,8 @@ function readRow (value: unknown, at: string, records: readonly string[] | undef
   if (records !== undefined && !records.includes(record)) reject(`${at}.record must be one of the declaration's records, got ${describeValue(record)}`)
   const id = optionalText(declared, at, 'id', LOAD_ROW_LIMITS.idLength)
   if (id !== undefined && !ROW_ID.test(id)) reject(`${at}.id must be lower-case letters, digits and hyphens, starting with a letter or a digit, got ${describeValue(id)}`)
+  const networkOnly = present(declared, 'networkOnly')
+  if (networkOnly !== undefined && networkOnly !== true) reject(`${at}.networkOnly must be true when present, got ${describeValue(networkOnly)}`)
   return compact({
     id,
     record,
@@ -37,7 +39,8 @@ function readRow (value: unknown, at: string, records: readonly string[] | undef
     source: optionalText(declared, at, 'source', INTEGRATION_LIMITS.nameLength),
     note: requiredText(declared, at, 'note', LOAD_ROW_LIMITS.noteLength),
     offer: optionalText(declared, at, 'offer', LOAD_ROW_LIMITS.offerLength),
-    yes: optionalText(declared, at, 'yes', LOAD_ROW_LIMITS.noteLength)
+    yes: optionalText(declared, at, 'yes', LOAD_ROW_LIMITS.noteLength),
+    networkOnly
   })
 }
 

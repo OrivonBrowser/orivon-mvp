@@ -17,7 +17,7 @@ import type { AddressInfo } from 'node:net'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const HOST = '127.0.0.1'
 const SITE = {
@@ -62,8 +62,8 @@ it('[app:eth-name-loads-verified] loads a .eth name from verified IPFS content, 
     // Two gateways, each the only source of its sites: the one that lies about
     // script.eth is dropped for the session, and broken.eth's refusal must
     // still come from its own tampered block, on the other.
-    const gateway = await startFixtureGateway({ site: SITE, script: SCRIPTED })
-    const brokenGateway = await startFixtureGateway({ broken: BROKEN, single: SINGLE_FILE })
+    const gateway = await startNamedGateway({ site: SITE, script: SCRIPTED })
+    const brokenGateway = await startNamedGateway({ broken: BROKEN, single: SINGLE_FILE })
     const loopback = await listen((_req, res) => { res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }).end('loopback service') })
     const publicPage = await listen((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>public page</title><body>public</body>') })
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
@@ -75,7 +75,7 @@ it('[app:eth-name-loads-verified] loads a .eth name from verified IPFS content, 
         args: [HERMETIC_RESOLVER, `--ip-address-space-overrides=${HOST}:${String(publicPage.port)}=public`],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'fixture.eth': `ipfs://${gateway.roots['site']!}`, 'broken.eth': `ipfs://${brokenGateway.roots['broken']!}`, 'script.eth': `ipfs://${gateway.roots['script']!}`, 'single.eth': `ipfs://${brokenGateway.roots['single']!}` }),
-          ORIVON_TEST_IPFS_GATEWAYS: `${gateway.url},${brokenGateway.url}`
+          ...ipfsGatewayEnv(gateway, brokenGateway)
         }
       })
       const running = app

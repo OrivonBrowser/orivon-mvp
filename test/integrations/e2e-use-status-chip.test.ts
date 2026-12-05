@@ -15,7 +15,7 @@ import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { delay, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { askUseTracked, closeSiteInfo, readUses, registerBareSite, startAppServer } from './use-support.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from './use-support.js'
@@ -183,7 +183,7 @@ it('[app:use-wait-chip] a slow answer from the Web3 Score provider shows the chi
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:use-wait-chip-name] a .eth name that resolves slowly shows the chip on the tab loading it and on no other, and the page loading ends it', async () => {
-  const gateway = await startFixtureGateway({ slow: { 'index.html': '<!doctype html><meta charset="utf-8"><title>slow name fixture</title><body>slow name</body>' } })
+  const gateway = await startNamedGateway({ slow: { 'index.html': '<!doctype html><meta charset="utf-8"><title>slow name fixture</title><body>slow name</body>' } })
   servers.push(gateway)
   const plain = await startServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><meta charset="utf-8"><title>plain fixture</title><body>plain</body>')
@@ -192,7 +192,7 @@ it('[app:use-wait-chip-name] a .eth name that resolves slowly shows the chip on 
   const { app, chrome } = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: String(NAME_DELAY_MS) } }),
-      ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+      ...ipfsGatewayEnv(gateway)
     }
   })
   try {

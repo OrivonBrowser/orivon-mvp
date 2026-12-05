@@ -8,7 +8,7 @@ import { CID } from 'multiformats/cid'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 6 + APP_CLOSE_RACE_MS + 60_000
 
@@ -18,11 +18,11 @@ afterAll(async () => {
 
 it('[app:ipfs-url-opens] loads a typed ipfs:// address, follows an ipfs:// link, and opens an ipns:// DNSLink name and a signed ipns:// key, each shown as its address', async () => {
   await runPhase('ipfs-address', async (check) => {
-    const linkedGateway = await startFixtureGateway({
+    const linkedGateway = await startNamedGateway({
       linked: { 'index.html': '<!doctype html><meta charset="utf-8"><title>linked fixture</title><body>linked</body>' }
     })
     const linked = linkedGateway.roots['linked']!
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       site: {
         'index.html': `<!doctype html><meta charset="utf-8"><title>ipfs fixture</title><body><a id="next" href="ipfs://${linked}/">next</a><script src="app.js"></script></body>`,
         'app.js': 'document.body.dataset.app = "ran"'
@@ -36,7 +36,7 @@ it('[app:ipfs-url-opens] loads a typed ipfs:// address, follows an ipfs:// link,
         args: [HERMETIC_RESOLVER],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'site.eth': `ipfs://${site}` }),
-          ORIVON_TEST_IPFS_GATEWAYS: `${gateway.url},${linkedGateway.url}`,
+          ...ipfsGatewayEnv(gateway, linkedGateway),
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`
         }
       })

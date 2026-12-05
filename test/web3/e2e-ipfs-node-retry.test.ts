@@ -7,7 +7,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const RETRY_WAIT_MS = 1_500
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 6 + APP_CLOSE_RACE_MS + 60_000
@@ -25,8 +25,8 @@ afterAll(async () => {
 
 it('loads a page whole when the node first cannot give some of its files, without asking a public gateway', async () => {
   await runPhase('ipfs-node-retry', async (check) => {
-    const node = await startFixtureGateway({ site: SITE })
-    const publicGateway = await startFixtureGateway({ site: SITE })
+    const node = await startNamedGateway({ site: SITE })
+    const publicGateway = await startNamedGateway({ site: SITE })
     const root = node.roots['site']!
     node.failNext('site', 'style.css', 404, 1)
     node.failNext('site', 'app.js', 504, 1)
@@ -38,7 +38,7 @@ it('loads a page whole when the node first cannot give some of its files, withou
         args: [HERMETIC_RESOLVER],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-          ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+          ...ipfsGatewayEnv(publicGateway),
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: node.url,
           ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: String(RETRY_WAIT_MS)

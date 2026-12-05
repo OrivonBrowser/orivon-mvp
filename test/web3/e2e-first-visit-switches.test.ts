@@ -7,7 +7,7 @@ import type { Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { FIRST_PROMPT_LINE } from '../../src/main/consent/first-prompt-note.js'
@@ -27,7 +27,7 @@ afterAll(async () => {
 
 it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-visit-review-permissions] asks with a switch per permission, keeps the rows left on at Close, dots the key while any is off, and gives the question back from the key popup', async () => {
   await runPhase('first-visit-switches', async (check) => {
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       partial: await withDeclaredTree(files('Partial app', 'first.visit.partial')),
       none: await withDeclaredTree(files('None app', 'first.visit.none')),
       later: await withDeclaredTree(files('Later app', 'first.visit.later'))
@@ -37,7 +37,7 @@ it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-vi
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)

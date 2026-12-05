@@ -25,7 +25,7 @@ import { clickAddressBarRetrying, closeElectronApp } from '../support/e2e-helper
 import { launchShell } from '../support/qa-helpers.js'
 import { answerEveryQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { delay, findChrome, findViewShowing, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -130,13 +130,13 @@ it('[app:navigation-keeps-the-referrer] a link, a script, a form and a popup fro
     pages[`${page}.html`] = sourcePage(page, `${APP_ORIGIN}/`)
     pages[`${page}.js`] = sourceScript(page, `${APP_ORIGIN}/`)
   }
-  const gateway = await startFixtureGateway({ a: pages, b: INSTALLED_APP })
+  const gateway = await startNamedGateway({ a: pages, b: INSTALLED_APP })
   let app: Awaited<ReturnType<typeof launchElectron>> | undefined
   try {
     app = await launchElectron({
       appPath: '.',
       args: [HERMETIC_RESOLVER],
-      env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'a.eth': `ipfs://${gateway.roots['a']!}`, 'b.eth': `ipfs://${gateway.roots['b']!}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
+      env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'a.eth': `ipfs://${gateway.roots['a']!}`, 'b.eth': `ipfs://${gateway.roots['b']!}` }), ...ipfsGatewayEnv(gateway)}
     })
     const running = app
     await stubNativeDialogs(running)

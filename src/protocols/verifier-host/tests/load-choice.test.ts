@@ -5,7 +5,7 @@ import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig } from '../protocol.js'
-import { startHost } from '../service.js'
+import { GATEWAYS_ROW_ID, NODE_ROW_ID, startHostOverIpfs } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
@@ -46,21 +46,21 @@ async function get (port: number, headers: Record<string, string>): Promise<numb
 
 describe("a site's own choice of where it loads from", () => {
   it('names the mount a page loaded under the headers the shell stamped, and no other', async () => {
-    const host = await startHost(config(), deps())
+    const host = await startHostOverIpfs(config(), deps())
     running.push(host)
-    expect(await get(host.port, { 'x-orivon-load-from': 'ipfs-gateways' })).toBe(200)
+    expect(await get(host.port, { 'x-orivon-load-from': GATEWAYS_ROW_ID })).toBe(200)
     const here = { kind: 'provenance', host: 'pick.eth', partition: PAGE } as const
     expect(await host.answer(here)).toBeNull()
-    expect(await host.answer({ ...here, loadFrom: 'ipfs-node' })).toBeNull()
-    expect(await host.answer({ ...here, loadFrom: 'ipfs-gateways', crossCheck: true })).toBeNull()
-    expect(await host.answer({ ...here, loadFrom: 'ipfs-gateways' })).toMatchObject({ host: 'pick.eth', servedFrom: { source: 'ipfs-gateways' } })
+    expect(await host.answer({ ...here, loadFrom: NODE_ROW_ID })).toBeNull()
+    expect(await host.answer({ ...here, loadFrom: GATEWAYS_ROW_ID, crossCheck: true })).toBeNull()
+    expect(await host.answer({ ...here, loadFrom: GATEWAYS_ROW_ID })).toMatchObject({ host: 'pick.eth', servedFrom: { source: GATEWAYS_ROW_ID } })
   })
 
   it('names the mount a request of the shell made under the same fields, and answers the page that loads it under no choice from the site\'s own', async () => {
-    const host = await startHost(config(), deps())
+    const host = await startHostOverIpfs(config(), deps())
     running.push(host)
-    expect(await host.answer({ kind: 'mount', host: 'pick.eth', partition: PAGE, loadFrom: 'ipfs-gateways', crossCheck: true })).toMatchObject({ host: 'pick.eth' })
-    expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: PAGE, loadFrom: 'ipfs-gateways', crossCheck: true })).not.toBeNull()
+    expect(await host.answer({ kind: 'mount', host: 'pick.eth', partition: PAGE, loadFrom: GATEWAYS_ROW_ID, crossCheck: true })).toMatchObject({ host: 'pick.eth' })
+    expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: PAGE, loadFrom: GATEWAYS_ROW_ID, crossCheck: true })).not.toBeNull()
     expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: PAGE })).toBeNull()
     expect(await get(host.port, {})).toBe(200)
     expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: PAGE })).not.toBeNull()
@@ -68,20 +68,20 @@ describe("a site's own choice of where it loads from", () => {
 
   it('honours a choice in the site\'s own partition only: a request of another site\'s page, or a shell request that names one, is mounted under none', async () => {
     const OTHER = 'https://other.example'
-    const host = await startHost(config(), deps())
+    const host = await startHostOverIpfs(config(), deps())
     running.push(host)
-    expect(await get(host.port, { 'x-orivon-partition': OTHER, 'x-orivon-load-from': 'ipfs-gateways', 'x-orivon-cross-check': '1' })).toBe(200)
+    expect(await get(host.port, { 'x-orivon-partition': OTHER, 'x-orivon-load-from': GATEWAYS_ROW_ID, 'x-orivon-cross-check': '1' })).toBe(200)
     expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: PAGE })).toBeNull()
     expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: OTHER }), 'the mount of the other page is kept under no choice').not.toBeNull()
-    expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: OTHER, loadFrom: 'ipfs-gateways', crossCheck: true }), 'and asked for with one it is the same mount').not.toBeNull()
-    expect(await host.answer({ kind: 'mount', host: 'pick.eth', partition: 'https://third.example', loadFrom: 'ipfs-gateways', crossCheck: true })).toMatchObject({ host: 'pick.eth' })
+    expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: OTHER, loadFrom: GATEWAYS_ROW_ID, crossCheck: true }), 'and asked for with one it is the same mount').not.toBeNull()
+    expect(await host.answer({ kind: 'mount', host: 'pick.eth', partition: 'https://third.example', loadFrom: GATEWAYS_ROW_ID, crossCheck: true })).toMatchObject({ host: 'pick.eth' })
     expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: 'https://third.example' })).not.toBeNull()
     expect(await host.answer({ kind: 'mount', host: 'pick.eth', partition: 'https://fourth.example', only: 'ipfs' } as never), 'a record restriction is a choice too').toMatchObject({ host: 'pick.eth' })
     expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: 'https://fourth.example' })).not.toBeNull()
   })
 
   it('takes a value that is not a row of the table for no choice', async () => {
-    const host = await startHost(config(), deps())
+    const host = await startHostOverIpfs(config(), deps())
     running.push(host)
     expect(await get(host.port, { 'x-orivon-load-from': 'my-own-server', 'x-orivon-cross-check': 'yes' })).toBe(200)
     expect(await host.answer({ kind: 'provenance', host: 'pick.eth', partition: PAGE })).not.toBeNull()

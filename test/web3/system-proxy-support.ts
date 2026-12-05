@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { activeTabInfo, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
@@ -409,7 +410,7 @@ export async function launchShellOn (gateway: Awaited<ReturnType<typeof startFix
     args: typeof resolver === 'string' ? [resolver] : [...resolver],
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'fixture.eth': `ipfs://${gateway.roots['site']!}`, 'direct.eth': `ipfs://${gateway.roots['site']!}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+      ...ipfsGatewayEnv(gateway),
       ...env
     },
     ...(seedProfile === undefined ? {} : { seedProfile })

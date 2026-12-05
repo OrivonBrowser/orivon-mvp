@@ -19,7 +19,7 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { launchShell, visit } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { appManifest, grantApp, pageCall, startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { bucketOf, listen } from './score-provider-support.js'
 
 const PROVIDER_NAME = 'Trust e2e provider'
@@ -79,7 +79,7 @@ async function requestAndAnswer (app: ElectronApplication, server: AppServer, vi
 }
 
 it('[app:score-lookup-needs-the-trust-grant] [app:score-lookup-answers-the-chosen-provider] [app:score-counts-only-at-listed-names] a page granted trust.score gets the level the chosen provider judges for ipfs:// and .eth addresses, only at the names an evaluation lists, and a page without the grant is refused', async () => {
-  const gateway = await startFixtureGateway({ ipfsScored: page('ipfs scored'), ethScored: page('eth scored'), ethPlain: page('eth plain'), ipfsPlain: page('ipfs plain'), ethApp: { ...page('eth app'), '.well-known/orivon.json': JSON.stringify(APP_MANIFEST) }, ethNamed: page('eth named') })
+  const gateway = await startNamedGateway({ ipfsScored: page('ipfs scored'), ethScored: page('eth scored'), ethPlain: page('eth plain'), ipfsPlain: page('ipfs plain'), ethApp: { ...page('eth app'), '.well-known/orivon.json': JSON.stringify(APP_MANIFEST) }, ethNamed: page('eth named') })
   const roots = gateway.roots
   const asked: string[] = []
   const entries = [{ id: `cid:${roots['ipfsScored']!}`, level: SCORED_IPFS_LEVEL }, { id: `cid:${roots['ethScored']!}`, level: SCORED_ETH_LEVEL }, { id: `cid:${roots['ethApp']!}`, level: SCORED_ETH_LEVEL }, { id: `cid:${roots['ethNamed']!}`, level: SCORED_ETH_LEVEL, names: [LISTED_NAME] }]
@@ -107,7 +107,7 @@ it('[app:score-lookup-needs-the-trust-grant] [app:score-lookup-answers-the-chose
   const env = {
     ORIVON_DEV_ORIGINS: '1',
     ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'scored.eth': `ipfs://${roots['ethScored']!}`, 'plain.eth': `ipfs://${roots['ethPlain']!}`, 'bound.eth': `ipfs://${roots['ethApp']!}`, 'borrowed.eth': `ipfs://${roots['ethApp']!}`, [LISTED_NAME]: `ipfs://${roots['ethNamed']!}`, 'copy.eth': `ipfs://${roots['ethNamed']!}` }),
-    ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+    ...ipfsGatewayEnv(gateway)
   }
   const verifierListening = async (app: ElectronApplication): Promise<boolean> => await waitFor(async () => await app.evaluate(() => {
     const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures

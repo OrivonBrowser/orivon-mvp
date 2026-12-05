@@ -21,7 +21,7 @@ import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { loadingSource } from '../../src/main/integrations/builtins/loading.js'
 import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, findChrome } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
@@ -63,9 +63,9 @@ it('caps the level of a page at its source, built in or installed: the level a p
   await runPhase('source-reports', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-source-reports-'))
     const tls = selfSigned(dir, ['127.0.0.1'])
-    const gateways = await startFixtureGateway({ builtin: site('built-in page') })
-    const rated = await startFixtureGateway({ viaRated: site('rated page') }, { tls })
-    const unrated = await startFixtureGateway({ viaUnrated: site('unrated page') }, { tls })
+    const gateways = await startNamedGateway({ builtin: site('built-in page') })
+    const rated = await startNamedGateway({ viaRated: site('rated page') }, { tls })
+    const unrated = await startNamedGateway({ viaUnrated: site('unrated page') }, { tls })
     const ratedDeclaration: Integration = { type: 'data-gathering', id: 'rated', name: 'Rated mirror', records: ['ipfs'], endpoint: rated.url }
     const unratedDeclaration: Integration = { type: 'data-gathering', id: 'unrated', name: 'Example mirror', records: ['ipfs'], endpoint: unrated.url }
 
@@ -112,7 +112,7 @@ it('caps the level of a page at its source, built in or installed: the level a p
             'unrated.eth': `ipfs://${unrated.roots['viaUnrated']!}`
           }),
           ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS),
-          ORIVON_TEST_IPFS_GATEWAYS: gateways.url,
+          ...ipfsGatewayEnv(gateways),
           ORIVON_TEST_DOH: `${gateways.url}/dns-query`,
           ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1'
         }

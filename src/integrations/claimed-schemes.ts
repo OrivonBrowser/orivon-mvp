@@ -74,8 +74,30 @@ export interface ClaimedRow {
   readonly reader: IntegrationEntry
   /** The name its declaration gave the row (`CallRow.own`). */
   readonly own?: string
+  /** Set when its declaration says the row reads only the network (`LoadRowDeclaration.networkOnly`). */
+  readonly networkOnly?: true
+  /**
+   * Set for a row another integration brought with an `endpoint` that `reader` reads (`ProtocolIntegration.readsEndpoints`): the row's own integration's name and the site that offered it, and the
+   * origin it declared, which is the only server the reader reaches for this row. Such a row is no row of the reader's own declaration: it has no `own`.
+   */
+  readonly endpoint?: { readonly name: string, readonly origin: string, readonly site?: string }
   /** The words its declaration gave the row (`LoadRowDeclaration`), when it worded it: what a page says when it offers the row. */
   readonly words?: { readonly source: string, readonly note: string, readonly offer?: string, readonly yes?: string }
+}
+
+/**
+ * The row an installed data-gathering entry brings with an `endpoint`, read by the first protocol that is on and not revoked and lists the entry's record type in `readsEndpoints`:
+ * the row is that protocol's to read, through the one server the entry declared. Undefined when the entry declares no `endpoint`, is revoked, or no such protocol is on.
+ */
+function endpointRowOf (entry: IntegrationEntry, entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow | undefined {
+  const declaration = entry.declaration
+  if (entry.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined || revocationOf(entry) !== undefined) return undefined
+  const reader = entries.find((each) => each.type === 'protocol' && each.state === 'on' && each.declaration?.type === 'protocol' && each.declaration.readsEndpoints?.includes(entry.key) === true && revocationOf(each) === undefined && !isReservedScheme(each.key))
+  if (reader === undefined) return undefined
+  const facts = loadFactsOf(entry)
+  const words = facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : undefined
+  const site = offeringSite(entry)
+  return { row: entry.id, record: entry.key, scheme: reader.key, reader, endpoint: { name: entry.name, origin: declaration.endpoint, ...(site === undefined ? {} : { site }) }, ...(words === undefined ? {} : { words }) }
 }
 
 /**
@@ -85,6 +107,11 @@ export interface ClaimedRow {
 export function claimedRows (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow[] {
   const rows: ClaimedRow[] = []
   for (const entry of entries) {
+    if (entry.type === 'data-gathering' && entry.declaration?.type === 'data-gathering') {
+      const brought = endpointRowOf(entry, entries, revocationOf)
+      if (brought !== undefined) rows.push(brought)
+      continue
+    }
     if (entry.type !== 'data-gathering' || entry.declaration?.type !== 'protocol') continue
     // The scheme of a row's records is the declaring protocol's own: a protocol that serves several reads its rows under the first of them its registry holds.
     const owner = declarationIdOf(entry)
@@ -93,7 +120,7 @@ export function claimedRows (entries: readonly IntegrationEntry[], revocationOf:
     const scheme = reader.key
     const facts = loadFactsOf(entry)
     const words = facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : undefined
-    rows.push({ row: entry.id, record: entry.key, scheme, reader, ...(facts === undefined ? {} : { own: facts.own }), ...(words === undefined ? {} : { words }) })
+    rows.push({ row: entry.id, record: entry.key, scheme, reader, ...(facts === undefined ? {} : { own: facts.own }), ...(facts?.networkOnly === true ? { networkOnly: true as const } : {}), ...(words === undefined ? {} : { words }) })
   }
   return rows
 }

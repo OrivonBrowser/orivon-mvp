@@ -532,6 +532,7 @@ export interface LoadRowDeclaration {
   readonly note: string
   readonly offer?: string
   readonly yes?: string
+  readonly networkOnly?: true
 }
 export interface CallRow {
   readonly id: string

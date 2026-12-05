@@ -11,6 +11,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 
 type Running = Awaited<ReturnType<typeof launchElectron>>
@@ -49,7 +50,7 @@ async function open (gateway: Awaited<ReturnType<typeof startFixtureGateway>>): 
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
-    env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' },
+    env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' },
     seedProfile: async (dir) => {
       // The site's entry keeps it off the tunnel the rest of the browser follows: a session apart from the shared one.
       const origin = `https://${gateway.roots['site']!}.ipfs.orivon`
@@ -69,7 +70,7 @@ async function open (gateway: Awaited<ReturnType<typeof startFixtureGateway>>): 
 /** Types `ipfs://<cid>` for a site whose entry keeps it off the shared session, in the new-tab page or after a page is up, and checks where its page runs. */
 async function typeAddress (title: string, first: boolean): Promise<void> {
   await runPhase(`typed ipfs address, entry, ${title}`, async (check) => {
-    const gateway = await startFixtureGateway({ site: SITE })
+    const gateway = await startNamedGateway({ site: SITE })
     let app: Running | undefined
     try {
       const root = gateway.roots['site']!

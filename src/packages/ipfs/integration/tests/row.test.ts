@@ -14,7 +14,7 @@ const GATEWAY = 'https://gw.example'
 const dag = await buildDag({ 'index.html': '<h1>site</h1>', 'app.js': 'run()', 'docs/a.txt': 'alpha' })
 const CID = dag.root.toString()
 
-function contextOf (row?: { id: string, own?: string }): IntegrationCallContext & { readonly lines: string[] } {
+function contextOf (row?: NonNullable<IntegrationCallContext['row']>): IntegrationCallContext & { readonly lines: string[] } {
   const lines: string[] = []
   return { depth: 1, deadlineAt: Infinity, signal: new AbortController().signal, use: (async () => { throw new Error('no use') }) as never, progress: (line: string) => { lines.push(line) }, ...(row === undefined ? {} : { row }), lines } as never
 }
@@ -126,5 +126,51 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
     const context = contextOf()
     await row.mount(context, 'ipfs', CID, '')
     expect(context.lines.length).toBeGreaterThan(0)
+  })
+})
+
+describe('the IPFS row for a row another integration brought with a server', () => {
+  const ORIGIN = 'https://endpoint.example'
+
+  /** A context whose row has a server: the way to it is the fetch the browser would give, over the fake gateways, and every path it was asked is kept. */
+  function endpointContext (blocks = dag.blocks) {
+    const gw = fakeGateways(blocks)
+    const paths: string[] = []
+    const fetch = async (path: string, init?: { readonly headers?: Readonly<Record<string, string>> }): Promise<Response> => { paths.push(path); return await gw.fetch(`${ORIGIN}${path}`, { headers: init?.headers ?? {}, signal: new AbortController().signal }) }
+    return { paths, gw, context: contextOf({ id: 'https://x.example#gw@ipfs', endpoint: { name: 'Gateway Co', origin: ORIGIN, fetch } }) }
+  }
+
+  it('reads that server alone, through the fetch it was given, and never the node, the gateways or the page\'s own fetch', async () => {
+    const { row, seen } = rowOver()
+    const { context, paths, gw } = endpointContext()
+    const mounted = await row.mount(context, 'ipfs', CID, 'partition-a') as { mountId: string, problem: null, identity: string }
+    expect(mounted).toMatchObject({ problem: null, identity: expect.stringMatching(/^cid:b/) })
+    const first = await row.read(context, mounted.mountId, '/', '', 0, 64) as { status: number, bytes: Uint8Array }
+    expect(first.status).toBe(200)
+    expect(text(first.bytes)).toBe('<h1>site</h1>')
+    expect(paths.length).toBeGreaterThan(0)
+    expect(paths.every((path) => path.startsWith('/ipfs/'))).toBe(true)
+    expect(gw.requests.every((url) => url.startsWith(`${ORIGIN}/`))).toBe(true)
+    expect(seen).toEqual([])
+  })
+
+  it('does not believe the server: a block that does not hash to its address is refused', async () => {
+    const { row } = rowOver()
+    const { context, gw } = endpointContext()
+    for (const key of dag.blocks.keys()) gw.tamper(key)
+    const answer = await row.mount(context, 'ipfs', CID, '') as { mountId: string | null, problem: string | null }
+    if (answer.mountId === null) {
+      expect(answer.problem).not.toBe(null)
+      return
+    }
+    await expect(row.read(context, answer.mountId, '/', '', 0, 100)).rejects.toBeDefined()
+  })
+
+  it('reads nothing for a row that is no row of its own, no node row, no gateways row and has no server, and says it is unavailable so the walk goes on', async () => {
+    const { row, seen, gw } = rowOver()
+    expect(await row.mount(contextOf({ id: 'somewhere' }), 'ipfs', CID, 'partition-a')).toMatchObject({ mountId: null, problem: 'unavailable' })
+    expect(await row.mount(contextOf({ id: 'somewhere', own: 'other' }), 'ipfs', CID, 'partition-a')).toMatchObject({ mountId: null, problem: 'unavailable' })
+    expect(seen).toEqual([])
+    expect(gw.requests).toEqual([])
   })
 })

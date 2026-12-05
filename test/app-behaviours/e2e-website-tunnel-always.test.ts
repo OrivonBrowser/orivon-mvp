@@ -14,6 +14,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -78,17 +79,17 @@ async function fromPopup (list: Page, command: 'always' | 'row', shown: string):
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-website-tunnel-always-e2e-'))
-  decoy = await startFixtureGateway({ tunnelled: SITE })
-  real = await startFixtureGateway({ tunnelled: SITE })
+  decoy = await startNamedGateway({ tunnelled: SITE })
+  real = await startNamedGateway({ tunnelled: SITE })
   const decoyPort = new URL(decoy.url).port
   socks = await startSocks5Fixture({
     preferAuth: true,
-    names: { [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(real.url).port) } }
+    names: { ...tunnelGatewayNames(real), [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(real.url).port) } }
   })
   const launched = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'tunnelled.eth': `ipfs://${real.roots['tunnelled']}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${decoyPort}`
+      ...ipfsGatewayEnv(decoy)
     },
     args: [`--host-resolver-rules=MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir: string) => {

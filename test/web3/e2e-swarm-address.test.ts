@@ -17,7 +17,7 @@ import { overlayShown, waitOverlay } from '../support/auth-support.js'
 import { QA_ROOT } from '../support/qa-evidence.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const BLOCK_DELAY_MS = 800
 const SCRIPT_PAD = 300_000
@@ -88,7 +88,7 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
     const feed = node.addFeed({ privateKey: FEED_KEY, topic: FEED_TOPIC })
     await feed.publish(node.addSite({ 'index.html': page('swarm update one') }))
     await feed.publish(node.addSite({ 'index.html': page('swarm update two') }))
-    const ipfsGateway = await startFixtureGateway({ onipfs: { 'index.html': page('ipfs name fixture') }, slowipfs: { 'index.html': page('slow ipfs name') } }, { blockDelayMs: BLOCK_DELAY_MS })
+    const ipfsGateway = await startNamedGateway({ onipfs: { 'index.html': page('ipfs name fixture') }, slowipfs: { 'index.html': page('slow ipfs name') } }, { blockDelayMs: BLOCK_DELAY_MS })
     // A node that answers no chunk until released, and a gateway that answers each block late, keep the loading screen up long enough to read it.
     const slowNode = await startSwarmFixture({ holdChunks: true })
     const slow = slowNode.addSite({ 'index.html': page('slow swarm name') })
@@ -100,7 +100,7 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
         args: [HERMETIC_RESOLVER],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'feed.eth': `bzz://${feed.manifest}`, 'broken.eth': `bzz://${broken}`, 'onipfs.eth': `ipfs://${ipfsGateway.roots['onipfs']!}`, 'slow.eth': `bzz://${slow}`, 'slowipfs.eth': `ipfs://${ipfsGateway.roots['slowipfs']!}` }),
-          ORIVON_TEST_IPFS_GATEWAYS: ipfsGateway.url,
+          ...ipfsGatewayEnv(ipfsGateway),
           ORIVON_TEST_SWARM_ENDPOINTS: `${node.url},${evilNode.url},${slowNode.url}`
         }
       })

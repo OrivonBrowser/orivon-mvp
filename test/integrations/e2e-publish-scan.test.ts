@@ -14,6 +14,7 @@ import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag, buildTwinLinkDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import type { Dag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -37,12 +38,12 @@ let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  node = await startFixtureGateway({}, { features: 'add,pin,car' })
-  publicGateway = await startFixtureGateway({})
+  node = await startNamedGateway({}, { features: 'add,pin,car' })
+  publicGateway = await startNamedGateway({})
   const launched = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-      ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+      ...ipfsGatewayEnv(publicGateway),
       ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'

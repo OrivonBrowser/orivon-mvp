@@ -8,7 +8,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { openInternalPage, removeDir, scratchDir, stubSystem } from '../library/downloads-fixture.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 8 + APP_CLOSE_RACE_MS + 90_000
@@ -27,7 +27,7 @@ const click = async (page: Page, href: string): Promise<void> => {
 it('lists a folder without an index.html, follows a sub-folder, and downloads a file under its own name', async () => {
   await runPhase('ipfs-folder-listing', async (check) => {
     const downloads = await scratchDir('orivon-listing-')
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       release: {
         'Orivon-0.0.8-x86_64.AppImage': PACKAGE,
         'my package.zip': ARCHIVE,
@@ -43,7 +43,7 @@ it('lists a folder without an index.html, follows a sub-folder, and downloads a 
         args: [HERMETIC_RESOLVER],
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+          ...ipfsGatewayEnv(gateway),
           ORIVON_TEST_DOH: `${gateway.url}/dns-query`
         },
         seedProfile: async (dir: string) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'downloads.folder': downloads } })) }

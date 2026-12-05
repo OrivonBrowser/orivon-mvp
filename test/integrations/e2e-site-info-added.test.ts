@@ -8,7 +8,7 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-info-added.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
 import { runCommand } from '../support/auth-support.js'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -45,13 +45,13 @@ async function bringsRows (popup: Page): Promise<Array<{ words: string, button: 
 
 it('a row of what a site brings reads Added with an Open link once its install is done, Open lands on the integration\'s card, and a popover opened again still reads Added', async () => {
   await runPhase('site-info-added', async (check) => {
-    const gateway = await startFixtureGateway({ site: await withDeclaredTree(scoreSiteFiles({ scoreAddress: 'provider.example', feedUrl: 'ipfs://unused', declare: ['search'], version: VERSION })) })
+    const gateway = await startNamedGateway({ site: await withDeclaredTree(scoreSiteFiles({ scoreAddress: 'provider.example', feedUrl: 'ipfs://unused', declare: ['search'], version: VERSION })) })
     let app: ElectronApplication | undefined
     try {
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
       })
       const running = app
       await stubNativeDialogs(running)

@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import { pageAt, pinPath, pressSheet, savedGrants, sheetGone, waitSheet, withDeclaredTree } from './first-visit-support.js'
@@ -32,7 +32,7 @@ afterAll(async () => {
 it('[app:first-visit-caches-beside-the-question] [app:first-visit-deny-stops-caching] [app:first-visit-bad-file-found-before-allow-stops-the-page] caches a file the page never asks for before the answer, pins it on Allow after reloading as the app, stops caching on Deny, and stops the page at once for a cached file that differs from the declaration', async () => {
   await runPhase('first-visit-caching', async (check) => {
     const bad = files('Bad cache app', 'first.visit.cache.bad')
-    const gateway = await startFixtureGateway({
+    const gateway = await startNamedGateway({
       cached: await withDeclaredTree(files('Cached app', 'first.visit.cache.allow')),
       denied: await withDeclaredTree(files('Denied cache app', 'first.visit.cache.deny')),
       bad: await withDeclaredTree(bad, { ...bad, 'later.js': 'document.title = "what was declared"' })
@@ -42,7 +42,7 @@ it('[app:first-visit-caches-beside-the-question] [app:first-visit-deny-stops-cac
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: String(CACHING_STARTS_AFTER_MS) }
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: String(CACHING_STARTS_AFTER_MS) }
       })
       const running = app
       await stubNativeDialogs(running)

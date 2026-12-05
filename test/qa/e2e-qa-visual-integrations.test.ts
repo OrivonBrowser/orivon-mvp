@@ -21,7 +21,7 @@ import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, pa
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { DOUBLE_PRESS_MS, type QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { manifestWith } from '../../src/broker/tests/index.test-helpers.js'
@@ -456,12 +456,12 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS)
 
   it(`the address pill shows the status chip while a name is slow to resolve (${scheme})`, async () => {
-    const gateway = await startFixtureGateway({ slow: { 'index.html': '<!doctype html><meta charset="utf-8"><title>slow name fixture</title><body>slow name</body>' } })
+    const gateway = await startNamedGateway({ slow: { 'index.html': '<!doctype html><meta charset="utf-8"><title>slow name fixture</title><body>slow name</body>' } })
     const { app, chrome } = await launchShell({
       scheme,
       env: {
         ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: '30000' } }),
-        ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+        ...ipfsGatewayEnv(gateway)
       }
     })
     try {

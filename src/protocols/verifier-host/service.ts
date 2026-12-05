@@ -211,7 +211,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     }
     return {
       admit,
-      canonical: async (scheme, written, signal, scope, partition, via) => { admit(via); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via) },
+      canonical: async (scheme, written, signal, scope, partition, via) => { admit(via); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via, tunnel) },
       mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via) }
     }
   }
@@ -242,7 +242,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       if (refused !== undefined) throw refused
     }
     return {
-      canonical: async (scheme, written, signal, scope, partition, via) => { admit(scheme); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via) },
+      canonical: async (scheme, written, signal, scope, partition, via) => { admit(scheme); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via, tunnel) },
       mount: async (scheme, name, partition, signal, progress, scope) => { admit(scheme); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel) }
     }
   }

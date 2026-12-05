@@ -26,7 +26,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { activeTabInfo, waitForTab } from '../support/smoke-helpers.mjs'
 import { answerAccepting, noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { GATE_FILES, GATE_FOLDER, GATE_TRACES, FS_CALL, callOnSite, consoleOf, evaluateAt, fileOfPage, gateTagsOf, readPage, setPhase, startConsoleCapture, viewOfPage, violationsIn, waitForPage, whereRead } from './built-site-support.js'
 import type { SiteServer } from './built-site-support.js'
 import { addressOfCid, carExpectationAt, importArchive, launchOverGateway, originOfCid, readFromArchive, recordedPin, walkThroughGateway } from './built-site-car-support.js'
@@ -79,7 +79,7 @@ test(title, async () => {
     }
   }
 
-  const gateway = await startFixtureGateway({}, { features: 'car' })
+  const gateway = await startNamedGateway({}, { features: 'car' })
   const asked = { before: 0 }
   try {
     await phase('the archive is the folder', async (check) => {
@@ -182,7 +182,7 @@ test(title, async () => {
     }
 
     await phase('CONTROL: a gateway that holds another root does not answer the CID of the expectation as the site', async (check) => {
-      const other = await startFixtureGateway({}, { features: 'car' })
+      const other = await startNamedGateway({}, { features: 'car' })
       try {
         const taken = await importArchive(other.url, readFileSync(OTHER))
         check(`CONTROL: the gateway takes the other archive (status ${String(taken.status)}: ${taken.text.slice(0, 200)})`, taken.status === 200)

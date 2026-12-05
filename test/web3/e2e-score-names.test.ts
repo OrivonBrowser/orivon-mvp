@@ -15,7 +15,7 @@ import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { bucketOf, listen, readScore, shippedSourceFiles, startSite } from './score-provider-support.js'
 
 const PROVIDER_NAME = 'Names e2e provider'
@@ -43,7 +43,7 @@ async function readUntil (app: ElectronApplication, level: string, wanted: strin
 
 it('[app:score-counts-only-at-listed-names] the shield and the Web3 Score page count a judged level at a listed name, the files\' own address and a developer-mode origin, and not at an unlisted name', async () => {
   await runPhase('score-names', async (check) => {
-    const gateway = await startFixtureGateway({ named: site('named fixture'), legacy: site('legacy fixture'), unreadable: site('unreadable fixture') })
+    const gateway = await startNamedGateway({ named: site('named fixture'), legacy: site('legacy fixture'), unreadable: site('unreadable fixture') })
     const entries = [
       { id: `cid:${gateway.roots['named']!}`, level: 4, names: [LISTED] },
       { id: `cid:${gateway.roots['legacy']!}`, level: 4, names: undefined },
@@ -75,7 +75,7 @@ it('[app:score-counts-only-at-listed-names] the shield and the Web3 Score page c
         env: {
           ORIVON_DEV_ORIGINS: '1',
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [LISTED]: `ipfs://${gateway.roots['named']!}`, [COPY]: `ipfs://${gateway.roots['named']!}`, [LEGACY]: `ipfs://${gateway.roots['legacy']!}`, [UNREADABLE]: `ipfs://${gateway.roots['unreadable']!}` }),
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url
+          ...ipfsGatewayEnv(gateway)
         },
         seedProfile: async (dir: string) => {
           await mkdir(dir, { recursive: true })

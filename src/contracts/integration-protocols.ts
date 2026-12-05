@@ -45,6 +45,13 @@ export interface LoadRowDeclaration {
   readonly offer?: string
   /** The line under a page loaded through it after the person said yes, at most `LOAD_ROW_LIMITS.noteLength` characters; a generic line when left out. */
   readonly yes?: string
+  /**
+   * Says that the reads this row makes go only to servers over the network on the route of the load, never to a program on this computer (a node on a loopback
+   * address). Left out, a row of a declaration that connects to a loopback address is taken to reach that program, and a website on a tunnel of its own is read through
+   * it only while the nodes run through that tunnel; with it, the row is read for that website whatever the nodes do, the declaration's instance on the tunnel's route
+   * being refused every loopback connection and every listener. `true` is the only accepted value.
+   */
+  readonly networkOnly?: true
 }
 
 /** The "Load sites from" row a call serves. */
