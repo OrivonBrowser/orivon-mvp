@@ -45,6 +45,8 @@ export interface RowOptions {
   readonly wake?: StartNode
   /** Where the chunks and feed updates the reader verified are kept between runs, for each space the browser hands a call. Unset, they are kept in memory for the life of the page. */
   readonly kept?: KeptStore
+  /** Where the reader says what a mount and a large file read came to, in words and counts that name no address. Unset, it says nothing. */
+  readonly log?: (line: string) => void
   /** The waits and bounds of the reader, where the defaults do not fit the surroundings. */
   readonly limits?: Partial<SwarmLimits>
   readonly endpoint?: string
@@ -81,7 +83,7 @@ export interface SwarmReader {
   readonly forget: (partitions: readonly string[]) => void
 }
 
-export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' | 'partitioned' | 'wake' | 'limits' | 'endpoint' | 'kept'>): SwarmReader {
+export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' | 'partitioned' | 'wake' | 'limits' | 'endpoint' | 'kept' | 'log'>): SwarmReader {
   const fetch: Fetch = options.fetch ?? (async (url, init) => await globalThis.fetch(url, { headers: init.headers, signal: init.signal }))
   const cache = new BlockCache()
   const kept = options.kept === undefined ? undefined : new KeptChunkMemory(options.kept)
@@ -95,6 +97,7 @@ export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' 
     ...(kept !== undefined && { keptUpdates: kept }),
     sourceName: SWARM_SOURCE_NAME,
     ...(options.wake !== undefined && { beforeMount: options.wake }),
+    ...(options.log !== undefined && { log: options.log }),
     ...(options.limits !== undefined && { limits: options.limits })
   })
   return {

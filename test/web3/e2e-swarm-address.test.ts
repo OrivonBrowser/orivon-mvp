@@ -5,7 +5,7 @@
 // machine. A `.eth` name is shown under the scheme of the network its content
 // is on: `bzz://` for Swarm, `ipfs://` for IPFS. On a first visit the loading
 // screen and the address bar never name a network the name is not on.
-import { mkdirSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
@@ -125,6 +125,13 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
       check(`the host kept no Swarm chunk file (${JSON.stringify(chunkFilesIn(join(userData, 'verifier')))})`, chunkFilesIn(join(userData, 'verifier')).length === 0)
       expect(chunkFilesIn(join(userData, 'verifier'))).toEqual([])
+      // The reader's page says what a large file read came to, and the browser writes a warning of a hosted page to its log under the host's tag, so the line is in the log a bug report reads.
+      const logged = (): string => {
+        try { return readFileSync(join(userData, 'diagnostics', 'logs', 'current.log'), 'utf8') } catch { return '' }
+      }
+      const inLog = await waitFor(() => /WARN .*\[integration-host [^\]\n]+\] swarm: a file read, \d+ bytes in \d+ ms/m.test(logged()), 20_000)
+      check(`that line is in the log file a bug report reads, tagged with the host (${logged().split('\n').filter((line) => line.includes('swarm: ')).join(' | ')})`, inLog)
+      expect(inLog).toBe(true)
       const keptInPage = await waitFor(async () => await keptChunks(running) > 0, 20_000)
       check(`the reader's page kept the verified chunks of the page in its own storage (${String(await keptChunks(running))} rows)`, keptInPage)
       expect(keptInPage).toBe(true)
