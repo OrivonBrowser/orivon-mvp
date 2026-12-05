@@ -113,7 +113,7 @@ describe('the trust of a page whose name a NAMES_0_3 resolver answered with an a
   })
 
   it('holds the page at Level 2 when the same name is answered again from the resolver\'s own cache, which reads through no node: the cap of the answer it repeats stands', async () => {
-    const levels = { [RESOLVER.row]: 4, [ADDED.row]: 2 }
+    const levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>> = { [RESOLVER.row]: 4, [ADDED.row]: 2 }
     expect(await trustAfter([[ADDED.handle]], levels)).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'Added node' } })
     expect(await trustAfter([[ADDED.handle], undefined], levels)).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'Added node' } })
     expect(await trustAfter([[ADDED.handle], undefined, undefined], levels)).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'Added node' } })
