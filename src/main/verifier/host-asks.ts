@@ -101,13 +101,19 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   })
   const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send })
   let generation = 0
+  // The space a page load hands an integration is the browser's stamp of the page's site, and the sender is told it with its site before the integration is asked.
+  const handing = {
+    ...(mountSpace === undefined ? {} : { spaceOf: (origin: string, route: FetchRoute) => ({ space: mountSpace(origin, route), site: mirrorSiteOf(origin) ?? origin }) }),
+    handed: (provider: string, space: string, site?: string) => { retiredSpaces.hand(provider, space, site) }
+  }
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {
       const service = standards()
       if (service === undefined) throw Object.assign(new Error('the standards have not started'), { code: 'unavailable' })
       return await service.router.callInternal(principal, code, fn, args, options)
     },
-    sourceOf: (row) => sourceOf(row)
+    sourceOf: (row) => sourceOf(row),
+    ...handing
   })
   const protocols = createProtocolAnswerer({
     call: async (principal, code, fn, args, options) => {
@@ -117,8 +123,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     },
     providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope),
     rowOf: (handle, scheme) => protocolRowOf(handle, scheme),
-    ...(mountSpace === undefined ? {} : { spaceOf: (origin: string, route: FetchRoute) => ({ space: mountSpace(origin, route), site: mirrorSiteOf(origin) ?? origin }) }),
-    handed: (provider, space, site) => { retiredSpaces.hand(provider, space, site) }
+    ...handing
   })
   return {
     ethereumNodes,

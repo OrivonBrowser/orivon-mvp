@@ -191,6 +191,17 @@ describe('isFromHost gather-call', () => {
     expect(isFromHost(ask(read, fields))).toBe(false)
   })
 
+  it('accepts the origin of a page and the tunnel of its profile on a mount alone, and refuses what is not a website\'s own origin or a tunnel the browser has', () => {
+    expect(isFromHost(ask(mount, { origin: 'https://hash.bzz.orivon' }))).toBe(true)
+    expect(isFromHost(ask(mount, { origin: 'http://localhost:8080', route: 'nym' }))).toBe(true)
+    for (const forged of ['https://a.example/path', 'https://a.example#frag', 'a.example', '', 7, null, {}, `https://${'a'.repeat(300)}.example`, 'code:app.example']) expect(isFromHost(ask(mount, { origin: forged })), String(forged)).toBe(false)
+    for (const forged of ['direct', 'wireguard', '', 7, null]) expect(isFromHost(ask(mount, { origin: 'https://a.example', route: forged })), String(forged)).toBe(false)
+    for (const call of [read, { fn: 'report', mountId: 'm1' }]) {
+      expect(isFromHost(ask(call, { origin: 'https://a.example' }))).toBe(false)
+      expect(isFromHost(ask(call, { route: 'nym' }))).toBe(false)
+    }
+  })
+
   it('accepts the calls made for a page\'s fetch, whose party names the page\'s host', () => {
     for (const call of [mount, read, { fn: 'report', mountId: 'm1' }]) expect(isFromHost(ask(call, { onBehalfOf: 'fetch for app.example' }))).toBe(true)
   })

@@ -13,7 +13,7 @@ import type { SchemeClaim } from '../scheme-claims.js'
 import { CallTurns, RowBusy } from './call-turns.js'
 import { ProtocolCallFailed } from './protocol-asker.js'
 import type { ProtocolAsker } from './protocol-asker.js'
-import { partitionOnRoute, partitionStoreKey } from './partition-key.js'
+import { pageOriginOf, partitionOnRoute, partitionStoreKey } from './partition-key.js'
 import { PROTOCOL_CANONICAL_NAME, PROTOCOL_WRITTEN_NAME, clipMessage } from './protocol.js'
 import type { FetchRoute, ProtocolCall } from './protocol.js'
 import { canonicalOf, mountOf } from './serve/protocol-answer.js'
@@ -169,7 +169,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       // A load with no profile space keeps nothing: a key that is new every time lets the row file nothing under one it has seen.
       const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partitionOnRoute(route, partition))
       // A code read's partition already names its generation (`code:<principal>#<generation>`); a page's is its origin, which main stamps.
-      const origin = partition === undefined || partition.startsWith('code:') ? undefined : partition
+      const origin = pageOriginOf(partition)
       const load: Load = { space: partition === undefined ? NO_SPACE : key, key, scope, route, ...(origin === undefined ? {} : { origin }) }
       if (!PROTOCOL_CANONICAL_NAME.test(name)) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name.slice(0, 80)} is not an address ${nameOf(claim)} can be asked about`))
       const party = loadOf(scheme, name)

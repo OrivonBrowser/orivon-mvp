@@ -1,0 +1,118 @@
+// The space a page load hands a source that runs as a page (the gather path): the stamp of the page's site made with the generation a Delete of the site raised, never the host's key, told to the sender
+// with the site before the source is asked, so the stamp a Delete retires is the one the source was handed and the next load of a deleted site is handed another.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fail } from '../../../broker/errors.js'
+import type { FromHost } from '../../../protocols/verifier-host/protocol.js'
+import { CodePartitions } from '../code-partitions.js'
+import { createGatherAnswerer } from '../gather-answerer.js'
+import type { GatherSourceFacts } from '../gather-answerer.js'
+import { ListeningGate } from '../listening-gate.js'
+import { createVerifierRequests } from '../verifier-requests.js'
+import type { HostSupervisor } from '../host-supervisor.js'
+
+const SALT = 'ab'.repeat(32)
+const PAGE = 'https://hash.arw.orivon'
+const ROW = 'https://arweave.example#arw-source'
+const PROVIDER = 'integration:https://arweave.example#arw-source'
+const SOURCE: GatherSourceFacts = { provider: PROVIDER, record: 'arw', state: 'on' }
+const HOST_KEY = 'k'.repeat(43)
+const dirs: string[] = []
+afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
+type Message = Extract<FromHost, { type: 'gather-call' }>
+const mount = (over: Partial<Message> = {}): Message => ({
+  type: 'gather-call', id: 1, row: ROW, onBehalfOf: 'load of bisq.eth', partition: HOST_KEY, deadlineMs: 1000,
+  call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: HOST_KEY }, origin: PAGE,
+  ...over
+})
+
+function answering (spaceOf: ((origin: string, route: string) => { space: string, site?: string }) | undefined, handed: (provider: string, space: string, site?: string) => void) {
+  const args: unknown[][] = []
+  const answerer = createGatherAnswerer({
+    call: async (_principal, _code, _fn, given) => { args.push([...given]); return { mountId: 'm1' } },
+    sourceOf: (row) => row === ROW ? SOURCE : undefined,
+    ...(spaceOf === undefined ? {} : { spaceOf: (origin: string, route: string) => spaceOf(origin, route) }),
+    handed
+  })
+  return { answerer, args }
+}
+
+describe('a gather mount that names a page\'s origin', () => {
+  it('hands the source the stamp of the page and its site, never the host\'s key, and tells the sender the same', async () => {
+    const told: string[] = []
+    // The fake stamp names the route and the origin's length, never the origin: what the source is handed is what `spaceOf` made.
+    const { answerer, args } = answering((origin, route) => ({ space: `stamp-${route}-${String(origin.length)}`, site: 'arw.orivon' }), (provider, space, site) => { told.push(`${provider} ${space} ${String(site)}`) })
+    expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
+    expect(args).toEqual([['arw', 'A'.repeat(43), `stamp-direct-${String(PAGE.length)}`]])
+    expect(told).toEqual([`${PROVIDER} stamp-direct-${String(PAGE.length)} arw.orivon`])
+    await answerer.answer(mount({ id: 2, route: 'nym', partition: HOST_KEY, call: { fn: 'mount', recordType: 'arw', value: 'B'.repeat(43), partition: HOST_KEY } }), 1)
+    expect(args.at(-1)?.[2]).toBe(`stamp-nym-${String(PAGE.length)}`)
+    expect(JSON.stringify(args)).not.toContain(PAGE)
+  })
+
+  it('is answered `unavailable`, and the source is not asked, when the sender refuses the keep', async () => {
+    const { answerer, args } = answering((origin) => ({ space: `stamp(${origin})` }), () => { throw fail('unavailable', 'the integration holds as much for this site as it may') })
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'unavailable' })
+    expect(args).toEqual([])
+  })
+
+  it('is answered `unavailable`, and the source is not asked, when the browser cannot name the site\'s space', async () => {
+    const told: string[] = []
+    const { answerer, args } = answering(() => { throw new Error('code storage is stopped') }, (_provider, space) => { told.push(space) })
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'unavailable' })
+    expect(args).toEqual([])
+    expect(told).toEqual([])
+  })
+
+  it('leaves the host\'s key as the space for a partition that names no origin, and still tells the sender of it', async () => {
+    const told: string[] = []
+    const { answerer, args } = answering(() => { throw new Error('never asked') }, (provider, space, site) => { told.push(`${provider} ${space} ${String(site)}`) })
+    const { origin: _origin, ...plain } = mount()
+    expect(await answerer.answer(plain, 1)).toMatchObject({ ok: true })
+    expect(args).toEqual([['arw', 'A'.repeat(43), HOST_KEY]])
+    expect(told).toEqual([`${PROVIDER} ${HOST_KEY} undefined`])
+  })
+
+  it('reads a mount by the host\'s key, which is what holds it to the space it was made in, whatever space the source was handed', async () => {
+    const { answerer } = answering((origin) => ({ space: `stamp(${origin})` }), () => {})
+    expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
+    const read: Message = { type: 'gather-call', id: 2, row: ROW, onBehalfOf: 'load of bisq.eth', partition: HOST_KEY, deadlineMs: 1000, call: { fn: 'read', mountId: 'm1', path: '/', offset: 0, length: 1 } }
+    expect(await answerer.answer(read, 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer({ ...read, partition: 'j'.repeat(43) }, 1)).toEqual({ ok: false, code: 'denied' })
+  })
+})
+
+describe('the stamp a gathered load hands, from the browser\'s own derivation', () => {
+  function requestsOver (parts: CodePartitions) {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => ({ ok: true }))
+    return createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: (principal, profile) => parts.generationOf(principal, profile), noteKept: () => {}, partitionSalt: () => SALT })
+  }
+
+  it('is the one a Delete of the site retires, and the key of the next load of the site differs from it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-gather-space-'))
+    dirs.push(dir)
+    const parts = new CodePartitions(dir, () => SALT)
+    const retired: string[] = []
+    parts.onRetired = (stamp) => { retired.push(stamp) }
+    const requests = requestsOver(parts)
+    const told: string[] = []
+    const { answerer, args } = answering((origin, route) => ({ space: requests.verifierMountSpace(origin, route as 'direct'), site: 'arw.orivon' }), (_provider, space) => { told.push(space) })
+    await answerer.answer(mount(), 1)
+    const before = args.at(-1)?.[2] as string
+    expect(told).toEqual([before])
+    expect(before).toBe(requests.verifierCodePartition(PAGE, PAGE))
+    parts.retire(PAGE)
+    expect(retired).toContain(before)
+    await answerer.answer(mount({ id: 2 }), 1)
+    const after = args.at(-1)?.[2] as string
+    expect(after).not.toBe(before)
+    expect(retired).not.toContain(after)
+    expect(told).toEqual([before, after])
+  })
+})

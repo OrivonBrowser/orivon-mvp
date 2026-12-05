@@ -136,7 +136,9 @@ describe('mounting', () => {
     const key = partitionStoreKey(SALT, 'https://site.eth')
     expect(call?.partition).toBe(key)
     expect(call?.call).toMatchObject({ partition: key })
-    expect(JSON.stringify(call)).not.toContain('https://site.eth')
+    // The origin goes to main beside the key, which makes the stamp the source is handed from it: the key and the call the source is asked name no origin.
+    expect(call?.origin).toBe('https://site.eth')
+    expect(JSON.stringify({ ...call, origin: undefined })).not.toContain('https://site.eth')
   })
 
   it('asks under another key for a site read through a tunnel than for the same site read directly, and the same key for the same route', async () => {

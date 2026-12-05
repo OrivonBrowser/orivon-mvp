@@ -21,7 +21,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
 import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
-import { isProtocolAsk } from './protocol-call-check.js'
+import { isPageOrigin, isProtocolAsk, isTunnelRoute } from './protocol-call-check.js'
 import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
 import { isNamePayToAnswer } from './name-pay-to-reply.js'
 import { isPublished } from './publish-reply.js'
@@ -327,6 +327,11 @@ function isGatherAsk (message: Record<string, unknown>): boolean {
   if (!isShortString(message['partition'], MAX_GATHER_PARTITION) || !PARTITION_KEY.test(message['partition'])) return false
   if (!isCount(message['deadlineMs']) || message['deadlineMs'] < 1 || message['deadlineMs'] > MAX_GATHER_MS || !isGatherCall(message['call'])) return false
   const call = message['call'] as { readonly fn: string, readonly partition?: string }
+  // The origin a stamp is made from is a website's own, and only a mount's call carries it, with the tunnel its profile uses.
+  const { origin, route } = message
+  if ((origin !== undefined || route !== undefined) && call.fn !== 'mount') return false
+  if (origin !== undefined && !isPageOrigin(origin)) return false
+  if (route !== undefined && !isTunnelRoute(route)) return false
   // A mount names the space in its own arguments too, and the two are the one key.
   return isProgressAsk(message['progress']) && (call.fn !== 'mount' || call.partition === message['partition'])
 }

@@ -14,6 +14,16 @@ const PARTITION_KEY = /^[A-Za-z0-9_-]+$/
 const MOUNT_ID = /^[\x21-\x7e]+$/
 const PARTY = /^load of ([a-z][a-z0-9]{0,30}):\/\/[a-z0-9.-]{1,253}$/
 
+/** A website's own origin, as a mount names the page whose space its key stands for: the stamp a row is handed is made from it. */
+export function isPageOrigin (value: unknown): value is string {
+  return isShortString(value, MAX_ORIGIN) && isolationKeyFromUrl(value) === value
+}
+
+/** A tunnel the host names for a call: one the browser has. */
+export function isTunnelRoute (value: unknown): boolean {
+  return typeof value === 'string' && (TUNNEL_KINDS as readonly string[]).includes(value)
+}
+
 function isProtocolCall (value: unknown, partition: string): boolean {
   if (!isRecord(value)) return false
   switch (value.fn) {
@@ -38,9 +48,9 @@ export function isProtocolAsk (message: Record<string, unknown>): boolean {
   if (typeof onBehalfOf !== 'string' || onBehalfOf.length > MAX_ON_BEHALF_OF || PARTY.exec(onBehalfOf)?.[1] !== scheme) return false
   if (!isShortString(partition, MAX_GATHER_PARTITION) || !PARTITION_KEY.test(partition)) return false
   if (!isCount(deadlineMs) || deadlineMs < 1 || deadlineMs > MAX_GATHER_MS) return false
-  if (route !== undefined && (typeof route !== 'string' || !(TUNNEL_KINDS as readonly string[]).includes(route))) return false
+  if (route !== undefined && !isTunnelRoute(route)) return false
   // The origin a stamp is made from is a website's own, and only a mount's call carries it.
-  if (origin !== undefined && (!isShortString(origin, MAX_ORIGIN) || isolationKeyFromUrl(origin) !== origin || !isRecord(call) || call['fn'] !== 'mount')) return false
+  if (origin !== undefined && (!isPageOrigin(origin) || !isRecord(call) || call['fn'] !== 'mount')) return false
   if (scope !== undefined && (typeof scope !== 'string' || !PROTOCOL_SCOPE_TOKEN.test(scope))) return false
   return (progress === undefined || progress === true) && isProtocolCall(call, partition)
 }

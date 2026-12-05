@@ -5,7 +5,7 @@
 
 import type { Principal } from '../../broker/policy/principal.js'
 import { GATHER_CODE, GATHER_FAILURES } from '../../protocols/verifier-host/protocol.js'
-import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 
 /** The most mounts remembered at once: a source that mints more than this without the host ever reading them is not read from afterwards. */
@@ -30,6 +30,16 @@ export interface GatherAnswererDeps {
   readonly call: (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions) => Promise<unknown>
   /** The source behind a row of the load order, when the row is an installed source of a kind that runs as a page and the person has not turned it off; undefined for any other row. */
   readonly sourceOf: (row: string) => GatherSourceFacts | undefined
+  /**
+   * The stamp of the space the browser keeps for the page at `origin` on `route`, with the top-level site it counts for, made as a code stamp is (the partition's name and the generation a Delete of the
+   * site raised): the source is handed it, never the host's key, so a Delete retires it and the next load is handed another. Throws when none can be named. Without it a mount is handed the host's key.
+   */
+  readonly spaceOf?: (origin: string, route: FetchRoute) => { readonly space: string, readonly site?: string }
+  /**
+   * Told of each space a `mount` hands `provider`, with the site it counts for when it names one, so the provider hears when the browser retires it. A throw refuses the mount: the sender cannot keep
+   * more for the site, so no space goes out that a Delete could not find.
+   */
+  readonly handed?: (provider: string, space: string, site?: string) => void
 }
 
 export interface GatherAnswerer {
@@ -51,7 +61,7 @@ const codeOf = (error: unknown): GatherFailure => {
   return GATHER_FAILURES.find((known) => known === code) ?? 'unavailable'
 }
 
-export function createGatherAnswerer ({ call, sourceOf }: GatherAnswererDeps): GatherAnswerer {
+export function createGatherAnswerer ({ call, sourceOf, spaceOf, handed }: GatherAnswererDeps): GatherAnswerer {
   const open = new Map<number, AbortController>()
   const bound = new Map<string, Bound>()
 
@@ -74,7 +84,14 @@ export function createGatherAnswerer ({ call, sourceOf }: GatherAnswererDeps): G
       let args: readonly unknown[]
       if (asked.fn === 'mount') {
         if (asked.recordType !== source.record || asked.partition !== message.partition) return { ok: false, code: 'denied' }
-        args = [asked.recordType, asked.value, asked.partition]
+        let space = asked.partition
+        let site: string | undefined
+        // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
+        if (message.origin !== undefined && spaceOf !== undefined) {
+          try { ({ space, site } = spaceOf(message.origin, message.route ?? 'direct')) } catch { return { ok: false, code: 'unavailable' } }
+        }
+        try { handed?.(source.provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
+        args = [asked.recordType, asked.value, space]
       } else {
         const held = bound.get(`${source.provider}\n${asked.mountId}`)
         if (held === undefined || held.generation !== generation || held.partition !== message.partition) return { ok: false, code: 'denied' }
