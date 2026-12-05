@@ -61,7 +61,9 @@ export function folderFiles (root: string, site: PreinstalledSite): ReadonlyMap<
 async function builtSite (root: string, site: PreinstalledSite): Promise<BuiltPacket> {
   const files = await checkSnapshot(site, folderFiles(root, site))
   const read = await listedFiles(originOf(site), files)
-  return { store: siteStore(site.folder), site, files, namespaces: read.ok ? declaredNamespaces(read.manifest.integrations ?? [], site.ids) : [] }
+  // Never embed no namespaces for a manifest that cannot be read: the build would then close none of them to the router, so a name resolver the site adds would be asked of DNS meanwhile.
+  if (!read.ok) throw new Error(`${site.folder}: ${read.reason}`)
+  return { store: siteStore(site.folder), site, files, namespaces: declaredNamespaces(read.manifest.integrations ?? [], site.ids) }
 }
 
 /**
