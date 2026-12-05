@@ -45,18 +45,26 @@ export async function listSwarmNode (): Promise<Listing> {
   return writeListing([], undefined, [{ site, files }])
 }
 
-/** How many chunks the Swarm reader's page has kept in its own storage; 0 while the page or its database is not there. */
-export async function keptChunks (running: ElectronApplication): Promise<number> {
+/** How many chunks the Swarm reader's page has kept in its own storage for each space (the first element of a row's key); none while the page or its database is not there. */
+export async function keptChunksBySpace (running: ElectronApplication): Promise<Record<string, number>> {
   return await running.evaluate(async ({ webContents }, entry) => {
     const reader = webContents.getAllWebContents().find((contents) => contents.getURL().includes(`/${entry}`))
-    if (reader === undefined) return 0
+    if (reader === undefined) return {}
     return await reader.executeJavaScript(`(async () => {
-      if (!(await indexedDB.databases()).some((database) => database.name === 'swarm-kept')) return 0
+      if (!(await indexedDB.databases()).some((database) => database.name === 'swarm-kept')) return {}
       const database = await new Promise((resolve, reject) => { const opening = indexedDB.open('swarm-kept'); opening.onsuccess = () => resolve(opening.result); opening.onerror = () => reject(opening.error) })
       try {
-        if (!database.objectStoreNames.contains('chunks')) return 0
-        return await new Promise((resolve, reject) => { const counting = database.transaction('chunks').objectStore('chunks').count(); counting.onsuccess = () => resolve(counting.result); counting.onerror = () => reject(counting.error) })
+        if (!database.objectStoreNames.contains('chunks')) return {}
+        const keys = await new Promise((resolve, reject) => { const reading = database.transaction('chunks').objectStore('chunks').getAllKeys(); reading.onsuccess = () => resolve(reading.result); reading.onerror = () => reject(reading.error) })
+        const counts = {}
+        for (const key of keys) counts[key[0]] = (counts[key[0]] ?? 0) + 1
+        return counts
       } finally { database.close() }
-    })()`) as number
-  }, SWARM_READER_ENTRY).catch(() => 0)
+    })()`) as Record<string, number>
+  }, SWARM_READER_ENTRY).catch(() => ({}))
+}
+
+/** How many chunks the Swarm reader's page has kept in its own storage in all; 0 while the page or its database is not there. */
+export async function keptChunks (running: ElectronApplication): Promise<number> {
+  return Object.values(await keptChunksBySpace(running)).reduce((total, rows) => total + rows, 0)
 }

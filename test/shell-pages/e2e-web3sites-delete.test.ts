@@ -20,7 +20,7 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support
 import { launchShell } from '../support/qa-helpers.js'
 import { waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, deleteButton, folderButton, openedPaths, removeChoice, removeChoices, runningWorkerScopes, siteFolders, stubOpenPath, userDataOf, visitInNewTab } from '../support/web3site-data-support.js'
-import { keptChunks, listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
+import { keptChunksBySpace, listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { gatewayEnv, keepOffline, keptSiteFiles, openSettings, startVerifierHost } from '../support/web3sites-kept-support.js'
 import { runsAsApp } from '../web3/app-update-support.js'
@@ -511,16 +511,20 @@ it('removes the Swarm chunk files an earlier build kept when the verifier starts
       await grantApp(app, originOf(first), manifest('delete-swarm-first'), [{ capability: 'fs', patterns: [] }])
       await grantApp(app, originOf(second), manifest('delete-swarm-second'), [{ capability: 'fs', patterns: [] }])
 
+      // What the reader's page verified is kept in its own storage under the space of the site that was read, a moment after the load: what the storage holds after each site was opened says which spaces are its.
+      const keptAfterEach: Array<Record<string, number>> = []
       for (const [reference, title] of [[first, 'swarm delete first'], [second, 'swarm delete second']] as const) {
         await clickAddressBarRetrying(chrome, `bzz://${referenceCid(reference)}`)
         const opened = await waitForTab(chrome, { address: `bzz://${referenceCid(reference)}/`, title })
         check(`${title} loaded from the fixture node (${JSON.stringify(opened.info)})`, opened.ok)
+        await new Promise((resolve) => setTimeout(resolve, 2_000))
+        keptAfterEach.push(await keptChunksBySpace(started.app))
       }
       check('reading the two sites left no chunk file in the verifier folder', chunkFiles().length === 0, JSON.stringify(chunkFiles()))
-      // What the reader's page verified is kept in its own storage, for each site's space, a moment after the load.
-      await new Promise((resolve) => setTimeout(resolve, 2_000))
-      const keptBefore = await keptChunks(started.app)
-      check(`the reader's page kept the chunks of both sites in its storage (${String(keptBefore)} rows)`, keptBefore > 0)
+      const keptBefore = keptAfterEach[1] ?? {}
+      const firstSpaces = Object.keys(keptAfterEach[0] ?? {})
+      const secondSpaces = Object.keys(keptBefore).filter((space) => !firstSpaces.includes(space))
+      check(`the reader's page kept the chunks of each site under a space of its own (${JSON.stringify(keptBefore)})`, firstSpaces.length > 0 && secondSpaces.length > 0)
 
       // The second site is the page in front, so the first has no tab: Delete waits for none.
       const settings = await openSettings(app, chrome, '/apps')
@@ -531,9 +535,11 @@ it('removes the Swarm chunk files an earlier build kept when the verifier starts
       await deleteButton(row).click()
       check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Behaviour delete-swarm-first' }).count() === 0, 30_000))
       check('the verifier folder holds no chunk of the deleted site, or of any site', chunkFiles().length === 0, JSON.stringify(chunkFiles()))
-      // The deleted site's space is retired: its rows leave the reader's storage, and the other site's stay.
-      const keptAfter = await waitFor(async () => { const rows = await keptChunks(started.app); return rows > 0 && rows < keptBefore }, 30_000)
-      check(`Delete dropped the deleted site's kept chunks from the reader's storage and left the other site's (${String(await keptChunks(started.app))} of ${String(keptBefore)} rows left)`, keptAfter)
+      // The deleted site's space is retired: it has no row left in the reader's storage, and the other site's space holds every row it held.
+      const goneFirst = await waitFor(async () => { const rows = await keptChunksBySpace(started.app); return firstSpaces.every((space) => rows[space] === undefined) }, 30_000)
+      const keptAfter = await keptChunksBySpace(started.app)
+      check(`Delete dropped every kept chunk of the deleted site's space (${JSON.stringify(keptAfter)})`, firstSpaces.length > 0 && goneFirst)
+      check(`and left the other site's rows as they were (${JSON.stringify(keptAfter)} against ${JSON.stringify(keptBefore)})`, secondSpaces.length > 0 && secondSpaces.every((space) => keptAfter[space] === keptBefore[space]))
       const queued = JSON.parse(readFileSync(join(userData, 'verifier', 'code-partitions.json'), 'utf8')) as { chunks?: string[] }
       check('what Delete queued for the verifier is handed over: nothing waits', (queued.chunks ?? []).length === 0, JSON.stringify(queued.chunks))
       check('the shell logged no uncaught exception', !mainOutput(app).includes('uncaught exception'))
