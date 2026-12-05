@@ -470,4 +470,25 @@ describe('the rules as they stand when the answers are written', () => {
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
     expect(made.registry.view.lookup(TRADE)).toBeNull()
   })
+
+  it('judges the answers again after the last wait before the rows are written: a standard that lands while the kinds are granted refuses the install, which takes everything back', async () => {
+    const withKind = { integrations: [standardDeclaration(file, { uses, capabilities: { secrets: {} } })], files: { 'trade.json': file } }
+    const made = rig({ site: withKind })
+    let landed = false
+    // The broker's registration is the wait the install makes after its last judgment of the answers: the standard arrives there.
+    const broker: InstallRunDeps['broker'] = { ...made.deps.broker, registerApp: async (...args) => {
+      if (!landed) {
+        landed = true
+        expect(made.registry.install(MODULES.payments, { official: false, host: 'https://bisq.eth' }).ok).toBe(true)
+      }
+      await made.deps.broker.registerApp(...args)
+    } }
+    const result = await createInstallRunner({ ...made.deps, broker }).install({ hintedUrl: ORIGIN })
+    expect(landed).toBe(true)
+    expect(refusalCodes(result)).toEqual(['sends-out', 'sends-out'])
+    expect(made.ledger.granted(principalOf('trade'))).toEqual([])
+    expect(made.integrations.grants.get(principalOf('trade'))).toBeUndefined()
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.registry.view.lookup(TRADE)).toBeNull()
+  })
 })

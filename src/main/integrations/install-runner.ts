@@ -270,6 +270,12 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   const restoreNames = keepPackage(deps, plan)
   if (restoreNames === undefined) return refused(notSaved())
   undo.push(restoreNames)
+  // The rules once more over every item, with nothing awaited between this and the row's write: the waits above (the capability kinds are granted through the broker) let a standard
+  // arrive after an item was judged, and a group the rules refuse by now would be live until the next change of a standard or the next start.
+  for (const item of items) {
+    const refusals = refusedNow(item.declaration, deps.standards)
+    if (refusals.length > 0) return refused(...refusals)
+  }
   // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they
   // kept. It comes off the list before the rows are written, so a crash between the two leaves no library beside an entry; the entry is
   // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
