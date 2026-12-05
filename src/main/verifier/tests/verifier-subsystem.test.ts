@@ -9,7 +9,8 @@ import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
 import { MAINNET_GENESIS_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
-import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { ipfsRowSources } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 
 /** Puts `.eth` on the integration path of the router the subsystem imported next reads: a reset registry holds a router of its own. */
 const routeEth = async (): Promise<void> => { (await import('../../../protocols/tests/name-router.test-helpers.js')).routeDomains('eth') }
@@ -186,7 +187,7 @@ describe('the verifier subsystem', () => {
 
     async function launchWith (source: () => 'node' | 'gateways') {
       const launched = await launch()
-      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, source()), ipfsLookupService: () => true })
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, protocolRows: () => ipfsRowSources(true), loadOrder: () => withIpfsRows(DEFAULT_LOAD_ORDER, source()), ipfsLookupService: () => true })
       return launched
     }
 

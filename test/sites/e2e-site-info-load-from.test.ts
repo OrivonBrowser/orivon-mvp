@@ -23,7 +23,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { runCommand } from '../support/auth-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
-import { EARLIER_IPFS_WORDS } from '../../src/protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const LOAD_TIMEOUT_MS = 45_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS + 6 * LOAD_TIMEOUT_MS
@@ -113,7 +113,7 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       check('pick.eth loads by the order, from IPFS', await open('pick.eth', 'ipfs://pick.eth/', 'pick ipfs'))
       let popup = await openLoaded(running, chrome)
       const block = await textOf(popup, '#loaded-from')
-      check(`the main page says it was loaded from Orivon's IPFS node, verified, with the owner's record (${block})`, block.includes('Loaded from') && block.includes(`${EARLIER_IPFS_WORDS['ipfs-node'].name} · verified`) && block.includes('Site Owner Default record'))
+      check(`the main page says it was loaded from Orivon's IPFS node, verified, with the owner's record (${block})`, block.includes('Loaded from') && block.includes(`${IPFS_WORDS.node.name} · verified`) && block.includes('Site Owner Default record'))
       check('no choice is shown, and no source failed first', await popup.locator('#loaded-from .loaded-choice, #loaded-from .loaded-failed').count() === 0)
       check('the block sits below the connection row and above the Certificate row and the name line', await popup.evaluate(() => {
         const nodes = [...document.querySelectorAll('#main-page > *')]
@@ -127,7 +127,7 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       check(`the page says where the order for every site is, by the place the table is in (${intro})`, intro.includes(`the order for every site is in ${LOAD_ORDER_PLACE.short}.`))
       const radios = await popup.locator('#loading-page [role="radio"]').evaluateAll((els) => els.map((el) => ({ text: (el as HTMLElement).innerText.replaceAll('\n', ' | '), checked: el.getAttribute('aria-checked'), row: (el as HTMLElement).dataset['row'] ?? '' })))
       check(`the first radio is the person's order in Integrations, lit (${JSON.stringify(radios)})`, radios[0]?.text === `Your order in ${LOAD_ORDER_PLACE.short}` && radios[0].checked === 'true')
-      check('then one radio for each row that could load the name, in the walk\'s order, the Off row last and marked', JSON.stringify(radios.map((radio) => radio.row)) === JSON.stringify(['', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https']) && radios[4]?.text.includes('(off in your order)') === true && radios.slice(0, 4).every((radio) => !radio.text.includes('(off in your order)')), JSON.stringify(radios))
+      check('then one radio for each row that could load the name, in the walk\'s order, the Off row last and marked', JSON.stringify(radios.map((radio) => radio.row)) === JSON.stringify(['', IPFS_NODE, 'swarm-node', IPFS_GATEWAYS, 'https']) && radios[4]?.text.includes('(off in your order)') === true && radios.slice(0, 4).every((radio) => !radio.text.includes('(off in your order)')), JSON.stringify(radios))
       check('a radio names the type, the source, the record and what the check proves', radios[2]?.text.includes(`${ROW_WORDS['swarm-node'].badge} · ${ROW_WORDS['swarm-node'].source}`) === true && radios[2].text.includes('verified'))
       check('only one radio is a Tab stop, the lit one', await popup.locator('#loading-page [role="radio"][tabindex="0"]').count() === 1 && await popup.locator('#loading-page [role="radio"][aria-checked="true"][tabindex="0"]').count() === 1)
 
@@ -189,7 +189,7 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       check('broken.eth loads from Swarm once its IPFS record cannot be read', await open('broken.eth', 'bzz://broken.eth/', 'broken swarm'))
       popup = await openLoaded(running, chrome)
       const failed = await textOf(popup, '#loaded-from .loaded-failed')
-      check(`the block names Orivon's IPFS node as the source that failed first (${failed})`, failed.startsWith(`${EARLIER_IPFS_WORDS['ipfs-node'].name} could not load it`) && await popup.locator('#loaded-from .loaded-failed.warn .icon-warning').count() === 1)
+      check(`the block names Orivon's IPFS node as the source that failed first (${failed})`, failed.startsWith(`${IPFS_WORDS.node.name} could not load it`) && await popup.locator('#loaded-from .loaded-failed.warn .icon-warning').count() === 1)
       check('and the page that loaded is Swarm', (await textOf(popup, '#loaded-from')).includes(`${ROW_WORDS['swarm-node'].name} · verified`))
       check('no public gateway was asked', publicGateway.requests.length === 0, JSON.stringify(publicGateway.requests))
     } finally {

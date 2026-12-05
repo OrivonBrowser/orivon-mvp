@@ -13,13 +13,13 @@ import type { HostDeps, RunningHost } from '../service.js'
 import { TunnelUnavailable } from '../routed-fetch.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
-import { withIpfsSource } from '../../resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const PUBLIC = '93.184.216.34'
 const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
-const order = (http: 'on' | 'off') => setMode(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'), 'http', http)
+const order = (http: 'on' | 'off') => setMode(withIpfsRows(DEFAULT_LOAD_ORDER, 'gateways'), 'http', http)
 
 function config (fixtures: NonNullable<HostConfig['fixtures']>, overrides: Partial<HostConfig> = {}): HostConfig {
   return { port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, fixtures, loadOrder: order('on'), ...overrides }

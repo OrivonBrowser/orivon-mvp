@@ -2,7 +2,7 @@
 // server nothing checks, and it stands below every source that checks its bytes.
 
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LOAD_ORDER, setMode } from '../resolution/load-order.js'
+import { setMode } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { ResolutionError, SourceHeld } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
@@ -10,6 +10,7 @@ import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { WalkRequest } from '../registry.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE, asIpfsRow } from '../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
@@ -34,11 +35,11 @@ const WEB3 = 'https://reader.example#reader@web3'
 const DECLARED = { type: 'web3', name: 'Reader', source: 'Sites on Ethereum', note: 'not checked: the integration reads the contract', integration: 'Reader' } as const
 
 const registryOf = (sources: Record<string, Source>): ProtocolRegistry =>
-  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...(row === WEB3 ? { installed: DECLARED } : {}) })) })])
+  new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...asIpfsRow(row), ...(row === WEB3 ? { installed: DECLARED } : {}) })) })])
 
 /** The order a fresh profile has once the integration is installed: its row lands after the gateways. */
-const ORDER: readonly LoadRow[] = [...DEFAULT_LOAD_ORDER.slice(0, 5), { id: WEB3, mode: 'on' }, ...DEFAULT_LOAD_ORDER.slice(5)]
-const GATEWAYS_ON = setMode(ORDER, 'ipfs-gateways', 'on')
+const ORDER: readonly LoadRow[] = [...DEFAULT_WITH_IPFS.slice(0, 5), { id: WEB3, mode: 'on' }, ...DEFAULT_WITH_IPFS.slice(5)]
+const GATEWAYS_ON = setMode(ORDER, IPFS_GATEWAYS, 'on')
 
 const request = (overrides: Partial<WalkRequest> = {}): WalkRequest =>
   ({ order: ORDER, signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, loading: () => {}, ...overrides })
@@ -79,16 +80,16 @@ describe('the row the integration reading a contract declares', () => {
 
   it('stands below the gateways: a name with a record of IPFS and one of a contract, whose node cannot serve, opens through the gateways and the contract is never asked', async () => {
     const web3 = readsContract()
-    const gateways = source('ipfs-gateways')
-    const walked = await registryOf({ 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': gateways, [WEB3]: web3 }).walk('a.eth', [contract, ipfsRecord()], request({ order: GATEWAYS_ON }))
-    expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-gateways', record: 'ipfs', checks: 'verified' })
+    const gateways = source(IPFS_GATEWAYS)
+    const walked = await registryOf({ [IPFS_NODE]: source(IPFS_NODE, fails('unavailable')), [IPFS_GATEWAYS]: gateways, [WEB3]: web3 }).walk('a.eth', [contract, ipfsRecord()], request({ order: GATEWAYS_ON }))
+    expect(walked.site.servedFrom).toMatchObject({ source: IPFS_GATEWAYS, record: 'ipfs', checks: 'verified' })
     expect(gateways.calls).toHaveLength(1)
     expect(web3.calls).toEqual([])
   })
 
   it('is tried when every source that checks its bytes could not serve, and then serves with its bytes unchecked', async () => {
-    const walked = await registryOf({ 'ipfs-node': source('ipfs-node', fails('unavailable')), 'ipfs-gateways': source('ipfs-gateways', fails('unavailable')), [WEB3]: readsContract() }).walk('a.eth', [contract, ipfsRecord()], request({ order: GATEWAYS_ON }))
+    const walked = await registryOf({ [IPFS_NODE]: source(IPFS_NODE, fails('unavailable')), [IPFS_GATEWAYS]: source(IPFS_GATEWAYS, fails('unavailable')), [WEB3]: readsContract() }).walk('a.eth', [contract, ipfsRecord()], request({ order: GATEWAYS_ON }))
     expect(walked.site.servedFrom).toMatchObject({ source: WEB3, record: 'web3', checks: 'unchecked' })
-    expect(walked.site.servedFrom?.failed?.map((failure) => failure.source)).toEqual(['ipfs-node', 'ipfs-gateways'])
+    expect(walked.site.servedFrom?.failed?.map((failure) => failure.source)).toEqual([IPFS_NODE, IPFS_GATEWAYS])
   })
 })

@@ -17,7 +17,7 @@ import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 import { GATEWAYS_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { Fetch } from '../../gateways/gateways.js'
-import { withIpfsSource } from '../../resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const NODE = 'http://127.0.0.1:20123'
@@ -60,9 +60,9 @@ interface Holding {
 const isHolding = (held: Holding | Readonly<Record<string, Holding>>): held is Holding => 'files' in held
 
 /** The order of a person who chose the gateways as their IPFS source: the package's node row Off and its gateways row as given. */
-const gatewaysChosen = (mode: 'on' | 'ask' = 'on'): readonly LoadRow[] => withIpfsSource(ipfsOrder('off', mode), 'gateways')
+const gatewaysChosen = (mode: 'on' | 'ask' = 'on'): readonly LoadRow[] => ipfsOrder('off', mode)
 
-const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'), ...rows]
+const orderWith = (...rows: LoadRow[]): readonly LoadRow[] => [...withIpfsRows(DEFAULT_LOAD_ORDER, 'gateways'), ...rows]
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
   return {

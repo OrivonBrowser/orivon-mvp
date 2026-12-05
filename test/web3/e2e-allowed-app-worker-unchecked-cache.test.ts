@@ -17,6 +17,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, run
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { pageValue } from './first-visit-support.js'
 import { chooseLoadFrom, heldQuestion, LOAD_TIMEOUT_MS, offHoldingPage, onHoldingPage, pressHeld, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, visitAndGrant } from './reask-support.js'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 24 + APP_CLOSE_RACE_MS + LOAD_TIMEOUT_MS * 8
 const ORIGIN = 'https://cache.eth/'
@@ -76,7 +77,7 @@ it('[app:allowed-app-worker-cache-from-unchecked-source-never-answers-after-the-
       console.log(`[note] the server was asked ${JSON.stringify(rig.cache.requests.map((request) => request.path))}`)
 
       const askedBefore = rig.cache.requests.length
-      check('the person moves the site back to a checked source', await chooseLoadFrom(running, chrome, 'ipfs-gateways'))
+      check('the person moves the site back to a checked source', await chooseLoadFrom(running, chrome, IPFS_GATEWAYS))
       check('the tab shows the page IPFS gave', (await waitForTab(chrome, { title: 'cache from ipfs' }, LOAD_TIMEOUT_MS)).ok)
       check('the page registers its worker again', await waitFor(async () => await pageValue(running, ORIGIN, 'document.body.dataset.sw ?? null') === 'registered' && await registrations(running) === 1, 30_000))
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)

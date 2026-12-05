@@ -45,6 +45,7 @@ import type { ShownPage } from './protocol-serving-support.js'
 import { FILES_KEPT_MS, HELD_BACK_MS, installedIntegrationId, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
 import type { TrustProvider } from './protocol-trust-support.js'
 import { builtWeb3Packet, packetWeb3Id, request, WEB3_PACKET_SITE, WEB3_ROW_ID, WEB3_ROW_NAME, WEB3_SCHEME } from './web3-protocol-support.js'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const SITE = 'fixturens-resolver.eth'
@@ -204,12 +205,12 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       await go(BOTH)
       const checked = await shownPage(running, chrome, `https://${BOTH}/`, 60_000)
       check(`with no node and the gateways on, a name with a record of IPFS and a record of a contract opens through the gateways, not the contract (${JSON.stringify(checked)})`, checked?.title === 'from ipfs')
-      const arranged = await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: WEB3_ROW, mode: 'on' }, { id: 'ipfs-gateways', mode: 'on' }] })
+      const arranged = await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: WEB3_ROW, mode: 'on' }, { id: IPFS_GATEWAYS, mode: 'on' }] })
       check(`the Web3 row is moved above the gateways (${JSON.stringify(arranged)})`, JSON.stringify(arranged) === '{"ok":true}')
       await go(ALSO)
       const above = await shownPage(running, chrome, `https://${ALSO}/`, 60_000)
       check(`with it above them, a name with both records opens the contract (${JSON.stringify(above)})`, above?.title === 'manual')
-      await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: 'ipfs-gateways', mode: 'on' }, { id: WEB3_ROW, mode: 'on' }] })
+      await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: IPFS_GATEWAYS, mode: 'on' }, { id: WEB3_ROW, mode: 'on' }] })
 
       // ---- 3. a chain the integration does not read ----
       await go(OTHER_CHAIN)

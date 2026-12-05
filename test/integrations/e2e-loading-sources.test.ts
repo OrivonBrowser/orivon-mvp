@@ -26,7 +26,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { installedRow, openIntegrations, SITE, seedInstalled } from '../support/integrations-page-support.js'
 import { selfSigned } from '../support/self-signed.js'
 import { readSiteInfo } from '../web3/record-server-support.js'
-import { EARLIER_IPFS_WORDS } from '../../src/protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_WORDS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const ROWS = '.load-order .lo-row'
 const LOAD_TIMEOUT_MS = 90_000
@@ -73,11 +73,11 @@ function seedSourceFirst (profile: string, declaration: Integration): void {
 /** Moves the installed row, by keyboard, to the place right below the IPFS gateways row. */
 async function moveBelowGateways (view: Page): Promise<void> {
   const start = (await drawnRows(view)).map((row) => row.id)
-  expect(start.indexOf(ROW), `the row starts above the gateways, where the profile left it (${start.join()})`).toBeLessThan(start.indexOf('ipfs-gateways'))
+  expect(start.indexOf(ROW), `the row starts above the gateways, where the profile left it (${start.join()})`).toBeLessThan(start.indexOf(IPFS_GATEWAYS))
   await view.locator(`${ROWS}[data-id="${ROW}"] .drag-grip`).focus()
   for (let presses = 0; presses < MOVE_LIMIT; presses++) {
     const before = (await drawnRows(view)).map((row) => row.id)
-    if (before.indexOf(ROW) === before.indexOf('ipfs-gateways') + 1) break
+    if (before.indexOf(ROW) === before.indexOf(IPFS_GATEWAYS) + 1) break
     await view.keyboard.press('Alt+ArrowDown')
     await waitFor(async () => (await drawnRows(view)).map((row) => row.id).join() !== before.join(), 10_000)
   }
@@ -120,7 +120,7 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
       await moveBelowGateways(loading)
       const rows = await drawnRows(loading)
       const ids = rows.map((row) => row.id)
-      check(`the installed row sits right below the IPFS gateways row (${ids.join(', ')})`, ids.indexOf(ROW) >= 0 && ids.indexOf(ROW) === ids.indexOf('ipfs-gateways') + 1)
+      check(`the installed row sits right below the IPFS gateways row (${ids.join(', ')})`, ids.indexOf(ROW) >= 0 && ids.indexOf(ROW) === ids.indexOf(IPFS_GATEWAYS) + 1)
       const drawn = rows.find((row) => row.id === ROW)
       const host = new URL(mirror.url).host
       check(`it reads the IPFS badge, the name its declaration gave, a verified note naming the server, and on (${JSON.stringify(drawn)})`, drawn?.badge === 'IPFS' && drawn.source === SOURCE_NAME && drawn.note.startsWith('Verified.') && drawn.note.includes(host) && drawn.mode === 'on')
@@ -136,7 +136,7 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
       const info = await readSiteInfo(app, chrome)
       const brought = `IPFS ${SOURCE_NAME}`
       check(`the site info names the installed source as the one that loaded the page, verified (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes(`${brought} · verified`))
-      check('and the gateways as tried first', info.includes('Tried first') && info.includes(`${EARLIER_IPFS_WORDS['ipfs-gateways'].name} could not load it`))
+      check('and the gateways as tried first', info.includes('Tried first') && info.includes(`${IPFS_WORDS.gateways.name} could not load it`))
 
       // A block the installed source changed is refused.
       mirror.tamper('tampered', 'index.html')

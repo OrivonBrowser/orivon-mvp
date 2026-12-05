@@ -27,6 +27,7 @@ import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { launchNode, seam } from './channel-support.js'
 import { launchSites, reaches } from './lifetime-support.js'
 import { leaveBitcoinUnprovided } from './use-support.js'
+import { NODE_ROW_ID } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -68,8 +69,8 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome, '/loading')
-    await setLoadRowMode(page, 'ipfs-node', 'off')
-    expect(await waitFor(async () => (await loadRowMode(page, 'ipfs-node')) === 'off')).toBe(true)
+    await setLoadRowMode(page, NODE_ROW_ID, 'off')
+    expect(await waitFor(async () => (await loadRowMode(page, NODE_ROW_ID)) === 'off')).toBe(true)
 
     await openHealth(page)
     expect(await waitFor(async () => (await cardIds(page)).includes(IPFS_NODE))).toBe(true)
@@ -85,7 +86,7 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
     expect(await page.locator('h2.type-title').textContent()).toBe("Orivon's IPFS node")
 
     await openPlace(page, 'Loading')
-    await setLoadRowMode(page, 'ipfs-node', 'on')
+    await setLoadRowMode(page, NODE_ROW_ID, 'on')
     await openHealth(page)
     expect(await waitFor(async () => !(await cardIds(page)).includes(IPFS_NODE))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')

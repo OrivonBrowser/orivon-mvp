@@ -32,6 +32,7 @@ import { NAME_A, ORIGIN_A, SITE_A } from './protocol-support.js'
 import { readPage } from './protocol-serving-support.js'
 import type { ShownPage } from './protocol-serving-support.js'
 import { request } from './web3-protocol-support.js'
+import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const RESOLVER_SITE = 'fixturens-resolver.eth'
 const RESOLVER_ORIGIN = `https://${RESOLVER_SITE}`
@@ -117,16 +118,16 @@ it('[app:protocol-brings-load-rows] [app:declared-row-follows-its-integration] a
       check(`a fresh profile lists the built-in rows and the rows the packages declare (${JSON.stringify(await idsOf(page))})`, (await idsOf(page)).join() === FRESH_ROW_IDS.join())
       await dragBefore(page, 'swarm-node', 'https')
       await page.mouse.up()
-      const swarmDown = ['owner', 'ipfs-node', ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'swarm-node', 'https', 'http']
+      const swarmDown = ['owner', IPFS_NODE, ETHFS_ROW, IPFS_GATEWAYS, WEB3_ROW, 'swarm-node', 'https', 'http']
       await expectOrder(page, swarmDown)
-      check('the person has the Swarm row among the sources tried last, and it is kept', await waitFor(async () => await savedLoadOrder(app) === `owner:on ipfs-node:on ${ETHFS_ROW}:on ipfs-gateways:ask ${WEB3_ROW}:on swarm-node:on https:on http:off`, 15_000))
+      check('the person has the Swarm row among the sources tried last, and it is kept', await waitFor(async () => await savedLoadOrder(app) === `owner:on ${IPFS_NODE}:on ${ETHFS_ROW}:on ${IPFS_GATEWAYS}:ask ${WEB3_ROW}:on swarm-node:on https:on http:off`, 15_000))
       check('the name resolver is added', await addFrom(app, RESOLVER_ORIGIN) === 'installed')
       check('and the protocol that declares the row', await addFrom(app, ORIGIN_A) === 'installed')
 
       // ---- 2. where the row landed ----
       page = await openIntegrations(app, chrome, '/loading')
       await page.waitForSelector('.load-order .lo-row')
-      const landed = ['owner', 'ipfs-node', ETHFS_ROW, FIXTURE_ROW_ID, 'ipfs-gateways', WEB3_ROW, 'swarm-node', 'https', 'http']
+      const landed = ['owner', IPFS_NODE, ETHFS_ROW, FIXTURE_ROW_ID, IPFS_GATEWAYS, WEB3_ROW, 'swarm-node', 'https', 'http']
       await expectOrder(page, landed)
       check(`the row stands right after the row of its record type, not ahead of it, and above the Swarm row the person had moved down (${JSON.stringify(await idsOf(page))})`, (await idsOf(page)).join() === landed.join())
       check('it starts in the mode its declaration gives', (await loadRowModes(page)).includes(`${FIXTURE_ROW_ID}:${FIXTURE_ROW.mode}`))
@@ -192,13 +193,13 @@ it('[app:protocol-brings-load-rows] [app:declared-row-follows-its-integration] a
       // ---- 6. added again: the row of its record type is where the person put it, and the row lands right after that one ----
       await dragBefore(page, ETHFS_ROW, 'https')
       await page.mouse.up()
-      const moved = ['owner', 'ipfs-node', 'ipfs-gateways', WEB3_ROW, 'swarm-node', ETHFS_ROW, 'https', 'http']
+      const moved = ['owner', IPFS_NODE, IPFS_GATEWAYS, WEB3_ROW, 'swarm-node', ETHFS_ROW, 'https', 'http']
       await expectOrder(page, moved)
       check('the person has the eth:// integration\'s row below the sources tried first', (await idsOf(page)).join() === moved.join())
       check('the protocol is added again', await addFrom(running, ORIGIN_A) === 'installed')
       page = await openIntegrations(running, chrome, '/loading')
       await page.waitForSelector('.load-order .lo-row')
-      const added = ['owner', 'ipfs-node', 'ipfs-gateways', WEB3_ROW, 'swarm-node', ETHFS_ROW, FIXTURE_ROW_ID, 'https', 'http']
+      const added = ['owner', IPFS_NODE, IPFS_GATEWAYS, WEB3_ROW, 'swarm-node', ETHFS_ROW, FIXTURE_ROW_ID, 'https', 'http']
       await expectOrder(page, added)
       check(`the row lands right after the row of its record type, where the person put that one (${JSON.stringify(await idsOf(page))})`, (await idsOf(page)).join() === added.join())
       await go(ADDED_AGAIN)

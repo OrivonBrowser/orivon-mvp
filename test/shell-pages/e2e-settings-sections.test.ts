@@ -18,6 +18,7 @@ import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 import { PAYLOAD_SCHEMA } from '../../src/telemetry/disclosure.js'
 import { NOTICE_VERSION } from '../../src/telemetry/consent.js'
+import { NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -138,8 +139,8 @@ it('summarises the load order, shows the node\'s state, and hides the lookup ser
 
     const loading = await openIntegrations(app, chrome, '/loading')
     expect(await loadRowModes(loading)).toEqual(FRESH_LOAD_ORDER.map((row) => `${row.id}:${row.mode}`))
-    await setLoadRowMode(loading, 'ipfs-node', 'off')
-    expect(await waitFor(async () => (await savedLoadOrder(app))?.includes('ipfs-node:off') === true)).toBe(true)
+    await setLoadRowMode(loading, IPFS_NODE, 'off')
+    expect(await waitFor(async () => (await savedLoadOrder(app))?.includes(`${IPFS_NODE}:off`) === true)).toBe(true)
     // The Web3 section is drawn again in the same tab, from what the table saved.
     const web3 = await openSettings(app, chrome, '/web3')
     await web3.waitForSelector('#row-web3-load-order .value')

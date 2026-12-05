@@ -105,8 +105,8 @@ it('loads a site from the source the person chose for it, which a page cannot ch
       check('the tab reloads from Swarm', (await waitForTab(first.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' })).ok)
       check('the choice is on disk', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
 
-      // A page that sets the header the shell stamps changes nothing: the shell replaces it with the person's choice.
-      const forged = await evaluateInShowing(app, first.chrome, `${ORIGIN}/`, async () => (await fetch('/index.html', { headers: { 'x-orivon-load-from': 'ipfs-gateways', 'x-orivon-cross-check': '1' }, cache: 'no-store' })).text(), 20_000)
+      // A page that sets the header the shell stamps changes nothing: the shell replaces it with the person's choice (the header here names the IPFS package's gateways row, spelled out because the function runs in the page).
+      const forged = await evaluateInShowing(app, first.chrome, `${ORIGIN}/`, async () => (await fetch('/index.html', { headers: { 'x-orivon-load-from': 'https://ipfs.orivon.eth#ipfs@ipfs.gateways', 'x-orivon-cross-check': '1' }, cache: 'no-store' })).text(), 20_000)
       check('a fetch of the page that names another source is still answered from Swarm', forged.includes('pick swarm') && !forged.includes('pick ipfs'))
 
       const profile = userData

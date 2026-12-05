@@ -3,7 +3,6 @@
 // context main would hand it (the row's own word, `node` or `gateways`, for a row of a walk; none for a typed address), over a `fetch` the spec fakes. Nothing here
 // reaches a network.
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
-import { loadRowEntryId } from '../../../../integrations/load-rows.js'
 import type { LoadMode, LoadRow } from '../../../../protocols/resolution/load-order.js'
 import { DEFAULT_LOAD_ORDER } from '../../../../protocols/resolution/load-order.js'
 import type { SchemeClaim } from '../../../../protocols/scheme-claims.js'
@@ -12,14 +11,12 @@ import type { FromHost, HostConfig } from '../../../../protocols/verifier-host/p
 import { startHost } from '../../../../protocols/verifier-host/service.js'
 import type { HostDeps, RunningHost } from '../../../../protocols/verifier-host/service.js'
 import type { SchemeRowSource } from '../../../../protocols/verifier-host/scheme-row-source.js'
-import { GATEWAYS_ROW, IPFS_DECLARATION, IPFS_DECLARATION_ID, IPFS_READER_NAME, IPFS_RECORD, NODE_ROW } from '../declaration.js'
+import { GATEWAYS_ROW, IPFS_DECLARATION, IPFS_READER_NAME, IPFS_RECORD, NODE_ROW } from '../declaration.js'
 import { createIpfsRow } from '../row.js'
+import { GATEWAYS_ROW_ID, IPFS_ORIGIN, NODE_ROW_ID } from './ipfs-rows.test-helpers.js'
 import type { IpfsRow, RowOptions } from '../row.js'
 
-/** The origin the package's page is served at, which its rows' ids are made from. */
-export const IPFS_ORIGIN = 'https://ipfs.orivon.eth'
-export const NODE_ROW_ID = loadRowEntryId(IPFS_ORIGIN, IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW)
-export const GATEWAYS_ROW_ID = loadRowEntryId(IPFS_ORIGIN, IPFS_DECLARATION_ID, IPFS_RECORD, GATEWAYS_ROW)
+export { GATEWAYS_ROW_ID, IPFS_ORIGIN, NODE_ROW_ID }
 
 /** The handles main gives the two rows and the scheme's claim: each maps back to one function of the declaration. */
 export const NODE_HANDLE = 'p00000000a001'
