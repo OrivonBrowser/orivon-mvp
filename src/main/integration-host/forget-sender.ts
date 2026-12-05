@@ -1,6 +1,6 @@
-// The one sender of `OrivonIntegrationHost.onForget`, for every integration: the browser retires the spaces it kept for a site (the person cleared its data or deleted it), and each integration
-// that was handed one of them in a call's context (`IntegrationCallContext.partition`) is told, at most 64 at a time and never one it was not handed. A retirement is owed to the integration
-// from the moment it is made, and stops being owed only when each host that runs says its page's handler received it (the send returns true or settles true): a host that is starting, that
+// The one sender of `OrivonIntegrationHost.onForget`, for every integration: the browser retires the spaces it kept for a site (the person cleared its data or deleted it), and each host of an
+// integration (its own, and each instance on a tunnel's route) that was handed one of them in a call's context (`IntegrationCallContext.partition`) is told, at most 64 at a time and never one it was not handed. A retirement
+// is owed to each host that was handed the stamp from the moment it is made, and stops being owed only when that host, if it runs, says its page's handler received it (the send returns true or settles true): a host that is starting, that
 // was asleep, that exits first or whose page registers no handler hears it at its next start. What a host does with the stamps is its own: it is never told which site a stamp was. When a
 // ledger is given, what was handed and what is owed is kept between runs, so a space handed in an earlier run is told of when it is retired later and Clearing cached data reaches every
 // space ever handed. No Electron.
@@ -11,19 +11,19 @@ import type { TunnelKind } from '../route/route-state.js'
 import { hostIdOf } from './host-pool.js'
 
 /**
- * The most spaces remembered as handed to one integration for a call that only read: the oldest are let go, so a space handed that long ago is not told of, and what it left is a cache for
- * the integration's own store to age out. A space the integration may hold data under (`MAX_KEPT`) is never let go of for one of these.
+ * The most spaces remembered as handed to one host for a call that only read: the oldest are let go, so a space handed that long ago is not told of, and what it left is a cache for
+ * the host's own store to age out. A space the host may hold data under (`MAX_KEPT`) is never let go of for one of these.
  */
 export const MAX_HANDED = 4096
-/** The most spaces remembered as handed to one integration for a call that may leave data under it (a write through a module that reaches a store of files, a page load): the oldest is let go of past it. */
+/** The most spaces remembered as handed to one host for a call that may leave data under it (a write through a module that reaches a store of files, a page load): the oldest is let go of past it. */
 export const MAX_KEPT = 4096
 /** The most spaces held for one host that has not heard them: past it the host is owed the one clear instead, which retires every stamp, so none is dropped unsaid. */
 export const MAX_OWED = 4096
 
-/** The most integrations whose handed spaces are kept: the one handed to least recently is let go of past it. */
+/** The most hosts whose handed spaces are kept, and the most integrations whose instances are remembered: the one handed to least recently is let go of past it. */
 export const MAX_LEDGER_PRINCIPALS = 1024
 
-/** The most hosts a ledger holds as owed the clear: each of `MAX_LEDGER_PRINCIPALS` integrations has its own host and one on each tunnel's route, and the newest are kept past it. */
+/** The most hosts a ledger holds as owed the clear: an integration has its own host and one on each tunnel's route, for each of `MAX_LEDGER_PRINCIPALS` integrations, and the newest are kept past it. */
 export const MAX_OWED_CLEARS = MAX_LEDGER_PRINCIPALS * (TUNNEL_KINDS.length + 1)
 
 /** The most instances on a tunnel's route (hosts of their own, beside the integration's own host) remembered for one integration. */
