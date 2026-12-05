@@ -58,7 +58,8 @@ exporting it. The component is the only party that knows which of its data is pe
   instance starts while an erasure runs or waits.
 - A call that carries a stamp and waits in main (behind the window of calls the integration is handed at once, or for a host that is
   starting) is ended `unavailable` when the stamp is retired before the call is posted, by the channel in main, for a page host and a
-  component alike: the integration is never told a retired stamp again, so a call posted after it would write what nothing erases.
+  component alike: the integration is never told a retired stamp again, so a call posted after it would write what nothing erases. A call
+  that waits for a host that is asleep is named its stamp once the host runs, after the host was told what it was owed.
 - The package stays `orivon:integration@0.1.0`: a component's imports and exports are matched by their versioned name, so a
   new interface in the same version is read by name where it exists and never reached where it does not, while a new
   package version would stop every built component matching.

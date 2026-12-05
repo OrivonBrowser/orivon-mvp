@@ -43,7 +43,8 @@ export interface IntegrationProviderOptions {
   readonly serves?: (parties: ServedParties) => TunnelKind | undefined
   /**
    * The stamp of the space the browser keeps for the site `parties` is, handed on as `IntegrationCallContext.partition`; none for a call the browser or an integration made on its own behalf.
-   * Asked before the host is, and a throw refuses the call `unavailable`: a call its site cannot be named a space for starts nothing and the router walks on.
+   * Asked before the host is started, and a throw refuses the call `unavailable`: a call its site cannot be named a space for starts nothing and the router walks on. Asked again once the host's channel is held, and that answer is the stamp the call carries, so the
+   * stamp of a call that waited for a sleeping host is never one retired while it waited; a throw then is the same refusal.
    */
   readonly partitionOf?: (parties: ServedParties, call: { readonly code: string, readonly writes: boolean }) => string | undefined
   /** Told each stamp `partitionOf` hands `principal`, so the one sender of what the browser retired (`../integration-host/forget-sender.ts`) tells it of those and no other. */
@@ -149,12 +150,24 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
       // Nothing has left yet, so a refusal is `unavailable` even for a write: `timeout` would end the router's walk before a provider that can carry the call.
       const parties = options.partiesOf(context)
       const route = parties === undefined ? undefined : options.serves?.(parties)
-      const partition = parties === undefined ? undefined : spaceOf(options, parties, { code, writes: writes(options.registry, code, fn) })
+      const asked = { code, writes: writes(options.registry, code, fn) }
+      // A site whose space cannot be named starts no host: the stamp is asked for here only to find that out, and its answer is dropped, because the host may take long to start and a space can be retired meanwhile.
+      if (parties !== undefined) spaceOf(options, parties, asked)
+      let unnamed: unknown
       try {
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const serves: CallContext = { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal, route)
-        if (partition !== undefined) options.handed?.(principal, partition, { code, writes: writes(options.registry, code, fn) })
+        // The stamp the call carries is named only now that the host's channel is held, in the step in which the channel takes its note of what was retired: what the host was told while it started is already counted there,
+        // and a space retired meanwhile has a new stamp. Named before the wait, the stamp of a call a Clear or a Delete overtook would reach the host after it, and the host is told only of the stamps it was handed.
+        let partition: string | undefined
+        try {
+          partition = spaceOf(options, parties, asked)
+        } catch (error) {
+          unnamed = error
+          throw error
+        }
+        if (partition !== undefined) options.handed?.(principal, partition, asked)
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)
@@ -177,6 +190,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         }
         return value
       } catch (error) {
+        // Nothing has been sent when a space could not be named, so the walk goes on even for a write.
+        if (error === unnamed) throw error
         if (isDeclined(error)) throw declinedCall()
         if (isLimited(error)) throw limitedCall()
         // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.
