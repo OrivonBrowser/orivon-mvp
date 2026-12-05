@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, manifestWith, okSecureSocket, okSocket } from './index.test-helpers.js'
+import { APP, manifestWith, okSecureSocket, okSocket, okUdpSocket } from './index.test-helpers.js'
 import { echoServer, recordedRoute, registerAndGrant, routedBroker } from './net-route.test-helpers.js'
 import type { EchoServer } from './net-route.test-helpers.js'
 import type { DialedSecureSocket, DialedSocket } from '../broker-contracts.js'
@@ -131,6 +131,21 @@ describe('the loopback rule of a host instance', () => {
     expect(deps.dial).not.toHaveBeenCalled()
     expect(deps.dialSecure).not.toHaveBeenCalled()
     expect(route.connects).toEqual([])
+  })
+
+  it('refuses a datagram to a listener Orivon runs itself, and a bind of a port held for another principal, to an instance on a route as to the broker\'s own net', async () => {
+    const OWN_PORT = 23456
+    const send = vi.fn(async () => ({ sent: true as const }))
+    const bind = vi.fn(async () => okUdpSocket({ send }))
+    const broker = routedBroker(undefined, { bind, ownLoopbackPort: (port: number) => port === OWN_PORT })
+    const hosts = ['127.0.0.1', 'localhost']
+    await registerAndGrant(broker, { net: { udp: { bind: { local: ['20000-32767'] }, send: hosts.map((host) => `${host}:20000-32767`) } } }, [['udp.bind.local', ['20000-32767']], ['udp.send', hosts.map((host) => `${host}:20000-32767`)]])
+    for (const instance of [broker.netOn({ loopbackGate: () => true }), broker.netOn({ routeFor: () => undefined, loopbackGate: () => true })]) {
+      const socket = await instance.udpBind(APP, { port: 0, scope: 'local' })
+      for (const address of hosts) expect(await socket.send({ data: new Uint8Array([1]), address, port: OWN_PORT, family: 'IPv4' }), address).toEqual({ sent: false, code: 'denied' })
+      expect((await rejection(instance.udpBind(APP, { port: OWN_PORT, scope: 'local' }))).code).toBe('denied')
+    }
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('does not look at a port of any other host: a gate never refuses a name that is no address of this machine', async () => {

@@ -65,9 +65,10 @@ does not cover.
 **[`own-loopback.ts`](own-loopback.ts) is the exclusion a loopback grant never overrides.** The
 loopback listeners Orivon runs (the verifier, held local nodes, route fronts) are kept from pages by
 a webRequest gate that an `orivon.net` socket never passes through, so `connect` and `connectSecure`
-refuse this machine on those ports after the grant check. The held ports come from the caller
+refuse this machine on those ports after the grant check, and a datagram a bound UDP socket sends is held to the same rule per datagram. A UDP bind of a port held for another principal (an installed
+integration's declared listener ports) is refused too, so a socket never takes the place of the listener it was declared for; TCP `listen` has no such refusal. The held ports come from the caller
 (`CreateBrokerOptions.ownLoopbackPort`), because they live in the main process and change while it
-runs.
+runs. The nodes' held ports are their HTTP API ports, and no held port is a UDP listener of Orivon's own: a node binds its UDP sockets through `orivon.net.udpBind` inside the ranges its declaration lists.
 
 **[`picker-blocklist.ts`](picker-blocklist.ts) lets the account's own temporary folder through the
 system-folder rule.** macOS keeps it at `/var/folders/...`, and `/var` is a symlink into
