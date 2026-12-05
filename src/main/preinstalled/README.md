@@ -27,8 +27,8 @@ that the row is an added copy like any other: it follows the site's name to new 
 **What it depends on.** [`../integrations/`](../integrations/) (the install runner, the bundle store, the grant and registry stores, the owed
 list), [`../shipped-bundle/`](../shipped-bundle/) (the files served as the site, and the hash of the files its manifest lists), [`../diagnostics/`](../diagnostics/) (`noteProblem`), [`../../loader/`](../../loader/), [`../../broker/policy/`](../../broker/policy/).
 
-**What it must never import.** The renderer, the preload, IPC or the install test hook. Nothing outside this folder but the subsystem file named
-above may import it: the files' source and the answered-as-drawn path are handed to the runner here and are never a field of an install
+**What it must never import.** The renderer, the preload, IPC or the install test hook. Of `src/main`, `src/preload`, `src/renderer`, `src/shared`, `src/broker`, `src/contracts` and `src/packages`, nothing outside this folder but the subsystem file named
+above may import it (the build's bundle script and the tests outside `src/` read some of its files): the files' source and the answered-as-drawn path are handed to the runner here and are never a field of an install
 request, so no page, IPC message or test hook can take them. `tests/no-reach.test.ts` fails when a file of the request path names them.
 
 **Owner stream.** `integrations`.
