@@ -5,7 +5,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { NOTES_SITE, notesSiteBundle } from '../apps/integrations/notes-site/site.mjs'
 import { seam } from './install-seam-support.js'
@@ -38,7 +38,7 @@ export async function launchNotes (): Promise<NotesRun> {
   const rig = await startRig({ v1: await withDeclaredTree(notesSiteBundle()) }, {})
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: { [NOTES_SITE]: 'v1' } })
+    app = await launchPhase(rig, { names: { [NOTES_SITE]: 'v1' }, owners: ownedByPublisher(NOTES_SITE) })
     // A network node may use only a code whose definition the browser holds, so each standard goes in before the page that answers it.
     for (const id of ['notes-standard', 'notes', 'scribe-standard', 'scribe']) {
       const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, [id])
