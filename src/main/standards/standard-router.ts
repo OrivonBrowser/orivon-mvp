@@ -476,6 +476,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         ? undefined
         : {
             caller: served.caller,
+            ...(served.root === undefined ? {} : { root: served.root }),
             ...(served.onBehalfOf === undefined ? {} : { onBehalfOf: served.onBehalfOf }),
             ...(served.page === undefined ? {} : { page: served.page }),
             ...(served.sender === undefined ? {} : { sender: served.sender }),

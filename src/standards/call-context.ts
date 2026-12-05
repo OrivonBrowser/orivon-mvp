@@ -63,6 +63,11 @@ export type ChainLines = (detail: string, fraction?: number) => void
 
 export interface CallContext {
   readonly caller: Principal
+  /**
+   * The principal that made the first call of the chain, set on every call made inside it (`nested`) and absent on the first call, whose `caller` it is. Whom the chain serves
+   * is `onBehalfOf`, a line for the status; this is the principal itself, which a space the browser keeps for a site is decided by.
+   */
+  readonly root?: Principal
   /** Whom the chain serves ("the load of bisq.eth"), kept for the status line and the integration's page. */
   readonly onBehalfOf?: string
   /** The web contents of the page that started the chain, when a page did: the tab whose tunnel choice the chain's reads follow. */
@@ -118,6 +123,7 @@ export function nested (parent: CallContext, caller: Principal, now: number, hop
     ok: true,
     context: {
       caller,
+      root: parent.root ?? parent.caller,
       ...(parent.onBehalfOf === undefined ? {} : { onBehalfOf: parent.onBehalfOf }),
       ...(parent.sender === undefined ? {} : { sender: parent.sender }),
       ...(parent.lane === undefined ? {} : { lane: parent.lane }),
