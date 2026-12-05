@@ -152,7 +152,9 @@ const MAX_CODE_DEPTH = 3
  * Whether the entry reads through a node of a chain: it uses a code of one itself (`usesChainNode`), or it uses a code that an integration of `entries` provides and that one reads through a
  * node, to `MAX_CODE_DEPTH` integrations deep. A resolver that reads a chain through another integration's code answers from its cache without a node in its own declaration, so its
  * answer is held as the nodes it may have read through are. Decided from the codes the declarations use and provide, never from who a row is; each integration is followed once, so a loop ends.
- * A chain longer than the bound is held as a node read: providers the walk reached and did not look at are not known to read through none.
+ * A chain longer than the bound is held as a node read: providers the walk reached and did not look at are not known to read through none. So is a used code that no installed integration
+ * provides, optional or not: the resolver's cache may have been filled while a provider that read through a node was installed, and removing it leaves the cache and nothing to look at.
+ * Such a page is held at Level 2 at most for as long as a use is unmet.
  */
 export function readsThroughNodeVia (entry: IntegrationEntry, entries: readonly IntegrationEntry[], view: Pick<StandardRegistryView, 'lookup'> | undefined): boolean {
   const seen = new Set<string>([entry.id])
@@ -162,8 +164,10 @@ export function readsThroughNodeVia (entry: IntegrationEntry, entries: readonly 
     const next: IntegrationEntry[] = []
     for (const each of level) {
       for (const { code } of entryUses(each)) {
-        for (const provider of entries) {
-          if (seen.has(provider.id) || !entryProvides(provider).some((provided) => satisfiesCode(provided, code))) continue
+        const providers = entries.filter((provider) => entryProvides(provider).some((provided) => satisfiesCode(provided, code)))
+        if (providers.length === 0) return true
+        for (const provider of providers) {
+          if (seen.has(provider.id)) continue
           seen.add(provider.id)
           next.push(provider)
         }
