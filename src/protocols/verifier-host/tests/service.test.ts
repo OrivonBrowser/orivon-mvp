@@ -467,6 +467,7 @@ describe('a source set to Ask', () => {
     expect(anchor).not.toBeNull()
     const href = (anchor?.[2] ?? '').replaceAll('&#38;', '&')
     expect(href).toMatch(/^\/\.orivon\/load-through\?source=[^&]+&token=/)
+    expect(asked.body).toContain('Load from Orivon&#39;s Swarm node once')
     // The token is for this row: pressed as another row's source it is refused.
     expect((await get(host.port, 'swarm.eth', href.replace(/source=[^&]+/, 'source=ipfs-gateways'), undefined, { ...PRESS })).status).toBe(403)
   })
