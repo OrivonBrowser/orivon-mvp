@@ -4,7 +4,7 @@
 
 import type { StepReport } from '../resolution/progress.js'
 import { GATHER_FAILURES, MAX_GATHER_MS } from './protocol.js'
-import type { FromHost, GatherFailure, ProtocolCall, ToHost } from './protocol.js'
+import type { FromHost, GatherFailure, ProtocolCall, ToHost, TunnelRoute } from './protocol.js'
 
 /** How long past its own deadline a call waits for main's answer before it counts as lost. */
 const REPLY_GRACE_MS = 2_000
@@ -30,6 +30,8 @@ export interface ProtocolAsk {
   readonly deadlineMs: number
   /** The scope of the load, as the shell stamped it on the request: main takes a call to a row a site serves for its own pages only with the live token of that site's scope. */
   readonly scope?: string
+  /** The tunnel the load's website has on by itself: main asks the integration's instance on that route. Absent: no tunnel of its own. */
+  readonly route?: TunnelRoute
   /** The step the load lists for this call: the row's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
   readonly report?: StepReport
 }
@@ -77,7 +79,7 @@ export function createProtocolAsker (post: (message: FromHost) => void): Protoco
           settle(() => { reject(new ProtocolCallFailed('timeout', 'the integration did not answer in time')) })
         }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })
-        post({ type: 'protocol-call', id, row: ask.row, scheme: ask.scheme, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.scope === undefined ? {} : { scope: ask.scope }), ...(ask.report === undefined ? {} : { progress: true as const }) })
+        post({ type: 'protocol-call', id, row: ask.row, scheme: ask.scheme, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.scope === undefined ? {} : { scope: ask.scope }), ...(ask.route === undefined ? {} : { route: ask.route }), ...(ask.report === undefined ? {} : { progress: true as const }) })
       })
     },
     progress (message) {

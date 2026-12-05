@@ -158,6 +158,20 @@ describe('a tunnel\'s website and a declaration that serves a row that reaches t
     expect(reader.calls).toContain('gateways:mount')
     expect(gw.requests.length).toBeGreaterThan(0)
     expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
+    // Every call of the load, the reads of its mount among them, asks the integration on the tunnel's route.
+    expect(reader.routes.length).toBeGreaterThan(0)
+    expect(reader.routes.every((call) => call.endsWith('@nym'))).toBe(true)
+    expect(reader.routes).toContain('gateways:read@nym')
+  })
+
+  it('asks the integration on no tunnel for a website on none', async () => {
+    const { host, reader } = await started(true, { tunnelSitesReadNodes: {} })
+    const direct = await new Promise<{ status: number }>((resolve, reject) => {
+      request({ host: '127.0.0.1', port: host.port, path: '/', servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', ...DOCUMENT } }, (res) => { res.resume(); res.on('end', () => { resolve({ status: res.statusCode ?? 0 }) }) }).on('error', reject).end()
+    })
+    expect(direct.status).toBe(200)
+    expect(reader.routes.length).toBeGreaterThan(0)
+    expect(reader.routes.every((call) => call.endsWith('@direct'))).toBe(true)
   })
 
   it('refuses the node\'s row for a tunnel the nodes do not run through, though they run through another, and still offers the gateways', async () => {

@@ -73,6 +73,8 @@ export interface IpfsWorld {
   readonly attach: (host: RunningHost) => void
   /** The calls the host made to the reader, in order, as `<row's own word or typed>:<function>`. */
   readonly calls: string[]
+  /** The tunnel each call named, in order (`undefined`: none), as `<row's own word or typed>:<function>@<route>`: the instance main asks is the one on that route. */
+  readonly routes: string[]
   /** The key of the profile space each `mount` the host asked for was made under, in order: a site read on another route is mounted under another. */
   readonly mounts: string[]
 }
@@ -85,6 +87,7 @@ export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, orde
   const row = createIpfsRow(options)
   const calls: string[] = []
   const mounts: string[] = []
+  const routes: string[] = []
   const stoppable = new Map<number, AbortController>()
   let running: RunningHost | undefined
   const answer = async (message: Extract<FromHost, { type: 'protocol-call' }>): Promise<void> => {
@@ -93,6 +96,7 @@ export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, orde
     stoppable.set(message.id, controller)
     const context = { depth: 1, deadlineAt: Infinity, signal: controller.signal, use: (async () => { throw new Error('no use') }) as never, progress: () => {}, ...(own === undefined ? {} : { row: own }) } as unknown as IntegrationCallContext
     calls.push(`${own?.own ?? 'typed'}:${message.call.fn}`)
+    routes.push(`${own?.own ?? 'typed'}:${message.call.fn}@${message.route ?? 'direct'}`)
     const { call } = message
     if (call.fn === 'mount') mounts.push(call.partition)
     try {
@@ -111,6 +115,7 @@ export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, orde
   return {
     row,
     calls,
+    routes,
     mounts,
     config: { protocolRows: ipfsRowSources(reaching), protocolSchemes: ipfsClaims(reaching), loadOrder: order },
     post: (forward) => (message) => {
