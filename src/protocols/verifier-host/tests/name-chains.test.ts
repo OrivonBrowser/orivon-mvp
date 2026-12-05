@@ -168,34 +168,58 @@ describe('the outcome of a name', () => {
   })
 })
 
-describe('the fixture seam of a test build, ahead of every group', () => {
+describe('the fixture seam of a test build, in place of a row at its turn', () => {
   const seam = createFixtureSeam({ 'fixture.sol': `ipfs://${CID}`, 'fixture.eth': `ipfs://${CID}`, 'fixture.xyz': `ipfs://${CID}` })
 
-  /** The chains with the seam (or none), and every call the rows were asked, whole. */
-  function over (entries: readonly NameChainEntry[], fixtures: typeof seam | null = seam, extra: Partial<Parameters<typeof createNameChains>[2]> = {}) {
+  /** The chains with the seam (or none), the answers each handle gives (nothing by default), and every call the rows were asked, whole. */
+  function over (entries: readonly NameChainEntry[], fixtures: typeof seam | null = seam, answers: Record<string, unknown> = {}) {
     const calls: Array<{ readonly provider: string, readonly route?: string }> = []
-    const asker = { ask: async (call: { readonly provider: string, readonly route?: string }) => { calls.push(call); return NOTHING } }
+    const asker = { ask: async (call: { readonly provider: string, readonly route?: string }) => { calls.push(call); return answers[call.provider] ?? NOTHING } }
     const protocols = [defineProtocol(ETH, { resolvers: [{ id: 'built-in', namespaces: ['.eth'], resolve: async () => [] } as NameResolver] }), defineProtocol(SOL, { resolvers: [] })]
-    const chains = createNameChains(protocols, createIntegrationNames(entries, asker as never), { ...ROUTE, ...(fixtures === null ? {} : { fixtures }), ...extra })
+    const chains = createNameChains(protocols, createIntegrationNames(entries, asker as never), { ...ROUTE, ...(fixtures === null ? {} : { fixtures }) })
     return { chains, calls, registry: new ProtocolRegistry(chains.protocols) }
   }
 
-  it('answers a name its map holds before every row of its group, in a namespace no built-in resolver serves, and asks none of the rows', async () => {
-    const { chains, calls } = over([row('.sol', 'r1'), row('.sol', 'r2')])
-    expect(await chains.outcome('fixture.sol')).toEqual({ kind: 'content' })
+  it('answers in the place of the host\'s own row: a row above it is asked first, and the seam answers when it has nothing', async () => {
+    const { chains, calls, registry } = over([row('.eth', 'r1'), ENS_ROW])
+    expect(await chains.outcome('fixture.eth')).toEqual({ kind: 'content' })
+    expect(calls.map((call) => call.provider)).toEqual(['r1'])
+    expect(await registry.resolve('fixture.eth')).toMatchObject({ row: 'r0' })
+  })
+
+  it('is never asked ahead of a row the person put above the host\'s own: that row answers the name', async () => {
+    const { chains, calls, registry } = over([row('.eth', 'r1'), ENS_ROW], seam, { r1: FOUND })
+    expect(await chains.outcome('fixture.eth')).toEqual({ kind: 'content' })
+    expect(calls.map((call) => call.provider)).toEqual(['r1'])
+    expect(await registry.resolve('fixture.eth')).toMatchObject({ row: 'r1' })
+  })
+
+  it('asks no row below the one it stands in for, as the host\'s own resolvers would have ended the chain', async () => {
+    const { chains, calls, registry } = over([ENS_ROW, row('.eth', 'r1')])
+    expect(await chains.outcome('fixture.eth')).toEqual({ kind: 'content' })
     expect(calls).toEqual([])
+    expect(await registry.resolve('fixture.eth')).toMatchObject({ row: 'r0' })
+  })
+
+  it('does not answer where the row it stands in for is off or the chain ends at the engine before it, as the host\'s own resolvers would not', async () => {
+    expect(await over([row('.eth', 'r0', { own: true, state: 'off' })]).chains.outcome('fixture.eth')).toEqual({ kind: 'stop', reason: 'not-found' })
+    expect(await over([{ namespace: '.eth', kind: 'engine' }, ENS_ROW]).chains.outcome('fixture.eth')).toEqual({ kind: 'engine' })
+  })
+
+  it('stands in for the last row of a group with no row of the host\'s own, so every row above it answers first', async () => {
+    const both = over([row('.sol', 'r1'), row('.sol', 'r2')])
+    expect(await both.chains.outcome('fixture.sol')).toEqual({ kind: 'content' })
+    expect(both.calls.map((call) => call.provider)).toEqual(['r1'])
+    const above = over([row('.sol', 'r1'), row('.sol', 'r2')], seam, { r1: FOUND })
+    expect(await above.registry.resolve('fixture.sol')).toMatchObject({ records: [{ pointer: { kind: 'ipfs' } }] })
+    expect(above.calls.map((call) => call.provider)).toEqual(['r1'])
+    expect(await over([row('.sol', 'r1')]).chains.outcome('fixture.sol')).toEqual({ kind: 'content' })
   })
 
   it('leaves every other name of the group to its rows, as they were', async () => {
     const { chains, calls } = over([row('.sol', 'r1')])
     expect(await chains.outcome('other.sol')).toEqual({ kind: 'stop', reason: 'not-found' })
     expect(calls.map((call) => call.provider)).toEqual(['r1'])
-  })
-
-  it('is ahead of an installed row above the host\'s own, which a name it holds never reaches', async () => {
-    const { chains, calls } = over([row('.eth', 'r1'), ENS_ROW])
-    expect(await chains.outcome('fixture.eth')).toEqual({ kind: 'content' })
-    expect(calls).toEqual([])
   })
 
   it('is credited to the handle of the host\'s own row when the group has one, and to none when it has not', async () => {
@@ -206,7 +230,7 @@ describe('the fixture seam of a test build, ahead of every group', () => {
     expect(found).not.toHaveProperty('row')
   })
 
-  it('has no say where a name has no group to be ahead of, though its map holds the name: it goes to the engine, as every name with no resolver does', async () => {
+  it('has no say where a name has no group to take a turn in, though its map holds the name: it goes to the engine, as every name with no resolver does', async () => {
     const { chains } = over([row('.sol', 'r1')])
     expect(await chains.outcome('fixture.xyz')).toEqual({ kind: 'engine' })
   })
@@ -215,6 +239,9 @@ describe('the fixture seam of a test build, ahead of every group', () => {
     const { chains, calls } = over([row('.sol', 'r1')], null)
     expect(await chains.outcome('fixture.sol')).toEqual({ kind: 'stop', reason: 'not-found' })
     expect(calls.map((call) => call.provider)).toEqual(['r1'])
+    const ens = over([row('.eth', 'r1'), ENS_ROW], null)
+    expect(await ens.chains.outcome('fixture.eth')).toEqual({ kind: 'stop', reason: 'not-found' })
+    expect(ens.calls.map((call) => call.provider)).toEqual(['r1'])
   })
 })
 

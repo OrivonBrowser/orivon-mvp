@@ -134,7 +134,7 @@ export function ensOrOff (over: NameResolver, off: NameResolver, hasNodes: () =>
 /** The reason given when the host has no light client and main said nothing more. */
 export const LIGHT_CLIENT_NOT_RUNNING = 'Helios, the Ethereum light client, is not running, so no .eth or .og name can be verified'
 
-/** A test build's fixture names, asked ahead of the rows of any group (`name-chains.ts`); none in any other build, so a release has no seam at all. */
+/** A test build's fixture names, answered in place of a row of a group at that row's turn (`name-chains.ts`); none in any other build, so a release has no seam at all. */
 export function fixtureSeamOf (config: Pick<HostConfig, 'fixtures'>, deps: Pick<HostDeps, 'fixturesAllowed' | 'post'>): FixtureSeam | undefined {
   return config.fixtures === undefined || !deps.fixturesAllowed ? undefined : createFixtureSeam(config.fixtures, deps.post)
 }
