@@ -126,6 +126,7 @@ export const brokerIpcSubsystem: Subsystem = {
       proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url)),
       // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12). So are the ports an installed integration's declaration lists for its page's listeners,
       // held for that integration alone: another principal's `localhost:*` never reaches them. The rows are read at every ask, and a registry that is not up holds none.
+      heldPortsChanged: (listener) => ctx.integrations?.onChange(listener) ?? (() => {}),
       ownLoopbackPort: ownLoopbackPortCheck({
         verifier: verifierPorts,
         nodes: heldNodePorts,

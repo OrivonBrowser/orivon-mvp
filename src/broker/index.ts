@@ -115,6 +115,8 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // `listen` pushed this file past Rule 2's 500 lines -- see that file's own
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
+  // A port is held for another principal from the moment its integration declares it, which can be after a listener was opened there: that listener is ended, as one opened later is refused.
+  deps.heldPortsChanged?.(() => { listeners.endWhere((origin, port) => deps.ownLoopbackPort?.(port, origin) === true) })
   const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, socketAllowance: socketAllowanceSync })
   /**
    * `net` for a host that has its own route and loopback rule: the same grants, handles, allowance and listeners, so nothing but where its connections leave

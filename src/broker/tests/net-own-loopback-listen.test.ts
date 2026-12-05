@@ -124,3 +124,53 @@ describe('a refusal of a held port reads as any other refusal of a bind', () => 
     }
   })
 })
+
+// A port becomes held when an integration is installed or updated to declare it, which can be after another principal opened a listener there: the
+// registry tells the broker, which ends every other principal's listener on a port that is now held for someone else.
+describe('a port that becomes held ends the listeners other principals already have on it', () => {
+  function declaring () {
+    const declared: Array<{ principal: string, lo: number, hi: number }> = []
+    const subscribers = new Set<() => void>()
+    return {
+      ownLoopbackPort: ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => declared, routeFront: () => false }),
+      heldPortsChanged: (listener: () => void) => { subscribers.add(listener); return () => { subscribers.delete(listener) } },
+      declare: (principal: string, lo: number, hi = lo) => {
+        declared.push({ principal, lo, hi })
+        for (const listener of [...subscribers]) listener()
+      }
+    }
+  }
+
+  it('ends the listeners of a site and of another integration on it, plain and secure, and keeps the declaring integration\'s own and every other port', async () => {
+    const world = declaring()
+    const opened: Array<{ port: number, destroy: ReturnType<typeof vi.fn> }> = []
+    const open = (port: number) => { const destroy = vi.fn(); opened.push({ port, destroy }); return destroy }
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo, destroy: open(ranges[0]!.lo) }))
+    const listenSecure = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedSecureServer({ localPort: ranges[0]!.lo, destroy: open(ranges[0]!.lo) }))
+    const broker = await holders({ listen, listenSecure, ownLoopbackPort: world.ownLoopbackPort, heldPortsChanged: world.heldPortsChanged })
+
+    const site = await broker.net.listen(APP, { port: DECLARED, scope: 'local' })
+    await broker.net.listenSecure(PEER, { port: DECLARED, scope: 'local', ...TLS })
+    await broker.net.listen(PEER, { port: DECLARED + 1, scope: 'local' })
+    await broker.net.listen(NODE, { port: DECLARED, scope: 'local' })
+    expect(opened.map((one) => one.destroy.mock.calls.length)).toEqual([0, 0, 0, 0])
+
+    world.declare(NODE, DECLARED)
+
+    expect(opened.map((one) => one.destroy.mock.calls.length), 'the site\'s and the other integration\'s listeners on the port are ended, nothing else').toEqual([1, 1, 0, 0])
+    await expect(site.closed, 'the site learns its listener was refused').rejects.toMatchObject({ code: 'denied' })
+    // Ended once: another change of the declarations has nothing left to end.
+    world.declare(NODE, DECLARED + 100)
+    expect(opened.map((one) => one.destroy.mock.calls.length)).toEqual([1, 1, 0, 0])
+  })
+
+  it('ends nothing when a change holds no port a listener is on', async () => {
+    const world = declaring()
+    const destroy = vi.fn()
+    const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo, destroy }))
+    const broker = await holders({ listen, ownLoopbackPort: world.ownLoopbackPort, heldPortsChanged: world.heldPortsChanged })
+    await broker.net.listen(APP, { port: DECLARED + 1, scope: 'local' })
+    world.declare(NODE, DECLARED)
+    expect(destroy).not.toHaveBeenCalled()
+  })
+})

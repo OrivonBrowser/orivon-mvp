@@ -131,7 +131,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkBind(patterns, listened.localPort).allowed
       })
-      forgets.push(listeners.add(key, listened.localPort))
+      forgets.push(listeners.add(key, listened.localPort, () => { handleTable.fail(key, entry.id, 'denied') }))
       if (track !== undefined) forgets.push(track(listened, scope))
 
       // `highWaterMark: 0`: handle-contracts.md's "TcpServer" section --

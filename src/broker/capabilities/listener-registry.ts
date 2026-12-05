@@ -19,8 +19,13 @@ export interface SecureListenerEntry {
 
 /** Built once by ../index.ts and handed to both `net.ts` (writes) and `embed.ts` (reads). */
 export interface ListenerRegistry {
-  /** Records `origin` (already canonical) as holding `port`; the returned function forgets it, and is safe to call twice. */
-  readonly add: (origin: string, port: number) => () => void
+  /**
+   * Records `origin` (already canonical) as holding `port`; the returned function forgets it, and is safe to call twice. `end`, when given, ends this listener
+   * (`endWhere`); it is never called once the listener is forgotten.
+   */
+  readonly add: (origin: string, port: number, end?: () => void) => () => void
+  /** Ends every listener recorded with an `end` for which `held(origin, port)` is true, each once: a listener that throws is skipped. Returns how many it called. */
+  readonly endWhere: (held: (origin: string, port: number) => boolean) => number
   readonly holds: (origin: string, port: number) => boolean
   /**
    * Calls `listener(origin, port)` each time the count for a port reaches
@@ -42,6 +47,7 @@ export function createListenerRegistry (): ListenerRegistry {
   const ports = new Map<string, Map<number, number>>()
 
   const subscribers = new Set<(origin: string, port: number) => void>()
+  const endings = new Set<{ readonly origin: string, readonly port: number, readonly end: () => void }>()
   const secure = new Map<string, Set<SecureListenerEntry>>()
 
   function announce (origin: string, port: number): void {
@@ -54,14 +60,17 @@ export function createListenerRegistry (): ListenerRegistry {
     }
   }
 
-  function add (origin: string, port: number): () => void {
+  function add (origin: string, port: number, end?: () => void): () => void {
     const byPort = ports.get(origin) ?? new Map<number, number>()
     ports.set(origin, byPort)
     byPort.set(port, (byPort.get(port) ?? 0) + 1)
+    const ending = end === undefined ? undefined : { origin, port, end }
+    if (ending !== undefined) endings.add(ending)
     let forgotten = false
     return () => {
       if (forgotten) return
       forgotten = true
+      if (ending !== undefined) endings.delete(ending)
       const left = (byPort.get(port) ?? 1) - 1
       if (left > 0) {
         byPort.set(port, left)
@@ -92,6 +101,19 @@ export function createListenerRegistry (): ListenerRegistry {
     add,
     addSecure,
     secureOf,
+    endWhere: (held) => {
+      let ended = 0
+      for (const ending of [...endings]) {
+        if (!endings.has(ending) || !held(ending.origin, ending.port)) continue
+        ended += 1
+        try {
+          ending.end()
+        } catch {
+          // One listener that cannot be ended must not keep the others on a held port.
+        }
+      }
+      return ended
+    },
     holds: (origin, port) => ports.get(origin)?.has(port) === true,
     portsOf: (owns) => new Set([...ports].flatMap(([origin, byPort]) => owns(origin) ? [...byPort.keys()] : [])),
     onLastForgotten: (listener) => {
