@@ -5,7 +5,7 @@ import type { BackgroundInstance } from '../background-run.js'
 const flush = async (): Promise<void> => { for (let turn = 0; turn < 6; turn++) await Promise.resolve() }
 
 interface Rig {
-  readonly instance: BackgroundInstance & { readonly starts: number[], readonly stops: number[], end: (failure?: string) => void }
+  readonly instance: BackgroundInstance & { readonly starts: number[], readonly stops: number[], end: (failure?: string, by?: 'erasure') => void }
   readonly time: { at: number }
   readonly timers: Array<{ at: number, run: () => void, cancelled: boolean }>
   readonly ended: Array<string | undefined>
@@ -18,7 +18,7 @@ function rig (hasRun = true): Rig {
   const time = { at: 1_000_000 }
   const timers: Rig['timers'] = []
   const ended: Rig['ended'] = []
-  let listener: ((failure: string | undefined) => void) | undefined
+  let listener: ((failure: string | undefined, by?: 'erasure') => void) | undefined
   const starts: number[] = []
   const stops: number[] = []
   const instance: Rig['instance'] = {
@@ -27,7 +27,7 @@ function rig (hasRun = true): Rig {
     start: vi.fn(async () => { starts.push(time.at); return hasRun }),
     stop: vi.fn(() => { stops.push(time.at) }),
     onEnded: (next) => { listener = next },
-    end: (failure) => { listener?.(failure) }
+    end: (failure, by) => { listener?.(failure, by) }
   }
   const supervisor = superviseBackground({
     instance,
@@ -141,6 +141,53 @@ describe('a background instance that keeps running', () => {
     release(true)
     await flush()
     expect(stops).toHaveLength(2)
+  })
+})
+
+describe('a background instance the browser stopped for an erasure', () => {
+  it('is started again at once, with no ending reported', async () => {
+    const { instance, ended, timers } = rig()
+    await flush()
+    instance.end(undefined, 'erasure')
+    await flush()
+    expect(instance.starts).toHaveLength(2)
+    expect(ended).toEqual([])
+    expect(timers).toHaveLength(0)
+  })
+
+  it('leaves the wait where it was: the next ending of the component\'s own waits as it would have, however many erasures came between', async () => {
+    const { instance, time, timers, fire, ended } = rig()
+    await flush()
+    instance.end('unavailable')
+    expect(timers.at(-1)!.at - time.at).toBe(1_000)
+    time.at = timers.at(-1)!.at
+    await fire()
+    for (let erasure = 0; erasure < 5; erasure++) { instance.end(undefined, 'erasure'); await flush() }
+    instance.end('unavailable')
+    expect(timers.at(-1)!.at - time.at).toBe(2_000)
+    expect(ended).toEqual(['unavailable', 'unavailable'])
+  })
+
+  it('does not start a second instance while a wait armed by an ending is still running down', async () => {
+    const { instance, time, timers, fire } = rig()
+    await flush()
+    instance.end('unavailable')
+    const starts = instance.starts.length
+    instance.end(undefined, 'erasure')
+    await flush()
+    expect(instance.starts).toHaveLength(starts)
+    time.at = timers.at(-1)!.at
+    await fire()
+    expect(instance.starts).toHaveLength(starts + 1)
+  })
+
+  it('is ignored after the supervisor was stopped', async () => {
+    const { instance, supervisor } = rig()
+    await flush()
+    supervisor.stop()
+    instance.end(undefined, 'erasure')
+    await flush()
+    expect(instance.starts).toHaveLength(1)
   })
 })
 

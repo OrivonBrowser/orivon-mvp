@@ -15,8 +15,11 @@ export interface BackgroundInstance {
   /** Starts the instance; resolves whether the component has something to run there. */
   start (): Promise<boolean>
   stop (): void
-  /** Called whenever the run ended by itself, with the failure it ended in, or undefined when it returned. */
-  onEnded (listener: (failure: string | undefined) => void): void
+  /**
+   * Called whenever the run ended by itself, with the failure it ended in, or undefined when it returned. With `'erasure'` as the second argument the browser stopped it so that an erasure
+   * of what the component kept could enter the component (they share its files), and no erasure runs or waits any more: that is no ending of the component's own.
+   */
+  onEnded (listener: (failure: string | undefined, by?: 'erasure') => void): void
 }
 
 export interface BackgroundSupervisorDeps {
@@ -33,7 +36,10 @@ export interface BackgroundSupervisor {
   stop (): void
 }
 
-/** Starts the background instance and starts it again each time it ends, until `stop`. A component with nothing to run there is left alone. */
+/**
+ * Starts the background instance and starts it again each time it ends, until `stop`. A component with nothing to run there is left alone. An instance the browser stopped for an erasure is
+ * started again at once, with no ending reported, no wait spent and the next wait unchanged: the person's Delete or Clear is not a failure of the component, and counting it as one would put a host to sleep.
+ */
 export function superviseBackground (deps: BackgroundSupervisorDeps): BackgroundSupervisor {
   const now = deps.now ?? Date.now
   const setTimer = deps.setTimer ?? ((run, ms) => setTimeout(run, ms))
@@ -52,8 +58,10 @@ export function superviseBackground (deps: BackgroundSupervisorDeps): Background
   }
   const launch = (): void => { begin().catch(() => { /* a start that threw is a run that did not start */ }) }
 
-  deps.instance.onEnded((failure) => {
+  deps.instance.onEnded((failure, by) => {
     if (stopped) return
+    // A wait already armed starts the instance when it is over; an erasure only means that none runs now.
+    if (by === 'erasure') { if (timer === undefined) launch(); return }
     deps.ended(failure)
     if (now() - startedAt >= STABLE_AFTER_MS) wait = FIRST_RESTART_MS
     timer = setTimer(launch, wait)
