@@ -25,7 +25,7 @@ const LIST = 'LIST_0_1@bisq.eth'
 const BISQ = { official: false, host: 'https://bisq.eth' } as const
 
 /** A node that answers prices and holds, from before its code had a definition, a grant of a code a third party defines: an Address list the rules refuse it. */
-function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { failing?: boolean, unreadable?: string, budgetUnreadable?: boolean } = {}) {
+function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { failing?: boolean, unreadable?: string, budgetUnreadable?: boolean, privateSession?: boolean } = {}) {
   const made = createRig()
   rigs.push(made)
   const declaration = { ...withUses(nodeDeclaration('price', provides), { code: LIST, optional: true }), capabilities: {} }
@@ -41,7 +41,7 @@ function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { fail
   const logged: string[] = []
   // The declaration of the principal named in `unreadable` cannot be read, which only its own judgment finds out.
   const rows = (): ReturnType<typeof made.integrations.entries> => made.integrations.entries().map((row) => row.principal === reading.unreadable ? { ...row, declaration: { ...row.declaration, get codes (): never { throw new Error('the declaration could not be read') } } as never } : row)
-  const integrations = { entries: () => { if (reading.failing === true) throw new Error('the registry could not be read'); return rows() }, grants: made.integrations.grants, change: made.integrations.change, privateSession: false }
+  const integrations = { entries: () => { if (reading.failing === true) throw new Error('the registry could not be read'); return rows() }, grants: made.integrations.grants, change: made.integrations.change, privateSession: reading.privateSession === true }
   // The broker cannot say what budget a row holds, so no row it takes can be put back as it was.
   const use = reading.budgetUnreadable === true ? { ...made.use, grantedPrincipal: (): never => { throw new Error('the grants could not be read') } } : made.use
   recheckWhenStandardsChange({ integrations, standards: { view: live.view }, use, refuseStarts: (principal, why) => { refused.push(principal); reasons.push(why) }, endHost: (principal) => { ended.push(principal) }, notRegistered, onChange: live.onChange, later: (run) => waiting.push(run), log: (message) => logged.push(message) })
@@ -88,6 +88,19 @@ describe('a standard installed while Orivon runs', () => {
     expect(noted[0]).toMatchObject({ area: 'integration', code: 'rule-recheck' })
     expect(noted[0]?.detail).toContain('taken from the broker main')
     expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+  })
+
+  it('says the refused code without its host in the report of a private session, and with it in any other', () => {
+    for (const privateSession of [true, false]) {
+      const { live, settle } = world(['ETH_PRICE_0_1'], { privateSession })
+      const noted: NewProblem[] = []
+      setProblemNoter((problem) => { noted.push(problem); return undefined })
+      expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+      settle()
+      const detail = noted.find((problem) => problem.code === 'rule-recheck')?.detail ?? ''
+      expect(detail).toContain(`refuses ${privateSession ? 'LIST_0_1@' : LIST}`)
+      expect(detail.includes('bisq.eth')).toBe(!privateSession)
+    }
   })
 
   it('holds the integration whose judgment throws and judges the others, so none keeps a grant the rules refuse because of another', () => {
@@ -249,6 +262,21 @@ describe('a standard installed while Orivon runs', () => {
       expect(left).toHaveLength(1)
       expect(left[0]?.detail).toContain(PRINCIPAL)
       expect(left[0]?.detail).toContain(LIST)
+    })
+
+    it('says the code of a group it did not give back without its host in the report of a private session, and with it in any other', () => {
+      for (const privateSession of [true, false]) {
+        const { made, live, settle } = world(['ETH_PRICE_0_1'], { budgetUnreadable: true, privateSession })
+        const noted: NewProblem[] = []
+        setProblemNoter((problem) => { noted.push(problem); return undefined })
+        expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+        expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+        expect(live.uninstall(LIST, BISQ)).toBe(true)
+        settle()
+        const detail = noted.find((problem) => problem.code === 'give-back-budget-unknown')?.detail ?? ''
+        expect(detail).toContain('LIST_0_1')
+        expect(detail.includes('bisq.eth')).toBe(!privateSession)
+      }
     })
 
     it('does not list a group it did not give back in the record either, so the entry never shows on a group the ledger lacks', () => {

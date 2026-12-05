@@ -145,7 +145,7 @@ function withoutCodes (declaration: Integration, gone: readonly StandardCode[]):
  * could not be read stays taken, and the log and the report say so, because a limit looser than the person's is worse than a permission that has to be given again. It is returned, by code, for the caller
  * to take out of the record too: the entry reads the record, so a group the ledger lacks that the record lists would show on, and a host that needs it would run without it.
  */
-function giveBack (principal: string, label: string, type: Integration['type'], record: IntegrationGrant, refused: ReadonlyMap<StandardCode, PlannedUse>, use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], log: (message: string) => void): ReadonlyMap<StandardCode, readonly string[]> {
+function giveBack (principal: string, label: string, type: Integration['type'], record: IntegrationGrant, refused: ReadonlyMap<StandardCode, PlannedUse>, use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], privateSession: boolean, log: (message: string) => void): ReadonlyMap<StandardCode, readonly string[]> {
   const notGivenBack = new Map<StandardCode, string[]>()
   if (atOnce === undefined) return notGivenBack
   const back = new Map<StandardCode, { readonly groups: string[], readonly budgets: Record<string, DailyBudget> }>()
@@ -153,7 +153,7 @@ function giveBack (principal: string, label: string, type: Integration['type'], 
   for (const taken of atOnce.values()) {
     if (taken.principal !== principal || refused.has(taken.code) || record.uses.find((each) => each.code === taken.code)?.groups.includes(taken.group) !== true) continue
     if (!taken.budget.known) {
-      kept.push(`${taken.code} ${taken.group}`)
+      kept.push(`${codeHostsIn(taken.code, privateSession)} ${taken.group}`)
       notGivenBack.set(taken.code, [...notGivenBack.get(taken.code) ?? [], taken.group])
       log(`[integrations] the group ${taken.group} of ${taken.code} was not given back to ${principal}, whose record still lists it: the daily limit its row held could not be read, and it would come back with none; the record stops listing it`)
       continue
@@ -196,9 +196,9 @@ function notInLedger (principal: string, uses: readonly GrantedUse[], refused: R
   return lacking
 }
 
-function note (label: string, type: Integration['type'], refusal: RuleRefusal): void {
+function note (label: string, type: Integration['type'], refusal: RuleRefusal, privateSession: boolean): void {
   const result = refusal.turnedOff ? 'turned off' : refusal.turnOffFailed === undefined ? 'kept on' : `could not be turned off: ${refusal.turnOffFailed}`
-  const lines = [`principal ${label}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`taken for this run but not saved: ${refusal.unrevoked.join(', ')}`]), result]
+  const lines = [`principal ${label}`, codeHostsIn(refusal.words, privateSession), `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`taken for this run but not saved: ${refusal.unrevoked.join(', ')}`]), result]
   noteProblem({ area: 'integration', summary: `A rule of this version took a permission from an integration you installed (${typeWords(type)}).`, code: 'rule-recheck', detail: lines.join('\n') })
 }
 
@@ -249,7 +249,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       }
       // A group the give-back cannot restore as it was is taken out of the record, so the entry never shows it on.
       let uses = record.uses
-      for (const [code, groups] of giveBack(principal, label, declaration.type, record, refused, use, atOnce, log)) {
+      for (const [code, groups] of giveBack(principal, label, declaration.type, record, refused, use, atOnce, integrations.privateSession, log)) {
         uses = uses.map((each) => each.code === code ? { ...each, groups: each.groups.filter((group) => !groups.includes(group)) } : each)
       }
       let needed = false
@@ -314,7 +314,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         found.push(refusal)
         if (each.revoked.length === 0 && each.unrevoked.length === 0 && !wasOn) continue
         log(`[integrations] ${principal}: ${refusal.words}${refusal.turnedOff ? ' It is turned off, with its data kept.' : refusal.turnOffFailed === undefined ? '' : ` It could not be turned off: ${refusal.turnOffFailed}.`}`)
-        note(label, declaration.type, refusal)
+        note(label, declaration.type, refusal, integrations.privateSession)
       }
     } catch (error) {
       // At a start a throw ends the start. During the run the principal that threw is held and the rest are judged: a ledger-only pass leaves it to the pass that follows, which fails closed.
