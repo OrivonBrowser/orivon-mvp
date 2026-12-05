@@ -21,6 +21,7 @@ import type { DashboardService } from '../../newtab/dashboard-service.js'
 import { createSubsystemContext, publishDashboard, publishIntegrationHealth, publishIntegrations, publishRoutes, publishStandards, type SubsystemContext } from '../../registry.js'
 import type { RouteService } from '../../route/route-service.js'
 import type { BuiltinVerifier } from '../builtin-providers/environment.js'
+import type { CodeProvider } from '../router-types.js'
 import { RESUME_DELAY_MS } from '../../announce/publishing-hold.js'
 import { publishingReading } from '../../diagnostics/publishing-hook.js'
 import type { IpfsPublishing } from '../../../protocols/verifier-host/keep-protocol.js'
@@ -58,7 +59,14 @@ function integrationScoresOf () {
   }
 }
 
-function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 }), routes?: RouteService, withRegistry = false) {
+const HASH = `0x${'ab'.repeat(32)}`
+
+/** An installed Ethereum node, as a row of the registry is: core ships none, so a read of Ethereum reaches whichever node the person has. */
+function ethNode (): CodeProvider & { readonly call: ReturnType<typeof vi.fn> } {
+  return { id: 'integration:fixture-eth#node', name: 'Fixture node', where: 'this computer', codes: ['ETH_NET_0_1'], call: vi.fn(async (_code: string, fn: string) => fn === 'sendRawTransaction' ? HASH : 1) }
+}
+
+function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider: 'Web3 Score', level: 3 }), routes?: RouteService, withRegistry = false, withEthNode = true) {
   const ctx: SubsystemContext = createSubsystemContext({} as unknown as App)
   const standards = createStandardsService()
   publishStandards(ctx, standards)
@@ -89,21 +97,27 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
   const lookup = vi.fn(score)
   const judged = integrationScoresOf()
   installStandards(ctx, { websiteScore: { websiteScore: lookup }, integrationScores: judged.scores, verifier })
-  return { ctx, standards, verifier, lookup, integrations, judged }
+  const node = ethNode()
+  if (withEthNode) standards.providers.add(node)
+  return { ctx, standards, verifier, lookup, integrations, judged, node }
 }
 
 const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => ({ ...topLevel(caller, Date.now(), 10_000), code, fn, args })
 
 describe('installing the standards', () => {
   it('adds the providers of the browser, the code only the browser answers, and rates the nodes', () => {
-    const { standards } = setup()
-    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'IPFS_0_1', 'SWARM_0_1']) {
+    const { standards } = setup(undefined, undefined, false, false)
+    for (const code of ['WEB3_SCORE_0_1', 'IPFS_0_1', 'SWARM_0_1']) {
       expect(standards.providers.providersFor(code), code).toHaveLength(1)
       expect(standards.useRouter.hasProvider(code, SITE), code).toBe(true)
     }
     // Core ships no resolver of `.eth`: a names code has a provider once a resolver's row is added.
     expect(standards.providers.providersFor('NAMES_0_1')).toHaveLength(0)
     expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(false)
+    // Core ships no Ethereum node: a read of Ethereum is answered by a node of the registry, the package's row among them.
+    expect(standards.providers.providersFor('ETH_NET_0_1')).toHaveLength(0)
+    expect(standards.providers.coreFor('ETH_NET_0_1')).toHaveLength(0)
+    expect(standards.useRouter.hasProvider('ETH_NET_0_1', SITE)).toBe(false)
     expect(standards.providers.providersFor('CRYPTO_ACCESS_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('CRYPTO_ACCESS_0_1')).toHaveLength(1)
     expect(standards.useRouter.hasProvider('CRYPTO_ACCESS_0_1', SITE)).toBe(true)
@@ -115,7 +129,7 @@ describe('installing the standards', () => {
     expect(standards.providers.providersFor('IPFS_0_2').map((provider) => provider.id)).toEqual(['builtin-ipfs'])
     expect(standards.providers.providersFor('WEB_FETCH_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('WEB_FETCH_0_1')).toHaveLength(1)
-    expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })
+    expect(standards.connectionLevels.levelOf('builtin-ethereum')).toBe('not rated')
     expect(standards.connectionLevels.levelOf('builtin-ens')).toBe('not rated')
     expect(standards.connectionLevels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
@@ -274,16 +288,18 @@ describe('installing the standards', () => {
     await expect(limited.ctx.websiteScore?.(SITE, 'x')).rejects.toMatchObject({ code: 'limit' })
   })
 
-  it('serves a read of Ethereum through the profile a page asks for, as the site that asked', async () => {
-    const { standards, verifier } = setup()
+  it('serves a read of Ethereum through the profile a page asks for from the installed node, and core reads none for it', async () => {
+    const { standards, verifier, node } = setup()
     expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], expect.any(Number), undefined, expect.any(AbortSignal), undefined, undefined, undefined, false)
+    expect(node.call).toHaveBeenCalledWith('ETH_NET_0_1', 'chainId', [], expect.objectContaining({ deadlineAt: expect.any(Number) }))
+    expect(verifier.verifierEthRpc).not.toHaveBeenCalled()
   })
 
   it('answers a read of Ethereum, IPFS or Swarm for an installed app on a tunnel as unavailable, and reaches the host for no one else', async () => {
     const APP = 'https://app.example'
     const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
-    const routed = setup(undefined, routesOf([APP], [APP]))
+    // An installed node refuses an app on a tunnel through the check every hosted provider is held to (`hosted-providers.test.ts`, "is not sent to a node for an app the person routed"); with no node, a read of Ethereum is unavailable.
+    const routed = setup(undefined, routesOf([APP], [APP]), false, false)
     expect(await code(routed.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never))).toBe('unavailable')
     expect(await code(routed.standards.useRouter.call(call('IPFS_0_1', 'get', ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'], APP), never))).toBe('unavailable')
     expect(await code(routed.standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)], APP), never))).toBe('unavailable')
@@ -294,7 +310,8 @@ describe('installing the standards', () => {
     expect(await direct.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never)).toBe(1)
     const website = setup(undefined, routesOf([], [SITE]))
     expect(await website.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
-    expect(website.verifier.verifierEthRpc).toHaveBeenCalledOnce()
+    expect(website.node.call).toHaveBeenCalledOnce()
+    expect(website.verifier.verifierEthRpc).not.toHaveBeenCalled()
   })
 
   it('fetches content by its address as the site that asked, never lets a page call the group a source answers, and refuses a record that is not content', async () => {
@@ -339,13 +356,12 @@ describe('installing the standards', () => {
     expect(await code(standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)]), never))).toBe('unavailable')
   })
 
-  it('sends a transaction a page signed to the verifier host once, as the site that asked, and answers the hash', async () => {
-    const { standards, verifier } = setup()
-    const hash = `0x${'ab'.repeat(32)}`
-    vi.mocked(verifier.verifierEthRpc).mockResolvedValueOnce({ ok: true, result: hash, answeredBy: { provider: 'helios', proven: false } })
-    expect(await standards.useRouter.call(call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2, 1])]), never)).toBe(hash)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledOnce()
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x0201'], expect.any(Number), undefined, expect.any(AbortSignal), undefined, undefined, undefined, false)
+  it('sends a transaction a page signed to the installed node once, and answers the hash', async () => {
+    const { standards, verifier, node } = setup()
+    expect(await standards.useRouter.call(call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2, 1])]), never)).toBe(HASH)
+    expect(node.call).toHaveBeenCalledOnce()
+    expect(node.call).toHaveBeenCalledWith('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2, 1])], expect.objectContaining({ deadlineAt: expect.any(Number) }))
+    expect(verifier.verifierEthRpc).not.toHaveBeenCalled()
   })
 
   it('puts the registry in charge of the nodes: a node answers while its row is on, and the score provider, which has no row, always does', async () => {

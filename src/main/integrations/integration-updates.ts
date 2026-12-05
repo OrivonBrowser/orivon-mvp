@@ -100,7 +100,7 @@ const BOUND_MS = 30_000
 const ROUNDS = 2
 
 /** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
-const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when Helios, the Ethereum light client, has synced.'
+const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the Ethereum node has synced.'
 
 /** What a reload answers when the files are the ones already running. */
 const UNCHANGED = 'Nothing changed since the last load'

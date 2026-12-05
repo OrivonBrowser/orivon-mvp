@@ -7,8 +7,8 @@ import { ResolutionError } from '../resolution/records.js'
 import { causes } from '../resolution/eth-call.js'
 import type { CcipRequest } from '../resolution/eth-call.js'
 import type { Eip1193Provider } from '../resolution/eth-net-selection.js'
-import { EgressRefused, allowlisted } from './egress.js'
-import type { WebFetch } from './egress.js'
+import { EgressRefused, allowlisted } from '../gateways/allowlisted-fetch.js'
+import type { WebFetch } from '../gateways/allowlisted-fetch.js'
 import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLookups, revertData } from './lookup-following.js'
 import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
 import { leastGas } from './least-gas.js'
@@ -17,7 +17,8 @@ import type { LogReadDeps } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import { displayEndpoint } from '../servers/endpoint-mask.js'
 import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD } from './light-client/server-ask.js'
-import { SERVER_LOG_BLOCKS, SERVER_READ_METHODS } from './light-client/server-reads.js'
+import { SERVER_READ_METHODS } from './light-client/server-reads.js'
+import { SERVER_LOG_BLOCKS } from '../servers/log-window.js'
 import { serverTroublesOf } from './light-client/server-troubles.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
@@ -108,7 +109,7 @@ function toJson (value: unknown, budget: { nodes: number }, depth = 0): unknown 
     case 'bigint': return `0x${value.toString(16)}`
     case 'object': {
       if (value === null) return null
-      if (value instanceof Uint8Array) return `0x${Buffer.from(value).toString('hex')}`
+      if (value instanceof Uint8Array) return `0x${Array.from(value, (byte) => byte.toString(16).padStart(2, '0')).join('')}`
       if (Array.isArray(value)) return value.map((item) => toJson(item, budget, depth + 1))
       return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([key, item]) => [key, toJson(item, budget, depth + 1)]))
     }
@@ -240,8 +241,9 @@ async function estimatedGas (params: readonly unknown[], source: EthSource, canc
 /** The pieces of a log query are made from timings of this clock; a test stands its own in. */
 const monotonicNow = (): number => performance.now()
 
-/** When each source may be asked for a whole range again, on the clock of the pieces, after a request for one failed. */
-const askedAgainAt = new WeakMap<EthSource, number>()
+/** When each source may be asked for a whole range again, on the clock of the pieces, after a request for one failed. Kept by the source's servers when it has them, so a source made again for each call (one that carries the call's own progress) shares what the first learned. */
+const askedAgainAt = new WeakMap<object, number>()
+const memoryOf = (source: EthSource): object => source.servers ?? source
 
 /**
  * What asks the execution servers once for a whole range, for `readLogs`, or nothing while the last such request of this source was one they cannot answer: a server that caps ranges
@@ -249,7 +251,7 @@ const askedAgainAt = new WeakMap<EthSource, number>()
  * ran out is `TOO_SLOW`: it says nothing of what the servers can answer, so it is not remembered and the pieces, six requests to the same paced server, are not asked in its place.
  */
 function wholeRange (source: EthSource, cancelled: AbortSignal | undefined, now: () => number): LogReadDeps['whole'] {
-  if ((askedAgainAt.get(source) ?? Number.NEGATIVE_INFINITY) > now()) return undefined
+  if ((askedAgainAt.get(memoryOf(source)) ?? Number.NEGATIVE_INFINITY) > now()) return undefined
   return async (filter, from, to, waitMs) => {
     const timeout = AbortSignal.timeout(waitMs)
     let why: string
@@ -266,7 +268,7 @@ function wholeRange (source: EthSource, cancelled: AbortSignal | undefined, now:
       }
       why = error instanceof Error ? error.message : String(error)
     }
-    askedAgainAt.set(source, now() + WHOLE_RETRY_MS)
+    askedAgainAt.set(memoryOf(source), now() + WHOLE_RETRY_MS)
     console.error(`[verifier] the execution servers gave no usable list of logs for a whole range (${loggedReason(why)}); its pieces are asked of the light client alone for ${String(WHOLE_RETRY_MS / 1000)} s`)
     return undefined
   }

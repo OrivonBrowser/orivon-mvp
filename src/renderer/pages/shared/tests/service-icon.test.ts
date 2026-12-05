@@ -28,7 +28,7 @@ describe('serviceMark', () => {
 
   it('is the address of the file an id names', () => {
     expect(serviceMark('ens')).toBe(SERVICE_MARKS['ens'])
-    expect(basename(fileOf('helios'))).toBe('helios.png')
+    expect(basename(fileOf('swarm'))).toBe('swarm.png')
   })
 })
 

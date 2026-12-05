@@ -39,7 +39,6 @@ const single = (row: string, name: string, title: string, extra: Partial<Builtin
 export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   { name: 'orivon.ipfs', title: 'IPFS', summary: 'Fetches, checks and serves content by its content id, and publishes your folders.', mark: 'ipfs', rows: ['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways'], protocols: ['ipfs'], gui: true },
   { name: 'orivon.swarm', title: 'Swarm', summary: 'Reads and publishes sites on Swarm, and buys the storage they need.', mark: 'swarm', rows: ['builtin:load-swarm-node'], protocols: ['swarm'], gui: true },
-  { name: 'orivon.ethereum', title: 'Ethereum', summary: 'A light client that checks every Ethereum answer against the chain.', mark: 'helios', rows: ['builtin:helios'] },
   {
     name: 'orivon.wallet',
     title: 'Orivon Wallet',

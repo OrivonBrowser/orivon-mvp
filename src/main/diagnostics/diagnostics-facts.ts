@@ -90,7 +90,7 @@ export interface DisplayReading {
 
 /** One node Orivon runs, as the Available networks popup shows it: words and a flag, never an address or a message. */
 export interface NetworkReading {
-  /** Which node: `light-client`, `ipfs`, `swarm`, `nym` or `gnosis`. */
+  /** Which node: `ipfs`, `swarm`, `nym` or `gnosis`. */
   readonly id: string
   /** The status word on its card: `Running`, `Starting`, `Syncing`, `Asleep`, `Off` or `Not running`. */
   readonly status: string

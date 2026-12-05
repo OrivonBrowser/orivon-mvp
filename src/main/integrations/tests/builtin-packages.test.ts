@@ -89,7 +89,9 @@ describe('the packages this build ships', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
     expect(of('builtin:load-ipfs-gateways')).toBe('orivon.ipfs')
     expect(of('builtin:load-swarm-node')).toBe('orivon.swarm')
-    expect(of('builtin:helios')).toBe('orivon.ethereum')
+    // The Ethereum light client is a packet's row, and the web3:// and EthFS load-order rows are the packets' own: no card is left for them here.
+    expect(of('builtin:helios')).toBeUndefined()
+    expect(BUILTIN_PACKAGES.some((each) => each.name === 'orivon.ethereum')).toBe(false)
     expect(of('builtin:ens')).toBe('orivon.ens')
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
     expect(of('builtin:boltz-swap')).toBe('orivon.boltz')

@@ -51,7 +51,7 @@ export const WEB3_DECLARATION: ProtocolIntegration = {
   ]
 }
 
-/** How the package is described on its card. `orivon.ethereum` keeps the light client and its load row. */
+/** How the package is described on its card. */
 export const WEB3_PACKAGE_INFO: PackageInfo = {
   summary: 'Opens web3:// addresses: a contract that serves a website, read from your Ethereum nodes.',
   picture: WEB3_ICON_PATH

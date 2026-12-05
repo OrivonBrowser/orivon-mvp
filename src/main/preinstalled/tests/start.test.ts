@@ -215,7 +215,7 @@ describe('a packet added from the build\'s files', () => {
   })
 
   it('keeps the icon it carries when that is a built-in\'s mark beside a name core keeps, which the same files added from an origin the list does not pair are refused', async () => {
-    const mark = readFileSync(new URL('../../../renderer/assets/integrations/helios.png', import.meta.url))
+    const mark = readFileSync(new URL('../../../renderer/assets/integrations/swarm.png', import.meta.url))
     const site = { integrations: [searchDeclaration({ name: 'Helios', icon: 'mark.png' })], files: { 'mark.png': new Uint8Array(mark) }, manifest: packet.manifest }
     const listed = await listedFrom(rig({ site, paired: PAIRED }), ['search'])
     const made = rig({ paired: PAIRED })

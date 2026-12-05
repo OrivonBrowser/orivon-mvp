@@ -111,7 +111,7 @@ describe('the words an installed integration gives for an unavailable call', () 
   it('are not read for a failure that is not unavailable, or for a function that writes', async () => {
     const limited = setup()
     const first = ask(limited)
-    await reply(limited, { ok: false, code: 'limit', words: 'too many' })
+    await reply(limited, { ok: false, code: 'timeout', words: 'too many' })
     await expect(first).rejects.toMatchObject({ code: 'unavailable', message: 'no provider can answer this call now' })
     const writing = setup()
     const second = ask(writing, undefined, 'broadcastTransaction', [new Uint8Array(4)])

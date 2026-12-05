@@ -18,7 +18,6 @@ describe('the marks of the built-in rows', () => {
 
   it('give each service its own mark and a feature of Orivon its own, never one for the other', () => {
     const mark = (id: string): string | undefined => rows.find((row) => row.id === id)?.icon
-    expect(mark('builtin:helios')).toBe('helios')
     expect(mark('builtin:ens')).toBe('ens')
     expect(mark('builtin:load-ipfs-gateways')).toBe('ipfs')
     expect(mark('builtin:boltz-swap')).toBe('boltz')

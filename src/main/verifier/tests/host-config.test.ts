@@ -1,16 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CheckpointRenewal } from '../checkpoint-renewal.js'
 import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed } from '../host-config.js'
 import { swarmEndpoints } from '../node-endpoints.js'
 import { loopbackPort, routePort } from '../loopback-port.js'
 import type { HostConfigInputs } from '../host-config.js'
 import { EthServersSource } from '../eth-servers-source.js'
-import { effectiveEthServers } from '../eth-servers.js'
-import { ListeningGate } from '../listening-gate.js'
 import { swarmNodeEndpoint } from '../swarm-node-subsystem.js'
 import { recordHttpDirectFor, tunnelFront } from '../host-proxy.js'
-import hoodiShipped from '../hoodi-checkpoint.json'
 import { ethTestSeam } from '../test-seam.js'
 import type { EthTestSeam } from '../test-seam.js'
 import type { VerifierStore } from '../verifier-store.js'
@@ -78,14 +74,10 @@ describe('buildHostConfig', () => {
     namePaths: () => ({ integration: ['orivon'], engine: [], other: 'engine', found: [] }),
     requestsCarried: () => false,
     protocolSchemes: () => [],
-    renewal: { start: () => undefined } as unknown as CheckpointRenewal,
-    ethServers: new EthServersSource(),
     store: () => store,
-    listeningGate: new ListeningGate(1_000),
     lightClientSwitchedOff: () => true,
     gnosis: { servers: new EthServersSource(), artifact: async () => ({ ok: false, reason: 'no files' }), files: [] },
     ethProviders: () => undefined,
-    ethTestnets: () => false,
     throughTunnel: () => {}
   })
 
@@ -155,36 +147,14 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig(inputs('node'))).protocolPartitionSalt).toBe('salt')
   })
 
-  it('starts the light client on the servers the person named, and remembers them for the next change', async () => {
-    const ethServers = new EthServersSource()
-    ethServers.configure(() => effectiveEthServers({ choice: 'custom', rpcs: 'https://rpc.example.com/x', beacon: '' }))
-    const renewal = { start: () => undefined, chooseForStart: () => ({ ok: true, checkpoint: { root: `0x${'a'.repeat(64)}`, timestamp: 0 }, source: 'release', ageSeconds: 1 }), problem: () => undefined } as unknown as CheckpointRenewal
-    const config = await buildHostConfig({ ...inputs('node'), ethServers, renewal, lightClientSwitchedOff: () => false })
-    expect(config.lightClient?.executionRpcs).toEqual(['https://rpc.example.com/x'])
-    expect(config.lightClient?.ownServers).toEqual({ execution: true, consensus: false })
-    expect(ethServers.changed(), 'the host was built with these servers').toBe(false)
+  it('starts the host with no light client of its own, whatever the switch says: Ethereum is read through the nodes of the person\'s order', async () => {
+    expect((await buildHostConfig({ ...inputs('node'), lightClientSwitchedOff: () => false })).lightClient).toBeUndefined()
+    expect((await buildHostConfig({ ...inputs('node'), lightClientSwitchedOff: () => true })).lightClient).toBeUndefined()
   })
 
-  it('hands the host no test network unless the person has them on, whatever a test seam names for them', async () => {
+  it('hands the host no test network, whatever a test seam names for them: they are read through the nodes of the order too', async () => {
     vi.mocked(ethTestSeam).mockReturnValue(seam({ testnetRpcs: { sepolia: 'http://127.0.0.1:8546' } }))
     expect((await buildHostConfig(inputs('node'))).ethTestnets).toBeUndefined()
-  })
-
-  it('hands the host the test networks while they are on: the reason for each when the light client is off, a client for each when it is not, and the seam\'s endpoints', async () => {
-    const on = (switchedOff: boolean): HostConfigInputs => ({ ...inputs('node'), lightClientSwitchedOff: () => switchedOff, ethTestnets: () => true })
-    const off = (await buildHostConfig(on(true))).ethTestnets
-    expect(off?.clients).toEqual({})
-    expect(off?.off?.sepolia).toMatch(/switched off/)
-    vi.mocked(ethTestSeam).mockReturnValue(seam({ testnetRpcs: { hoodi: 'http://127.0.0.1:8547' } }))
-    expect((await buildHostConfig(on(true))).ethTestnets?.fixtureRpcs).toEqual({ hoodi: 'http://127.0.0.1:8547' })
-    vi.useFakeTimers({ now: new Date((hoodiShipped.timestamp + 86_400) * 1000), toFake: ['Date'] })
-    try {
-      const renewal = { start: () => undefined, chooseForStart: () => ({ ok: false, problem: 'clock-behind' }), problem: () => undefined } as unknown as CheckpointRenewal
-      const running = (await buildHostConfig({ ...on(false), renewal })).ethTestnets
-      expect(running?.clients.hoodi).toMatchObject({ network: 'hoodi', checkpoint: hoodiShipped.root })
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('hands the host the place to keep Swarm chunks when the profile has one, and none when it has not', async () => {

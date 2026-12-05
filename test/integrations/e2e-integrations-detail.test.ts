@@ -35,10 +35,11 @@ const DESK: Integration = {
 }
 const DESK_ID = `${SITE}#desk`
 const DESK_PRINCIPAL = integrationPrincipal(SITE, 'desk') ?? ''
-// The e2e build keeps the light client off, so Helios is on and answers nothing; the first node that works is the browser's default.
+// Core ships no Ethereum node (the light client is the row of its own package, which the e2e build does not install), so the first node that works is the browser's default.
 const FIRST: NewBuiltIn = { ...builtIn('First node', 'network-node', READ), provides: [READ] }
 const SPARE: NewBuiltIn = { ...builtIn('Spare node', 'network-node', READ), provides: [READ] }
-const HELIOS = 'builtin:helios'
+/** A built-in network node whose page these cases read: Gnosis Chain's light client, the one built-in node left that answers a chain. */
+const BUILT_IN_NODE = 'builtin:gnosis-light-client'
 const BUILT_INS: readonly NewBuiltIn[] = [...ALL_BUILT_INS, FIRST, SPARE]
 const RAN = { passed: 12, answered: 7, ran: 12, skipped: 3, failed: [], at: Date.UTC(2026, 9, 3) }
 
@@ -204,14 +205,13 @@ it('says on the row in the list what the page of the integration says it uses: t
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('counts a node that is on as an answer only while it works: Helios, off in Settings for this run, leaves the row and the page of an integration with nothing that answers', async () => {
+it('counts a node that is on as an answer only while it works: with every node of the code off, the row and the page of an integration have nothing that answers', async () => {
   const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
   try {
     const list = await openIntegrations(app, chrome, `/type/network-node?code=${CODE}`)
     const desk = list.locator('.irow', { hasText: 'Price desk' }).first()
     const uses = async (): Promise<string[]> => await texts(desk, '.row-uses')
     const warned = async (): Promise<string[]> => await texts(desk, '.row-uses .uses-warn')
-    // Helios stays on in the list of nodes, yet reads Needs setup: the e2e build keeps the light client off.
     expect(await request(list, { type: 'setState', id: 'builtin:first-node', key: READ, state: 'off' })).toEqual({ ok: true })
     expect(await request(list, { type: 'setState', id: 'builtin:spare-node', key: READ, state: 'off' })).toEqual({ ok: true })
     expect(await waitFor(async () => (await uses())[0] === 'Uses ETH_NET_0_1_READONLY: nothing answers it, BTC_NET_0_1_READONLY when there is one')).toBe(true)
@@ -318,11 +318,11 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     await registerBareSite(app, 'https://used.example', 'used')
     expect(await app.evaluate(() => (globalThis as unknown as { __orivonDevGrantCode?: unknown }).__orivonDevGrantCode !== undefined)).toBe(true)
     expect(await grantCode(app, 'https://used.example', READ, ['read'])).toEqual(['read'])
-    const page = await openEntry(app, chrome, HELIOS)
-    expect(await page.locator('h2.type-title').textContent()).toBe('Helios')
+    const page = await openEntry(app, chrome, BUILT_IN_NODE)
+    expect(await page.locator('h2.type-title').textContent()).toBe('Gnosis Chain light client')
     expect(await page.locator('.entry-origin').textContent()).toBe('Built in')
-    expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', READ, 'ETH_NET_0_1'])
-    expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration L2 · Orivon')
+    expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', 'GNOSIS_NET_0_1_READONLY', 'GNOSIS_NET_0_1'])
+    expect(await page.locator('#section-provides .connection').textContent()).toMatch(/^Integration L\d · Orivon$/)
     expect(await page.locator('#section-provides .verification').count()).toBe(0)
     expect(await page.locator('#section-grants').count()).toBe(0)
     expect(await page.locator('#section-updates p').textContent()).toBe('Ships with Orivon')
@@ -388,7 +388,7 @@ it('reads the answer to Allow in private windows in a private window and changes
     expect(await page.locator('.entry-actions').count()).toBe(0)
 
     expect(await request(page, { type: 'setPrivateWindows', id: DESK_ID, allowed: false })).toEqual({ ok: false, reason: 'private-session' })
-    expect(await request(page, { type: 'setPrivateWindows', id: HELIOS, allowed: false })).toEqual({ ok: false, reason: 'private-session' })
+    expect(await request(page, { type: 'setPrivateWindows', id: BUILT_IN_NODE, allowed: false })).toEqual({ ok: false, reason: 'private-session' })
     expect(await request(page, { type: 'remove', id: DESK_ID })).toEqual({ ok: false, reason: 'private-session' })
     expect(JSON.parse(readFileSync(join(home.dir, 'integrations', 'installed.json'), 'utf8')).entries.find((row: { id: string }) => row.id === DESK_ID).privateWindows).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')

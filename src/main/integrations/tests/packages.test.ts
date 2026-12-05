@@ -38,8 +38,8 @@ describe('the built-in packages', () => {
   const list = over(service)
 
   it('come first, in the shelf\'s order, each with the origin it has: none', () => {
-    expect(list.slice(0, 6).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym'])
-    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
+    expect(list.slice(0, 6).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes'])
+    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
     for (const each of list) {
       expect(each.builtIn).toBe(true)
       expect(each.origin).toBeUndefined()
@@ -52,10 +52,9 @@ describe('the built-in packages', () => {
     expect(ipfs?.title).toBe('IPFS')
     expect(ipfs?.mark).toBe('ipfs')
     expect(ipfs?.hasGui).toBe(true)
-    expect(ipfs?.members.map((member) => member.type)).toEqual(['network-node', 'data-gathering', 'data-gathering', 'protocol'])
-    expect(ipfs?.members.map((member) => member.entry)).toEqual(['builtin:ipfs-node', 'builtin:load-ipfs-node', 'builtin:load-ipfs-gateways', undefined])
-    expect(ipfs?.members[3]).toMatchObject({ name: 'ipfs:// and ipns://', alwaysOn: true, mark: 'ipfs' })
-    expect(ipfs?.members[0]?.mark).toBe('ipfs')
+    expect(ipfs?.members.map((member) => member.type)).toEqual(['data-gathering', 'data-gathering', 'protocol'])
+    expect(ipfs?.members.map((member) => member.entry)).toEqual(['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways', undefined])
+    expect(ipfs?.members[2]).toMatchObject({ name: 'ipfs:// and ipns://', alwaysOn: true, mark: 'ipfs' })
   })
 
   it('stand for the protocol that opens .eth names in the ENS package, beside its resolver', () => {
@@ -63,10 +62,9 @@ describe('the built-in packages', () => {
     expect(ens?.members.map((member) => [member.type, member.name])).toEqual([['name-resolution', "Orivon's ENS resolver"], ['protocol', '.eth names']])
   })
 
-  it('keep the light client in Ethereum, which is a row and not always on', () => {
-    const ethereum = named(list, 'orivon.ethereum')
-    expect(ethereum?.members.map((member) => member.entry)).toEqual(['builtin:helios'])
-    expect(ethereum?.members.some((member) => member.alwaysOn === true)).toBe(false)
+  it('hold no Ethereum card: the light client is a packet\'s row, and the web3:// row is the packet\'s own', () => {
+    expect(named(list, 'orivon.ethereum')).toBeUndefined()
+    expect(named(list, 'orivon.web3')).toBeUndefined()
   })
 
   it('hold every built-in row that belongs to a package once, and no row twice', () => {

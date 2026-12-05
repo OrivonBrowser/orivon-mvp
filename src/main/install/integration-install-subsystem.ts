@@ -26,6 +26,8 @@ import { registerInstalledPrincipals } from '../integrations/principal-manifest.
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, settledWithin } from '../preinstalled/launch.js'
+import { switchOffNamed } from '../preinstalled/rows-off.js'
+import type { PreinstallResult } from '../preinstalled/run.js'
 import { retryPreinstalls, startPreinstalls } from '../preinstalled/start.js'
 import type { StartPreinstallsDeps } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
@@ -172,10 +174,12 @@ export const integrationInstallSubsystem: Subsystem = {
     // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
     const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites })
     markStartup('packetsStart')
+    // A test build can have a package's rows added off: they are switched as soon as the pass that added the packet ends, before the first window when it ends in time.
+    const switchOff = (results: readonly PreinstallResult[]): void => { switchOffNamed(results, listed.packets, integrations) }
     const packets = startPreinstalls(preinstallOf(listed.packets)).catch((error: unknown) => {
       console.error('[preinstalled] the packages this browser carries were not added:', error)
       return []
-    })
+    }).then((results) => { switchOff(results); return results })
     if (!await settledWithin(packets, PACKETS_LAUNCH_WAIT_MS)) console.warn('[preinstalled] the packages this browser carries are still being added: the start does not wait for them')
     markStartup('packetsAdded')
     publishIntegrationInstall(ctx, { ...install, listedDeclarations: await listedDeclarations(listed.packets) })
@@ -203,7 +207,7 @@ export const integrationInstallSubsystem: Subsystem = {
         console.error('[preinstalled] the sites this browser carries were not added:', error)
         return []
       })
-      await retryPreinstalls(preinstallOf([...listed.packets, ...listed.sites]), [...first, ...sites], RETRY_WAITS_MS)
+      switchOff(await retryPreinstalls(preinstallOf([...listed.packets, ...listed.sites]), [...first, ...sites], RETRY_WAITS_MS))
     }).catch((error: unknown) => { console.error('[preinstalled] the sites this browser carries were not tried again:', error) })
   }
 }

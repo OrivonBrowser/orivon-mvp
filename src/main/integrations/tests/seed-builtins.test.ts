@@ -8,7 +8,7 @@ import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../../protocols
 import { describeBuiltins } from '../builtins/index.js'
 import type { BuiltinEnv } from '../builtins/index.js'
 import { loadOrderOf } from '../builtins/loading.js'
-import { HELIOS_ID } from '../builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID } from '../builtins/network-nodes.js'
 import { ENS_PACKET_KEY, ENS_PACKET_ROW_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -43,14 +43,14 @@ describe('seeding the built-ins', () => {
     const ids = service.entries().map((row) => row.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(service.entries().every((row) => row.builtIn)).toBe(true)
-    expect(ids).toEqual(expect.arrayContaining([HELIOS_ID, NYM_ID, SOCKS5_ID, 'builtin:newtab', 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
+    expect(ids).toEqual(expect.arrayContaining([GNOSIS_LIGHT_CLIENT_ID, NYM_ID, SOCKS5_ID, 'builtin:newtab', 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
     expect(ids.filter((id) => id.startsWith('builtin:std-'))).toHaveLength(OFFICIAL_MODULES.length)
     expect(stateOf(service, NYM_ID)).toBe('on')
     expect(stateOf(service, SOCKS5_ID)).toBe('idle')
     // Core describes no `.eth` resolver: the row of `.eth` is the ENS package's, added from its site as any row is.
     expect(service.entries().filter((row) => row.type === 'name-resolution' && row.key === ENS_PACKET_KEY && row.engine !== true)).toEqual([])
-    // The light client answers the whole code, its broadcast group included, as well as the read profile.
-    expect(entry(service, HELIOS_ID)).toMatchObject({ type: 'network-node', key: 'ETH_NET_0_1_READONLY', provides: ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1', 'SEPOLIA_NET_0_1_READONLY', 'SEPOLIA_NET_0_1', 'HOODI_NET_0_1_READONLY', 'HOODI_NET_0_1'] })
+    // The Ethereum light client is a package's row, added at a profile's first start: no built-in row answers the node codes, the test networks' included.
+    expect(service.entries().filter((row) => row.type === 'network-node' && row.provides?.some((code) => code.startsWith('ETH_NET_0_1') || code.startsWith('SEPOLIA_NET_0_1') || code.startsWith('HOODI_NET_0_1')))).toEqual([])
     expect(heard).toBe(1)
     seedBuiltins(service, env)
     expect(heard).toBe(1)
@@ -62,12 +62,12 @@ describe('seeding the built-ins', () => {
     const userData = profile()
     const first = open(userData)
     seedBuiltins(first, envOf())
-    first.change((rows) => setState(rows, { id: HELIOS_ID, key: 'ETH_NET_0_1_READONLY' }, 'off'))
+    first.change((rows) => setState(rows, { id: GNOSIS_LIGHT_CLIENT_ID, key: 'GNOSIS_NET_0_1_READONLY' }, 'off'))
     first.change((rows) => move(rows, { id: 'builtin:std-SWARM_0_1', key: 'standard' }, 0))
 
     const second = open(userData)
     seedBuiltins(second, envOf())
-    expect(stateOf(second, HELIOS_ID)).toBe('off')
+    expect(stateOf(second, GNOSIS_LIGHT_CLIENT_ID)).toBe('off')
     expect(second.entries().find((row) => row.id === 'builtin:std-SWARM_0_1')?.order).toBe(0)
     expect(describeBuiltins(envOf())).toEqual(describeBuiltins(envOf()))
   })
@@ -77,18 +77,18 @@ describe('seeding the built-ins', () => {
     const service = open(userData)
     seedBuiltins(service, envOf())
     const before = service.entries().length
-    const helios = { id: HELIOS_ID, key: 'ETH_NET_0_1_READONLY' }
-    expect(service.change((rows) => remove(rows, helios))).toEqual({ ok: false, reason: 'built-in' })
-    expect(service.change((rows) => removeIntegration(rows, HELIOS_ID))).toEqual({ ok: false, reason: 'built-in' })
-    expect(service.uninstall(HELIOS_ID)).toEqual({ ok: false, reason: 'built-in' })
-    expect(service.change((rows) => ({ ok: true, entries: rows.filter((row) => row.id !== HELIOS_ID) }))).toEqual({ ok: false, reason: 'built-in' })
+    const lightClient = { id: GNOSIS_LIGHT_CLIENT_ID, key: 'GNOSIS_NET_0_1_READONLY' }
+    expect(service.change((rows) => remove(rows, lightClient))).toEqual({ ok: false, reason: 'built-in' })
+    expect(service.change((rows) => removeIntegration(rows, GNOSIS_LIGHT_CLIENT_ID))).toEqual({ ok: false, reason: 'built-in' })
+    expect(service.uninstall(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ ok: false, reason: 'built-in' })
+    expect(service.change((rows) => ({ ok: true, entries: rows.filter((row) => row.id !== GNOSIS_LIGHT_CLIENT_ID) }))).toEqual({ ok: false, reason: 'built-in' })
     expect(service.change(() => ({ ok: true, entries: [] }))).toEqual({ ok: false, reason: 'built-in' })
     expect(service.entries()).toHaveLength(before)
 
-    expect(service.change((rows) => setState(rows, helios, 'off')).ok).toBe(true)
+    expect(service.change((rows) => setState(rows, lightClient, 'off')).ok).toBe(true)
     const restarted = open(userData)
     seedBuiltins(restarted, envOf())
-    expect(stateOf(restarted, HELIOS_ID)).toBe('off')
+    expect(stateOf(restarted, GNOSIS_LIGHT_CLIENT_ID)).toBe('off')
     expect(restarted.entries()).toHaveLength(before)
   })
 

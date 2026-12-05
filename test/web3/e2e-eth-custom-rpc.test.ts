@@ -1,19 +1,19 @@
-// The person names their own Ethereum server and beacon server in Settings > Web3, and they are asked in place of Orivon's:
-// the light client's first requests reach loopback fixtures at paths that hold a key, the key shows nowhere (the Settings
-// list, the "Servers it asks" row, the Networks card, the main log, a bug report's preview), the light client fails in plain
-// words when the beacon server will not give the bootstrap and does not fall back to Orivon's, and choosing Orivon's servers
-// again starts the verifier host afresh without the fixtures. Hermetic: HERMETIC_RESOLVER makes every name Orivon's servers
-// would be reached by unresolvable, so nothing leaves the machine; the fixtures are plain http at a loopback literal, which
-// is the one reach the host allows for a server of the person's.
+// The person names their own Ethereum server and beacon server on the Helios package's page (`orivon://integrations/GUI/orivon.helios`), and they are asked in place of Orivon's:
+// the light client's first requests reach loopback fixtures at paths that hold a key, the key shows nowhere (the page's own saved line, the main log, the process output, a bug report's
+// preview), a beacon server that will not give the bootstrap is not replaced by Orivon's, and choosing Orivon's servers again gives the client back, so the fixtures are asked nothing more.
+// Hermetic: HERMETIC_RESOLVER makes every name Orivon's servers would be reached by unresolvable, so nothing leaves the machine; the fixtures are plain http at a loopback literal, which is the
+// one reach the package's declaration allows for a server of the person's. The failure's words live in `src/packages/helios/integration/tests/chain-source.test.ts` and `servers.test.ts`: the
+// Networks card and Settings > Web3 that showed them are gone.
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
-import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { drawnPage, openPackagePage } from '../support/package-gui-support.js'
 import type { ElectronApplication, Page } from 'playwright'
 
 afterAll(async () => {
@@ -66,51 +66,23 @@ const startBeaconFixture = async (): Promise<Fixture> => await startFixture('/be
   response.writeHead(401, { 'content-type': 'application/json' }).end('{"error":"unauthorized"}')
 })
 
-/** A checkpoint an hour old in the test's own profile, so the light client starts however long ago the release's was taken. */
-async function seedFreshCheckpoint (profile: string): Promise<void> {
-  await mkdir(join(profile, 'verifier'), { recursive: true })
-  await writeFile(join(profile, 'verifier', 'checkpoint.json'), JSON.stringify({ root: `0x${'1'.repeat(64)}`, timestamp: Math.floor(Date.now() / 1000) - 3600 }))
-}
-
-/** Types a .eth name without pressing Enter, which starts the verifier host ahead of the request. */
+/** Types a .eth name without pressing Enter, which makes the first call of the package's codes ahead of the request. */
 async function typeEthAddress (app: ElectronApplication, name: string): Promise<void> {
   const chrome = findChrome(app)
   await chrome.click('#address')
   await chrome.fill('#address', name)
 }
 
-async function openWeb3Settings (app: ElectronApplication): Promise<Page> {
-  const chrome = findChrome(app)
-  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/web3') })
-  let settings: Page | undefined
-  await waitFor(() => { settings = app.windows().find((w) => w.url().startsWith('orivon://settings')); return settings !== undefined })
-  if (settings === undefined) throw new Error('Settings did not open')
-  await settings.waitForSelector('#row-web3-eth-servers')
-  return settings
-}
+const HELIOS_PAGE_URL = 'https://helios.orivon.eth/about.html'
 
-async function rowText (settings: Page, row: string): Promise<string> {
-  return (await settings.locator(`#row-${row} .value`).textContent().catch(() => '')) ?? ''
-}
-
-async function openNetworks (app: ElectronApplication): Promise<Page> {
-  const chrome = findChrome(app)
-  await chrome.click('#networks-btn')
-  let panel: Page | undefined
-  await waitFor(() => { panel = app.windows().find((w) => w.url().endsWith('/renderer/networks/index.html')); return panel !== undefined })
-  if (panel === undefined) throw new Error('the Available networks popup did not open')
-  return panel
-}
-
-async function lightClientCard (panel: Page): Promise<{ state: string, note: string }> {
-  return await evaluateRetrying(panel, () => {
-    const card = document.querySelector('.card[data-id="light-client"]')
-    return { state: card?.querySelector('.card-status')?.textContent ?? '', note: card?.querySelector('.card-note')?.textContent ?? '' }
-  })
-}
-
-async function verifierPid (app: ElectronApplication): Promise<number | undefined> {
-  return await app.evaluate(({ app: electronApp }) => electronApp.getAppMetrics().find((m) => m.type === 'Utility' && m.name === 'Orivon verifier')?.pid)
+/** The package's own page, open and drawn: where the person chooses the servers. */
+async function openHeliosPage (app: ElectronApplication): Promise<Page> {
+  await openPackagePage(app, findChrome(app), 'orivon.helios')
+  let drawn: Page | undefined
+  await waitFor(() => { drawn = drawnPage(app, HELIOS_PAGE_URL); return drawn !== undefined }, 30_000)
+  if (drawn === undefined) throw new Error('the Helios package page was not drawn')
+  await drawn.waitForSelector('#servers')
+  return drawn
 }
 
 async function logText (app: ElectronApplication): Promise<string> {
@@ -128,88 +100,59 @@ async function reportPreview (app: ElectronApplication): Promise<{ page: Page, t
   return { page, text: async () => (await page?.locator('#report-preview').textContent()) ?? '' }
 }
 
-it('asks the server the person named in place of Orivon\'s, hides its key everywhere, fails in plain words, and goes back to Orivon\'s on a choice', async () => {
+it('asks the server the person named in place of Orivon\'s, hides its key everywhere, never falls back to Orivon\'s, and gives the client back on a choice of Orivon\'s', async () => {
   await runPhase('eth-custom-rpc', async (check) => {
     const fixture = await startExecutionFixture()
     const beacon = await startBeaconFixture()
     let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' }, seedProfile: seedFreshCheckpoint })
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_ETH_LIGHT_CLIENT: 'on' } })
       await waitFor(() => app?.windows().length === 2)
       await waitForAddressBarStable(findChrome(app))
       check('the fixtures are asked nothing before the person names them', fixture.paths.length === 0 && beacon.paths.length === 0)
 
-      // Settings > Web3: choose Your own servers, then add the fixtures' addresses.
-      const settings = await openWeb3Settings(app)
-      check('the list of addresses is not shown while Orivon\'s servers are chosen', await settings.locator('#row-web3-eth-rpcs').count() === 0)
-      await settings.locator('#row-web3-eth-servers select').selectOption('custom')
-      await settings.waitForSelector('#row-web3-eth-rpcs')
-      await settings.locator('#row-web3-eth-rpcs input.host-list-field').fill(fixture.address)
-      await settings.locator('#row-web3-eth-rpcs button', { hasText: 'Add' }).click()
+      // The package's page: choose Your own servers, then give the fixtures' addresses.
+      const page = await openHeliosPage(app)
+      check('the fields for the addresses are hidden while Orivon\'s servers are chosen', await page.locator('#own').isHidden())
+      await page.locator('input[name="choice"][value="custom"]').check()
+      await page.waitForSelector('#own', { state: 'visible' })
+      await page.locator('#rpcs').fill(fixture.address)
+      await page.locator('#beacon').fill(beacon.address)
+      await page.locator('#servers button[type="submit"]').click()
       const masked = `127.0.0.1:${String(fixture.port)}/${MASK}`
-      const listed = await waitFor(async () => ((await settings.locator('#row-web3-eth-rpcs .host-list-item').allTextContents()).join(' ')).includes(masked), 15_000)
-      const listedText = (await settings.locator('#row-web3-eth-rpcs').textContent()) ?? ''
-      check(`the saved address is listed masked (${listedText})`, listed && !listedText.includes(KEY))
-      await settings.waitForSelector('#row-web3-eth-beacon')
-      await settings.locator('#row-web3-eth-beacon input.host-list-field').fill(beacon.address)
-      await settings.locator('#row-web3-eth-beacon button', { hasText: 'Add' }).click()
       const beaconMasked = `127.0.0.1:${String(beacon.port)}/${MASK}`
-      const beaconListed = await waitFor(async () => ((await settings.locator('#row-web3-eth-beacon .host-list-item').allTextContents()).join(' ')).includes(beaconMasked), 15_000)
-      const beaconListedText = (await settings.locator('#row-web3-eth-beacon').textContent()) ?? ''
-      check(`the saved beacon address is listed masked (${beaconListedText})`, beaconListed && !beaconListedText.includes(KEY))
+      let saved = ''
+      const listed = await waitFor(async () => { saved = (await page.locator('#saved').textContent()) ?? ''; return saved.includes(masked) && saved.includes(beaconMasked) }, 15_000)
+      check(`the page says what it asks, masked, with no key (${saved})`, listed && !saved.includes(KEY))
 
-      // A .eth name starts the host with the person's server: its chain id is asked on the key path.
+      // A .eth name makes the first call of the package's codes: the client starts on the person's server, whose chain id is asked on the key path.
       await typeEthAddress(app, 'custom-rpc.eth')
-      const asked = await waitFor(() => fixture.paths.length > 0, 30_000)
-      check(`the fixture is asked on the path that holds the key (${fixture.paths.join(',')})`, asked && fixture.paths.every((path) => path === `/v3/${KEY}`) && fixture.methods.includes('eth_chainId'))
+      const asked = await waitFor(() => fixture.paths.length > 0 && beacon.paths.length > 0, 60_000)
+      check(`the fixtures are asked on the paths that hold the key (${fixture.paths.join(',')} and ${beacon.paths.join(',')})`, asked && fixture.paths.every((path) => path === `/v3/${KEY}`) && fixture.methods.includes('eth_chainId') && beacon.paths.every((path) => path.startsWith(`/beacon/${KEY}/`)))
+      check('the beacon fixture was asked for the bootstrap, which it refuses, and for nothing outside its path', beacon.paths.some((path) => path.startsWith(`/beacon/${KEY}/eth/v1/beacon/light_client/bootstrap/`)))
 
-      // "Servers it asks": the person's server, masked, in place of Orivon's.
-      let servers = ''
-      const shownServers = await waitFor(async () => { servers = await rowText(settings, 'web3-servers'); return servers.includes(masked) }, 20_000)
-      check(`"Servers it asks" names the server masked and not Orivon's execution servers (${servers})`, shownServers && !servers.includes(KEY) && !servers.includes('eth.drpc.org') && /Your Ethereum RPCs/.test(servers))
-      check(`"Servers it asks" names the beacon server masked in place of Orivon's (${servers})`, servers.includes(beaconMasked) && /Your beacon server/.test(servers))
-
-      // The beacon server will not give the bootstrap, and says so; Orivon's servers are not asked instead.
-      let state = ''
-      const failed = await waitFor(async () => { state = await rowText(settings, 'web3-state'); return /^Failed: /.test(state) && /Orivon's servers are not asked instead/.test(state) }, 60_000)
-      check(`Settings says the light client failed, that Orivon's servers are not asked instead, and how to go back (${state})`, failed && /choose Orivon's servers/.test(state) && !state.includes(KEY))
-      const panel = await openNetworks(app)
-      let card = { state: '', note: '' }
-      const cardFailed = await waitFor(async () => { card = await lightClientCard(panel); return card.state === 'Not running' && /Orivon's servers are not asked instead/.test(card.note) }, 20_000)
-      check(`the Networks card says Not running with the same sentence and no key (${JSON.stringify(card)})`, cardFailed && !card.note.includes(KEY))
-
-      // The main log and a bug report's preview hold the masked address and never the key.
-      const logged = await waitFor(async () => (await logText(app as ElectronApplication)).includes(`light client asks your own servers: http://${masked}`), 20_000)
+      // Nothing prints the key: not the log, the process output nor a bug report's preview, which holds neither address.
       const log = await logText(app)
-      check(`the main log says which servers the light client asks, masked (${logged ? 'found' : 'missing'})`, logged)
-      check('current.log holds no key', !log.includes(KEY))
+      check('current.log holds no key and no address of the servers', !log.includes(KEY) && !log.includes(fixture.address) && !log.includes(beacon.address))
       check('the main process output holds no key', !mainOutput(app).includes(KEY))
       const { page: report, text } = await reportPreview(app)
       await report.fill('#report-what', 'The light client does not start with my own server')
       let preview = ''
-      const previewed = await waitFor(async () => { preview = await text(); return preview.includes('light client asks your own servers') }, 20_000)
-      check('the report preview holds the masked line about the servers and the choice, never the addresses', previewed && preview.includes('"web3.ethServers": "custom"') && !preview.includes('web3.ethRpcs') && !preview.includes('web3.ethBeacon'))
-      check('the report preview holds no key', !preview.includes(KEY))
+      const previewed = await waitFor(async () => { preview = await text(); return preview.length > 0 }, 20_000)
+      check('the report preview holds no key and no address of the servers', previewed && !preview.includes(KEY) && !preview.includes(fixture.address) && !preview.includes(beacon.address))
 
-      // Back to Orivon's servers: the host starts afresh and the fixture is not asked again.
+      // Back to Orivon's servers on the package's page: the client is given back, and the fixtures are asked nothing more.
       const before = fixture.paths.length
       const beaconBefore = beacon.paths.length
-      check(`the beacon fixture was asked for the bootstrap on the path that holds the key (${beacon.paths.join(',')})`, beacon.paths.some((path) => path.startsWith(`/beacon/${KEY}/eth/v1/beacon/light_client/bootstrap/`)) && beacon.paths.every((path) => path.startsWith(`/beacon/${KEY}/`)))
-      const oldPid = await verifierPid(app)
-      // The report page took the foreground; Settings comes back with its own command.
-      await openWeb3Settings(app)
-      await settings.locator('#row-web3-eth-servers select').selectOption('orivon')
-      const gone = await waitFor(async () => { const pid = await verifierPid(app as ElectronApplication); return pid === undefined || pid !== oldPid }, 20_000)
-      check('choosing Orivon\'s servers puts the running verifier host to sleep', gone)
+      const again = await openHeliosPage(app)
+      await again.locator('input[name="choice"][value="orivon"]').check()
+      await again.locator('#servers button[type="submit"]').click()
+      const cleared = await waitFor(async () => ((await again.locator('#saved').textContent()) ?? '') === '', 15_000)
+      check('the page no longer says it asks the person\'s servers', cleared)
       await typeEthAddress(app, 'orivon-servers.eth')
-      const restarted = await waitFor(async () => { const pid = await verifierPid(app as ElectronApplication); return pid !== undefined && pid !== oldPid }, 30_000)
-      check('the next .eth name starts a new host', restarted)
-      let again = ''
-      const orivons = await waitFor(async () => { again = await rowText(settings, 'web3-servers'); return again.includes('eth.drpc.org') }, 20_000)
-      check(`"Servers it asks" is Orivon's again (${again})`, orivons && !/Your /.test(again) && !again.includes(`127.0.0.1:${String(fixture.port)}`) && !again.includes(`127.0.0.1:${String(beacon.port)}`))
       await delay(ABSENCE_SETTLE_MS)
       check(`the fixtures are asked nothing more (${String(fixture.paths.length)} and ${String(beacon.paths.length)} requests, ${String(before)} and ${String(beaconBefore)} before)`, fixture.paths.length === before && beacon.paths.length === beaconBefore)
-      expect([listed, beaconListed, asked, shownServers, failed, cardFailed, logged, previewed, gone, restarted, orivons]).toEqual([true, true, true, true, true, true, true, true, true, true, true])
+      expect([listed, asked, previewed, cleared]).toEqual([true, true, true, true])
     } finally {
       if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
       await new Promise<void>((resolve) => { fixture.server.close(() => { resolve() }) })

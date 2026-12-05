@@ -102,7 +102,7 @@ describe('the Ethereum reads a page may ask', () => {
   })
 
   it('says which methods the light client proves, and not that the others are', () => {
-    for (const method of ['eth_getBalance', 'eth_getTransactionCount', 'eth_getCode', 'eth_getStorageAt', 'eth_call', 'eth_getBlockByNumber']) expect(isProvenMethod(method)).toBe(true)
-    for (const method of ['eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'eth_getLogs', 'eth_getProof']) expect(isProvenMethod(method)).toBe(false)
+    for (const method of ['eth_getBalance', 'eth_getTransactionCount', 'eth_getCode', 'eth_getStorageAt', 'eth_call', 'eth_getBlockByNumber', 'eth_getLogs']) expect(isProvenMethod(method)).toBe(true)
+    for (const method of ['eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'eth_getProof']) expect(isProvenMethod(method)).toBe(false)
   })
 })
