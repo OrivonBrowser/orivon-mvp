@@ -34,7 +34,7 @@ export function acceptable (key: NodeValueKey, value: unknown): boolean {
   return typeof value === 'boolean'
 }
 
-/** Where the values are kept: `read` answers the file's text or nothing, `write` says whether the text was kept. Absent in a private session. */
+/** Where the values are kept: `read` answers the file's text or nothing, `write` says whether the text was kept. */
 export interface NodeSettingsFile {
   readonly read: () => string | undefined
   readonly write: (text: string) => boolean
@@ -65,8 +65,8 @@ export interface InstalledNodeSettings extends NodeSettingsPort {
 }
 
 /**
- * The settings over `file`. With no file (a private session, or no profile folder) the values last for the run and nothing is written; `opening` is then the text of the file the opening
- * profile held, which a private session starts from, so a value the person set there reads the same in a private window.
+ * The settings over `file`. With no file (no profile folder, or a private session handed a folder that is not its own) the values last for the run and nothing is written; `opening` is then the
+ * text of the file the folder held, which the session starts from, so a value the person set there reads the same in a private window.
  */
 export function createNodeSettings (file: NodeSettingsFile | undefined, say: (line: string) => void = () => {}, opening?: string): InstalledNodeSettings {
   /** What the person set, by value: a value left out is the default. */
@@ -97,7 +97,7 @@ export function createNodeSettings (file: NodeSettingsFile | undefined, say: (li
       const moved = KEYS.filter((key) => !(key in own) && acceptable(key, earlier.get(EARLIER_KEYS[key])) && earlier.get(EARLIER_KEYS[key]) !== NODE_DEFAULTS[key])
       if (moved.length === 0) return
       for (const key of moved) own[key] = earlier.get(EARLIER_KEYS[key]) as boolean | string
-      // Without a file (a private session) the values are held for the run and the browser keeps its copy; with one, the copy is forgotten only once this file holds the values.
+      // Without a file the values are held for the run and the browser keeps its copy; with one, the copy is forgotten only once this file holds the values.
       if (file === undefined) return
       if (!keep()) {
         for (const key of moved) delete own[key]
