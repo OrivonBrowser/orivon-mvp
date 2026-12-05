@@ -59,4 +59,23 @@ describe('an update written under the rules as they stand then', () => {
     expect(made.integrations.grants.get(principal)).toEqual(record)
     expect(made.ledger.granted(principal)).toEqual(held)
   })
+
+  it('judges a move nobody was asked about as well: the same refusal, with the rows, the record and the ledger as they were', async () => {
+    const { made, update, deps } = await setUp()
+    const record = made.integrations.grants.get(principal)
+    const held = made.ledger.granted(principal)
+    expect(made.registry.install(MODULES.payments, { official: false, host: 'https://bisq.eth' }).ok).toBe(true)
+    // No answer for the integration: the update moved it quietly, and nothing the person said stands for what it is written with.
+    const result = await applyUpdate(deps, update, new Map(), ORIGIN)
+    expect(result).toMatchObject({ ok: false, refusal: { code: 'sends-out', words: expect.stringContaining('(PAY_0_1@bisq.eth)') } })
+    expect(made.integrations.entries().find((entry) => entry.principal === principal)?.name).toBe('Trade')
+    expect(made.integrations.grants.get(principal)).toEqual(record)
+    expect(made.ledger.granted(principal)).toEqual(held)
+  })
+
+  it('writes a move nobody was asked about when the rules still allow it', async () => {
+    const { made, update, deps } = await setUp()
+    expect(await applyUpdate(deps, update, new Map(), ORIGIN)).toMatchObject({ ok: true })
+    expect(made.integrations.entries().find((entry) => entry.principal === principal)?.name).toBe('Trade, renamed')
+  })
 })

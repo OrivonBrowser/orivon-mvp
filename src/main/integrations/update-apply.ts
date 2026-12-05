@@ -347,8 +347,9 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       const given = answers.get(item.id)
       const record = after.find((candidate) => candidate.principal === item.principal)
       if (record === undefined) continue
-      // The rules as they stand now, not as the plan read them: a standard that arrived while the person was asked may refuse a use the plan allowed, and nothing judges what is written after it.
-      const refusal = given !== undefined && item.next !== undefined ? refusedNow(item.next.declaration, deps.standards)[0] : undefined
+      // The rules as they stand now, not as the plan read them: a standard that arrived between the plan and the write may refuse a use the plan allowed, and nothing judges what is written after it.
+      // Every item that moves is judged, one nobody was asked about as well: its declaration is written to the record and the rows, and its groups stay live, whatever the person said.
+      const refusal = item.next !== undefined ? refusedNow(item.next.declaration, deps.standards)[0] : undefined
       if (refusal !== undefined) throw new RefusedAtWrite(refusal)
       written.push(item)
       if (item.kind === 'type-changed') deps.use.forgetPrincipal(item.principal)
