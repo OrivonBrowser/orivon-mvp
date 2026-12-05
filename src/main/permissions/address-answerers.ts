@@ -162,8 +162,10 @@ const MAX_CODE_DEPTH = 3
  * answer is held as the nodes it may have read through are. Decided from the codes the declarations use and provide, never from who a row is; each integration is followed once, so a loop ends.
  * A chain longer than the bound is held as a node read: providers the walk reached and did not look at are not known to read through none. So is a used code that no installed integration
  * provides, optional or not: the resolver's cache may have been filled while a provider that read through a node was installed, and removing it leaves the cache and nothing to look at. A code
- * whose only provider is the integration that uses it is such a code: it names no other integration the walk could look at. A loop back to the resolver the walk began with is not: nothing
- * in it reads a node, or an integration of the loop that does is found when the walk reaches it.
+ * whose only provider is the integration that uses it is such a code: it names no other integration the walk could look at.
+ * What the rule leaves, since it decides from what is installed now: a used code whose only provider is a replacement that reads no node is met, so a cache the removed provider filled while it
+ * read through one is not held; and a loop back to the resolver the walk began with is not counted, so a provider the resolver uses, that uses a code only the resolver provides, is not held
+ * by it. Nothing in either reads a node as installed now, and an integration of the loop that does is found when the walk reaches it.
  * Such a page is held at Level 2 at most for as long as a use is unmet.
  */
 export function readsThroughNodeVia (entry: IntegrationEntry, entries: readonly IntegrationEntry[], view: Pick<StandardRegistryView, 'lookup'> | undefined): boolean {
