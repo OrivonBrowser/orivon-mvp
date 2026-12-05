@@ -36,7 +36,7 @@ export interface RegistryProvidersOptions {
   readonly hosted?: (entry: IntegrationEntry) => CodeProvider | undefined
   /**
    * The id of the provider that answers for an installed row whose code the browser answers itself, over what the row provides (the wallet,
-   * for a Crypto): the row decides who is active, and that provider reads the row's integration when it answers. Undefined for any other row.
+   * for a Crypto): the row decides who is active, and that provider reads the row's integration when it answers. The provider is the row's, so it is never also asked as one no row governs. Undefined for any other row.
    */
   readonly shared?: (entry: IntegrationEntry) => string | undefined
   /**
@@ -170,6 +170,16 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
 
   const sharedFor = (entry: IntegrationEntry): string | undefined => entry.builtIn ? undefined : shared?.(entry)
 
+  /** The ids of the providers a row stands for: those bound to a row and those a row answers through (`shared`), whatever state the row is in. No row's provider is also asked as one no row governs. */
+  function governedIds (): ReadonlySet<string> {
+    const ids = new Set(bound.values())
+    for (const entry of integrations.entries()) {
+      const through = sharedFor(entry)
+      if (through !== undefined) ids.add(through)
+    }
+    return ids
+  }
+
   const isSkipped = (entry: IntegrationEntry): boolean => entry.principal !== undefined && skip?.(entry.principal) === true
 
   /** The built-in the browser ships for a key whose active row is skipped: the person's choice to go back to, if they have not turned it off. */
@@ -186,7 +196,7 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
    */
   function answeredBrowserWide (code: string, key: string | undefined): boolean {
     const serves = (keys: readonly string[] | undefined): boolean => key === undefined || keys === undefined || keys.some((served) => served.toLowerCase() === key.toLowerCase())
-    const governed = new Set(bound.values())
+    const governed = governedIds()
     if (held(code).some((provider) => !governed.has(provider.id) && serves(provider.keys)) || coreFor(code).length > 0) return true
     return integrations.entries().some((entry) =>
       entry.state === 'on' && integrations.revocationOf(entry) === undefined && entryProvides(entry).some((provided) => moduleOf(provided) === code) &&
@@ -231,7 +241,7 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
       const chosen = overrideFor(caller, code)
       const own = chosen === undefined ? undefined : answering.find(({ entry, standIn }) => !standIn && entry.id === chosen)
       if (own !== undefined) return [own.provider]
-      const governed = new Set(bound.values())
+      const governed = governedIds()
       return [...answering.map(({ provider }) => provider), ...available.filter((provider) => !governed.has(provider.id)), ...scoped?.(code, caller, (key) => answeredBrowserWide(code, key)) ?? []]
     },
     coreFor
