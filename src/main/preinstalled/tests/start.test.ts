@@ -139,6 +139,25 @@ describe('a packet added from the build\'s files', () => {
     expect(made.packageNames.of(ORIGIN)).toEqual(network.packageNames.of(ORIGIN))
   })
 
+  it('starts a row the list says starts off switched off, and still not allowed in private windows', async () => {
+    const source = rig({ site: packet, paired: PAIRED })
+    const off = await listedFrom(source, ['trade'], { starts: { trade: { off: true } } })
+    const madeOff = rig({ paired: PAIRED })
+    await preinstall(madeOff, off)
+    const row = madeOff.integrations.entries().find((entry) => entry.id === `${ORIGIN}#trade`)
+    expect(row?.state).toBe('off')
+    expect(allowedInPrivateWindows(row!)).toBe(false)
+  })
+
+  it('leaves every row as an added row starts when the list names no start, or names a declaration it does not add', async () => {
+    const source = rig({ site: packet, paired: PAIRED })
+    const made = rig({ paired: PAIRED })
+    await preinstall(made, await listedFrom(source, ['trade'], { starts: { other: { off: true } } }))
+    const row = made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#trade`)
+    expect(row?.state).not.toBe('off')
+    expect(allowedInPrivateWindows(row!)).toBe(false)
+  })
+
   it('stays removed: once the row is removed, the next start adds nothing', async () => {
     const listed = await listedFrom(rig({ site: packet, paired: PAIRED }), ['trade'])
     const made = rig({ paired: PAIRED })

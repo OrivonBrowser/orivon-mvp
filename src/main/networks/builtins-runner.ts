@@ -17,7 +17,6 @@ import type { SubsystemContext } from '../registry.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import { lightClientForcedOff, onVerifierChange, verifierView } from '../verifier/verifier-subsystem.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
-import { walletHealth } from '../wallet/wallet-health.js'
 import { nymSourceFor } from './nym-watch.js'
 
 const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.lightClient', 'network.nym.enabled', 'network.route.kind', 'network.route.proxy'])
@@ -54,7 +53,6 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
     settings: { get: (key) => settings.get(key) },
     lightClient: { view: verifierView, forcedOff: lightClientForcedOff },
     nym,
-    wallet: walletHealth,
     entries: () => integrations.entries(),
     revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
@@ -70,7 +68,6 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
         settings.onChange(({ key }) => { if (HEALTH_SETTINGS.has(key)) listener() }),
         onVerifierChange(listener),
         nym.onChange(listener),
-        walletHealth.onChange(listener),
         integrations.onChange(listener),
         nodeConditions.onChange(listener),
         modelsSlot.get(ctx)?.onChange(listener) ?? (() => {}),

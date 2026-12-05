@@ -62,9 +62,9 @@ describe('the sheet of a sign-in', () => {
     const spec = await sheetFor({ domain: 'other.example', statement: statementOf(600), uri: 'https://elsewhere.example/login', resources: ['urn:recap:eyJhdHQiOnt9fQ'] })
     expect(spec.facts.chips).toEqual([
       { kind: 'danger', text: 'It is written for a different site than the one asking' },
-      { kind: 'caution', text: 'The statement is 600 characters: read it to the end' },
-      { kind: 'caution', text: 'The address it is for is not on the site it names' },
-      { kind: 'caution', text: 'It also gives the site permissions to act for you' }
+      { kind: 'caution', text: 'The statement is 600 characters: read it to the end', quoted: true },
+      { kind: 'caution', text: 'The address it is for is not on the site it names', quoted: true },
+      { kind: 'caution', text: 'It also gives the site permissions to act for you', quoted: true }
     ])
     expect(spec.risk).toBe('high')
   })
@@ -86,7 +86,7 @@ describe('the sheet of a sign-in', () => {
   it('holds the most a message may carry, a statement of most of the 65,536 bytes and then every resource, without losing or cutting a row', async () => {
     const big = await sheetFor({ statement: statementOf(60_000) })
     expect(rowOf(big, 'Statement')).toBe(`"${statementOf(60_000)}"`)
-    expect(big.facts.chips).toEqual([{ kind: 'caution', text: 'The statement is 60000 characters: read it to the end' }])
+    expect(big.facts.chips).toEqual([{ kind: 'caution', text: 'The statement is 60000 characters: read it to the end', quoted: true }])
     expect(big.risk).toBe('high')
     const resources = Array.from({ length: MAX_RESOURCES }, (_, at) => `https://r${at.toString()}.example/${'p'.repeat(600)}`)
     const requestId = 'q'.repeat(300)

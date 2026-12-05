@@ -25,6 +25,7 @@ import hoodiNet from './hoodi-net-0-1.json'
 import integrationList from './integration-list-0-1.json'
 import ipfs from './ipfs-0-1.json'
 import ipfs2 from './ipfs-0-2.json'
+import linkPayment from './link-payment-0-1.json'
 import llm from './llm-0-1.json'
 import names from './names-0-1.json'
 import names2 from './names-0-2.json'
@@ -46,7 +47,7 @@ import widgets from './widgets-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, ipfs2, swarm, swarm2, ethNet, btcNet, btcPrice, ethPrice, names, names2, names3, namesPay, namesOwner, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, cryptoRules2, addressList, facilitator, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, cryptoRules2, addressList, facilitator, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet, linkPayment
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
@@ -71,6 +72,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   INTEGRATION_LIST_0_1: 'e32ac8fdd86aa2006595e50e65c84e9f162245c51c429d58b77c69898fb2d036',
   IPFS_0_1: '5d3b447ce23339129229ef522ad71d2366f749ca1bbd115a8c0116b9e6b39855',
   IPFS_0_2: '2516e4aee78a12354b6708803b1010668151e52bbd2c2158f758f4eb3e9306e0',
+  LINK_PAYMENT_0_1: 'e2e14a4d06e8f6e8e998f909095f10d4215ce91627154ecae0a0deb03616fe11',
   LLM_0_1: '96429512803b21e70962b910f652891f227c7b53f83d5b24078858c65ade2eb1',
   NAMES_0_1: 'b8831a83eebad06cef5fa828ef504c31009e8d9a9b3055f0387d25085a3e1d31',
   NAMES_0_2: '3a8444ef4ead0d22243dc3a93b83e486a01dd15af4a0c613ac6ad05df828f3f6',

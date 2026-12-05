@@ -11,7 +11,7 @@ import type { CryptoProvider, FinishResult, PrepareResult } from '../../../walle
 import { createConnections } from '../connections.js'
 import type { SeriesProgress } from '../series-store.js'
 import { createWalletConnect } from '../wallet-connect.js'
-import { PHRASE_A } from './keystore-support.js'
+import { PHRASE_A } from './phrases.js'
 import { call, nodeAnswers, OTHER_CONTRACT, PAYEE, recordingDoor, rowOf } from './series-support.js'
 import { codeOf, INTEGRATION, MINED, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
@@ -168,7 +168,8 @@ describe('a plan of storage asked for by an integration', () => {
     await untilEnds(fixture, (await askFor(fixture, planOf(await storage(3)))).id)
     const count = (fn: string): number => fixture.netCalls.filter((entry) => entry.fn === fn).length
     expect(count('getTransactionCount')).toBe(1)
-    expect(count('chainId')).toBeLessThanOrEqual(1)
+    // The wallet reads the chain id once to place the transaction and the Crypto once to prepare: two for the whole plan, never one each.
+    expect(count('chainId')).toBeLessThanOrEqual(2)
   })
 })
 

@@ -12,7 +12,7 @@ import { honest } from '../btc/tests/answer-fixtures.js'
 import { BIP84, MASTER_FINGERPRINT, buildPsbt, ownAddress, ownScript, privateKeyAt, publicKeyAt } from '../btc/tests/psbt-fixtures.js'
 import { BTC_BIP322, BTC_PAYLOAD_TYPES, BTC_PSBT } from '../sign-payloads/btc.js'
 import { ETH_PAYLOAD_TAGS, ethPayload } from '../sign-payloads/eth.js'
-import { PAYLOAD_HANDLERS } from '../sign-payloads/handlers.js'
+import { PAYLOAD_HANDLERS } from '../../packages/wallet/account/handlers.js'
 import { PAYLOAD_TYPES } from '../sign-payloads/index.js'
 import { encodeNostrEvent } from '../sign-payloads/nostr.js'
 

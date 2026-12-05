@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { schnorr } from '@noble/curves/secp256k1'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { descriptorServes } from '../../compatibility.js'
-import { listFits } from '../../compatibility.js'
 import type { CryptoOperation, SigningSource } from '../../crypto.js'
 import { nostrEventDigest } from '../../sign-payloads/nostr.js'
 import { MNEMONIC, kindOf, LEDGER, descriptor, ECDSA } from '../../tests/fixtures.js'
 import { signSchnorr } from '../../keys/secp256k1.js'
-import { createNostrCrypto, finishNostrCipher, NIP06_LABEL, NIP06_TEMPLATE, nip06List, NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrAnswerHolds, nostrKeyAnswer, prepareNostrCipher } from '../nostr-crypto.js'
+import { createNostrCrypto, finishNostrCipher, NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrAnswerHolds, nostrKeyAnswer, prepareNostrCipher } from '../nostr-crypto.js'
 import table from '../../../standards/coins/nostr-0-1.vectors.json'
 import { hexOf } from '../npub.js'
 
@@ -35,16 +34,6 @@ describe('the Crypto of NOSTR_0_1', () => {
     expect(descriptorServes(ecdsa ?? descriptor(ECDSA, []), NOSTR_REQUIRES, kindOf)).not.toBeNull()
     expect(descriptorServes(LEDGER[0] ?? descriptor(ECDSA, []), NOSTR_REQUIRES, kindOf)).not.toBeNull()
     expect(descriptorServes(descriptor('secp256k1-schnorr', ['m/{*}']), NOSTR_REQUIRES, kindOf)).not.toBeNull()
-  })
-})
-
-describe('the list of NIP-06', () => {
-  it('is a derivation list at m/44\'/1237\'/{i}\'/0/0 that fits the Crypto and an Account that derives it', () => {
-    const list = nip06List('builtin:nostr-nip06')
-    expect(list).toEqual({ id: 'builtin:nostr-nip06', code: 'NOSTR_0_1', label: 'Nostr (NIP-06)', kind: 'derivation', pathTemplate: 'm/44\'/1237\'/{i}\'/0/0' })
-    expect([NIP06_LABEL, NIP06_TEMPLATE]).toEqual(['Nostr (NIP-06)', 'm/44\'/1237\'/{i}\'/0/0'])
-    expect(listFits(list, NOSTR_REQUIRES, MNEMONIC[1]).ok).toBe(true)
-    expect(listFits({ ...list, pathTemplate: 'm/44\'/60\'/{i}\'/0/0' }, NOSTR_REQUIRES).ok).toBe(false)
   })
 })
 

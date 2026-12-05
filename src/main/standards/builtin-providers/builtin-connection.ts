@@ -5,7 +5,7 @@ import type { ConnectionLevel, ConnectionLevels } from '../connection-levels.js'
 import { ENS_ID } from '../../integrations/builtins/name-resolution.js'
 import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID } from '../../integrations/builtins/network-nodes.js'
 import { PASSWORDS_CRYPTO_ID, PASSWORDS_PROVIDER_ID } from '../../integrations/builtins/passwords.js'
-import { BTC_CRYPTO_ID, BTC_WALLET_PROVIDER_ID, ETH_CRYPTO_ID, ETH_WALLET_PROVIDER_ID, NOSTR_CRYPTO_ID, NOSTR_WALLET_PROVIDER_ID } from '../../wallet/builtins.js'
+import { BTC_CRYPTO_ID, BTC_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_CRYPTO_ID, NOSTR_WALLET_PROVIDER_ID } from '../../wallet/builtins.js'
 import { ENS_PROVIDER_ID } from './names.js'
 import { ETH_NET_PROVIDER_ID } from './eth-net.js'
 import { GNOSIS_NET_PROVIDER_ID } from './gnosis-net.js'
@@ -29,7 +29,6 @@ export const BUILTIN_ROW_PROVIDERS: Readonly<Record<string, string>> = {
   [GNOSIS_LIGHT_CLIENT_ID]: GNOSIS_NET_PROVIDER_ID,
   [ENS_ID]: ENS_PROVIDER_ID,
   [PASSWORDS_CRYPTO_ID]: PASSWORDS_PROVIDER_ID,
-  [ETH_CRYPTO_ID]: ETH_WALLET_PROVIDER_ID,
   [BTC_CRYPTO_ID]: BTC_WALLET_PROVIDER_ID,
   [NOSTR_CRYPTO_ID]: NOSTR_WALLET_PROVIDER_ID
 }

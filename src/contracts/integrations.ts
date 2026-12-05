@@ -173,8 +173,9 @@ export interface IntegrationBase {
   /**
    * What it asks for as a site does: the site manifest's own `Capabilities`, read by the same reader and held to the same limits.
    * Declaring it grants nothing. An integration of a type in `NETWORK_FREE_TYPES` (an Account, a Crypto) may declare no member of
-   * `NETWORK_CAPABILITIES`, and an Account asks for devices and the camera through `hid` and `camera`, so it declares no `devices`
-   * or `media` here. Any other type may declare any member a site can.
+   * `NETWORK_CAPABILITIES`. An Account asks for USB devices as `devices.hid` and for the camera as `media.camera`, as any principal
+   * does, and has no microphone or screen. An Account that declares either keeps every key on this computer or on a device and uses no
+   * code, so what the device or the camera shows it has no way out. Any other type may declare any member a site can.
    */
   readonly capabilities?: Capabilities
   /**
@@ -431,6 +432,8 @@ export interface DashboardIntegration extends IntegrationBase {
 export interface LinkSchemeIntegration extends IntegrationBase {
   readonly type: 'link-scheme'
   readonly schemes: readonly string[]
+  /** `'payment'`: the browser asks this integration's hidden page (`entry`, required) what a link of these schemes asks to be paid (`LINK_PAYMENT_0_1`'s `read`) and opens the payment sheet on the tab the link was in. The page is never told which page held the link and signs and sends nothing: the person confirms in the sheet. Omitted: the links go to an app, as for any link scheme. */
+  readonly opens?: 'payment'
 }
 
 /**

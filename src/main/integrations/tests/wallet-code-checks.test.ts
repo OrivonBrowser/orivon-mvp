@@ -3,7 +3,7 @@ import type { AddressListIntegration, CryptoIntegration } from '../../../contrac
 import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { createEthCrypto } from '../../../wallet/eth/eth-crypto.js'
+import { createEthCrypto } from '../../../packages/wallet/eth/crypto.js'
 import { conformanceNet } from '../../../wallet/eth/conformance.js'
 import { createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
 import { rulesHost } from '../../wallet/tests/crypto-host.js'
@@ -127,8 +127,15 @@ describe('the tests of an installed Address list', () => {
     ['a path outside the keys of the coin', { kind: 'derivation', pathTemplate: 'm/84\'/0\'/0\'/0/{i}' }, 'is outside the keys of the coin'],
     ['a path that gives another site\'s address', { kind: 'derivation', pathTemplate: 'm/44\'/60\'/1\'/0/{i}' }, 'would give an address that Ledger Live path gives to another site']
   ])('refuses %s', async (_name, answer, why) => {
-    const checked = await checkWalletCode(list, depsOf(described(answer)))
+    const checked = await checkWalletCode(list, { ...depsOf(described(answer)), offeredLists: () => [{ label: 'Ledger Live path', pathTemplate: 'm/44\'/60\'/{i}\'/0/0' }] })
     expect(checked).toMatchObject({ refusal: { code: 'list-unusable', words: `My accounts gave a path for ETH_0_1 that ${why}, so it is not added.` } })
+  })
+
+  it('holds a list to the lists the wallet offers already and to nothing when it offers none', async () => {
+    const answer = described({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/1\'/0/{i}' })
+    expect(await checkWalletCode(list, depsOf(answer))).toMatchObject({ lists: { ETH_0_1: expect.any(String) } })
+    expect(await checkWalletCode(list, { ...depsOf(answer), offeredLists: (code) => code === 'BTC_0_1' ? [] : [{ label: 'Ledger Live path', pathTemplate: 'm/44\'/60\'/{i}\'/0/0' }] })).toMatchObject({ refusal: { code: 'list-unusable' } })
+    expect(await checkWalletCode(list, { ...depsOf(answer), offeredLists: () => [] })).toMatchObject({ lists: { ETH_0_1: expect.any(String) } })
   })
 
   it('refuses a list that only shows addresses, since nothing of this version of Orivon shows them', async () => {

@@ -7,5 +7,5 @@ Why the code here has its shape. Read it only when changing one of these decisio
 The per-transaction cap of 2^24 (EIP-7825, from Osaka) bounds the margin too, since no node takes a transaction past it; a block that gives no gas limit leaves it as the only bound; a limit the page names is kept as named; a series a site sends (`src/main/wallet/sign-series.ts`) gives each step it names no gas for the same rule. Orivon Pay's executors keep their own margin of a quarter, which they apply to the same estimate.
 
 **viem serialises; nothing that signs imports it.** The signer process holds a seed, so its import graph is kept small:
-`sign-payloads/eth*.ts` use `@noble/*` and each other. `eth-crypto.ts` runs in the main process and uses viem's
+`sign-payloads/eth*.ts` use `@noble/*` and each other. The package's Crypto (`packages/wallet/eth/crypto.ts`) runs in the package's page and uses viem's
 `serializeTransaction` for the unsigned and the signed form, which the vectors cross-check against a second implementation.

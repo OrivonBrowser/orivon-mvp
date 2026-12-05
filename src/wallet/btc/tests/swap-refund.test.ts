@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { compressedPublicKey } from '../../keys/secp256k1.js'
 import { MAX_REFUND_FEE_RATE, REFUND_SEQUENCE, buildSwapRefund, finishRefund, inspectSwapRefund, parseSwapRefundPath, refundDigest, refundLeaf, refundOutput } from '../swap-refund.js'
 import type { Lockup, RefundTree } from '../swap-refund.js'
-import { swapRefundPath } from '../btc-address-lists.js'
+import { swapRefundPath } from '../btc-format.js'
 import { privateKeyAt, publicKeyAt } from './psbt-fixtures.js'
 
 const HEIGHT = 870_123

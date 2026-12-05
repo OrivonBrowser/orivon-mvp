@@ -6,7 +6,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { Script, SigHash, Transaction, utils } from '@scure/btc-signer'
 import { dustLimit, scriptKind, scriptOfKey, xOnlyOf } from './btc-address.js'
-import { SWAP_REFUND_CHAIN } from './btc-address-lists.js'
+import { SWAP_REFUND_CHAIN } from './btc-format.js'
 import { btcPath, KIND_OF_PURPOSE, parseBtcPath } from './btc-paths.js'
 import type { BtcPath } from './btc-paths.js'
 import { derivationsOf, pathSegments, readPsbt } from './psbt-inspect.js'

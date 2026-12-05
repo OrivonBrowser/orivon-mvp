@@ -1,5 +1,5 @@
-// An Account's `camera` (contracts/integrations.ts): the flag is `true` or absent, beside `hid` and independent of it, so the
-// loader accepts nothing else and keeps the flag unchanged.
+// An Account's camera and USB devices (contracts/integrations.ts): they are asked for in `capabilities`, as any principal does, so the reader
+// is the site's own, and an Account's own `hid` or `camera` member is an unrecognised field that skips the entry.
 
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
@@ -25,9 +25,11 @@ function rejection (entry: unknown): string {
 }
 
 describe('an Account that declares the camera', () => {
-  it('is read back with the flag, alone and together with USB devices', () => {
-    expect(read({ ...ACCOUNT, camera: true })).toEqual([{ ...ACCOUNT, camera: true }])
-    expect(read({ ...ACCOUNT, camera: true, hid: [{ vendorId: 0x2c97 }] })).toEqual([{ ...ACCOUNT, camera: true, hid: [{ vendorId: 0x2c97 }] }])
+  it('is read back with `capabilities.media.camera`, alone and together with USB devices', () => {
+    const camera = { media: { camera: true } }
+    const both = { media: { camera: true }, devices: { hid: [{ vendorId: 0x2c97 }] } }
+    expect(read({ ...ACCOUNT, capabilities: camera })).toEqual([{ ...ACCOUNT, capabilities: camera }])
+    expect(read({ ...ACCOUNT, capabilities: both })).toEqual([{ ...ACCOUNT, capabilities: both }])
   })
 
   it('is read as before when it declares nothing about the camera', () => {
@@ -37,18 +39,22 @@ describe('an Account that declares the camera', () => {
   it.each([
     ['false', false],
     ['the text "true"', 'true'],
-    ['the number 1', 1],
-    ['an empty object', {}],
-    ['a list', [true]],
-    ['null', null]
+    ['an empty object', {}]
   ])('refuses %s: presence is the declaration, and the only value is true', (_label, camera) => {
-    expect(rejection({ ...ACCOUNT, camera })).toContain('integrations[0].camera must be true or omitted')
+    expect(rejection({ ...ACCOUNT, capabilities: { media: { camera } } })).toContain('integrations[0].capabilities.media')
   })
 
-  it('is not a member of another type: that entry is skipped and listed', () => {
-    const result = parseManifest(manifestWith([{ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html', camera: true }]))
-    if (!result.ok) throw new Error(result.reason)
-    expect(result.manifest.integrations).toBeUndefined()
-    expect(result.ignoredIntegrations).toEqual([expect.stringContaining('integrations[0] has an unrecognised field: "camera"')])
+  it('has no microphone and no screen, which the Account\'s own reader refuses', () => {
+    expect(rejection({ ...ACCOUNT, capabilities: { media: { camera: true, microphone: true } } })).toContain('has no microphone or screen')
+    expect(rejection({ ...ACCOUNT, capabilities: { media: { screen: true } } })).toContain('has no microphone or screen')
+  })
+
+  it('is not a member of the Account any more, nor of another type: that entry is skipped and listed', () => {
+    for (const entry of [{ ...ACCOUNT, camera: true }, { ...ACCOUNT, hid: [{ vendorId: 0x2c97 }] }, { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html', camera: true }]) {
+      const result = parseManifest(manifestWith([entry]))
+      if (!result.ok) throw new Error(result.reason)
+      expect(result.manifest.integrations).toBeUndefined()
+      expect(result.ignoredIntegrations).toEqual([expect.stringContaining('has an unrecognised field')])
+    }
   })
 })

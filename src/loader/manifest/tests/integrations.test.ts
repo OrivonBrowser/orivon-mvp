@@ -196,9 +196,9 @@ describe('manifest.integrations: what is refused', () => {
     ['an account with no descriptors', [{ type: 'account', id: 'x', name: 'X' }], 'integrations[0].descriptors is required'],
     ['an account key held elsewhere with no transport', [{ ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], key: { keyList: ['m/{*}'], held: 'elsewhere' } }] }], 'key.transport is required'],
     ['a payload size of zero', [{ ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], context: { maxPayloadSize: 0 } }] }], 'maxPayloadSize must be an integer'],
-    ['a hid filter with no vendor', [{ ...SAMPLES.account, hid: [{ productId: 1 }] }], 'integrations[0].hid[0].vendorId is required'],
-    ['a hid filter repeated', [{ ...SAMPLES.account, hid: [{ vendorId: 1 }, { vendorId: 1 }] }], 'integrations[0].hid[1] repeats an earlier filter'],
-    ['more hid filters than a device grant allows', [{ ...SAMPLES.account, hid: Array.from({ length: LIMITS.hidFilters + 1 }, (_, vendorId) => ({ vendorId })) }], 'integrations[0].hid names more than']
+    ['a hid filter with no vendor', [{ ...SAMPLES.account, capabilities: { devices: { hid: [{ productId: 1 }] } } }], 'integrations[0].capabilities.devices.hid[0].vendorId is required'],
+    ['a hid filter repeated', [{ ...SAMPLES.account, capabilities: { devices: { hid: [{ vendorId: 1 }, { vendorId: 1 }] } } }], 'integrations[0].capabilities.devices.hid[1] repeats an earlier filter'],
+    ['more hid filters than a device grant allows', [{ ...SAMPLES.account, capabilities: { devices: { hid: Array.from({ length: LIMITS.hidFilters + 1 }, (_, vendorId) => ({ vendorId })) } } }], 'integrations[0].capabilities.devices.hid names more than']
   ])('refuses %s', (_label, integrations, reason) => {
     expect(rejection(integrations)).toContain(reason)
   })
@@ -390,6 +390,14 @@ describe('manifest.integrations: what is skipped and listed', () => {
     expect(result.ignored).toEqual([expect.stringContaining('integrations[0]')])
     expect(result.ignored[0]).toContain('links-')
     expect(result.ignored[0]).toMatch(/: skipped$/)
+  })
+
+  it('reads a link scheme that opens payments only with the page that reads its links, and only the one value', () => {
+    const opens = { ...SAMPLES['link-scheme'], opens: 'payment', entry: 'index.html' }
+    expect(read([opens]).integrations).toEqual([opens])
+    expect(() => read([{ ...SAMPLES['link-scheme'], opens: 'payment' }])).toThrow('integrations[0].entry is required when opens is "payment"')
+    expect(() => read([{ ...opens, opens: 'swap' }])).toThrow('integrations[0].opens must be "payment" when present')
+    expect(read([SAMPLES['link-scheme']]).integrations?.[0]).not.toHaveProperty('opens')
   })
 
   it('keeps that id on other types, and on a manifest an earlier build pinned', () => {

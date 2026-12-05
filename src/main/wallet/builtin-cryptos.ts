@@ -3,14 +3,14 @@
 import type { StandardCode } from '../../contracts/index.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import type { CoreCrypto } from '../../wallet/crypto.js'
-import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
+import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
 import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
 
 const NO_CHAIN = async (): Promise<never> => { throw new Error('an address reads no chain') }
 
 /** The browser's own spelling of `code`, or undefined for a code it holds none for. No read of a chain is asked of it. */
 export function builtinCryptoFor (code: StandardCode): Pick<CoreCrypto, 'addressFromKey'> | undefined {
-  if (code === 'ETH_0_1') return createEthCrypto({ net: NO_CHAIN })
+  if (code === 'ETH_0_1') return ETH_SPELLING
   if (code === 'BTC_0_1') return createBtcCrypto({ publicKey: async () => null, getTransaction: NO_CHAIN })
   if (code === 'NOSTR_0_1') return createNostrCrypto()
   return undefined

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ASK_EACH_TIME, DONT_OPEN_THROUGH_ORIVON, PAYMENT_SHEET_NAME, ROUTED_SCHEMES } from '../../../../main/integrations/builtins/link-schemes.js'
+import { ASK_EACH_TIME, DONT_OPEN_THROUGH_ORIVON, ROUTED_SCHEMES } from '../../../../main/integrations/builtins/link-schemes.js'
 import { CHOICE_IDS, CHOICE_NAMES, chosenLine, currentChoice, defaultChoice, footWords, groupLabel, lineLabel, nextChoice, noOpenerWords, openerFor, openersOf, optionLabel, optionsOf, schemeCount, schemeLines, schemeWords } from '../link-schemes-model.js'
 import type { ChoiceOption } from '../link-schemes-model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
@@ -19,7 +19,7 @@ describe('the words of the three choices', () => {
 describe('the schemes of the page, read from what main sends', () => {
   it('are one line for each scheme main lists, in its order, each with the choice its links have', () => {
     const snapshot = snapshotOf()
-    expect(schemeLines(snapshot).map((line) => [line.scheme, line.label, line.choice])).toEqual(ROUTED_SCHEMES.map((scheme) => [scheme, `${scheme}:`, scheme === 'bitcoin' ? 'orivon' : 'ask']))
+    expect(schemeLines(snapshot).map((line) => [line.scheme, line.label, line.choice])).toEqual(ROUTED_SCHEMES.map((scheme) => [scheme, `${scheme}:`, 'ask']))
     expect(schemeCount(snapshot)).toBe(ROUTED_SCHEMES.length)
   })
 
@@ -51,9 +51,9 @@ describe('the schemes of the page, read from what main sends', () => {
 })
 
 describe('the integrations that open a scheme', () => {
-  it('are the rows main names as openers, the browser\'s own payment sheet for bitcoin: and the installed ones for magnet:', () => {
+  it('are the rows main names as openers: the installed ones for magnet:, none for bitcoin: until an integration opens it', () => {
     const snapshot = snapshotOf()
-    expect(openersOf(snapshot, lineOf(snapshot, 'bitcoin').group).map((row) => row.name)).toEqual([PAYMENT_SHEET_NAME])
+    expect(openersOf(snapshot, lineOf(snapshot, 'bitcoin').group)).toEqual([])
     expect(openersOf(snapshot, lineOf(snapshot, 'magnet').group).map((row) => row.name)).toEqual(['Torrent', 'Seedbox'])
     expect(openersOf(snapshot, lineOf(snapshot, 'nostr').group)).toEqual([])
   })
@@ -76,9 +76,9 @@ describe('the integrations that open a scheme', () => {
 describe('the default choice', () => {
   const row = (name: string, extra: Partial<IntegrationRow> = {}): IntegrationRow => ({ id: name, key: 'k', type: 'link-scheme', name, builtIn: true, state: 'on', order: 0, isDefault: false, health: { status: 'working' }, privateWindows: true, ...extra })
 
-  it('is what the first built-in row of the scheme stands for: asking, or the browser\'s own opener', () => {
+  it('is what the first built-in row of the scheme stands for: asking, sending to the system, or a built-in that opens', () => {
     expect(defaultChoice([row(ASK_EACH_TIME), row(DONT_OPEN_THROUGH_ORIVON)])).toBe('ask')
-    expect(defaultChoice([row(PAYMENT_SHEET_NAME), row(ASK_EACH_TIME)])).toBe('orivon')
+    expect(defaultChoice([row('Built-in opener'), row(ASK_EACH_TIME)])).toBe('orivon')
     expect(defaultChoice([row('Torrent', { builtIn: false }), row(ASK_EACH_TIME)])).toBe('ask')
     expect(defaultChoice([row('Torrent', { builtIn: false })])).toBe('ask')
   })
@@ -86,7 +86,7 @@ describe('the default choice', () => {
   it('is marked on the option main starts a scheme with, whatever the scheme has chosen now', () => {
     const snapshot = snapshotOf([choose('magnet', 'system')])
     expect(optionsOf(snapshot, lineOf(snapshot, 'magnet')).filter((option) => option.isDefault).map((option) => option.id)).toEqual(['ask'])
-    expect(optionsOf(snapshot, lineOf(snapshot, 'bitcoin')).filter((option) => option.isDefault).map((option) => option.id)).toEqual(['orivon'])
+    expect(optionsOf(snapshot, lineOf(snapshot, 'bitcoin')).filter((option) => option.isDefault).map((option) => option.id)).toEqual(['ask'])
   })
 })
 
@@ -108,11 +108,6 @@ describe('the options of a scheme', () => {
     expect(options[1]).toMatchObject({ id: 'orivon', disabled: true, checked: false, words: 'No integration opens nostr: links yet' })
     expect(noOpenerWords('nostr:')).toBe('No integration opens nostr: links yet')
     expect(options[0]?.disabled).toBe(false)
-  })
-
-  it('check Open through Orivon for a scheme the payment sheet opens', () => {
-    const snapshot = snapshotOf()
-    expect(optionsOf(snapshot, lineOf(snapshot, 'bitcoin')).map((option) => option.checked)).toEqual([false, true, false])
   })
 
   it('check the system choice after main set it', () => {

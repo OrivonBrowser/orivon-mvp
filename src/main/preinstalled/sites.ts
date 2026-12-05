@@ -3,6 +3,7 @@
 // who published the site when they were read. The main build fails when the files do not hash to `bundleHash` or a listed id is not declared in their
 // manifest (`./snapshot.ts`), and writes them to the packet store beside the build (`./store.ts`). The packages the build turns into sites are in `../../packages/preinstalled.ts`.
 import type { Publisher } from '../../integrations/publisher.js'
+import type { PacketRowStart } from '../shipped-bundle/packet.js'
 
 export interface PreinstalledSite {
   /** The site as 'Add from a site...' takes it: a name or an https address. The integrations are added from the origin it names. */
@@ -11,6 +12,8 @@ export interface PreinstalledSite {
   readonly folder: string
   /** The declaration ids to add; the site's other integrations are left for the person to add. */
   readonly ids: readonly string[]
+  /** How the rows of some of those ids start (`PacketListing.starts`). */
+  readonly starts?: Readonly<Record<string, PacketRowStart>>
   /** The bundle hash of the site's files, which every integration added from them is judged under. */
   readonly bundleHash: string
   /** Who published the site when the files were read: the baseline each added integration records, which a later look at the site is compared with. */

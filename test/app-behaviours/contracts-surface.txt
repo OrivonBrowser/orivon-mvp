@@ -1,5 +1,4 @@
 == account-descriptors.ts
-import type { HidDeviceFilter } from './devices.js'
 import type { IntegrationBase } from './integrations.js'
 import type { StandardCode } from './standards.js'
 export interface AccountAlgorithm {
@@ -25,8 +24,6 @@ export interface AccountDescriptor {
 export interface AccountIntegration extends IntegrationBase {
   readonly type: 'account'
   readonly descriptors: readonly AccountDescriptor[]
-  readonly hid?: readonly HidDeviceFilter[]
-  readonly camera?: true
 }
 == app.ts
 import type { Grant, Manifest, Pattern } from './manifest.js'
@@ -731,6 +728,7 @@ export interface DashboardIntegration extends IntegrationBase {
 export interface LinkSchemeIntegration extends IntegrationBase {
   readonly type: 'link-scheme'
   readonly schemes: readonly string[]
+  readonly opens?: 'payment'
 }
 export interface AiAgentIntegration extends IntegrationBase {
   readonly type: 'ai-agent'

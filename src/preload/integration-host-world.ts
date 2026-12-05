@@ -318,5 +318,10 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const secrets = Reflect.getOwnPropertyDescriptor(target, secretsKey)?.value as object | undefined
   Reflect.deleteProperty(target, secretsKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), condition, refusal, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  // `testValue` is left the same way, by a page host of a test build only.
+  const testValueKey = Symbol.for('orivon.integration-test-value')
+  const testValue = Reflect.getOwnPropertyDescriptor(target, testValueKey)?.value as ((name?: unknown) => string | undefined) | undefined
+  Reflect.deleteProperty(target, testValueKey)
+
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), condition, refusal, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(testValue === undefined ? {} : { testValue }),...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

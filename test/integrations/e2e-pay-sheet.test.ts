@@ -9,8 +9,8 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-sheet.test.ts
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { PRIVATE_WORDS } from '../../src/main/payments/pay-request.js'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
-import { PRIVATE_WORDS } from '../../src/main/wallet/bitcoin-link-plan.js'
 import { askConfirm, confirmGone, confirmResults, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'

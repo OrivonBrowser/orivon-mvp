@@ -10,7 +10,7 @@ import type { PopoverChain, PopoverView, WalletTarget } from '../main/wallet/wal
 const URL_PREFIX = '--orivon-wallet-popover-url='
 const expectedUrl = process.argv.find((arg) => arg.startsWith(URL_PREFIX))?.slice(URL_PREFIX.length)
 
-const STATES: readonly unknown[] = ['private', 'setting-up', 'needs-setup', 'no-account', 'ready', 'payments', 'series']
+const STATES: readonly unknown[] = ['private', 'setting-up', 'no-account', 'ready', 'payments', 'series']
 
 function isView (value: unknown): value is PopoverView {
   return typeof value === 'object' && value !== null && STATES.includes((value as { state?: unknown }).state)

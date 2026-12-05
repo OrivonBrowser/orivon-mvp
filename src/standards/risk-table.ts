@@ -159,36 +159,6 @@ export function browserCallsRow (groupRisks: readonly number[]): IntegrationGran
   return { risk: Math.max(TYPE_ROWS.payment.risk, ...groupRisks), words: BROWSER_CALLS_WORDS }
 }
 
-/** The id of the grant to use the USB devices an Account declares; it is asked beside the grant of the type and switched on its own. */
-export const HID_GRANT_ID = 'hid'
-
-/** The makers a person can look up by their USB vendor id, so the row names them; any other vendor is named by its id alone. */
-const USB_VENDORS: Readonly<Record<number, string>> = { 0x2c97: 'Ledger', 0x534c: 'SatoshiLabs', 0x1050: 'Yubico' }
-const MAX_VENDORS_NAMED = 4
-
-/**
- * The grant to use USB devices, for an Account that declares `filters`: a device is a thing a person keeps, so the risk is the table's
- * broad one whatever the filters say. The row names the vendors, the one thing in a filter a person can look up.
- */
-export function hidAccessRow (filters: ReadonlyArray<{ readonly vendorId: number, readonly productId?: number }>): IntegrationGrantRow {
-  const vendors = [...new Set(filters.map((filter) => filter.vendorId))]
-  const named = vendors.slice(0, MAX_VENDORS_NAMED).map((id) => {
-    const hex = id.toString(16).padStart(4, '0')
-    const maker = USB_VENDORS[id]
-    return maker === undefined ? `vendor ${hex}` : `${maker} (vendor ${hex})`
-  })
-  const more = vendors.length > MAX_VENDORS_NAMED ? ` and ${String(vendors.length - MAX_VENDORS_NAMED)} more` : ''
-  return { risk: BROAD_RISK, words: named.length === 0 ? 'Use USB devices' : `Use USB devices that match: ${named.join(', ')}${more}` }
-}
-
-/** The id of the grant to use the camera in an Account's panel; it is asked beside the grant of the type and switched on its own. */
-export const CAMERA_GRANT_ID = 'camera'
-
-/** The grant to use the camera, for an Account that declares it: the risk an app's camera row has, since the camera is the same device whoever asks. */
-export function cameraAccessRow (): IntegrationGrantRow {
-  return { risk: capabilityRisk('media.camera', []), words: 'Use the camera in its panel' }
-}
-
 /**
  * Provisional until the first integration of each type is installed from a real site; the account, crypto, address-list and payment rows are refined here.
  * The AI agent is high and not broad: its own grant is the ability to ask, and everything it does outside its storage is a call to a code, under that
@@ -261,6 +231,16 @@ export function paymentRoutesRow (routes: readonly string[]): IntegrationGrantRo
   return { risk: TYPE_ROWS.payment.risk, words: named.length === 0 ? TYPE_ROWS.payment.words : `Offers payment routes: ${named.join(', ')}${more}` }
 }
 
+/**
+ * The grant of a link scheme that opens payments, which names the schemes whose links it reads: it sees the whole text of each link of them the person follows, on any page, and what it answers
+ * is what the payment sheet asks the person to pay, so the row says so. Risk 6, the payment integration's: it carries out nothing, but it decides what a link asks. Provisional; the owner may move it.
+ */
+export function paymentLinksRow (schemes: readonly string[]): IntegrationGrantRow {
+  const named = schemes.map((scheme) => `${scheme}:`)
+  const last = named.pop()
+  const list = last === undefined ? 'links' : `${named.length > 0 ? `${named.join(', ')} and ` : ''}${last} links`
+  return { risk: TYPE_ROWS.payment.risk, words: `Reads ${list} on any page and asks you to pay what they say` }
+}
 /** The grant of a protocol integration, which names every scheme it serves (`web3://`): the person decides which addresses it answers for, so none is left to a count. Provisional wording. */
 export function protocolSchemesRow (schemes: readonly string[]): IntegrationGrantRow {
   const named = schemes.map((scheme) => `${scheme}://`)

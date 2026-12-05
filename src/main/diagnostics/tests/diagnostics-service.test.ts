@@ -7,8 +7,7 @@ import type { ServiceEnv } from '../diagnostics-service.js'
 import { captureConsole, LOG_RING_LINES } from '../log-ring.js'
 import { LOG_AGAIN_MS } from '../problem-notes.js'
 import { forgetSecrets, noteSecret } from '../secret-scrub.js'
-import { childProcessName } from '../shell-console.js'
-import { SIGNER_SERVICE_NAME } from '../../../protocols/account-signer/protocol.js'
+import { INTEGRATION_HOST_PROCESS } from '../shell-console.js'
 
 let root: string
 let clock: number
@@ -127,27 +126,27 @@ describe('a run that does not', () => {
   })
 })
 
-describe('the account signer\'s crash', () => {
-  const SIGNER = childProcessName({ type: 'Utility', serviceName: SIGNER_SERVICE_NAME, name: undefined })
-  const signerCrash = (service: DiagnosticsService) => service.record({ kind: 'child-process', process: SIGNER, reason: 'crashed', exitCode: 11, message: `The ${SIGNER} process ended: crashed.`, stack: '' })
+describe('an integration host page\'s crash', () => {
+  const HOST = INTEGRATION_HOST_PROCESS
+  const hostCrash = (service: DiagnosticsService) => service.record({ kind: 'renderer', process: HOST, reason: 'crashed', exitCode: 11, message: `The ${HOST} process ended: crashed.`, stack: '' })
   const present = (name: string): boolean => existsSync(join(root, 'Crashpad', 'pending', name))
 
   it('is recorded, and the dump Crashpad left is deleted at once and never offered', () => {
     const service = new DiagnosticsService(env())
     service.begin()
     clock += 60_000
-    dump('signer.dmp', clock)
-    const record = signerCrash(service)
-    expect(present('signer.dmp')).toBe(false)
+    dump('host.dmp', clock)
+    const record = hostCrash(service)
+    expect(present('host.dmp')).toBe(false)
     expect(service.dumpOf(record)).toBeUndefined()
-    expect(service.crashes()).toMatchObject([{ kind: 'child-process', process: SIGNER, reason: 'crashed' }])
+    expect(service.crashes()).toMatchObject([{ kind: 'renderer', process: HOST, reason: 'crashed' }])
   })
 
   it('has the dump deleted when it is asked for, if it was written after the record', () => {
     const service = new DiagnosticsService(env())
     service.begin()
     clock += 60_000
-    const record = signerCrash(service)
+    const record = hostCrash(service)
     dump('late.dmp', clock + 4_000)
     expect(service.dumpOf(record)).toBeUndefined()
     expect(present('late.dmp')).toBe(false)
@@ -157,7 +156,7 @@ describe('the account signer\'s crash', () => {
     const first = new DiagnosticsService(env())
     first.begin()
     clock += 60_000
-    signerCrash(first)
+    hostCrash(first)
     dump('missed.dmp', clock + 2_000)
     first.end()
     clock += 60_000
@@ -167,17 +166,17 @@ describe('the account signer\'s crash', () => {
     expect(second.crashes()).toHaveLength(1)
   })
 
-  it('never offers the signer\'s dump on another crash\'s row, even one written after that record', () => {
+  it('never offers a host page\'s dump on another crash\'s row, even one written after that record', () => {
     const service = new DiagnosticsService(env())
     service.begin()
     clock += 60_000
     dump('tab.dmp', clock)
     const tab = service.record({ kind: 'renderer', process: 'tab', reason: 'crashed', exitCode: 1, message: '', stack: '' })
-    const record = signerCrash(service)
+    const record = hostCrash(service)
     clock += 15_000
-    dump('signer.dmp', clock)
+    dump('host.dmp', clock)
     expect(service.dumpOf(tab)).toBeUndefined()
-    expect(present('signer.dmp')).toBe(false)
+    expect(present('host.dmp')).toBe(false)
     expect(present('tab.dmp')).toBe(false)
     expect(service.dumpOf(record)).toBeUndefined()
   })

@@ -19,7 +19,7 @@ export function cameraAccount ({ camera = true } = {}) {
     hosting: 'page',
     entry: 'index.html',
     panel: 'panel.html',
-    ...(camera ? { camera: true } : {}),
+    ...(camera ? { capabilities: { media: { camera: true } } } : {}),
     descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'here' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } }]
   }
 }

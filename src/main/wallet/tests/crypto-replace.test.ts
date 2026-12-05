@@ -4,7 +4,7 @@ import type { RegistryEdit, RegistryReplacement } from '../../../integrations/re
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
-import { cryptoSource, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID } from '../builtins.js'
+import { BTC_CRYPTO_ID, cryptoSource, NOSTR_CRYPTO_ID } from '../builtins.js'
 import { createCryptoReplace, replaceQuestion } from '../crypto-replace.js'
 import type { CryptoReplaceDeps } from '../crypto-replace.js'
 
@@ -75,7 +75,7 @@ describe('replacing the Crypto of a coin', () => {
     expect(await replace.use(ROW, ask)).toEqual({ ok: true })
     expect(stateOf(ROW.id, ROW.key)).toBe('on')
     expect(stateOf(BUILT_IN.id, BUILT_IN.key)).toBe('idle')
-    expect(stateOf(ETH_CRYPTO_ID, 'ETH_0_1')).toBe('on')
+    expect(stateOf(BTC_CRYPTO_ID, 'BTC_0_1')).toBe('on')
   })
 
   it.each([

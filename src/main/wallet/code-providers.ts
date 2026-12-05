@@ -7,17 +7,17 @@ import type { StandardCode } from '../../contracts/index.js'
 import type { SignRequest } from '../../wallet/account.js'
 import type { CoreCrypto, CryptoOperation, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
-import { parseFormat, swapRefundPath } from '../../wallet/btc/btc-address-lists.js'
+import { parseFormat, swapRefundPath } from '../../wallet/btc/btc-format.js'
 import { ECDSA_SCHEME } from '../../wallet/btc/btc-paths.js'
 import { HASH_TYPE_REFUSAL_WORDS } from '../../wallet/btc/psbt-inspect.js'
 import { refundPayScript } from '../../wallet/btc/swap-refund.js'
-import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import { createNostrCrypto, finishNostrCipher, nostrKeyAnswer, prepareNostrCipher } from '../../wallet/nostr/nostr-crypto.js'
 import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
 import type { NameChangeContext } from '../../wallet/eth/decoders/ens-resolver.js'
 import { failedSaying } from '../standards/failure-words.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { finishing } from './answer-finish.js'
+import { activeCrypto } from './active-crypto.js'
 import { adaptCoreCrypto } from './builtin-adapter.js'
 import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID, builtinCryptoBy } from './builtins.js'
 import { isOwnSend, payerOf, rootOf } from './asking-place.js'
@@ -50,7 +50,7 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly nonces?: SiteNonces
   /** Where the wallet writes a line the report can show, with no address or amount in it; the console's warning when left out. */
   readonly log?: (message: string) => void
-  /** The Crypto the person installed in place of the build's (Ethereum and Nostr), when the registry's active Crypto of the code is one. Left out, the build's answers. */
+  /** The Crypto the person installed in place of the build's (Nostr), or the one that answers for a coin the build ships none of (Ethereum), when the registry's active Crypto of the code is one. Left out, the build's answers, or none does. */
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
   /** The name changes the browser is making, for the one transaction each builds. Left out, the names caller signs nothing. */
   readonly nameChanges?: NameChangeBook
@@ -159,8 +159,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       if (fn === 'chainId') return await reads('chainId', [])
       // A series is prepared member by member over the same reads, so its members share the chain, the fees and the count the nonces start from.
       const net = fn === 'signTransactions' ? memoized(reads) : reads
-      const built = adaptCoreCrypto(createEthCrypto({ net }), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'parts' })
-      const crypto = deps.cryptos?.cryptoFor(code, built, context) ?? built
+      const crypto = activeCrypto(deps.cryptos, code, context)
       const verb = change === undefined ? Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined : NAME_CHANGE_VERB
       // The EthFS node asks for the address only to sign a series from it, so an Account that needs setup is told on the tab at that call, as it would be at the signing.
       const use = verb === undefined && fn !== 'signTransactions' && parties.caller !== ETHFS_PRINCIPAL ? 'address' : 'key'
@@ -223,7 +222,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
         return key ?? refused('failed')
       }
       // The browser's own payments spend the coins at the addresses the wallet took for the person's own receiving, which no page's call does.
-      const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service, session.address) : []
+      const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service) : []
       const crypto = adaptCoreCrypto(createBtcCrypto({ publicKey: session.readKey, getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) }), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'sentences' })
       if (fn === 'buildTransaction') {
         const built = await crypto.build(args as readonly PlainValue[], session.source)

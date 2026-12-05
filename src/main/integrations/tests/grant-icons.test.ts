@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { INTEGRATION_TYPES } from '../../../contracts/index.js'
-import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, SHARE_GRANT_ID } from '../../../standards/risk-table.js'
+import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, SHARE_GRANT_ID } from '../../../standards/risk-table.js'
+import { capabilityGrantId } from '../capability-grant-id.js'
 import { isGrantIconKind } from '../../../renderer/pages/shared/grant-icons.js'
 import { grantIconOf } from '../grant-icons.js'
 import { NAME_CALLS_GRANT_ID } from '../name-call-words.js'
@@ -19,9 +20,9 @@ describe('the icon of a grant on an integration\'s page', () => {
 
   it('is the same whatever type holds the grant, for the grants any type may hold', () => {
     for (const type of ['network-node', 'account', 'protocol'] as const) {
-      expect(grantIconOf(HID_GRANT_ID, type)).toBe('devices.hid')
-      expect(grantIconOf(CAMERA_GRANT_ID, type)).toBe('media.camera')
-      expect(isGrantIconKind(grantIconOf(CAMERA_GRANT_ID, type))).toBe(true)
+      expect(grantIconOf(capabilityGrantId('devices.hid'), type)).toBe('devices.hid')
+      expect(grantIconOf(capabilityGrantId('media.camera'), type)).toBe('media.camera')
+      expect(isGrantIconKind(grantIconOf(capabilityGrantId('media.camera'), type))).toBe(true)
       expect(grantIconOf(BACKGROUND_GRANT_ID, type)).toBe('grant-background')
       expect(grantIconOf(SHARE_GRANT_ID, type)).toBe('code-network')
       expect(grantIconOf(BROWSER_CALLS_GRANT_ID, type)).toBe('code-network')

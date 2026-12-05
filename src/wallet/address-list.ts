@@ -29,6 +29,16 @@ export type AddressListInfo = DerivationListInfo | FixedListInfo
 /** What an install pins of a list's description: a list that later describes itself differently is no longer the one the person added. */
 export const pinOfList = (list: AddressListInfo): string => JSON.stringify(list.kind === 'derivation' ? [list.kind, list.pathTemplate, list.format ?? null] : [list.kind])
 
+/** The path template a pin (`pinOfList`) records, or undefined for a list that only shows addresses or a pin this build did not write. */
+export function templateOfPin (pin: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(pin)
+    return Array.isArray(parsed) && parsed[0] === 'derivation' && typeof parsed[1] === 'string' ? parsed[1] : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export interface AddressRange {
   readonly start: number
   readonly count: number

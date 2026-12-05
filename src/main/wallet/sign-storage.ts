@@ -7,7 +7,7 @@
 // (`series-store.ts`); a call that ends before that, or fails, lets every place go.
 import { fail } from '../../broker/errors.js'
 import type { CryptoProvider, CryptoRefusal, PlainValue } from '../../wallet/crypto.js'
-import { MAX_GAS } from '../../wallet/eth/eth-crypto.js'
+import { MAX_GAS } from '../../wallet/eth/eth-code.js'
 import { readEthPlan } from '../../wallet/eth/plan-reading.js'
 import { payloadMatches, signedMatches } from '../../wallet/eth/series-verify.js'
 import { parseAddress, toChecksumAddress } from '../../wallet/sign-payloads/eth-address.js'

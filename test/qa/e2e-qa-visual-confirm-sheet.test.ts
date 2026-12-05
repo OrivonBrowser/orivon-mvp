@@ -15,7 +15,9 @@ import type { FixtureServer } from '../support/qa-helpers.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { NO_ROUTE_WORDS, LINK_NOTICE_TITLE, noticeQuestion } from '../../src/main/wallet/bitcoin-link-plan.js'
+import { LINK_NOTICE_TITLE } from '../../src/main/payments/pay-link.js'
+import { NO_ROUTE_WORDS } from '../../src/packages/wallet/links/plan.js'
+import { noticeQuestion } from '../../src/main/wallet/shell-places.js'
 import { factsFromLine, withRows, withWarnings } from '../../src/main/wallet/confirm-facts.js'
 import { GOES_AFTER } from '../../src/main/wallet/site-transaction.js'
 import { decodeEth } from '../../src/wallet/eth/eth-decoder.js'
@@ -362,12 +364,12 @@ for (const scheme of SCHEMES) {
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
-        check('the heading, the sentence and the page asking are shown, with a Close and nothing else to press', said.title === 'Bitcoin payment link' && said.message === NO_ROUTE_WORDS && said.origin.includes('shop.example') && said.buttons.join('|') === 'Close' && !said.warning, JSON.stringify(said))
+        check('the heading, the sentence and the page asking are shown, with a Close and nothing else to press', said.title === LINK_NOTICE_TITLE && said.message === NO_ROUTE_WORDS && said.origin.includes('shop.example') && said.buttons.join('|') === 'Close' && !said.warning, JSON.stringify(said))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await prepareWindow(app)
         checkState(check, await captureState(app, `bitcoin-link-lightning-only-${scheme}`, {
-          expected: 'A question panel under the address pill, its header naming "shop.example". Under the origin the heading reads "Bitcoin payment link" and under it, in bold, the sentence "This link asks for a Lightning payment. Orivon cannot pay over Lightning yet." One button, "Close", at the right of the card, outlined with the focus ring because it holds the keyboard focus. No list, no switch, no ticked box, and nothing in the warning style. The sentence wraps inside the card without being cut off.',
+          expected: 'A question panel under the address pill, its header naming "shop.example". Under the origin the heading reads "Payment link" and under it, in bold, the sentence "This link asks for a Lightning payment. Orivon cannot pay over Lightning yet." One button, "Close", at the right of the card, outlined with the focus ring because it holds the keyboard focus. No list, no switch, no ticked box, and nothing in the warning style. The sentence wraps inside the card without being cut off.',
           action: 'Asked the panel the notice the wallet shows for a bitcoin: link that has only a Lightning instruction, through the test hook.',
           audit: { pages: [panel], verticalScroll: 'forbid' },
           ignore: [FIXTURE_ADDRESS]

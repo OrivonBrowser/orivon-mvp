@@ -128,14 +128,14 @@ a usable body hides the page and the sheet asks for a larger window. The sheet c
 
 ### An Account's panel and the camera
 
-An installed Account may declare the camera (`camera` in its declaration, a grant of its own that the install question shows as a red
-row and the person can switch off on its page). A panel that an Account's sheet shows (a signature's, or the Account's setup) may then
+An installed Account may declare the camera (`capabilities.media.camera` in its declaration, a grant of the ledger under its principal that
+the install question shows as a row of its own). A panel that an Account's sheet shows (a signature's, or the Account's setup) may then
 open the camera with `getUserMedia({ video })`, and only from that panel: the Account's hidden host holds the same grant and is still
 refused, because there is no sheet to say the camera is on. No question is asked when it opens, because the grant the person gave at
 install is the consent. The session answers a camera request or check yes only when all of these hold at that moment, each read again
 at every question and never remembered from an earlier one:
 
-- the session is an installed Account's and its record holds the camera grant now;
+- the session is an installed Account's and the ledger holds its `media.camera` grant now;
 - the question comes from the top frame of a panel that the sheet has placed and shows, so a frame inside the panel, a panel the
   sheet has hidden or closed, and the hidden host are refused;
 - the request asks for video alone: any audio, the screen or an empty request refuses the whole request; and
@@ -144,8 +144,8 @@ at every question and never remembered from an earlier one:
 The band above the panel reads "Shown by <Account>" and, from the moment the browser answers the panel's camera request until the panel
 is closed or hidden, "Shown by <Account>, camera on". The words come from main, never from the panel's page, so the page cannot
 draw them away or forge them, and the camera words are a separate element that a long Account name cannot cut off. A panel the sheet
-hides while the camera is on is ended, so the line never says the camera is off while a track runs. Switching the row off closes an
-open panel and ends the host, as the USB row does, and a private window's copy follows the profile's. A request made before the sheet
+hides while the camera is on is ended, so the line never says the camera is off while a track runs. The grant going from the ledger closes an
+open panel and ends the host, as it does for the USB grant, and a private window's copy of an Account holds neither. A request made before the sheet
 has placed the panel is refused: a panel asks on a press of its own or asks again.
 
 ### Sharing resources

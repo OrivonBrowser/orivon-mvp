@@ -41,6 +41,11 @@ export function coinPayloadTypes (): readonly string[] {
   return COIN_FILES.flatMap((file) => file.payloadTypes)
 }
 
+/** The spellings of its key a coin's Address lists may name, none for a code with no file or one spelling. */
+export function formatsOf (code: string): readonly string[] {
+  return coinFile(code)?.formats ?? []
+}
+
 /** The keys a Crypto of `code` asks for, or undefined for a code with no file. */
 export function requiresOf (code: string): CoinRequires | undefined {
   return coinFile(code)?.requires

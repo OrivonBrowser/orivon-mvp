@@ -33,6 +33,14 @@ export function withVerified (list: PageList, isVerified: (id: string) => boolea
 }
 
 /**
+ * `list` with `keepsKeys` on each row of an installed Account whose declaration has a descriptor that holds its keys `here`: the keys rest in the integration's own storage, which removal clears. Read from the
+ * declaration the row holds, so it names no package and no id, and it holds for any Account of the type.
+ */
+export function withKeptKeys (list: PageList, entries: ReadonlyArray<Pick<IntegrationEntry, 'id' | 'builtIn' | 'declaration'>>): PageList {
+  const keeping = new Set(entries.flatMap((entry) => !entry.builtIn && entry.declaration?.type === 'account' && entry.declaration.descriptors.some((descriptor) => descriptor.key.held === 'here') ? [entry.id] : []))
+  return keeping.size === 0 ? list : { ...list, rows: list.rows.map((row) => keeping.has(row.id) ? { ...row, keepsKeys: true as const } : row) }
+}
+/**
  * `list` with each row of an integration loaded from a folder drawing `Unpacked · <the folder's name>` where a site is drawn, and `Unpacked` alone when
  * `folderName` no longer knows the folder. Such a row is never a site's and never the browser's, so it is never drawn as one or as 'Built in'.
  */

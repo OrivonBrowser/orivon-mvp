@@ -9,7 +9,6 @@ import { createHash } from 'node:crypto'
 import { INTEGRATION_LIMITS, INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { Integration, IntegrationHosting, IntegrationType } from '../../contracts/index.js'
 import { canonicalJson } from '../../standards/canonical-json.js'
-import { readDevices } from './devices.js'
 import { readIntegrationCapabilities } from './integration-capabilities.js'
 import { checkId, checkStandardCode, compact, bundlePath, present, rejectionReason, requiredText, sha256, skip, skipReason, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
@@ -23,7 +22,7 @@ const ACCOUNT_ALGORITHM_KEYS = ['mode', 'scheme', 'capabilities']
 const ACCOUNT_KEY_KEYS = ['keyList', 'held', 'transport']
 const ACCOUNT_CONTEXT_KEYS = ['chain', 'network', 'maxPayloadSize']
 const ACCOUNT_DESCRIPTOR_KEYS = ['algorithm', 'key', 'context']
-const ACCOUNT_INTEGRATION_KEYS = ['type', 'descriptors', 'hid', 'camera']
+const ACCOUNT_INTEGRATION_KEYS = ['type', 'descriptors']
 const CRYPTO_INTEGRATION_KEYS = ['type', 'codes']
 const ADDRESS_LIST_INTEGRATION_KEYS = ['type', 'codes']
 const PAYMENT_INTEGRATION_KEYS = ['type', 'legs']
@@ -38,7 +37,7 @@ const STANDARD_INTEGRATION_KEYS = ['type', 'code', 'module', 'hash']
 const CATALOGUE_INTEGRATION_KEYS = ['type', 'feed']
 const DASHBOARD_INTEGRATION_KEYS = ['type']
 const SEARCH_INTEGRATION_KEYS = ['type', 'url', 'suggest', 'keyword', 'mode']
-const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes']
+const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes', 'opens']
 const AI_AGENT_INTEGRATION_KEYS = ['type']
 const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'loadRows', 'identity', 'readsEndpoints']
 
@@ -298,18 +297,7 @@ function readAccount (entry: Fields, path: string): Fields {
   if (!Array.isArray(raw)) reject(`${path}.descriptors must be an array, got ${describeValue(raw)}`)
   if (raw.length === 0) reject(`${path}.descriptors must name at least one descriptor`)
   if (raw.length > MAX_DESCRIPTORS) reject(`${path}.descriptors has ${String(raw.length)} entries, more than the ${String(MAX_DESCRIPTORS)} allowed`)
-  const hid = present(entry, 'hid')
   return compact({
-    descriptors: raw.map((descriptor: unknown, index) => readDescriptor(descriptor, `${path}.descriptors[${String(index)}]`)),
-    hid: hid === undefined ? undefined : readDevices({ hid }, path).hid,
-    camera: readCamera(entry, path)
+    descriptors: raw.map((descriptor: unknown, index) => readDescriptor(descriptor, `${path}.descriptors[${String(index)}]`))
   })
-}
-
-/** Presence is the ask, as for `capabilities.media`: the flag is `true` or absent, and `false` would read as a declaration that declares nothing. */
-function readCamera (entry: Fields, path: string): true | undefined {
-  const camera = present(entry, 'camera')
-  if (camera === undefined) return undefined
-  if (camera !== true) reject(`${path}.camera must be true or omitted, got ${describeValue(camera)}`)
-  return true
 }

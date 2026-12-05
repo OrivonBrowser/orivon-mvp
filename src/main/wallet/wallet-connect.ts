@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { connectDecision, isWalletConnectCode, onlyWalletRows } from '../../wallet/policy/connect-policy.js'
 import type { AskedRow } from '../../wallet/policy/connect-policy.js'
-import { taprootPartnerOf } from '../../wallet/btc/btc-address-lists.js'
+import { taprootPartnerOf } from '../../wallet/btc/btc-format.js'
 import { accountViewsFor, addressOnList, CODE_TITLES, shortAddress, viewFor } from './address-views.js'
 import type { AccountView, AddressView } from './address-views.js'
 import { applyChoices, groupLabel } from './site-choice.js'
@@ -97,7 +97,7 @@ function lineOf (view: AddressView, alone: boolean): string {
 /** The Bitcoin question when the shim noted an `ordinals` address too: the payment address and the Taproot one at the same index. */
 async function bitcoinLines (deps: WalletConnectDeps, view: AddressView): Promise<string[] | undefined> {
   if (view.code !== 'BTC_0_1' || deps.notes?.purposes(view.principal, view.code).includes('ordinals') !== true) return undefined
-  const partner = taprootPartnerOf(view.listId)
+  const partner = taprootPartnerOf((await deps.service.sources()).lists, view.listId)
   const text = partner === null ? null : await addressOnList(deps, view.principal, view.code, partner)
   if (text === null || text === view.text) return undefined
   const named = (label: string, address: string): string => `${label}: ${shortAddress(address)} (${view.accountLabel})`

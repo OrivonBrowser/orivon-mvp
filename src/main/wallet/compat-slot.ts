@@ -19,7 +19,6 @@ import { createSiteBitcoin } from './bitcoin-site-addresses.js'
 import type { SiteBitcoinDeps } from './bitcoin-site-addresses.js'
 import { ETH_READ_CODE, WALLET_PRINCIPAL } from './net-reads.js'
 import { createWalletChain } from './wallet-chain.js'
-import { NO_KEYRING_WORDS, walletHealth } from './wallet-health.js'
 import { createWalletNotice } from './wallet-notice.js'
 import type { WalletUnavailable } from './wallet-notice.js'
 
@@ -46,11 +45,9 @@ export function createCompatHost (deps: CompatHostDeps): CompatHost {
   }
 }
 
-/** Why a window has no Account to answer: its runtime first, then the wallet's own state; never anything a page or a renderer said. */
-export function whyUnavailable (ctx: Pick<SubsystemContext, 'privateSession'>, health: Pick<typeof walletHealth, 'account'> = walletHealth): WalletUnavailable {
-  if (ctx.privateSession) return 'private'
-  const account = health.account()
-  return account.status === 'needs-setup' && account.reason === NO_KEYRING_WORDS ? 'needs-keyring' : 'no-account'
+/** Why a window has no Account to answer: its runtime first, then that none is installed; never anything a page or a renderer said. */
+export function whyUnavailable (ctx: Pick<SubsystemContext, 'privateSession'>): WalletUnavailable {
+  return ctx.privateSession ? 'private' : 'no-account'
 }
 
 /** What the Bitcoin provider reads of the wallet beside its connections: the addresses a site holds, and the notes its connect question carries. */

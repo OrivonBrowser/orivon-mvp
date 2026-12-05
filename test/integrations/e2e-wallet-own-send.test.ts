@@ -69,6 +69,7 @@ it('asks a send on the wallet page as the wallet, by direct transfer, and Cancel
     expect(said.asker).toContain('Your wallet')
     expect(said.asks).toBe('asks you to send 0.01 ETH')
     expect(said.headline).toBe('Send 0.01 ETH')
+    expect(said.readBy, 'the wallet package\'s Ethereum Crypto read the request and is named as an installed one').toContain('Read by Orivon Ethereum (as it names itself)')
     expect(said.shellRows).toEqual(['Amount: 0.01 ETH', 'Paid to: An address you typed', `Account: ${ETH_TO}`])
     expect(said.payloadRows).toEqual([])
     expect(said.chips).toEqual([])

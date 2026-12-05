@@ -226,7 +226,7 @@ function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, 
     remember: vi.fn((): string | undefined => options.unkept),
     tell: vi.fn(async () => {}),
     open: vi.fn(),
-    builtIn: vi.fn((): boolean => options.builtIn === true),
+    inPlace: vi.fn((): boolean => options.builtIn === true),
     handsToSystem: vi.fn((): boolean => options.system === true)
   }
   const confirm = vi.fn(async () => true)
@@ -241,7 +241,7 @@ describe('createExternalLinks with a built-in that holds the scheme', () => {
     const { request, routing, confirm } = routed({ builtIn: true, apps: [TORRENT_APP] })
     const tab = fakeTab()
     expect(await request(tab, { externalURL: BITCOIN, requestingUrl: PAGE })).toBe(false)
-    expect(routing.builtIn).toHaveBeenCalledWith('bitcoin', BITCOIN, { tab, origin: 'https://shop.example' })
+    expect(routing.inPlace).toHaveBeenCalledWith('bitcoin', BITCOIN, { tab, origin: 'https://shop.example' })
     expect(routing.appsFor).not.toHaveBeenCalled()
     expect(routing.choose).not.toHaveBeenCalled()
     expect(confirm).not.toHaveBeenCalled()
@@ -250,7 +250,7 @@ describe('createExternalLinks with a built-in that holds the scheme', () => {
   it('goes on to the apps and the system when no built-in holds the scheme', async () => {
     const { request, routing, confirm } = routed({ builtIn: false, apps: [] })
     expect(await request(fakeTab(), { externalURL: BITCOIN, requestingUrl: PAGE })).toBe(true)
-    expect(routing.builtIn).toHaveBeenCalledTimes(1)
+    expect(routing.inPlace).toHaveBeenCalledTimes(1)
     expect(confirm).toHaveBeenCalledTimes(1)
   })
 
@@ -259,10 +259,10 @@ describe('createExternalLinks with a built-in that holds the scheme', () => {
     const tab = fakeTab()
     await request(tab, { externalURL: BITCOIN, requestingUrl: PAGE })
     await request(tab, { externalURL: BITCOIN, requestingUrl: PAGE })
-    expect(routing.builtIn).toHaveBeenCalledTimes(1)
+    expect(routing.inPlace).toHaveBeenCalledTimes(1)
     tab.touch('mouseDown')
     await request(tab, { externalURL: BITCOIN, requestingUrl: PAGE })
-    expect(routing.builtIn).toHaveBeenCalledTimes(2)
+    expect(routing.inPlace).toHaveBeenCalledTimes(2)
   })
 
   it.each([
@@ -275,12 +275,12 @@ describe('createExternalLinks with a built-in that holds the scheme', () => {
     const url = `bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.001&${query}`
     const taken = routed({ builtIn: true })
     expect(await taken.request(fakeTab(), { externalURL: url, requestingUrl: PAGE })).toBe(false)
-    expect(taken.routing.builtIn).toHaveBeenCalledTimes(1)
+    expect(taken.routing.inPlace).toHaveBeenCalledTimes(1)
 
     // The built-in declines (another app was chosen for the scheme, or the row is off): nothing leaves the browser.
     const declined = routed({ builtIn: false, apps: [TORRENT_APP], fallback: TORRENT_APP.origin })
     expect(await declined.request(fakeTab(), { externalURL: url, requestingUrl: PAGE })).toBe(false)
-    expect(declined.routing.builtIn).toHaveBeenCalledTimes(1)
+    expect(declined.routing.inPlace).toHaveBeenCalledTimes(1)
     for (const step of [declined.routing.appsFor, declined.routing.choose, declined.routing.open, declined.confirm]) expect(step).not.toHaveBeenCalled()
 
     const alone = setup()
@@ -292,7 +292,7 @@ describe('createExternalLinks with a built-in that holds the scheme', () => {
     const { request, routing } = routed({ builtIn: true })
     expect(await request(fakeTab(), { externalURL: 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5?amount=0.001', requestingUrl: PAGE })).toBe(false)
     expect(await request(fakeTab(), { externalURL: BITCOIN, requestingUrl: 'about:blank' })).toBe(false)
-    expect(routing.builtIn).not.toHaveBeenCalled()
+    expect(routing.inPlace).not.toHaveBeenCalled()
   })
 })
 
@@ -637,7 +637,7 @@ describe('createExternalLinks with a link of the orvint scheme', () => {
     expect(await request(tab, { externalURL: GUI, requestingUrl: PAGE })).toBe(false)
     expect(guiLink).toHaveBeenCalledTimes(1)
     expect(guiLink).toHaveBeenCalledWith(tab, GUI, 'https://shop.example', true)
-    for (const step of [confirm, routing.builtIn, routing.appsFor, routing.choose, routing.open, offered]) expect(step).not.toHaveBeenCalled()
+    for (const step of [confirm, routing.inPlace, routing.appsFor, routing.choose, routing.open, offered]) expect(step).not.toHaveBeenCalled()
   })
 
   it('tells the door the frame is the page\'s own only when its origin is the tab\'s page, as a link to a program is read', async () => {

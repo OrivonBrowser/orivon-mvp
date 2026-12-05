@@ -33,7 +33,7 @@ async function planned (installedAs: Parameters<typeof createRig>[0], next: Para
 const kinds = (update: UpdatePlan): Record<string, string> => Object.fromEntries(update.items.map((item) => [item.id.split('#')[1], item.kind]))
 
 const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
-const account = (hid: AccountIntegration['hid'], descriptors: AccountIntegration['descriptors'] = [descriptor], camera?: true): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', entry: 'account.html', descriptors, ...(hid === undefined ? {} : { hid }), ...(camera === undefined ? {} : { camera }) })
+const account = (hid: readonly { readonly vendorId: number }[] | undefined, descriptors: AccountIntegration['descriptors'] = [descriptor], camera?: true): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', entry: 'account.html', descriptors, ...(hid === undefined && camera === undefined ? {} : { capabilities: { ...(hid === undefined ? {} : { devices: { hid } }), ...(camera === undefined ? {} : { media: { camera } }) } }) })
 // The Account is started like any page, and answers its tests the way a stand-in for the host does.
 const updateOf = async (installedAs: Integration, next: Integration, page = 'account.html'): Promise<UpdatePlan> => {
   const made = createRig({ site: { integrations: [installedAs], files: { [page]: '<!doctype html><title>page</title>' } } })
@@ -130,8 +130,8 @@ describe('what the next version of a site would do to what is installed', () => 
 
   it('lists the USB grant as new when an update adds a device filter, and only then', async () => {
     const widened = await updateOf(account([{ vendorId: 0x2c97 }]), account([{ vendorId: 0x2c97 }, { vendorId: 0x1209 }]))
-    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { hid: true } })
-    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['hid'])
+    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { capabilities: ['devices.hid'] } })
+    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['capability:devices.hid'])
     expect(widened.items[0]?.facts).toEqual(['It now lists a device filter it did not list before'])
     const keys = await updateOf(account(undefined), account(undefined, [descriptor, { ...descriptor, key: { ...descriptor.key, keyList: ['m/44\'/60\'/0\'/1/{0-*}'] } }]))
     expect(keys.items[0]).toMatchObject({ kind: 'widened', widening: { keys: true } })
@@ -143,11 +143,11 @@ describe('what the next version of a site would do to what is installed', () => 
 
   it('lists the camera grant as new when an update starts declaring the camera, and drops its row when it stops', async () => {
     const widened = await updateOf(account(undefined, [descriptor]), account(undefined, [descriptor], true))
-    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { camera: true } })
-    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['camera'])
+    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { capabilities: ['media.camera'] } })
+    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['capability:media.camera'])
     expect(widened.items[0]?.facts).toEqual(['It now asks for the camera'])
     const both = await updateOf(account(undefined, [descriptor], true), account([{ vendorId: 0x2c97 }], [descriptor], true))
-    expect(both.items[0]?.grants.map((grant) => grant.id)).toEqual(['hid'])
+    expect(both.items[0]?.grants.map((grant) => grant.id)).toEqual(['capability:devices.hid'])
     const dropped = await updateOf(account(undefined, [descriptor], true), account(undefined, [descriptor]))
     expect(dropped.items[0]?.grants.map((grant) => grant.id)).toEqual(['update-keys'])
   })

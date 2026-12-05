@@ -70,6 +70,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ADDRESS_LIST_0_1.addresses': 'free',
   // Browser-only: the browser asks an integration that serves a scheme for its pages, and no integration can use it.
   ...Object.fromEntries(['canonical', 'mount', 'read'].map((fn) => [`PROTOCOL_0_1.${fn}`, 'free' as const])),
+  'LINK_PAYMENT_0_1.read': 'free',
   'BOLTZ_NET_0_1.pairs': 'free',
   'BOLTZ_NET_0_1.createSubmarine': 'writes',
   'BOLTZ_NET_0_1.swapStatus': 'free',

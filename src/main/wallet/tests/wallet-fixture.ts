@@ -1,10 +1,8 @@
 // The whole path of a wallet code call, with every outside part a fake and everything the wallet owns real: the router and
-// the official modules, the registry rows the build seeds, the triage, the built-in Account over the signer's own logic
-// and a keystore holding one phrase. The sheet is a fake whose answer a test gives.
+// the official modules, the registry rows the build seeds, the triage, the Account of the wallet package over its own
+// signer, holding one phrase. The sheet is a fake whose answer a test gives.
 import { vi } from 'vitest'
 import { SigningLog } from '../signing-log.js'
-import { SignerService } from '../../../protocols/account-signer/service.js'
-import type { SignerJob } from '../../../protocols/account-signer/protocol.js'
 import { NOT_RATED } from '../../../trust/operation-mix.js'
 import type { ProviderFunctions } from '../../../trust/operation-explain.js'
 import type { CodeNote, OperationMix, OperationNamed } from '../../../trust/operation-mix.js'
@@ -17,15 +15,15 @@ import { createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, ProviderTable } from '../../standards/standard-router.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
+import { TEST_LISTS, testListRows } from './wallet-lists.js'
 import { profile } from '../../integrations/tests/support.js'
 import type { AnchorCaller, AnchoredConfirmation } from '../../shell/confirm-sheet/confirm-anchor.js'
 import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec, FailureKind } from '../../shell/confirm-sheet/confirm-spec.js'
-import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
+import { builtinCryptoFor } from '../builtin-cryptos.js'
 import { createWalletCoreProviders, createWalletProviders } from '../code-providers.js'
 import type { WalletProvidersDeps } from '../code-providers.js'
 import type { InstalledCryptos } from '../installed-cryptos.js'
-import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
 import type { NameChangeBook } from '../name-change-book.js'
 import type { SendBook } from '../send-book.js'
@@ -41,7 +39,9 @@ import { createWalletDecoder } from '../wallet-decode.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { sleepOrAbort } from '../../../protocols/resolution/timing.js'
-import { PHRASE_A, make } from './keystore-support.js'
+import { ethPackageCrypto, ethTestCryptoOffer, ethTestCryptoRow } from './eth-package-support.js'
+import { PHRASE_A } from './phrases.js'
+import { FIXTURE_ACCOUNT_ID, fixtureAccount, installFixtureAccount } from './test-account.js'
 import { seriesGrantFake } from './series-grant-fake.js'
 
 export const SITE = 'https://shop.example'
@@ -117,31 +117,22 @@ export interface FixtureOptions {
 export const MINED = { transactionHash: `0x${'11'.repeat(32)}`, blockHash: `0x${'22'.repeat(32)}`, blockNumber: 10, status: 1, gasUsed: 21_000, effectiveGasPrice: '0x3b9aca00', contractAddress: null, logs: [] }
 
 export async function walletFixture (options: FixtureOptions = {}) {
-  const made = make()
-  const created = await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'Main account' })
-  if (!created.ok) throw new Error(created.reason)
-  const signerService = new SignerService()
-  const signerJobs: SignerJob[] = []
-  const signer = {
-    unlock: async (accountId: string, entropyHex: string) => signerService.unlock(accountId, entropyHex),
-    request: async (accountId: string, job: SignerJob) => { signerJobs.push(job); return await signerService.request(accountId, job) },
-    onStarting: () => () => {},
-    onGone: () => () => {}
-  }
-  const account = createMnemonicAccount({ keystore: made.keystore, signer, privateSession: false, allowedInPrivate: () => true, log: () => {} })
+  const { account, accountId, jobs: signerJobs, add: addAccount } = fixtureAccount(PHRASE_A)
   const operate = vi.spyOn(account, 'accountOperate')
   const cipher = vi.spyOn(account, 'accountCipher')
 
   const integrations = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
-  integrations.seedBuiltIns(describeBuiltins({ modules: OFFICIAL_MODULES }))
+  integrations.seedBuiltIns([...describeBuiltins({ modules: OFFICIAL_MODULES }), ethTestCryptoRow(), ...testListRows()])
+  installFixtureAccount(integrations)
   const triage = createTriageStore({ log: () => {} })
   const events = createWalletEvents()
   const registry = createStandardRegistry(OFFICIAL_MODULES)
   const service = createWalletService({
     entries: () => integrations.entries(),
-    accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: account }],
+    accounts: () => [{ entryId: FIXTURE_ACCOUNT_ID, provider: account }],
     triage,
     kindOf: (code) => registry.asView().lookup(code)?.kind,
+    installed: async () => ({ cryptos: [ethTestCryptoOffer()], lists: TEST_LISTS }),
     events
   })
 
@@ -244,7 +235,13 @@ export async function walletFixture (options: FixtureOptions = {}) {
     ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges }),
     ...(options.sends === undefined ? {} : { sends: options.sends }),
     ...(options.nameCalls === undefined ? {} : { nameCalls: options.nameCalls }),
-    ...(options.cryptos === undefined ? {} : { cryptos: options.cryptos }),
+    // The Ethereum Crypto is the package's, in-process: a test that stands in for the Crypto of a code is handed it as the build's own (its `built` argument) to wrap.
+    cryptos: {
+      cryptoFor: (code, builtin, serving) => {
+        const own = code === 'ETH_0_1' ? ethPackageCrypto({ read: (fn, args) => { netCalls.push({ code: 'ETH_NET_0_1', fn }); return reply.eth(fn, args) }, builtin: builtinCryptoFor('ETH_0_1') ?? builtin }) : undefined
+        return options.cryptos?.cryptoFor(code, own ?? builtin, serving) ?? own
+      }
+    },
     ...(series === undefined ? {} : { series }),
     ...(options.grantUnread === true ? {} : { seriesGrants: (principal: string, root: string) => watchSeriesGrant(grant.ports, principal, root) })
   }
@@ -271,7 +268,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     return router.forBroker.call(routed, abandoned)
   }
 
-  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, voices, codes, said, struck, log, reply, netCalls, call, flow, wallet, core, series, grant, logs }
+  return { accountId, addAccount, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, voices, codes, said, struck, log, reply, netCalls, call, flow, wallet, core, series, grant, logs }
 }
 
 export type WalletFixture = Awaited<ReturnType<typeof walletFixture>>

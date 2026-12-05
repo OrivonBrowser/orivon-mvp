@@ -147,7 +147,7 @@ function readyNodes (view: Ready, handlers: PopoverHandlers): HTMLElement[] {
   if (view.backup) {
     const banner = element('div', 'backup')
     banner.setAttribute('role', 'status')
-    banner.append(element('span', '', 'Back up your account'), button('back-up', 'Back up', 'back-up', () => { handlers.openWallet('backup') }))
+    banner.append(element('span', '', 'Back up your account'), button('back-up', 'Back up', 'back-up', () => { handlers.openWallet('accounts') }))
     nodes.push(banner)
   }
   const rows = element('ul', 'rows')
@@ -181,12 +181,8 @@ export function viewNodes (view: PopoverView, handlers: PopoverHandlers): HTMLEl
       return [element('p', 'notice', view.notice), ...(view.hint === undefined ? [] : [element('p', 'hint', view.hint)])]
     case 'setting-up':
       return message('Setting up your account...')
-    case 'needs-setup':
-      return view.keyring
-        ? message('Your wallet needs an OS keyring. Orivon could not find one, so it did not create an account.', { label: 'Import a recovery phrase', key: 'import', press: () => { handlers.openWallet('import') } })
-        : message(`Your wallet is not ready: ${view.reason}.`, { label: 'Open wallet', key: 'open-wallet', press: () => { handlers.openWallet('wallet') } })
     case 'no-account':
-      return message('You do not have an account yet.', { label: 'Open wallet', key: 'open-wallet', press: () => { handlers.openWallet('wallet') } })
+      return message('You do not have an account yet.', { label: 'Set up an account', key: 'set-up', press: () => { handlers.openWallet('accounts') } })
     case 'ready':
       return readyNodes(view, handlers)
     case 'payments':

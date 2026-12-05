@@ -16,14 +16,14 @@ import { ETHFS_NODE_ID } from '../../network-nodes/builtins.js'
 import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ROW_ID } from '../../../packages/thorchain/integration/declaration.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
 import { ETHFS_DECLARATION, ETHFS_ORIGIN, ETHFS_RECORD, ETHFS_ROW_ID, ETHFS_SCHEME } from '../../../packages/ethfs/integration/declaration.js'
+import { ETH_CRYPTO_DECLARATION, WALLET_ADDRESS } from '../../../packages/wallet/integration/declaration.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
-import { BTC_CRYPTO_ID, MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
-import type { AccountHealth } from '../../wallet/wallet-health.js'
+import { BTC_CRYPTO_ID } from '../../wallet/builtins.js'
 
 /** The row the eth:// integration declares, once it is added: the registry's id of a row of a declaration that gathers one record type, with that record. */
 const ETHFS_LOAD_ROW_ID = `${ETHFS_ROW_ID}@${ETHFS_RECORD}`
@@ -47,7 +47,6 @@ interface World {
   forcedOff: boolean
   nym: NymState
   providers: ReadonlySet<string>
-  account: AccountHealth
   entries: readonly IntegrationEntry[]
   revoked: ReadonlyMap<string, string>
   hosted: Map<string, HostedCondition>
@@ -56,6 +55,8 @@ interface World {
   nodes: Map<string, { reason: string, since: number, strikes: number }>
 }
 
+/** The Ethereum Crypto as the browser adds it from its package's site: the wallet the facilitators and the direct transfer sign Ethereum payments through. */
+const ethereumWallet = (): NewInstalled => installed(ETH_CRYPTO_DECLARATION, 'ETH_0_1', `https://${WALLET_ADDRESS}`)
 /** The THORNode node as the browser adds it from its package's site: an installed row under the site's origin, like any network node a person adds. */
 const thornodeNode = (): NewInstalled => installed(THORNODE_DECLARATION, THORNODE_CODE, THORCHAIN_ORIGIN)
 
@@ -70,9 +71,8 @@ function world (): World {
     forcedOff: false,
     nym: { state: 'idle' },
     providers: new Set(),
-    account: { status: 'working' },
-    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// and eth:// integrations with the rows they declare, the THORNode node and the Boltz node).
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), thornodeNode(), boltzNode()),
+    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// and eth:// integrations with the rows they declare, the Ethereum Crypto, the THORNode node and the Boltz node).
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), ethereumWallet(), thornodeNode(), boltzNode()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
@@ -86,7 +86,6 @@ function builtinHealthOver (w: World, now = () => 1000) {
     settings: { get: (key) => w.settings[key] },
     lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
     nym: { state: () => w.nym },
-    wallet: { account: () => w.account },
     entries: () => w.entries,
     revocationOf: (entry) => w.revoked.get(entry.id),
     hasProvider: (code) => w.providers.has(code),
@@ -621,40 +620,6 @@ describe('the health of an installed Account whose saved keys cannot be trusted'
     const row = rowOf(w)
     w.keysHeldBack.set(row.principal as string, 'held back')
     expect(healthOver(w)(row.id)).toEqual({ status: 'working' })
-  })
-})
-
-describe('the health of the built-in Account', () => {
-  it('is what the wallet says of it: starting, then needing setup in its words, then working once an account is there', () => {
-    const w = world()
-    const of = healthOver(w)
-    w.account = { status: 'starting' }
-    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'starting' })
-    w.account = { status: 'needs-setup', reason: 'no OS keyring' }
-    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'needs-setup', reason: 'no OS keyring' })
-    w.account = { status: 'working' }
-    expect(of(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'working' })
-  })
-
-  it('is off when the person switched the row off, whatever the wallet says', () => {
-    const w = world()
-    w.account = { status: 'needs-setup', reason: 'no OS keyring' }
-    w.entries = (setState(w.entries, { id: MNEMONIC_ACCOUNT_ID, key: 'account' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
-    expect(healthOver(w)(MNEMONIC_ACCOUNT_ID)).toEqual({ status: 'off' })
-  })
-
-  it('works when no wallet source was handed in', () => {
-    const w = world()
-    const health = createBuiltinHealth({
-      settings: { get: () => undefined },
-      lightClient: { view: () => w.light, forcedOff: () => false },
-          nym: { state: () => w.nym },
-      entries: () => w.entries,
-      revocationOf: () => undefined,
-      hasProvider: () => false,
-      onChange: () => () => {}
-    })
-    expect(health.healthOf(w.entries.find((entry) => entry.id === MNEMONIC_ACCOUNT_ID) as IntegrationEntry)).toEqual({ status: 'working' })
   })
 })
 

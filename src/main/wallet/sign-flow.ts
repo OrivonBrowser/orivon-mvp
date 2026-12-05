@@ -380,10 +380,13 @@ const quoted = (facts: CryptoFacts): ConfirmFacts => ({
   chips: facts.chips.map((chip): ConfirmChip => ({ kind: chip.kind, text: chip.text, quoted: true }))
 })
 
-/** What the reader of a job answered for its request, and who it was: the facts, or undefined when it could not read them. A job with no Crypto is read by the decoder of its code, with no reader named. */
+/** Whether the browser itself confirmed something of a request that no Crypto is told: a call to a contract a name system declared, which it read from the node, or a name change it holds the book entry of. */
+const confirmedByBrowser = (hints: ReadHints): boolean => hints.eth?.nameCall !== undefined || hints.eth?.nameChange !== undefined
+
+/** What the reader of a job answered for its request, and who it was: the facts, or undefined when it could not read them. A job with no Crypto is read by the decoder of its code, with no reader named, and so is a request the browser confirmed something of, whichever installed Crypto prepared it (the test is the hints the browser holds, never which Crypto it is): the sheet states what the browser confirmed and no Crypto's words stand in for it. */
 async function readFacts (deps: SignFlowDeps, job: Pick<SignJob, 'code' | 'request' | 'style' | 'crypto'>, hints: ReadHints): Promise<{ readonly facts: ConfirmFacts, readonly by?: CryptoProvider['by'] } | undefined> {
   const { crypto, request } = job
-  if (crypto === undefined) {
+  if (crypto === undefined || (!crypto.by.browser && confirmedByBrowser(hints))) {
     const outcome = await deps.decode(job.code, request.payload, hints.btc, hints.eth)
     return outcome.ok ? { facts: factsFromLine(outcome.facts, job.style) } : undefined
   }
@@ -414,7 +417,7 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   const words = called?.words
   const readBy: ReadBy | undefined = given?.by === undefined ? undefined : readByOf(deps, given.by)
   return {
-    facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender),
+    facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender, screening.power?.address),
     ...(readBy === undefined ? {} : { readBy }),
     risk: given === undefined ? 'severe' : called?.risk.risk ?? screening.risk,
     score: rating.score,

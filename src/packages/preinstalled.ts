@@ -15,11 +15,13 @@ import { OG_PACKET } from './og/main/index.js'
 import { SEARCH_PACKET } from './search/main/index.js'
 import { SWARM_PACKET } from './swarm/listing.js'
 import { THORCHAIN_PACKET } from './thorchain/main/index.js'
+import { WALLET_PACKET } from './wallet/main/index.js'
 import { WEB3_PACKET } from './web3/main/index.js'
 
 export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   NODES_PACKET,
   BOLTZ_PACKET,
+  WALLET_PACKET,
   IPFS_PACKET,
   SWARM_PACKET,
   ETHFS_PACKET,

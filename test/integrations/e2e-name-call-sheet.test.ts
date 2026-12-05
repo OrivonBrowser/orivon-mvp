@@ -129,6 +129,7 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers co
   expect(rowOf(claim, 'Holder now')).toBe(`${HELD_BY} (not verified)`)
   expect(rowOf(claim, 'Described by')).toBe(`Demo names, checked by ${FIRST}, ${SECOND}`)
   expect(claim.chips).toEqual(['This name already belongs to another address'])
+  expect(claim.readBy, 'the browser read a call it confirmed, so no Crypto is named as its reader').toBe('')
   expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name by demo: now unproven, code proven`])
   const asked = rpc.calls.filter((call) => call.method === 'eth_call' && String((call.params[0] as { to?: string }).to).toLowerCase() === REGISTRY)
   expect(asked.map((call) => String((call.params[0] as { data?: string }).data))).toEqual([`0x${HOLDER_SELECTOR}${labelOf('alice').slice(2)}`])
@@ -143,6 +144,7 @@ it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers co
 
   const plain = await sheetOf('declared-unlisted', UNLISTED, claimData('alice'))
   expect(plain.headline).toMatch(UNKNOWN)
+  expect(plain.readBy, 'a call no declaration describes is read by the wallet package\'s Ethereum Crypto, named as an installed one').toContain('Read by Orivon Ethereum (as it names itself)')
   expect([claim.risk, claim.confirm, claim.operation]).toEqual([plain.risk, plain.confirm, plain.operation])
 }, QA_TEST_TIMEOUT_MS * 3)
 
