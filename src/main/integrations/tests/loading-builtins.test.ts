@@ -107,15 +107,21 @@ describe('the sources that load by asking a server', () => {
     expect(idsOf(made)).toEqual(['owner', 'ipfs-node', SWARM_ROW_ID, 'ipfs-gateways', MIRROR_ID, BEE_ID, 'https', 'http'])
   })
 
-  it('lists each endpoint of an IPFS or Swarm declaration with the row it is, and nothing else', () => {
+  it('lists each endpoint of an IPFS declaration with the row it is, and nothing else: a Swarm server is read by no reader of this build', () => {
     const made = service()
     made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
     made.install(installed(BEE, 'bzz', 'https://source.example'))
     made.install(installed(MINE, 'arw', 'https://source.example'))
     expect(endpointSourcesOf(made.entries())).toEqual([
-      { row: MIRROR_ID, record: 'ipfs', endpoint: 'https://gateway.example', name: 'Example mirror' },
-      { row: BEE_ID, record: 'bzz', endpoint: 'https://bee.example', name: 'Example Bee' }
+      { row: MIRROR_ID, record: 'ipfs', endpoint: 'https://gateway.example', name: 'Example mirror' }
     ])
+  })
+
+  it('lists no row of a Swarm server that is already installed, so no row shows that loads nothing', () => {
+    const made = service()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    made.install(installed(BEE, 'bzz', 'https://source.example'))
+    expect(Object.keys(installedRowsOf(made.entries()))).toEqual([MIRROR_ID])
   })
 
   it('lists a source in any mode, so one set Off is in place when the person turns it On', () => {

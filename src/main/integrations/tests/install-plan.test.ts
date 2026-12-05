@@ -353,6 +353,15 @@ describe('the refusals on an item', () => {
       expect(await codes(gatherer({ entry: 'source.html' }))).toEqual([])
     })
 
+    it('refuses a server named for Swarm content, which no reader of this build asks, in words that say why, and lets one for IPFS content through', async () => {
+      const bee = gatherer({ id: 'bee', name: 'Example Bee', records: ['bzz'], hosting: 'page', endpoint: 'https://bee.example' })
+      const plan = await planOf([bee])
+      expect(plan.items[0]?.refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])
+      expect(plan.items[0]?.refusals[0]?.words).toContain('reads Swarm content only from the node on this computer')
+      expect(await codes(gatherer({ id: 'both', records: ['arw', 'bzz'], hosting: 'page', endpoint: 'https://bee.example' }))).toEqual(['not-runnable'])
+      expect(await codes(gatherer({ id: 'mirror', records: ['ipfs'], hosting: 'page', endpoint: 'https://gateway.example' }))).toEqual([])
+    })
+
     it('still refuses one that runs as a component, with the words every unrunnable hosting has', async () => {
       const plan = await planOf([gatherer({ hosting: 'component', module: 'source.wasm', hash: SHA })])
       expect(plan.items[0]?.refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])

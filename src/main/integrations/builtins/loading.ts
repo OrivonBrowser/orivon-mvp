@@ -86,6 +86,8 @@ export function installedRowsOf (entries: readonly IntegrationEntry[]): Installe
     const pageOnly = declaration?.type === 'data-gathering' && declaration.endpoint === undefined && effectiveHosting(declaration) === 'page'
     if (pageOnly && gatherRecordOf(source.key) === undefined) continue
     if (source.builtIn || !(RECORD_TYPES as readonly string[]).includes(source.key)) continue
+    // A server named for Swarm content is read by no reader of this build (install refuses it): one already installed lists no row.
+    if (declaration?.type === 'data-gathering' && declaration.endpoint !== undefined && source.key === 'bzz') continue
     const facts = loadFactsOf(source)
     const reader = declaration?.type === 'protocol' ? declaration.name : undefined
     const site = offeringSite(source)
@@ -105,14 +107,14 @@ export function isLoadableRow<T extends TableSource> (entries: readonly T[], rev
 }
 
 /**
- * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers IPFS or Swarm content. The host builds one
+ * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers IPFS content. The host builds one
  * verifying gatherer for each. A row in any mode is listed, so one set Off or Ask is already in place when the person turns it On.
  */
 export function endpointSourcesOf (entries: readonly IntegrationEntry[]): EndpointSource[] {
   return loadTableOf(entries).flatMap(({ row, source }) => {
     const declaration = source.declaration
     if (source.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined) return []
-    return source.key === 'ipfs' || source.key === 'bzz' ? [{ row: row.id, record: source.key, endpoint: declaration.endpoint, name: source.name }] : []
+    return source.key === 'ipfs' ? [{ row: row.id, record: source.key, endpoint: declaration.endpoint, name: source.name }] : []
   })
 }
 

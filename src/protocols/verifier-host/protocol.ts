@@ -120,14 +120,13 @@ export const MAX_ENDPOINT_SOURCES = 32
 export const MAX_ENDPOINT_SOURCE_NAME = 80
 
 /**
- * A source an installed integration brought that the host loads through by asking a server: a trustless IPFS gateway (`ipfs`) or a Bee API (`bzz`),
- * the `endpoint` its declaration names. The host checks every block and chunk it gets, so the server is trusted for availability only
- * (`endpoint-sources.ts`).
+ * A source an installed integration brought that is loaded by asking a server: a trustless IPFS gateway (`ipfs`), the `endpoint` its declaration names. The protocol
+ * integration that declares it reads such sources checks every block it gets, so the server is trusted for availability only.
  */
 export interface EndpointSource {
   /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
   readonly row: string
-  readonly record: 'ipfs' | 'bzz'
+  readonly record: 'ipfs'
   /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */
   readonly endpoint: string
   /** The name the person reads for the row, from the declaration. */
