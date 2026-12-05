@@ -165,7 +165,7 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     // A rule this version holds that the one an integration was installed under did not takes the use away before its grants are restored: the reason goes to the log and a report, the row and its data stay.
-    const { notRegistered } = recheckInstalledRules({ integrations, standards: { view: standards.view, providers: standards.providers }, use: broker.use })
+    const { notRegistered } = recheckInstalledRules({ integrations, standards: { view: standards.view, providers: standards.providers }, use: broker.use, refuseStarts: (principal) => { ctx.integrationHost?.refuseStarts(principal as Principal) } })
     // Each installed principal is registered from the declaration its row holds, so its persisted grants come back here, bounded by that declaration, before anything runs.
     await registerInstalledPrincipals({ integrations, broker, skip: notRegistered })
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry.

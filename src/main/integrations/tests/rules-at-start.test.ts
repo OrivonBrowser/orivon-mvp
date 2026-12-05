@@ -37,7 +37,7 @@ function rig (declaration: Integration, uses: readonly GrantedUse[]): Rig {
   noters.push(() => { setProblemNoter(() => undefined) })
   const use = { revokePrincipal: (principal: string, code: string, group: string): boolean => { revoked.push(`${principal} ${code} ${group}`); return true } }
   const run = (privateSession = false): readonly RuleRefusal[] =>
-    recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: service.change, privateSession }, standards, use: use as never, log: (message) => logged.push(message) }).refusals
+    recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: service.change, privateSession }, standards, use: use as never, refuseStarts: () => {}, log: (message) => logged.push(message) }).refusals
   return { service, revoked, logged, noted, run }
 }
 

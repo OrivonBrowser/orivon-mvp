@@ -4,8 +4,8 @@
 // its data stay, so a version that allows the use again, or the person's own removal, decides what becomes of them. Run after the standards are put back and before
 // any principal is registered. The broker keeps an integration's code grants in its own ledger, read from its own file the first time the principal is touched, and
 // registering a principal restores only its capability kinds, so a grant revoked here stays gone for the run whether or not the record could be written.
-// A declaration that provides a code the browser holds no definition of this run is judged by nothing here and is not registered: it cannot serve that code, and its
-// grants, record and rows stay as they are until a start that holds the definition.
+// A declaration that provides a code the browser holds no definition of this run is judged by nothing here, is not registered and is not started: it cannot serve that code,
+// no host of it starts and no call reaches it, and its grants, record and rows stay as they are until a start that holds the definition.
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
@@ -23,6 +23,8 @@ export interface RulesAtStart {
   readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'change' | 'privateSession'>
   readonly standards: StandardsRead
   readonly use: Pick<BrokerUseMethods, 'revokePrincipal'>
+  /** Nothing starts the host of this principal, or the server of its tunnel, for the rest of the run: given for each principal left unregistered. */
+  readonly refuseStarts: (principal: string) => void
   readonly log?: (message: string) => void
 }
 
@@ -43,7 +45,7 @@ export interface RuleRefusal {
 /** The groups of `use` that `declaration` may have been given: those the browser lists now and any the record kept. */
 const groupsOf = (use: PlannedUse, kept: readonly string[]): readonly string[] => [...new Set([...use.groups.map((group) => group.id), ...kept])]
 
-/** What a start did: the uses it took away, and the principals it leaves unregistered for the run. */
+/** What a start did: the uses it took away, and the principals it leaves unregistered and unstarted for the run. */
 export interface RuleRecheck {
   readonly refusals: readonly RuleRefusal[]
   readonly notRegistered: ReadonlySet<string>
@@ -56,11 +58,12 @@ function note (principal: string, type: Integration['type'], refusal: RuleRefusa
 
 /**
  * Holds every installed integration to the reach checks again and acts on what a rule refuses now. A use of a code the browser holds no definition of is skipped
- * for the run and never revoked. A declaration that provides such a code is not judged and is left unregistered for the run: it cannot serve the code, what it
- * reaches is not known, and its grants, record and rows stay as they are for a start that holds the definition.
+ * for the run and never revoked. A declaration that provides such a code is not judged, is left unregistered and its starts are refused (`refuseStarts`) for the run: it
+ * cannot serve the code and what it reaches is not known, so no host of it runs to answer a site with what it holds; its grants, record and rows stay as they are for a
+ * start that holds the definition.
  * Nothing is judged in a private session, which writes neither the record nor the broker's grants.
  */
-export function recheckInstalledRules ({ integrations, standards, use, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
+export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
   const found: RuleRefusal[] = []
   const notRegistered = new Set<string>()
   if (integrations.privateSession) return { refusals: found, notRegistered }
@@ -74,7 +77,8 @@ export function recheckInstalledRules ({ integrations, standards, use, log = (me
     const undefinedCodes = providesOf(declaration).filter((code) => standards.view.lookup(code) === null)
     if (undefinedCodes.length > 0) {
       notRegistered.add(principal)
-      log(`[integrations] ${principal} is not registered in this run: a code it provides is not defined (${undefinedCodes.join(', ')})`)
+      refuseStarts(principal)
+      log(`[integrations] ${principal} is not registered and its host is not started in this run: a code it provides is not defined (${undefinedCodes.join(', ')})`)
       noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: a code it provides is not defined.`, code: 'provided-code-undefined', detail: `principal ${principal}\n${undefinedCodes.join(', ')}` })
       continue
     }

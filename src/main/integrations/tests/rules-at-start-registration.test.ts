@@ -32,6 +32,7 @@ describe('a grant a rule refuses at start', () => {
       integrations: { entries: () => made.integrations.entries(), grants: grants as never, change: made.integrations.change, privateSession: false },
       standards: { view: made.registry.view },
       use: made.use,
+      refuseStarts: () => {},
       log: (message) => logged.push(message)
     })
     expect(found).toHaveLength(1)
@@ -53,18 +54,21 @@ describe('a grant a rule refuses at start', () => {
     const filesOf = (dir: string): Record<string, string> => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => [join(entry.parentPath, entry.name), readFileSync(join(entry.parentPath, entry.name), 'utf8')]))
     const state = (): string => JSON.stringify({ files: filesOf(made.userData), rows: made.integrations.entries(), record: made.integrations.grants.get(PRINCIPAL), ledger: made.ledger.granted(PRINCIPAL) })
     const registered: string[] = []
+    const refused: string[] = []
     const start = async (extra: Parameters<typeof standardsWith>[0], logged: string[]): Promise<void> => {
-      const { notRegistered } = recheckInstalledRules({ integrations: made.integrations, standards: standardsWith(extra), use: made.use, log: (message) => logged.push(message) })
+      const { notRegistered } = recheckInstalledRules({ integrations: made.integrations, standards: standardsWith(extra), use: made.use, refuseStarts: (principal) => refused.push(principal), log: (message) => logged.push(message) })
       await registerInstalledPrincipals({ integrations: made.integrations, broker: { registerApp: async (principal) => { registered.push(principal) } }, skip: notRegistered })
     }
     const before = state()
     const first: string[] = []
     await start([], first)
     expect(registered).toEqual([])
+    expect(refused).toEqual([PRINCIPAL])
     expect(state()).toBe(before)
-    expect(first.join('\n')).toContain('is not registered in this run')
+    expect(first.join('\n')).toContain('is not registered and its host is not started in this run')
     // The definition is back: the integration is judged as an install judges it, and registered with what it may still hold.
     await start(Object.values(MODULES), [])
+    expect(refused).toEqual([PRINCIPAL])
     expect(registered).toEqual([PRINCIPAL])
     expect(ADDRESS_GROUPS.some((group) => made.ledger.has(PRINCIPAL, 'ETH_0_1', group))).toBe(false)
     expect(made.ledger.has(PRINCIPAL, 'ETH_NET_0_1_READONLY', 'read')).toBe(true)
