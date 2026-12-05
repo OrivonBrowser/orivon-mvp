@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { declaredRowsOf } from '../../../integrations/load-rows.js'
+import { add } from '../../../integrations/registry-edit.js'
+import type { NewInstalled } from '../../../integrations/registry-edit.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { accepted, installed, seeded } from '../../../integrations/tests/fixtures.js'
+import { ProtocolAddresses } from '../../../protocols/address.js'
+import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
+import { acceptedRowSources } from '../../../protocols/verifier-host/scheme-row-source.js'
+import { followSchemeClaims, rowSourcesOf } from '../scheme-claims.js'
+
+const ROW = { record: 'ipfs', id: 'main', mode: 'on', source: 'Mynet', note: 'verified' } as const
+
+/** A protocol that serves `mynet://` and brings a row, with the capabilities it declares. */
+const reader = (capabilities?: Record<string, unknown>): Integration => ({ type: 'protocol', id: 'reader', name: 'Reader', schemes: ['mynet'], loadRows: [ROW], ...(capabilities === undefined ? {} : { capabilities }) }) as unknown as Integration
+
+const entriesOf = (declaration: Integration): readonly IntegrationEntry[] => {
+  const inputs: NewInstalled[] = [installed(declaration, 'mynet'), ...declaredRowsOf(declaration).map((facts) => installed(declaration, facts.record, { row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } }))]
+  return inputs.reduce((all, input) => accepted(add(all, input)), seeded())
+}
+
+const sourceOf = (entries: readonly IntegrationEntry[]) => ({ entries: () => entries, revocationOf: () => undefined, onChange: () => () => {} })
+
+describe('the rows and claims of a protocol whose declaration reaches a node', () => {
+  it.each([
+    ['connects to a loopback port', { net: { tcp: { connect: ['localhost:24451'] } } }],
+    ['listens on a port of its own', { net: { tcp: { listen: { local: ['24451'] } } } }]
+  ])('say so, for a protocol that %s', (_name, capabilities) => {
+    const entries = entriesOf(reader(capabilities))
+    const rows = rowSourcesOf(sourceOf(entries))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ reachesNode: true })
+    expect(acceptedRowSources(rows)[0]).toMatchObject({ reachesNode: true })
+    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    followSchemeClaims([sourceOf(entries)], addresses, () => {})
+    expect(addresses.claimedSchemes().find((claim) => claim.scheme === 'mynet')).toMatchObject({ reachesNode: true })
+  })
+
+  it('say nothing for a protocol that reaches only public hosts', () => {
+    const entries = entriesOf(reader({ net: { https: { connect: ['gateway.example:443'] }, tcp: { connect: ['peer.example:443'] } } }))
+    const rows = rowSourcesOf(sourceOf(entries))
+    expect(rows[0]).toBeDefined()
+    expect(rows[0]).not.toHaveProperty('reachesNode')
+    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    followSchemeClaims([sourceOf(entries)], addresses, () => {})
+    expect(addresses.claimedSchemes().find((claim) => claim.scheme === 'mynet')).not.toHaveProperty('reachesNode')
+  })
+
+  it('drop a mark that is not exactly true when the host checks the rows again', () => {
+    const [row] = rowSourcesOf(sourceOf(entriesOf(reader())))
+    expect(acceptedRowSources([{ ...row, reachesNode: 'yes' }])[0]).not.toHaveProperty('reachesNode')
+  })
+})
