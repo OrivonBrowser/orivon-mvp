@@ -41,8 +41,8 @@ const install = (made: IntegrationsService, declaration: Integration): void => {
 const shownOf = (made: IntegrationsService): string[] => loadSlotsOf(made.entries()).map((slot) => slot.source.id.replace('builtin:load-', '').replace('builtin:no-source-', 'gap:'))
 const stored = (made: IntegrationsService): IntegrationEntry[] => made.entries().filter((entry) => !entry.builtIn)
 
-const FRESH = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'gap:arw', 'gap:magnet', 'https', 'http']
-const WITH_ROW = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', ROW_ID, 'gap:arw', 'gap:magnet', 'https', 'http']
+const FRESH = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'gap:arw', 'gap:magnet', 'https', 'http']
+const WITH_ROW = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', ROW_ID, 'gap:arw', 'gap:magnet', 'https', 'http']
 
 describe('the id of a row a declaration brings, as the registry file holds it', () => {
   const declaration = reader([ROW, SECOND])
@@ -78,9 +78,9 @@ describe('the id of a row a declaration brings, as the registry file holds it', 
     expect(isRowId(ROW_ID)).toBe(true)
     expect(isRowId(`${ROW_ID}.second`)).toBe(true)
     for (const bad of [`${ROW_ID}.`, `${ROW_ID}.Second`, `${ROW_ID}.-x`, `${ROW_ID}.a.b`]) expect(isRowId(bad), bad).toBe(false)
-    const text = `${encodeLoadOrder(DEFAULT_LOAD_ORDER.slice(0, 5))} ${ROW_ID}:on ${ROW_ID}.second:ask ${encodeLoadOrder(DEFAULT_LOAD_ORDER.slice(5))}`
+    const text = `${encodeLoadOrder(DEFAULT_LOAD_ORDER.slice(0, 4))} ${ROW_ID}:on ${ROW_ID}.second:ask ${encodeLoadOrder(DEFAULT_LOAD_ORDER.slice(4))}`
     const rows = parseLoadOrder(text)
-    expect(rows?.map((row) => row.id).slice(5, 7)).toEqual([ROW_ID, `${ROW_ID}.second`])
+    expect(rows?.map((row) => row.id).slice(4, 6)).toEqual([ROW_ID, `${ROW_ID}.second`])
     expect(encodeLoadOrder(rows ?? [])).toBe(text)
   })
 })
@@ -100,7 +100,7 @@ describe('the declaration of an integration installed in a profile', () => {
     const made = open(profile())
     install(made, reader([ROW, SECOND]))
     expect(loadOrderOf(made.entries()).filter((row) => row.id.startsWith(ROW_ID))).toEqual([{ id: ROW_ID, mode: 'on' }, { id: `${ROW_ID}.second`, mode: 'ask' }])
-    expect(shownOf(made).slice(5, 7)).toEqual([ROW_ID, `${ROW_ID}.second`])
+    expect(shownOf(made).slice(4, 6)).toEqual([ROW_ID, `${ROW_ID}.second`])
   })
 
   it('keeps the place and the mode the person gave the row, across a restart and an update that still brings it', () => {
@@ -146,9 +146,9 @@ describe('the declaration of an integration installed in a profile', () => {
     install(made, reader([ROW]))
     install(made, reader([{ ...ROW, source: 'Other sites' }], 'other'))
     const other = `${ORIGIN}#other@web3`
-    expect(shownOf(made).slice(5, 7)).toEqual([ROW_ID, other])
+    expect(shownOf(made).slice(4, 6)).toEqual([ROW_ID, other])
     expect(made.uninstall(BASE).ok).toBe(true)
-    expect(shownOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', other, 'gap:arw', 'gap:magnet', 'https', 'http'])
+    expect(shownOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', other, 'gap:arw', 'gap:magnet', 'https', 'http'])
     expect(shownOf(open(dir))).toEqual(shownOf(made))
   })
 })
@@ -158,7 +158,7 @@ describe('the fresh order of a profile whose first start adds the packets the bu
     const made = open(profile())
     for (const input of [installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), ...declaredRowsOf(WEB3_DECLARATION).map((facts) => installed(WEB3_DECLARATION, facts.record, WEB3_ORIGIN, { row: { record: facts.record } }))]) expect(made.install(input).ok).toBe(true)
     const web3 = `${WEB3_ORIGIN}#web3@web3`
-    expect(shownOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', web3, 'gap:arw', 'gap:magnet', 'https', 'http'])
-    expect(loadOrderOf(made.entries())).toEqual([...DEFAULT_LOAD_ORDER.slice(0, 5), { id: web3, mode: 'on' }, ...DEFAULT_LOAD_ORDER.slice(5)])
+    expect(shownOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', web3, 'gap:arw', 'gap:magnet', 'https', 'http'])
+    expect(loadOrderOf(made.entries())).toEqual([...DEFAULT_LOAD_ORDER.slice(0, 4), { id: web3, mode: 'on' }, ...DEFAULT_LOAD_ORDER.slice(4)])
   })
 })

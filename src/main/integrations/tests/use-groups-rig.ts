@@ -53,9 +53,10 @@ function keys (): StandardModule {
   } as unknown as StandardModule
 }
 
-/** An integration that may do without the groups of `TOKENS` and `KEYS`, and cannot do without those of `CHAIN`. */
+/** An integration that has the network, since it declares a socket kind, and may do without the groups of `TOKENS` and `KEYS`, and cannot do without those of `CHAIN`. */
 export const ASSISTANT: Integration = {
   ...nodeDeclaration('assistant', ['ASSIST_0_1']),
+  capabilities: { net: { https: { connect: ['relay.example:443'] } } },
   uses: [
     { code: CHAIN, why: 'It reads the chain.' },
     { code: TOKENS, optional: true, why: 'It spends tokens and may publish.' },

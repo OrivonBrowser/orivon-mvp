@@ -47,14 +47,14 @@ describe('the built-in packages', () => {
     }
   })
 
-  it('gather the node, the loaders and the protocol of IPFS in the order of the types, the protocol being always on and the others rows', () => {
+  it('gather the loaders and the protocol of IPFS in the order of the types, the protocol being always on and the others rows: its node is the packet\'s, no row of the table', () => {
     const ipfs = named(list, 'orivon.ipfs')
     expect(ipfs?.title).toBe('IPFS')
     expect(ipfs?.mark).toBe('ipfs')
     expect(ipfs?.hasGui).toBe(true)
-    expect(ipfs?.members.map((member) => member.type)).toEqual(['network-node', 'data-gathering', 'data-gathering', 'protocol'])
-    expect(ipfs?.members.map((member) => member.entry)).toEqual(['builtin:ipfs-node', 'builtin:load-ipfs-node', 'builtin:load-ipfs-gateways', undefined])
-    expect(ipfs?.members[3]).toMatchObject({ name: 'ipfs:// and ipns://', alwaysOn: true, mark: 'ipfs' })
+    expect(ipfs?.members.map((member) => member.type)).toEqual(['data-gathering', 'data-gathering', 'protocol'])
+    expect(ipfs?.members.map((member) => member.entry)).toEqual(['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways', undefined])
+    expect(ipfs?.members[2]).toMatchObject({ name: 'ipfs:// and ipns://', alwaysOn: true, mark: 'ipfs' })
     expect(ipfs?.members[0]?.mark).toBe('ipfs')
   })
 
@@ -133,6 +133,18 @@ describe('a package the build carries as a packet', () => {
     expect(ids.indexOf(ids.find((id) => id.startsWith('builtin:')) ?? '')).toBeLessThan(ids.indexOf(`${NODES}#feed`))
     expect(list.map((each) => each.name).indexOf('orivon.nodes')).toBe(list.map((each) => each.name).indexOf('orivon.ethfs') - 1)
     expect(list.filter((each) => each.origin === NODES)).toHaveLength(1)
+  })
+
+  it('gives IPFS its node: the packet that holds the name brings the network node beside the loaders the table keeps', () => {
+    const ipfs = 'https://ipfs.orivon.eth'
+    const service = open()
+    install(service, nodeDeclaration('node', ['IPFS_0_1']), 'IPFS_0_1', ipfs)
+    const names = createPackageNames({ userData: undefined, paired: (name, origin) => name === 'orivon.ipfs' && origin === ipfs })
+    expect(names.keep({ origin: ipfs, name: 'orivon.ipfs', title: 'IPFS' }, () => true)).toBeDefined()
+    const held = packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS }).filter((each) => each.name === 'orivon.ipfs')
+    expect(held).toHaveLength(1)
+    expect(held[0]?.members.filter((member) => member.type === 'network-node').map((member) => member.entry)).toEqual([`${ipfs}#node`])
+    expect(held[0]?.members.flatMap((member) => member.entry ?? [])).toEqual(expect.arrayContaining(['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways']))
   })
 
   it('keeps the table\'s summary and mark where the packet gives none', () => {
