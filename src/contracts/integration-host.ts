@@ -318,8 +318,13 @@ export interface OrivonIntegrationHost {
    * deletes it: the integration drops everything it kept under each. Once: a second call throws `'invalid'`. It is called with at most 64 stamps at a time, each
    * one it was given before and none it was not, and only while the integration's host runs: a host that sleeps is told what it missed when it next starts.
    * What the handler throws is dropped; it is never told which site a stamp was.
+   *
+   * `cleared` is true, and `partitions` is empty, when the person cleared the data the browser keeps about the sites they visited: the browser replaced what every stamp is made with, so every
+   * stamp it ever gave is retired, the ones it still names and the ones it does not. Drop everything kept per site, whatever its stamp, and keep what the integration holds on its own account.
+   * It is told to every host that was ever given a stamp, and a host that sleeps hears it when it next starts, before any call. A handler that reads only `partitions` still hears the stamps the
+   * browser holds a record of, in the calls before it.
    */
-  onForget(handler: (partitions: readonly string[]) => void): void
+  onForget(handler: (partitions: readonly string[], cleared: boolean) => void): void
 
   /**
    * Opens connections of its own, and listens and binds datagram ports. Present

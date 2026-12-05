@@ -107,7 +107,7 @@ export interface HostBridge {
    */
   readonly condition: (id: unknown, words: unknown) => void
   /** Registers the function the browser calls with the partitions it retired (`IntegrationCallContext.partition`). Once: a second registration is refused `invalid`. What the function throws is dropped. */
-  readonly onForget: (handler: (partitions: readonly string[]) => void) => void
+  readonly onForget: (handler: (partitions: readonly string[], cleared: boolean) => void) => void
 }
 
 export interface HostRuntime {
@@ -359,16 +359,16 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     }
   }
 
-  let forgetting: ((partitions: readonly string[]) => void) | undefined
+  let forgetting: ((partitions: readonly string[], cleared: boolean) => void) | undefined
   /** The forgets that arrived before the page registered its handler, in order, held up to `MAX_HELD_FORGET_PARTITIONS` partitions; the oldest past it is let go of unanswered, which leaves it owed by the browser. */
   const heldForgets: Array<Extract<ToIntegration, { type: 'forget' }>> = []
   const hearForget = (message: Extract<ToIntegration, { type: 'forget' }>): void => {
     if (forgetting === undefined) {
       heldForgets.push(message)
-      while (heldForgets.reduce((sum, held) => sum + held.partitions.length, 0) > MAX_HELD_FORGET_PARTITIONS) heldForgets.shift()
+      while (heldForgets.reduce((sum, held) => sum + Math.max(1, held.partitions.length), 0) > MAX_HELD_FORGET_PARTITIONS) heldForgets.shift()
       return
     }
-    try { forgetting(Object.freeze([...message.partitions])) } catch { /* the page's own: the browser is told only that the handler received them */ }
+    try { forgetting(Object.freeze([...message.partitions]), message.all === true) } catch { /* the page's own: the browser is told only that the handler received them */ }
     try { post({ type: 'forgot', id: message.id }) } catch { /* the port is gone */ }
   }
   const bridge: HostBridge = {

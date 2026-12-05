@@ -465,9 +465,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   return {
     call,
     receive,
-    forget: (spaces) => {
+    forget: (spaces, cleared) => {
       const id = nextId++
-      if (!send({ type: 'forget', id, partitions: [...spaces] })) return false
+      if (!send({ type: 'forget', id, partitions: [...spaces], ...(cleared === true ? { all: true as const } : {}) })) return false
       // True once the page's handler has received them; false when the host exits first.
       return new Promise<boolean>((resolve) => { forgetting.set(id, resolve) })
     },

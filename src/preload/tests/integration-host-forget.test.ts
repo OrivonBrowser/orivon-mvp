@@ -19,6 +19,7 @@ function end (): FakeEnd {
 }
 
 const forget = (id: number, ...partitions: string[]): unknown => ({ type: 'forget', id, partitions })
+const cleared = (id: number): unknown => ({ type: 'forget', id, partitions: [], all: true })
 const acknowledged = (port: FakeEnd): unknown[] => port.sent.filter((message) => (message as { type?: string }).type === 'forgot')
 
 describe('a retirement that reaches a host before its page registers onForget', () => {
@@ -57,5 +58,41 @@ describe('a retirement that reaches a host before its page registers onForget', 
     expect(ids.at(-1)).toBe(80)
     expect(ids[0]).toBeGreaterThan(1)
     expect(heard).toHaveLength(ids.length)
+  })
+})
+
+describe('a clear that reaches a host', () => {
+  it('is handed to the handler as a clear with no partition, once it registers, and acknowledged then', () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    port.arrive(cleared(5))
+    expect(acknowledged(port)).toEqual([])
+    const heard: Array<readonly [readonly string[], boolean]> = []
+    runtime.bridge.onForget((partitions, all) => { heard.push([partitions, all]) })
+    expect(heard).toEqual([[[], true]])
+    expect(acknowledged(port)).toEqual([{ type: 'forgot', id: 5 }])
+  })
+
+  it('is told after the forgets before it, in the order they arrived, and a forget of partitions says it is not one', () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    const heard: Array<readonly [readonly string[], boolean]> = []
+    runtime.bridge.onForget((partitions, all) => { heard.push([partitions, all]) })
+    port.arrive(forget(1, 'a'))
+    port.arrive(cleared(2))
+    expect(heard).toEqual([[['a'], false], [[], true]])
+  })
+
+  it('counts against the held bound as one stamp, so a page that registers late cannot be made to hold an endless line of clears', () => {
+    const runtime = createHostRuntime({})
+    const port = end()
+    runtime.accept(port)
+    for (let id = 1; id <= 10_000; id++) port.arrive(cleared(id))
+    let told = 0
+    runtime.bridge.onForget(() => { told++ })
+    expect(told).toBeLessThanOrEqual(4096)
+    expect(acknowledged(port).at(-1)).toEqual({ type: 'forgot', id: 10_000 })
   })
 })

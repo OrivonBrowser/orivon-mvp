@@ -360,3 +360,19 @@ describe('what an integration says of how it stands, and of a call it declined',
     ]) expect(parseFromIntegration(message), JSON.stringify(message)).toMatchObject({ ok: false })
   })
 })
+
+describe('a forget the browser sends, as the host document reads it', () => {
+  it('names between one and 64 partitions, or says all and names none', () => {
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: ['a', 'b'] })).toEqual({ ok: true, message: { type: 'forget', id: 1, partitions: ['a', 'b'] } })
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: [], all: true })).toEqual({ ok: true, message: { type: 'forget', id: 1, partitions: [], all: true } })
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: [] })).toMatchObject({ ok: false })
+  })
+
+  it('refuses an all that names a partition, or is anything but true, or a field it does not know', () => {
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: ['a'], all: true })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: [], all: false })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: [], all: 1 })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'forget', id: 1, all: true })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'forget', id: 1, partitions: [], all: true, scope: 'x' })).toMatchObject({ ok: false })
+  })
+})
