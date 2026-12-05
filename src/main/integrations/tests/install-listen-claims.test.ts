@@ -1,0 +1,100 @@
+// The loopback ports an integration's page declares to listen on belong to the origin that declared them: an install refuses another origin's declaration of a range that overlaps one the registry holds, before
+// the person is asked, and an origin's own declarations may share a range.
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { add } from '../../../integrations/registry-edit.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { createInstallRunner } from '../install-runner.js'
+import type { InstallRunResult } from '../install-runner.js'
+import { installedListenClaims, listenClaimsOf, listenRefusalOf } from '../listen-claims.js'
+import type { NodeHosting } from '../node-hosting.js'
+import { ORIGIN, createRig } from './install-rig.js'
+import type { Rig } from './install-rig.js'
+import { OTHER_ORIGIN, installed } from './support.js'
+
+const READONLY = 'ETH_NET_0_1_READONLY'
+const FILES = { 'node.html': '<!doctype html><title>node</title>' }
+const rigs: Rig[] = []
+afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+
+const listening = (id: string, listen: { readonly local?: readonly string[], readonly network?: readonly string[] }, name = `Node ${id}`): Integration =>
+  ({ type: 'network-node', id, name, codes: [READONLY], entry: 'node.html', capabilities: { net: { tcp: { listen } } } }) as unknown as Integration
+
+/** What a correct node does with the vectors that can be tried without a network: refuse the address that is none, and a range that is too wide. */
+const nodes: NodeHosting = {
+  start: async () => ({
+    ok: true,
+    invokeFor: () => async (fn: string) => { throw Object.assign(new Error(fn), { code: fn === 'getLogs' ? 'limit' : 'invalid' }) },
+    end: async () => undefined
+  })
+}
+
+/** A site that offers `integrations`, with another origin's `holding` already installed. */
+function install (integrations: readonly Integration[], holding: readonly Integration[] = []): { readonly made: Rig, readonly run: () => Promise<InstallRunResult> } {
+  const made = createRig({ site: { integrations, files: FILES } })
+  rigs.push(made)
+  for (const declaration of holding) expect(made.integrations.change((rows) => add(rows, installed(declaration, READONLY, OTHER_ORIGIN))).ok).toBe(true)
+  const runner = createInstallRunner({ ...made.deps, nodes })
+  return { made, run: async () => await runner.install({ hintedUrl: ORIGIN }) }
+}
+
+const refusalOf = (result: InstallRunResult): { readonly code: string, readonly words: string } | undefined => {
+  const first = result.outcome === 'refused' ? result.refusals[0] : undefined
+  return first === undefined ? undefined : { code: first.code, words: first.words }
+}
+
+describe('adding a page integration that declares a port to listen on', () => {
+  it('refuses a range another origin\'s installed integration already declares, whole or in part, with words naming the range and nothing written', async () => {
+    for (const [mine, theirs, words] of [
+      [['1633'], ['1633'], 'Its listening port 1633 is refused: Held node declares port 1633, which overlaps it.'],
+      [['1630-1640'], ['1633'], 'Its listening ports 1630-1640 is refused: Held node declares port 1633, which overlaps it.'],
+      [['1633'], ['1630-1640'], 'Its listening port 1633 is refused: Held node declares ports 1630-1640, which overlap it.']
+    ] as const) {
+      const { made, run } = install([listening('a', { local: mine })], [listening('held', { local: theirs }, 'Held node')])
+      const result = await run()
+      expect(refusalOf(result), words).toEqual({ code: 'listen-declaration', words: `Node a was not added. ${words}` })
+      expect(made.asked).toEqual([])
+      expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)).toEqual([`${OTHER_ORIGIN}#held`])
+    }
+  })
+
+  it('refuses a range the other origin listens on for the network as well as the one it listens on for this computer', async () => {
+    const { made, run } = install([listening('a', { local: ['24000'] })], [listening('held', { network: ['24000'] }, 'Held node')])
+    expect(refusalOf(await run())).toMatchObject({ code: 'listen-declaration' })
+    expect(made.asked).toEqual([])
+  })
+
+  it('adds one whose range overlaps nobody\'s, and says nothing of the port next to another\'s', async () => {
+    const { made, run } = install([listening('a', { local: ['1634'] })], [listening('held', { local: ['1633'] })])
+    expect(await run()).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#a`] })
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id).sort()).toEqual([`${ORIGIN}#a`, `${OTHER_ORIGIN}#held`].sort())
+  })
+})
+
+describe('the ranges the registry holds', () => {
+  const entryOf = (declaration: Integration, origin: string): IntegrationEntry => {
+    const added = add([], installed(declaration, READONLY, origin))
+    if (!added.ok) throw new Error(added.reason)
+    return added.entries[0]!
+  }
+
+  it('are those of every declaration with a principal, the ones the browser ships among them, each once, and none for a pattern a listen grant cannot carry', () => {
+    const held = entryOf(listening('held', { local: ['1633', '*', '80', 'nonsense'], network: ['24000-24010'] }, 'Held node'), OTHER_ORIGIN)
+    const shipped: IntegrationEntry = { ...held, id: 'builtin:shipped', builtIn: true, principal: 'integration:https://shipped.example#node', declaration: listening('node', { local: ['9000'] }, 'Shipped node') }
+    const { principal: _principal, declaration: _declaration, ...withoutBoth } = held
+    const bare: IntegrationEntry = { ...withoutBoth, id: 'builtin:bare', builtIn: true }
+    expect(installedListenClaims([held, held, shipped, bare])).toEqual([
+      { lo: 1633, hi: 1633, origin: OTHER_ORIGIN, by: 'Held node' },
+      { lo: 24_000, hi: 24_010, origin: OTHER_ORIGIN, by: 'Held node' },
+      { lo: 9000, hi: 9000, origin: 'https://shipped.example', by: 'Shipped node' }
+    ])
+  })
+
+  it('never refuse the origin that declared them, and an adjacent range is no overlap', () => {
+    const claimed = listenClaimsOf(listening('held', { local: ['1633-1640'] }), OTHER_ORIGIN)
+    expect(listenRefusalOf(listening('a', { local: ['1633'] }), OTHER_ORIGIN, claimed)).toBeUndefined()
+    expect(listenRefusalOf(listening('a', { local: ['1641'] }), ORIGIN, claimed)).toBeUndefined()
+    expect(listenRefusalOf(listening('a', { local: ['1632'] }), ORIGIN, claimed)).toBeUndefined()
+    expect(listenRefusalOf(listening('a', { local: ['1640-1650'] }), ORIGIN, claimed)).toMatchObject({ code: 'listen-declaration' })
+  })
+})
