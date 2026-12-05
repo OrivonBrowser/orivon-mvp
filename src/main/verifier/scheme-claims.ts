@@ -69,10 +69,11 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     record: found.record,
     scheme: found.scheme,
     handle: rowHandleFor(source, entries, found),
-    name: found.reader.name,
-    ...(offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }),
-    // Decided per row: a row of a declaration that reaches a node reaches it unless the row says it reads only the network.
-    ...(found.reader.declaration !== undefined && found.networkOnly !== true && reachesNode(found.reader.declaration) ? { reachesNode: true as const } : {}),
+    // A row another integration brought is shown under that integration's name and site: its server is the one the person chose, and the reader only reads it.
+    name: found.endpoint?.name ?? found.reader.name,
+    ...(found.endpoint === undefined ? (offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }) : (found.endpoint.site === undefined ? {} : { site: found.endpoint.site })),
+    // Decided per row: a row of a declaration that reaches a node reaches it unless the row says it reads only the network. A row another integration brought reads only the server it declared.
+    ...(found.reader.declaration !== undefined && found.endpoint === undefined && found.networkOnly !== true && reachesNode(found.reader.declaration) ? { reachesNode: true as const } : {}),
     ...(found.words === undefined ? {} : { words: found.words })
   }))
 }
@@ -160,10 +161,16 @@ function declaredRow (sources: readonly ClaimSource[], handle: string, scheme: s
   return undefined
 }
 
-/** What a call is told of the row `handle` stands for: its id in the person's order, and the name its declaration gave it. Undefined for a handle that is not a row a protocol brought, which no call serves a row for. */
-export function protocolRowOf (sources: readonly ClaimSource[], handle: string, scheme: string): CallRow | undefined {
+/**
+ * What a call is told of the row `handle` stands for: its id in the person's order, and the name its declaration gave it. For a row another integration brought with an `endpoint`,
+ * the way to that server (`CallRow.endpoint`) as `endpointOf` makes it for this call's route, under that integration; with no `endpointOf`, or when it gives none, the call is told of
+ * no way to the server and the reader reads nothing for the row. Undefined for a handle that is not a row a protocol brought, which no call serves a row for.
+ */
+export function protocolRowOf (sources: readonly ClaimSource[], handle: string, scheme: string, endpointOf?: (endpoint: { readonly name: string, readonly origin: string }) => CallRow['endpoint']): CallRow | undefined {
   const found = declaredRow(sources, handle, scheme)
-  return found === undefined ? undefined : { id: found.row, ...(found.own === undefined ? {} : { own: found.own }) }
+  if (found === undefined) return undefined
+  const endpoint = found.endpoint === undefined ? undefined : endpointOf?.(found.endpoint)
+  return { id: found.row, ...(found.own === undefined ? {} : { own: found.own }), ...(endpoint === undefined ? {} : { endpoint }) }
 }
 
 /**
