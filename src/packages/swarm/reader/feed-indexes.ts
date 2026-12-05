@@ -230,8 +230,8 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     }
     const born = generation
     const read = new Map((await rowNow(space, found))?.feeds)
-    // Every space was cleared while the row was read: what it held is not held open.
-    if (born === generation) touched(space, read)
+    // Every space was cleared, or this one retired, while the row was read: what it held is not held open.
+    if (born === generation && !retired.has(space)) touched(space, read)
     return read
   }
 
@@ -273,7 +273,12 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     const mark = ++writes
     if (held !== undefined) unwritten.set(space, mark)
     void committed(async (found) => {
-      if (retired.has(space) || born !== generation) return
+      if (retired.has(space) || born !== generation) {
+        // Nothing is written for a space retired, or for a generation cleared, since the raise; what was marked for it is let go of.
+        if (unwritten.get(space) === mark) unwritten.delete(space)
+        if (held !== undefined && retired.has(space) && open.get(space) === held) open.delete(space)
+        return
+      }
       await store(found, space, snapshot, held)
       if (unwritten.get(space) === mark) unwritten.delete(space)
     })
@@ -282,6 +287,12 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
   /** Writes the floors of each space held open whose latest raise no write committed, until one does not commit: for the read that finds as many spaces unwritten as are held. */
   const writeAgain = async (found: IDBDatabase): Promise<void> => {
     for (const [space, mark] of [...unwritten]) {
+      // A space retired since its floors were marked has nothing written for it, and the floors held for it are let go of.
+      if (retired.has(space)) {
+        if (unwritten.get(space) === mark) unwritten.delete(space)
+        open.delete(space)
+        continue
+      }
       const held = open.get(space)
       if (held !== undefined) {
         try {
@@ -328,7 +339,9 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
           // The space was let go of from memory since it was read: its row is read and the floor raised in one step, so a write that fails leaves the floor in memory, as a held space's does. A row that cannot be read loses this raise and nothing else.
           void run(async (found) => {
             if (dead()) return
-            raise(space, open.get(space) ?? await floorsOf(space, found), feed, index)
+            const floors = open.get(space) ?? await floorsOf(space, found)
+            // The browser retired the space, or cleared every space, while the row was read: nothing is held or written for it.
+            if (!dead()) raise(space, floors, feed, index)
           }).catch(() => undefined)
         }
       }

@@ -528,6 +528,103 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect(await partitionedFeedIndexes(pageStorage(), { name }).of('space-200').highest(OWNER, TOPIC)).toBe(2n)
   })
 
+  it('holds and writes nothing for a space the browser retires while its row is read, so no row of it comes back when the floors left unwritten are written again', async () => {
+    const name = freshName()
+    const first = partitionedFeedIndexes(pageStorage(), { name })
+    first.of('space-1').record(OWNER, TOPIC, 3n)
+    await first.settled()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name })
+    // Opens the database first, so the one row read below is the step of the record.
+    await indexes.of('opened').highest(OWNER, TOPIC)
+    const original = IDBObjectStore.prototype.get
+    const reading = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementationOnce(function (this: IDBObjectStore, key: IDBValidKey | IDBKeyRange) {
+      void indexes.forget(['space-1'])
+      return original.call(this, key)
+    })
+    const store = indexes.of('space-1')
+    try {
+      store.record(OWNER, TOPIC, 5n)
+      await indexes.settled()
+    } finally {
+      reading.mockRestore()
+    }
+    expect(await spacesIn(name)).toEqual([])
+    expect(store.highest(OWNER, TOPIC)).toBeUndefined()
+    // As many spaces as are held, less one, have floors no write holds: a space held for the retired one would be the last, and the next read would write them all again, its row among them.
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('the quota is full') })
+    try {
+      for (let n = 0; n < 255; n++) {
+        const other = indexes.of(`other-${String(n)}`)
+        await other.highest(OWNER, TOPIC)
+        other.record(OWNER, TOPIC, 2n)
+      }
+      await indexes.settled()
+    } finally {
+      writing.mockRestore()
+    }
+    expect(await indexes.of('late').highest(OWNER, TOPIC)).toBeUndefined()
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual([])
+  })
+
+  it('writes nothing, and holds nothing, for a store made before the clearing when the clearing arrives while its row is read', async () => {
+    const name = freshName()
+    const first = partitionedFeedIndexes(pageStorage(), { name })
+    first.of('space-1').record(OWNER, TOPIC, 3n)
+    await first.settled()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name })
+    await indexes.of('opened').highest(OWNER, TOPIC)
+    const original = IDBObjectStore.prototype.get
+    const reading = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementationOnce(function (this: IDBObjectStore, key: IDBValidKey | IDBKeyRange) {
+      void indexes.forgetAll()
+      return original.call(this, key)
+    })
+    const store = indexes.of('space-1')
+    try {
+      store.record(OWNER, TOPIC, 5n)
+      await indexes.settled()
+    } finally {
+      reading.mockRestore()
+    }
+    // The clearing came first: no row is written behind it, and a store of the new generation reads no floor.
+    expect(await rowsIn(name)).toEqual([])
+    expect(store.highest(OWNER, TOPIC)).toBeUndefined()
+    expect(await indexes.of('space-1').highest(OWNER, TOPIC)).toBeUndefined()
+  })
+
+  it('writes nothing again for a space the browser retires while the floors left unwritten are being written', async () => {
+    const name = freshName()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name })
+    await indexes.of('opened').highest(OWNER, TOPIC)
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('the quota is full') })
+    try {
+      for (let n = 0; n < 256; n++) {
+        const store = indexes.of(`space-${String(n)}`)
+        await store.highest(OWNER, TOPIC)
+        store.record(OWNER, TOPIC, 2n)
+      }
+      await indexes.settled()
+    } finally {
+      writing.mockRestore()
+    }
+    // The read that finds as many spaces unwritten as are held writes them again, and a space is retired while it does.
+    const original = IDBObjectStore.prototype.put
+    let retiring = true
+    const putting = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      if (retiring) { retiring = false; void indexes.forget(['space-100']) }
+      return original.call(this, value, key)
+    })
+    try {
+      await indexes.of('late').highest(OWNER, TOPIC)
+      await indexes.settled()
+    } finally {
+      putting.mockRestore()
+    }
+    const spaces = await spacesIn(name)
+    expect(spaces).not.toContain('space-100')
+    expect(spaces).toContain('space-101')
+  })
+
   it('clears every row and every old key at once, and a store made before the clearing writes nothing after it', async () => {
     const name = freshName()
     const page = pageStorage()
