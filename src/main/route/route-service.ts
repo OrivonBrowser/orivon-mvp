@@ -108,6 +108,11 @@ export interface RouteServiceOptions {
   readonly nodesFollow?: () => boolean
   /** Whether a proxy of the system's own applies now, which a network node's host follows the tunnel for (`RouteHubOptions.systemProxyApplies`). */
   readonly systemProxyApplies?: () => boolean
+  /**
+   * Hears of the moment the answer of `systemProxyApplies` changes, and returns the removal. A network node's host leaves by the route that answer decides, and each of its sockets
+   * keeps the route it was opened on, so they end then, as they do when the nodes setting moves.
+   */
+  readonly onSystemProxyChange?: (listener: () => void) => () => void
   readonly electron: Omit<RouteControllerDeps, 'hub'>
 }
 
@@ -199,6 +204,8 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   const endNodeSockets = (): void => {
     options.integrationBroker?.()?.revokeIntegrations((principal) => options.nodeHost?.(principal) === true).catch((error: unknown) => { console.error('[route] could not end the sockets of the nodes on a moved route:', error) })
   }
+  // A node host's route reads whether a proxy of the system applies, and nothing else tells it that moved.
+  options.onSystemProxyChange?.(endNodeSockets)
   const routeSwitch = createRouteSwitch({ targetOf, defaultKind, store: options.store, controller, hub }, options.switchWorld ?? { isPinned: () => false, isPersistable: () => false })
   const activeListeners = new Set<() => void>()
   const announceActive = (): void => { for (const listener of [...activeListeners]) listener() }

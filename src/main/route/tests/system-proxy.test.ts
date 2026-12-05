@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
-import { setSystemProxyProbe, systemProxyAppliesNow, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
+import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
 
 afterEach(() => { setSystemProxyProbe(undefined) })
 
@@ -203,5 +203,81 @@ describe('the last answer to whether a proxy applies', () => {
     systemProxyAppliesNow(() => clock)
     await later()
     expect(systemProxyAppliesNow(() => clock)).toBe(true)
+  })
+})
+
+// Every route decided by that answer is decided again when it moves: the listeners hear of each change, the first answer after the unknown one included.
+describe('a change of the last answer to whether a proxy applies', () => {
+  const later = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+  const stops: Array<() => void> = []
+  const listen = (listener: () => void): (() => void) => { const stop = onSystemProxyAppliesChanged(listener); stops.push(stop); return stop }
+  afterEach(() => { for (const stop of stops.splice(0)) stop() })
+
+  it('is told to the listeners, the first answer among them when it differs from the unknown one, and not an answer that says what the last one said', async () => {
+    let clock = 1_000
+    let answer = 'DIRECT'
+    setSystemProxyProbe(async () => answer)
+    const heard = vi.fn()
+    const stop = listen(heard)
+    systemProxyAppliesNow(() => clock)
+    expect(heard, 'nothing moved before the first answer').not.toHaveBeenCalled()
+    await later()
+    expect(heard, 'the unknown answer said a proxy applies, the first says none does').toHaveBeenCalledTimes(1)
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'the same answer again').toHaveBeenCalledTimes(1)
+    answer = 'PROXY corp.example:3128'
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard).toHaveBeenCalledTimes(2)
+    expect(systemProxyAppliesNow(() => clock)).toBe(true)
+    stop()
+    answer = 'DIRECT'
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'a listener that was removed').toHaveBeenCalledTimes(2)
+  })
+
+  it('is told when the question starts failing and when it recovers, as a proxy that came and went', async () => {
+    let clock = 1_000
+    let failing = false
+    setSystemProxyProbe(async () => { if (failing) throw new Error('the session is gone'); return 'DIRECT' })
+    systemProxyAppliesNow(() => clock)
+    await later()
+    const heard = vi.fn()
+    listen(heard)
+    failing = true
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard).toHaveBeenCalledTimes(1)
+    failing = false
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+
+  it('is told when the probe is replaced after an answer of "none", since the new one is unknown again, and keeps telling the others when a listener throws', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      setSystemProxyProbe(async () => 'DIRECT')
+      systemProxyAppliesNow()
+      await later()
+      expect(systemProxyAppliesNow()).toBe(false)
+      const broken = vi.fn(() => { throw new Error('boom') })
+      const heard = vi.fn()
+      listen(broken)
+      listen(heard)
+      setSystemProxyProbe(async () => 'DIRECT')
+      expect(broken).toHaveBeenCalledTimes(1)
+      expect(heard).toHaveBeenCalledTimes(1)
+      expect(quiet).toHaveBeenCalledTimes(1)
+    } finally {
+      quiet.mockRestore()
+    }
   })
 })

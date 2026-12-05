@@ -27,11 +27,35 @@ const SNAPSHOT_URL = 'https://example.com/'
 const SNAPSHOT_TTL_MS = 5_000
 let snapshot: Snapshot = UNKNOWN
 let asking = false
+const moved = new Set<() => void>()
+
+/** Keeps `next` as the answer, and tells the listeners when what it says is not what the last one said: every route that read the old answer has moved. */
+function keep (next: Snapshot): void {
+  const changed = next.applies !== snapshot.applies
+  snapshot = next
+  if (!changed) return
+  for (const listener of [...moved]) {
+    try {
+      listener()
+    } catch (error) {
+      console.error('[route] a listener of the system proxy answer failed:', error instanceof Error ? error.message : 'unexpected error')
+    }
+  }
+}
+
+/**
+ * Called whenever the answer `systemProxyAppliesNow` gives changes, the first answer after the unknown one included: a route that was decided by it (a network node's host, a local node's start) is
+ * on the old answer until it is moved. Returns the unsubscribe.
+ */
+export function onSystemProxyAppliesChanged (listener: () => void): () => void {
+  moved.add(listener)
+  return () => { moved.delete(listener) }
+}
 
 /** Called once at start by whoever owns the routes: `next` answers for ordinary hosts. */
 export function setSystemProxyProbe (next: SystemProxyProbe | undefined): void {
   probe = next
-  snapshot = UNKNOWN
+  keep(UNKNOWN)
 }
 
 /** Whether `url` names a host the table puts on the integration path, in any spelling of the name. A URL that does not parse names none, and the question for it is asked as before, which fails on it. */
@@ -85,7 +109,8 @@ export async function systemProxyForApp (url: string): Promise<string> {
 /**
  * Whether a proxy of the system's own applies to this computer's connections, as of the last answer, for a reader that cannot wait: the route a network node's host
  * leaves by is read on every connect (`RouteHub.hostKindOf`). It is the question T20 asks, so it fails closed as that one does: before the first answer, and when the
- * question fails, a proxy applies. An answer older than `SNAPSHOT_TTL_MS` is asked again in the background while the old one is read.
+ * question fails, a proxy applies. An answer older than `SNAPSHOT_TTL_MS` is asked again in the background while the old one is read, and a new answer that differs from the old
+ * one is told to `onSystemProxyAppliesChanged`.
  */
 export function systemProxyAppliesNow (now: () => number = Date.now): boolean {
   if (!asking && now() - snapshot.at >= SNAPSHOT_TTL_MS) {
@@ -97,7 +122,7 @@ export function systemProxyAppliesNow (now: () => number = Date.now): boolean {
         return true
       }
     }
-    void ask().then((applies) => { snapshot = { applies, at: now() } }).finally(() => { asking = false })
+    void ask().then((applies) => { keep({ applies, at: now() }) }).finally(() => { asking = false })
   }
   return snapshot.applies
 }
