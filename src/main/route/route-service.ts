@@ -25,10 +25,10 @@ import type { TunnelKind } from './route-state.js'
 import type { ActiveTunnel, ThirdPartyTunnels } from './third-party-tunnels.js'
 import type { TunnelIntegration } from './tunnel-integration.js'
 
-/** The part of the settings store the proxy, the choice of tunnel, the browser-wide setting and the name relay's switch and provider are read from. */
 /** Which hosts a move of the route ends: those that hold a call handed for a tunnel, or every one that runs. */
 export type HostsEnded = 'holding' | 'running'
 
+/** The part of the settings store the proxy, the choice of tunnel, the browser-wide setting and the name relay's switch and provider are read from. */
 export interface ProxySettings {
   get: ((key: 'network.route.proxy') => string) & ((key: 'network.route.kind') => TunnelKind) & ((key: 'network.tunnel.everywhere') => boolean) & ((key: 'network.tunnel.nodes') => boolean) & ((key: 'network.nym.privacy') => NymPrivacy) & ((key: 'network.nym.enabled') => boolean) & ((key: 'privacy.resolveBehindProxy') => boolean) & ((key: 'privacy.secureDns') => SecureDnsValue)
   onChange: (listener: (change: { readonly key: string }) => void) => () => void
@@ -59,8 +59,8 @@ export interface RouteService {
   /**
    * Called when the route some hosts leave by moves (an entry, the tunnel the whole browser is on, the nodes setting, the answer about a proxy of the system's own): `match` says which principals it moved. A socket keeps the
    * route it was opened on and a call that goes on opens its next one on the new route, so the listener ends the hosts that hold a call for a tunnel (`ends` is `holding`) and answers once they have left; until every answer
-   * is in, the hub refuses everything those hosts open (`RouteHub.holdHosts`). A move of the nodes setting ends every running node host (`running`), since a call it began on the old route carries the tunnel it was handed then,
-   * which was none when the node left directly, and a read inside it would follow the profile of the node's site. Returns the removal.
+   * is in, the hub refuses everything those hosts open (`RouteHub.holdHosts`). A move that puts the nodes' hosts on a tunnel from direct (the nodes setting, or the whole browser going onto the tunnel the nodes follow) ends every running node host
+   * (`running`), since a call it began on the old route carries the tunnel it was handed then, which was none when the node left directly, and a read inside it would follow the profile of the node's site. Returns the removal.
    */
   onHostsMoved: (listener: (match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>) => () => void
   /** The Nym tunnel: asked for by every route that leaves through it. */
@@ -218,18 +218,27 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
    * following the browser-wide setting hears of it through the shared identity alone. So a change of the site's own route,
    * or of the shared identity's for a site that follows the default, ends the sockets of the integrations it offers.
    */
-  hub.onChange((origin, _routed, _cause) => {
+  const isNodeHost = (principal: string): boolean => options.nodeHost?.(principal) === true
+  /** Whether the nodes' hosts leave by the shared identity's route now: the nodes were asked to follow it, or a proxy of the system applies (`RouteHub.hostKindOf`). */
+  const nodesLeaveBySharedRoute = (): boolean => nodesFollow() || options.systemProxyApplies?.() === true
+  hub.onChange((origin, routed, cause) => {
     const follows = (offering: string): boolean => options.store.unreadable() || options.store.stateOf(offering) === undefined
     const affected = (principal: string): boolean => {
       const integration = integrationOf(principal)
       // A network node's route is the person's setting for nodes, which the shared identity's move carries with it, never its offering site's own entry.
-      if (integration !== undefined && options.nodeHost?.(principal) === true) return origin === SHARED_ORIGIN
+      if (integration !== undefined && isNodeHost(principal)) return origin === SHARED_ORIGIN
       return integration !== undefined && (origin === SHARED_ORIGIN ? follows(integration.origin) : integration.origin === origin)
     }
     options.integrationBroker?.()?.revokeIntegrations(affected).catch((error: unknown) => { console.error('[route] could not end the sockets of integrations on a moved route:', error) })
+    // The whole browser going onto a tunnel puts the nodes' hosts on it too, when they follow the shared identity: a call one began while it left directly carries no tunnel (`nodesSettingMoved`), so it ends with every
+    // other running node host, not only if it holds a call handed for a tunnel. Any other move of the shared identity leaves a node on a tunnel it was on, and every call it holds was handed that one.
+    if (origin === SHARED_ORIGIN && cause === 'switch' && routed && nodesLeaveBySharedRoute()) {
+      endHosts((principal) => affected(principal) && !isNodeHost(principal))
+      endHosts((principal) => affected(principal) && isNodeHost(principal), 'running')
+      return
+    }
     endHosts(affected)
   })
-  const isNodeHost = (principal: string): boolean => options.nodeHost?.(principal) === true
   /**
    * Whether the answer about a proxy of the system decides the route of the nodes' hosts now (`RouteHub.hostKindOf`): the whole browser is on a tunnel and the nodes were not asked to follow it, so only a proxy puts
    * them on it. Otherwise a change of the answer moves none of them: with the setting on they stay on the tunnel it names, and with the whole browser off the tunnel they leave directly either way.

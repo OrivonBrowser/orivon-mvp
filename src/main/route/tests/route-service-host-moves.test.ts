@@ -113,6 +113,53 @@ describe('the hosts end when the route they leave by moves', () => {
     expect(told.length).toBe(toldBefore)
   })
 
+  it('ends every running node host, and only the node hosts, when the whole browser goes onto the tunnel the nodes follow: a call such a host began while it left directly carries no tunnel', async () => {
+    const { told, toldEnds, leave, hostsListen, setEverywhere } = world()
+    hostsListen()
+    setEverywhere(false)
+    for (const done of leave.splice(0)) done()
+    await later()
+    told.length = 0
+    toldEnds.length = 0
+
+    setEverywhere(true)
+
+    const ended = (principal: string): string[] => told.flatMap((match, index) => match(principal) ? [toldEnds[index] ?? ''] : [])
+    expect(ended(NODE_HOST), 'every running node host, whether it holds a call for a tunnel or not, and once').toEqual(['running'])
+    expect(ended(NOT_A_NODE), 'a host that is not a node is ended only if it holds a call for a tunnel').toEqual(['holding'])
+    expect([SITE, 'internal:browser'].flatMap(ended)).toEqual([])
+  })
+
+  it('ends every running node host for the same move when a proxy of the system puts the nodes on the tunnel, and none when nothing does', async () => {
+    const proxied = world({ nodes: false, proxied: true })
+    proxied.hostsListen()
+    proxied.setEverywhere(false)
+    for (const done of proxied.leave.splice(0)) done()
+    await later()
+    proxied.toldEnds.length = 0
+    proxied.setEverywhere(true)
+    expect(proxied.toldEnds.filter((ends) => ends === 'running'), 'the proxy decides the nodes\' route now').toHaveLength(1)
+
+    const alone = world({ nodes: false, proxied: false })
+    alone.hostsListen()
+    alone.setEverywhere(false)
+    for (const done of alone.leave.splice(0)) done()
+    await later()
+    alone.toldEnds.length = 0
+    alone.setEverywhere(true)
+    expect(alone.toldEnds, 'the nodes setting is off and no proxy applies: the node leaves directly either way').not.toContain('running')
+  })
+
+  it('does not end the running node hosts for a move of the tunnel the whole browser is on: every call they hold was handed it', async () => {
+    const { routes, toldEnds, hostsListen } = world()
+    hostsListen()
+    toldEnds.length = 0
+
+    routes.hub.defaultKindChanged('nym')
+
+    expect(toldEnds, 'the move was seen, and ended only the hosts that hold a call').toEqual(['holding'])
+  })
+
   it('is told when the whole browser goes off the tunnel', async () => {
     const { routes, told, leave, hostsListen, setEverywhere } = world()
     hostsListen()
