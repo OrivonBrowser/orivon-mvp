@@ -192,6 +192,27 @@ describe('the last answer to whether a proxy applies', () => {
     expect(systemProxyAppliesNow(() => clock)).toBe(true)
   })
 
+  it('says in the log, and ends nothing, when keeping an answer throws: the next question is asked as it would be', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const asked = vi.fn(async () => 'DIRECT')
+      setSystemProxyProbe(asked)
+      let reads = 0
+      // The first read decides to ask; the second is the stamp the answer is kept under, which throws.
+      const failing = (): number => { reads += 1; if (reads > 1) throw new Error('the clock failed'); return 1_000 }
+      expect(systemProxyAppliesNow(failing)).toBe(true)
+      await later()
+      expect(quiet).toHaveBeenCalledWith('[route] the answer about a proxy of the system could not be kept:', 'the clock failed')
+      // Nothing was kept, and the question is no longer on its way: the next call asks again.
+      expect(systemProxyAppliesNow(() => 1_000)).toBe(true)
+      await later()
+      expect(asked).toHaveBeenCalledTimes(2)
+      expect(systemProxyAppliesNow(() => 1_000)).toBe(false)
+    } finally {
+      quiet.mockRestore()
+    }
+  })
+
   it('fails closed: a question that fails, or cannot be asked yet, says a proxy applies', async () => {
     let clock = 1_000
     setSystemProxyProbe(async () => { throw new Error('the session is gone') })

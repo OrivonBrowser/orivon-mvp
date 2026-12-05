@@ -200,5 +200,8 @@ function ask (now: () => number, forChange = false): void {
     askAgain = false
     askAgainForChange = false
     ask(now, again)
+  }).catch((error: unknown) => {
+    // Nothing awaits this question: a throw while its answer is kept or the next one is asked would be a rejection nobody handles.
+    console.error('[route] the answer about a proxy of the system could not be kept:', error instanceof Error ? error.message : 'unexpected error')
   })
 }
