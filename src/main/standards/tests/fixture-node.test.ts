@@ -77,22 +77,27 @@ describe('the stand-in for a node a suite serves', () => {
   })
 })
 
-describe('the router asks the stand-in before every row of its code', () => {
-  const row = (answer: unknown): CodeProvider => ({ id: 'row', name: 'row', where: 'this computer', codes: [CODE], call: async () => answer })
+describe('the router asks the stand-in at the turn of the node it stands for', () => {
+  const row = (id: string, answer: unknown): CodeProvider => ({ id, name: id, where: 'this computer', codes: [CODE], call: async () => answer })
+  const standIn = (service: ReturnType<typeof createStandardsService>): CodeProvider => createFixtureNodeProvider({ [CODE]: { endpoint: ENDPOINT } }, environment(service))
 
-  it('answers from the endpoint while a row of the person\'s answers too, and from the row only for a code the suite does not list', async () => {
+  it('answers from the endpoint at its row\'s turn: a row the person put above answers first, a row below is not asked', async () => {
     const service = createStandardsService({ now: Date.now })
     serve({ eth_chainId: '0x1' })
-    service.providers.add(row(5))
-    service.providers.add(createFixtureNodeProvider({ [CODE]: { endpoint: ENDPOINT } }, environment(service)), { ahead: true })
+    service.providers.add(row('above', 4))
+    service.providers.add(row('node', 5))
+    service.providers.add(row('below', 6))
+    service.providers.add(standIn(service), { inPlaceOf: 'node' })
+    await expect(service.router.callInternal('internal:wallet', CODE, 'chainId', [], {})).resolves.toBe(4)
+    service.providers.order(CODE, ['node', 'above', 'below'])
     await expect(service.router.callInternal('internal:wallet', CODE, 'chainId', [], {})).resolves.toBe(1)
   })
 
-  it('goes on to the rows when the endpoint cannot answer, so a row is asked after the fixture and never instead of it', async () => {
+  it('goes on to the rows when the endpoint cannot answer, so its row is asked after the fixture and never instead of it', async () => {
     const service = createStandardsService({ now: Date.now })
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('connection refused') }))
-    service.providers.add(row(5))
-    service.providers.add(createFixtureNodeProvider({ [CODE]: { endpoint: ENDPOINT } }, environment(service)), { ahead: true })
+    service.providers.add(row('node', 5))
+    service.providers.add(standIn(service), { inPlaceOf: 'node' })
     await expect(service.router.callInternal('internal:wallet', CODE, 'chainId', [], {})).resolves.toBe(5)
   })
 })

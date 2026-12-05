@@ -45,11 +45,11 @@ function provider (id: string, answer: (fn: string, args: readonly unknown[], ct
   }
 }
 
-function table (ordered: Record<string, CodeProvider[]>, core: Record<string, CodeProvider[]> = {}, ahead?: Record<string, CodeProvider[]>): ProviderTable {
+function table (ordered: Record<string, CodeProvider[]>, core: Record<string, CodeProvider[]> = {}, walked?: Record<string, CodeProvider[]>): ProviderTable {
   return {
     providersFor: (code) => ordered[code] ?? [],
     coreFor: (code) => core[code] ?? [],
-    ...(ahead === undefined ? {} : { aheadFor: (code: string) => ahead[code] ?? [] })
+    ...(walked === undefined ? {} : { walkFor: (code: string) => walked[code] ?? [] })
   }
 }
 

@@ -102,9 +102,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return spec === undefined ? null : { moduleCode: module.code, group: spec.group, keyed: module.keyedBy !== undefined && spec.args.some((arg) => arg.name === module.keyedBy?.arg), deadlineMs: spec.deadlineMs, spec, streams: isStreamResult(spec.result) }
   }
 
-  /** The providers a call of `group` of `code` walks, in the order to ask them: the core's own for a coreAnswered group, else the test build's stand-ins and then the person's rows. A call and the question whether anything answers it read this one list. */
+  /** The providers a call of `group` of `code` walks, in the order to ask them: the core's own for a coreAnswered group, else the person's rows with a test build's stand-ins at their turns. A call and the question whether anything answers it read this one list. */
   function tableFor (code: string, moduleCode: string, group: string, caller: Principal | undefined): readonly CodeProvider[] {
-    return registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : [...providers.aheadFor?.(moduleCode) ?? [], ...providers.providersFor(moduleCode, caller)]
+    return registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : providers.walkFor?.(moduleCode, caller) ?? providers.providersFor(moduleCode, caller)
   }
 
   /** The providers that may answer this call, in the order to ask them. */

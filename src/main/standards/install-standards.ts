@@ -46,7 +46,7 @@ import { createSwarmProvider } from './builtin-providers/swarm.js'
 import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { fixtureNamesProvider } from './fixture-names.js'
-import { fixtureNodeProvider } from './fixture-node.js'
+import { FIXTURE_NODE_IN_PLACE_OF, fixtureNodeProvider } from './fixture-node.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { hostedProvidersOf, servedByRoutes } from './hosted-providers.js'
 import { installAgentReads } from './install-agent-reads.js'
@@ -141,9 +141,9 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createGnosisNetProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
-  // A test build's suite may stand a node of its own in front of every row of the codes it lists.
+  // A test build's suite may stand a node of its own in place of the browser's own node, at that node's turn in the person's order.
   const fixtureNode = fixtureNodeProvider(env)
-  if (fixtureNode !== undefined) standards.providers.add(fixtureNode, { ahead: true })
+  if (fixtureNode !== undefined) standards.providers.add(fixtureNode, { inPlaceOf: FIXTURE_NODE_IN_PLACE_OF })
   // A test build's suite may map names to records, owners and accounts, which are answered ahead of every name resolver.
   const fixtureNames = fixtureNamesProvider(verifier, env)
   if (fixtureNames !== undefined) standards.providers.add(fixtureNames, { ahead: true })

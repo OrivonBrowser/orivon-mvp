@@ -97,10 +97,10 @@ export interface ProviderTable {
   /** The providers the browser itself registered for the module code, which answer its coreAnswered codes and groups. */
   coreFor (code: string): readonly CodeProvider[]
   /**
-   * The providers a test build stands in front of every row of the module code: the router asks them before the table's own, for a call that walks the table, and the router's check of
-   * whether anything answers a code counts them as it counts the rows; no other reader of the table sees them. Absent, none.
+   * The providers a call that walks the table asks, in order: `providersFor` with a test build's stand-ins placed at the turn of the provider each stands for. The router's check of
+   * whether anything answers a code reads the same list; no other reader of the table sees the stand-ins. Absent, `providersFor`.
    */
-  aheadFor? (code: string): readonly CodeProvider[]
+  walkFor? (code: string, caller?: Principal): readonly CodeProvider[]
 }
 
 export interface InternalCallOptions {
