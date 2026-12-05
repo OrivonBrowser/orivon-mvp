@@ -11,11 +11,14 @@ const RUN = randomBytes(8)
 /** Hex digits of the hash a private session's lines carry. */
 const HASH_DIGITS = 8
 
-/** What a line writes for `principal`: the principal itself, or, in a private session, its kind and the hash of this run. */
+/** The full stops, hyphens and underscores a declaration id may end in, which a sentence may also put after a principal: free text cannot tell the two apart, so a label leaves them out of what it hashes. */
+const ENDING = /[._-]+$/
+
+/** What a line writes for `principal`: the principal itself, or, in a private session, its kind and the hash of this run. Two ids of one site that differ only in how they end read as one host. */
 export function hostLabel (principal: Principal, privateSession: boolean): string {
   if (!privateSession) return principal
   const kind = parsePrincipal(principal)?.kind ?? 'principal'
-  return `${kind} ${createHash('sha256').update(RUN).update(principal).digest('hex').slice(0, HASH_DIGITS)}`
+  return `${kind} ${createHash('sha256').update(RUN).update(principal.replace(ENDING, '')).digest('hex').slice(0, HASH_DIGITS)}`
 }
 
 /** A principal of an integration inside a line of free text: `integration:`, an origin, `#` and a declaration id. */
@@ -23,15 +26,11 @@ const PRINCIPAL_IN_TEXT = /integration:[^\s#'"<>`]+#[a-z0-9][a-z0-9._-]{0,63}/g
 
 /**
  * `text` with every principal of an integration in it written as `hostLabel` writes it, in a private session; the text of any other session as it is. For the lines a part writes whose
- * words it does not own (an error a call threw, what an integration reported), which may name a principal beyond the one the line is about.
+ * words it does not own (an error a call threw, what an integration reported), which may name a principal beyond the one the line is about. What a principal ends in is kept after its label.
  */
 export function hostLabelsIn (text: string, privateSession: boolean): string {
   if (!privateSession) return text
-  return text.replace(PRINCIPAL_IN_TEXT, (found) => {
-    // A full stop or hyphen after the id is taken for the sentence's own (an id that ends in one is labelled without it, which only changes its hash).
-    const principal = [found.replace(/[._-]+$/, ''), found].find((candidate) => parsePrincipal(candidate) !== null)
-    return principal === undefined ? hostLabel(found, true) : `${hostLabel(principal, true)}${found.slice(principal.length)}`
-  })
+  return text.replace(PRINCIPAL_IN_TEXT, (found) => `${hostLabel(found, true)}${ENDING.exec(found)?.[0] ?? ''}`)
 }
 
 /**

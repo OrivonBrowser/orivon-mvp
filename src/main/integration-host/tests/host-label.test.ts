@@ -30,6 +30,22 @@ describe('a principal inside a line of text', () => {
   })
 })
 
+describe('a principal whose id ends in a full stop, a hyphen or an underscore', () => {
+  it.each(['node-', 'node.', 'node_'])('is labelled in a line of text as the pool labels it, whatever the id %s ends in', (id) => {
+    const ending = integrationPrincipal(ORIGIN, id) ?? ''
+    expect(ending).not.toBe('')
+    const said = hostLabelsIn(`the host of ${ending} stopped`, true)
+    expect(said).toBe(`the host of ${hostLabel(ending, true)}${id.slice(-1)} stopped`)
+    expect(said).not.toContain(ORIGIN)
+    expect(hostLabelsIn(`${ending}: stopped`, true).startsWith(hostLabel(ending, true))).toBe(true)
+  })
+
+  it('reads as the host the id without its ending names, as a sentence that follows a principal cannot be told from the id', () => {
+    expect(hostLabel(integrationPrincipal(ORIGIN, 'node-') ?? '', true)).toBe(hostLabel(principal, true))
+    expect(hostLabel(integrationPrincipal(ORIGIN, 'other') ?? '', true)).not.toBe(label)
+  })
+})
+
 describe('a sink that many parts say their lines through', () => {
   it('writes every line with the principals in it as their labels in a private session, and keeps what else the sink is given', () => {
     const lines: Array<[string, ...unknown[]]> = []
