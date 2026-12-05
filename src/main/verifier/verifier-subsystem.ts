@@ -238,15 +238,6 @@ export async function forgetNodeData (): Promise<void> {
   await forgetNodes({ clearing: () => { forgetEvents.clearing() }, forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, sleepHost: () => { idleHost() }, hostGone: async () => { await supervisor?.whenGone() }, cleared: () => { forgetEvents.cleared() } })
 }
 
-/**
- * A start that finds a clear a quit cut short finishes it: the salt every stamp is made with is replaced, and a host that already runs exits with what it held under the old one, so every stamp handed from here is
- * a new one and the host starts again with it (`integration-host/forget-sender.ts`).
- */
-export function replacePartitionSalt (): void {
-  verifierStore().rotatePartitionSalt()
-  idleHost()
-}
-
 /** Whether the light client may run, and what each change of the person's about it does to the host (`light-client-switches.ts`). */
 const lightClientSwitches = createLightClientSwitches({ idleHost: () => { idleHost() }, startHost: () => { startHost() }, changed: () => { changed() }, ethServers, gnosisServers: gnosis.servers })
 export const { forcedOff: lightClientForcedOff, switchedOff: lightClientSwitchedOff, settingChanged: lightClientSettingChanged, restart: restartLightClient, ethServersChanged, gnosisServersChanged } = lightClientSwitches

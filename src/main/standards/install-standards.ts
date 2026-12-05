@@ -90,7 +90,7 @@ export interface InstallStandardsInputs {
   readonly forgets?: ForgetNotices
   /** What Delete did to announces and lasting addresses so far, in counts for the report. */
   readonly deletes?: () => Readonly<Record<string, number>>
-  /** Replaces the salt every stamp handed to an integration's host is made with, for a start that finds a clear a quit cut short: it finishes the clear before any call is answered. Without it such a start keeps every stamp owed and the mark in place. */
+  /** Replaces the salt every stamp handed to an integration's host is made with, and sleeps a verifier host that runs so it starts again with the new one, for a start that finds a clear a quit cut short: it finishes the clear before any call is answered. Without it such a start keeps every stamp owed and the mark in place. */
   readonly replaceSalt?: () => void
   readonly now?: () => number
 }
