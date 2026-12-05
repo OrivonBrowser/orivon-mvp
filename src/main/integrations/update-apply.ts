@@ -237,7 +237,11 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
   const retired = items.flatMap((item) => retiredCode(item) ?? [])
   const held = heldStandards(deps, [...retired, ...[...checked.modules.values()].map((module) => module.code)])
   let before: readonly IntegrationGrant[] | undefined
-  const undo = (): void => {
+  // Once: the put-back of the code grants needs the standards as they were, and the undo that follows it must not install them a second time.
+  let standardsBack = false
+  const putStandardsBack = (): void => {
+    if (standardsBack) return
+    standardsBack = true
     for (const [code, module] of held) {
       try {
         if (module === null) deps.registry.uninstall(code, installer)
@@ -246,6 +250,9 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
         console.warn(`[integrations] the standard ${code} was not put back: ${String(error)}`)
       }
     }
+  }
+  const undo = (): void => {
+    putStandardsBack()
     if (before === undefined) return
     try {
       deps.integrations.grants.putAll(before)
@@ -256,7 +263,7 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
   const unsaved = (): ApplyResult => failed('Orivon could not save the change, so the integrations were not updated.')
   let result: ApplyResult
   try {
-    result = await commit(deps, update, answers, pin, checked, retired, (records) => { before = records })
+    result = await commit(deps, update, answers, pin, checked, retired, { keepBefore: (records) => { before = records }, putStandardsBack })
   } catch (error) {
     console.warn(`[integrations] an update of ${origin} stopped: ${String(error)}`)
     result = unsaved()
@@ -265,7 +272,15 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
   return result
 }
 
-async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], keepBefore: (records: readonly IntegrationGrant[]) => void): Promise<ApplyResult> {
+/** What `write` lends the commit so that a failure inside it is undone in the right order. */
+interface Undoing {
+  /** Keeps the records as they were, so that the undo puts them back. */
+  readonly keepBefore: (records: readonly IntegrationGrant[]) => void
+  /** Puts the standards the update replaced or retired back, once. */
+  readonly putStandardsBack: () => void
+}
+
+async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], { keepBefore, putStandardsBack }: Undoing): Promise<ApplyResult> {
   const { origin, items } = update
   const installer = { official: false, host: origin }
   // The daily limits the ledger holds, read before anything is changed (a standard put in its place changes what is metered): a put-back gives each metered group the figure its row held.
@@ -362,6 +377,8 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       const earlier = rowsBefore
       deps.integrations.change(() => ({ ok: true, entries: earlier }))
     }
+    // The standards go back before the code grants: what a put-back meters, and what it is judged against, is what the grants were given under, never what the update installed.
+    putStandardsBack()
     const notPutBack: string[] = []
     for (const item of written) {
       const record = before.find((candidate) => candidate.principal === item.principal)
