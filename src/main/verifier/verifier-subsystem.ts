@@ -131,8 +131,7 @@ let startHost: () => void = () => {}
 let tabsOnVerifiedOrigin: () => boolean = () => false
 const listeners = new Set<() => void>()
 /** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
-let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER
-let protocolRowsChoice: () => readonly SchemeRowSource[] = () => []
+let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER, protocolRowsChoice: () => readonly SchemeRowSource[] = () => []
 let ipfsLookupServiceChoice: () => boolean = () => true
 /** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
 let nodeRowWasOff = false
