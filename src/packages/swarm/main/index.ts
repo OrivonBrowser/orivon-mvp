@@ -10,6 +10,7 @@ import { installedPublisher } from '../../../main/swarm-publish/installed.js'
 import { configureSwarmStorage, swarmStorage } from '../../../main/verifier/swarm-node-subsystem.js'
 import { SWARM_PACKET } from '../listing.js'
 import { lendPreviousNode } from './move/install-move.js'
+import { fileHeldRows, memoryHeldRows } from './held-node-rows.js'
 import { followNodeRow } from './node-follows-row.js'
 import type { NodeRowRegistry } from './node-follows-row.js'
 import { notCarried } from './move/previous-node.js'
@@ -40,7 +41,8 @@ export function registerSwarmPackage ({ isPrivate, publish, folder, broker, inte
   // An earlier version's node folder and key are lent to the node's page, while they are there, when its host starts: this runs before any host does.
   lendPreviousNode({ folder, isPrivate, origin: originOf(SWARM_PACKET), broker })
   // The node's page starts with the browser while one of its rows is not Off, so its rows follow the person's Swarm row: no node listens, or answers a site's call, for a person who chose Swarm off.
-  followNodeRow(integrations, originOf(SWARM_PACKET))
+  // The rows it switched Off are written down in the profile's folder, so only those go back On.
+  followNodeRow(integrations, originOf(SWARM_PACKET), isPrivate || folder === undefined ? memoryHeldRows() : fileHeldRows(folder))
   return {
     swarmStorage: swarmStorageDomain({ storage: swarmStorage, isPrivate, earlierWalletLeft: () => folder !== undefined && notCarried(folder), ask: async (caller, spec) => await askQuestion({ contents: caller.contents }, spec, { endOnNavigation: true }) }),
     swarmOwnNode: swarmOwnNodeDomain({ node: () => installedPublisher()?.ownNode, isPrivate })
