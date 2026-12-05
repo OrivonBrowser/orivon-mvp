@@ -13,6 +13,7 @@ import type { InstallRunDeps } from '../integrations/install-runner.js'
 import type { Turns } from '../integrations/turns.js'
 import { FILES_RESOLVER, filesFetch } from '../shipped-bundle/files-fetch.js'
 import { answerAsDrawn } from './as-drawn.js'
+import type { Holds } from './holds.js'
 import type { ListedSite } from './listed.js'
 import { sleep } from './launch.js'
 import type { QuitNotice } from './launch.js'
@@ -35,6 +36,8 @@ export interface StartPreinstallsDeps {
   readonly quit?: QuitNotice
   /** Whether a site given up is tried again at each start (`PreinstallDeps.retriedAtStart`). */
   readonly retriedAtStart?: (origin: string) => Promise<boolean>
+  /** Takes every site of a pass for the length of the pass (`PreinstallDeps.holds`), so the person's Try again waits for it. */
+  readonly holds?: Holds
 }
 
 /** The pre-installer of `deps.sites`, over a record read afresh from the profile's file. */
@@ -50,6 +53,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     privateSession: deps.privateSession,
     ...(deps.quit === undefined ? {} : { quit: deps.quit }),
     ...(deps.retriedAtStart === undefined ? {} : { retriedAtStart: deps.retriedAtStart }),
+    ...(deps.holds === undefined ? {} : { holds: deps.holds }),
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
     runnerFor: (site, origin, files, notices) => {

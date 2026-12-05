@@ -25,6 +25,7 @@ import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
+import { createHolds } from '../preinstalled/holds.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
 import { noteClosed, resolverPacketsOf } from '../preinstalled/pending.js'
 import { createTryAgain } from '../preinstalled/try-again.js'
@@ -178,7 +179,9 @@ export const integrationInstallSubsystem: Subsystem = {
     // but not past PACKETS_LAUNCH_WAIT_MS, so a host that never answers does not hold the launch; the pass then goes on in the background.
     // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
     const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession)
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart })
+    // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
+    const holds = createHolds()
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
     // not even once the packet is given up: read now, told again whenever a pass has ended. Each packet not added, whatever its state, is named in the report with its reason.
     const toldClosed = new Set<string>()
@@ -196,7 +199,7 @@ export const integrationInstallSubsystem: Subsystem = {
         if (placed) await markPending()
         return placed
       },
-      tryAgain: createTryAgain({ packets: resolverPackets, sites: listed.packets, run: async (sites) => await startPreinstalls(preinstallOf(sites)), ended: markPending })
+      tryAgain: createTryAgain({ packets: resolverPackets, sites: listed.packets, run: async (sites) => await startPreinstalls(preinstallOf(sites)), ended: markPending, holds })
     }
     await resolverPackets.reopen().catch((error: unknown) => { console.error('[preinstalled] a name resolver this browser carries that was given up was not set to be tried again:', error) })
     const marked = markPending()

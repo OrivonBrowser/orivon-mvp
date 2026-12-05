@@ -7,6 +7,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { InstallRunner } from '../integrations/install-runner.js'
 import { isPassingRefusal } from '../integrations/run-refusals.js'
 import { manifestOf } from '../shipped-bundle/listed-files.js'
+import type { Holds } from './holds.js'
 import type { QuitNotice } from './launch.js'
 import type { ListedSite } from './listed.js'
 import { MAX_PREINSTALL_TRIES } from './record.js'
@@ -42,6 +43,8 @@ export interface PreinstallDeps {
   readonly retriedAtStart?: (origin: string) => Promise<boolean>
   /** Told when the browser quits: the try under way is put back as it stood and no site is begun after it, so a quit is never one of the starts the browser cut short. Absent, a try the process leaves is cut short. */
   readonly quit?: QuitNotice
+  /** Takes every site of a pass for the length of the pass, so the person's Try again waits for it (`holds.ts`). */
+  readonly holds?: Holds
 }
 
 export interface Preinstaller {
@@ -143,48 +146,66 @@ async function settleInterrupted (deps: PreinstallDeps, origin: string): Promise
   deps.record.giveUp(origin, 'refused-interrupted')
 }
 
+/** The origin of each site that has one: a site with an address no site can have is refused where it is tried. */
+const originsOf = (sites: readonly ListedSite[]): string[] => sites.flatMap(({ site }) => {
+  try {
+    return [originOf(site)]
+  } catch {
+    return []
+  }
+})
+
 export function createPreinstaller (deps: PreinstallDeps): Preinstaller {
   const pass = async (again: boolean): Promise<readonly PreinstallResult[]> => {
     const results: PreinstallResult[] = []
     if (deps.privateSession) return results
-    for (const listed of deps.sites) {
-      let origin: string
-      try {
-        origin = originOf(listed.site)
-      } catch (error) {
-        noteProblem({ area: AREA, code: 'preinstall-bad-address', summary: 'A site this browser carries was not added: its address is not one a site can have.' })
-        deps.log?.(`[preinstalled] ${String(error)}`)
-        continue
-      }
-      if (deps.quit?.quitting() === true) break
-      if (again && !isPassingOutcome(deps.record.outcomeOf(origin) ?? '')) continue
-      if (!deps.record.mayTry(origin)) {
-        await settleInterrupted(deps, origin)
-        continue
-      }
-      // With the extensions off, the files are read first: a site that lists nothing but extensions is neither tried nor written down, and what cannot be read is refused below as it is with them on.
-      const ahead = deps.withExtensions === false ? await load(listed, origin) : undefined
-      if (ahead !== undefined && 'files' in ahead && idsToAdd(deps, listed.site, ahead.files).length === 0) {
-        results.push({ origin, outcome: 'skipped' })
-        continue
-      }
-      if (!deps.record.start(origin)) {
-        noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
-        continue
-      }
-      const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
-      const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
+    const leave = deps.holds?.enter(originsOf(deps.sites))
+    try {
+      return await tryEach(deps, again, results)
+    } finally {
       leave?.()
-      // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
-      if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
-        deps.record.release(origin)
-        results.push({ origin, outcome })
-        break
-      }
-      if (!deps.record.finish(origin, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
-      results.push({ origin, outcome })
     }
-    return results
   }
   return { run: async () => await pass(false), again: async () => await pass(true) }
+}
+
+async function tryEach (deps: PreinstallDeps, again: boolean, results: PreinstallResult[]): Promise<readonly PreinstallResult[]> {
+  for (const listed of deps.sites) {
+    let origin: string
+    try {
+      origin = originOf(listed.site)
+    } catch (error) {
+      noteProblem({ area: AREA, code: 'preinstall-bad-address', summary: 'A site this browser carries was not added: its address is not one a site can have.' })
+      deps.log?.(`[preinstalled] ${String(error)}`)
+      continue
+    }
+    if (deps.quit?.quitting() === true) break
+    if (again && !isPassingOutcome(deps.record.outcomeOf(origin) ?? '')) continue
+    if (!deps.record.mayTry(origin)) {
+      await settleInterrupted(deps, origin)
+      continue
+    }
+    // With the extensions off, the files are read first: a site that lists nothing but extensions is neither tried nor written down, and what cannot be read is refused below as it is with them on.
+    const ahead = deps.withExtensions === false ? await load(listed, origin) : undefined
+    if (ahead !== undefined && 'files' in ahead && idsToAdd(deps, listed.site, ahead.files).length === 0) {
+      results.push({ origin, outcome: 'skipped' })
+      continue
+    }
+    if (!deps.record.start(origin)) {
+      noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
+      continue
+    }
+    const leave = deps.quit?.whileTrying(() => { deps.record.release(origin) })
+    const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin) + 1, ahead)
+    leave?.()
+    // A try that ends once the quit began says nothing about the site unless it added it: the browser was going away under it.
+    if (deps.quit?.quitting() === true && outcome !== 'installed' && outcome !== 'present') {
+      deps.record.release(origin)
+      results.push({ origin, outcome })
+      break
+    }
+    if (!deps.record.finish(origin, outcome, !isPassingOutcome(outcome))) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
+    results.push({ origin, outcome })
+  }
+  return results
 }
