@@ -23,6 +23,15 @@ export function listenClaimsOf (declaration: Integration, origin: string): reado
   return declaredListens([{ principal, declaration }]).map(({ lo, hi }) => ({ lo, hi, origin, by: declaration.name }))
 }
 
+/**
+ * What the integrations this build ships declare to listen on, read from the declarations of the packets it carries: the origins those packets are added from, and the ranges they claim. A third party's declaration
+ * is held to these ranges whether or not a shipped packet is added yet, and a shipped packet is never held to a range that a declaration from outside the build claims.
+ */
+export interface ShippedListens {
+  readonly origins: ReadonlySet<string>
+  readonly claims: readonly ClaimedListen[]
+}
+
 /** What every integration the registry holds claims, the ones the browser ships and the installed ones alike, once each. */
 export function installedListenClaims (entries: readonly IntegrationEntry[]): readonly ClaimedListen[] {
   const seen = new Set<string>()

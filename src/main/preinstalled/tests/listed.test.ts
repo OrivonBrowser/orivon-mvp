@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
-import { createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
-import { listSites, listedDeclarations, listedSites, pairedNamesOf } from '../listed.js'
+import type { Integration } from '../../../contracts/index.js'
+import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
+import { listSites, listedDeclarations, listedListens, listedSites, pairedNamesOf } from '../listed.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../sites.js'
 import { checkSnapshot } from '../snapshot.js'
@@ -191,6 +192,19 @@ describe('what the packets declare', () => {
   it('are the declarations the listing names by id, read from the checked files', async () => {
     const listed = await listedFrom(served(), ['score'])
     expect(await listedDeclarations([listed])).toEqual([scoreDeclaration()])
+  })
+
+  it('claim the ranges the listed declarations listen on, for the origin their packet is added from, and none for a packet whose files cannot be read', async () => {
+    const node = { type: 'network-node', id: 'node', name: 'Listening node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html', capabilities: { net: { tcp: { listen: { local: ['1633', '24000-24010'] } } } } } as unknown as Integration
+    const made = createRig({ site: { integrations: [node, scoreDeclaration()], files: { 'node.html': '<!doctype html><title>node</title>' } } })
+    rigs.push(made)
+    const listed = await listedFrom(made, ['node', 'score'])
+    expect(await listedListens([listed])).toEqual({
+      origins: new Set([ORIGIN]),
+      claims: [{ lo: 1633, hi: 1633, origin: ORIGIN, by: 'Listening node' }, { lo: 24_000, hi: 24_010, origin: ORIGIN, by: 'Listening node' }]
+    })
+    expect(await listedListens([{ site: listed.site, read: undefined }])).toEqual({ origins: new Set(), claims: [] })
+    expect(await listedListens([])).toEqual({ origins: new Set(), claims: [] })
   })
 
   it('are nothing for a packet whose files differ from the hash the build embedded, or that has no files', async () => {

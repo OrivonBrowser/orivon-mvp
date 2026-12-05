@@ -11,6 +11,8 @@ import type { Integration } from '../../contracts/index.js'
 import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
+import { listenClaimsOf } from '../integrations/listen-claims.js'
+import type { ShippedListens } from '../integrations/listen-claims.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
@@ -78,22 +80,34 @@ export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAd
   })
 }
 
+/** What each of `packets` declares of the integrations its listing names by id, read from its files after the files are checked against the hash the build embedded, with the origin the packet is added from. */
+async function declaredByPackets (packets: readonly ListedSite[]): Promise<ReadonlyArray<{ readonly origin: string, readonly declarations: readonly Integration[] }>> {
+  const declared = await Promise.all(packets.map(async ({ site, read }) => {
+    if (read === undefined) return undefined
+    try {
+      const origin = originOf(site)
+      const files = await checkSnapshot(site, await read())
+      const found = await listedFiles(origin, files)
+      return found.ok ? { origin, declarations: (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) } : undefined
+    } catch {
+      return undefined
+    }
+  }))
+  return declared.filter((each) => each !== undefined)
+}
+
 /**
  * What the packets declare of the integrations their listings name by id, read from their files after the files are checked against the hash the build embedded. A packet
  * whose files are missing or differ declares nothing here: the run refuses it where it is tried.
  */
 export async function listedDeclarations (packets: readonly ListedSite[]): Promise<readonly Integration[]> {
-  const declared = await Promise.all(packets.map(async ({ site, read }): Promise<readonly Integration[]> => {
-    if (read === undefined) return []
-    try {
-      const files = await checkSnapshot(site, await read())
-      const found = await listedFiles(originOf(site), files)
-      return found.ok ? (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) : []
-    } catch {
-      return []
-    }
-  }))
-  return declared.flat()
+  return (await declaredByPackets(packets)).flatMap(({ declarations }) => declarations)
+}
+
+/** The ranges the packets declare to listen on, and the origins they are added from, decided from the same declarations. */
+export async function listedListens (packets: readonly ListedSite[]): Promise<ShippedListens> {
+  const declared = await declaredByPackets(packets)
+  return { origins: new Set(declared.map(({ origin }) => origin)), claims: declared.flatMap(({ origin, declarations }) => declarations.flatMap((declaration) => listenClaimsOf(declaration, origin))) }
 }
 
 function compiled (): Listed {

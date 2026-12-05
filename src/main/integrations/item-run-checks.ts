@@ -17,6 +17,7 @@ import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { gatewayClaimsOf, gatewayRefusalOf, installedGatewayClaims } from './gateway-claims.js'
 import { installedListenClaims, listenClaimsOf, listenRefusalOf } from './listen-claims.js'
+import type { ShippedListens } from './listen-claims.js'
 import { claimsOf, installedClaims } from './name-call-claims.js'
 import { accountTransportKind } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -36,6 +37,11 @@ export interface CheckDeps {
   readonly chain?: ConformanceDeps['chain']
   /** The installed integrations, whose declared contracts a new declaration may not repeat. */
   readonly integrations?: Pick<IntegrationsService, 'entries'>
+  /**
+   * What the packets this build ships declare to listen on, read when a declaration lists a range to listen on and not before. A shipped range is claimed before its packet is added, and a packet this build ships
+   * is held only to the ranges the build's own packets claim. Absent, only the registry's claims count.
+   */
+  readonly shippedListens?: () => Promise<ShippedListens>
 }
 
 /** The pin a page integration's tests need before anything is written: its host serves the bundle from the integrations' store. */
@@ -92,6 +98,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
   const gatewayClaims = [...installedGatewayClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
   // The same for the loopback ports a page declares to listen on: what the registry holds claims its ranges, then each item's for the ones checked after it. Another origin's range is never overlapped.
   const listenClaims = [...installedListenClaims(deps.integrations?.entries() ?? [])]
+  let shippedListens: ShippedListens | undefined
   const standardsFirst = [...items.filter((item) => item.declaration.type === 'standard'), ...items.filter((item) => item.declaration.type !== 'standard')]
   for (const item of standardsFirst) {
     const refused = await checkComponent(item.declaration, conformance.files) ?? await checkLibrary(item.declaration, conformance.files)
@@ -102,9 +109,16 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     const gatewayRefused = gatewayRefusalOf(item.declaration, gatewayClaims)
     if (gatewayRefused !== undefined) return { refusal: gatewayRefused }
     gatewayClaims.push(...gatewayClaimsOf(item.declaration))
-    const listenRefused = listenRefusalOf(item.declaration, plan.origin, listenClaims)
+    const listens = listenClaimsOf(item.declaration, plan.origin)
+    if (listens.length > 0 && shippedListens === undefined && deps.shippedListens !== undefined) {
+      shippedListens = await deps.shippedListens()
+      listenClaims.unshift(...shippedListens.claims)
+    }
+    // A packet this build ships is held to the ranges of the build's own packets alone: a range that a declaration from outside the build holds never refuses it.
+    const inBuild = shippedListens?.origins.has(plan.origin) === true
+    const listenRefused = listenRefusalOf(item.declaration, plan.origin, inBuild ? listenClaims.filter((claim) => shippedListens?.origins.has(claim.origin) === true) : listenClaims)
     if (listenRefused !== undefined) return { refusal: listenRefused }
-    listenClaims.push(...listenClaimsOf(item.declaration, plan.origin))
+    listenClaims.push(...listens)
     const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}) } })
     if (!checked.ok) return { refusal: checked.refusal }
     claims.push(...claimsOf(item.declaration))

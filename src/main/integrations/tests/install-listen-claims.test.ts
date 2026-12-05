@@ -7,6 +7,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { installedListenClaims, listenClaimsOf, listenRefusalOf } from '../listen-claims.js'
+import type { ShippedListens } from '../listen-claims.js'
 import type { NodeHosting } from '../node-hosting.js'
 import { ORIGIN, createRig } from './install-rig.js'
 import type { Rig } from './install-rig.js'
@@ -30,11 +31,11 @@ const nodes: NodeHosting = {
 }
 
 /** A site that offers `integrations`, with another origin's `holding` already installed. */
-function install (integrations: readonly Integration[], holding: readonly Integration[] = []): { readonly made: Rig, readonly run: () => Promise<InstallRunResult> } {
+function install (integrations: readonly Integration[], holding: readonly Integration[] = [], shipped?: ShippedListens): { readonly made: Rig, readonly run: () => Promise<InstallRunResult> } {
   const made = createRig({ site: { integrations, files: FILES } })
   rigs.push(made)
   for (const declaration of holding) expect(made.integrations.change((rows) => add(rows, installed(declaration, READONLY, OTHER_ORIGIN))).ok).toBe(true)
-  const runner = createInstallRunner({ ...made.deps, nodes })
+  const runner = createInstallRunner({ ...made.deps, nodes, ...(shipped === undefined ? {} : { shippedListens: async () => shipped }) })
   return { made, run: async () => await runner.install({ hintedUrl: ORIGIN }) }
 }
 
@@ -68,6 +69,42 @@ describe('adding a page integration that declares a port to listen on', () => {
     const { made, run } = install([listening('a', { local: ['1634'] })], [listening('held', { local: ['1633'] })])
     expect(await run()).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#a`] })
     expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id).sort()).toEqual([`${ORIGIN}#a`, `${OTHER_ORIGIN}#held`].sort())
+  })
+})
+
+describe('the ranges the packets this build ships declare', () => {
+  const SHIPPED_ORIGIN = 'https://shipped.example'
+  const claim = (lo: number, hi: number): ShippedListens['claims'][number] => ({ lo, hi, origin: SHIPPED_ORIGIN, by: 'Shipped node' })
+
+  it('refuse a third party\'s declaration of a range a shipped packet declares, before that packet is added', async () => {
+    const shipped: ShippedListens = { origins: new Set([SHIPPED_ORIGIN]), claims: [claim(1633, 1633)] }
+    const { made, run } = install([listening('a', { local: ['1630-1640'] })], [], shipped)
+    expect(refusalOf(await run())).toEqual({ code: 'listen-declaration', words: 'Node a was not added. Its listening ports 1630-1640 is refused: Shipped node declares port 1633, which overlaps it.' })
+    expect(made.asked).toEqual([])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+  })
+
+  it('are never overlapped by a claim from outside the build when a shipped packet is added, though a third party installed first holds the range', async () => {
+    const shipped: ShippedListens = { origins: new Set([ORIGIN]), claims: [] }
+    const { made, run } = install([listening('a', { local: ['1633'] })], [listening('held', { local: ['1630-1640'] }, 'Held node')], shipped)
+    expect(await run()).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#a`] })
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id).sort()).toEqual([`${ORIGIN}#a`, `${OTHER_ORIGIN}#held`].sort())
+  })
+
+  it('still refuse a shipped packet a range another packet of the build declares', async () => {
+    const shipped: ShippedListens = { origins: new Set([ORIGIN, SHIPPED_ORIGIN]), claims: [claim(1633, 1633)] }
+    const { run } = install([listening('a', { local: ['1633'] })], [], shipped)
+    expect(refusalOf(await run())).toMatchObject({ code: 'listen-declaration' })
+  })
+
+  it('are read only when a declaration lists a range to listen on', async () => {
+    let reads = 0
+    const quiet = { type: 'network-node', id: 'quiet', name: 'Quiet node', codes: [READONLY], entry: 'node.html' } as unknown as Integration
+    const made = createRig({ site: { integrations: [quiet], files: FILES } })
+    rigs.push(made)
+    const runner = createInstallRunner({ ...made.deps, nodes, shippedListens: async () => { reads++; return { origins: new Set<string>(), claims: [] } } })
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(reads).toBe(0)
   })
 })
 
