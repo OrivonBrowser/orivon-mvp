@@ -106,6 +106,28 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
     expect(callback).toHaveBeenCalledWith({ requestHeaders: {} })
   })
 
+  it('strips every mark the verifier trusts from a shown page\'s request, the fetch-read mark among them, so no page can have the reader that checked its bytes named to it', () => {
+    const session = attachAndGetSession(ORIGIN_A)
+    const onBeforeSendHeaders = session.webRequest.onBeforeSendHeaders.mock.calls[0]?.[1] as Listener
+    const callback = vi.fn()
+    onBeforeSendHeaders({
+      url: 'https://shown.eth/',
+      resourceType: 'xhr',
+      requestHeaders: {
+        'x-orivon-fetch-read': '1',
+        'X-Orivon-Navigation': 'forged',
+        'x-orivon-fetch-partition': 'secret https://a.example',
+        'x-orivon-own-read': 'forged',
+        'x-orivon-content-root': 'bafy',
+        'x-orivon-expect-leaf': 'bafy',
+        'x-orivon-hold-unchecked': 'ipfs',
+        accept: '*/*'
+      },
+      frame: { top: { url: 'https://shown.eth/' } }
+    }, callback)
+    expect(callback).toHaveBeenCalledWith({ requestHeaders: { accept: '*/*', 'x-orivon-partition': 'https://shown.eth' } })
+  })
+
   it("strips the headers that carry the person's choice of where a site loads from, so a shown page cannot choose for itself", () => {
     const session = attachAndGetSession(ORIGIN_A)
     const onBeforeSendHeaders = session.webRequest.onBeforeSendHeaders.mock.calls[0]?.[1] as Listener
