@@ -34,10 +34,11 @@ export interface ReaderWordAskerDeps {
   readonly now?: () => number
 }
 
-/** What one ask came to: main's own answer, or none (it timed out, could not be posted, or the table was full), which is kept for no one. */
+/** What one ask came to: main's own answer, or none (it timed out, could not be posted, or the table was full), which is kept for no one. `seq` is the number the ask was made under: the later the ask, the fresher what main said. */
 interface Asked {
   readonly counts: boolean
   readonly answered: boolean
+  readonly seq: number
 }
 
 export function createReaderWordAsker (deps: ReaderWordAskerDeps): ReaderWordAsker {
@@ -45,31 +46,38 @@ export function createReaderWordAsker (deps: ReaderWordAskerDeps): ReaderWordAsk
   let nextId = 1
   let epoch = 0
   const waiting = new Map<number, { readonly row: string, readonly settle: (counts: boolean) => void }>()
-  const kept = new Map<string, { readonly counts: boolean, readonly until: number }>()
+  const kept = new Map<string, { readonly counts: boolean, readonly until: number, readonly seq: number }>()
   const asking = new Map<string, Promise<boolean>>()
   const ask = async (row: string): Promise<Asked> => {
-    if (waiting.size >= MAX_PENDING_READERS) return { counts: false, answered: false }
+    if (waiting.size >= MAX_PENDING_READERS) return { counts: false, answered: false, seq: 0 }
     const id = nextId++
     return await new Promise<Asked>((resolve) => {
-      const timer = setTimeout(() => { waiting.delete(id); resolve({ counts: false, answered: false }) }, deps.timeoutMs ?? READER_ANSWER_TIMEOUT_MS)
-      waiting.set(id, { row, settle: (counts) => { clearTimeout(timer); resolve({ counts, answered: true }) } })
+      const timer = setTimeout(() => { waiting.delete(id); resolve({ counts: false, answered: false, seq: id }) }, deps.timeoutMs ?? READER_ANSWER_TIMEOUT_MS)
+      waiting.set(id, { row, settle: (counts) => { clearTimeout(timer); resolve({ counts, answered: true, seq: id }) } })
       try {
         deps.post({ type: 'reader-word', id, row })
       } catch {
         clearTimeout(timer)
         waiting.delete(id)
-        resolve({ counts: false, answered: false })
+        resolve({ counts: false, answered: false, seq: id })
       }
     })
+  }
+  /**
+   * Keeps main's answer for `row`, which was asked in `epoch`. An answer a `forget` overtook is for the rows and readers as they were, so it is given to those who asked and kept for none. One of an ask made before the
+   * ask whose answer is kept (it was answered later) is older than that rating, so it is dropped too: what is kept is always the answer of the latest ask.
+   */
+  const keep = (row: string, result: Asked, epochAsked: number): void => {
+    if (!result.answered || epochAsked !== epoch) return
+    if ((kept.get(row)?.seq ?? 0) > result.seq) return
+    if (kept.size >= MAX_KEPT_READERS) kept.clear()
+    kept.set(row, { counts: result.counts, until: now() + (deps.keepMs ?? READER_ANSWER_KEEP_MS), seq: result.seq })
   }
   return {
     countsNow: async (row) => {
       const asked = epoch
       const result = await ask(row)
-      if (result.answered && asked === epoch) {
-        if (kept.size >= MAX_KEPT_READERS) kept.clear()
-        kept.set(row, { counts: result.counts, until: now() + (deps.keepMs ?? READER_ANSWER_KEEP_MS) })
-      }
+      keep(row, result, asked)
       return result.counts
     },
     counts: async (row) => {
@@ -80,11 +88,7 @@ export function createReaderWordAsker (deps: ReaderWordAskerDeps): ReaderWordAsk
       const asked = epoch
       const sharing: Promise<boolean> = ask(row).then((result) => {
         if (asking.get(row) === sharing) asking.delete(row)
-        // An answer a `forget` overtook is for the rows and readers as they were, so it is given to those who asked and kept for none.
-        if (result.answered && asked === epoch) {
-          if (kept.size >= MAX_KEPT_READERS) kept.clear()
-          kept.set(row, { counts: result.counts, until: now() + (deps.keepMs ?? READER_ANSWER_KEEP_MS) })
-        }
+        keep(row, result, asked)
         return result.counts
       })
       asking.set(row, sharing)

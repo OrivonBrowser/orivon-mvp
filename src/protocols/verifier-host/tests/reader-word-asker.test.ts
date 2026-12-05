@@ -153,6 +153,32 @@ describe('the host keeping main\'s answer for a row, so a page of many files cos
     expect(await underway).toBe(true)
   })
 
+  it('keeps the answer of the later ask when an earlier one is answered after it, so a rating moved to Level 1 is never put back for a page\'s files by an answer main gave before it moved', async () => {
+    const { counts, countsNow, sent, answer } = keeping()
+    const earlier = counts(ROW)
+    const later = countsNow(ROW)
+    expect(sent).toHaveLength(2)
+    // Main answers the later question first: the earlier one is answered after, with what the rating was before it moved.
+    answer(2, ROW, false)
+    expect(await later).toBe(false)
+    answer(1, ROW, true)
+    expect(await earlier).toBe(true)
+    expect(await counts(ROW)).toBe(false)
+    expect(sent).toHaveLength(2)
+  })
+
+  it('keeps the later ask\'s answer when the earlier one is answered first, as it was before', async () => {
+    const { counts, countsNow, sent, answer } = keeping()
+    const earlier = counts(ROW)
+    const later = countsNow(ROW)
+    answer(1, ROW, true)
+    expect(await earlier).toBe(true)
+    answer(2, ROW, false)
+    expect(await later).toBe(false)
+    expect(await counts(ROW)).toBe(false)
+    expect(sent).toHaveLength(2)
+  })
+
   it('counts an afresh ask main does not answer, or that cannot be posted, as a word that does not count, and keeps nothing of it', async () => {
     const { counts, countsNow, sent } = keeping()
     expect(await countsNow(ROW)).toBe(false)
