@@ -92,7 +92,7 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
     }
     if (result.refusals.length > 0 && result.refusals.every((refusal) => refusal.code === 'already-added')) return 'present'
     const first = result.refusals[0]
-    noteRefused(origin, first?.code ?? 'none', result.refusals.map((refusal) => refusal.words).join(' '), tries, result.refusals.flatMap((refusal) => refusal.detail ?? []))
+    noteRefused(origin, first?.code ?? 'none', result.refusals.map((refusal) => refusal.words).join(' '), tries, result.refusals.flatMap((refusal) => 'detail' in refusal && refusal.detail !== undefined ? [refusal.detail] : []))
     return `refused-${first?.code ?? 'none'}`
   } catch (error) {
     noteRefused(origin, 'error', 'it could not be installed.', tries)
