@@ -14,6 +14,7 @@ import type { SubsystemContext } from '../registry.js'
 import { typeWords } from '../integrations/install-refusals.js'
 import { GRANTS_FILE } from '../integrations/stored-file.js'
 import { nymSourceFor, tunnelSourceFor } from './nym-watch.js'
+import { ipfsSourcesOf } from './ipfs-sources.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
 
@@ -35,6 +36,7 @@ function readMetrics (): readonly ProcessMetric[] {
 export function createNetworks (settings: SettingsStore, ctx: SubsystemContext): NetworksSource {
   const source = createNetworksSource({
     loadOrder: {
+      ipfsSources: () => ctx.integrations === undefined ? { node: false, gateways: false } : ipfsSourcesOf(ctx.integrations),
       rows: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : asEarlierRows(loadOrderOf(ctx.integrations.entries()), ctx.integrationInstall?.rowCarries ?? []),
       useIpfsSource: (source) => ctx.integrations?.change(useIpfsSource(source, ctx.integrationInstall?.rowCarries ?? [])).ok ?? false,
       // The switch moves rows of the built-in choices and of the installed list; the record of what was allowed is not written by it.
