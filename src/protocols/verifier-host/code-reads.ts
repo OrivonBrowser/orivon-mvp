@@ -68,12 +68,19 @@ async function release (body: AsyncIterable<Uint8Array>): Promise<void> {
   await body[Symbol.asyncIterator]().return?.()
 }
 
-/** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened. */
+/** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened, or a protocol's page says it is not there (404 or 410). */
 export async function readSiteFile (site: Pick<MountedSite, 'open'>, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<ServedFile>> {
   const file = await site.open(targetOf(path), undefined, signal)
   if (file.listing === true) {
     await release(file.body)
     return refuse('that names a folder, not a file')
+  }
+  // A protocol's page may answer with a status of its own (a 404 page, a redirect): that is the answer to a page's load and no file's bytes.
+  const answered = file.status ?? 200
+  if (answered !== 200) {
+    await release(file.body)
+    if (answered === 404 || answered === 410) throw new ResolutionError('not-found', `nothing is at ${path === undefined || path === '' ? 'the root' : clipMessage(path)}`)
+    return { ok: false, failure: 'unavailable', reason: `the source answered ${String(answered)}, not a file` }
   }
   if (file.size > maxBytes) {
     await release(file.body)

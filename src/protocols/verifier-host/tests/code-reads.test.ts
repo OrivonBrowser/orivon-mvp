@@ -15,7 +15,7 @@ import type { CodeReply, FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import { partitionStoreKey } from '../partition-key.js'
 import type { HostDeps, RunningHost } from '../service.js'
-import { canonicalCid, ipfsStat, pathRefusal } from '../code-reads.js'
+import { canonicalCid, ipfsGet, ipfsStat, pathRefusal } from '../code-reads.js'
 import { moveRow, withIpfsSource } from '../../resolution/load-order.js'
 
 const GATEWAY = 'https://a.gateway'
@@ -268,6 +268,23 @@ describe('an IPFS stat for a principal\'s code', () => {
     const request = (path?: string) => ({ kind: 'ipfs-stat' as const, cid: folder.root.toString(), ...(path !== undefined && { path }), partition: PARTITION })
     expect(await ipfsStat(request('docs/b.txt'), sites)).toEqual({ ok: true, kind: 'file', size: 7 })
     expect(await ipfsStat(request(), sites)).toMatchObject({ ok: false, failure: 'refused', reason: expect.stringContaining('folder') })
+  })
+})
+
+describe('a file a protocol\'s page answers with a status of its own', () => {
+  const answering = (status: number): SiteSource => {
+    const open = async (path: string) => ({ servedPath: path, size: 12, status, body: (async function * () { yield new TextEncoder().encode('Not found: x') })() })
+    return { get: async () => ({ site: { open } }) } as unknown as SiteSource
+  }
+  const request = { kind: 'ipfs-get' as const, cid: file.root.toString(), partition: PARTITION, maxBytes: 1024 }
+
+  it('is not found for a 404 or a 410, and no page\'s words are handed back as the file\'s bytes', async () => {
+    for (const status of [404, 410]) expect(await ipfsGet(request, answering(status))).toMatchObject({ ok: false, failure: 'not-found' })
+  })
+
+  it('is unavailable for any other status but 200, a redirect and a failure alike', async () => {
+    for (const status of [301, 403, 500, 503]) expect(await ipfsGet(request, answering(status))).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining(String(status)) })
+    expect((await ipfsGet(request, answering(200))).ok).toBe(true)
   })
 })
 
