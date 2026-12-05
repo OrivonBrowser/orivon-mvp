@@ -11,6 +11,7 @@ import { offered } from './code-grant-plan.js'
 import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
 import { installReachRefusals } from './reach-checks.js'
+import type { ReachView } from './reach-checks.js'
 
 /** One group of a code the integration uses. */
 export interface UseGroupRow {
@@ -27,10 +28,10 @@ export interface UseGroupRow {
 }
 
 /** The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. */
-export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[]): ReadonlyMap<string, readonly UseGroupRow[]> {
+export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[], view: ReachView): ReadonlyMap<string, readonly UseGroupRow[]> {
   return new Map(planned.filter((use) => use.defined && use.groups.length > 0).map((use) => {
     // The reach checks judge each use alone, so a use an install would refuse is the only one whose groups cannot be turned on.
-    const reachable = installReachRefusals(declaration, [use]).length === 0
+    const reachable = installReachRefusals(declaration, [use], view).length === 0
     const held = granted.find((each) => each.code === use.code)?.groups ?? []
     const rows = use.groups.map((group): UseGroupRow => {
       const on = held.includes(group.id)
@@ -67,6 +68,8 @@ export interface UseGroupChange {
 
 /** What the entry's switches read of the browser and ask of it. */
 export interface UseGroupSettings {
+  /** The standards the reach checks read what the declaration provides against. */
+  readonly view: ReachView
   /** The uses of `declaration` as the install question would offer them now. */
   readonly plan: (declaration: Integration) => readonly PlannedUse[]
   /** Gives the integration the group, or takes it away, and nothing else it holds. Throws when the broker cannot. */
@@ -76,6 +79,7 @@ export interface UseGroupSettings {
 /** The settings over the standards and the broker. The broker is read at each call, because it is published after the pages start. */
 export function useGroupSettings (standards: StandardsRead, broker: () => { readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'revokePrincipal'> } | undefined): UseGroupSettings {
   return {
+    view: standards.view,
     plan: (declaration) => plannedUses(declaration, standards),
     apply: ({ principal, origin, code, group, on, uses }) => {
       const use = broker()?.use

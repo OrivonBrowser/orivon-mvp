@@ -10,6 +10,7 @@ import type { HostedCondition, LifetimeEvent, LifetimeState } from '../../integr
 import { RETRY_AFTER_MS, createStrikes, failingWords } from '../../integrations/strikes.js'
 import type { Failing, ProviderOutcomes, StrikeKind, Strikes } from '../../integrations/strikes.js'
 import { createConditionReports } from './condition-reports.js'
+import { hostLabelsIn } from './host-label.js'
 import type { AcquireResult, HostEvent, HostPool, HostSpec } from './host-pool.js'
 
 /** A code the host's document refused to take because its implementation lacks `missing`, functions of the standard that were added after it was built. */
@@ -66,6 +67,8 @@ export interface LifetimeDeps {
   readonly live?: (principal: Principal) => boolean
   /** The host the registry says an installed integration has now; null when it has none. */
   readonly specOf: (principal: Principal) => HostSpec | null
+  /** Why `specOf` reads none for an integration, when it is known (a start refused for the run, a removal under way): the log line of a refused start says it. */
+  readonly whyNone?: (principal: Principal) => string | undefined
   /** Every installed integration that runs in a host of its own. */
   readonly installed: () => readonly Principal[]
   /** Whether the host carries something that putting it to sleep would cut (the connections of a tunnel): it counts as used. */
@@ -78,6 +81,8 @@ export interface LifetimeDeps {
   readonly now?: () => number
   /** Calls `run` once after `ms`; returns the stop. */
   readonly setTimer?: (run: () => void, ms: number) => () => void
+  /** This process is a private session: every principal a line of the log names is written as its kind and a hash of the run (`host-label.ts`), never with the site that offered it. */
+  readonly privateSession?: boolean
   readonly log?: (message: string) => void
 }
 
@@ -108,7 +113,10 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const now = deps.now ?? Date.now
   const idleMs = deps.idleMs ?? IDLE_MS
   const setTimer = deps.setTimer ?? realTimer
-  const log = deps.log ?? (() => {})
+  const write = deps.log ?? (() => {})
+  const privateSession = deps.privateSession === true
+  // Every line passes here, the condition reports' too, so no line of a private session names a site, whoever built its words.
+  const log = (message: string): void => { write(hostLabelsIn(message, privateSession)) }
   const lives = new Map<Principal, Life>()
   /** The functions the document of a host lacked, by code, as the host told. */
   const lacks = new Map<Principal, Map<string, readonly string[]>>()
@@ -220,7 +228,6 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     const life = lifeOf(principal)
     life.retryTimer?.()
     life.retryTimer = undefined
-    let reason: string
     try {
       const result = await start(principal)
       if (result.ok) {
@@ -231,16 +238,15 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
         unstarted.delete(principal)
         return
       }
-      reason = `${result.reason}${result.reason === 'failed' && result.detail !== undefined ? ` (${result.detail})` : ''}`
+      // The pool has said why in its own line (`host-pool.ts`), so a refusal is not said twice here.
       if (!RETRIED.has(result.reason)) {
         if (unstarted.delete(principal)) announce(principal)
-        log(`[integration-host] ${principal} runs in the background and was not started: ${reason}`)
         return
       }
     } catch (error) {
-      reason = error instanceof Error ? error.message : String(error)
+      // A start that threw was refused by nothing that logs: the line is the only trace of why no host runs.
+      log(`[integration-host] ${principal} runs in the background and was not started: ${error instanceof Error ? error.message : String(error)}`)
     }
-    log(`[integration-host] ${principal} runs in the background and was not started: ${reason}`)
     if (!unstarted.has(principal)) {
       unstarted.add(principal)
       announce(principal)
@@ -267,7 +273,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
         const spec = deps.specOf(principal)
         if (spec !== null) life.background = spec.background
         return spec
-      })
+      }, undefined, () => deps.whyNone?.(principal))
     } catch (error) {
       step(principal, 'exit')
       throw error

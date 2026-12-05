@@ -99,15 +99,21 @@ describe('the card of a package', () => {
     expect(named(over(service, (entry) => lower.get(entry.id) ?? judged(4)), 'orivon.ipfs')).not.toHaveProperty('levelMark')
     const asking = (entry: IntegrationEntry): IntegrationMark | undefined => entry.id === 'builtin:load-ipfs-node' ? unjudged('asking') : judged(4)
     expect(named(over(service, asking), 'orivon.ipfs')).not.toHaveProperty('levelMark')
-    const strict = (entry: IntegrationEntry): IntegrationMark | undefined => entry.id === 'builtin:ipfs-node' ? judged(1, 'Strict') : asking(entry)
+    const strict = (entry: IntegrationEntry): IntegrationMark | undefined => entry.id === 'builtin:load-ipfs-gateways' ? judged(1, 'Strict') : judged(4)
     expect(named(over(service, strict), 'orivon.ipfs')).not.toHaveProperty('levelMark')
   })
 
   it('gives each member the mark its own row wears, and none to a protocol that has no row', () => {
-    const levels = new Map<string, IntegrationMark>([['builtin:ipfs-node', judged(4)], ['builtin:load-ipfs-node', judged(3)], ['builtin:load-ipfs-gateways', unjudged('asking')]])
-    const ipfs = named(over(service, (entry) => levels.get(entry.id)), 'orivon.ipfs')
+    // The node of IPFS is the packet's integration, a member beside the loaders the table keeps.
+    const packet = 'https://ipfs.orivon.eth'
+    const own = open()
+    expect(own.install(installed(nodeDeclaration('node', ['IPFS_0_1']), 'IPFS_0_1', packet)).ok).toBe(true)
+    const names = createPackageNames({ userData: undefined, paired: (name, origin) => name === 'orivon.ipfs' && origin === packet })
+    expect(names.keep({ origin: packet, name: 'orivon.ipfs', title: 'IPFS' }, () => true)).toBeDefined()
+    const levels = new Map<string, IntegrationMark>([[`${packet}#node`, judged(4)], ['builtin:load-ipfs-node', judged(3)], ['builtin:load-ipfs-gateways', unjudged('asking')]])
+    const ipfs = named(packagesOf({ entries: own.entries(), names, protocols: BUILTIN_PROTOCOLS, markOf: (entry) => levels.get(entry.id) }), 'orivon.ipfs')
     const worn = (id: string): IntegrationMark | undefined => ipfs?.members.find((member) => member.entry === id)?.levelMark
-    expect(worn('builtin:ipfs-node')).toEqual(judged(4))
+    expect(worn(`${packet}#node`)).toEqual(judged(4))
     expect(worn('builtin:load-ipfs-node')).toEqual(judged(3))
     expect(worn('builtin:load-ipfs-gateways')).toEqual(unjudged('asking'))
     const alwaysOn = ipfs?.members.filter((member) => member.alwaysOn === true) ?? []

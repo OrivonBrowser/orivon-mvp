@@ -21,6 +21,8 @@ export function principalManifest (declaration: Integration, version: string): M
 export interface PrincipalRegistry {
   readonly integrations: Pick<IntegrationsService, 'entries' | 'grants'>
   readonly broker: Pick<Broker, 'registerApp'>
+  /** Principals left unregistered for this run (`recheckInstalledRules`): each provides a code the browser holds no definition of. */
+  readonly skip?: ReadonlySet<string>
 }
 
 /**
@@ -28,10 +30,10 @@ export interface PrincipalRegistry {
  * its persisted grants come back here and nowhere else, checked against what the declaration lists. Browser rows hold no principal and are
  * left. A principal that cannot be registered is noted and left unregistered, which holds no grant.
  */
-export async function registerInstalledPrincipals ({ integrations, broker }: PrincipalRegistry): Promise<void> {
+export async function registerInstalledPrincipals ({ integrations, broker, skip }: PrincipalRegistry): Promise<void> {
   const seen = new Set<string>()
   for (const row of integrations.entries()) {
-    if (row.builtIn || row.principal === undefined || row.declaration === undefined || seen.has(row.principal)) continue
+    if (row.builtIn || row.principal === undefined || row.declaration === undefined || seen.has(row.principal) || skip?.has(row.principal) === true) continue
     seen.add(row.principal)
     const record = integrations.grants.get(row.principal)
     if (record === undefined || !declaresCapabilities(row.declaration)) continue

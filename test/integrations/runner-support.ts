@@ -7,7 +7,7 @@ import { openIntegrations, pressRowMenu } from '../support/integrations-page-sup
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ECHO_NET_CODE, ECHO_NET_SITE, echoNetIntegrations, echoNetSiteFiles } from '../apps/integrations/echo-net-component/site.mjs'
@@ -45,14 +45,16 @@ export const pageAt = (app: ElectronApplication, prefix: string): Page | undefin
 export async function launchRunnerSite (options: { readonly scheme?: 'light' | 'dark', readonly runner?: string | null, readonly component?: boolean } = {}): Promise<RunnerRun> {
   const component = options.component === true
   const nodeName = component ? COMPONENT_NODE_NAME : NODE_NAME
+  // A component whose glue names `wasi:sockets` is installed only when its declaration declares a socket kind. This one declares a connection to a port nothing listens on and the spec grants none, so the node holds the network's door and reaches nothing.
+  const capabilities = { net: { tcp: { connect: ['127.0.0.1:9'] } } }
   const files = component
-    ? echoNetSiteFiles({ integrations: echoNetIntegrations('node').map((each) => (each as { id: string }).id === 'echo' ? { ...each, background: true } : each) })
+    ? echoNetSiteFiles({ integrations: echoNetIntegrations('node', capabilities).map((each) => (each as { id: string }).id === 'echo' ? { ...each, background: true } : each) })
     : runnerNodeSiteFiles(options.runner === undefined ? {} : { runner: options.runner })
   const rig = await startRig({ v1: await withDeclaredTree(files) }, {})
   const origin = component ? COMPONENT_ORIGIN : `https://${rig.gateway.roots['v1']!}.ipfs.orivon`
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: component ? { [ECHO_NET_SITE]: 'v1' } : {}, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+    app = await launchPhase(rig, { names: component ? { [ECHO_NET_SITE]: 'v1' } : {}, owners: component ? ownedByPublisher(ECHO_NET_SITE) : {}, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
     await devGrant(app, grantRequest(origin, manifestOf('app.orivon.integrations.runner', 'Runner site')))
     const installed = await seam<{ outcome: string }>(app, 'install', `${origin}/`, component ? ['echo-standard', 'echo'] : ['node'])
     if (installed.outcome !== 'installed') throw new Error(`the node was not installed: ${JSON.stringify(installed)}`)

@@ -30,6 +30,7 @@ import type { UpdateOutcomeDeps } from '../consent/update-outcomes.js'
 import { createAppUpdates } from './app-updates.js'
 import { createUpdateCover } from './update-cover.js'
 import { dialogCallerFor } from './dialog-caller.js'
+import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 import { OPEN_TAB_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { backgroundPinDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { grantableWithoutInstall, grantWithoutInstall } from './grant-without-install.js'
@@ -167,6 +168,7 @@ export const appInstallSubsystem: Subsystem = {
       withdrawUpdate: updates.withdraw
     }
     // A name can move while a page stays open and no visit raises a hint for it: look again at every origin with an app tab open.
+    const sinks = onTheFlySinks(ctx.privateSession)
     startUpdateWatch({
       openOrigins: () => (ctx.openTabs?.origins() ?? []).filter((origin) => broker.app.isRegisteredSync(origin)),
       check: async (origin) => {
@@ -175,9 +177,10 @@ export const appInstallSubsystem: Subsystem = {
         // The tab the person sees, so the question can be answered where it appears.
         const tab = ctx.openTabs?.on(origin)[0]
         const checked = await installFromHint(installDeps, origin, origin, tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)), true)
-        if (checked.outcome === 'rejected') console.warn(`[app-updates] the check of the open app ${origin} failed: ${checked.reason}`)
+        if (checked.outcome === 'rejected') sinks.warn(`[app-updates] the check of the open app ${origin} failed: ${checked.reason}`)
       },
-      intervalMs: updateWatchMs() ?? OPEN_TAB_CHECK_MS
+      intervalMs: updateWatchMs() ?? OPEN_TAB_CHECK_MS,
+      failed: sinks.failed
     })
     // A page's first visit (ADR-0075): asks, lets the tab into the app at once with every file checked as it is served, and pins the app in the background. It
     // leaves alone the origins that never install: a local file, loopback and developer origins, anything not https.

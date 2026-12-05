@@ -24,13 +24,13 @@ export function leavesRevokedRowRunning (entries: readonly IntegrationEntry[], i
 }
 
 /**
- * `entries` with every revoked row off. A row that was the active one of an exclusive group hands the place to the
+ * `entries` with every row `isOff` names turned off. A row that was the active one of an exclusive group hands the place to the
  * built-in that waits beside it, so a code is never left with nothing behind it. The same array when no row changes.
  */
-export function turnOffRevoked (entries: readonly IntegrationEntry[], index: RevocationIndex): readonly IntegrationEntry[] {
+export function turnOffWhere (entries: readonly IntegrationEntry[], isOff: (entry: IntegrationEntry) => boolean): readonly IntegrationEntry[] {
   let rows = entries
   for (const entry of entries) {
-    if (entry.state === 'off' || revocationReasonOf(index, entry) === undefined) continue
+    if (entry.state === 'off' || !isOff(entry)) continue
     const off = setState(rows, entry, 'off', { enforced: true })
     if (!off.ok) continue
     rows = off.entries
@@ -41,3 +41,7 @@ export function turnOffRevoked (entries: readonly IntegrationEntry[], index: Rev
   }
   return rows
 }
+
+/** `entries` with every revoked row off (`turnOffWhere`). */
+export const turnOffRevoked = (entries: readonly IntegrationEntry[], index: RevocationIndex): readonly IntegrationEntry[] =>
+  turnOffWhere(entries, (entry) => revocationReasonOf(index, entry) !== undefined)

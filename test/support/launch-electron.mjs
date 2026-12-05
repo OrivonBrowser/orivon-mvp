@@ -23,6 +23,7 @@ import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitFo
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
 import { largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal } from './launch-env.mjs'
 import { fixtureNodesOf } from './fixture-nodes-env.mjs'
+import { answerPacketProviders } from './packet-answers.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
 import { stopWatchingWorkersOf, watchWorkersOf } from './resume-workers.mjs'
 
@@ -261,10 +262,8 @@ export async function launchElectron ({
   if (env['ORIVON_ETH_LIGHT_CLIENT'] === undefined) env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
   // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in
   // fixture-nodes-env.mjs and nowhere in the core. A suite that sets ORIVON_TEST_NODE_RPC itself is left alone.
-  if (env['ORIVON_TEST_NODE_RPC'] === undefined) {
-    const nodes = fixtureNodesOf(env)
-    if (nodes !== undefined) env['ORIVON_TEST_NODE_RPC'] = nodes
-  }
+  const nodes = env['ORIVON_TEST_NODE_RPC'] ?? fixtureNodesOf(env)
+  if (nodes !== undefined) env['ORIVON_TEST_NODE_RPC'] = nodes
   // And the welcome screen: off unless a test asks for it. Every launch here
   // has a fresh profile, so the default would put it over every page a test
   // drives, and the window count tests wait for would include its view.
@@ -311,10 +310,12 @@ export async function launchElectron ({
   // the machine's own, so what it shows does not depend on who runs it.
   if (env['ORIVON_TEST_IMPORT_HOME'] === undefined) env['ORIVON_TEST_IMPORT_HOME'] = join(userDataDir, 'no-browsers-home')
   let app
+  let stopAnswers
   try {
     // Inside the same try as the launch, so a throwing seed is cleaned up by
     // the same catch rather than leaking the directory it was given.
     if (seedProfile !== undefined) await seedProfile(userDataDir)
+    stopAnswers = await answerPacketProviders(env, appPath)
     if (reuseProfile === undefined) await seedNoScoreProvider(userDataDir)
     if (reuseProfile === undefined && env['ORIVON_TEST_DEFAULT_BROWSER'] !== undefined && !freshDefaultBrowserAsk) await seedDefaultBrowserAskNotDue(userDataDir)
     if (scheme !== undefined) await seedTheme(userDataDir, scheme)
@@ -338,6 +339,7 @@ export async function launchElectron ({
     // directory created above (C-12: found via one leftover
     // /tmp/orivon-test-* whose timestamp matched a launch that had failed).
     if (reuseProfile === undefined) await rmUserDataDir(userDataDir, 'launchElectron')
+    await stopAnswers?.()
     if (sandbox) {
       throw new Error(
         'Sandboxed launch (chromiumSandbox: true) failed before a CDP connection was established -- ' +
@@ -357,6 +359,7 @@ export async function launchElectron ({
   // same path, instead of the bare `app.close()` this file used to call
   // there (which never removed userDataDir on that path either).
   registerLaunchForTeardown(app, { userDataDir })
+  app.once('close', () => { void stopAnswers?.() })
   onLaunch?.(app)
 
   // The driver holds every new service worker until it tells it to run, and a worker it does not set running keeps the tab it

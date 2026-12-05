@@ -25,7 +25,7 @@ import { visit } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { appManifest, grantApp, pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { installedOutcomes } from '../integrations/protocol-support.js'
@@ -107,6 +107,7 @@ beforeAll(async () => {
   rig.gateway.tamper('flipped', 'index.html')
   app = await launchPhase(rig, {
     names: { [RESOLVER_SITE]: 'resolver', [PROTOCOL_SITE]: 'protocol', [PRIORITY]: 'ens', [HOME]: 'home', [FLIPPED]: 'flipped', [HELD]: { 'content.bzz': `bzz://${SWARM_REFERENCE}` } },
+    owners: ownedByPublisher(RESOLVER_SITE, PROTOCOL_SITE),
     env: { ORIVON_DEV_ORIGINS: '1' }
   })
   await stubNativeDialogs(app)

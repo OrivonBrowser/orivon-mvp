@@ -7,7 +7,7 @@ import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { testAccountSiteFiles, testNode } from '../apps/integrations/test-account/site.mjs'
@@ -88,6 +88,7 @@ export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): 
   const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : []), ...(options.late === true ? [[LATE_SITE, LATE_ORIGIN, 'late'], [RETRY_SITE, RETRY_ORIGIN, 'retry']] : [])] as const
   const app = await launchPhase(rig, {
     names: Object.fromEntries(sites.map(([site, , id]) => [site, id])),
+    owners: ownedByPublisher(...sites.map(([site]) => site)),
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
     ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
     ...(options.args === undefined ? {} : { args: [...options.args] }),

@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
+import { keysOf } from '../../src/integrations/registry-model.js'
 import type { IntegrationEntry } from '../../src/integrations/registry-model.js'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
@@ -23,11 +24,33 @@ export const PACKET_ORIGINS: readonly string[] = PREINSTALLED_PACKETS.map((packe
 /** The id of every row a packet adds at a profile's first start: `<origin>#<declaration id>`, for each id its listing names. */
 const PACKET_ROW_IDS: ReadonlySet<string> = new Set(PREINSTALLED_PACKETS.flatMap((packet) => packet.ids.map((id) => `${originOf(packet)}#${id}`)))
 
-/** Whether the row is one a packet of this build added at the profile's first start, and no spec's. */
-export const isPacketRow = (entry: Pick<IntegrationEntry, 'id'>): boolean => PACKET_ROW_IDS.has(entry.id)
+/**
+ * Whether the row is one a packet of this build added at the profile's first start, and no spec's. A row a declaration brings under an id of its own (a protocol's) is
+ * `<origin>#<declaration id>@<record>`, and belongs to the declaration the packet lists (`declarationIdOf`).
+ */
+export const isPacketRow = (entry: Pick<IntegrationEntry, 'id'>): boolean => [...PACKET_ROW_IDS].some((id) => entry.id === id || entry.id.startsWith(`${id}@`))
 
 /** The rows of `installed.json` a spec's installs added: every installed row but the packets'. */
 export const installedRows = (userData: string): readonly IntegrationEntry[] => readInstalledEntries(userData).filter((entry) => !isPacketRow(entry))
+
+/**
+ * What is wrong with the rows an added integration holds under its id, in words; none when it holds one row for each key its own declaration lists (`keysOf`) and no key twice.
+ * A network node that answers two codes is two rows under one id, one for each code, because the order of nodes is kept for each code.
+ */
+export function rowFaultsOfId (rows: ReadonlyArray<Omit<IntegrationEntry, 'installedAt'>>, id: string): string[] {
+  const held = rows.filter((row) => row.id === id)
+  const [first] = held
+  if (first === undefined) return ['no row']
+  if (first.builtIn || first.declaration === undefined) return ['a row that holds no declaration']
+  const listed = keysOf(first.declaration)
+  const keys = held.map((row) => row.key)
+  const faults: string[] = []
+  for (const key of listed.filter((each) => !keys.includes(each))) faults.push(`no row for ${key}`)
+  for (const key of new Set(keys.filter((each) => !listed.includes(each)))) faults.push(`a row for ${key}, which the declaration does not list`)
+  for (const key of new Set(keys.filter((each, index) => keys.indexOf(each) !== index))) faults.push(`${key} twice`)
+  if (held.some((row) => row.declarationHash !== first.declarationHash)) faults.push('rows of two declarations')
+  return faults
+}
 
 /** The ids of the rows a spec's installs added, each once, sorted. */
 export const installedIds = (userData: string): string[] => [...new Set(installedRows(userData).map((entry) => entry.id))].sort()

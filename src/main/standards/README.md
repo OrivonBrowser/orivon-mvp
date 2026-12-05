@@ -25,7 +25,8 @@ the subsystem that starts them:
 | `integration-provider.ts` | `createIntegrationProvider`: the provider of an installed integration that runs in a host of its own. It asks the host's channel, checks the answer against the module's shape and the exactly-one rule, and collapses every failure to `unavailable` before the router sees it (a stream's too, striking it), except a write function's, which is `timeout` and ends the walk so no other is handed bytes the first may have sent, and a declined call (`orivonIntegration.refusal`), `invalid`, which ends the walk and strikes nothing |
 | `followed-code.ts` | `followedCodeOf`: the one network code a node with no network kind reads; `firstAnswering`: who answers it for the browser now, the cap of the node's level. No Electron |
 | `hosted-partition.ts` | `hostedPartitionOf`: the stamp of the space a hosted call keeps in (a site's, a pair's, an integration's own), none for the browser's own |
-| `hosted-providers.ts` | `createHostedProviders`: builds the channel hub over the integration host's pool and the factory that makes the provider of an installed row that runs as a page or a component (or of a site's own integration, whose declaration it reads from `ctx.onTheFly`); `hostedChannelsOf` finds the hub for a test build |
+| `hosted-providers.ts` | `createHostedProviders`: builds the channel hub over the integration host's pool and the factory that makes the provider of an installed row that runs as a page or a component (or of a site's own integration, whose declaration it reads from `ctx.onTheFly`); `hostedProvidersOf` makes them once, wired by `hosted-wiring.ts`; `hostedChannelsOf` finds the hub for a test build |
+| `hosted-wiring.ts` | `hostedWiringOf`: the space stamp, spaces file and salt replacement the providers are wired from |
 | `fixture-node.ts` | test builds only: the nodes a suite lists (`ORIVON_TEST_NODE_RPC`) answer their module codes from a loopback JSON-RPC endpoint, asked before every row (`add(provider, { ahead: true })`, `ProviderTable.aheadFor`); why: [DESIGN.md](DESIGN.md) |
 | `serve-check.ts` | `serveRoute`: the host of a hosted integration that answers a call, by the route its parties are on |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
@@ -94,8 +95,7 @@ call's depth and deadline and, for a call that serves a site, the opaque stamp o
 the bundler writes them into the main process's one file and nothing reads them from disk at run time; a unit
 test bundles the registry and checks that the modules are inside it. `createLiveRegistry` throws when an official
 module differs from its pin, because a changed file that nobody re-pinned is a mistake that should be loud. The
-registry is made on first use and nothing calls it yet (this build), so whoever wires it into the main process
-creates it at start-up, and a mismatch then stops the start.
+registry is made on first use, which the standards service does at start-up, so a mismatch stops the start.
 
 **An official code is never replaced.** `install` refuses a module whose code Orivon ships, whoever asks, and
 `uninstall` leaves it, and removing any other module follows the rule of installing it: a third party's module can define its own `CODE@definer` and nothing the browser already
@@ -133,8 +133,7 @@ profile is not refused: its reads travel its tunnel.
 **A refusal of the host is the request's fault or the source's.** `builtin-providers/environment.ts` maps a
 refusal to `invalid` (except a log query over its range, which is `limit`, and `feeHistory`, which a light client
 cannot answer and a provider with a node can), and a source that could not serve, lied or has no node for the
-function to `unavailable`, so the next provider in the person's order is asked. The IPFS provider answers `add`,
-`pin`, `unpin` and `pins` the way the node does where it does not keep files: `unavailable`.
+function to `unavailable`, so the next provider in the person's order is asked.
 
 **The router never says which provider answered.** A refusal has one wording per code, not the provider's, and
 an answer carries no provider. The integration level shown beside a provider is read from `connection-levels.ts`,

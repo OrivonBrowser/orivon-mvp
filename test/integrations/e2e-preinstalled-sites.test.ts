@@ -14,6 +14,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
+import { rowFaultsOfId } from '../support/preinstalled-packets.js'
 import { openIntegrations, rowNamed } from '../support/integrations-page-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -21,6 +22,8 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { ATTILA_DECLARATION } from '../../src/packages/attila/integration/declaration.js'
+import { EXTENSIONS_PACKET } from '../../src/packages/extensions/main/index.js'
 import { PREINSTALLED_PACKETS } from '../../src/packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
@@ -38,6 +41,32 @@ const PACKET_NAME = `orivon.${PACKET}`
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 6 + DEFAULT_ACTION_TIMEOUT_MS * 30 + APP_CLOSE_RACE_MS * 4 + 300_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+/**
+ * The packets that list only an extension: the default-profile switch decides whether a packet's extensions are added, and every launch of the suite starts with it off
+ * (`test/support/launch-electron.mjs`), so such a packet is skipped at the first start. Nothing of it is tried or written down; `e2e-default-profile` holds the case with the switch on.
+ */
+const SKIPPED_WHILE_OFF: ReadonlySet<string> = new Set([EXTENSIONS_PACKET.name])
+
+/**
+ * The Web3 Score provider a listed packet declares, served as a published site: an install reads the provider's files before it adds the row, as a person's install does,
+ * and a test build reaches no network, so the files are answered here by the name the declaration gives. The packet's own check is the one that runs.
+ */
+function providerSite (): { readonly sites: Record<string, Record<string, string>>, readonly names: Record<string, string> } {
+  const address = new URL(ATTILA_DECLARATION.address)
+  const folder = address.pathname.replace(/^\/+|\/+$/g, '')
+  return {
+    sites: { 'listed-provider': { [`${folder}/provider.json`]: JSON.stringify({ standard: 'orivon-web3-score/1', name: ATTILA_DECLARATION.name, bucketHexChars: 2 }) } },
+    names: { [address.hostname]: 'listed-provider' }
+  }
+}
+
+/** The check of a packet the switch skips: nothing is tried, and no row or record is written. */
+const skippedWhileOff = (packet: typeof EXTENSIONS_PACKET, userData: string): { readonly held: boolean, readonly detail: string } => {
+  const origin = originOf(packet)
+  const found = [recordedOutcome(userData, origin), siteRows(userData, origin).length, siteRecords(userData, origin).length, recordedTries(userData, origin)]
+  return { held: found[0] === undefined && found[1] === 0 && found[2] === 0 && found[3] === 0, detail: JSON.stringify(found) }
+}
 
 interface Hook {
   readonly outcomes: Array<{ outcome: string }>
@@ -200,27 +229,34 @@ it('a pre-installed row follows its name to a new version as an added copy does,
   })
 }, TEST_TIMEOUT_MS)
 
-it('the packets and sites the build lists are added at a first start, one row for every id each lists (the packets before the first window), and a second start adds nothing again', async () => {
+it('the packets and sites the build lists are added at a first start, the rows for every id each lists, one for each key (the packets before the first window), and a second start adds nothing again', async () => {
   await runPhase('preinstalled-listed', async (check) => {
     check('the build lists at least one site', PREINSTALLED_SITES.length > 0)
     check('the build lists the .og package', PREINSTALLED_PACKETS.some((packet) => packet.name === 'og' && packet.address === 'og.orivon.eth'))
     check('the build lists the nodes package', PREINSTALLED_PACKETS.some((packet) => packet.name === 'nodes' && packet.address === 'nodes.orivon.eth'))
     const listed = PREINSTALLED_PACKETS.map((packet) => packet.name)
     check('the build lists the Swarm package after IPFS and before web3', listed.indexOf('ipfs') < listed.indexOf('swarm') && listed.indexOf('swarm') < listed.indexOf('web3') && PREINSTALLED_PACKETS.some((packet) => packet.name === 'swarm' && packet.address === 'swarm.orivon.eth'))
-    const rig = await startRig({}, {})
+    const provider = providerSite()
+    const rig = await startRig(provider.sites, {})
     const env = { ORIVON_TEST_PREINSTALLED_SITES: 'list' }
     const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_SITES.map((site) => [site.folder, { rows: siteRows(userData, originOf(site)), records: siteRecords(userData, originOf(site)), tries: recordedTries(userData, originOf(site)) }]))
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: {}, env })
+      app = await launchPhase(rig, { names: provider.names, env })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
       // A packet is added before the first window is drawn, so its row, its record and its package name are there with no wait; the add records what 'Add from a site...' records.
       for (const packet of PREINSTALLED_PACKETS) {
         const origin = originOf(packet)
+        if (SKIPPED_WHILE_OFF.has(packet.name)) {
+          const skipped = skippedWhileOff(packet, userData)
+          check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
+          continue
+        }
         check(`${packet.name}: the packet is added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const rows = siteRows(userData, origin)
-        for (const id of packet.ids) check(`${packet.name}: one row for ${id}, its own, not a built-in's`, rows.filter((row) => row.id === `${origin}#${id}`).length === 1 && rows.every((row) => row.builtIn !== true), JSON.stringify(rows.map((row) => row.id)))
+        // A row for each key the id's own declaration lists, none twice: a node that answers two codes is two rows under one id, one for each code.
+        for (const id of packet.ids) check(`${packet.name}: one row for each key ${id} lists, its own, not a built-in's`, rowFaultsOfId(rows, `${origin}#${id}`).length === 0 && rows.every((row) => row.builtIn !== true), JSON.stringify([rowFaultsOfId(rows, `${origin}#${id}`), rows.map((row) => `${row.id} ${row.key}`)]))
         check(`${packet.name}: it holds the package name its listing pairs with its origin`, packageNameOf(userData, origin) === `orivon.${packet.name}`, String(packageNameOf(userData, origin)))
         const records = readStoredGrants(userData).filter((record) => record.origin === origin)
         check(`${packet.name}: each id has the record an add writes, with the publisher the listing names`, packet.ids.every((id) => records.some((record) => record.declarationId === id)) && records.every((record) => JSON.stringify(record.publisher) === JSON.stringify(packet.publisher)), JSON.stringify(records.map((record) => record.declarationId)))
@@ -240,7 +276,7 @@ it('the packets and sites the build lists are added at a first start, one row fo
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      app = await launchPhase(rig, { names: {}, reuse: userData, env })
+      app = await launchPhase(rig, { names: provider.names, reuse: userData, env })
       await stubNativeDialogs(app)
       await delay(ABSENCE_SETTLE_MS * 4)
       check('the second start added nothing: the same rows, records and one try for each site', JSON.stringify(held(userData)) === JSON.stringify(first), JSON.stringify([held(userData), first]))
@@ -257,17 +293,23 @@ it('the packets the build carries are added before the first window is drawn, ea
     check('the build lists at least one packet', PREINSTALLED_PACKETS.length > 0)
     const nodes = PREINSTALLED_PACKETS.find((packet) => packet.name === 'nodes')
     check('the build lists the nodes package', nodes !== undefined)
-    const rig = await startRig({}, {})
+    const provider = providerSite()
+    const rig = await startRig(provider.sites, {})
     const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_PACKETS.map((packet) => [packet.name, { rows: siteRows(userData, originOf(packet)), records: siteRecords(userData, originOf(packet)), tries: recordedTries(userData, originOf(packet)) }]))
     let app: ElectronApplication | undefined
     let privateApp: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: {} })
+      app = await launchPhase(rig, { names: provider.names })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
       // No wait here: a first window that opened before the packets were added would find neither the records nor the rows.
       for (const packet of PREINSTALLED_PACKETS) {
         const origin = originOf(packet)
+        if (SKIPPED_WHILE_OFF.has(packet.name)) {
+          const skipped = skippedWhileOff(packet, userData)
+          check(`${packet.name}: it lists only an extension, so with the default-profile switch off it is skipped: nothing is tried, no row or record is written`, skipped.held, skipped.detail)
+          continue
+        }
         check(`${packet.name}: added and written down by the time the first window is there`, recordedOutcome(userData, origin) === 'installed', String(recordedOutcome(userData, origin)))
         const ids = new Set(siteRows(userData, origin).map((row) => row.id))
         for (const id of packet.ids) check(`${packet.name}: a row for ${id}`, ids.has(`${origin}#${id}`), JSON.stringify([...ids]))
@@ -282,14 +324,14 @@ it('the packets the build carries are added before the first window is drawn, ea
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      app = await launchPhase(rig, { names: {}, reuse: userData })
+      app = await launchPhase(rig, { names: provider.names, reuse: userData })
       await stubNativeDialogs(app)
       await delay(ABSENCE_SETTLE_MS * 4)
       check('the second start added nothing: the same rows, records and one try for each packet', JSON.stringify(held(userData)) === JSON.stringify(first), JSON.stringify([held(userData), first]))
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      privateApp = await launchPhase(rig, { names: {}, reuse: userData, args: ['--orivon-private'] })
+      privateApp = await launchPhase(rig, { names: provider.names, reuse: userData, args: ['--orivon-private'] })
       const session = await privateApp.evaluate(({ app: electron }) => electron.getPath('userData'))
       check('the private window runs in a folder of its own', session !== userData, session)
       check('no packet\'s row is in the private window: an added copy is off there until the person allows it', PREINSTALLED_PACKETS.every((packet) => siteRows(session, originOf(packet)).length === 0), JSON.stringify(readInstalledEntries(session).map((entry) => entry.id)))

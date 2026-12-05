@@ -1,7 +1,7 @@
 // The sites this profile has tried to add, each with how the last try ended and how many tries there were, kept beside the registry in the
 // integrations' folder. A site is written down as started before anything is added and rewritten with its outcome after. A site that was
 // added, or whose integrations the profile already held, is never tried again, so a removal stays removed; any other outcome (a refusal, a cancel, a try a crash left as started) is tried at
-// the next start, until the third try has been made. The list is the integrations' own owed list (`../integrations/releases-owed.ts`), so a
+// the next start, until the third counted try has been made; a try refused because a source did not answer is not counted (`isPassingRefusal`), so a slow first start never spends the tries. The list is the integrations' own owed list (`../integrations/releases-owed.ts`), so a
 // file this build cannot read is kept, never written over, and then answers that no site may be tried.
 import { join } from 'node:path'
 import { createOwedList } from '../integrations/releases-owed.js'

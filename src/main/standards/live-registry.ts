@@ -32,6 +32,16 @@ export interface LiveRegistry {
   install (module: StandardModule, installer: CodeInstaller, options?: InstallOptions): LiveInstall
   /** Removes the module defining exactly `code`; false for an official code, one the installer may not define, or one that is not held. */
   uninstall (code: string, installer: CodeInstaller): boolean
+  /** Called after each install or removal that changed what the registry holds, so what was judged under the old definitions can be judged again. Returns the removal. */
+  onChange (listener: () => void): () => void
+  /**
+   * Held by an installer for as long as it may still take its change back: `whenFree` waits until every hold has ended, so what a change means for the integrations already installed is
+   * judged for good once the change is final, never in between, where a change taken back would leave them with what the judging took. Returns the end of the hold, which may be called twice.
+   * A pass that waited and throws is logged, and the ones after it still run.
+   */
+  hold (): () => void
+  /** Runs `run` at once when nothing holds the registry, and otherwise as the last hold ends. */
+  whenFree (run: () => void): void
 }
 
 /** The codes of `modules` whose canonical JSON does not hash to its pinned value (or has none). */
@@ -55,8 +65,39 @@ export function createLiveRegistry (
   if (changed.length > 0) throw new Error(`official modules differ from their pinned hashes: ${changed.join(', ')}`)
   const officialCodes = new Set(official.map((module) => module.code))
   const registry: StandardRegistry = createStandardRegistry(official)
+  const listeners = new Set<() => void>()
+  const announce = (): void => { for (const listener of [...listeners]) listener() }
+  let holds = 0
+  const free: Array<() => void> = []
   return {
     view: registry.asView(),
+    onChange (listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    hold () {
+      holds += 1
+      let ended = false
+      return () => {
+        if (ended) return
+        ended = true
+        holds -= 1
+        // Each pass is on its own: all of them left the list when the hold ended, so one that throws would drop the passes after it for good, and throw out of the end of a hold, which an installer calls from a `finally`.
+        if (holds === 0) {
+          for (const run of free.splice(0)) {
+            try {
+              run()
+            } catch (error) {
+              console.warn(`[standards] a pass that waited for the registry to be free failed: ${String(error)}`)
+            }
+          }
+        }
+      }
+    },
+    whenFree (run) {
+      if (holds === 0) run()
+      else free.push(run)
+    },
     install (module, installer, options = {}) {
       // Checks and store read the same copy: a getter on the caller's object could answer differently each time.
       let copy: StandardModule
@@ -74,10 +115,13 @@ export function createLiveRegistry (
         return { ok: false, errors: [`code: ${code} is defined already, and a changed definition needs a new MINOR or MAJOR code`] }
       }
       const installed = registry.install(copy)
+      if (installed.ok) announce()
       return installed.ok ? { ...installed, redefined: held === undefined ? [] : redefinedGroups(held, installed.module) } : installed
     },
     uninstall (code, installer) {
-      return !officialCodes.has(code) && mayDefine(code, installer) && registry.uninstall(code)
+      const removed = !officialCodes.has(code) && mayDefine(code, installer) && registry.uninstall(code)
+      if (removed) announce()
+      return removed
     }
   }
 }

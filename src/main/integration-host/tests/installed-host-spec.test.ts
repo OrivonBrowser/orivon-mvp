@@ -66,7 +66,8 @@ describe('installedHostSpec', () => {
   })
 
   it('resolves the declared entry against the origin, whatever way it is written', () => {
-    expect(specOf(rows({ ...node, entry: 'app/./index.html' }))?.entryUrl).toBe(`${ORIGIN}/app/index.html`)
+    const written: Integration = { ...node, entry: 'app/./index.html' }
+    expect(specOf(rows(written), grantFor(written, ORIGIN, { bundleHash: HASH }))?.entryUrl).toBe(`${ORIGIN}/app/index.html`)
   })
 
   it.each([
@@ -121,11 +122,11 @@ describe('installedHostSpec', () => {
 
   it('runs in the background only when the declaration asks to and the person left that switch on', () => {
     const asking: Integration = { ...node, background: true }
-    const on = (value: boolean): IntegrationGrant => grantOf({ grants: [{ id: 'network-node', risk: 8, optional: false, on: true }, { id: BACKGROUND_GRANT_ID, risk: 3, optional: true, on: value }] })
+    const on = (value: boolean, declaration: Integration = asking): IntegrationGrant => grantFor(declaration, ORIGIN, { bundleHash: HASH, grants: [{ id: 'network-node', risk: 8, optional: false, on: true }, { id: BACKGROUND_GRANT_ID, risk: 3, optional: true, on: value }] })
     expect(specOf(rows(asking), on(true))?.background).toBe(true)
     expect(specOf(rows(asking), on(false))?.background).toBe(false)
-    expect(specOf(rows(asking), grantOf())?.background).toBe(false)
-    expect(specOf(rows(), on(true))?.background).toBe(false)
+    expect(specOf(rows(asking), grantFor(asking, ORIGIN, { bundleHash: HASH }))?.background).toBe(false)
+    expect(specOf(rows(), on(true, node))?.background).toBe(false)
   })
 })
 

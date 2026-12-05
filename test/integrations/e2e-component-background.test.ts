@@ -12,7 +12,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../s
 import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { BACKGROUND_GRANT_ID } from '../../src/standards/risk-table.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { componentLogicIntegrations, componentLogicSiteFiles } from '../apps/integrations/component-logic/site.mjs'
 import { COMPONENT_BACKGROUND_SITE, componentBackgroundSiteFiles } from '../apps/integrations/component-background/site.mjs'
@@ -50,13 +50,13 @@ it('a component asking for Background execution is started with the browser and 
     const rig = await startRig({ v1: await withDeclaredTree(backgroundSite()) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       const kept = profileOf(app)
       const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`)
       if (installed.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify(installed)}`)
 
       await closeElectron(app, { keepProfile: true })
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: kept })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE), reuse: kept })
       const running = app
 
       const up = await reaches(running, PRINCIPAL, ['running'])
@@ -100,14 +100,14 @@ it('a real component whose background run ends is started again after one second
     const rig = await startRig({ v1: await withDeclaredTree(componentBackgroundSiteFiles()) }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [COMPONENT_BACKGROUND_SITE]: 'v1' } })
+      app = await launchPhase(rig, { names: { [COMPONENT_BACKGROUND_SITE]: 'v1' }, owners: ownedByPublisher(COMPONENT_BACKGROUND_SITE) })
       const kept = profileOf(app)
       const installed = await seam<{ outcome: string }>(app, 'install', `${TICK_ORIGIN}/`)
       if (installed.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify(installed)}`)
 
       await closeElectron(app, { keepProfile: true })
       const startedAt = Date.now()
-      app = await launchPhase(rig, { names: { [COMPONENT_BACKGROUND_SITE]: 'v1' }, reuse: kept })
+      app = await launchPhase(rig, { names: { [COMPONENT_BACKGROUND_SITE]: 'v1' }, owners: ownedByPublisher(COMPONENT_BACKGROUND_SITE), reuse: kept })
       const running = app
 
       const failed = await reaches(running, TICK, ['failed'], 60_000)

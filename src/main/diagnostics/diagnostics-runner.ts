@@ -22,14 +22,13 @@ import { registerPromptApiIpc } from './prompt-api-ipc.js'
 import { setProblemNoter } from './problem-hook.js'
 import { switchNames } from './run-facts.js'
 import type { RunFacts } from './run-facts.js'
-import { childGoneLine, childProcessName, isOrdinaryEnd, processName, rendererGoneLine } from './shell-console.js'
+import { childGoneLine, childProcessName, isOrdinaryEnd, rendererEnd } from './shell-console.js'
 import { attachShellPageLog } from './shell-page-log.js'
 import { exposeWindowSystemEnd } from './window-end-test-seam.js'
 import { isNetworkServiceEnd } from '../sessions/network-service-restart.js'
-import { isShellSchemeUrl } from '../shell/shell-session.js'
 
 let service: DiagnosticsService | undefined
-let classify: (contents: WebContents) => { internalPage: string | undefined, isTab: boolean } = () => ({ internalPage: undefined, isTab: true })
+let classify: (contents: WebContents) => { internalPage: string | undefined, isTab: boolean, isHost?: boolean } = () => ({ internalPage: undefined, isTab: true })
 let quitting = false
 let stalls: StallMonitor | undefined
 
@@ -109,17 +108,17 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
     app.on('render-process-gone', (_event, contents, details) => {
       if (isOrdinaryEnd('renderer', details.reason, quitting) || contents.isDestroyed() || takeEndedOnPurpose(contents.id)) return
       const url = contents.getURL()
-      const name = processName({ ...classify(contents), url, devOrigin: devOrigin() })
+      const end = rendererEnd({ ...classify(contents), url, devOrigin: devOrigin() }, details.reason, details.exitCode, runtime.isPrivate)
       // Written before the record, which flushes the file: the line is on disk with it.
-      console.error(rendererGoneLine(name, details.reason, details.exitCode, url))
+      console.error(end.line)
       started.record({
         kind: 'renderer',
-        process: name,
+        process: end.name,
         reason: details.reason,
         exitCode: details.exitCode,
         message: `The page process ended: ${details.reason}.`,
         stack: '',
-        ...(url === '' || isShellSchemeUrl(url) ? {} : { page: url }),
+        ...(end.page === undefined ? {} : { page: end.page }),
         webContentsId: contents.id
       })
     })

@@ -120,6 +120,21 @@ describe('the host process adapter', () => {
     expect(adapter.exited).toBe(true)
     expect(logs[0]).toContain('the session could not be confined')
   })
+
+  it('says why it never opened to whatever hears its exit, and nothing for a host that did', async () => {
+    const failed = adapterRig()
+    const heard: Array<string | undefined> = []
+    failed.adapter.on('exit', () => { heard.push(failed.adapter.openFailure) })
+    expect(failed.adapter.openFailure).toBeUndefined()
+    failed.fail(new Error('the session could not be confined'))
+    await failed.adapter.opened
+    expect(heard).toEqual(['the session could not be confined'])
+    const up = adapterRig()
+    up.open()
+    await up.adapter.opened
+    up.adapter.kill()
+    expect(up.adapter.openFailure).toBeUndefined()
+  })
 })
 
 describe('the host supervisor over the adapter', () => {

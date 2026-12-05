@@ -4,7 +4,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { panelFixtureSiteFiles } from '../apps/integrations/panel-fixture/site.mjs'
@@ -34,7 +34,7 @@ export async function launchPanelSite (options: { readonly scheme?: 'light' | 'd
   const rig = await startRig({ v1: await withDeclaredTree(files) }, {})
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: { [name]: 'v1' }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }), ...(options.args === undefined ? {} : { args: [...options.args] }), ...(options.env === undefined ? {} : { env: options.env }) })
+    app = await launchPhase(rig, { names: { [name]: 'v1' }, owners: ownedByPublisher(name), ...(options.scheme === undefined ? {} : { scheme: options.scheme }), ...(options.args === undefined ? {} : { args: [...options.args] }), ...(options.env === undefined ? {} : { env: options.env }) })
     await devGrant(app, grantRequest(origin, manifestOf(options.site?.appId ?? 'app.orivon.integrations.panel', options.site?.name ?? 'Panel site')))
     const installed = await seam<{ outcome: string }>(app, 'install', `${origin}/`, options.ids ?? ['ledger'])
     if (installed.outcome !== 'installed') throw new Error(`the Account was not installed: ${JSON.stringify(installed)}`)

@@ -1,5 +1,5 @@
-// An installed network node that opens no connection of its own stores data on Ethereum for a site, in the real shell: its declaration (an empty `net`, a use of ETH_0_1) is accepted,
-// a node that names a server is not; the site asks the node, the node asks the wallet for a plan inside the call it answers, and the person is asked ONCE, on the site's tab, with the
+// An installed network node that opens no connection of its own stores data on Ethereum for a site, in the real shell: its declaration (no socket kind, a use of ETH_0_1_PLAN) is accepted,
+// a node that names a server is not, and neither is one that answers the sites that ask it and uses the person's address (ETH_0_1); the site asks the node, the node asks the wallet for a plan inside the call it answers, and the person is asked ONCE, on the site's tab, with the
 // integration named beside the site; every transaction is then signed from the address the site was given and sent one after another to a small Ethereum chain on loopback
 // (test/support/series-chain-fixture.ts), and the node is answered only the progress. A plan that carries one transfer or one unknown call is refused before any sheet opens.
 //
@@ -27,6 +27,7 @@ import { seam } from './install-seam-support.js'
 import { WALLET_ADDRESS } from './ethfs-support.js'
 
 const NET_SITE = 'store-net.eth'
+const ADDRESS_SITE = 'store-address.eth'
 const ORIGIN = `https://${STORE_SITE}`
 const PRINCIPAL = integrationPrincipal(ORIGIN, 'store') ?? ''
 const TEST_TIMEOUT_MS = 300_000
@@ -47,8 +48,8 @@ const servers: AppServer[] = []
 
 beforeAll(async () => {
   chain = await startSeriesChain()
-  const rig = await startRig({ v1: await withDeclaredTree(storeNodeBundle()), v2: await withDeclaredTree(storeNodeBundle({ net: [{ server: 'relay.store-net.test:443', why: 'It sends the files to a relay.' }] })) }, {})
-  app = await launchPhase(rig, { names: { [STORE_SITE]: 'v1', [NET_SITE]: 'v2' }, env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: chain.url } })
+  const rig = await startRig({ v1: await withDeclaredTree(storeNodeBundle()), v2: await withDeclaredTree(storeNodeBundle({ net: [{ server: 'relay.store-net.test:443', why: 'It sends the files to a relay.' }] })), v3: await withDeclaredTree(storeNodeBundle({ use: 'ETH_0_1' })) }, {})
+  app = await launchPhase(rig, { names: { [STORE_SITE]: 'v1', [NET_SITE]: 'v2', [ADDRESS_SITE]: 'v3' }, env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: chain.url } })
   chrome = findChrome(app)
   stop = async () => { await closeElectron(app).catch(() => {}); await rig.close() }
   // A network node may use only a code whose definition the browser holds, so the standard goes in before the node that answers it.
@@ -83,7 +84,7 @@ async function consumer (id: string): Promise<{ site: AppServer, view: Page }> {
 const ask = async (where: { site: AppServer, view: Page }, fn: string, args: readonly unknown[]) => (await runCode(where.site, where.view, STORE_CODE, [{ fn, args }], { groups: ['store'] })).steps[0]!
 const textOf = (step: Awaited<ReturnType<typeof ask>>): string => step.ok ? (step.value as { text: string }).text : `rejected: ${step.code}`
 
-it('[app:integration-without-connections-may-use-the-wallet] a node with no connection of its own is added with the wallet\'s code in its uses, and one that names a server is refused it', async () => {
+it('[app:integration-without-connections-may-use-the-wallet] a node with no connection of its own is added with the wallet\'s code in its uses, and one that names a server, or answers others and uses the person\'s address, is refused it', async () => {
   const added = readInstalledEntries(profileOf(app)).filter((entry) => entry.id.startsWith(ORIGIN))
   expect(added.map((entry) => entry.id)).toContain(`${ORIGIN}#store`)
   const standard = await seam<{ outcome: string }>(app, 'install', `https://${NET_SITE}/`, ['store-standard'])
@@ -92,6 +93,14 @@ it('[app:integration-without-connections-may-use-the-wallet] a node with no conn
   expect(refused.outcome).not.toBe('installed')
   expect(JSON.stringify(refused)).toContain('egress-keys')
   expect(readInstalledEntries(profileOf(app)).some((entry) => entry.id.startsWith(`https://${NET_SITE}`) && entry.id.endsWith('#store'))).toBe(false)
+  // A node with no connection of its own that answers other principals is still refused the person's address: what it answers a site with could carry it. A group the person signs with (the `account` section)
+  // is refused to it by the same verdict, which the install checks' unit shows; this fixture holds an address group.
+  const addressStandard = await seam<{ outcome: string }>(app, 'install', `https://${ADDRESS_SITE}/`, ['store-standard'])
+  expect(addressStandard.outcome).toBe('installed')
+  const withAddress = await seam<{ outcome: string, refusals?: string[] }>(app, 'install', `https://${ADDRESS_SITE}/`, ['store'])
+  expect(withAddress.outcome).not.toBe('installed')
+  expect(JSON.stringify(withAddress)).toContain('egress-keys')
+  expect(readInstalledEntries(profileOf(app)).some((entry) => entry.id.startsWith(`https://${ADDRESS_SITE}`) && entry.id.endsWith('#store'))).toBe(false)
 })
 
 it('[app:eth-0-1-plan-stores-data-after-one-confirmation] a site that asks the node to store a file is asked once, on its tab, with the node named beside the site, and every transaction goes from its address', async () => {

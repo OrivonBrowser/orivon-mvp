@@ -23,6 +23,7 @@ import { forgetPrincipalFiles } from '../integrations/principal-files.js'
 import { forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js'
 import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
+import { recheckInstalledRules, recheckWhenStandardsChange } from '../integrations/rules-at-start.js'
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf, rowCarriesOf, shippedListensOf } from '../preinstalled/listed.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
@@ -42,9 +43,10 @@ import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { createWidgetAdder } from '../newtab/widget-entries.js'
 import { publishIntegrationInstall, publishPreinstalledAdds } from '../registry.js'
 import type { Subsystem } from '../registry.js'
-import { hostedChannelsOf, hostedForgetsOf } from '../standards/hosted-providers.js'
+import { hostedForgetsOf, hostedProvidersOf } from '../standards/hosted-providers.js'
+import { hostedWiringOf } from '../standards/hosted-wiring.js'
 import { PENDING_RESOLVERS } from '../verifier/pending-resolvers.js'
-import { forgetCodeFiles } from '../verifier/verifier-subsystem.js'
+import { forgetCodeFiles, idleHost, verifierCodePartition, verifierStore } from '../verifier/verifier-subsystem.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
 import { createDecoderRunner } from '../standards/decoder-runner.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
@@ -59,6 +61,7 @@ import { installIntegrationInstallTestHook } from './integration-install-test-ho
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { integrationWatchPaused } from './watch-paused.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
+import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 
 // What the rest of the browser takes from `../preinstalled/`, which only this file imports: the origins the build lists and the names of the preference files its packets list, which only read,
 // and the one helper that copies those files into a private session, which writes inside that session's own directory. None of them adds a site or starts anything on import.
@@ -81,6 +84,8 @@ export const integrationInstallSubsystem: Subsystem = {
       console.error('[integrations] adding integrations is not available: the loader, the broker, the standards or the registry did not start')
       return
     }
+    // The lines that name a site or an integration go through the cut a private session writes its lines with: the principal is its kind and a hash, and an address is cut to its kind of site.
+    const { warn: say, failed: sayFailed } = onTheFlySinks(ctx.privateSession)
     const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => bundlesNamedBy(integrations.grants) })
     // The host that runs a decoder is forked on the first decode, so a start that adds no standard never forks it.
     let runner: DecoderRunner | undefined
@@ -97,6 +102,8 @@ export const integrationInstallSubsystem: Subsystem = {
     publishPreinstalledAdds(ctx, addsOf(listed.packets))
     // The ranges the packets declare to listen on, read when a declaration first lists one and kept once every packet was read: a packet this build ships is never refused by a range from outside the build, and a third party's declaration is refused the ranges the packets claim.
     const shippedListens = shippedListensOf(listed.packets, undefined, (line) => { console.warn(line) })
+    // The providers of the hosted integrations are made by the first ask, which is the test of a node here, so what they are wired from is given here as the standards' start gives it.
+    const hostedWiring = hostedWiringOf({ stamp: verifierCodePartition, profileFolder: ctx.app.getPath('userData'), privateSession: ctx.privateSession, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost() } })
     const installDeps = {
       loader,
       integrations,
@@ -121,7 +128,7 @@ export const integrationInstallSubsystem: Subsystem = {
       // The contracts a name resolver declares are read through the person's own node, and only a proven answer counts.
       chain: { provenRead: createRoutedProvenRead(standards.router) },
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
-      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
+      nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedProvidersOf(ctx, standards, hostedWiring).hub, storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told the integration level of the content a node runs from before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
       connectionOf: async (identity) => await standards.connectionLevels.refreshIdentity(identity, CONNECTION_WAIT_MS),
       ask: askCaller,
@@ -177,11 +184,18 @@ export const integrationInstallSubsystem: Subsystem = {
       : createUnpackedInstall({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, updates: updateExtras, remove: async (id) => await install.remove(id) })
     // An update cut short by a crash leaves the files of one version beside the records of another: the records win, before anything reads the files.
     for (const origin of new Set(integrations.grants.list().map((grant) => grant.origin))) {
-      await bundles.settle(origin).catch((error: unknown) => { console.warn(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
+      await bundles.settle(origin).catch((error: unknown) => { say(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
     }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
+    // A rule this version holds that the one an integration was installed under did not takes the use away before its grants are restored: the reason goes to the log and a report, the row and its data stay.
+    const rules = { integrations, standards: { view: standards.view, providers: standards.providers }, use: broker.use, refuseStarts: (principal: string, why: string) => { ctx.integrationHost?.refuseStarts(principal as Principal, why) },
+      // The host of an integration a group of which was not saved as taken, with its row on, or that could not be judged, is ended during the run; the hold of `refuseStarts` was taken first and keeps it from starting again.
+      endHost: (principal: string) => { ctx.integrationHost?.end(principal as Principal).catch((error: unknown) => { say(`[integrations] the host of ${principal} was not ended after a rule of this version was held to it: ${String(error)}`) }) } }
+    const { notRegistered } = recheckInstalledRules(rules)
+    // A standard installed or removed while Orivon runs changes what the rules read, so every integration is held to them again once the change settles.
+    recheckWhenStandardsChange({ ...rules, notRegistered, onChange: (listener) => standards.registry.onChange(listener), whenFree: (run) => { standards.registry.whenFree(run) } })
     // Each installed principal is registered from the declaration its row holds, so its persisted grants come back here, bounded by that declaration, before anything runs.
-    await registerInstalledPrincipals({ integrations, broker })
+    await registerInstalledPrincipals({ integrations, broker, skip: notRegistered })
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry,
     // but not past PACKETS_LAUNCH_WAIT_MS, so a host that never answers does not hold the launch; the pass then goes on in the background.
     // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
@@ -213,7 +227,8 @@ export const integrationInstallSubsystem: Subsystem = {
         intervalMs: updateWatchMs() ?? INTEGRATION_CHECK_MS,
         paused: watchPaused,
         initialDelayMs: firstLookDelayMs(FIRST_LOOK_MS),
-        what: 'the integrations of a site'
+        what: 'the integrations of a site',
+        failed: sayFailed
       })
     }
     installIntegrationInstallTestHook(install)

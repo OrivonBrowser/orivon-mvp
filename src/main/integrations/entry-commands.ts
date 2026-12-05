@@ -130,7 +130,7 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
       // Orivon turned it off for what it did: it gets nothing more. Taking a group away is always the person's.
       if (on && facts?.revocationOf?.(held.row) !== undefined) return INVALID
       const planned = settings.plan(declaration)
-      const row = groupRowsOf(declaration, planned, held.grant.uses).get(code)?.find((each) => each.id === group)
+      const row = groupRowsOf(declaration, planned, held.grant.uses, settings.view).get(code)?.find((each) => each.id === group)
       const use = planned.find((each) => each.code === code)
       // A group the integration cannot do without is a label; one the install would not offer now is not a switch to turn on.
       if (row === undefined || use === undefined || row.required || (on && !row.switchable)) return INVALID

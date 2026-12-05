@@ -42,8 +42,8 @@ vi.mock('../../preinstalled/listed.js', () => ({
 vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []), retryPreinstalls: vi.fn(async () => []) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
 vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
-vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
-vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn() }))
+vi.mock('../../standards/hosted-providers.js', () => ({ hostedProvidersOf: vi.fn(() => ({ hub: 'the hub of the standards' })) }))
+vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn(), verifierCodePartition: vi.fn(), verifierStore: vi.fn(), idleHost: vi.fn() }))
 vi.mock('../../standards/decoder-host/decoder-host-launch.js', () => ({ createDecoderHost: vi.fn() }))
 vi.mock('../../standards/decoder-runner.js', () => ({ createDecoderRunner: vi.fn() }))
 vi.mock('../../../protocols/builtin.js', () => ({ BUILTIN_ADDRESSES: { routedSuffixes: () => [] } }))
@@ -73,14 +73,16 @@ const { slugOf, unpackedOrigin } = await import('../../../integrations/unpacked-
 const folders: string[] = []
 afterEach(() => { built.deps = undefined; built.calls.length = 0; built.listed = { packets: [], sites: [] }; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
 
-// The registry holds no row unless a test gives it some; the broker answers `registerApp` as the real one does, with nothing.
-function started (privateSession: boolean, installed: { rows?: unknown[], registerApp?: unknown } = {}) {
+// The registry holds no row unless a test gives it some; the broker answers `registerApp` as the real one does, with nothing. The listeners the start gave the standards registry are kept.
+const watching: unknown[] = []
+function started (privateSession: boolean, installed: { rows?: unknown[], registerApp?: unknown, grants?: unknown[] } = {}) {
   const userData = mkdtempSync(join(tmpdir(), 'orivon-subsystem-'))
   folders.push(userData)
+  watching.length = 0
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, privateSession)
-  publishIntegrations(ctx, { entries: () => installed.rows ?? [], grants: { list: () => [], get: () => ({ version: '1.2.3' }), put: () => { built.calls.push('grant written') } } } as never)
+  publishIntegrations(ctx, { entries: () => installed.rows ?? [], grants: { list: () => installed.grants ?? [], get: () => ({ version: '1.2.3' }), put: () => { built.calls.push('grant written') } } } as never)
   publishLoader(ctx, {} as never)
-  publishStandards(ctx, { view: {}, registry: {}, router: { callInternal: built.callInternal } } as never)
+  publishStandards(ctx, { view: {}, registry: { onChange: (listener: unknown) => { watching.push(listener); return () => {} } }, router: { callInternal: built.callInternal } } as never)
   publishBroker(ctx, { registerApp: installed.registerApp ?? (async () => {}) } as never)
   return { ctx, userData }
 }
@@ -97,6 +99,35 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(ctx)
     expect(built.calls).toEqual(['standards restored', 'leftovers released'])
     expect(publishedAtRelease).toEqual([true])
+    // A standard installed or removed during the run has the rules read again: the start listens to the registry once.
+    expect(watching).toHaveLength(1)
+  })
+
+  it.each([[true, false], [false, true]])('says the files of a site that were not settled with its address only outside a private session (private %s)', async (privateSession, named) => {
+    const { createIntegrationBundles } = await import('../../integrations/integration-bundles.js')
+    vi.mocked(createIntegrationBundles).mockReturnValueOnce({ settle: async () => { throw new Error('https://site.example/files was unreachable') } } as never)
+    const warned: string[] = []
+    vi.spyOn(console, 'warn').mockImplementation((...parts: unknown[]) => { warned.push(parts.map(String).join(' ')) })
+    try {
+      const { ctx } = started(privateSession, { grants: [{ origin: 'https://site.example' }] })
+      await integrationInstallSubsystem.afterReady?.(ctx)
+    } finally {
+      vi.restoreAllMocks()
+    }
+    const line = warned.find((each) => each.includes('were not settled')) ?? ''
+    expect(line).not.toBe('')
+    expect(line.includes('site.example')).toBe(named)
+  })
+
+  it('tests the nodes of the packages it adds through the hub of the standards, asked for when a node starts and made then, with the wiring the standards would have made it with, if the rest of the start has not made it', async () => {
+    const { ctx } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const { createNodeHosting } = await import('../../integration-host/node-hosting.js')
+    const { hostedProvidersOf } = await import('../../standards/hosted-providers.js')
+    const hosting = vi.mocked(createNodeHosting).mock.calls.at(-1)?.[0]
+    expect(hostedProvidersOf).not.toHaveBeenCalled()
+    expect(hosting?.hub()).toBe('the hub of the standards')
+    expect(hostedProvidersOf).toHaveBeenCalledWith(ctx, ctx.standards, expect.objectContaining({ partitionOf: expect.any(Function), replaceSalt: expect.any(Function), spacesFile: expect.stringContaining('handed-spaces.json') }))
   })
 
   it('registers each installed principal that declares capabilities with the broker from its row, once the standards are back and before anything is added', async () => {

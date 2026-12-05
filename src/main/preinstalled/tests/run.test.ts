@@ -78,6 +78,60 @@ describe('adding the sites a build lists', () => {
     ])
   })
 
+  it('tries a site again at every start while the source it reads does not answer, never counting those tries, and says so in its report', async () => {
+    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] }
+    const { base, requests, problems, record } = setup(silent)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    for (const _ of [1, 2, 3, 4]) expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-provider-silent' }])
+    expect(requests).toHaveLength(4)
+    expect(record.triesOf(ORIGIN)).toBe(0)
+    expect(record.mayTry(ORIGIN)).toBe(true)
+    expect(problems.map((problem) => problem.detail)).toEqual(Array.from({ length: 4 }, () => `${ORIGIN}: it does not count as one of its 3 tries, so it is tried again`))
+    expect(problems.some((problem) => problem.detail?.includes('will not be tried again'))).toBe(false)
+  })
+
+  it('still allows a third counted try after two wrong answers and one silent start, and stops after the third wrong answer', async () => {
+    const wrong: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-malformed', words: 'Not in the format.' }] }
+    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] }
+    const { base, requests, problems, record, answer } = setup(wrong)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    await preinstaller.run()
+    await preinstaller.run()
+    answer.result = silent
+    await preinstaller.run()
+    expect(record.triesOf(ORIGIN)).toBe(2)
+    expect(record.mayTry(ORIGIN)).toBe(true)
+    answer.result = wrong
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-provider-malformed' }])
+    expect(record.triesOf(ORIGIN)).toBe(3)
+    expect(await preinstaller.run()).toEqual([])
+    expect(requests).toHaveLength(4)
+    expect(problems.map((problem) => problem.detail)).toEqual([
+      `${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts`,
+      `${ORIGIN}: try 2 of 3, and it is tried again the next time the browser starts`,
+      `${ORIGIN}: it does not count as one of its 3 tries, so it is tried again`,
+      `${ORIGIN}: try 3 of 3, and it will not be tried again`
+    ])
+  })
+
+  it('counts the starts a crash cut short even when the try before them got no answer', async () => {
+    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] }
+    const { base, record } = setup(silent)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    await preinstaller.run()
+    for (let start = 0; start < MAX_CUT_SHORT; start++) record.start(ORIGIN)
+    expect(record.mayTry(ORIGIN)).toBe(false)
+    expect(await preinstaller.run()).toEqual([])
+  })
+
+  it('counts a refusal as a wrong answer when any of its reasons is one, so only a site every reason of which is silence is tried for free', async () => {
+    const mixed: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }, { code: 'provider-malformed', words: 'Not in the format.' }] }
+    const { base, record } = setup(mixed)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    await preinstaller.run()
+    expect(record.triesOf(ORIGIN)).toBe(1)
+  })
+
   it('stops trying once a later try adds the site, and then never adds it again', async () => {
     const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'module-hash', words: 'Not this file.' }] }
     const { base, requests, answer, record } = setup(refusal)
@@ -207,6 +261,13 @@ describe('a site that is not added', () => {
     expect(problems[0]?.summary).toContain('Not this file.')
     expect(record.outcomeOf(ORIGIN)).toBe('refused-module-hash')
     expect(record.mayTry(ORIGIN)).toBe(true)
+  })
+
+  it('carries what a check found of the refusal into the report, so a host that did not start says why', async () => {
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'node-not-started', words: 'Orivon could not start Node to test it, so it is not added.', detail: 'its host did not start: no host can be started for it' }] }
+    const { base, problems } = setup(refusal)
+    await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()
+    expect(problems.map((problem) => problem.detail)).toEqual([`${ORIGIN}: it does not count as one of its 3 tries, so it is tried again. Why: its host did not start: no host can be started for it`])
   })
 
   it('is reported when the build carried none of its files', async () => {

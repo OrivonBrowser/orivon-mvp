@@ -24,6 +24,7 @@ import { movesKeptBundle } from './kept-bundle.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { plannedUses } from './planned-uses.js'
+import { refusedCodesNow, refusedNow } from './rules-at-write.js'
 import { heldSchemes, readSystemApps } from './scheme-holder.js'
 import type { SystemApp } from './scheme-holder.js'
 import { withAskEachTime } from './link-scheme-rows.js'
@@ -35,14 +36,16 @@ import { GATEWAYS_GRANT_ID } from './gateway-words.js'
 import { keptInRecord } from './planned-grants.js'
 import { acceptedKinds, moveAtUpdate } from './principal-grants.js'
 import type { PrincipalBroker } from './principal-grants.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
+import { leftOutWords, putBackAnswer, readHeldBudgets, refusedLeftWords } from './update-put-back.js'
 import { filesNeededBy } from './update-plan.js'
 import type { UpdateItem, UpdatePlan } from './update-plan.js'
 
 export interface ApplyDeps extends CheckDeps {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
-  readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
-  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  readonly registry: Pick<LiveRegistry, 'install' | 'uninstall' | 'hold'>
+  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere' | 'budgets'>
   /** The grant ledger the capability kinds of an integration are held in, under its principal. */
   readonly broker: PrincipalBroker
   readonly now: () => number
@@ -52,6 +55,13 @@ export interface ApplyDeps extends CheckDeps {
   readonly relaunch: () => Promise<void>
   /** The program the system hands a scheme's links to; a protocol row an update adds for a scheme it names, or one the person has the browser ask about each time, starts idle, as an install's does. */
   readonly systemApp?: SystemApp
+}
+
+/** The rules of the moment of the write refuse what the person answered: thrown inside the write so everything written is put back, and the update is refused in these words. */
+class RefusedAtWrite extends Error {
+  constructor (readonly refusal: Refusal) {
+    super(refusal.words)
+  }
 }
 
 export type ApplyResult =
@@ -228,7 +238,11 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
   const retired = items.flatMap((item) => retiredCode(item) ?? [])
   const held = heldStandards(deps, [...retired, ...[...checked.modules.values()].map((module) => module.code)])
   let before: readonly IntegrationGrant[] | undefined
-  const undo = (): void => {
+  // Once: the put-back of the code grants needs the standards as they were, and the undo that follows it must not install them a second time.
+  let standardsBack = false
+  const putStandardsBack = (): void => {
+    if (standardsBack) return
+    standardsBack = true
     for (const [code, module] of held) {
       try {
         if (module === null) deps.registry.uninstall(code, installer)
@@ -237,28 +251,50 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
         console.warn(`[integrations] the standard ${code} was not put back: ${String(error)}`)
       }
     }
+  }
+  const undo = (): void => {
+    putStandardsBack()
     if (before === undefined) return
     try {
       deps.integrations.grants.putAll(before)
     } catch (error) {
-      console.warn(`[integrations] the records of ${origin} were not put back: ${String(error)}`)
+      // The records still hold what the update wrote while the ledger, the standards and the files went back (and the rows too, unless they were put back): nothing may run from that, so each stops in memory, and no write of its record ends that stop; removing the integration does.
+      console.warn(`[integrations] the records of ${origin} were not put back, so their integrations are stopped: ${String(error)}`)
+      for (const record of before) deps.integrations.grants.forceStopped(record.principal, 'update-undone')
+      noteProblem({ area: 'integration', summary: 'An update that failed could not put the earlier records of an integration back, so the integration is stopped until it is removed and added again.', code: 'update-records-not-put-back', detail: `${String(before.length)} record(s)` })
     }
   }
   const unsaved = (): ApplyResult => failed('Orivon could not save the change, so the integrations were not updated.')
   let result: ApplyResult
+  // Held until the update is final, taken back included: the rules are held to again for good only then, so what a change that is taken back made the pass at once take from another integration is given back.
+  const release = deps.registry.hold()
   try {
-    result = await commit(deps, update, answers, pin, checked, retired, (records) => { before = records })
+    result = await commit(deps, update, answers, pin, checked, retired, { keepBefore: (records) => { before = records }, putStandardsBack })
   } catch (error) {
     console.warn(`[integrations] an update of ${origin} stopped: ${String(error)}`)
     result = unsaved()
   }
-  if (!result.ok) undo()
+  try {
+    if (!result.ok) undo()
+  } finally {
+    release()
+  }
   return result
 }
 
-async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], keepBefore: (records: readonly IntegrationGrant[]) => void): Promise<ApplyResult> {
+/** What `write` lends the commit so that a failure inside it is undone in the right order. */
+interface Undoing {
+  /** Keeps the records as they were, so that the undo puts them back. */
+  readonly keepBefore: (records: readonly IntegrationGrant[]) => void
+  /** Puts the standards the update replaced or retired back, once. */
+  readonly putStandardsBack: () => void
+}
+
+async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], { keepBefore, putStandardsBack }: Undoing): Promise<ApplyResult> {
   const { origin, items } = update
   const installer = { official: false, host: origin }
+  // The daily limits the ledger holds, read before anything is changed (a standard put in its place changes what is metered): a put-back gives each metered group the figure its row held.
+  const limits = new Map(items.map((item) => [item.principal, readHeldBudgets(deps.use, item.principal)] as const))
   // Read before anything is changed: the system may take a moment to say, and the registry's change must not wait for it.
   const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => {
     const declaration = item.next?.declaration
@@ -291,8 +327,9 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     before.push(held)
     after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id), update.offered.read.manifest.version))
   }
-  keepBefore(before)
+  // Kept only once the write is made: a write that threw changed nothing, so there is nothing to put back, and nothing to stop if the put-back cannot be written either.
   deps.integrations.grants.putAll(after)
+  keepBefore(before)
   let rowsBefore: Parameters<Parameters<IntegrationsService['change']>[0]>[0] | undefined
   const changed = deps.integrations.change((rows) => {
     rowsBefore ??= rows
@@ -321,6 +358,10 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       const given = answers.get(item.id)
       const record = after.find((candidate) => candidate.principal === item.principal)
       if (record === undefined) continue
+      // The rules as they stand now, not as the plan read them: a standard that arrived between the plan and the write may refuse a use the plan allowed, and nothing judges what is written after it.
+      // Every item that moves is judged, one nobody was asked about as well: its declaration is written to the record and the rows, and its groups stay live, whatever the person said.
+      const refusal = item.next !== undefined ? refusedNow(item.next.declaration, deps.standards)[0] : undefined
+      if (refusal !== undefined) throw new RefusedAtWrite(refusal)
       written.push(item)
       if (item.kind === 'type-changed') deps.use.forgetPrincipal(item.principal)
       if (given !== undefined && item.next !== undefined) deps.use.grantPrincipal(item.principal, offered(item.uses, origin), answerOf(given), { askedAtInstall: true })
@@ -340,23 +381,52 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     }
     for (const code of forgotten) deps.use.forgetCodeEverywhere(code)
   } catch (error) {
+    const refused = error instanceof RefusedAtWrite ? error : undefined
     console.warn(`[integrations] the grants of ${origin} were not written, so the update is undone: ${String(error)}`)
     for (const restore of putBack.reverse()) await restore().catch((restoring: unknown) => { console.warn(`[integrations] the capability grants of ${origin} were not put back: ${String(restoring)}`) })
     // The rows go back to what they were, and each principal the ledger was changed for holds the uses its record listed before.
+    // A change the registry could not keep leaves the rows as the update wrote them: the person is told, and the report says it, so what the list shows is never taken for the version that stayed.
+    let rowsStayed: string | undefined
     if (rowsBefore !== undefined) {
       const earlier = rowsBefore
-      deps.integrations.change(() => ({ ok: true, entries: earlier }))
+      const back = deps.integrations.change(() => ({ ok: true, entries: earlier }))
+      if (!back.ok) {
+        rowsStayed = back.reason
+        console.warn(`[integrations] the rows of ${origin} were not put back, so they still show the update that was undone: ${back.reason}`)
+        noteProblem({ area: 'integration', summary: 'An update that failed could not put the earlier rows of an integration back, so the list may show the version that was not installed, and the integration is stopped.', code: 'update-rows-not-put-back', detail: `reason ${back.reason}` })
+      }
     }
+    // The standards go back before the code grants: what a put-back meters, and what it is judged against, is what the grants were given under, never what the update installed.
+    putStandardsBack()
+    const notPutBack: string[] = []
+    const refusedLeft = new Map<string, number>()
+    const putBackRecords = new Map<Principal, IntegrationGrant>()
     for (const item of written) {
       const record = before.find((candidate) => candidate.principal === item.principal)
       try {
         deps.use.forgetPrincipal(item.principal)
-        if (record !== undefined && record.uses.length > 0) deps.use.grantPrincipal(item.principal, offered(plannedUses(item.installed, deps.standards), origin), { decision: 'remembered', groups: record.uses.map((use) => ({ code: use.code, groups: [...use.groups] })) }, { askedAtInstall: true })
+        if (record !== undefined && record.uses.length > 0) {
+          // Judged as the install of the declaration being put back would be now: a use the rules refuse comes back neither live in the ledger nor listed in the record.
+          const back = putBackAnswer(record.uses, limits.get(item.principal), deps.standards, refusedCodesNow(item.installed, deps.standards))
+          notPutBack.push(...back.left)
+          for (const [code, count] of back.refusedLeft) refusedLeft.set(code, (refusedLeft.get(code) ?? 0) + count)
+          deps.use.grantPrincipal(item.principal, offered(plannedUses(item.installed, deps.standards), origin), back.answer, { askedAtInstall: true })
+          putBackRecords.set(item.principal, { ...record, uses: back.uses })
+        }
       } catch (restoring) {
         console.warn(`[integrations] the code grants of ${item.principal} were not put back: ${String(restoring)}`)
       }
     }
-    return failed('Orivon could not save the change, so the integrations were not updated.')
+    // Rows that kept the update's declaration over records that went back would start a host from the new declaration over the old files: the records of the integrations the rows moved wait for the person instead, and no host starts.
+    const moved = new Set(items.flatMap((item) => item.next === undefined || item.kind === 'same' ? [] : [item.principal]))
+    const stoppedAt = deps.now()
+    keepBefore(before.map((record) => {
+      const back = putBackRecords.get(record.principal) ?? record
+      return rowsStayed === undefined || !moved.has(record.principal) ? back : { ...back, stopped: { reason: 'update-undone' as const, at: stoppedAt } }
+    }))
+    if (refusedLeft.size > 0) console.warn(refusedLeftWords(refusedLeft))
+    const left = `${leftOutWords(notPutBack)}${rowsStayed === undefined ? '' : ' The earlier rows could not be put back, so the list may show the version that was not installed, and these integrations stay off. Remove them and add them again.'}`
+    return refused === undefined ? failed(`Orivon could not save the change, so the integrations were not updated.${left}`) : { ok: false, refusal: { ...refused.refusal, words: `${refused.refusal.words}${left}` } }
   }
   // No record names the files that were replaced now.
   await deps.bundles.prune(origin).catch((error: unknown) => { console.warn(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })

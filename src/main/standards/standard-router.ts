@@ -3,7 +3,6 @@
 // the browser's own call take different doors: only `callInternal` reaches a browser-only function, and the
 // router the broker holds has no way to make one. The router never tells a caller which provider answered.
 
-import { domainToASCII } from 'node:url'
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
@@ -16,7 +15,7 @@ import { nestedLines } from '../../integrations/progress-line.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
-import { answersAlone, checkedAnswer, handedArguments, refusedArguments } from './call-rules.js'
+import { answersAlone, checkedAnswer, handedArguments, namespaceOf, refusedArguments } from './call-rules.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { wordsSaid } from './failure-words.js'
 import { pageInvalidWords, pageLimitWords } from './page-words.js'
@@ -82,13 +81,6 @@ interface Admitted {
   readonly metered: MeteredCall | null
 }
 
-/** The last label of a name in lower case with a dot before it, or null when the name has none (empty, only dots) or the label cannot be one. */
-function namespaceOf (name: string): string | null {
-  const bare = name.endsWith('.') ? name.slice(0, -1) : name
-  const label = domainToASCII(bare.slice(bare.lastIndexOf('.') + 1).toLowerCase())
-  return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
-}
-
 export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest, followsNoOffchain }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** What a call refused for a figure a site spent needs to put it to the person. */
@@ -111,9 +103,14 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return spec === undefined ? null : { moduleCode: module.code, group: spec.group, keyed: module.keyedBy !== undefined && spec.args.some((arg) => arg.name === module.keyedBy?.arg), deadlineMs: spec.deadlineMs, spec, streams: isStreamResult(spec.result) }
   }
 
+  /** The providers a call of `group` of `code` walks, in the order to ask them: the core's own for a coreAnswered group, else the test build's stand-ins and then the person's rows. A call and the question whether anything answers it read this one list. */
+  function tableFor (code: string, moduleCode: string, group: string, caller: Principal | undefined): readonly CodeProvider[] {
+    return registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : [...providers.aheadFor?.(moduleCode) ?? [], ...providers.providersFor(moduleCode, caller)]
+  }
+
   /** The providers that may answer this call, in the order to ask them. */
   function candidates (caller: Principal, code: string, fn: string, args: readonly unknown[], moduleCode: string, group: string, keyed: boolean, only: string | undefined): readonly CodeProvider[] {
-    const table = registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : [...providers.aheadFor?.(moduleCode) ?? [], ...providers.providersFor(moduleCode, caller)]
+    const table = tableFor(code, moduleCode, group, caller)
     let key: string | null = null
     let byNamespace = false
     if (keyed) {
@@ -421,7 +418,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (module === null) return false
     return registry.groupsFor(code).some((group) => {
       if (!internal && registry.isBrowserOnly(code, group)) return false
-      const table = registry.isCoreAnswered(code, group) ? providers.coreFor(module.code) : providers.providersFor(module.code, internal ? undefined : caller)
+      const table = tableFor(code, module.code, group, internal ? undefined : caller)
       return table.some((provider) => provider.codes.includes(module.code) && answersGroup(provider, module.code, group))
     })
   }

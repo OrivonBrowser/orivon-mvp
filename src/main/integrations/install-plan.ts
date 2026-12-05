@@ -188,7 +188,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...accountRefusals(declaration, standards.view, alongside),
     ...paymentRefusals(declaration, uses, standards.view, alongside),
     ...(context.onTheFly === true ? onTheFlyWalletRefusals(declaration, origin) : context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
-    ...installReachRefusals(declaration, uses),
+    ...installReachRefusals(declaration, uses, standards.view),
     ...(cycle === null ? [] : [cycle])
   ]
 }

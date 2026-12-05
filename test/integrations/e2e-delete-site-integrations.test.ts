@@ -29,7 +29,7 @@ import { askUseTracked, dismissMissingProviderSheet, readRows, registerBareSite,
 import { deleteButton, removeChoice, removeChoices, userDataOf } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { providerFiles, scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
@@ -99,7 +99,7 @@ it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-
       const crx = buildManifestCrx({ manifest_version: 3, name: NAME, version: '1.0.0', host_permissions: ['https://a.example/*'] }, makeRsaKeyPair()).bytes
       const site = await siteWithExtension({ scoreAddress: PROVIDER, feedUrl, standard, declare: ['score', 'catalogue', 'trade'] }, crx)
       rig = await startRig({ v1: site, provider: providerFiles(), feed }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
       const chrome = findChrome(app)
@@ -189,7 +189,7 @@ it('[app:integration-remove-clears-grants] a visitor granted a code the site def
       const v1 = await withDeclaredTree(scoreSiteFiles({ ...options, standard: standardOf(firstBody) }))
       const v2 = await withDeclaredTree(scoreSiteFiles({ ...options, version: '2.0.0', standard: standardOf(movedBody) }))
       rig = await startRig({ v1, v2, provider: providerFiles(), feed }, {})
-      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1', [PROVIDER]: 'provider' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
 
@@ -225,7 +225,7 @@ it('[app:integration-remove-clears-grants] a visitor granted a code the site def
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       // The site offers the standard again with a function moved into the group the visitor held.
-      app = await launchPhase(rig, { names: { [SITE]: 'v2', [PROVIDER]: 'provider' }, reuse: profile })
+      app = await launchPhase(rig, { names: { [SITE]: 'v2', [PROVIDER]: 'provider' }, owners: ownedByPublisher(SITE), reuse: profile })
       await stubNativeDialogs(app)
       await startInstall(app, ['trade'])
       await waitQuestion(app, 90_000)

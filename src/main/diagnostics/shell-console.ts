@@ -2,7 +2,7 @@
 // overlays, `orivon://` pages), never those of a website or an app, whose messages are theirs; what a report calls
 // each kind of process that died; and the log line for each death. Pure.
 import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
-import { SHELL_HOST, SHELL_SCHEME } from '../shell/shell-session.js'
+import { SHELL_HOST, SHELL_SCHEME, isShellSchemeUrl } from '../shell/shell-session.js'
 import { originOnly } from '../shell/tab-log-lines.js'
 import { errorFacts } from './crash-records.js'
 
@@ -46,20 +46,40 @@ export interface ProcessFacts {
   readonly isTab: boolean
   readonly url: string
   readonly devOrigin: string | undefined
+  /** The page is the hidden page of an integration's host, which no tab shows: its address is the site's that offered it. */
+  readonly isHost?: boolean
 }
 
-/** What a report calls the page process that died: `page:<id>` for an `orivon://` page, `tab`, `extension`, `app-host` (an app's hidden child host) or `shell` (the window's own UI). */
+export interface RendererEnd {
+  readonly name: string
+  readonly line: string
+  /** The address the record keeps, when it keeps one: never a host's, whose address names the site that offered it, and never a private session's. */
+  readonly page: string | undefined
+}
+
+/** What a page process that ended is told as: its name, the line of the log and the address of its record. */
+export function rendererEnd (facts: ProcessFacts, reason: string, exitCode: number, privateSession: boolean): RendererEnd {
+  const name = processName(facts)
+  return {
+    name,
+    line: rendererGoneLine(name, reason, exitCode, facts.url, privateSession),
+    page: facts.url === '' || isShellSchemeUrl(facts.url) || facts.isHost === true || privateSession ? undefined : facts.url
+  }
+}
+
+/** What a report calls the page process that died: `page:<id>` for an `orivon://` page, `integration-host` (the hidden page an integration runs in), `tab`, `extension`, `app-host` (an app's hidden child host) or `shell` (the window's own UI). */
 export function processName (facts: ProcessFacts): string {
   if (facts.internalPage !== undefined) return `page:${facts.internalPage}`
+  if (facts.isHost === true) return 'integration-host'
   if (facts.isTab) return 'tab'
   if (facts.url.startsWith('chrome-extension:')) return 'extension'
   if (facts.url.includes('/.well-known/orivon/child-host')) return 'app-host'
   return shellPageName(facts.url, facts.devOrigin) === undefined ? 'tab' : 'shell'
 }
 
-/** The line for a page process that ended: what it was (`processName`), why, and, for a website's or an extension's page, only the origin it showed. */
-export function rendererGoneLine (name: string, reason: string, exitCode: number, url: string): string {
-  const shows = name === 'tab' || name === 'extension' || name === 'app-host'
+/** The line for a page process that ended: what it was (`processName`), why, and, for a website's or an extension's page, only the origin it showed. A private session's line names no address: its log outlives the window. */
+export function rendererGoneLine (name: string, reason: string, exitCode: number, url: string, privateSession = false): string {
+  const shows = !privateSession && (name === 'tab' || name === 'extension' || name === 'app-host')
   return `[orivon][renderer] the ${name} process ended: ${reason} (exit code ${String(exitCode)})${shows && url !== '' ? ` on ${originOnly(url)}` : ''}`
 }
 

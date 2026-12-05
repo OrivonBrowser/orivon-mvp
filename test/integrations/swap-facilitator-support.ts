@@ -6,7 +6,7 @@ import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { swapPayment, swapSiteFiles } from '../apps/integrations/swap-facilitator/site.mjs'
@@ -43,8 +43,10 @@ export async function launchSwapRig (rpcUrl: string, options: { readonly names?:
   const { ORIVON_TEST_ETH_FIXTURES: _own, ...env } = paymentsEnv(rpcUrl)
   let app: ElectronApplication
   try {
+    const names = options.names ?? { 'testswap.eth': 'testswap', [BADLEG_SITE]: 'badleg', [KEYS_SITE]: 'keyuse' }
     app = await launchPhase(rig, {
-      names: options.names ?? { 'testswap.eth': 'testswap', [BADLEG_SITE]: 'badleg', [KEYS_SITE]: 'keyuse' },
+      names,
+      owners: ownedByPublisher(...Object.keys(names)),
       ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
       ...(options.args === undefined ? {} : { args: [...options.args] }),
       env: { ...env, ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable' }

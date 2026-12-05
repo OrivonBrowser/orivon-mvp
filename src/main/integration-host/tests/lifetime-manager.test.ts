@@ -114,11 +114,12 @@ describe('what starts with the browser', () => {
     expect(ids.every((id) => manager.stateOf(principalOf(id)) === 'running' && manager.conditionOf(principalOf(id)) === undefined)).toBe(true)
   })
 
-  it('says why a background host could not be started, and keeps going', async () => {
+  it('keeps going when a background host could not be started, and says nothing of its own of a refusal the pool says why of', async () => {
     const { manager, logs } = rig({ backgrounds: ['a', 'b'], refuse: { [principalOf('a')]: { ok: false, reason: 'failed', detail: 'no session' } } })
     await manager.launch()
     expect(manager.stateOf(principalOf('b'))).toBe('running')
-    expect(logs.join('\n')).toContain('runs in the background and was not started: failed (no session)')
+    // The pool writes one line for each refusal, with its cause (lifetime-manager-refused.test.ts, over the real pool); a second here would say it twice.
+    expect(logs).toEqual([])
   })
 
   it('tells the person a background host Orivon could not start was not started, as a failure of Orivon\'s and not a setup they owe', async () => {

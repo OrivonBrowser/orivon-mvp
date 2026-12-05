@@ -50,6 +50,7 @@ import { keptInRecord } from './planned-grants.js'
 import { declaresCapabilities } from './principal-manifest.js'
 import { acceptedKinds, grantAtInstall } from './principal-grants.js'
 import type { PrincipalBroker } from './principal-grants.js'
+import { refusedNow } from './rules-at-write.js'
 import { createTurns } from './turns.js'
 import { usesBesideStandards } from './uses-beside.js'
 import type { Turns } from './turns.js'
@@ -59,8 +60,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly bundles: IntegrationBundles
   /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
   readonly icons?: Pick<InstalledIcons, 'fromFetched'>
-  readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
-  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  readonly registry: Pick<LiveRegistry, 'install' | 'uninstall' | 'hold'>
+  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere' | 'budgets'>
   /** The grant ledger the capability kinds a declaration lists are written to, under the integration's principal. */
   readonly broker: PrincipalBroker
   readonly provider: ProviderCheckDeps
@@ -232,6 +233,9 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   for (const item of items) {
     const given = item.asksNothing ? { id: item.id, grants: [], uses: [] } satisfies ItemAnswer : answers.get(item.id)
     if (given === undefined || item.principal === null) return refused(notSaved())
+    // The rules as they stand now, not as the plan read them: a standard that arrived while the person was asked may refuse a use the plan allowed, and nothing judges what is written after it.
+    const refusals = refusedNow(item.declaration, deps.standards)
+    if (refusals.length > 0) return refused(...refusals)
     const principal = item.principal
     deps.use.grantPrincipal(principal, offered(item.uses, plan.origin), answerOf(given), { askedAtInstall: true })
     undo.push(() => { deps.use.forgetPrincipal(principal) })
@@ -268,6 +272,9 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   const restoreNames = keepPackage(deps, plan)
   if (restoreNames === undefined) return refused(notSaved())
   undo.push(restoreNames)
+  // The rules once more over every item, nothing awaited before the row's write: a standard that arrived during the waits above may refuse a use that was judged before, and would be live until the next change.
+  const lateRefusals = items.map((item) => refusedNow(item.declaration, deps.standards)).find((found) => found.length > 0)
+  if (lateRefusals !== undefined) return refused(...lateRefusals)
   // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they
   // kept. It comes off the list before the rows are written, so a crash between the two leaves no library beside an entry; the entry is
   // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
@@ -436,6 +443,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     if (!answer.accepted || request.signal?.aborted === true) return done({ outcome: 'cancelled' })
     const undo: (() => void | Promise<void>)[] = []
     handedOver = items.some((item) => item.declaration.type !== 'library')
+    const release = deps.registry.hold()
     try {
       const publisher = deps.publisher === undefined ? undefined : await deps.publisher(plan.origin, request.signal)
       const result = await write(deps, { plan, items: beside.items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher }, undo)
@@ -447,6 +455,8 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       console.warn(`[integrations] an install was taken back: ${String(error)}`)
       await takeBack(undo)
       return done(refused(notSaved()))
+    } finally {
+      release()
     }
   } finally {
     if (bundle !== undefined && !handedOver) {

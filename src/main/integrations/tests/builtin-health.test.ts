@@ -4,6 +4,8 @@ import type { NewBuiltIn, NewInstalled } from '../../../integrations/registry-ed
 import { setState } from '../../../integrations/registry-edit.js'
 import type { NymState } from '../../route/nym-status.js'
 import { createBuiltinHealth, nounFor } from '../builtin-health.js'
+import { integrationProblem } from '../integration-problems.js'
+import { createRemovalHold, heldCondition } from '../../integration-host/removal-hold.js'
 import { usesFactsOf } from '../uses-facts.js'
 import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
@@ -509,6 +511,32 @@ describe('the health of an installed integration with a host', () => {
     expect(of(entryOf(w).id)).toEqual({ status: 'needs-setup', reason: 'Could not start in the background', startFailed: true })
     w.hosted.set(principal, { status: 'needs-setup', reason: 'Waiting for a key' })
     expect(of(entryOf(w).id)).toEqual({ status: 'needs-setup', reason: 'Waiting for a key' })
+  })
+
+  it('says in its row and in the report that a principal the start holds back is not started, also when the integration is removed and added again', () => {
+    const w = withNode()
+    const of = healthOver(w)
+    const row = entryOf(w)
+    const principal = row.principal as string
+    const hold = createRemovalHold()
+    const condition = heldCondition(hold, () => undefined)
+    expect(condition(principal)).toBeUndefined()
+    hold.refuse(principal, 'Not started in this run: a rule of this version refused it.')
+    // The person removes it and adds it again: the removal's own hold comes and goes, and the start's stays.
+    hold.refuse(principal)
+    hold.allow(principal)
+    const held = condition(principal)
+    expect(held).toEqual({ status: 'needs-setup', reason: 'Not started in this run: a rule of this version refused it.', startFailed: true })
+    w.hosted.set(principal, held!)
+    expect(of(row.id)).toEqual(held)
+    expect(integrationProblem({ id: row.id, name: row.name, typeWords: 'network node', health: of(row.id) })).toMatchObject({ code: 'not-started', summary: 'An integration you installed (network node): Could not start.' })
+    // A removal alone leaves nothing to say, and the principal of a hold that is over says nothing again.
+    hold.refuse('removed')
+    expect(condition('removed')).toBeUndefined()
+    hold.allow('removed')
+    hold.refuse('over', 'Not started.')
+    hold.allow('over')
+    expect(condition('over')).toBeUndefined()
   })
 
   it('still needs setup for a use nothing answers when its host says nothing', () => {

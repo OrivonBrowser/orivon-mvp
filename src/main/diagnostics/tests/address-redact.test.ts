@@ -76,6 +76,28 @@ describe('redactAddresses', () => {
     expect(redactAddresses('')).toBe('')
   })
 
+  it('cuts the host a system error names without a scheme, and keeps this computer\'s own', () => {
+    expect(redactAddresses('getaddrinfo ENOTFOUND bank.example')).toBe('getaddrinfo ENOTFOUND ••••.example')
+    expect(redactAddresses('getaddrinfo EAI_AGAIN node.bank.example, retrying')).toBe('getaddrinfo EAI_AGAIN ••••.example, retrying')
+    expect(redactAddresses('connect ECONNREFUSED 203.0.113.9:443')).toBe('connect ECONNREFUSED ••••')
+    expect(redactAddresses('connect ECONNREFUSED 127.0.0.1:41234')).toBe('connect ECONNREFUSED 127.0.0.1:41234')
+    expect(redactAddresses('connect ETIMEDOUT localhost:3000')).toBe('connect ETIMEDOUT localhost:3000')
+    expect(redactAddresses('read ECONNRESET')).toBe('read ECONNRESET')
+    expect(redactAddresses('getaddrinfo ENOTFOUND ••••.example')).toBe('getaddrinfo ENOTFOUND ••••.example')
+  })
+
+  it('cuts the host a DNS query names after the codes Node\'s resolver throws for it, as it cuts any other system error\'s', () => {
+    for (const code of ['ENODATA', 'ESERVFAIL', 'EREFUSED', 'ETIMEOUT']) {
+      expect(redactAddresses(`queryTxt ${code} _dnslink.bank.example`)).toBe(`queryTxt ${code} ••••.example`)
+    }
+    expect(redactAddresses('queryTxt ENODATA _dnslink.bank.example, then queryA ESERVFAIL node.example')).toBe('queryTxt ENODATA ••••.example, then queryA ESERVFAIL ••••.example')
+    expect(redactAddresses('queryTxt ETIMEOUT localhost')).toBe('queryTxt ETIMEOUT localhost')
+  })
+
+  it('leaves a host written without a scheme anywhere else, which no word of a line tells from a file name', () => {
+    expect(redactAddresses('answered by bank.example and index.html')).toBe('answered by bank.example and index.html')
+  })
+
   describe('a name under a domain found for a proxy', () => {
     const LONG = 'a-found-domain-longer-than-any-kind-of-site'
     const found = (host: string): boolean => /\.(tunnelled|a-found-domain-longer-than-any-kind-of-site)\.?$/i.test(host)

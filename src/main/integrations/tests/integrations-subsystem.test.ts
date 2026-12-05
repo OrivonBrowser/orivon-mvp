@@ -32,7 +32,10 @@ describe('the integrations subsystem', () => {
     const userData = profile()
     const ctx = createSubsystemContext(appAt(userData))
     await runAfterReady([integrationsSubsystem], ctx)
-    expect(ctx.integrations?.entries().map((entry) => entry.id)).toEqual(expect.arrayContaining(['builtin:ipfs-node', 'builtin:helios', 'builtin:ens', 'builtin:nym', 'builtin:newtab']))
+    const ids = ctx.integrations?.entries().map((entry) => entry.id)
+    expect(ids).toEqual(expect.arrayContaining(['builtin:load-ipfs-node', 'builtin:helios', 'builtin:ens', 'builtin:nym', 'builtin:newtab']))
+    // The IPFS node is the packet of its package, added at a start like any installed integration: no built-in row stands for it.
+    expect(ids).not.toContain('builtin:ipfs-node')
     expect(ctx.integrations?.entries().every((entry) => entry.builtIn)).toBe(true)
     expect(existsSync(join(userData, 'integrations'))).toBe(false)
   })

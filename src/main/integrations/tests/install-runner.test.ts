@@ -12,9 +12,10 @@ import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { CANCEL } from '../install-prompt.js'
 import { createInstallRunner } from '../install-runner.js'
 import { createTurns } from '../turns.js'
-import type { InstallRunResult } from '../install-runner.js'
+import type { InstallRunDeps, InstallRunResult } from '../install-runner.js'
 import { ORIGIN, SCORE_BASE, TRADE, createRig, pressed, refusingNodes, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
+import { MODULES } from './plan-support.js'
 
 const rigs: Rig[] = []
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
@@ -285,6 +286,22 @@ describe('the offering site\'s bundle', () => {
     expect(refusalCodes(await made.runner.install({ hintedUrl: ORIGIN }))).toEqual(['not-saved'])
     expectUntouched(made)
   })
+
+  it('has the rules held to the standards for good only once the install is final, the standard taken back included', async () => {
+    const made = rig({ site: site() })
+    const real = made.integrations.grants.put.bind(made.integrations.grants)
+    const judged: Array<string | null> = []
+    made.integrations.grants.put = () => {
+      // The pass that judges for good asks to run while the install is under way: it waits, so it never sees a standard that is about to be taken back.
+      made.registry.whenFree(() => { judged.push(made.registry.view.lookup(TRADE)?.code ?? null) })
+      expect(judged).toEqual([])
+      throw new Error('disk full')
+    }
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    made.integrations.grants.put = real
+    expect(refusalCodes(result)).toEqual(['not-saved'])
+    expect(judged).toEqual([null])
+  })
 })
 
 describe('adding a name resolver', () => {
@@ -439,5 +456,55 @@ describe('the question about replacing the AI agent', () => {
     const refused = rig({ site: { integrations: [{ ...agent, hosting: 'data' }], files } })
     await createInstallRunner({ ...refused.deps, replaceOffer: none }).install({ hintedUrl: ORIGIN })
     expect(none).not.toHaveBeenCalled()
+  })
+})
+
+describe('the rules as they stand when the answers are written', () => {
+  // The plan allows both uses: PAY_0_1@bisq.eth is no code the browser holds, so it reaches no keys beside IPFS_0_1. A standard that defines it, arriving while the
+  // question is open, makes it one that reaches payments, and the rules refuse a code that can send data out beside it.
+  const uses = [{ code: 'PAY_0_1@bisq.eth', why: 'To pay.' }, { code: 'IPFS_0_1', why: 'To keep.' }]
+  const file = tradeFile()
+  const site = { integrations: [standardDeclaration(file, { uses })], files: { 'trade.json': file } }
+  const arrives = (made: Rig): InstallRunDeps['ask'] => async (caller, spec, signal) => {
+    expect(made.registry.install(MODULES.payments, { official: false, host: 'https://bisq.eth' }).ok).toBe(true)
+    return await made.deps.ask(caller, spec, signal)
+  }
+
+  it('writes both uses when no standard arrives while the question is open', async () => {
+    const made = rig({ site })
+    expect(await made.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(made.ledger.granted(principalOf('trade')).some((row) => row.code === 'IPFS_0_1')).toBe(true)
+  })
+
+  it('refuses an install whose answers the rules of that moment refuse, in the refusal\'s words, and writes no group of it', async () => {
+    const made = rig({ site })
+    const result = await createInstallRunner({ ...made.deps, ask: arrives(made) }).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['sends-out', 'sends-out'])
+    expect(result).toMatchObject({ outcome: 'refused', refusals: [{ words: expect.stringContaining('cannot use IPFS_0_1') }, { words: expect.stringContaining('(PAY_0_1@bisq.eth)') }] })
+    expect(made.ledger.granted(principalOf('trade'))).toEqual([])
+    expect(made.integrations.grants.get(principalOf('trade'))).toBeUndefined()
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.registry.view.lookup(TRADE)).toBeNull()
+  })
+
+  it('judges the answers again after the last wait before the rows are written: a standard that lands while the kinds are granted refuses the install, which takes everything back', async () => {
+    const withKind = { integrations: [standardDeclaration(file, { uses, capabilities: { secrets: {} } })], files: { 'trade.json': file } }
+    const made = rig({ site: withKind })
+    let landed = false
+    // The broker's registration is the wait the install makes after its last judgment of the answers: the standard arrives there.
+    const broker: InstallRunDeps['broker'] = { ...made.deps.broker, registerApp: async (...args) => {
+      if (!landed) {
+        landed = true
+        expect(made.registry.install(MODULES.payments, { official: false, host: 'https://bisq.eth' }).ok).toBe(true)
+      }
+      await made.deps.broker.registerApp(...args)
+    } }
+    const result = await createInstallRunner({ ...made.deps, broker }).install({ hintedUrl: ORIGIN })
+    expect(landed).toBe(true)
+    expect(refusalCodes(result)).toEqual(['sends-out', 'sends-out'])
+    expect(made.ledger.granted(principalOf('trade'))).toEqual([])
+    expect(made.integrations.grants.get(principalOf('trade'))).toBeUndefined()
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.registry.view.lookup(TRADE)).toBeNull()
   })
 })

@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import type { Integration } from '../../../contracts/index.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { clearMarkOf, fileLedger } from '../../integration-host/forget-ledger.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
@@ -13,108 +12,16 @@ import { VerifierStore } from '../../verifier/verifier-store.js'
 import { unowedPartitionOf } from '../hosted-partition.js'
 import { retiredSpaces } from '../../verifier/retired-spaces.js'
 import { ORIGIN, builtIn, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
-
-/** A node that declares a socket kind, so it opens connections of its own and its answers are checked against the website's tunnel. */
-const withNet = (declaration: Integration): Integration => ({ ...declaration, capabilities: { net: { https: { connect: ['node.example:443'] } } } })
-/** A node that also declares a port to listen on: it holds a port of its own, so it has one route. */
-const withListen = (declaration: Integration): Integration => ({ ...declaration, capabilities: { net: { ...declaration.capabilities?.net, tcp: { listen: { local: ['4001'] } } } } })
-/** A node that also connects to a program on this computer: its declaration reaches a node, whatever its rows say they read. */
-const withLocal = (declaration: Integration): Integration => ({ ...declaration, capabilities: { net: { ...declaration.capabilities?.net, tcp: { connect: ['localhost:5001'] } } } })
-import type { AcquireResult } from '../../integration-host/host-pool.js'
-import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
-import { createHostedProviders, hostedChannelsOf, hostedForgetsOf } from '../hosted-providers.js'
-import type { TunnelKind } from '../../route/route-state.js'
+import { createHostedProviders, hostedChannelsOf, hostedForgetsOf, hostedProvidersOf } from '../hosted-providers.js'
 import { setOwnRequests } from '../../route/own-requests.js'
 import type { OwnRequests } from '../../route/own-requests.js'
 import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import { configureNodeRoute } from '../../verifier/node-route.js'
 import { createStandardsService } from '../standards-service.js'
-import { createAgentModeStore } from '../../agent-floor/mode-store.js'
-import { modeOf, seatAgentAsks, seatAgentModes } from '../../agent-floor/seat.js'
-import type { AgentAsks } from '../../agent-floor/gate.js'
-import { agentSwitchChanged, seatAgentSwitch } from '../../integrations/agent-switch.js'
+import { READ, PRINCIPAL, OTHER, document, setup } from './hosted-providers-rig.js'
+import type { Routes } from './hosted-providers-rig.js'
 
-const READ = 'ETH_NET_0_1_READONLY'
-const PRINCIPAL = integrationPrincipal(ORIGIN, 'mine') ?? ''
-const OTHER = integrationPrincipal(ORIGIN, 'other') ?? ''
-
-interface Document {
-  readonly adapter: HostProcessAdapter
-  readonly sent: unknown[]
-  deliver: (message: unknown) => void
-  exit: () => void
-}
-
-/** What the pool forks: the few members of an adapter that the channel's hub uses, with a port it can be told apart by. */
-function document (): Document {
-  const listeners: { message: Array<(message: unknown) => void>, exit: Array<(code: number) => void> } = { message: [], exit: [] }
-  const sent: unknown[] = []
-  const adapter = {
-    port: { name: 'main end' },
-    exited: false,
-    pid: 4242,
-    opened: Promise.resolve({ ok: true }),
-    on: (event: 'message' | 'exit', listener: never) => { (listeners[event] as unknown[]).push(listener) },
-    postMessage: (message: unknown) => { sent.push(message) },
-    kill: () => {}
-  } as unknown as HostProcessAdapter
-  return { adapter, sent, deliver: (message) => { listeners.message.forEach((listener) => { listener(message) }) }, exit: () => { listeners.exit.forEach((listener) => { listener(0) }) } }
-}
-
-/** What the route hub answers for an origin: the apps routed, the profile a website runs in, and the tunnel each origin's traffic goes through. */
-interface Routes {
-  readonly apps?: readonly string[]
-  readonly profiles?: Readonly<Record<string, string>>
-  readonly kinds?: Readonly<Record<string, string>>
-}
-
-function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, local?: boolean, authorized?: true, spacesFile?: string, replaceSalt?: () => void } = {}) {
-  const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
-  service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
-  const node = withNet(nodeDeclaration('mine', [READ]))
-  service.install(installed(options.listens === true ? withListen(node) : options.local === true ? withLocal(node) : node, READ))
-  const standards = createStandardsService({ now: Date.now })
-  const doc = document()
-  const observers: Array<(principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown> = []
-  const started: Principal[] = []
-  const startedRoutes: Array<'nym' | 'socks5' | 'integration' | undefined> = []
-  let routeStarted: 'nym' | 'socks5' | 'integration' | undefined
-  const lacks: Array<{ principal: Principal, code: string, missing: readonly string[] }> = []
-  const log: string[] = []
-  const levels: string[] = []
-  const ctx = {
-    integrations: service,
-    broker: { use: { handleForPrincipal: () => null, authorizePrincipal: (caller: Principal, code: string, fn: string) => { if (options.authorized !== true) throw new Error('not reached'); return { caller, code, fn, deadlineAt: Infinity, stillGranted: () => true, signal: new AbortController().signal, release: () => {} } }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
-    ...(options.routes === undefined ? {} : {
-      routes: {
-        hub: {
-          isApp: (origin: string) => options.routes?.apps?.includes(origin) === true,
-          isRouted: (origin: string) => options.routes?.apps?.includes(origin) === true || options.routes?.kinds?.[origin] !== undefined,
-          profileFor: (origin: string) => options.routes?.profiles?.[origin],
-          kindOf: (origin: string) => options.routes?.kinds?.[origin],
-          // An integration's own host leaves where its offering origin does; the test's integrations are all offered from `ORIGIN`.
-          hostKindOf: (principal: string) => options.routes?.kinds?.[principal.slice('integration:'.length, principal.indexOf('#'))]
-        }
-      }
-    }),
-    integrationHost: {
-      onFork: (observer: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => unknown) => { observers.push(observer) },
-      functionsFrom: () => {},
-      lifetime: {
-        noteLack: (principal: Principal, code: string, missing: readonly string[]) => { lacks.push({ principal, code, missing }) },
-        backgroundEnded: () => {},
-        strike: (principal: Principal, _kind: string, reason: string) => { log.push(`[integration-host] ${principal}: ${reason}`) }
-      },
-      start: async (principal: Principal, route?: 'nym' | 'socks5' | 'integration'): Promise<AcquireResult> => { started.push(principal); startedRoutes.push(route); routeStarted = route; return { ok: true, adapter: doc.adapter } },
-      principalOfPort: () => 'ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL,
-      routeOfPort: () => routeStarted
-    }
-  } as unknown as SubsystemContext
-  const hosted = createHostedProviders(ctx, standards, (message, level) => { log.push(message); levels.push(level ?? 'warn') }, undefined, options.spacesFile, options.replaceSalt)
-  const row = (id: string) => service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
-  return { hosted, standards, doc, observers, started, startedRoutes, lacks, log, levels, row, service }
-}
 
 describe('the providers of integrations that run in a host of their own', () => {
   it('make one for an installed page declaration, named by its principal and answering the module codes it provides', () => {
@@ -257,6 +164,30 @@ describe('the channel of a host', () => {
     expect(hostedChannelsOf(standards)).toBe(hosted.hub)
   })
 
+  it('makes the providers of a standards service once, so the hub an early ask makes is the one the later wiring takes', () => {
+    const standards = createStandardsService({ now: Date.now })
+    let forks = 0
+    const ctx = { integrations: { entries: () => [] }, integrationHost: { onFork: () => { forks += 1 }, functionsFrom: () => {} } } as unknown as SubsystemContext
+    expect(hostedChannelsOf(standards)).toBeUndefined()
+    const first = hostedProvidersOf(ctx, standards)
+    expect(hostedChannelsOf(standards)).toBe(first.hub)
+    expect(hostedProvidersOf(ctx, standards)).toBe(first)
+    expect(forks).toBe(1)
+  })
+
+  it('makes the providers with the wiring of the ask that makes them, so the ledger of what the hosts were handed is the one an early ask gave, and a later ask changes nothing', () => {
+    retiredSpaces.listen(undefined)
+    retiredSpaces.listenHanded(undefined)
+    const spacesFile = join(mkdtempSync(join(tmpdir(), 'orivon-hosted-wiring-')), 'handed-spaces.json')
+    const standards = createStandardsService({ now: Date.now })
+    const ctx = { integrations: { entries: () => [] }, integrationHost: { onFork: () => {}, functionsFrom: () => {} } } as unknown as SubsystemContext
+    const first = hostedProvidersOf(ctx, standards, { spacesFile })
+    expect(hostedProvidersOf(ctx, standards, {})).toBe(first)
+    expect(existsSync(clearMarkOf(spacesFile))).toBe(false)
+    forgetEvents.clearing()
+    expect(existsSync(clearMarkOf(spacesFile))).toBe(true)
+  })
+
   it('tells the integration\'s lifetime what its document lacks of a group it gave in part, and takes the note back once a document provides the code whole', () => {
     const { doc, observers, lacks } = setup()
     observers[0]?.(PRINCIPAL, doc.adapter)
@@ -291,6 +222,50 @@ describe('the channel of a host', () => {
     observers[0]?.(integrationPrincipal(ORIGIN, 'gone') ?? '', doc.adapter)
     expect(log.join()).toContain('has no channel')
     await expect(hosted.hub.channelFor(PRINCIPAL)).rejects.toMatchObject({ code: 'unavailable' })
+  })
+})
+
+describe('a host the hub is asked to start before the pool of hosts is published', () => {
+  it('is refused with a line in the log that says the pool is not published, never silently', async () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const log: string[] = []
+    const hosted = createHostedProviders({ integrations: service } as unknown as SubsystemContext, createStandardsService({ now: Date.now }), (message) => { log.push(message) })
+    await expect(hosted.hub.channelFor(PRINCIPAL)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(log).toEqual([`[integration-host] ${PRINCIPAL}: its host was not started (unknown): the pool of hosts is not published yet`])
+  })
+
+  it('names the host by its kind and a hash of the run in a private session, never by the site that offered it', async () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: true, log: () => {} })
+    const log: string[] = []
+    const hosted = createHostedProviders({ integrations: service, privateSession: true } as unknown as SubsystemContext, createStandardsService({ now: Date.now }), (message) => { log.push(message) })
+    await expect(hosted.hub.channelFor(PRINCIPAL)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(log).toHaveLength(1)
+    expect(log[0]).toMatch(/^\[integration-host\] integration [0-9a-f]{8}: its host was not started \(unknown\): the pool of hosts is not published yet$/)
+    expect(log[0]).not.toContain(ORIGIN)
+  })
+})
+
+describe('the failed calls of a host in a private session', () => {
+  const SITE_HOST = new URL(ORIGIN).host
+
+  it('are written with the host\'s kind and the hash of the run, for a host the site runs for itself as for an installed one', async () => {
+    const failing = async (privateSession: boolean) => {
+      const { hosted, doc, observers, log } = setup({ ownerOfPort: PRINCIPAL, privateSession })
+      observers[0]?.(PRINCIPAL, doc.adapter)
+      doc.deliver({ type: 'ready', provides: [READ] })
+      const asked = hosted.hub.channelFor(PRINCIPAL).then(async (channel) => await channel.call({ code: 'ETH_NET_0_1', fn: 'chainId', args: [], depth: 1, deadlineAt: Date.now() + 1_000, signal: new AbortController().signal, serves: { caller: 'https://asker.test', depth: 1, deadlineAt: Date.now() + 1_000 } }))
+      asked.catch(() => {})
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      const call = doc.sent.find((message) => (message as { type?: unknown }).type === 'call') as { id: number } | undefined
+      doc.deliver({ type: 'reply', id: call?.id ?? 0, ok: false, code: 'invalid' })
+      await expect(asked).rejects.toMatchObject({ code: 'invalid' })
+      return log.filter((line) => line.includes('failed'))
+    }
+    const hidden = await failing(true)
+    expect(hidden).toHaveLength(1)
+    expect(hidden[0]).toMatch(/^\[integration-host\] integration [0-9a-f]{8} ETH_NET_0_1_READONLY\.chainId failed \(invalid\)$/)
+    expect(hidden[0]).not.toContain(SITE_HOST)
+    expect((await failing(false))[0]).toContain(PRINCIPAL)
   })
 })
 
@@ -583,191 +558,5 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(routeAsked).toBeUndefined()
     expect(await asked({}, { caller: 'internal:verifier', onBehalfOf: 'load of shop.sol' })).toEqual({ reached: true, outcome: 'answered' })
     expect(routeAsked).toBeUndefined()
-  })
-})
-
-describe('the channel of an AI agent\'s host', () => {
-  const agent = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'IPFS_0_1', why: 'Keeps a note.' }] } as const
-  const AGENT = integrationPrincipal(ORIGIN, 'helper') ?? ''
-  const PLAN = [{ code: 'IPFS_0_1', fn: 'add', why: 'Keep the note' }]
-  const answersOf = (sent: readonly unknown[]): unknown[] => sent.filter((message) => (message as { type?: unknown }).type === 'answer')
-
-  afterEach(() => {
-    seatAgentAsks(undefined)
-    seatAgentSwitch({ get: () => false, set: () => {} })
-    agentSwitchChanged()
-  })
-
-  function agentRig (answer: 'go' | 'not-now') {
-    const cards: unknown[] = []
-    const asks: AgentAsks = { planCard: async (card) => { cards.push(card); return answer }, confirm: async () => 'confirm' }
-    seatAgentAsks(asks)
-    seatAgentSwitch({ get: () => true, set: () => {} })
-    const made = setup({ ownerOfPort: AGENT as Principal })
-    expect(made.service.install(installed(agent, 'ai-agent')).ok).toBe(true)
-    made.observers[0]?.(AGENT as Principal, made.doc.adapter)
-    return { ...made, cards }
-  }
-
-  it('draws the plan card for a plan the agent declares, from the registry\'s record of what it is, and answers when the person goes ahead', async () => {
-    const { doc, cards } = agentRig('go')
-    doc.deliver({ type: 'plan', id: 1, steps: PLAN })
-    await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
-    expect(answersOf(doc.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: undefined }])
-    expect(cards).toHaveLength(1)
-    expect(cards[0]).toMatchObject({ agent: 'Helper', changed: false })
-  })
-
-  it('answers denied to a plan the person does not accept', async () => {
-    const { doc } = agentRig('not-now')
-    doc.deliver({ type: 'plan', id: 1, steps: PLAN })
-    await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
-    expect(answersOf(doc.sent)).toEqual([{ type: 'answer', id: 1, ok: false, code: 'denied' }])
-  })
-
-  describe('in the mode the person chose for it', () => {
-    afterEach(() => { seatAgentModes(undefined) })
-
-    const seated = (mode: 'plan' | 'auto'): void => {
-      const store = createAgentModeStore({ path: join(mkdtempSync(join(tmpdir(), 'orivon-hosted-modes-')), 'agent-modes.json'), isAgent: (principal) => principal === AGENT })
-      seatAgentModes(store)
-      expect(store.setMode(AGENT, mode).ok).toBe(true)
-    }
-
-    it('reads the mode at the plan: in Plan the card has the three presses, and the third moves the agent to Edit automatically in the seated store', async () => {
-      const cards: Array<{ mode?: string }> = []
-      seatAgentAsks({ planCard: async (card) => { cards.push(card); return 'go-edits' }, confirm: async () => 'confirm' })
-      seatAgentSwitch({ get: () => true, set: () => {} })
-      const made = setup({ ownerOfPort: AGENT as Principal })
-      expect(made.service.install(installed(agent, 'ai-agent')).ok).toBe(true)
-      made.observers[0]?.(AGENT as Principal, made.doc.adapter)
-      seated('plan')
-      made.doc.deliver({ type: 'plan', id: 1, steps: [{ code: 'IPFS_0_1', fn: 'get', why: 'Read' }] })
-      await vi.waitFor(() => { expect(answersOf(made.doc.sent)).toHaveLength(1) })
-      expect(answersOf(made.doc.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: undefined }])
-      expect(cards).toHaveLength(1)
-      expect(cards[0]?.mode).toBe('plan')
-      expect(modeOf(AGENT)).toBe('edits')
-    })
-
-    it('answers a plan in Auto with no card, and leaves the mode as it was', async () => {
-      const cards: unknown[] = []
-      seatAgentAsks({ planCard: async (card) => { cards.push(card); return 'go' }, confirm: async () => 'confirm' })
-      seatAgentSwitch({ get: () => true, set: () => {} })
-      const made = setup({ ownerOfPort: AGENT as Principal })
-      expect(made.service.install(installed(agent, 'ai-agent')).ok).toBe(true)
-      made.observers[0]?.(AGENT as Principal, made.doc.adapter)
-      seated('auto')
-      made.doc.deliver({ type: 'plan', id: 1, steps: PLAN })
-      await vi.waitFor(() => { expect(answersOf(made.doc.sent)).toHaveLength(1) })
-      expect(answersOf(made.doc.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: undefined }])
-      expect(cards).toEqual([])
-      expect(modeOf(AGENT)).toBe('auto')
-    })
-  })
-
-  describe('agent.mode', () => {
-    afterEach(() => { seatAgentModes(undefined) })
-
-    function modeRig () {
-      const store = createAgentModeStore({ path: join(mkdtempSync(join(tmpdir(), 'orivon-hosted-modes-')), 'agent-modes.json'), isAgent: (principal) => principal === AGENT })
-      seatAgentModes(store)
-      seatAgentSwitch({ get: () => true, set: () => {} })
-      const made = setup({ ownerOfPort: AGENT as Principal })
-      expect(made.service.install(installed(agent, 'ai-agent')).ok).toBe(true)
-      made.observers[0]?.(AGENT as Principal, made.doc.adapter)
-      return { ...made, store }
-    }
-    const valuesOf = (sent: readonly unknown[]): unknown[] => answersOf(sent).map((answer) => (answer as { value?: unknown }).value)
-
-    it('answers the mode the seat holds for this agent, read at each request, and sets nothing', async () => {
-      const { doc, store } = modeRig()
-      doc.deliver({ type: 'mode', id: 1 })
-      await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
-      expect(store.setMode(AGENT, 'plan').ok).toBe(true)
-      doc.deliver({ type: 'mode', id: 2 })
-      await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(2) })
-      expect(store.setMode(AGENT, 'edits').ok).toBe(true)
-      doc.deliver({ type: 'mode', id: 3 })
-      await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(3) })
-      expect(valuesOf(doc.sent)).toEqual(['manual', 'plan', 'edits'])
-      expect(modeOf(AGENT)).toBe('edits')
-    })
-
-    it('answers Manual while the seat holds no store, as the gate treats the agent', async () => {
-      const { doc } = modeRig()
-      seatAgentModes(undefined)
-      doc.deliver({ type: 'mode', id: 1 })
-      await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
-      expect(valuesOf(doc.sent)).toEqual(['manual'])
-    })
-
-    it('refuses a host whose row is no agent\'s with denied and a line in the log, and answers it no mode', async () => {
-      seatAgentModes(createAgentModeStore({ path: join(mkdtempSync(join(tmpdir(), 'orivon-hosted-modes-')), 'agent-modes.json'), isAgent: () => true }))
-      const { doc, observers, log } = setup()
-      observers[0]?.(PRINCIPAL, doc.adapter)
-      doc.deliver({ type: 'mode', id: 1 })
-      await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
-      expect(answersOf(doc.sent)).toEqual([{ type: 'answer', id: 1, ok: false, code: 'denied' }])
-      expect(log.some((line) => line.includes('not an AI agent'))).toBe(true)
-    })
-  })
-
-  it('refuses a plan from a host whose row is no agent\'s, whatever it says of itself, and asks the person nothing', async () => {
-    const cards: unknown[] = []
-    seatAgentAsks({ planCard: async (card) => { cards.push(card); return 'go' }, confirm: async () => 'confirm' })
-    const { doc, observers, log } = setup()
-    observers[0]?.(PRINCIPAL, doc.adapter)
-    doc.deliver({ type: 'plan', id: 1, steps: [{ code: READ, fn: 'chainId', why: 'x' }] })
-    await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
-    expect(answersOf(doc.sent)).toEqual([{ type: 'answer', id: 1, ok: false, code: 'denied' }])
-    expect(cards).toEqual([])
-    expect(log.some((line) => line.includes('not an AI agent'))).toBe(true)
-  })
-})
-
-describe('a document that leaves a whole group out of a code it provides', () => {
-  const WIDE = integrationPrincipal(ORIGIN, 'wide') ?? ''
-  const ETH = 'ETH_NET_0_1'
-  const never = new AbortController().signal
-
-  /** A node declared for both groups of the code, its host ready, and its page said what it lacks. */
-  function readyNode (lacking: readonly string[]) {
-    const made = setup({ ownerOfPort: WIDE })
-    expect(made.service.install(installed(withNet(nodeDeclaration('wide', [ETH])), ETH)).ok).toBe(true)
-    const provider = made.hosted.providerFor(made.row('wide') ?? (() => { throw new Error('no row') })())
-    if (provider === undefined) throw new Error('no provider')
-    made.standards.providers.add(provider)
-    made.observers[0]?.(WIDE, made.doc.adapter)
-    if (lacking.length > 0) made.doc.deliver({ type: 'lacks', code: ETH, missing: lacking })
-    made.doc.deliver({ type: 'ready', provides: [ETH] })
-    return made
-  }
-
-  /** The walk over that provider and a second one that answers anything. */
-  async function walkOf (lacking: readonly string[], fn: string, args: readonly unknown[]) {
-    const made = readyNode(lacking)
-    const next: string[] = []
-    made.standards.providers.add({ id: 'next', name: 'next', where: 'here', codes: [ETH], servesTunnel: true, call: async (_code, called) => { next.push(called); return called === 'chainId' ? 1 : 'sent' } })
-    const walk = made.standards.router.forBroker.call({ caller: 'https://shop.example', depth: 1, deadlineAt: Date.now() + 5_000, code: ETH, fn, args: [...args] }, never)
-    const outcome = walk.then((value) => ({ value }), (error: { code?: string }) => ({ code: error.code ?? 'failed' }))
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    const sent = made.doc.sent.filter((message): message is { type: 'call', id: number } => (message as { type?: string }).type === 'call')
-    if (sent.length > 0) made.doc.deliver({ type: 'reply', id: sent[0]?.id ?? 0, ok: true, value: 7 })
-    return { reached: sent.length, next, outcome: await outcome, lacks: made.lacks }
-  }
-
-  it('is asked for the groups it gave, and leaves a write of the group it left out to the next provider as a read is left', async () => {
-    const read = await walkOf(['sendRawTransaction'], 'chainId', [])
-    expect(read).toMatchObject({ reached: 1, next: [], outcome: { value: 7 } })
-    const write = await walkOf(['sendRawTransaction'], 'sendRawTransaction', [new Uint8Array(4)])
-    expect(write).toMatchObject({ reached: 0, next: ['sendRawTransaction'], outcome: { value: 'sent' } })
-    expect(write.lacks).toEqual([{ principal: WIDE, code: ETH, missing: [] }])
-  })
-
-  it('provides nothing of the code when it gave part of a group, and the lifetime is told', async () => {
-    const made = readyNode(['getProof'])
-    expect((await made.hosted.hub.channelFor(WIDE)).provided()).toEqual([])
-    expect(made.lacks).toEqual([{ principal: WIDE, code: ETH, missing: ['getProof'] }])
   })
 })

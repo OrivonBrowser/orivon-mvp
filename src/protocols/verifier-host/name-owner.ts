@@ -58,7 +58,7 @@ export async function nameOwner (request: NameOwnerRequest, sources: NameOwnerSo
   const served = request.name.length > MAX_ADDRESS_NAME ? undefined : sources.registry.addresses.servedName(request.name)
   if (served === undefined || served.namespace !== '.eth') return refuse('that is not a name this build reads an owner for')
   const fixture = sources.fixture?.(request.name)
-  if (fixture !== undefined) return { ok: true, owner: fixture.owner, wrapped: false, registry: 'v1', entry: request.name, ipnsKey: fixture.ipnsKey, provenance: { by: 'fixture', proven: true } }
+  if (fixture !== undefined) return { ok: true, owner: fixture.owner, wrapped: false, registry: 'v1', entry: served.name, ipnsKey: fixture.ipnsKey, provenance: { by: 'fixture', proven: true } }
   try {
     const owner = await readNameOwner(request.name, sources.ethNet, cancelled)
     const key = await keyOf(request.name, sources.registry, cancelled)

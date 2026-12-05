@@ -15,7 +15,7 @@ import { openFromIndex, openIntegrations } from '../support/integrations-page-su
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { rowIds, startInstall } from './install-seam-support.js'
@@ -44,7 +44,7 @@ it('[app:protocol-install-names-every-scheme-and-asks-before-taking-links] a pro
         many: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.many.example', protocolName: NAME_MANY, schemes: SCHEMES })),
         over: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.over.example', protocolName: NAME_MANY, schemes: [...SCHEMES, 'fixninth'] }))
       }, {})
-      app = await launchPhase(rig, { names: { [SITE_MANY]: 'many', [SITE_OVER]: 'over' }, env: { ORIVON_TEST_SYSTEM_LINK_APPS: `${HELD}=${SYSTEM_APP},${UNKNOWN}=?` } })
+      app = await launchPhase(rig, { names: { [SITE_MANY]: 'many', [SITE_OVER]: 'over' }, owners: ownedByPublisher(SITE_MANY, SITE_OVER), env: { ORIVON_TEST_SYSTEM_LINK_APPS: `${HELD}=${SYSTEM_APP},${UNKNOWN}=?` } })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)

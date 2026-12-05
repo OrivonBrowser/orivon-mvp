@@ -15,7 +15,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, run
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { btcNodeSiteFiles } from '../apps/integrations/node-pages/btc-site.mjs'
 import { seam } from './channel-support.js'
@@ -46,7 +46,7 @@ it('[app:integration-host-secrets-are-its-principals] a page host is refused sec
   await runPhase('host-secrets', async (check) => {
     const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: 'http://127.0.0.1:9' })) }, {})
     try {
-      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, env: KEYRING })
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE), env: KEYRING })
       try {
         await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.secrets-host', 'Bitcoin node site')))
         const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])

@@ -8,6 +8,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { USE_LIMITS } from '../../../contracts/index.js'
 import { fail } from '../../errors.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
+import { NO_DAILY_LIMIT, budgetOfGrant } from '../../grants/code-grant-storage.js'
 import { extensionPrincipal, integrationPrincipal } from '../../policy/principal.js'
 import type { CodeGrantAnswer } from '../../use-contracts.js'
 import { createUseCapability } from '../use.js'
@@ -76,6 +77,61 @@ describe('the doors that take the principal of an integration', () => {
     expect(ledger.has(SITE, NET, 'read')).toBe(true)
   })
 
+  it('puts back a group that revokePrincipal took, also of a code nothing defines now, as a remembered grant asked at install, and no other row', () => {
+    const { use, ledger } = build()
+    use.grantPrincipal(INTEGRATION, use.plan(SITE, [NET]), { decision: 'remembered', groups: [{ code: NET, groups: ['read', 'broadcast'] }] })
+    expect(use.revokePrincipal(INTEGRATION, NET, 'read')).toBe(true)
+    expect(ledger.has(INTEGRATION, NET, 'read')).toBe(false)
+    use.restorePrincipal(INTEGRATION, NET, ['read'], {})
+    expect(ledger.has(INTEGRATION, NET, 'read')).toBe(true)
+    expect(ledger.get(INTEGRATION, NET, 'read')).toMatchObject({ duration: 'remembered', askedAtInstall: true })
+    // A code the registry holds no definition of cannot be granted through the plan, and can be put back.
+    expect(ledger.has(INTEGRATION, 'XMR_0_1', 'read')).toBe(false)
+    use.restorePrincipal(INTEGRATION, 'XMR_0_1', ['read'], {})
+    expect(ledger.has(INTEGRATION, 'XMR_0_1', 'read')).toBe(true)
+    expect(ledger.has(SITE, NET, 'read')).toBe(false)
+  })
+
+  it('puts a group back with the daily budget the caller names, and one it names none for with the default of an integration, which is no limit and is not written', () => {
+    const { use, ledger } = build()
+    use.grantPrincipal(INTEGRATION, use.plan(SITE, [NET]), { decision: 'remembered', groups: [{ code: NET, groups: ['read', 'broadcast'] }] })
+    expect(ledger.setDailyBudget(INTEGRATION, NET, 'read', 100)).toBe(true)
+    const held = use.grantedPrincipal(INTEGRATION)
+    expect(held.map((row) => `${row.group} ${String(row.dailyBudget)}`).sort()).toEqual(['broadcast undefined', 'read 100'])
+    for (const group of ['read', 'broadcast']) expect(use.revokePrincipal(INTEGRATION, NET, group)).toBe(true)
+    expect(use.grantedPrincipal(INTEGRATION)).toEqual([])
+    use.restorePrincipal(INTEGRATION, NET, ['read', 'broadcast'], { read: 100 })
+    expect(ledger.get(INTEGRATION, NET, 'read')?.dailyBudget).toBe(100)
+    expect(ledger.get(INTEGRATION, NET, 'broadcast')?.dailyBudget).toBeUndefined()
+    expect(budgetOfGrant(ledger.get(INTEGRATION, NET, 'broadcast') ?? { principal: INTEGRATION })).toBe(NO_DAILY_LIMIT)
+    use.revokePrincipal(INTEGRATION, NET, 'read')
+    use.restorePrincipal(INTEGRATION, NET, ['read'], { read: NO_DAILY_LIMIT })
+    expect(ledger.get(INTEGRATION, NET, 'read')?.dailyBudget).toBe(NO_DAILY_LIMIT)
+  })
+
+  it('keeps the figure of a group the ledger holds again by then, whatever figure the caller names, and puts back nothing for a budget that is none', () => {
+    const { use, ledger } = build()
+    use.grantPrincipal(INTEGRATION, use.plan(SITE, [NET]), allowRead)
+    expect(ledger.setDailyBudget(INTEGRATION, NET, 'read', 10)).toBe(true)
+    use.restorePrincipal(INTEGRATION, NET, ['read'], { read: 100 })
+    expect(ledger.get(INTEGRATION, NET, 'read')?.dailyBudget).toBe(10)
+    use.revokePrincipal(INTEGRATION, NET, 'read')
+    expect(() => { use.restorePrincipal(INTEGRATION, NET, ['read'], { read: 0 }) }).toThrow(expect.objectContaining({ code: 'invalid' }))
+    expect(ledger.has(INTEGRATION, NET, 'read')).toBe(false)
+  })
+
+  it('puts back only the groups the ledger does not hold, so a grant given this time between the passes stays this time, with its own figure', () => {
+    const { use, ledger } = build()
+    use.grantPrincipal(INTEGRATION, use.plan(SITE, [NET]), { decision: 'remembered', groups: [{ code: NET, groups: ['read', 'broadcast'] }] })
+    for (const group of ['read', 'broadcast']) use.revokePrincipal(INTEGRATION, NET, group)
+    ledger.grant(INTEGRATION, NET, ['read'], { duration: 'this-time', budgets: { read: 10 } })
+    const given = ledger.get(INTEGRATION, NET, 'read')
+    use.restorePrincipal(INTEGRATION, NET, ['read', 'broadcast'], { read: 100, broadcast: 7 })
+    expect(ledger.get(INTEGRATION, NET, 'read')).toBe(given)
+    expect(ledger.get(INTEGRATION, NET, 'read')).toMatchObject({ duration: 'this-time', askedAtInstall: false, dailyBudget: 10 })
+    expect(ledger.get(INTEGRATION, NET, 'broadcast')).toMatchObject({ duration: 'remembered', askedAtInstall: true, dailyBudget: 7 })
+  })
+
   it('ends the grants of an integration given only this time at the end of its visit, and not its site\'s or the remembered ones', () => {
     const { use, ledger } = build()
     use.grant(SITE, use.plan(SITE, [NET]), { decision: 'this-time', groups: [{ code: NET, groups: ['read'] }] })
@@ -101,10 +157,12 @@ describe('the doors that take the principal of an integration', () => {
     expect(use.integrationPrincipals()).toEqual([other])
   })
 
-  it.each([SITE, 'internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j, in both doors', (principal) => {
+  it.each([SITE, 'internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs', 'integration:not-an-origin#x', '', 'chrome-extension://abc'])('throws internal for %j, in every door', (principal) => {
     const { use } = build()
     const plan = use.plan(SITE, [NET])
     expect(() => { use.grantPrincipal(principal, plan, allowRead) }).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => { use.restorePrincipal(principal, NET, ['read'], {}) }).toThrow(expect.objectContaining({ code: 'internal' }))
+    expect(() => { use.grantedPrincipal(principal) }).toThrow(expect.objectContaining({ code: 'internal' }))
     expect(() => { use.forgetPrincipal(principal) }).toThrow(expect.objectContaining({ code: 'internal' }))
     expect(() => { use.endIntegrationVisit(principal) }).toThrow(expect.objectContaining({ code: 'internal' }))
   })
@@ -234,7 +292,7 @@ describe('who may open them', () => {
     const transport = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'transport')
     const files = sources(transport)
     expect(files.length).toBeGreaterThan(5)
-    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|revokePrincipal|endIntegrationVisit|forgetCodeEverywhere|holders|integrationPrincipals|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
+    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|revokePrincipal|restorePrincipal|grantedPrincipal|endIntegrationVisit|forgetCodeEverywhere|holders|integrationPrincipals|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
     expect(offenders).toEqual([])
   })
 })

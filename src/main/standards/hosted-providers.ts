@@ -19,6 +19,7 @@ import { forgetEvents } from '../verifier/forget-events.js'
 import { retiredSpaces } from '../verifier/retired-spaces.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
 import type { HostLogSink } from '../integration-host/channel.js'
+import { hostLabel, labelledSink } from '../integration-host/host-label.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -47,6 +48,7 @@ export interface HostedProviders {
 }
 
 const hubs = new WeakMap<StandardsService, ChannelHub>()
+const made = new WeakMap<StandardsService, HostedProviders>()
 
 const senders = new WeakMap<StandardsService, ForgetSender>()
 
@@ -58,6 +60,26 @@ export const hostedForgetsOf = (standards: StandardsService): Pick<ForgetSender,
 
 /** The channels of the hosts started for `standards`: an install tests a node through one, and a test build asks a host directly rather than through the router. */
 export const hostedChannelsOf = (standards: StandardsService): Pick<ChannelHub, 'channelFor' | 'expecting'> | undefined => hubs.get(standards)
+
+/** What the bookkeeping of the spaces handed to hosts is wired from (`hosted-wiring.ts`): the sender that tells a host what was retired, and the names of the spaces a call is kept in. */
+export interface HostedWiring {
+  readonly partitionOf?: IntegrationProviderOptions['partitionOf']
+  readonly spacesFile?: string
+  readonly replaceSalt?: () => void
+}
+
+/**
+ * The providers of `standards`, made on the first ask and the same ones after: the install of the packages a build carries tests each node in a host, through this hub, before
+ * the rest of the start has wired the standards, and the wiring then takes the hub that test used, so one host is never reached through two hubs. The ask that makes them gives the
+ * `wiring` they are made with, so it is the same whichever ask comes first.
+ */
+export function hostedProvidersOf (ctx: SubsystemContext, standards: StandardsService, wiring: HostedWiring = {}): HostedProviders {
+  const held = made.get(standards)
+  if (held !== undefined) return held
+  const created = createHostedProviders(ctx, standards, undefined, wiring.partitionOf, wiring.spacesFile, wiring.replaceSalt)
+  made.set(standards, created)
+  return created
+}
 
 /** For each module code a declaration provides, the groups of functions the codes it names cover: a profile covers fewer than its module. */
 export function groupsProvided (provided: readonly string[], view: Pick<StandardRegistryView, 'groupsFor'>): Readonly<Record<string, readonly string[]>> {
@@ -116,7 +138,9 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
 }
 
 /** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
-export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf'], spacesFile?: string, replaceSalt?: () => void): HostedProviders {
+export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, sink: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf'], spacesFile?: string, replaceSalt?: () => void): HostedProviders {
+  // The hub, its failure logs and the strikes say their lines through this: a private session's carry the host's label, never the site that offered it.
+  const log = labelledSink(sink, ctx.privateSession)
   const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => entry.principal === principal)
   // What an integration did that the standard does not allow counts against it; the hosts' lifetime is published after the standards, so it is read here.
   const strike = (principal: string, reason: string): void => {
@@ -152,7 +176,12 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   forgetEvents.onCleared(() => { forgets.retiredAll() })
   const hub = createChannelHub({
     forgets,
-    start: async (principal, route) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal, route),
+    start: async (principal, route) => {
+      if (ctx.integrationHost !== undefined) return await ctx.integrationHost.start(principal, route)
+      // No pool to decide and log: the refusal is told here.
+      log(`[integration-host] ${hostLabel(principal, ctx.privateSession)}: its host was not started (unknown): the pool of hosts is not published yet`)
+      return { ok: false, reason: 'unknown' }
+    },
     principalOfPort: (port) => ctx.integrationHost?.principalOfPort(port),
     routeOfPort: (port) => ctx.integrationHost?.routeOfPort(port),
     broker: () => ctx.broker?.use,

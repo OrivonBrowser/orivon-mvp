@@ -76,6 +76,34 @@ describe('the sites a profile has tried to add', () => {
     expect(JSON.parse(readFileSync(fileOf(userData), 'utf8')).origins).toEqual([`${SITE} refused-error 3`])
   })
 
+  it('does not count a try that got no answer from a source, so a site is tried at every start while its source is silent', () => {
+    const userData = profile()
+    for (const _ of [1, 2, 3, 4]) {
+      expect(open(userData).mayTry(SITE)).toBe(true)
+      const record = open(userData)
+      expect(record.start(SITE)).toBe(true)
+      expect(record.triesOf(SITE)).toBe(0)
+      expect(record.finish(SITE, 'refused-provider-silent', false)).toBe(true)
+      expect(open(userData).triesOf(SITE)).toBe(0)
+    }
+    expect(open(userData).outcomeOf(SITE)).toBe('refused-provider-silent')
+    expect(JSON.parse(readFileSync(fileOf(userData), 'utf8')).origins).toEqual([`${SITE} refused-provider-silent 0`])
+  })
+
+  it('keeps the tries that were counted before a try that got no answer, so a third counted try is still allowed and a fourth is not', () => {
+    const userData = profile()
+    tryOnce(userData, SITE, 'refused-error')
+    tryOnce(userData, SITE, 'refused-error')
+    const record = open(userData)
+    record.start(SITE)
+    record.finish(SITE, 'refused-provider-silent', false)
+    expect(open(userData).triesOf(SITE)).toBe(2)
+    expect(open(userData).mayTry(SITE)).toBe(true)
+    tryOnce(userData, SITE, 'refused-error')
+    expect(open(userData).triesOf(SITE)).toBe(3)
+    expect(open(userData).mayTry(SITE)).toBe(false)
+  })
+
   it('does not count a try that ended in a passing refusal or a cancel, so a site is tried at every start however many of them there were', () => {
     const userData = profile()
     for (let start = 1; start <= MAX_PREINSTALL_TRIES * 4; start++) {

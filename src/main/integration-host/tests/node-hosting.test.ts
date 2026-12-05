@@ -70,7 +70,7 @@ describe('a component node started for the tests of an install', () => {
 
   it('is started from the host\'s own document with no network, and is not started for a code the browser knows no function of', async () => {
     const { hosting, events } = rig()
-    expect(await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH })).toEqual({ ok: false, reason: 'no host can be started for it' })
+    expect(await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH })).toEqual({ ok: false, reason: 'its declaration gives no page or component to start' })
     expect(events).toEqual([])
     const started = await hosting.start({ origin: ORIGIN, declaration: componentNode, bundleHash: HASH, registry: siteRegistry })
     expect(started.ok).toBe(true)
@@ -186,9 +186,18 @@ describe('a page node started for the tests of an install', () => {
   it('is not started for a node that names no page, or when the browser has no host to start it in', async () => {
     const { hosting } = rig()
     const { entry: _entry, ...bare } = declaration
-    expect(await hosting.start({ origin: ORIGIN, declaration: bare, bundleHash: HASH })).toMatchObject({ ok: false })
+    expect(await hosting.start({ origin: ORIGIN, declaration: bare, bundleHash: HASH })).toEqual({ ok: false, reason: 'its declaration gives no page or component to start' })
     const none = createNodeHosting({ host: () => undefined, hub: () => undefined, storage: () => STORAGE, registry })
-    expect(await none.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toMatchObject({ ok: false })
+    expect(await none.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toEqual({ ok: false, reason: 'the pool of hosts is not published yet' })
+    const noHub = createNodeHosting({ host: () => ({ startUnderTest: async () => ({ ok: true }) as never, end: async () => undefined }), hub: () => undefined, storage: () => STORAGE, registry })
+    expect(await noHub.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toEqual({ ok: false, reason: 'the channels of the hosted integrations are not published yet' })
+  })
+
+  it('makes no hub before the pool of hosts exists, so the hub is first made with the pool up', async () => {
+    let made = 0
+    const none = createNodeHosting({ host: () => undefined, hub: () => { made += 1; return undefined }, storage: () => STORAGE, registry })
+    expect(await none.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toEqual({ ok: false, reason: 'the pool of hosts is not published yet' })
+    expect(made).toBe(0)
   })
 })
 
