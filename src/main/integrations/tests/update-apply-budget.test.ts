@@ -44,6 +44,12 @@ const failingOnce = (use: ApplyDeps['use']): ApplyDeps['use'] => {
   return { ...use, grantPrincipal: (...args) => { use.grantPrincipal(...args); calls += 1; if (calls === 1) throw new Error('the disk refused') } }
 }
 
+/** As `failingOnce`, with the metered group taken from the ledger again once the write is made: a group the undo finds lacking, which it gives back only with a figure it can read. */
+const failingOnceLosingTheGroup = (use: ApplyDeps['use']): ApplyDeps['use'] => {
+  const failing = failingOnce(use)
+  return { ...failing, grantPrincipal: (...args) => { try { failing.grantPrincipal(...args) } finally { use.revokePrincipal(args[0], 'LLM_0_1', 'respond') } } }
+}
+
 /** The answer of a person who presses Update on every row the question drew, with the metered group on and no limit written in it. */
 const yes = (update: UpdatePlan): ReadonlyMap<string, ItemAnswer> => new Map(update.items.map((item) => [item.id, { id: item.id, grants: item.grants.map((grant) => ({ id: grant.id, risk: grant.risk, optional: grant.optional, on: true })), uses: [{ code: 'LLM_0_1', groups: ['respond'] }] }]))
 
@@ -58,7 +64,7 @@ describe('an update that fails and is undone', () => {
 
   it('does not put back a metered group whose limit cannot be read, and says which in the refusal', async () => {
     const { made, update, deps } = await setUp()
-    const unreadable: ApplyDeps['use'] = { ...failingOnce(deps.use), budgets: { ...deps.use.budgets, holdings: () => { throw new Error('the ledger could not be read') } } }
+    const unreadable: ApplyDeps['use'] = { ...failingOnceLosingTheGroup(deps.use), budgets: { ...deps.use.budgets, holdings: () => { throw new Error('the ledger could not be read') } } }
     const result = await applyUpdate({ ...deps, use: unreadable }, update, yes(update), ORIGIN)
     expect(result).toMatchObject({ ok: false, refusal: { code: 'not-saved', words: expect.stringContaining('LLM_0_1.respond') } })
     expect(made.ledger.granted(principal)).toEqual([])
@@ -66,7 +72,7 @@ describe('an update that fails and is undone', () => {
 
   it('does not list a group it could not put back in the record it puts back, so the entry never shows it on', async () => {
     const { made, update, deps } = await setUp()
-    const unreadable: ApplyDeps['use'] = { ...failingOnce(deps.use), budgets: { ...deps.use.budgets, holdings: () => { throw new Error('the ledger could not be read') } } }
+    const unreadable: ApplyDeps['use'] = { ...failingOnceLosingTheGroup(deps.use), budgets: { ...deps.use.budgets, holdings: () => { throw new Error('the ledger could not be read') } } }
     await applyUpdate({ ...deps, use: unreadable }, update, yes(update), ORIGIN)
     expect(made.integrations.grants.get(principal)?.uses.find((use) => use.code === 'LLM_0_1')?.groups).toEqual([])
   })
