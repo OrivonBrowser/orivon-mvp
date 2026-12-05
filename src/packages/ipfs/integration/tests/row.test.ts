@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CID as Cid } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
 import { generateKeyPair } from '@libp2p/crypto/keys'
+import { fixedSize } from 'ipfs-unixfs-importer/chunker'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { PARTITION_HEADER } from '../../../../protocols/ipfs-node/protocol.js'
 import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
@@ -13,6 +14,8 @@ const GATEWAY = 'https://gw.example'
 
 const dag = await buildDag({ 'index.html': '<h1>site</h1>', 'app.js': 'run()', 'docs/a.txt': 'alpha' })
 const CID = dag.root.toString()
+const tree = await buildDag({ 'a.txt': 'hello', 'docs/b.txt': 'bee', 'docs/more/c.txt': 'sea' })
+const long = await buildDag({ 'long.bin': Array.from({ length: 12 }, (_, at) => String(at).padStart(8, '0')).join('') }, { wrapWithDirectory: false, chunker: fixedSize({ chunkSize: 8 }) })
 
 function contextOf (row?: NonNullable<IntegrationCallContext['row']>): IntegrationCallContext & { readonly lines: string[] } {
   const lines: string[] = []
@@ -88,15 +91,16 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
     expect(gw.requests.some((url) => url.startsWith(GATEWAY))).toBe(false)
   })
 
-  it('never serves a block that does not hash to its address: a gateway that lies is not believed', async () => {
+  it('never serves a block that does not hash to its address: a gateway that lies is not believed, and the answer says the source lied', async () => {
     const { row, gw } = rowOver()
+    gw.missing.delete(GATEWAY)
+    gw.missing.add(NODE)
     for (const key of dag.blocks.keys()) gw.tamper(key)
-    const answer = await row.mount(contextOf({ id: 'r2', own: GATEWAYS_ROW }), 'ipfs', CID, '') as { mountId: string | null, problem: string | null }
-    if (answer.mountId === null) {
-      expect(answer.problem).not.toBe(null)
-      return
-    }
-    await expect(row.read(contextOf(), answer.mountId, '/', '', 0, 100)).rejects.toBeDefined()
+    const answer = await row.mount(contextOf({ id: 'r2', own: GATEWAYS_ROW }), 'ipfs', CID, '') as { mountId: string, problem: null }
+    expect(answer.problem).toBe(null)
+    const read = await row.read(contextOf(), answer.mountId, '/', '', 0, 100) as { status: number, bytes: Uint8Array, problem: string }
+    expect(read).toMatchObject({ status: 502, problem: 'unverifiable' })
+    expect(read.bytes).toHaveLength(0)
   })
 
   it('redirects a folder without an index to its slash form and lists it under a policy that loads nothing', async () => {
@@ -126,6 +130,89 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
     const context = contextOf()
     await row.mount(context, 'ipfs', CID, '')
     expect(context.lines.length).toBeGreaterThan(0)
+  })
+})
+
+describe('the IPFS row asked for a folder and a path, and for bytes that fail their check', () => {
+  const mountOf = async (row: ReturnType<typeof rowOver>['row'], root: string): Promise<string> => ((await row.mount(contextOf(), 'ipfs', root, '')) as { mountId: string }).mountId
+
+  type Answer = { status: number, headers: unknown[], size: number | null, bytes: Uint8Array, end: boolean, entry?: { kind: string, size?: number, entries?: Array<{ name: string, kind: string, size: number }>, more?: boolean }, listing?: true, problem?: string, detail?: string }
+
+  it('lists the entries of a folder, each typed, with no byte, and a file as a file with no entries', async () => {
+    const { row } = rowOver(tree.blocks)
+    const id = await mountOf(row, tree.root.toString())
+    const root = await row.read(contextOf(), id, '/', '', 0, 0, 'list') as Answer
+    expect(root).toMatchObject({ status: 200, size: null, end: true, entry: { kind: 'folder', more: false } })
+    expect(root.bytes).toHaveLength(0)
+    expect(root.entry?.entries?.map((entry) => [entry.name, entry.kind]).sort()).toEqual([['a.txt', 'file'], ['docs', 'folder']])
+    expect(root.entry?.entries?.find((entry) => entry.name === 'a.txt')?.size).toBe(5)
+    expect((await row.read(contextOf(), id, '/docs', '', 0, 0, 'list') as Answer).entry?.entries?.map((entry) => entry.name).sort()).toEqual(['b.txt', 'more'])
+    expect((await row.read(contextOf(), id, '/docs/b.txt', '', 0, 0, 'list') as Answer).entry).toEqual({ kind: 'file', entries: [], more: false })
+  })
+
+  it('says what a path is and how large from the node it ends at, a folder as a folder', async () => {
+    const { row } = rowOver(tree.blocks)
+    const id = await mountOf(row, tree.root.toString())
+    expect((await row.read(contextOf(), id, '/a.txt', '', 0, 0, 'stat') as Answer).entry).toEqual({ kind: 'file', size: 5 })
+    const folder = (await row.read(contextOf(), id, '/docs', '', 0, 0, 'stat') as Answer).entry
+    expect(folder).toMatchObject({ kind: 'folder' })
+    expect(folder?.size).toBeGreaterThan(6)
+  })
+
+  it('answers 404 and no entry for a path that names nothing, whichever the form', async () => {
+    const { row } = rowOver(tree.blocks)
+    const id = await mountOf(row, tree.root.toString())
+    for (const form of ['list', 'stat']) {
+      const answer = await row.read(contextOf(), id, '/nothing', '', 0, 0, form) as Answer
+      expect(answer).toMatchObject({ status: 404, end: true })
+      expect(answer.entry).toBeUndefined()
+    }
+  })
+
+  it('refuses a form it does not know and a form on a mount it never minted, as invalid', async () => {
+    const { row } = rowOver(tree.blocks)
+    const id = await mountOf(row, tree.root.toString())
+    await expect(row.read(contextOf(), id, '/', '', 0, 0, 'bytes')).rejects.toMatchObject({ code: 'invalid' })
+    await expect(row.read(contextOf(), 'nope', '/', '', 0, 0, 'list')).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('answers a read with no form as before, and says `listing` only for the page of a folder and the redirect to its slash form', async () => {
+    const { row } = rowOver(tree.blocks)
+    const id = await mountOf(row, tree.root.toString())
+    const file = await row.read(contextOf(), id, '/a.txt', '', 0, 100) as Answer
+    expect(Object.keys(file).sort()).toEqual(['bytes', 'end', 'headers', 'size', 'status'])
+    expect(text(file.bytes)).toBe('hello')
+    expect(await row.read(contextOf(), id, '/docs', '', 0, 100)).toMatchObject({ status: 301, listing: true })
+    const page = await row.read(contextOf(), id, '/docs/', '', 0, 100000) as Answer
+    expect(page).toMatchObject({ status: 200, listing: true })
+    expect(text(page.bytes)).toContain('b.txt')
+  })
+
+  it('answers a mount of the node\'s row whose root block fails its hash as unverifiable, and not as a refusal', async () => {
+    const { row, gw } = rowOver(tree.blocks)
+    gw.tamper(tree.root.toString())
+    expect(await row.mount(contextOf({ id: 'r1', own: NODE_ROW }), 'ipfs', tree.root.toString(), '')).toMatchObject({ mountId: null, identity: null, problem: 'unverifiable', detail: expect.any(String) })
+  })
+
+  it('answers a read whose bytes fail their check as unverifiable: a 502, no byte, no more than 140 characters of detail, and never a thrown error', async () => {
+    const { row, gw } = rowOver(long.blocks)
+    const id = await mountOf(row, long.root.toString())
+    const leaf = [...long.blocks.keys()].find((key) => key !== long.root.toString()) as string
+    gw.tamper(leaf)
+    const answer = await row.read(contextOf(), id, '/', '', 0, 1000) as Answer
+    expect(answer).toMatchObject({ status: 502, size: null, end: true, problem: 'unverifiable', detail: expect.any(String) })
+    expect(answer.bytes).toHaveLength(0)
+    expect(answer.detail?.length).toBeLessThanOrEqual(140)
+  })
+
+  it('answers a folder\'s entries as unverifiable too when the folder\'s own block fails its hash after the mount', async () => {
+    const { row, gw } = rowOver(tree.blocks)
+    const id = await mountOf(row, tree.root.toString())
+    const docs = [...tree.blocks.keys()].filter((key) => key !== tree.root.toString())
+    for (const key of docs) gw.tamper(key)
+    const answer = await row.read(contextOf(), id, '/docs', '', 0, 0, 'list') as Answer
+    expect(answer).toMatchObject({ status: 502, problem: 'unverifiable' })
+    expect(answer.entry).toBeUndefined()
   })
 })
 
@@ -160,10 +247,10 @@ describe('the IPFS row for a row another integration brought with a server', () 
     for (const key of dag.blocks.keys()) gw.tamper(key)
     const answer = await row.mount(context, 'ipfs', CID, '') as { mountId: string | null, problem: string | null }
     if (answer.mountId === null) {
-      expect(answer.problem).not.toBe(null)
+      expect(answer.problem).toBe('unverifiable')
       return
     }
-    await expect(row.read(context, answer.mountId, '/', '', 0, 100)).rejects.toBeDefined()
+    expect(await row.read(context, answer.mountId, '/', '', 0, 100)).toMatchObject({ status: 502, problem: 'unverifiable' })
   })
 
   it('reads nothing for a row that is no row of its own, no node row, no gateways row and has no server, and says it is unavailable so the walk goes on', async () => {
