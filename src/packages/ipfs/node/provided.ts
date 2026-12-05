@@ -1,7 +1,7 @@
 // The functions the node's page provides for `IPFS_0_1` and `IPFS_0_2`'s read and store groups, over the reads (`read.ts`) and the keeps (`keep.ts`): the answers of the node's own provider, now an
 // installed integration's. A call serves a site through `context.partition`, the stamp of the space the browser keeps for it: reads work without one (the node keeps nothing for them), and every
 // keep needs one. What a function declines on purpose is `refusal`; what it cannot answer is `unavailable`, with words only when they are one of the closed set a site can act on (`keepWordsOf`),
-// never a content id, a key, a name or a path. An integration cannot answer `limit`, so a bound reached is `unavailable` and says which.
+// never a content id, a key, a name or a path. A bound the node keeps for a site (a file past the read limit, the pin turn, the site's own cap) is `limit`.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../contracts/index.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { keepWordsOf } from '../../../protocols/verifier-host/keep-words.js'
@@ -16,8 +16,9 @@ export interface ProvidedDeps {
   readonly reads: Reads
   readonly keeps: Keeps
   readonly imports: ImportBook
-  /** `orivonIntegration.refusal` and `orivonIntegration.unavailable`. */
+  /** `orivonIntegration.refusal`, `orivonIntegration.limit` and `orivonIntegration.unavailable`. */
   readonly refusal: (reason: string) => Error
+  readonly limit: (reason: string) => Error
   readonly unavailable: (words: string) => Error
 }
 
@@ -33,10 +34,11 @@ export interface Provided {
 const msLeft = (context: IntegrationCallContext): number | undefined => Number.isFinite(context.deadlineAt) ? Math.max(1, context.deadlineAt - Date.now()) : undefined
 
 export function createProvided (deps: ProvidedDeps): Provided {
-  /** What a failed reply says to the asker. A refusal is the page's to fix; any other failure leaves the next provider to try, the words of the closed set told when there are some. */
+  /** What a failed reply says to the asker. A refusal is the page's to fix and a limit is the site's own bound; any other failure leaves the next provider to try, the words of the closed set told when there are some. */
   const fails = (reply: Failed, keep: boolean): never => {
     if (reply.failure === 'refused') throw deps.refusal(reply.reason)
-    const words = keep || reply.failure === 'limit' ? keepWordsOf(reply.reason) ?? (reply.failure === 'limit' ? reply.reason : undefined) : undefined
+    if (reply.failure === 'limit') throw deps.limit(reply.reason)
+    const words = keep ? keepWordsOf(reply.reason) : undefined
     throw deps.unavailable(words ?? '')
   }
   const space = (context: IntegrationCallContext): string | undefined => context.partition
