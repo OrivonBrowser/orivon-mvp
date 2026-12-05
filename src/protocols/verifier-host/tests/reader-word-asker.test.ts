@@ -167,6 +167,19 @@ describe('the host keeping main\'s answer for a row, so a page of many files cos
     expect(sent).toHaveLength(2)
   })
 
+  it('lets an earlier ask\'s no replace the later ask\'s yes: main reads the rating after it has waited, so the earlier no may be the fresher word, and what is kept never says yes on an older answer\'s say-so', async () => {
+    const { counts, countsNow, sent, answer } = keeping()
+    const earlier = counts(ROW)
+    const later = countsNow(ROW)
+    expect(sent).toHaveLength(2)
+    answer(2, ROW, true)
+    expect(await later).toBe(true)
+    answer(1, ROW, false)
+    expect(await earlier).toBe(false)
+    expect(await counts(ROW)).toBe(false)
+    expect(sent).toHaveLength(2)
+  })
+
   it('keeps the later ask\'s answer when the earlier one is answered first, as it was before', async () => {
     const { counts, countsNow, sent, answer } = keeping()
     const earlier = counts(ROW)
