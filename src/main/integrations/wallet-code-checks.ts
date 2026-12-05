@@ -7,9 +7,9 @@ import type { AddressListIntegration, CryptoIntegration, Integration, Integratio
 import { ACCOUNT_CODE, INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
 import { runConformance } from '../../standards/conformance.js'
-import { btcConformanceFor } from '../../wallet/btc/conformance.js'
+import { btcConformanceFor, conformanceNet as btcNet } from '../../wallet/btc/conformance.js'
 import { BTC_SPELLING } from '../../wallet/btc/btc-code.js'
-import { conformanceNet, ethConformanceInvoke } from '../../wallet/eth/conformance.js'
+import { conformanceNet as ethNet, ethConformanceInvoke } from '../../wallet/eth/conformance.js'
 import { ETH_SPELLING } from '../../wallet/eth/eth-code.js'
 import { pinOfList } from '../../wallet/address-list.js'
 import { listFits } from '../../wallet/compatibility.js'
@@ -19,7 +19,7 @@ import { NOSTR_SPELLING } from '../../wallet/nostr/nostr-code.js'
 import { payloadTypesFor } from '../../wallet/sign-payloads/by-code.js'
 import { formatsOf } from '../../standards/coins/index.js'
 import { CRYPTO_REQUIRES } from '../wallet/builtins.js'
-import { ETH_READ_CODE } from '../wallet/net-reads.js'
+import { BTC_READ_CODE, ETH_READ_CODE } from '../wallet/net-reads.js'
 import { createIntegrationAddressList, ADDRESS_LIST_CODE } from '../wallet/integration-address-list.js'
 import { createIntegrationCrypto, CRYPTO_RULES_CODE } from '../wallet/integration-crypto.js'
 import { conformanceFailed, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
@@ -75,11 +75,12 @@ const CONFORMANCE_DRIVERS: Readonly<Record<string, (make: MakeCrypto) => Conform
 
 /**
  * What answers the codes an installed Crypto uses while its vectors run, for each coin it can be held to. The host has no network and no grant, and the vectors sign over a test chain
- * (the vectors' own network: it answers the chain's id and refuses every other read), so a Crypto that reads the chain through its host is answered by that chain and never by the
- * person's nodes.
+ * (the vectors' own network: it answers what the coin's vectors need and refuses every other read), so a Crypto that reads the chain through its host is answered by that chain and
+ * never by the person's nodes.
  */
 const CHECK_NETWORKS: Readonly<Record<string, CheckNetworks>> = {
-  ETH_0_1: { [ETH_READ_CODE]: conformanceNet }
+  ETH_0_1: { [ETH_READ_CODE]: ethNet },
+  BTC_0_1: { [BTC_READ_CODE]: btcNet }
 }
 
 /** The networks the host of `declaration` is tested with: those of the coins it lists, none for an Address list, which reads no chain. */
