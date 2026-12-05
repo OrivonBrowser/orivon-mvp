@@ -171,6 +171,20 @@ describe('a standard installed while Orivon runs', () => {
     expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: [] }])
   })
 
+  it('takes at once the group of a provider of a code with no definition when another code it provides answers others', () => {
+    const { made, live, settle } = world(['ETH_PRICE_0_1', 'QUOTE_0_1@bisq.eth'])
+    expect(live.install(MODULES.read, BISQ).ok).toBe(true)
+    settle()
+    expect(live.uninstall('QUOTE_0_1@bisq.eth', BISQ)).toBe(true)
+    settle()
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(true)
+    // It provides a code nothing defines and another that others may call: the pass at once judges it without the first, and the second is enough to refuse the address list.
+    expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+    settle()
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: [] }])
+  })
+
   it('judges a running integration whose provided code lost its definition as one that answers others, so a use that gets its definition later is judged', () => {
     const { made, live, settle } = world(['QUOTE_0_1@bisq.eth'])
     // It was started while its code was defined, and holds a grant of a code nothing defines yet.

@@ -38,7 +38,7 @@ export interface RulesAtStart {
   readonly leftAlone?: ReadonlySet<string>
   /**
    * A pass that only takes from the broker's ledger the groups a rule refuses, and changes no record, row or hold and reports nothing: given when a standard was installed or removed,
-   * so a call that comes before the pass that follows is not allowed a grant the rules refuse. A principal that provides a code with no definition is left to the pass that follows.
+   * so a call that comes before the pass that follows is not allowed a grant the rules refuse. A principal that provides a code with no definition is judged without that code, which nobody can call.
    */
   readonly ledgerOnly?: true
   /** What the ledger-only pass took, by principal, code and group: the pass that follows reports it, takes each group it refuses again, and puts back each group it no longer refuses. */
@@ -106,6 +106,14 @@ function takeAtOnce (principal: string, refused: ReadonlyMap<StandardCode, Plann
   }
 }
 
+/** `declaration` without the codes it provides that `gone` names, where it lists the codes it provides; a type whose provided code is fixed is left whole, and judged as one that answers others. */
+function withoutCodes (declaration: Integration, gone: readonly StandardCode[]): Integration {
+  if (gone.length === 0) return declaration
+  if (declaration.type === 'network-node' || declaration.type === 'crypto') return { ...declaration, codes: declaration.codes.filter((code) => !gone.includes(code)) }
+  if (declaration.type === 'name-resolution' && declaration.codes !== undefined) return { ...declaration, codes: declaration.codes.filter((code) => !gone.includes(code)) }
+  return declaration
+}
+
 /**
  * Puts back each group the pass at once took that the judgment of the settled change no longer refuses and the record still lists: the change passed through a state that refused it, and
  * taking it for good would leave the record listing what the ledger lacks, for every start after this one. A code the browser holds no definition of is not judged, so its groups come back too.
@@ -155,7 +163,6 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       const record = integrations.grants.get(principal)
       if (record === undefined) continue
       const undefinedCodes = providesOf(declaration).filter((code) => standards.view.lookup(code) === null)
-      if (ledgerOnly === true && undefinedCodes.length > 0) continue
       // At a start such a declaration is left unregistered and unstarted. During the run it is one that was started and is judged as one that answers others, which a provided code with no definition counts as.
       if (undefinedCodes.length > 0 && leftAlone === undefined) {
         notRegistered.add(principal)
@@ -164,9 +171,11 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: a code it provides is not defined.`, code: 'provided-code-undefined', detail: `principal ${principal}\n${undefinedCodes.join(', ')}` })
         continue
       }
-      const planned = plannedUses(declaration, standards)
+      // The pass at once judges a provider of a code with no definition without that code: nobody can call it, but any other code the declaration provides may answer others, and the settled pass judges it whole.
+      const judged = ledgerOnly === true ? withoutCodes(declaration, undefinedCodes) : declaration
+      const planned = plannedUses(judged, standards)
       const refused = new Map<StandardCode, PlannedUse>()
-      for (const { code } of installReachVerdicts(declaration, planned, standards.view)) {
+      for (const { code } of installReachVerdicts(judged, planned, standards.view)) {
         const planOf = planned.find((each) => each.code === code)
         if (planOf?.defined === true) refused.set(code, planOf)
       }
