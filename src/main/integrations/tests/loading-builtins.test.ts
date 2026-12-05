@@ -3,11 +3,16 @@ import type { Integration } from '../../../contracts/index.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, moveRow, setMode } from '../../../protocols/resolution/load-order.js'
+import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { applyLoadOrder, endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadEntryId, loadOrderFacts, loadOrderOf, isLoadableRow, loadingSource, unrevoked, useIpfsSource, watchLoadOrder } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { installed, profile } from './support.js'
-import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { declaredRowsOf } from '../../../integrations/load-rows.js'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
+import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
+import { rowCarriesOf } from '../../preinstalled/listed.js'
+import { originOf } from '../../preinstalled/snapshot.js'
 
 const MINE: Integration = { type: 'data-gathering', id: 'mine', name: 'Mine', records: ['arw'] }
 const MINE_ID = 'https://source.example#mine'
@@ -18,8 +23,18 @@ function service (privateSession = false): IntegrationsService {
   return made
 }
 
-function withMine (): IntegrationsService {
-  const made = service()
+/** The IPFS package's declaration, installed the way the build installs it: the reader, then each row it declares. */
+const PACKAGE_ORIGIN = originOf(IPFS_PACKET)
+const CARRIES = rowCarriesOf([IPFS_PACKET])
+const NODE = `${PACKAGE_ORIGIN}#ipfs@ipfs.node`
+const GATEWAYS = `${PACKAGE_ORIGIN}#ipfs@ipfs.gateways`
+function withPackage (made: IntegrationsService = service()): IntegrationsService {
+  const rows = declaredRowsOf(IPFS_DECLARATION).map((facts) => installed(IPFS_DECLARATION, facts.record, PACKAGE_ORIGIN, { row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } }))
+  for (const input of [installed(IPFS_DECLARATION, 'ipfs', PACKAGE_ORIGIN), ...rows]) expect(made.install(input).ok).toBe(true)
+  return made
+}
+
+function withMine (made: IntegrationsService = service()): IntegrationsService {
   expect(made.install(installed(MINE, 'arw', 'https://source.example')).ok).toBe(true)
   return made
 }
@@ -33,9 +48,14 @@ describe('the rows of the load order a profile starts with', () => {
   })
 
   it('keys each source by the record type it loads, in one list that counts over every type', () => {
-    const entries = service().entries()
+    const entries = withPackage().entries()
     expect(entriesOfType(entries, 'data-gathering').map((entry) => entry.order)).toEqual([0, 1, 2, 3, 4, 5])
     expect(new Set(entries.map((entry) => entry.key)).size).toBeGreaterThan(1)
+  })
+
+  it('has the IPFS package\'s two rows among them, the node early and the gateways late, in the modes its declaration gives', () => {
+    // The rows stand where their declaration puts them: an early row joins the early part after the browser's own early row (the Swarm node), and the earlier build's order, which held the node before it, is not kept.
+    expect(loadOrderOf(withPackage().entries())).toEqual([{ id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: NODE, mode: 'on' }, { id: GATEWAYS, mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }])
   })
 })
 
@@ -48,11 +68,12 @@ describe('putting the table in a given order', () => {
   })
 
   it('leaves a source it does not name, an installed one, in its place', () => {
-    const made = withMine()
+    const made = withMine(withPackage())
     // A source of a record type nothing built in gathers is tried after the sources of its own kind and before the site's server.
-    expect(idsOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', MINE_ID, 'https', 'http'])
-    expect(made.change(applyLoadOrder(moveRow(DEFAULT_LOAD_ORDER, 'http', 0))).ok).toBe(true)
-    expect(idsOf(made)).toEqual(['http', 'owner', 'ipfs-node', 'swarm-node', MINE_ID, 'ipfs-gateways', 'https'])
+    expect(idsOf(made)).toEqual(['owner', 'swarm-node', NODE, GATEWAYS, MINE_ID, 'https', 'http'])
+    const named = loadOrderOf(made.entries()).filter((row) => row.id !== MINE_ID)
+    expect(made.change(applyLoadOrder(moveRow(named, 'http', 0))).ok).toBe(true)
+    expect(idsOf(made)).toEqual(['http', 'owner', 'swarm-node', NODE, MINE_ID, GATEWAYS, 'https'])
   })
 
   it('skips a row this registry does not hold, and a mode its row does not allow stops the whole edit', () => {
@@ -65,21 +86,26 @@ describe('putting the table in a given order', () => {
   })
 
   it('moves the IPFS rows as the one-choice source means them, and nothing else', () => {
-    const made = service()
-    const reordered = moveRow(DEFAULT_LOAD_ORDER, 'https', 1)
+    const made = withPackage()
+    const reordered = moveRow(loadOrderOf(made.entries()), 'https', 1)
+    const modes = (node: LoadRow['mode'], gateways: LoadRow['mode']): LoadRow[] => reordered.map((row) => row.id === NODE ? { id: NODE, mode: node } : row.id === GATEWAYS ? { id: GATEWAYS, mode: gateways } : row)
     expect(made.change(applyLoadOrder(reordered)).ok).toBe(true)
-    expect(made.change(useIpfsSource('gateways', [])).ok).toBe(true)
-    expect(loadOrderOf(made.entries())).toEqual(withIpfsSource(reordered, 'gateways'))
-    expect(made.change(useIpfsSource('node', [])).ok).toBe(true)
-    expect(loadOrderOf(made.entries())).toEqual(withIpfsSource(reordered, 'node'))
+    expect(made.change(useIpfsSource('gateways', CARRIES)).ok).toBe(true)
+    expect(loadOrderOf(made.entries())).toEqual(modes('off', 'on'))
+    expect(made.change(useIpfsSource('node', CARRIES)).ok).toBe(true)
+    expect(loadOrderOf(made.entries())).toEqual(modes('on', 'ask'))
+    expect(made.change(useIpfsSource('gateways', [])).ok, 'no row took over, so there is no source to set').toBe(true)
+    expect(loadOrderOf(made.entries())).toEqual(modes('on', 'ask'))
   })
 })
 
 describe('what a surface summarises', () => {
   it('names each source in the order, installed ones with the name their declaration gives', () => {
-    const facts = loadOrderFacts(withMine().entries())
-    expect(facts.map((fact) => fact.id)).toEqual([...DEFAULT_LOAD_ORDER.slice(0, 4).map((row) => row.id), MINE_ID, ...DEFAULT_LOAD_ORDER.slice(4).map((row) => row.id)])
+    const facts = loadOrderFacts(withMine(withPackage()).entries())
+    expect(facts.map((fact) => fact.id)).toEqual(['owner', 'swarm-node', NODE, GATEWAYS, MINE_ID, 'https', 'http'])
     expect(facts.find((fact) => fact.id === MINE_ID)).toMatchObject({ name: 'Mine', mode: 'on' })
+    expect(facts.find((fact) => fact.id === NODE)).toMatchObject({ name: "Orivon's IPFS node", mode: 'on' })
+    expect(facts.find((fact) => fact.id === GATEWAYS)).toMatchObject({ name: 'Public gateways', mode: 'ask' })
     expect(facts[0]).toMatchObject({ id: 'owner', mode: 'on' })
   })
 })
@@ -91,10 +117,10 @@ const BEE_ID = 'https://source.example#bee'
 
 describe('the sources that load by asking a server', () => {
   it('puts the row of an IPFS endpoint right below the last IPFS row, and a Swarm one after the Swarm node and the sources tried after the built-in ones', () => {
-    const made = service()
+    const made = withPackage()
     expect(made.install(installed(MIRROR, 'ipfs', 'https://source.example')).ok).toBe(true)
     expect(made.install(installed(BEE, 'bzz', 'https://source.example')).ok).toBe(true)
-    expect(idsOf(made)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', MIRROR_ID, BEE_ID, 'https', 'http'])
+    expect(idsOf(made)).toEqual(['owner', 'swarm-node', NODE, GATEWAYS, MIRROR_ID, BEE_ID, 'https', 'http'])
   })
 
   it('lists each endpoint of an IPFS or Swarm declaration with the row it is, and nothing else', () => {
@@ -116,13 +142,13 @@ describe('the sources that load by asking a server', () => {
   })
 
   it('leaves a revoked source out of the host and out of the rows a site may have chosen', () => {
-    const made = service()
+    const made = withPackage()
     made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
     const revoked = (entry: { name: string }): string | undefined => entry.name === 'Example mirror' ? 'turned off' : undefined
     expect(isLoadableRow(made.entries(), () => undefined, MIRROR_ID)).toBe(true)
     expect(isLoadableRow(made.entries(), revoked, MIRROR_ID)).toBe(false)
     expect(endpointSourcesOf(unrevoked(made.entries(), revoked))).toEqual([])
-    expect(isLoadableRow(made.entries(), revoked, 'ipfs-gateways')).toBe(true)
+    expect(isLoadableRow(made.entries(), revoked, GATEWAYS), 'the package\'s own rows stay').toBe(true)
   })
 
   it('lists none from the built-in rows, nor from a declaration that has no endpoint', () => {
@@ -184,7 +210,7 @@ describe('the sources that run as pages', () => {
     expect(made.change(applyLoadOrder(setMode(loadOrderOf(made.entries()), PAGE_ID, 'off'))).ok).toBe(true)
     expect(gatherSourceFacts(made.entries(), PAGE_ID)).toBeUndefined()
     expect(gatherSourceFacts(made.entries(), MIRROR_ID)).toBeUndefined()
-    expect(gatherSourceFacts(made.entries(), 'ipfs-node')).toBeUndefined()
+    expect(gatherSourceFacts(made.entries(), 'swarm-node')).toBeUndefined()
     expect(gatherSourceFacts(made.entries(), 'https://nobody.example#none')).toBeUndefined()
   })
 
