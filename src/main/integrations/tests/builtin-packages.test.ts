@@ -91,7 +91,6 @@ describe('the packages this build ships', () => {
     expect(of('builtin:load-swarm-node')).toBe('orivon.swarm')
     expect(of('builtin:helios')).toBe('orivon.ethereum')
     expect(of('builtin:ens')).toBe('orivon.ens')
-    expect(of('builtin:payment-sheet')).toBe('orivon.wallet')
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
     expect(of('builtin:boltz-swap')).toBe('orivon.boltz')
     expect(of('builtin:thorchain')).toBe('orivon.thorchain')

@@ -18,7 +18,6 @@ import { swapFixture } from '../../../wallet/btc/tests/swap-fixtures.js'
 import { signBtcPayload } from '../../../wallet/sign-payloads/btc.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { finishing, finishingAsGiven, pinKeysFor } from '../answer-finish.js'
 import { answered } from '../sign-flow.js'
 import type { Session } from '../wallet-session.js'
@@ -155,8 +154,7 @@ describe('a Bitcoin request the wallet cannot judge', () => {
     const said: string[] = []
     const strike = vi.fn()
     const session = { address: { accountEntryId: 'installed-account' } } as unknown as Pick<Session, 'address'>
-    const entryOf = (): IntegrationEntry => ({ builtIn: false }) as IntegrationEntry
-    const result = answered({ say: (line) => said.push(line), strike, entryOf }, session, { ok: false, fault: 'request', reason: 'missing-prevout' })
+    const result = answered({ say: (line) => said.push(line), strike }, session, { ok: false, fault: 'request', reason: 'missing-prevout' })
     expect(result).toEqual({ ok: false, reason: 'failed' })
     expect(strike).not.toHaveBeenCalled()
     expect(notes).toHaveLength(1)
@@ -169,8 +167,7 @@ describe('a Bitcoin request the wallet cannot judge', () => {
   it('is the Account\'s strike only when the answer was judged: the same call with the answer\'s fault strikes an installed Account once, and names the reason for the log', () => {
     const strike = vi.fn()
     const session = { address: { accountEntryId: 'installed-account' } } as unknown as Pick<Session, 'address'>
-    const entryOf = (): IntegrationEntry => ({ builtIn: false }) as IntegrationEntry
-    expect(answered({ say: () => {}, strike, entryOf }, session, { ok: false, fault: 'account', reason: 'altered' })).toEqual({ ok: false, reason: 'bad-signature', why: 'altered' })
+    expect(answered({ say: () => {}, strike }, session, { ok: false, fault: 'account', reason: 'altered' })).toEqual({ ok: false, reason: 'bad-signature', why: 'altered' })
     expect(strike).toHaveBeenCalledTimes(1)
   })
 })
@@ -245,8 +242,7 @@ describe('a payload type the wallet has no check for', () => {
     const said: string[] = []
     const strike = vi.fn()
     const session = { address: { accountEntryId: 'installed-account' } } as unknown as Pick<Session, 'address'>
-    const entryOf = (): IntegrationEntry => ({ builtIn: false }) as IntegrationEntry
-    const result = answered({ say: (line) => said.push(line), strike, entryOf }, session, { ok: false, fault: 'unchecked' })
+    const result = answered({ say: (line) => said.push(line), strike }, session, { ok: false, fault: 'unchecked' })
     expect(result).toEqual({ ok: false, reason: 'failed' })
     expect(strike).not.toHaveBeenCalled()
     expect(notes).toHaveLength(1)

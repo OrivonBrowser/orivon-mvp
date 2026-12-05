@@ -6,6 +6,7 @@
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { ACCOUNT_NAME } from '../../src/packages/wallet/integration/declaration.js'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -107,8 +108,8 @@ function walletQuestion (code: string, title: string, coin: string, wallet: Wall
     title: `shop.example wants to use your ${title}`,
     message: 'Switch off anything you do not want it to use.',
     choices: [
-      { id: 'r0', icon: 'code-network', message: `See your ${coin} address`, tag: code, detail: 'Answered by Main account (this computer)', on: true, risk: 'low' },
-      { id: 'r1', icon: 'code-network', message: `Ask you to sign ${coin} messages and transactions`, tag: code, detail: 'Answered by Main account (this computer)', on: true, risk: 'high' }
+      { id: 'r0', icon: 'code-network', message: `See your ${coin} address`, tag: code, detail: `Answered by ${ACCOUNT_NAME}`, on: true, risk: 'low' },
+      { id: 'r1', icon: 'code-network', message: `Ask you to sign ${coin} messages and transactions`, tag: code, detail: `Answered by ${ACCOUNT_NAME}`, on: true, risk: 'high' }
     ],
     rows: [{ code, group: 'addresses' }, { code, group: 'sign' }],
     softened: false

@@ -42,7 +42,7 @@ describe('the sheet of a request the browser confirmed something of, prepared by
     await fixture.call('ETH_0_1', 'signTransaction', [{ to: REGISTRY, data: claimData('alice') }], { tab }).catch(() => undefined)
     const { spec } = await nextSheet(fixture)
     expect(spec.facts.headline).toBe('Register alice.demo')
-    expect(spec.readBy).toBeUndefined()
+    expect(spec.readBy).toEqual({ name: 'Orivon', level: null, quoted: false })
     expect(JSON.stringify(spec.facts)).not.toContain('Their')
     expect(reads).not.toHaveBeenCalled()
   })
@@ -57,7 +57,7 @@ describe('the sheet of a request the browser confirmed something of, prepared by
     await fixture.router.callInternal(NAMES_PRINCIPAL, 'ETH_0_1', 'signTransaction', [transaction], { onBehalfOf: SITE, sender: 4 })
     const { spec } = fixture.sheets[0] ?? { spec: undefined }
     expect(JSON.stringify(spec?.facts)).toContain(NAME)
-    expect(spec?.readBy).toBeUndefined()
+    expect(spec?.readBy).toEqual({ name: 'Orivon', level: null, quoted: false })
     expect(JSON.stringify(spec?.facts)).not.toContain('Their')
     expect(reads).not.toHaveBeenCalled()
   })

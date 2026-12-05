@@ -27,7 +27,6 @@ const MARK_OF_ROW: Readonly<Record<string, string>> = {
   'builtin:socks5': ORIVON,
   'builtin:newtab': ORIVON,
   'builtin:featured': ORIVON,
-  'builtin:payment-sheet': ORIVON,
   'builtin:saved-passwords': ORIVON,
   'builtin:passwords': ORIVON,
   'builtin:direct-transfer': ORIVON,

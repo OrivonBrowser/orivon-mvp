@@ -6,6 +6,11 @@ import type { Publisher } from '../../integrations/publisher.js'
 export interface PacketRowStart {
   /** Added switched off: the person turns it on. */
   readonly off?: true
+  /**
+   * Added as the row its key is in use through, the build's choice among the rows of an exclusive key (a link scheme's links open in it without asking which app): taken only while the key is still as the browser
+   * starts it, so a key the person gave to an app, an installed integration or the system's app is left to them. Ignored for a row that starts off.
+   */
+  readonly active?: true
 }
 
 /** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */

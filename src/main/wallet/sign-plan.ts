@@ -101,7 +101,7 @@ export async function prepareSeries (job: PrepareJob, placed: PlacedTransaction[
 }
 
 export interface SignJob {
-  readonly deps: Pick<SignFlowDeps, 'say' | 'strike' | 'entryOf'>
+  readonly deps: Pick<SignFlowDeps, 'say' | 'strike'>
   readonly session: Session
   readonly context: ProviderContext
   readonly crypto: CoreCrypto
