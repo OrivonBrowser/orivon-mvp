@@ -42,6 +42,8 @@ import { seam } from './channel-support.js'
 
 const SITE = 'btcnode.eth'
 const ORIGIN = `https://${SITE}`
+/** The account the fixture name's owner record gives: the install proves who publishes the site by it, so its rows are not stopped as an unproven publisher's are. */
+const PUBLISHER = `0x${'a1'.repeat(20)}`
 const NODE = integrationPrincipal(ORIGIN, 'node') ?? ''
 const RESOLVER = integrationPrincipal(ORIGIN, 'resolver') ?? ''
 const EXPLORER = 'esplora.node.test'
@@ -79,7 +81,7 @@ function setSettings (profile: string, values: Record<string, unknown>): void {
 
 /** Installs the node and its resolver from the site of `rig` on a fresh profile, closes the browser and hands back the profile for the launch that measures them. */
 async function installOnFreshProfile (rig: Rig, appId: string): Promise<string> {
-  const app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+  const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER } })
   await devGrant(app, grantRequest(ORIGIN, manifestOf(appId, 'Bitcoin node site')))
   const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])
   if (installed.outcome !== 'installed') throw new Error(`the node and the resolver were not installed: ${JSON.stringify(installed)}`)
@@ -98,7 +100,7 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
     const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: explorerUrl, capabilities })) }, {})
     try {
       // The install reads the site from the fixture gateway, which a tunnel with no mapping for it would refuse.
-      let app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      let app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER } })
       await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.egress', 'Bitcoin node site')))
       const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])
       if (installed.outcome !== 'installed') throw new Error(`the node and the resolver were not installed: ${JSON.stringify(installed)}`)
@@ -107,7 +109,7 @@ it('[egress-integration] a node page\'s fetch goes over broker sockets to the tu
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       setSettings(profile, { 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true })
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: profile })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER }, reuse: profile })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       const sibling = await seam<{ ok: boolean }>(app, 'start', RESOLVER)
       if (!started.ok || !sibling.ok) throw new Error(`a host did not start: ${JSON.stringify([started, sibling])}`)
@@ -196,7 +198,7 @@ it('[app:egress-integration-names-the-servers-it-reaches] a node reaches the ser
     try {
       const profile = await installOnFreshProfile(rig, 'app.orivon.integrations.egress.https')
       // Both names answer from the fixture, so a refusal of the second is the broker's and never the network's.
-      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: profile, env: identity.env({ [`${DECLARED}:443`]: explorer.port, [`${MAPPED_ONLY}:443`]: explorer.port }) })
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER }, reuse: profile, env: identity.env({ [`${DECLARED}:443`]: explorer.port, [`${MAPPED_ONLY}:443`]: explorer.port }) })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       if (!started.ok) throw new Error(`the node did not start: ${JSON.stringify(started)}`)
       const surface = await hostCall<Surface>(app, NODE, 'probeSurface')
@@ -243,7 +245,7 @@ it('[app:egress-integration-names-the-servers-it-reaches] a node reaches the ser
     const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: namedUrl, capabilities })) }, {})
     try {
       const profile = await installOnFreshProfile(rig, 'app.orivon.integrations.egress.loopback')
-      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: profile, args: [`--host-resolver-rules=MAP ${REBIND} ${MAPPED}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`] })
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER }, reuse: profile, args: [`--host-resolver-rules=MAP ${REBIND} ${MAPPED}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`] })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       if (!started.ok) throw new Error(`the node did not start: ${JSON.stringify(started)}`)
 
@@ -288,7 +290,7 @@ it('[app:egress-integration-names-the-servers-it-reaches] a node reaches the ser
     const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: `https://${DECLARED}` })) }, {})
     try {
       const profile = await installOnFreshProfile(rig, 'app.orivon.integrations.egress.none')
-      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, reuse: profile, env: identity.env({ [`${DECLARED}:443`]: explorer.port }) })
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: PUBLISHER }, reuse: profile, env: identity.env({ [`${DECLARED}:443`]: explorer.port }) })
       const started = await seam<{ ok: boolean }>(app, 'start', NODE)
       if (!started.ok) throw new Error(`the node did not start: ${JSON.stringify(started)}`)
       const refused: Array<readonly [string, Attempt]> = [
