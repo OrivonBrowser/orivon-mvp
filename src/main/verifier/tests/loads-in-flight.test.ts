@@ -62,13 +62,37 @@ describe('the loads in flight', () => {
     expect(loads.has('https://late.bzz.orivon', 'direct')).toBe(true)
   })
 
-  it('ends the oldest request past what it holds, which only takes a permission away', () => {
+  it('ends the oldest request of the page that holds the most past what it holds in all, which only takes a permission away', () => {
     const loads = createLoadsInFlight()
-    // The requests are spread over pages, so none holds more than a page may and the oldest of all is the one that goes.
+    // The requests are spread over pages, so none holds more than a page may.
     for (let at = 0; at <= MAX_LOAD_REQUESTS; at++) loads.begin(`r${String(at)}`, at === 0 ? PAGE : `https://other${String(at % 64)}.bzz.orivon`, 'direct')
     expect(loads.reading().requests).toBe(MAX_LOAD_REQUESTS)
-    expect(loads.has(PAGE, 'direct')).toBe(false)
+    // The page with one request is the oldest of all and keeps it; the oldest request of the first page that held the most went.
+    expect(loads.has(PAGE, 'direct')).toBe(true)
+    loads.end('r1')
+    expect(loads.reading().requests).toBe(MAX_LOAD_REQUESTS)
+    loads.end('r65')
+    expect(loads.reading().requests).toBe(MAX_LOAD_REQUESTS - 1)
     expect(loads.has('https://other1.bzz.orivon', 'direct')).toBe(true)
+  })
+
+  it('never ends the only request of a page to make room for a page past the total, whichever is the oldest: the pages that hold the most pay', () => {
+    const loads = createLoadsInFlight()
+    loads.begin('victim', PAGE, 'direct')
+    // Thirty-one pages at their room and a last one short of it fill the rest of the total.
+    for (let page = 0; page < 31; page++) for (let at = 0; at < MAX_PAGE_REQUESTS; at++) loads.begin(`p${String(page)}-${String(at)}`, `https://busy${String(page)}.bzz.orivon`, 'direct')
+    for (let at = 0; at < MAX_PAGE_REQUESTS - 1; at++) loads.begin(`q${String(at)}`, 'https://last.bzz.orivon', 'direct')
+    expect(loads.reading().requests).toBe(MAX_LOAD_REQUESTS)
+    loads.begin('late', 'https://late.bzz.orivon', 'direct')
+    expect(loads.reading().requests).toBe(MAX_LOAD_REQUESTS)
+    expect(loads.has(PAGE, 'direct')).toBe(true)
+    expect(loads.has('https://late.bzz.orivon', 'direct')).toBe(true)
+    // The first of the full pages gave its oldest request up, and no other page gave one.
+    loads.end('p0-0')
+    expect(loads.reading().requests).toBe(MAX_LOAD_REQUESTS)
+    loads.end('p0-1')
+    loads.end('p1-0')
+    expect(loads.reading().requests).toBe(MAX_LOAD_REQUESTS - 2)
   })
 
   it('never ends another page\'s request to make room for one page\'s: past its own room a page lets its oldest go', () => {

@@ -8,7 +8,7 @@ import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 
 /** The pages (an origin on a route) held at once; past it a request for another page is not recorded and its mount is denied. Tabs and page fetches are far fewer. */
 export const MAX_LOAD_PAGES = 4096
-/** The requests held at once, the oldest ended first past it: ending one only takes a permission away. */
+/** The requests held at once, past which the oldest request of the page that holds the most ends: ending one only takes a permission away, and the page that asked for the most is the one that pays. */
 export const MAX_LOAD_REQUESTS = 8192
 /** The requests one page holds at once, a thirty-second of what is held in all: past it the page's own oldest ends, so one page's requests never end another's (*provisional*: a page asks for a few dozen at once). */
 export const MAX_PAGE_REQUESTS = MAX_LOAD_REQUESTS / 32
@@ -56,6 +56,13 @@ export function createLoadsInFlight (now: () => number = Date.now, log?: (line: 
     page.requests.clear()
   }
 
+  /** The oldest request of the page that holds the most (the earliest such page when several do), so a page with few requests never loses one to the pages that hold many. */
+  const oldestOfBusiest = (): string => {
+    let busiest: Page | undefined
+    for (const page of pages.values()) if (busiest === undefined || page.requests.size > busiest.requests.size) busiest = page
+    return (busiest?.requests.values().next().value ?? requests.keys().next().value) as string
+  }
+
   return {
     begin (request, origin, route) {
       if (requests.has(request)) return
@@ -79,8 +86,8 @@ export function createLoadsInFlight (now: () => number = Date.now, log?: (line: 
       }
       // A page past its own room lets its oldest request go, and no other page's.
       if (page.requests.size >= MAX_PAGE_REQUESTS) end(page.requests.values().next().value as string)
-      if (requests.size >= MAX_LOAD_REQUESTS) end(requests.keys().next().value as string)
-      // The oldest request overall may have been this page's only one, which let the page go.
+      if (requests.size >= MAX_LOAD_REQUESTS) end(oldestOfBusiest())
+      // The request ended above may have been this page's only one, which let the page go.
       if (pages.get(key) !== page) pages.set(key, page)
       requests.set(request, page)
       page.requests.add(request)
