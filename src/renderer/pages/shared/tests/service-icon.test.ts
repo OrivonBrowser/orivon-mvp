@@ -6,6 +6,7 @@ import { describeBuiltins } from '../../../../main/integrations/builtins/index.j
 import { BUILTIN_PACKAGES } from '../../../../main/integrations/builtins/packages.js'
 import { builtinEnv } from '../../../../main/integrations/seed-builtins.js'
 import type { PacketContent } from '../../../../main/shipped-bundle/packet.js'
+import { PREINSTALLED_PACKETS } from '../../../../packages/preinstalled.js'
 import { MODEL_KIND_MARKS } from '../../../../main/standards/models-view.js'
 import { SERVICE_MARKS, serviceMark, vettedIcon } from '../service-icon.js'
 
@@ -19,7 +20,7 @@ const named = new Set([
 ])
 
 /** The words of every name the packages the build ships declare (the manifest's and each integration's): a mark whose id is one of them stands for a service the build ships. */
-const shippedWords = new Set(Object.values(import.meta.glob<{ readonly packet: PacketContent }>('../../../../packages/*/packet.ts', { eager: true })).flatMap(({ packet }) => {
+const shippedWords = new Set((await Promise.all(PREINSTALLED_PACKETS.map(async ({ name }) => ((await import(`../../../../packages/${name}/packet.ts`)) as { readonly packet: PacketContent }).packet))).flatMap((packet) => {
   const paths = [...Object.keys(packet.pages), ...Object.keys(packet.scripts), ...Object.keys(packet.files ?? {})].map((path) => path.replace(/^\//, ''))
   const manifest = JSON.parse(packet.manifest(paths)) as { readonly name?: string, readonly integrations?: ReadonlyArray<{ readonly name?: string }> }
   return [manifest.name, ...(manifest.integrations ?? []).map((each) => each.name)].flatMap((name) => (name ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u))
