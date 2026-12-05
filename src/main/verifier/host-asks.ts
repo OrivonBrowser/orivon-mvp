@@ -22,6 +22,7 @@ import type { NameRouterSource } from './name-router-feed.js'
 import type { CallKey, ChosenRow } from './chosen-for-call.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
 import type { RowCall } from './row-endpoints.js'
+import { retiredSpaces } from './retired-spaces.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
@@ -118,7 +119,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       return await service.router.callInternal(principal, code, fn, args, options)
     },
     providerOf: (handle, scheme, scope, key) => protocolProviderOf(handle, scheme, scope, key),
-    rowOf: (handle, scheme, key, call) => protocolRowOf(handle, scheme, key, call)
+    rowOf: (handle, scheme, key, call) => protocolRowOf(handle, scheme, key, call),
+    handed: (provider, space) => { retiredSpaces.hand(provider, space) }
   })
   return {
     ethereumNodes,

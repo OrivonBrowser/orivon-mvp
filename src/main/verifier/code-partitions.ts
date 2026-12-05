@@ -16,7 +16,7 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
-import { partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
+import { partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { isRecord, readStoredFile, setAside } from '../integrations/stored-file.js'
 import type { Log, Unusable } from '../integrations/stored-file.js'
 import { NO_KEPT, keepsUnreadable, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
@@ -26,6 +26,7 @@ import { createOwedList } from '../integrations/releases-owed.js'
 import type { ReleasesOwed } from '../integrations/releases-owed.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import { TUNNEL_KINDS } from '../route/route-state.js'
 import { PROFILES } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
 
@@ -136,7 +137,7 @@ export class CodePartitions {
   /** @param salt the partition salt (`VerifierStore.partitionSalt`); the generations are keyed by a hash made with it, so the file is not a list of the sites deleted */
   private readonly log: Log
 
-  /** Called with the stamp of each space `retire` names anew, for the sender of what the browser retired (`retired-spaces.ts`). */
+  /** Called with the stamp of each space `retire` names anew, on the direct route and on each tunnel's, for the sender of what the browser retired (`retired-spaces.ts`). */
   onRetired: ((stamp: string) => void) | undefined
 
   constructor (private readonly dir: string, private readonly salt: () => string, private readonly sink: Log = (message) => { console.warn(message) }) {
@@ -266,8 +267,8 @@ export class CodePartitions {
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
     generations.delete(key)
     generations.set(key, next)
-    // The integrations that were handed the stamp of the old space (`partitionStoreKey` of its name, which names no origin) are told it is retired.
-    this.onRetired?.(partitionStoreKey(this.salt(), retiring))
+    // The integrations that were handed the stamp of the old space (`partitionStoreKey` of its name, which names no origin) are told it is retired: the stamp of the direct route and of each tunnel's.
+    for (const route of ['direct', ...TUNNEL_KINDS] as const) this.onRetired?.(partitionStoreKey(this.salt(), partitionOnRoute(route, retiring)))
     this.trimTo('generations', generations, MAX_RETIRED_PARTITIONS)
     if (profile === undefined) {
       kept.delete(principal)

@@ -1,22 +1,21 @@
 // `bzz://` addresses and `.eth` names on Swarm, in the real shell. The
 // address bar shows the address; the page runs at the https origin serving it
 // (`https://<cid>.bzz.orivon`), as a secure context, from chunks the verifier
-// checked. Driven through the test seam's endpoints, so nothing leaves the
+// checked. Read through the Swarm package's reader from a fixture node at the port its declaration lists, so nothing leaves the
 // machine. A `.eth` name is shown under the scheme of the network its content
 // is on: `bzz://` for Swarm, `ipfs://` for IPFS. On a first visit the loading
 // screen and the address bar never name a network the name is not on.
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { referenceCid } from '../../src/protocols/swarm/reference.js'
-import { assertNoElectronSurvivors, launchElectron, mainOutput, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { overlayShown, waitOverlay } from '../support/auth-support.js'
 import { QA_ROOT } from '../support/qa-evidence.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { keptChunks, listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 
 const BLOCK_DELAY_MS = 800
@@ -30,19 +29,12 @@ const FEED_TOPIC = 'cd'.repeat(32)
 
 const page = (title: string, body = title): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${body}</body>`
 
-/** How many chunks the verifier host has written to its Swarm chunk file in `dir`; 0 while there is none. */
-function keptChunks (dir: string): number {
+/** The Swarm chunk files an earlier build kept in `dir`: the host keeps none now, and a read through the package leaves none. */
+function chunkFilesIn (dir: string): string[] {
   try {
-    const file = readdirSync(dir).find((name) => /^swarm-chunks-[0-9a-f]{16}\.db$/.test(name))
-    if (file === undefined) return 0
-    const database = new DatabaseSync(join(dir, file), { readOnly: true })
-    try {
-      return Number((database.prepare('SELECT count(*) AS n FROM chunk').get() as { n: number }).n)
-    } finally {
-      database.close()
-    }
+    return readdirSync(dir).filter((name) => name.startsWith('swarm-chunks-'))
   } catch {
-    return 0
+    return []
   }
 }
 
@@ -75,10 +67,10 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// address, follows a bzz:// link, opens a .eth name through a feed at its newest update shown as bzz://, keeps a .eth name on IPFS shown as ipfs://, never names the wrong network on a first visit, reads the leaves of a long script together, and refuses a tampered chunk', async () => {
+it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// address, follows a bzz:// link, opens a .eth name through a feed at its newest update shown as bzz://, keeps a .eth name on IPFS shown as ipfs://, never names the wrong network on a first visit, reads the leaves of a long script together, reopens a visited address from the chunks its reader kept while the node answers nothing, and refuses a tampered chunk', async () => {
   await runPhase('swarm-address', async (check) => {
-    const node = await startSwarmFixture()
-    const evilNode = await startSwarmFixture({ tamperAll: true })
+    const node = await startSwarmNode()
+    const listing = await listSwarmNode()
     const linked = node.addSite({ 'index.html': page('linked swarm fixture') })
     const site = node.addSite({
       'index.html': `<!doctype html><meta charset="utf-8"><title>swarm fixture</title><body><a id="next" href="bzz://${linked}/">next</a><script src="app.js"></script></body>`,
@@ -89,10 +81,12 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
     await feed.publish(node.addSite({ 'index.html': page('swarm update one') }))
     await feed.publish(node.addSite({ 'index.html': page('swarm update two') }))
     const ipfsGateway = await startNamedGateway({ onipfs: { 'index.html': page('ipfs name fixture') }, slowipfs: { 'index.html': page('slow ipfs name') } }, { blockDelayMs: BLOCK_DELAY_MS })
-    // A node that answers no chunk until released, and a gateway that answers each block late, keep the loading screen up long enough to read it.
-    const slowNode = await startSwarmFixture({ holdChunks: true })
-    const slow = slowNode.addSite({ 'index.html': page('slow swarm name') })
-    const broken = evilNode.addSite({ 'index.html': page('tampered swarm fixture') })
+    // The one node holds back every chunk answer from the moment the slow name is opened until the screen is read, and a gateway answers each block late, so the loading screen stays up long enough to read it.
+    const slow = node.addSite({ 'index.html': page('slow swarm name') })
+    // The same node serves one more site whose every chunk has a byte flipped, as a node that serves only tampered chunks does.
+    const before = new Set(node.store.keys())
+    const broken = node.addSite({ 'index.html': page('tampered swarm fixture') })
+    for (const address of node.store.keys()) if (!before.has(address)) node.tamper(address)
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
       app = await launchElectron({
@@ -101,7 +95,7 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'feed.eth': `bzz://${feed.manifest}`, 'broken.eth': `bzz://${broken}`, 'onipfs.eth': `ipfs://${ipfsGateway.roots['onipfs']!}`, 'slow.eth': `bzz://${slow}`, 'slowipfs.eth': `ipfs://${ipfsGateway.roots['slowipfs']!}` }),
           ...ipfsGatewayEnv(ipfsGateway),
-          ORIVON_TEST_SWARM_ENDPOINTS: `${node.url},${evilNode.url},${slowNode.url}`
+          ...listing.env
         }
       })
       const running = app
@@ -127,24 +121,33 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
       check(`it is a secure context, and its verified script ran (${JSON.stringify(loaded)})`, loaded.secure && loaded.ran === 'ran')
       check(`the node was asked for chunks (${String(node.requests.length)} requests)`, node.requests.some((r) => r.startsWith('/chunks/')))
       check('the script\'s leaves were asked for together', node.requests.some((r) => r.startsWith('/bytes/')))
-      // The host says where it checked the chunks of a large file: on worker threads, which is the real path in a source tree. Main writes
-      // every line the host prints to its own console, so the line is in main's output and in the log a bug report carries, on every system.
-      const hostLine = /swarm: a file read, \d+ bytes in \d+ ms.*, checked on [1-3] threads?(,|$)/m
-      const onThreads = await waitFor(() => hostLine.test(mainOutput(running)), 20_000)
-      check(`the host checked the script\'s chunks on worker threads (${mainOutput(running).split('\n').filter((line) => line.includes('swarm: ')).join(' | ')})`, onThreads)
-      expect(onThreads).toBe(true)
+      // The package's reader checks the chunks in its own page, and keeps the ones it verified in that page's storage, not in a file of the host: the host writes no Swarm chunk file for what it served.
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+      check(`the host kept no Swarm chunk file (${JSON.stringify(chunkFilesIn(join(userData, 'verifier')))})`, chunkFilesIn(join(userData, 'verifier')).length === 0)
+      expect(chunkFilesIn(join(userData, 'verifier'))).toEqual([])
+      // The reader's page says what a large file read came to, and the browser writes a warning of a hosted page to its log under the host's tag, so the line is in the log a bug report reads.
       const logged = (): string => {
         try { return readFileSync(join(userData, 'diagnostics', 'logs', 'current.log'), 'utf8') } catch { return '' }
       }
-      const inLog = await waitFor(() => new RegExp(`WARN \\[verifier\\] ${hostLine.source}`, 'm').test(logged()), 20_000)
+      const inLog = await waitFor(() => /WARN .*\[integration-host [^\]\n]+\] swarm: a file read, \d+ bytes in \d+ ms/m.test(logged()), 20_000)
       check(`that line is in the log file a bug report reads, tagged with the host (${logged().split('\n').filter((line) => line.includes('swarm: ')).join(' | ')})`, inLog)
       expect(inLog).toBe(true)
-
-      const verifierDir = join(userData, 'verifier')
-      const kept = await waitFor(() => keptChunks(verifierDir) > 0)
-      check(`the verifier host kept the verified chunks of the page in its Swarm chunk file (${String(keptChunks(verifierDir))} rows)`, kept)
-      expect(kept).toBe(true)
+      const keptInPage = await waitFor(async () => await keptChunks(running) > 0, 20_000)
+      check(`the reader's page kept the verified chunks of the page in its own storage (${String(await keptChunks(running))} rows)`, keptInPage)
+      expect(keptInPage).toBe(true)
+      // What it kept answers a load again while the node answers nothing, each chunk checked again on the way out.
+      const answeredKept = node.answeredChunks()
+      node.hold()
+      await clickAddressBarRetrying(chrome, `bzz://${cid}/`)
+      const reopened = await waitForTab(chrome, { address: `bzz://${cid}/`, title: 'swarm fixture' }, 30_000)
+      node.releaseChunks()
+      check(`the same address opens again from the kept chunks while the node answers no chunk (${String(node.answeredChunks() - answeredKept)} answered; ${JSON.stringify(reopened.info)})`, reopened.ok && node.answeredChunks() === answeredKept)
+      expect(reopened.ok && node.answeredChunks() === answeredKept).toBe(true)
+      const againView = findViewShowing(app, chrome, `https://${cid}.bzz.orivon/`)
+      if (againView === undefined) throw new Error('no view shows the served origin after the second load')
+      const ranAgain = await waitFor(async () => await evaluateRetrying(againView, () => document.body.dataset['app'] ?? null) === 'ran', 20_000)
+      check('the script of the reopened page ran from the kept chunks', ranAgain)
+      expect(ranAgain).toBe(true)
 
       await view.click('#next')
       const followed = await waitForTab(chrome, { address: `bzz://${referenceCid(linked)}/`, title: 'linked swarm fixture' })
@@ -161,15 +164,17 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
       check(`a .eth name on IPFS stays shown as ipfs://onipfs.eth/ (${JSON.stringify(onIpfs.info)})`, onIpfs.ok)
 
       // A first visit: the screen and the address bar name Swarm as soon as the records resolve, and never IPFS.
+      const answeredBefore = node.answeredChunks()
+      node.hold()
       await clickAddressBarRetrying(chrome, 'slow.eth')
       let answeredWhenNamed = -1
       const slowSwarm = await watchLoading(running, chrome, 'slow swarm name', 'ipfs://onipfs.eth/', {
         address: 'bzz://slow.eth/',
         then: async (screen) => {
-          answeredWhenNamed = slowNode.answeredChunks()
+          answeredWhenNamed = node.answeredChunks() - answeredBefore
           mkdirSync(join(QA_ROOT, 'latest'), { recursive: true })
           await screen.screenshot({ path: join(QA_ROOT, 'latest', 'swarm-name-loading-screen-light.png') })
-          slowNode.releaseChunks()
+          node.releaseChunks()
         }
       })
       const swarmNeverIpfs = [...slowSwarm.screens, ...slowSwarm.bars].every((shown) => !shown.startsWith('ipfs://'))
@@ -198,8 +203,7 @@ it('[app:swarm-url-opens] [app:eth-name-shown-by-network] loads a typed bzz:// a
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await node.close()
-      await evilNode.close()
-      await slowNode.close()
+      listing.dispose()
       await ipfsGateway.close()
     }
   })

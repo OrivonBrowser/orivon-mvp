@@ -1,8 +1,9 @@
 // The three functions of `PROTOCOL_0_1` for `bzz://`, over the Swarm reader: `canonical` spells an address one way, `mount` fixes the content one page load reads and `read` answers a slice
 // of a path. The reader is the verifying gatherer (`../../../protocols/swarm/gatherer.ts`): every chunk is hashed against its address, a feed update's signature is recovered against the
 // feed's owner and the newest feed index seen is never stepped back from, so the bytes a read answers are the ones the address names whichever node sent them. The node is the one on this computer,
-// reached at the loopback port the declaration lists; a call from the browser's own tab reads it in the partition the call is handed, so the chunks a site's page loads are kept in this page's cache for that
-// site alone. The node's own store is one for every site, and a chunk it already retrieved may answer another site's read faster: nothing here keeps that out. A node that cannot be woken, or reached, ends the mount `unavailable` in the package's words, which is also what a site on a tunnel of its own is answered: the browser keeps the
+// reached at the loopback port the declaration lists; a call from the browser's own tab reads it in the partition the call is handed, so the chunks a site's page loads are kept for that site
+// alone, in the page's own storage when it gives one (`kept-chunks.ts`), where a visited address or feed opens again with a node that answers nothing. The node's own store is one for every site, and a chunk it
+// already retrieved may answer another site's read faster: nothing here keeps that out. A node that cannot be woken, or reached, ends the mount `unavailable` in the package's words, which is also what a site on a tunnel of its own is answered: the browser keeps the
 // node's port from an instance on another route, so nothing is read from it directly.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { BlockCache } from '../../../protocols/gateways/cache.js'
@@ -11,12 +12,15 @@ import type { DataGatherer, GatheredFile, MountedSite } from '../../../protocols
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { NameRecord } from '../../../protocols/resolution/records.js'
 import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
+import type { PartitionedFeedIndexes } from './feed-indexes.js'
 import { createSwarmGatherer } from '../../../protocols/swarm/gatherer.js'
 import type { SwarmLimits } from '../../../protocols/swarm/limits.js'
 import type { StartNode } from '../../../protocols/swarm/node-wait.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { SWARM_ENDPOINT, SWARM_SOURCE_NAME } from '../integration/declaration.js'
 import { addressPointer, canonicalCid } from './address.js'
+import { KeptChunkMemory } from './kept-chunks.js'
+import type { KeptStore } from './kept-chunks.js'
 
 /** The mounts remembered at once: the bound the browser keeps on the ids it has been given. */
 export const MAX_MOUNTS = 2048
@@ -34,9 +38,16 @@ export interface RowOptions {
   /** How the reader reaches the node: the page's own `fetch`, which the browser holds to the patterns the declaration lists. */
   readonly fetch?: Fetch
   /** The newest feed index seen of each feed. */
+  /** The indexes seen by mounts that have no space of their own. */
   readonly feedIndexes: FeedIndexStore
+  /** The indexes seen in each space the browser hands a call, dropped with the space's chunks and feed updates. Unset, every mount uses `feedIndexes`. */
+  readonly partitioned?: PartitionedFeedIndexes
   /** Starts the node when it sleeps and resolves once it can be read from; rejects in plain words when it will not serve. */
   readonly wake?: StartNode
+  /** Where the chunks and feed updates the reader verified are kept between runs, for each space the browser hands a call. Unset, they are kept in memory for the life of the page. */
+  readonly kept?: KeptStore
+  /** Where the reader says what a mount and a large file read came to, in words and counts that name no address. Unset, it says nothing. */
+  readonly log?: (line: string) => void
   /** The waits and bounds of the reader, where the defaults do not fit the surroundings. */
   readonly limits?: Partial<SwarmLimits>
   readonly endpoint?: string
@@ -69,23 +80,35 @@ interface Mounted {
 /** The reader over the node, shared by the protocol's page and the node's own page: one gatherer, one cache kept per partition, and the means to drop what was kept for the spaces the browser retired. */
 export interface SwarmReader {
   readonly gatherer: DataGatherer
-  /** The listener each page gives `onForget`: every chunk kept for each of `partitions` is dropped, so a read of a deleted site's content asks the node again. Nothing here throws. */
+  /** The listener each page gives `onForget`: every chunk, feed update and feed index kept for each of `partitions`, in memory and in the page's storage, is dropped, so a read of a deleted site's content asks the node again. Nothing here throws. */
   readonly forget: (partitions: readonly string[]) => void
 }
 
-export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' | 'wake' | 'limits' | 'endpoint'>): SwarmReader {
+export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' | 'partitioned' | 'wake' | 'limits' | 'endpoint' | 'kept' | 'log'>): SwarmReader {
   const fetch: Fetch = options.fetch ?? (async (url, init) => await globalThis.fetch(url, { headers: init.headers, signal: init.signal }))
-  const memory = new BlockCache()
+  const cache = new BlockCache()
+  const kept = options.kept === undefined ? undefined : new KeptChunkMemory(options.kept)
+  const memory = kept ?? cache
   const gatherer = createSwarmGatherer({
     fetch,
     endpoints: [options.endpoint ?? SWARM_ENDPOINT],
     feedIndexes: options.feedIndexes,
+    ...(options.partitioned !== undefined && { feedIndexesFor: options.partitioned.of }),
     memory,
+    ...(kept !== undefined && { keptUpdates: kept }),
     sourceName: SWARM_SOURCE_NAME,
     ...(options.wake !== undefined && { beforeMount: options.wake }),
+    ...(options.log !== undefined && { log: options.log }),
     ...(options.limits !== undefined && { limits: options.limits })
   })
-  return { gatherer, forget: (partitions) => { for (const partition of partitions) memory.forget(partition) } }
+  return {
+    gatherer,
+    forget: (partitions) => {
+      if (kept !== undefined) kept.forget(partitions)
+      else for (const partition of partitions) cache.forget(partition)
+      void options.partitioned?.forget(partitions)
+    }
+  }
 }
 
 export function createSwarmRow (options: RowOptions): SwarmRow {

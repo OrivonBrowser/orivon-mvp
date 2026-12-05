@@ -24,6 +24,8 @@ export type RunRefusalCode =
   | 'contract-declaration'
   | 'contract-code'
   | 'gateway-declaration'
+  | 'listen-declaration'
+  | 'listen-unread'
   | 'component-stream'
   | 'account-transport'
   | 'node-unchecked'
@@ -50,6 +52,7 @@ const PASSING: ReadonlySet<RunRefusalCode> = new Set<RunRefusalCode>([
   'provider-silent',
   'feed-unreadable',
   'bundle-unavailable',
+  'listen-unread',
   'not-saved'
 ])
 
@@ -118,6 +121,19 @@ export const contractDeclarationRefused = (name: string, subject: string, why: s
 /** `subject` is the gateway refused ("Its gateway names.example"), and `why` finishes the sentence. The host is one the manifest reader accepted, so it holds only lower-case letters, digits, hyphens and dots. */
 export const gatewayDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
   ({ ...refusal('gateway-declaration', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
+
+/** `subject` is the listening range refused ("Its listening port 1633"), and `why` finishes the sentence with the range another origin's integration declares. */
+export const listenDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
+  ({ ...refusal('listen-declaration', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
+
+const UNREAD_WHY = 'Orivon could not read the ports the integrations it carries declare to listen on, so it cannot check the ports this one declares. Try again; if it fails again, reinstalling Orivon repairs its files.'
+
+/**
+ * The ranges the integrations this build ships declare to listen on could not be read, so a declaration that lists one cannot be checked against them: a later try reads them again, and files of this build that stay
+ * unreadable are repaired by reinstalling it. The code stays among the passing ones: the only try that counts passing codes, the profile's pre-install, meets it when a read failed at that moment, never for a package the build ships.
+ */
+export const listenRangesUnread = (name: string): RunRefusal =>
+  ({ ...refusal('listen-unread', `${name} was not added. ${UNREAD_WHY}`), update: `${name} was not updated, so nothing of this site was. ${UNREAD_WHY}` })
 
 /** The same words for a declaration the chain does not bear out: what the person's node showed of the contract is not what the integration says. */
 export const contractCodeRefused = (name: string, subject: string, why: string): RunRefusal =>

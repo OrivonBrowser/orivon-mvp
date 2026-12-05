@@ -14,7 +14,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { CHECK_WORDS, ROW_WORDS } from '../../src/protocols/resolution/load-order.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { removeThroughBubble } from '../support/bookmark-bubble-helpers.js'
 import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
@@ -89,13 +89,14 @@ const pairPage = (title: string): string => `<!doctype html><meta charset="utf-8
 
 it('a name with two records opens from its owner record, and its site info says so and offers the other record', async () => {
   const node = await startFixtureGateway({ pair: { 'index.html': pairPage('pair ipfs') } })
-  const swarm = await startSwarmFixture()
+  const swarm = await startSwarmNode()
+  const swarmListing = await listSwarmNode()
   const pairSwarm = swarm.addSite({ 'index.html': pairPage('pair swarm') })
   const { app, chrome } = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pair.eth': { contenthash: `ipfs://${node.roots['pair']!}`, 'content.bzz': `bzz://${pairSwarm}` } }),
       ORIVON_TEST_IPFS_NODE: node.url,
-      ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+      ...swarmListing.env
     }
   })
   try {
@@ -119,5 +120,6 @@ it('a name with two records opens from its owner record, and its site info says 
     await closeElectron(app)
     await node.close()
     await swarm.close()
+    swarmListing.dispose()
   }
 }, QA_TEST_TIMEOUT_MS * 2)

@@ -17,6 +17,11 @@ describe('the names of kept Swarm chunk files', () => {
     const names = [own, `${own}-wal`, `${own}-shm`, `${own}-journal`, 'swarm-chunks-xyz.db', 'swarm-chunks-0123456789abcdef.db.bak', 'checkpoint.json', 'blocks.db']
     expect(swarmChunkFilesIn(names)).toEqual([own, `${own}-wal`, `${own}-shm`, `${own}-journal`])
   })
+
+  it('picks out the list of followed feeds an earlier build kept, with the temporary files its write went through, and nothing like it', () => {
+    const names = ['swarm-feed-indexes.json', 'swarm-feed-indexes.json.tmp', 'swarm-feed-indexes.json.4242.tmp', 'swarm-feed-indexes.json.bak', 'swarm-feed-indexes.jsonl', 'my-swarm-feed-indexes.json', 'feed-indexes.json']
+    expect(swarmChunkFilesIn(names)).toEqual(['swarm-feed-indexes.json', 'swarm-feed-indexes.json.tmp', 'swarm-feed-indexes.json.4242.tmp'])
+  })
 })
 
 describe('the names of the file of Swarm feed floors', () => {

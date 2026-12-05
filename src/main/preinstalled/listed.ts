@@ -1,8 +1,9 @@
 // Which packets and sites this run adds at a profile's first start, and where each one's files are read from. An ordinary build adds the packages and the sites its
 // lists name, reading each from its folder of the packet store. A test build adds the packets its list names, as an ordinary build does, so every profile a spec starts
 // from holds what a person's holds; the vendored sites it adds only when a spec asks (`ORIVON_TEST_PREINSTALLED_SITES`: `list` for the sites the build lists too, or the path of a JSON
-// file holding `{ packets?: [{ site, directory }], sites?: [{ site, directory }] }`, each `directory` a folder of the files of the packet or the site, a packet's `site.folder`
-// being its package name; a `packets` key stands in for the build's own packets, `[]` adding none). The variable is read only where the compiled-in flag the developer
+// file holding `{ packets?: [{ site, directory }], sites?: [{ site, directory }], swap?: [{ site, directory }] }`, each `directory` a folder of the files of the packet or the site, a packet's `site.folder`
+// being its package name; a `packets` key stands in for the build's own packets, `[]` adding none, and each entry of `swap` stands in for the build's packet of the same folder while the rest stay, so a spec
+// can put a fixture in place of one package and keep the others). The variable is read only where the compiled-in flag the developer
 // grant uses is set: scripts/guards/dev-grant-absent.mjs looks for its name in an ordinary build.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,6 +11,9 @@ import type { Integration } from '../../contracts/index.js'
 import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
+import { listenClaimsOf } from '../integrations/listen-claims.js'
+import type { ShippedListens } from '../integrations/listen-claims.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import type { CarriedRow } from '../integrations/registry-assembly.js'
 import { loadRowEntryId } from '../../integrations/load-rows.js'
@@ -80,22 +84,89 @@ export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAd
   })
 }
 
+/** Where a packet whose files could not be read is said, with its folder and why: the log, unless a caller says otherwise. */
+export type Say = (line: string) => void
+const toLog: Say = (line) => { console.warn(line) }
+const UNREAD_SUMMARY = 'A package this browser carries could not be read, so an integration from outside it that asks to listen on a range of ports that does not lie inside a single range its origin holds already is not added or updated until it can be, while one whose every range lies inside a range its origin holds is let through. Reinstalling Orivon repairs its files.'
+
+/** Says that the package of `folder` could not be read for the ports it declares to listen on, in the log and as a note a report can be about. */
+function unreadPacket (folder: string, why: string, say: Say): void {
+  say(`[preinstalled] the package ${folder} was not read for the ports it declares to listen on: ${why}`)
+  noteProblem({ area: 'integration', code: 'packet-unread', summary: UNREAD_SUMMARY, detail: `${folder}: ${why}` })
+}
+
+/**
+ * What each of `packets` declares of the integrations its listing names by id, read from its files after the files are checked against the hash the build embedded, with the origin the packet is added from, how many
+ * of the packets that have files could not be read or did not check at this moment, and the origins of those packets: a packet that cannot be read is still one the build ships.
+ */
+async function declaredByPackets (packets: readonly ListedSite[], say: Say): Promise<{ readonly declared: ReadonlyArray<{ readonly origin: string, readonly declarations: readonly Integration[] }>, readonly unread: number, readonly unreadOrigins: readonly string[] }> {
+  const read = await Promise.all(packets.map(async ({ site, read }) => {
+    if (read === undefined) return undefined
+    let origin: string | undefined
+    try {
+      origin = originOf(site)
+      const files = await checkSnapshot(site, await read())
+      const found = await listedFiles(origin, files)
+      if (found.ok) return { origin, declarations: (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) }
+      unreadPacket(site.folder, found.reason, say)
+      return { unread: origin }
+    } catch (error) {
+      unreadPacket(site.folder, String(error), say)
+      return { unread: origin }
+    }
+  }))
+  const declared: Array<{ readonly origin: string, readonly declarations: readonly Integration[] }> = []
+  const unreadOrigins: string[] = []
+  let unread = 0
+  for (const each of read) {
+    if (each === undefined) continue
+    if ('unread' in each) {
+      unread++
+      if (each.unread !== undefined) unreadOrigins.push(each.unread)
+    } else declared.push(each)
+  }
+  return { declared, unread, unreadOrigins }
+}
+
 /**
  * What the packets declare of the integrations their listings name by id, read from their files after the files are checked against the hash the build embedded. A packet
  * whose files are missing or differ declares nothing here: the run refuses it where it is tried.
  */
-export async function listedDeclarations (packets: readonly ListedSite[]): Promise<readonly Integration[]> {
-  const declared = await Promise.all(packets.map(async ({ site, read }): Promise<readonly Integration[]> => {
-    if (read === undefined) return []
+export async function listedDeclarations (packets: readonly ListedSite[], say: Say = toLog): Promise<readonly Integration[]> {
+  return (await declaredByPackets(packets, say)).declared.flatMap(({ declarations }) => declarations)
+}
+
+/**
+ * The ranges the packets declare to listen on, and the origins they are added from, decided from the same declarations; `unread` says how many packets with files could not be read now, and is absent when none.
+ * The origin of a packet that could not be read is among the origins: it is still one the build ships, though its ranges are not among the claims.
+ */
+export async function listedListens (packets: readonly ListedSite[], say: Say = toLog): Promise<ShippedListens> {
+  const { declared, unread, unreadOrigins } = await declaredByPackets(packets, say)
+  return {
+    origins: new Set([...declared.map(({ origin }) => origin), ...unreadOrigins]),
+    claims: declared.flatMap(({ origin, declarations }) => declarations.flatMap((declaration) => listenClaimsOf(declaration, origin))),
+    ...(unread > 0 && { unread })
+  }
+}
+
+/**
+ * The reader of the packets' listening ranges that an install asks: the packets are read at the first install that needs the ranges, and the answer is kept for the rest of the run only when it is whole. A read that
+ * rejects, or that left a packet unread, is made again at the next install, so a packet that could not be read once does not leave its ranges unclaimed, or every listening install refused, until the browser restarts.
+ */
+export function shippedListensOf (packets: readonly ListedSite[], read: typeof listedListens = listedListens, say: Say = toLog): () => Promise<ShippedListens> {
+  let kept: Promise<ShippedListens> | undefined
+  return async () => {
+    const reading = kept ?? read(packets, say)
+    kept = reading
     try {
-      const files = await checkSnapshot(site, await read())
-      const found = await listedFiles(originOf(site), files)
-      return found.ok ? (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) : []
-    } catch {
-      return []
+      const got = await reading
+      if (got.unread !== undefined && kept === reading) kept = undefined
+      return got
+    } catch (error) {
+      if (kept === reading) kept = undefined
+      throw error
     }
-  }))
-  return declared.flat()
+  }
 }
 
 /**
@@ -137,7 +208,12 @@ export function listedSites (env: NodeJS.ProcessEnv = process.env): Listed {
   if (asked === undefined || asked === '') return { packets: compiled().packets, sites: [] }
   if (asked === 'list') return compiled()
   type Folders = ReadonlyArray<{ readonly site: PreinstalledSite, readonly directory: string }>
-  const { packets, sites } = JSON.parse(readFileSync(asked, 'utf8')) as { readonly packets?: Folders, readonly sites?: Folders }
+  const { packets, sites, swap } = JSON.parse(readFileSync(asked, 'utf8')) as { readonly packets?: Folders, readonly sites?: Folders, readonly swap?: Folders }
   const read = (listed: Folders | undefined): readonly ListedSite[] => (listed ?? []).map(({ site, directory }) => ({ site, read: async () => await readPacketFolder(directory) }))
-  return { packets: packets === undefined ? compiled().packets : read(packets), sites: read(sites) }
+  return { packets: packets === undefined ? swapped(compiled().packets, read(swap)) : read(packets), sites: read(sites) }
+}
+
+/** `packets` with each of `swap` in the place of the packet of its own folder; a swap whose folder no packet has is left out, so a fixture never adds a package. */
+function swapped (packets: readonly ListedSite[], swap: readonly ListedSite[]): readonly ListedSite[] {
+  return packets.map((packet) => swap.find((each) => each.site.folder === packet.site.folder) ?? packet)
 }

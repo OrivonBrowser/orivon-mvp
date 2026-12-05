@@ -31,6 +31,12 @@ describe('deleting the Swarm chunk files an earlier build kept', () => {
     expect(readdirSync(dir).sort()).toEqual(['ipns-sequences.json', 'name-schemes.json', 'not-swarm-feed-indexes.json', 'swarm-feed-indexes.json.bak'])
   })
 
+  it('deletes the list of the feeds an earlier build followed, with its temporary file, which no deletion of a site reached', async () => {
+    for (const name of ['swarm-feed-indexes.json', 'swarm-feed-indexes.json.tmp', 'swarm-feed-indexes.json.77.tmp', 'swarm-feed-indexes.json.bak', 'checkpoint.json']) touch(name)
+    await removeSwarmChunkFiles(dir)
+    expect(readdirSync(dir).sort()).toEqual(['checkpoint.json', 'swarm-feed-indexes.json.bak'])
+  })
+
   it('finds nothing to do in a directory that does not exist, or one that holds none', async () => {
     await expect(removeSwarmChunkFiles(join(dir, 'missing'))).resolves.toBeUndefined()
     touch('checkpoint.json')

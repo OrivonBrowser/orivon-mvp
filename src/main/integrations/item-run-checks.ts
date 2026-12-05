@@ -16,8 +16,10 @@ import { checkLibrary } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { gatewayClaimsOf, gatewayRefusalOf, installedGatewayClaims } from './gateway-claims.js'
+import { installedListenClaims, listenClaimsOf, listenRefusalOf } from './listen-claims.js'
+import type { ClaimedListen, ShippedListens } from './listen-claims.js'
 import { claimsOf, installedClaims } from './name-call-claims.js'
-import { accountTransportKind } from './run-refusals.js'
+import { accountTransportKind, listenRangesUnread } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import type { StandardsRead } from './planned-uses.js'
 
@@ -35,6 +37,11 @@ export interface CheckDeps {
   readonly chain?: ConformanceDeps['chain']
   /** The installed integrations, whose declared contracts a new declaration may not repeat. */
   readonly integrations?: Pick<IntegrationsService, 'entries'>
+  /**
+   * What the packets this build ships declare to listen on, read when a declaration lists a range to listen on and not before. A shipped range is claimed before its packet is added, and a declaration from an origin
+   * this build ships is held only to the ranges the build's own origins claim. A read that rejects refuses the declaration, as one that can be tried again. Absent, only the registry's claims count.
+   */
+  readonly shippedListens?: () => Promise<ShippedListens>
 }
 
 /** The pin a page integration's tests need before anything is written: its host serves the bundle from the integrations' store. */
@@ -89,6 +96,9 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
   const claims: ClaimedContract[] = [...installedClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
   // The same for the hosts a resolver lists as gateways: the browser's own and the installed ones' are claimed, then each item's for the ones checked after it.
   const gatewayClaims = [...installedGatewayClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
+  // The same for the loopback ports a page declares to listen on: what the registry holds claims its ranges, then each item's for the ones checked after it. Another origin's range is never overlapped, except that an origin this build ships is held to the ranges of the build's own origins alone.
+  const listenClaims = [...installedListenClaims(deps.integrations?.entries() ?? [])]
+  let shippedListens: ShippedListens | undefined
   const standardsFirst = [...items.filter((item) => item.declaration.type === 'standard'), ...items.filter((item) => item.declaration.type !== 'standard')]
   for (const item of standardsFirst) {
     const refused = await checkComponent(item.declaration, conformance.files) ?? await checkLibrary(item.declaration, conformance.files)
@@ -99,6 +109,23 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     const gatewayRefused = gatewayRefusalOf(item.declaration, gatewayClaims)
     if (gatewayRefused !== undefined) return { refusal: gatewayRefused }
     gatewayClaims.push(...gatewayClaimsOf(item.declaration))
+    const listens = listenClaimsOf(item.declaration, plan.origin)
+    if (listens.length > 0 && shippedListens === undefined && deps.shippedListens !== undefined) {
+      try {
+        shippedListens = await deps.shippedListens()
+      } catch {
+        return { refusal: listenRangesUnread(item.declaration.name) }
+      }
+      listenClaims.unshift(...shippedListens.claims)
+    }
+    // A declaration from an origin this build ships (a packet it carries, or an update of one from the same origin) is held to the ranges of the build's own origins alone: a range that a declaration from outside the build holds never refuses it.
+    const inBuild = shippedListens?.origins.has(plan.origin) === true
+    // A packet of the build that could not be read holds ranges that are not among the claims, so a declaration from outside the build that lists a range its origin does not hold already is refused, as one a later try may add: the next install reads the packets again. A declaration whose every range lies inside a single range its origin holds already (an update, or a new integration of that origin) is let through, even where an installed range of the origin overlaps a range the unread packet declares: it takes no port its origin did not hold.
+    const heldByOrigin = (range: ClaimedListen): boolean => listenClaims.some((claim) => claim.origin === plan.origin && claim.lo <= range.lo && range.hi <= claim.hi)
+    if (listens.length > 0 && shippedListens?.unread !== undefined && !inBuild && !listens.every(heldByOrigin)) return { refusal: listenRangesUnread(item.declaration.name) }
+    const listenRefused = listenRefusalOf(item.declaration, plan.origin, inBuild ? listenClaims.filter((claim) => shippedListens?.origins.has(claim.origin) === true) : listenClaims)
+    if (listenRefused !== undefined) return { refusal: listenRefused }
+    listenClaims.push(...listens)
     const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}) } })
     if (!checked.ok) return { refusal: checked.refusal }
     claims.push(...claimsOf(item.declaration))

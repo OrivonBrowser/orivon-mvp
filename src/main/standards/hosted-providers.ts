@@ -2,6 +2,7 @@
 // integration host's pool, the broker's doors for an integration's principal and the router, and the factory the registry's table
 // asks for the provider of an installed row.
 import { fail } from '../../broker/errors.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import type { Integration } from '../../contracts/index.js'
 import { hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../../integrations/dependency-graph.js'
@@ -10,7 +11,9 @@ import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
+import { fileLedger } from '../integration-host/forget-ledger.js'
 import { createForgetSender } from '../integration-host/forget-sender.js'
+import { forgetEvents } from '../verifier/forget-events.js'
 import { retiredSpaces } from '../verifier/retired-spaces.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
 import type { HostLogSink } from '../integration-host/channel.js'
@@ -102,7 +105,7 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
 }
 
 /** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
-export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf']): HostedProviders {
+export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf'], spacesFile?: string): HostedProviders {
   const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => entry.principal === principal)
   // What an integration did that the standard does not allow counts against it; the hosts' lifetime is published after the standards, so it is read here.
   const strike = (principal: string, reason: string): void => {
@@ -123,8 +126,12 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     modes: { modeOf, switchTo: (principal, mode) => setMode(principal, mode, 'plan-card').ok }
   })
   seatAgentFloors({ gate, counts })
-  const forgets = createForgetSender()
+  // Where the spaces handed to the hosts are written down, so a space handed in an earlier run is told of when it is retired later; none in a private session, which keeps nothing.
+  const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile))
   retiredSpaces.listen((spaces) => { forgets.retired(spaces) })
+  retiredSpaces.listenHanded((principal, space) => { forgets.handed(principal as Principal, space) })
+  // Clearing cached data replaces the salt every stamp is made with: every space ever handed is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.
+  forgetEvents.onCleared(() => { forgets.retiredAll() })
   const hub = createChannelHub({
     forgets,
     start: async (principal, route) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal, route),

@@ -1,16 +1,14 @@
-// A `.eth` name on a Swarm feed, visited before, opens in the real shell from the update it was last followed to with a node
-// that answers nothing, a newer update the background look then finds is used only from the next page load, and the page being
-// read never changes under its reader. Driven through the test seam's endpoints, so nothing leaves the machine.
-import { readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+// A `.eth` name on a Swarm feed, visited before, opens in the real shell from the update it was last followed to, with the chunks the Swarm package's reader kept in its page's storage, while the fixture node
+// at the port the package's declaration lists answers nothing; a newer update the background look then finds is used only from the next page load, the page being read never changes under its reader, and a
+// feed is never read as older than the newest update this profile followed it to, so a node that holds only older updates gives the name the page it was followed to and never an older one.
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { buildFeedManifest, ownerOf } from '../apps/swarm-gateway/encode.mjs'
+import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 
-const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 8 + APP_CLOSE_RACE_MS * 2 + 120_000
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 3 + DEFAULT_ACTION_TIMEOUT_MS * 10 + APP_CLOSE_RACE_MS * 3 + 180_000
 
 /** A key made for this suite; it signs fixture feed updates and nothing else. */
 const FEED_KEY = `0x${'44'.repeat(32)}` as const
@@ -19,104 +17,114 @@ const FEED_TOPIC = 'ef'.repeat(32)
 const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 const files = (version: string): Record<string, string> => ({ 'index.html': page(`feed update ${version}`), 'data.txt': `data ${version}` })
 
-/** The index of the feed update the verifier host has kept in its Swarm chunk file in `dir`; undefined while there is none. */
-function keptIndex (dir: string): string | undefined {
-  try {
-    const file = readdirSync(dir).find((name) => /^swarm-chunks-[0-9a-f]{16}\.db$/.test(name))
-    if (file === undefined) return undefined
-    const database = new DatabaseSync(join(dir, file), { readOnly: true })
-    try {
-      return (database.prepare('SELECT position FROM feed_update').get() as { position: string } | undefined)?.position
-    } finally {
-      database.close()
-    }
-  } catch {
-    return undefined
-  }
-}
-
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:swarm-url-opens] opens a visited Swarm feed site with a node that answers nothing, and shows a newer update from the next page load only', async () => {
+it('[app:swarm-url-opens] opens a visited Swarm feed site with a node that answers nothing, shows a newer update from the next page load only, and never reads the feed as older than it was followed to', async () => {
   await runPhase('swarm-feed-kept', async (check) => {
-    // The same feed twice: the first node holds the first update only, and the second holds both but answers no chunk until released.
-    const first = await startSwarmFixture()
-    const second = await startSwarmFixture({ holdChunks: true })
-    const one = first.addSite(files('one'))
-    const two = second.addSite(files('two'))
-    second.addSite(files('one'))
-    const feed = first.addFeed({ privateKey: FEED_KEY, topic: FEED_TOPIC })
-    await feed.publish(one)
-    const later = second.addFeed({ privateKey: FEED_KEY, topic: FEED_TOPIC })
-    expect(later.manifest).toBe(feed.manifest)
-    await later.publish(one)
-    await later.publish(two)
-    const env = (url: string): Record<string, string> => ({
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'kept.eth': `bzz://${feed.manifest}` }),
-      ORIVON_TEST_SWARM_ENDPOINTS: url
-    })
+    const listing = await listSwarmNode()
+    const env = (): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'kept.eth': `bzz://${feedManifest}` }), ...listing.env })
+    // The feed's manifest names its owner and topic only, so it is the same reference whichever node serves it.
+    const feedManifest = buildFeedManifest({ owner: ownerOf(FEED_KEY), topic: FEED_TOPIC }, new Map())
+
+    /** A node that holds the feed's updates up to the ones named, each a site of its own; `holdChunks` keeps every chunk answer back until released. */
+    const nodeHolding = async (options: { holdChunks?: boolean }, ...versions: string[]) => {
+      const node = await startSwarmNode(options)
+      const feed = node.addFeed({ privateKey: FEED_KEY, topic: FEED_TOPIC })
+      for (const version of versions) await feed.publish(node.addSite(files(version)))
+      return { node }
+    }
+    const open = async (running: Awaited<ReturnType<typeof launchElectron>>) => {
+      await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
+      await waitFor(() => running.windows().length === 2)
+      const chrome = findChrome(running)
+      await waitForAddressBarStable(chrome)
+      return chrome
+    }
+    const dataOf = async (running: Awaited<ReturnType<typeof launchElectron>>, chrome: ReturnType<typeof findChrome>): Promise<string | undefined> => {
+      const view = findViewShowing(running, chrome, 'https://kept.eth/')
+      return view === undefined ? undefined : await evaluateRetrying(view, async () => await (await fetch('/data.txt')).text())
+    }
+    // The reader's page writes what it verified to its storage a moment after the load, and a quit before that would lose it.
+    const settle = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 2_000)) }
+
     let profile = ''
-    let verifierDir = ''
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: env(first.url) })
-      const running = app
-      await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      await waitFor(() => running.windows().length === 2)
-      const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
-      await clickAddressBarRetrying(chrome, 'kept.eth')
-      const visited = await waitForTab(chrome, { address: 'bzz://kept.eth/', title: 'feed update one' }, 60_000)
-      check(`a first visit follows the feed to its only update (${JSON.stringify(visited.info)})`, visited.ok)
-      profile = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      verifierDir = join(profile, 'verifier')
-      const kept = await waitFor(() => keptIndex(verifierDir) === '0')
-      check(`the verifier host kept the update it followed (${String(keptIndex(verifierDir))})`, kept)
-      expect(visited.ok && kept).toBe(true)
+      // A first visit, to a node that holds the first update only.
+      const first = await nodeHolding({}, 'one')
+      try {
+        app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: env() })
+        const running = app
+        const chrome = await open(running)
+        await clickAddressBarRetrying(chrome, 'kept.eth')
+        const visited = await waitForTab(chrome, { address: 'bzz://kept.eth/', title: 'feed update one' }, 60_000)
+        check(`a first visit follows the feed to its only update (${JSON.stringify(visited.info)})`, visited.ok)
+        profile = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+        expect(visited.ok).toBe(true)
+        await settle()
+      } finally {
+        if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
+        await first.node.close()
+      }
+
+      // The same profile, a node that holds both updates but answers no chunk until released: the visited feed opens from what was kept, and the newer update waits for the next page load.
+      const second = await nodeHolding({ holdChunks: true }, 'one', 'two')
+      try {
+        app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: env(), reuseProfile: profile })
+        const running = app
+        const chrome = await open(running)
+        await clickAddressBarRetrying(chrome, 'kept.eth')
+        const reopened = await waitForTab(chrome, { address: 'bzz://kept.eth/', title: 'feed update one' }, 60_000)
+        check(`a visited feed site opens from its kept update while the node has answered no chunk (${String(second.node.answeredChunks())} answered; ${JSON.stringify(reopened.info)})`, reopened.ok && second.node.answeredChunks() === 0)
+
+        // The look for a newer update is held with the rest of the node's answers: it asks, and waits.
+        const asked = await waitFor(() => second.node.requests.some((path) => path.startsWith('/chunks/')))
+        check('the look for a newer update asks the node in the background', asked)
+        second.node.releaseChunks()
+        await waitFor(() => second.node.answeredChunks() > 0, 30_000)
+        await settle()
+
+        // Found, but not shown: the page being read keeps the version it opened with, and so do the files it asks for now.
+        const dataBefore = await dataOf(running, chrome)
+        const stillOne = (await activeTabInfo(chrome)).title === 'feed update one' && dataBefore === 'data one'
+        check(`the page being read still shows the update it opened with, and a file it asks for now comes from it (${String(dataBefore)})`, stillOne)
+
+        await clickAddressBarRetrying(chrome, 'kept.eth')
+        const next = await waitForTab(chrome, { address: 'bzz://kept.eth/', title: 'feed update two' }, 60_000)
+        const dataAfter = await dataOf(running, chrome)
+        check(`the next page load shows the newer update, files included (${JSON.stringify(next.info)}, ${String(dataAfter)})`, next.ok && dataAfter === 'data two')
+        expect(dataAfter).toBe('data two')
+        expect(reopened.ok && second.node.answeredChunks() > 0 && asked && stillOne && next.ok).toBe(true)
+        await settle()
+      } finally {
+        if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
+        await second.node.close()
+      }
+
+      // The same profile once more, now a node that holds the first update only: the feed was followed to the second, so what this node can give is older than the feed has been, and the name keeps the page it was followed to.
+      const stale = await nodeHolding({}, 'one')
+      try {
+        app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: env(), reuseProfile: profile })
+        const running = app
+        const chrome = await open(running)
+        await clickAddressBarRetrying(chrome, 'kept.eth')
+        const kept = await waitForTab(chrome, { address: 'bzz://kept.eth/', title: 'feed update two' }, 60_000)
+        const asked = await waitFor(() => stale.node.requests.some((path) => path.startsWith('/chunks/')), 20_000)
+        await new Promise((resolve) => setTimeout(resolve, 2_000))
+        const older = await waitForTab(chrome, { title: 'feed update one' }, 1_000)
+        const dataKept = await dataOf(running, chrome)
+        check(`a node that holds only older updates leaves the name on the update it was followed to (${JSON.stringify(await activeTabInfo(chrome))}, ${String(dataKept)})`, kept.ok && !older.ok && dataKept === 'data two')
+        check('the node was asked for the newest update, so the older answers were refused, not never looked for', asked)
+        expect(kept.ok && !older.ok && asked).toBe(true)
+        expect(dataKept).toBe('data two')
+      } finally {
+        if (app !== undefined) await closeElectronApp(app)
+        await stale.node.close()
+      }
     } finally {
-      if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
-      await first.close()
-    }
-
-    try {
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: env(second.url), reuseProfile: profile })
-      const running = app
-      await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      await waitFor(() => running.windows().length === 2)
-      const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
-      await clickAddressBarRetrying(chrome, 'kept.eth')
-      const reopened = await waitForTab(chrome, { address: 'bzz://kept.eth/', title: 'feed update one' }, 60_000)
-      check(`a visited feed site opens from its kept update while the node has answered no chunk (${String(second.answeredChunks())} answered; ${JSON.stringify(reopened.info)})`, reopened.ok && second.answeredChunks() === 0)
-
-      // The look for a newer update is held with the rest of the node's answers: it asks, and waits.
-      const asked = await waitFor(() => second.requests.some((path) => path.startsWith('/chunks/')))
-      check('the look for a newer update asks the node in the background', asked)
-      second.releaseChunks()
-      const found = await waitFor(() => keptIndex(verifierDir) === '1', 30_000)
-      check(`the newer update is kept once it is found (${String(keptIndex(verifierDir))})`, found)
-
-      // Found, but not shown: the page being read keeps the version it opened with, and so do the files it asks for now.
-      await new Promise((resolve) => setTimeout(resolve, 1_500))
-      const view = findViewShowing(running, chrome, 'https://kept.eth/')
-      if (view === undefined) throw new Error('no view shows the name\'s origin')
-      const readData = async (): Promise<string> => await evaluateRetrying(view, async () => await (await fetch('/data.txt')).text())
-      const dataBefore = await readData()
-      const stillOne = (await activeTabInfo(chrome)).title === 'feed update one' && dataBefore === 'data one'
-      check(`the page being read still shows the update it opened with, and a file it asks for now comes from it (${dataBefore})`, stillOne)
-
-      await clickAddressBarRetrying(chrome, 'kept.eth')
-      const next = await waitForTab(chrome, { address: 'bzz://kept.eth/', title: 'feed update two' }, 60_000)
-      const reloaded = findViewShowing(running, chrome, 'https://kept.eth/')
-      const dataAfter = reloaded === undefined ? undefined : await evaluateRetrying(reloaded, async () => await (await fetch('/data.txt')).text())
-      check(`the next page load shows the newer update, files included (${JSON.stringify(next.info)}, ${String(dataAfter)})`, next.ok && dataAfter === 'data two')
-      expect(dataAfter).toBe('data two')
-      expect(reopened.ok && second.answeredChunks() > 0 && found && stillOne && next.ok).toBe(true)
-    } finally {
-      if (app !== undefined) await closeElectronApp(app)
-      await second.close()
+      listing.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)

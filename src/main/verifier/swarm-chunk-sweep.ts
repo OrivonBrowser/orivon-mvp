@@ -4,7 +4,7 @@
 // tried again at the next start. A decision file: no Electron, so a test drives it over a real directory.
 import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { swarmChunkFilesIn, swarmFeedFilesIn } from '../../protocols/verifier-host/swarm-chunk-files.js'
+import { swarmChunkFilesIn } from '../../protocols/verifier-host/swarm-chunk-files.js'
 
 /**
  * Deletes every Swarm chunk file in `dir`, each database with its `-wal`, `-shm` and `-journal`, and the earlier build's file of feed floors with its temporary copies, and nothing else. Every file is tried before a failure is thrown, so one locked
@@ -19,7 +19,7 @@ export async function removeSwarmChunkFiles (dir: string): Promise<void> {
     throw error
   }
   let failure: unknown
-  for (const name of [...swarmChunkFilesIn(names), ...swarmFeedFilesIn(names)]) {
+  for (const name of swarmChunkFilesIn(names)) {
     try {
       await rm(join(dir, name), { force: true })
     } catch (error) {

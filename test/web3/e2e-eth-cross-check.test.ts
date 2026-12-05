@@ -18,7 +18,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { runCommand } from '../support/auth-support.js'
 import { SWARM_WORDS } from '../support/load-order-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { IPFS_WORDS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const LOAD_TIMEOUT_MS = 45_000
@@ -82,7 +82,8 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
     }
     const node = await startNamedGateway(sites)
     const publicGateway = await startNamedGateway(sites)
-    const swarm = await startSwarmFixture()
+    const swarm = await startSwarmNode()
+    const swarmListing = await listSwarmNode()
     const twoSwarm = swarm.addSite({ 'index.html': index('two'), 'app.js': app('two swarm') })
     const sameSwarm = swarm.addSite({ 'index.html': index('same'), 'app.js': app('same both') })
     const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))
@@ -100,7 +101,7 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
           ...ipfsGatewayEnv(publicGateway),
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: node.url,
-          ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+          ...swarmListing.env
         }
       })
       const running = started
@@ -148,6 +149,7 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
       await node.close()
       await publicGateway.close()
       await swarm.close()
+      swarmListing.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)

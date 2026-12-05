@@ -8,7 +8,7 @@ import type { SchemeClaim } from '../../../../protocols/scheme-claims.js'
 import type { FromHost, HostConfig } from '../../../../protocols/verifier-host/protocol.js'
 import type { RunningHost } from '../../../../protocols/verifier-host/service.js'
 import type { SchemeRowSource } from '../../../../protocols/verifier-host/scheme-row-source.js'
-import { SWARM_READER_ID, SWARM_READER_NAME, SWARM_RECORD, SWARM_SCHEME } from '../../integration/declaration.js'
+import { SWARM_PROTOCOL_DECLARATION, SWARM_READER_ID, SWARM_READER_NAME, SWARM_RECORD, SWARM_SCHEME } from '../../integration/declaration.js'
 import { createSwarmRow } from '../row.js'
 import type { RowOptions, SwarmRow } from '../row.js'
 
@@ -22,7 +22,9 @@ export const CLAIM_HANDLE = 'p00000000b002'
 
 /** The row `rowSourcesOf` hands the host for the package. `reachesNode`: main's word that the declaration reaches a node. */
 export function swarmRowSources (reachesNode: boolean): SchemeRowSource[] {
-  return [{ row: SWARM_ROW_ID, handle: ROW_HANDLE, record: SWARM_RECORD, scheme: SWARM_SCHEME, name: SWARM_READER_NAME, ...(reachesNode ? { reachesNode: true as const } : {}) }]
+  const declared = SWARM_PROTOCOL_DECLARATION.loadRows?.find((row) => row.record === SWARM_RECORD)
+  const words: SchemeRowSource['words'] = declared === undefined ? undefined : { source: declared.source ?? SWARM_READER_NAME, note: declared.note, ...(declared.offer === undefined ? {} : { offer: declared.offer }), ...(declared.yes === undefined ? {} : { yes: declared.yes }) }
+  return [{ row: SWARM_ROW_ID, handle: ROW_HANDLE, record: SWARM_RECORD, scheme: SWARM_SCHEME, name: SWARM_READER_NAME, ...(words === undefined ? {} : { words }), ...(reachesNode ? { reachesNode: true as const } : {}) }]
 }
 
 /** The claim `followSchemeClaims` makes for the scheme the reader serves. */

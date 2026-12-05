@@ -36,6 +36,8 @@ export interface ProtocolAnswererDeps {
   readonly providerOf: (handle: string, scheme: string, scope: string | undefined, key: CallKey) => string | undefined
   /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
   readonly rowOf?: (handle: string, scheme: string, key: CallKey, call: RowCall) => CallRow | undefined
+  /** Told of each space a `mount` hands `provider` (the call's partition, never an empty one), so the provider hears when the browser retires it. */
+  readonly handed?: (provider: string, space: string) => void
 }
 
 export interface ProtocolAnswerer {
@@ -60,7 +62,7 @@ const codeOf = (error: unknown): GatherFailure => {
   return GATHER_FAILURES.find((known) => known === code) ?? 'unavailable'
 }
 
-export function createProtocolAnswerer ({ call, providerOf, rowOf }: ProtocolAnswererDeps): ProtocolAnswerer {
+export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: ProtocolAnswererDeps): ProtocolAnswerer {
   const open = new Map<number, AbortController>()
   /** The mounts of each provider, by id, the one read or minted least recently first; a provider's table is the one its own mounts fill. */
   const bound = new Map<string, Map<string, Bound>>()
@@ -117,6 +119,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf }: ProtocolAns
         args = [scheme, asked.name]
       } else if (asked.fn === 'mount') {
         if (asked.partition !== message.partition) return { ok: false, code: 'denied' }
+        if (asked.partition !== '') handed?.(provider, asked.partition)
         args = [scheme, asked.name, asked.partition]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)

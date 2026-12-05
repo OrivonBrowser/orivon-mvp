@@ -5,8 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
-import { createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
-import { listSites, listedDeclarations, listedSites, pairedNamesOf } from '../listed.js'
+import type { Integration } from '../../../contracts/index.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
+import { listSites, listedDeclarations, listedListens, listedSites, pairedNamesOf, shippedListensOf } from '../listed.js'
+import type { ShippedListens } from '../../integrations/listen-claims.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../sites.js'
 import { checkSnapshot } from '../snapshot.js'
@@ -147,6 +151,30 @@ describe('the list a spec hands a test build', () => {
     vi.doUnmock('../../../packages/preinstalled.js')
   })
 
+  it('puts a swapped packet in the place of the build\'s packet of the same folder, keeps the others in order, and adds no package the build lacks', async () => {
+    const compiled = (name: string): PacketListing => ({ name, address: `${name}.orivon.eth`, ids: ['trade'], publisher: PUBLISHER })
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-seam-'))
+    made.push(folder)
+    mkdirSync(join(folder, 'swapped'))
+    writeFileSync(join(folder, 'swapped', 'index.html'), 'swapped')
+    const entry = (name: string) => ({ site: { address: `${name}.orivon.eth`, folder: name, ids: ['other'], bundleHash: `sha256:${'d'.repeat(64)}`, publisher: PUBLISHER }, directory: join(folder, 'swapped') })
+    const file = join(folder, 'list.json')
+    vi.resetModules()
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [compiled('first'), compiled('middle'), compiled('last')] }))
+    vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
+    const seamed = await import('../listed.js')
+    writeFileSync(file, JSON.stringify({ swap: [entry('middle'), entry('unlisted')] }))
+    const { packets, sites } = seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file })
+    expect(packets.map((each) => each.site.folder)).toEqual(['first', 'middle', 'last'])
+    expect(packets.map((each) => each.site.ids)).toEqual([['trade'], ['other'], ['trade']])
+    expect([...(await packets[1]?.read?.() ?? new Map()).keys()]).toEqual(['/index.html'])
+    expect(sites).toEqual([])
+    // A `packets` key still stands in for every packet of the build, and a swap beside it changes nothing.
+    writeFileSync(file, JSON.stringify({ packets: [entry('only')], swap: [entry('middle')] }))
+    expect(seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file }).packets.map((each) => each.site.folder)).toEqual(['only'])
+    vi.doUnmock('../../../packages/preinstalled.js')
+  })
+
   it('is not read where the compiled-in flag is not set', async () => {
     vi.resetModules()
     const plain = await import('../listed.js')
@@ -169,11 +197,117 @@ describe('what the packets declare', () => {
     expect(await listedDeclarations([listed])).toEqual([scoreDeclaration()])
   })
 
+  it('claim the ranges the listed declarations listen on, for the origin their packet is added from, and none for a packet whose files cannot be read', async () => {
+    const node = { type: 'network-node', id: 'node', name: 'Listening node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html', capabilities: { net: { tcp: { listen: { local: ['1633', '24000-24010'] } } } } } as unknown as Integration
+    const made = createRig({ site: { integrations: [node, scoreDeclaration()], files: { 'node.html': '<!doctype html><title>node</title>' } } })
+    rigs.push(made)
+    const listed = await listedFrom(made, ['node', 'score'])
+    expect(await listedListens([listed])).toEqual({
+      origins: new Set([ORIGIN]),
+      claims: [{ lo: 1633, hi: 1633, origin: ORIGIN, by: 'Listening node' }, { lo: 24_000, hi: 24_010, origin: ORIGIN, by: 'Listening node' }]
+    })
+    expect(await listedListens([{ site: listed.site, read: undefined }])).toEqual({ origins: new Set(), claims: [] })
+    expect(await listedListens([])).toEqual({ origins: new Set(), claims: [] })
+  })
+
+  it('count a packet whose files could not be read or did not check, and keep the ranges of the packets that were read', async () => {
+    const node = { type: 'network-node', id: 'node', name: 'Listening node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html', capabilities: { net: { tcp: { listen: { local: ['1633'] } } } } } as unknown as Integration
+    const made = createRig({ site: { integrations: [node], files: { 'node.html': '<!doctype html><title>node</title>' } } })
+    rigs.push(made)
+    const listed = await listedFrom(made, ['node'])
+    const broken = { site: { ...listed.site, folder: 'broken' }, read: async () => { throw new Error('unreadable') } }
+    const changed = { ...listed, site: { ...listed.site, folder: 'changed', bundleHash: `sha256:${'0'.repeat(64)}` } }
+    const got = await listedListens([broken, listed, changed, { site: listed.site, read: undefined }])
+    expect(got.unread).toBe(2)
+    expect(got.claims).toEqual([{ lo: 1633, hi: 1633, origin: ORIGIN, by: 'Listening node' }])
+    expect('unread' in (await listedListens([listed]))).toBe(false)
+  })
+
+  it('say each packet whose files could not be read or did not check, once for each read, with its folder and why, and note it for a report, and say nothing for the packets that were read or that have no files', async () => {
+    const listed = await listedFrom(served(), ['score'])
+    const broken = { site: { ...listed.site, folder: 'broken' }, read: async () => { throw new Error('the files are unreadable') } }
+    const changed = { ...listed, site: { ...listed.site, folder: 'changed', bundleHash: `sha256:${'0'.repeat(64)}` } }
+    const lines: string[] = []
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    try {
+      await listedListens([broken, listed, changed, { site: { ...listed.site, folder: 'nothing' }, read: undefined }], (line) => { lines.push(line) })
+      expect(lines).toHaveLength(2)
+      expect(lines[0]).toMatch(/broken.*the files are unreadable/)
+      expect(lines[1]).toMatch(/changed.*hash to sha256:/)
+      expect(lines.join('\n')).not.toMatch(/nothing|score/)
+      expect(noted.map((problem) => [problem.area, problem.code, problem.detail?.split(':')[0]])).toEqual([['integration', 'packet-unread', 'broken'], ['integration', 'packet-unread', 'changed']])
+      expect(noted.every((problem) => /reinstalling Orivon repairs its files/i.test(problem.summary))).toBe(true)
+      lines.length = 0
+      await listedListens([listed], (line) => { lines.push(line) })
+      expect(lines).toEqual([])
+    } finally {
+      setProblemNoter(() => undefined)
+    }
+  })
+
+  it('keep the origin of a packet whose files could not be read among the origins, with none of its ranges, since it is still a packet the build ships', async () => {
+    const listed = await listedFrom(served(), ['score'])
+    const broken = { site: listed.site, read: async () => { throw new Error('unreadable') } }
+    expect(await listedListens([broken])).toEqual({ origins: new Set([ORIGIN]), claims: [], unread: 1 })
+    expect(await listedListens([{ site: { ...listed.site, address: 'not an address' }, read: broken.read }])).toEqual({ origins: new Set(), claims: [], unread: 1 })
+  })
+
   it('are nothing for a packet whose files differ from the hash the build embedded, or that has no files', async () => {
     const listed = await listedFrom(served(), ['score'])
     const changed = { ...listed, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
     expect(await listedDeclarations([changed])).toEqual([])
     expect(await listedDeclarations([{ site: listed.site, read: undefined }])).toEqual([])
     expect(await listedDeclarations([{ site: listed.site, read: async () => { throw new Error('unreadable') } }])).toEqual([])
+  })
+})
+
+describe('the reader of the packets\' listening ranges an install asks', () => {
+  const whole = (): ShippedListens => ({ origins: new Set(['https://shipped.example']), claims: [{ lo: 1633, hi: 1633, origin: 'https://shipped.example', by: 'Shipped node' }] })
+
+  it('reads the packets once and keeps the answer for the run when every packet was read', async () => {
+    let reads = 0
+    const asked = shippedListensOf([], async () => { reads++; return whole() })
+    expect(await asked()).toEqual(whole())
+    expect(await asked()).toEqual(whole())
+    expect(reads).toBe(1)
+  })
+
+  it('shares one read between installs that ask while it runs', async () => {
+    let reads = 0
+    const asked = shippedListensOf([], async () => { reads++; await Promise.resolve(); return whole() })
+    await Promise.all([asked(), asked(), asked()])
+    expect(reads).toBe(1)
+  })
+
+  it('reads again at the next install when the read rejected, and keeps the answer once it is whole', async () => {
+    let reads = 0
+    const asked = shippedListensOf([], async () => {
+      if (++reads === 1) throw new Error('the files cannot be read')
+      return whole()
+    })
+    await expect(asked()).rejects.toThrow('the files cannot be read')
+    expect(await asked()).toEqual(whole())
+    expect(await asked()).toEqual(whole())
+    expect(reads).toBe(2)
+  })
+
+  it('reads again at the next install when a packet was left unread, and keeps the answer once every packet was read', async () => {
+    let reads = 0
+    const asked = shippedListensOf([], async () => (++reads === 1 ? { origins: new Set<string>(), claims: [], unread: 1 } : whole()))
+    expect(await asked()).toEqual({ origins: new Set(), claims: [], unread: 1 })
+    expect(await asked()).toEqual(whole())
+    expect(await asked()).toEqual(whole())
+    expect(reads).toBe(2)
+  })
+
+  it('says each read of an unread packet where it was asked to, so none is swallowed', async () => {
+    const lines: string[] = []
+    const broken = { site: { address: 'shipped.orivon.eth', folder: 'broken', ids: ['score'], bundleHash: `sha256:${'a'.repeat(64)}`, publisher: PUBLISHER }, read: async () => { throw new Error('the files are unreadable') } }
+    const asked = shippedListensOf([broken], listedListens, (line) => { lines.push(line) })
+    await asked()
+    await asked()
+    expect(lines).toHaveLength(2)
+    expect(lines.every((line) => line.includes('broken'))).toBe(true)
   })
 })

@@ -21,7 +21,8 @@ export class KeptFeeds {
 
   constructor (
     private readonly deps: ChunkDeps,
-    private readonly store: FeedIndexStore,
+    /** The indexes seen in a partition. */
+    private readonly storeOf: (partition: string) => FeedIndexStore,
     private readonly kept: KeptFeedUpdates,
     /** The look's time limit, asked for each look: a route's pace moves as it is measured. */
     private readonly timeoutMs: () => number,
@@ -30,7 +31,7 @@ export class KeptFeeds {
 
   /** The update kept for `feed` in `partition`, if it checks out and is no older than any seen: see `followKept`. */
   async follow (feed: FeedId, partition: string): Promise<ResolvedFeed | undefined> {
-    return await followKept(feed, partition, this.kept, this.store)
+    return await followKept(feed, partition, this.kept, this.storeOf(partition))
   }
 
   /** Keeps the update the network gave for `feed`, in place of any older one. */
@@ -57,7 +58,7 @@ export class KeptFeeds {
     const limit = AbortSignal.timeout(this.timeoutMs())
     try {
       await wait(limit)
-      const found = await resolveFeed(feed, this.deps, this.store, limit, () => {})
+      const found = await resolveFeed(feed, this.deps, this.storeOf(partition), limit, () => {})
       if (found.index > from) {
         this.kept.rememberUpdate(partition, feed, found.index, found.chunk)
         this.log?.('swarm: a newer version of a feed was found and is used from the next load')

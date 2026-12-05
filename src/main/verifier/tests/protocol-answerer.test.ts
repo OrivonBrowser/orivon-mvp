@@ -336,3 +336,18 @@ describe('the mounts and the calls of one row among the others\'', () => {
     expect(seen.filter((call) => call.fn === 'read')).toHaveLength(MAX_PARTITION_PROTOCOL_CALLS + 3)
   })
 })
+
+describe('the spaces a mount hands a provider', () => {
+  it('are told to the sender with the provider that was handed them, and an empty space is not one', async () => {
+    const handed: string[] = []
+    const answerer = createProtocolAnswerer({
+      call: async () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null }),
+      providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
+      handed: (provider, space) => { handed.push(`${provider} ${space}`) }
+    })
+    await answerer.answer(mount(), 1)
+    await answerer.answer(mount({ id: 5, partition: '', call: { fn: 'mount', name: 'hello', partition: '' } }), 1)
+    await answerer.answer(read(), 1)
+    expect(handed).toEqual([`${PRINCIPAL} space-a`])
+  })
+})

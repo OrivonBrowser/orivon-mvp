@@ -13,7 +13,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { FRESH_LOAD_ORDER, savedLoadOrder, setLoadRowMode, SWARM_ROW, SWARM_WORDS } from '../support/load-order-support.js'
 import { writeFile } from 'node:fs/promises'
@@ -62,7 +62,8 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
     }
     const node = await startNamedGateway(IPFS_SITES)
     const publicGateway = await startNamedGateway(IPFS_SITES)
-    const swarm = await startSwarmFixture()
+    const swarm = await startSwarmNode()
+    const swarmListing = await listSwarmNode()
     const swarmSite = swarm.addSite({ 'index.html': page('records swarm', '<script src="app.js"></script>'), 'app.js': 'document.title = "records swarm: " + (localStorage.getItem("seen") ?? "nothing")' })
     const ownerCid = node.roots['owner']!
     const recordCid = node.roots['record']!
@@ -81,7 +82,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: node.url,
           ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: String(RETRY_WAIT_MS),
-          ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+          ...swarmListing.env
         }
       })
       await waitFor(() => app.windows().length === 2)
@@ -156,6 +157,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       await node.close()
       await publicGateway.close()
       await swarm.close()
+      swarmListing.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)

@@ -32,7 +32,7 @@ import { ETHFS_ROW, showRows, WEB3_ROW } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { SWARM_ROW } from '../support/load-order-support.js'
 
@@ -277,7 +277,8 @@ for (const scheme of SCHEMES) {
     const sites = { pick: { 'index.html': page('pick ipfs') } }
     const node = await startNamedGateway(sites)
     const publicGateway = await startNamedGateway(sites)
-    const swarm = await startSwarmFixture()
+    const swarm = await startSwarmNode()
+    const swarmListing = await listSwarmNode()
     const pickSwarm = swarm.addSite({ 'index.html': page('pick swarm') })
     const brokenSwarm = swarm.addSite({ 'index.html': page('broken swarm') })
     const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))
@@ -292,7 +293,7 @@ for (const scheme of SCHEMES) {
         ...ipfsGatewayEnv(publicGateway),
         ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
         ORIVON_TEST_IPFS_NODE: node.url,
-        ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+        ...swarmListing.env
       }
     })
     try {
@@ -329,6 +330,7 @@ for (const scheme of SCHEMES) {
       await node.close()
       await publicGateway.close()
       await swarm.close()
+      swarmListing.dispose()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }
@@ -354,7 +356,8 @@ async function openWhenCompared (app: ElectronApplication, chrome: Page): Promis
 for (const scheme of SCHEMES) {
   it(`the site info popover names the source that sent different bytes when the cross-check is on (${scheme})`, async () => {
     const node = await startNamedGateway({ twin: { 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin ipfs'" } })
-    const swarm = await startSwarmFixture()
+    const swarm = await startSwarmNode()
+    const swarmListing = await listSwarmNode()
     const twinSwarm = swarm.addSite({ 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin swarm'" })
     const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))
     const { app, chrome } = await launchShell({
@@ -363,7 +366,7 @@ for (const scheme of SCHEMES) {
       env: {
         ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'twin.eth': { contenthash: `ipfs://${node.roots['twin']!}`, 'content.bzz': `bzz://${twinSwarm}` } }),
         ORIVON_TEST_IPFS_NODE: node.url,
-        ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+        ...swarmListing.env
       }
     })
     try {
@@ -385,6 +388,7 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
       await node.close()
       await swarm.close()
+      swarmListing.dispose()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }

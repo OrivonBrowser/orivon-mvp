@@ -13,9 +13,12 @@ import type { ChunkDeps } from './chunk-fetch.js'
 import { cacAddress, feedUpdateAddress, isZeroPadding, readSpan, SPAN_BYTES, verifySoc } from './chunk.js'
 import { referenceCid } from './reference.js'
 
-/** The highest update index seen for each feed, kept across runs: a feed is never read as older than it has been. */
+/**
+ * The highest update index seen for each feed, kept across runs: a feed is never read as older than it has been. A store that reads its answer from storage
+ * answers with a promise, which is awaited before the feed is followed, so a floor that is not in memory yet is never taken for none.
+ */
 export interface FeedIndexStore {
-  highest: (owner: string, topic: string) => bigint | undefined
+  highest: (owner: string, topic: string) => bigint | undefined | Promise<bigint | undefined>
   record: (owner: string, topic: string, index: bigint) => void
 }
 
@@ -184,7 +187,7 @@ export interface ResolvedFeed {
 
 /** Throws a ResolutionError. */
 export async function resolveFeed (feed: FeedId, deps: ChunkDeps, store: FeedIndexStore, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<ResolvedFeed> {
-  const update = await newestUpdate(feed, store.highest(feed.owner, feed.topic), deps, signal, onRefusal)
+  const update = await newestUpdate(feed, await store.highest(feed.owner, feed.topic), deps, signal, onRefusal)
   store.record(feed.owner, feed.topic, update.index)
   const root = targetOf(update.wrapped)
   return { root, step: { step: 'swarm-feed', owner: feed.owner, topic: feed.topic, index: update.index, target: referenceCid(root) }, index: update.index, chunk: update.chunk }
@@ -199,11 +202,11 @@ export async function resolveFeed (feed: FeedId, deps: ChunkDeps, store: FeedInd
 export async function followKept (feed: FeedId, partition: string, kept: KeptFeedUpdates, store: FeedIndexStore): Promise<ResolvedFeed | undefined> {
   const found = await kept.recallUpdate(partition, feed)
   if (found === undefined) return undefined
-  const olderThanSeen = (): boolean => {
-    const seen = store.highest(feed.owner, feed.topic)
+  const olderThanSeen = async (): Promise<boolean> => {
+    const seen = await store.highest(feed.owner, feed.topic)
     return seen !== undefined && found.index < seen
   }
-  if (olderThanSeen()) return undefined
+  if (await olderThanSeen()) return undefined
   const soc = await verifySoc(feedUpdateAddress(feed.owner, feed.topic, found.index), found.chunk)
   let root: string | undefined
   try {
@@ -216,7 +219,7 @@ export async function followKept (feed: FeedId, partition: string, kept: KeptFee
     return undefined
   }
   // The check awaited: another partition's look may have recorded a higher index meanwhile.
-  if (olderThanSeen()) return undefined
+  if (await olderThanSeen()) return undefined
   store.record(feed.owner, feed.topic, found.index)
   return { root, step: { step: 'swarm-feed', owner: feed.owner, topic: feed.topic, index: found.index, target: referenceCid(root) }, index: found.index, chunk: found.chunk }
 }

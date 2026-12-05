@@ -24,7 +24,7 @@ import { forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js
 import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { createTurns } from '../integrations/turns.js'
-import { addsOf, listedDeclarations, listedSites, pairedNamesOf, rowCarriesOf } from '../preinstalled/listed.js'
+import { addsOf, listedDeclarations, listedSites, pairedNamesOf, rowCarriesOf, shippedListensOf } from '../preinstalled/listed.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
 import { pendingNamespacesOf } from '../preinstalled/pending.js'
 import { retryPreinstalls, startPreinstalls } from '../preinstalled/start.js'
@@ -95,9 +95,12 @@ export const integrationInstallSubsystem: Subsystem = {
     // The packages and sites this build carries, to add at the profile's first start; the packages' names are the ones only their own origins hold.
     const listed = listedSites()
     publishPreinstalledAdds(ctx, addsOf(listed.packets))
+    // The ranges the packets declare to listen on, read when a declaration first lists one and kept once every packet was read: a packet this build ships is never refused by a range from outside the build, and a third party's declaration is refused the ranges the packets claim.
+    const shippedListens = shippedListensOf(listed.packets, undefined, (line) => { console.warn(line) })
     const installDeps = {
       loader,
       integrations,
+      shippedListens,
       // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with.
       packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets) }),
       standards: { view: standards.view, providers: standards.providers },
