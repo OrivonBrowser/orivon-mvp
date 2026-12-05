@@ -166,6 +166,15 @@ describe('what answered through a tunnel is forgotten when what carries it chang
     expect(forgottenBy({ everywhere: () => true, defaultKind: () => 'integration', activeTunnelPrincipal: () => 'integration:https://tunnel.example#t' }, (hub) => { hub.integrationChanged() })).toEqual(['integration', 'browser'])
   })
 
+  it('forgets the routes the tunnel carries when what carries it moved, whichever tunnel it is: its own, the third-party tunnel\'s while it stands in for it, and the whole browser\'s while it is on it', () => {
+    expect(forgottenBy({}, (hub) => { hub.carrierMoved('nym') })).toEqual(['nym'])
+    expect(tunnelsAnswered()).toEqual(['socks5', 'integration', 'browser'])
+    resetTunnelsAnswered()
+    expect(forgottenBy({ everywhere: () => true, defaultKind: () => 'nym' }, (hub) => { hub.carrierMoved('nym') }).sort()).toEqual(['browser', 'integration', 'nym'])
+    resetTunnelsAnswered()
+    expect(forgottenBy({}, (hub) => { hub.carrierMoved('socks5') }).sort()).toEqual(['integration', 'socks5'])
+  })
+
   it('forgets the whole browser\'s route when the tunnel it is on, or whether it is on one, changed', () => {
     let everywhere = false
     let kind: 'nym' | 'socks5' = 'nym'

@@ -168,15 +168,22 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
   }
   const onNodeRouteMoved = (listener: () => void): (() => void) => {
     movedListeners.add(listener)
-    const stopNym = options.nym.onChange(() => {
-      if (handedOut === undefined || options.nym.endpoint() === handedOut) return
-      handedOut = undefined
-      listener()
-    })
-    return () => { stopNym(); movedListeners.delete(listener) }
+    return () => { movedListeners.delete(listener) }
   }
   const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow: options.nodesFollow ?? (() => nodesNow), ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
+  // The one watch on the host that carries the tunnel, which listens at another port and secret at each start: a tunnel through it before is not the one after, so what answered through the tunnel is
+  // forgotten (`RouteHub.carrierMoved`), and an address a node was handed stops being the tunnel's.
+  let carrier = options.nym.endpoint()
+  options.nym.onChange(() => {
+    const next = options.nym.endpoint()
+    if (next === carrier) return
+    carrier = next
+    hub.carrierMoved('nym')
+    if (handedOut === undefined || next === handedOut) return
+    handedOut = undefined
+    for (const listener of [...movedListeners]) listener()
+  })
   /**
    * A socket an integration holds keeps the route it was opened on, and nothing else closes it when that route moves: the
    * controller drops handles of installed apps only and reloads only apps and the shared identity's tabs, and a website
@@ -287,18 +294,27 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         endNodeSockets()
       }
       const readNym = (): void => { options.nym.setEnabled(settings.get(NYM_KEY)) }
+      // The level the tunnel's connections are made at is part of what carries it: a change makes the next one as slow to open as a first.
+      let level = settings.get(PRIVACY_KEY)
+      const readPrivacy = (): void => {
+        const next = settings.get(PRIVACY_KEY)
+        const moved = next !== level
+        level = next
+        options.nym.setPrivacy(next)
+        if (moved) hub.carrierMoved('nym')
+      }
       read()
       readEverywhere()
       readNodes()
       readNym()
-      options.nym.setPrivacy(settings.get(PRIVACY_KEY))
+      readPrivacy()
       options.followRelay?.(settings)
       settings.onChange((change) => {
         if (change.key === KEY || change.key === KIND_KEY) read()
         else if (change.key === EVERYWHERE_KEY) readEverywhere()
         else if (change.key === NODES_KEY) readNodes()
         else if (change.key === NYM_KEY) readNym()
-        else if (change.key === PRIVACY_KEY) options.nym.setPrivacy(settings.get(PRIVACY_KEY))
+        else if (change.key === PRIVACY_KEY) readPrivacy()
       })
     }
   }

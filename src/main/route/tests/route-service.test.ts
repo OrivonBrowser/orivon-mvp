@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRouteService } from '../route-service.js'
 import type { ProxySettings } from '../route-service.js'
 import type { TunnelKind } from '../route-state.js'
@@ -9,6 +9,7 @@ import { NYM_TARGET } from '../nym-provider.js'
 import type { NymSubsystem } from '../nym-subsystem.js'
 import type { NymPrivacy } from '../../../protocols/nym-tunnel/protocol.js'
 import { RouteStore } from '../route-store.js'
+import { noteTunnelAnswered, resetTunnelsAnswered, tunnelsAnswered } from '../tunnel-answered.js'
 
 const OTHER_APP = 'https://other-app.example'
 const APP = 'https://one.example'
@@ -220,4 +221,46 @@ describe('the route service', () => {
     expect(followRelay).toHaveBeenCalledExactlyOnceWith(settings)
   })
 
+})
+
+describe('what answered through Nym is forgotten when what carries it moves', () => {
+  afterEach(() => { resetTunnelsAnswered() })
+
+  /** A Nym whose host listens at the endpoint `move` last gave, and that says so to whoever listens. */
+  function movingNym () {
+    let endpoint: { port: number, secret: string } | undefined
+    const listeners = new Set<() => void>()
+    const nym: NymSubsystem = { ...FAKE_NYM, endpoint: () => endpoint, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } }
+    return { nym, move: (next: typeof endpoint) => { endpoint = next; for (const listener of [...listeners]) listener() }, tell: () => { for (const listener of [...listeners]) listener() } }
+  }
+
+  it('is forgotten when Nym\'s host starts again at another endpoint, so the next host starts not answered, and not at a report that moved nothing', () => {
+    const { nym, move, tell } = movingNym()
+    service('', 'nym', nym)
+    const first = { port: 7001, secret: 'a' }
+    move(first)
+    noteTunnelAnswered('nym')
+    noteTunnelAnswered('socks5')
+    expect(tunnelsAnswered()).toEqual(['nym', 'socks5'])
+    tell()
+    expect(tunnelsAnswered()).toEqual(['nym', 'socks5'])
+    move({ port: 7002, secret: 'b' })
+    expect(tunnelsAnswered()).toEqual(['socks5'])
+    noteTunnelAnswered('nym')
+    move(undefined)
+    expect(tunnelsAnswered()).toEqual(['socks5'])
+  })
+
+  it('is forgotten when the privacy level Nym\'s tunnels are made at changes, and not when the settings are first followed', () => {
+    const routes = service('', 'nym')
+    const settings = settingsWith('', 'nym')
+    noteTunnelAnswered('nym')
+    routes.followSettings(settings)
+    expect(tunnelsAnswered()).toEqual(['nym'])
+    settings.setPrivacy('strongest')
+    expect(tunnelsAnswered()).toEqual([])
+    noteTunnelAnswered('nym')
+    settings.setPrivacy('strongest')
+    expect(tunnelsAnswered()).toEqual(['nym'])
+  })
 })

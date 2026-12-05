@@ -16,7 +16,8 @@ import { tunnelStateOf } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
 import { isLoopbackHost } from '../../broker/policy/origin.js'
-import { forgetTunnelAnswered, noteTunnelAnswered } from './tunnel-answered.js'
+import { answeredRoutes } from './answered-routes.js'
+import { noteTunnelAnswered } from './tunnel-answered.js'
 import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
 import { kindOfProfile, profileOf } from './site-partition.js'
 import type { Profile } from './site-partition.js'
@@ -166,6 +167,11 @@ export interface RouteHub {
   front: (origin: string) => Promise<RouteFront>
   /** The credentials the front listening on `port` expects, for the proxy challenge Chromium answers through the app. */
   credentialsForPort: (port: number) => { readonly username: string, readonly password: string } | undefined
+  /**
+   * Call when what carries the tunnel `kind` moved under its route (the proxy's address, the endpoint its own host listens at, the level its connections are made at): whatever answered through the tunnel
+   * was the tunnel as it was, so the routes it carries (`AnsweredRoutes.carriedBy`) are forgotten and the next load through them waits for a first answer again. Drops no connection and tells no origin.
+   */
+  carrierMoved: (kind: TunnelKind) => void
   /** Call when the proxy address saved in the settings changed: every origin that goes through the proxy drops its connections and is told, and what answered through the proxy is forgotten. */
   addressChanged: () => void
   /** Call when the default tunnel changed from `previous`: the shared identity and every origin with no entry of its own move to the new tunnel. */
@@ -302,22 +308,9 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       return answering(tracked(identity, build(identity, target)), () => { for (const route of answers(principal)) noteTunnelAnswered(route) })
     }
   })
-  /**
-   * The routes a byte back through the tunnel `kind` answers: its own, and the whole browser's while the whole browser is on that tunnel. An integration's host dials through the
-   * route's provider with no front between, so this is where the first byte of what it is answered is seen.
-   */
-  const answeredBy = (kind: TunnelKind): readonly AnsweredRoute[] => everywhere() && kind === present(defaultKind()) ? [kind, 'browser'] : [kind]
-  /**
-   * The routes whose latch the tunnel `kind` carries now: its own, the third-party tunnel's while a built-in one stands in for it, and the whole browser's while it is on it. What changes under `kind`
-   * (its address) is what these routes' first byte back said.
-   */
-  const routesCarriedBy = (kind: TunnelKind): AnsweredRoute[] => [
-    kind,
-    ...(kind !== 'integration' && !integrationActive() && builtInKind() === kind ? ['integration' as const] : []),
-    ...(everywhere() && present(defaultKind()) === kind ? ['browser' as const] : [])
-  ]
-  /** What carries `routes` changed, so that nothing has answered through them as they are: the next first byte back answers them anew (`tunnel-answered.ts`). */
-  const forgetAnswered = (routes: readonly AnsweredRoute[]): void => { for (const route of new Set(routes)) forgetTunnelAnswered(route) }
+  // An integration's host dials through the route's provider with no front between, so the first byte of what it is answered is seen at the provider, for the routes `answeredBy` says.
+  const { answeredBy, carriedBy, forget: forgetAnswered } = answeredRoutes({ everywhere, browserKind: () => present(defaultKind()), standsIn: (kind) => kind !== 'integration' && !integrationActive() && builtInKind() === kind })
+  const carrierMoved = (kind: TunnelKind): void => { forgetAnswered(carriedBy(kind)) }
   /** The tunnel an integration's own host leaves by (`RouteHub.hostKindOf`). */
   const hostKindOf = (principal: string): TunnelKind | undefined => {
     const integration = integrationOf(principal)
@@ -426,9 +419,10 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       for (const front of started.values()) if (front.port === port) return { username: front.username, password: front.secret }
       return undefined
     },
+    carrierMoved,
     addressChanged: () => {
       health.clear()
-      forgetAnswered(routesCarriedBy('socks5'))
+      carrierMoved('socks5')
       // With the list unreadable, setting or clearing the address changes which origins are routed at all.
       const candidates = new Set([...(routed(SHARED_ORIGIN) || fronts.has(SHARED_ORIGIN) ? [SHARED_ORIGIN] : []), ...thirdPartyProfile(), ...store.origins(), ...fronts.keys(), ...(store.unreadable() || everywhere() ? options.installed?.() ?? [] : [])])
       for (const origin of candidates) {
