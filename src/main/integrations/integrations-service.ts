@@ -163,7 +163,8 @@ export interface IntegrationsService {
   retireBuiltIns: (ids: readonly string[]) => void
   /**
    * Gives the mode the person kept for an earlier build's built-in row to the row that took over from it, once: the choice is forgotten as it is given, so a later call and a
-   * later start find nothing to carry. Returns how many rows took a mode; none in a private session, and none for a row not in the registry yet (its choice waits).
+   * later start find nothing to carry. Returns how many rows took a mode; none in a private session, and none for a row not in the registry yet: its choice waits, and is given
+   * by the `install` that brings the row.
    */
   carryModes: (carries: readonly CarriedRow[]) => number
   /** Any change that moves, switches or defaults rows. It never removes a built-in, and in a private session it adds and removes no row. */
@@ -248,6 +249,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     return seen.view
   }
 
+  /** What `carryModes` was given, kept for the rows of a packet that comes to the registry later in the run. */
+  let awaitedCarries: readonly CarriedRow[] = []
   const announce = (): void => {
     for (const listener of [...listeners]) {
       try {
@@ -303,6 +306,15 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     rows = next
     announce()
     return 'replaced' in edit ? { ok: true, entries: next, replaced: edit.replaced } : { ok: true, entries: next }
+  }
+
+  /** Keeps `found`, and forgets the choices it gave away; the registry's answer, with nothing changed when it refuses. */
+  const applyCarried = (found: ReturnType<typeof carriedModes>): ChangeResult => {
+    const before = remembered
+    remembered = found.remembered
+    const result = apply({ ok: true, entries: found.rows })
+    if (!result.ok) remembered = before
+    return result
   }
 
   const reachOf = (entry: IntegrationEntry): string => entry.principal === undefined ? 'none' : netWord({ entries: visible }, entry.principal)
@@ -378,16 +390,19 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     },
     carryModes: (carries) => {
       if (privateSession) return 0
+      awaitedCarries = carries
       const found = carriedModes(rows, remembered, carries)
       if (found.carried === 0) return 0
-      const before = remembered
-      remembered = found.remembered
-      if (apply({ ok: true, entries: found.rows }).ok) return found.carried
-      remembered = before
-      return 0
+      return applyCarried(found).ok ? found.carried : 0
     },
     change: (edit) => apply(edit(rows)),
-    install: (input) => privateSession ? refused('private-session') : apply(add(rows, input)),
+    install: (input) => {
+      if (privateSession) return refused('private-session')
+      const added = add(rows, input)
+      // A row of a packet still being added after the start takes the mode the person kept for the earlier row as it arrives, so it is never seen with the packet's own.
+      const found = added.ok && awaitedCarries.length > 0 ? carriedModes(added.entries, remembered, awaitedCarries) : undefined
+      return found === undefined || found.carried === 0 ? apply(added) : applyCarried(found)
+    },
     uninstall: (id) => {
       if (privateSession) return refused('private-session')
       // The records of the integration go with its rows: a file of records that cannot be written leaves them for a reinstall to inherit.

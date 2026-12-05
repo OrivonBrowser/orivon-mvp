@@ -8,6 +8,8 @@ import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
 import { ipfsSourceOf, parseLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
+import { rowSourcesOf } from '../../verifier/scheme-claims.js'
+import { ipfsNodeRowUsed } from '../../verifier/host-config.js'
 import { originOf } from '../../preinstalled/snapshot.js'
 import { asEarlierRows, loadOrderOf, useIpfsSource } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -97,14 +99,40 @@ describe('the rows a packet took over from an earlier build', () => {
     expect([modeOf(later, NODE), modeOf(later, GATEWAYS)]).toEqual(['on', 'on'])
   })
 
-  it('waits for the row of the packet to be in the registry, and carries when it is', () => {
+  it('waits for the row of the packet to be in the registry, and gives it the mode as the row arrives, so no reader of the order sees the packet\'s own', () => {
     const dir = earlierProfile('off', 'on')
     const now = open(dir)
     now.seedBuiltIns(NOW)
     expect(now.carryModes(CARRIES), 'the packet has not been added').toBe(0)
+    const seen: Array<string | undefined> = []
+    now.onChange(() => { seen.push(modeOf(now, NODE)) })
     addPacket(now)
-    expect(now.carryModes(CARRIES)).toBe(2)
-    expect(modeOf(now, NODE)).toBe('off')
+    expect(seen.length, 'the registry told its listeners of the packet').toBeGreaterThan(0)
+    expect(seen.filter((mode) => mode !== undefined), 'the node row was never read On').not.toContain('on')
+    expect([modeOf(now, NODE), modeOf(now, GATEWAYS)]).toEqual(['off', 'on'])
+    expect(now.carryModes(CARRIES), 'nothing is left to carry').toBe(0)
+  })
+
+  it('does not undo what the person sets after the row arrived, when another packet is added', () => {
+    const now = open(earlierProfile('off', 'on'))
+    now.seedBuiltIns(NOW)
+    now.carryModes(CARRIES)
+    addPacket(now)
+    expect(now.change((rows) => setState(rows, { id: NODE, key: 'ipfs' }, 'on')).ok).toBe(true)
+    addOther(now)
+    expect(modeOf(now, NODE)).toBe('on')
+  })
+
+  it('leaves a node the person had Off unused until the carry, and unused after it: what the host reads is the registry\'s rows', () => {
+    const now = open(earlierProfile('off', 'on'))
+    now.seedBuiltIns(NOW)
+    const used = (): boolean => ipfsNodeRowUsed(loadOrderOf(now.entries()), rowSourcesOf(now))
+    expect(used(), 'the packet is not in the registry yet').toBe(false)
+    now.carryModes(CARRIES)
+    addPacket(now)
+    expect(used(), 'the row arrived Off').toBe(false)
+    expect(now.change((rows) => setState(rows, { id: NODE, key: 'ipfs' }, 'ask')).ok).toBe(true)
+    expect(used(), 'a person who turns it back on reads from it').toBe(true)
   })
 
   it('carries nothing in a private window, whose rows are the profile\'s as it holds them', () => {
