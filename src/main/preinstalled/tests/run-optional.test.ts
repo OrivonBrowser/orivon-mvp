@@ -6,6 +6,7 @@ import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { InstallRunResult, InstallRunner } from '../../integrations/install-runner.js'
 import { createRig, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
+import { resolverOf } from '../../integrations/tests/name-call-world.js'
 import { createPreinstallRecord } from '../record.js'
 import { createPreinstaller } from '../run.js'
 import { listedFrom } from './site-fixture.js'
@@ -72,5 +73,33 @@ describe('a listed site with ids it may do without', () => {
     const listed = await sitesOf(['extra'])
     expect(await createPreinstaller({ ...base, sites: [listed] }).run()).toEqual([{ origin: ORIGIN, outcome: 'present' }])
     expect(requests).toEqual([['trade', 'extra']])
+  })
+})
+
+// `PacketListing.optional` is a list the build carries for the packages it ships. A site the person adds, from its address, a store or an update, has no such list: a manifest that names ids it may
+// do without is read as any manifest is, and an integration a rule refuses still refuses the install of the whole site, with nothing asked and nothing written.
+describe('a list of ids to do without that an installed site carries', () => {
+  const KEYS = [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads.' }, { code: 'ETH_0_1', why: 'Signs.' }, { code: 'ETH_NET_0_1', why: 'Sends.' }]
+  const resolver = (): Integration => resolverOf(undefined, { entry: 'resolver.html', uses: KEYS }) as Integration
+  const site = (): Rig => {
+    const made = createRig({ site: { integrations: [standardDeclaration(), resolver()], files: { 'trade.json': tradeFile(), 'resolver.html': '<!doctype html><title>resolver</title>' }, manifest: { optional: ['demo'] } } })
+    rigs.push(made)
+    return made
+  }
+
+  it('is not read: the install is refused whole and the integration it names is not left out', async () => {
+    const made = site()
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result.outcome).toBe('refused')
+    expect(result.outcome === 'refused' ? result.refusals.map((refusal) => refusal.code) : []).toContain('sends-out')
+    expect(made.asked).toEqual([])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.integrations.grants.list()).toEqual([])
+  })
+
+  it('is not read for a request that names the ids either', async () => {
+    const made = site()
+    expect((await made.runner.install({ hintedUrl: ORIGIN, ids: ['trade', 'demo'] })).outcome).toBe('refused')
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
   })
 })
