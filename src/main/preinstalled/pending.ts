@@ -2,8 +2,9 @@
 // resolver is added (`../verifier/pending-resolvers.ts`): a name under it opens nowhere and never reaches DNS. It is closed for every packet the record does not say was added
 // (`PreinstallRecord.added`): one never tried, one a quit or a crash cut short, one refused, and one given up, whose tries are spent or whose starts were cut short five times in a row.
 // Only an added packet opens its namespace, and the person's removal of it then hands the namespace to the engine row of `*`: the record keeps saying added, so a removal stays removed.
-// A packet given up is tried again at the next start (`reopen`) and the report names it. What a packet declares is read once, from its checked files, and a packet whose files
-// cannot be read declares nothing.
+// A packet given up is tried again at the next start (`reopen`) and the report names it. A private session adds nothing and reads no record of the profile, so it cannot tell a packet
+// the person removed from one not added: it keeps every namespace closed, and the namespaces the registry names open as it says. What a packet declares is read once, from its checked
+// files, and a packet whose files cannot be read declares nothing.
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { ListedSite } from './listed.js'
 import { createPreinstallRecord } from './record.js'
@@ -18,11 +19,11 @@ export interface GivenUp {
 }
 
 export interface ResolverPackets {
-  /** The namespaces kept closed now: those of every listed packet the record does not say was added. */
+  /** The namespaces kept closed now: those of every listed packet the record does not say was added, and in a private session those of every listed packet. */
   readonly closed: () => Promise<readonly string[]>
-  /** The packets that declare a namespace and that the record gives up. */
+  /** The packets that declare a namespace and that the record gives up; none in a private session, which reads no record. */
   readonly givenUp: () => Promise<readonly GivenUp[]>
-  /** Gives each packet that declares a namespace and that the record gives up a fresh run of tries; the origins it did so for. It reads no file when no packet is given up. */
+  /** Gives each packet that declares a namespace and that the record gives up a fresh run of tries; the origins it did so for. It reads no file when no packet is given up, and writes nothing in a private session. */
   readonly reopen: () => Promise<readonly string[]>
 }
 
@@ -38,34 +39,31 @@ async function namespacesOf ({ site, read }: ListedSite): Promise<readonly strin
   }
 }
 
-/**
- * Reads what `packets` declare, then answers, each time it is asked, from the profile's record. A private session adds nothing, so it has no closed namespace, no packet given
- * up and nothing to try again.
- */
+/** Reads what `packets` declare, then answers, each time it is asked, from the profile's record: a private session reads none and writes none. */
 export function resolverPacketsOf (packets: readonly ListedSite[], userData: string, privateSession: boolean): ResolverPackets {
-  const declared = privateSession
-    ? undefined
-    : Promise.all(packets.map(async (packet) => {
-      try {
-        return [{ origin: originOf(packet.site), namespaces: await namespacesOf(packet) }]
-      } catch {
-        // An address no site can have is refused where the packet is tried; it adds nothing.
-        return []
-      }
-    }))
-  const standing = async () => declared === undefined ? [] : (await declared).flat().filter(({ namespaces }) => namespaces.length > 0)
+  const declared = Promise.all(packets.map(async (packet) => {
+    try {
+      return [{ origin: originOf(packet.site), namespaces: await namespacesOf(packet) }]
+    } catch {
+      // An address no site can have is refused where the packet is tried; it adds nothing.
+      return []
+    }
+  }))
+  const standing = async () => (await declared).flat().filter(({ namespaces }) => namespaces.length > 0)
   const recordNow = () => createPreinstallRecord({ userData, log: () => {} })
   return {
     closed: async () => {
+      if (privateSession) return (await standing()).flatMap(({ namespaces }) => namespaces)
       const record = recordNow()
       return (await standing()).filter(({ origin }) => !record.added(origin)).flatMap(({ namespaces }) => namespaces)
     },
     givenUp: async () => {
+      if (privateSession) return []
       const record = recordNow()
       return (await standing()).filter(({ origin }) => !record.added(origin) && !record.mayTry(origin)).map(({ origin, namespaces }) => ({ origin, namespaces, outcome: record.outcomeOf(origin) ?? 'unreadable' }))
     },
     reopen: async () => {
-      if (declared === undefined) return []
+      if (privateSession) return []
       const record = recordNow()
       const spent = new Set(packets.flatMap((packet) => {
         try {

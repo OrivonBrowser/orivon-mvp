@@ -100,18 +100,30 @@ describe('the namespaces of the name resolvers a build lists', () => {
     expect(await packets.givenUp()).toEqual([{ origin: ORIGIN, namespaces: ['.eth'], outcome: 'unreadable' }])
   })
 
-  it('leave `*` out, since the engine row always holds it, and name nothing for a private session or a packet whose files are not the listed ones', async () => {
+  it('leave `*` out, since the engine row always holds it, and name nothing for a packet whose files are not the listed ones', async () => {
     const userData = profile()
     expect(await closedOf([await listedResolver(['*', '.eth'])], userData)).toEqual(['.eth'])
-    expect(await closedOf([await listedResolver(['.eth'])], userData, true)).toEqual([])
     const listed = await listedResolver(['.eth'])
     expect(await closedOf([{ ...listed, read: async () => new Map() }], userData)).toEqual([])
     expect(await closedOf([{ ...listed, read: undefined }], userData)).toEqual([])
-    const given = createPreinstallRecord({ userData, log: () => {} })
-    given.giveUp(ORIGIN, 'refused-error')
-    const privately = resolverPacketsOf([listed], userData, true)
-    expect(await privately.givenUp()).toEqual([])
-    expect(await privately.reopen()).toEqual([])
+    expect(await closedOf([{ ...listed, read: undefined }], userData, true)).toEqual([])
+  })
+
+  it('stay closed in a private session whatever the profile\'s record says, since it reads none and cannot tell a packet the person removed from one not added', async () => {
+    const listed = await listedResolver(['*', '.eth', '.og'])
+    for (const outcome of ['never tried', 'under way', 'refused', 'given up', 'installed'] as const) {
+      const userData = profile()
+      const record = createPreinstallRecord({ userData, log: () => {} })
+      if (outcome === 'under way') record.start(ORIGIN)
+      if (outcome === 'refused') { record.start(ORIGIN); record.finish(ORIGIN, 'refused-error', true) }
+      if (outcome === 'given up') record.giveUp(ORIGIN, 'refused-error')
+      if (outcome === 'installed') { record.start(ORIGIN); record.finish(ORIGIN, 'installed', true) }
+      const privately = resolverPacketsOf([listed], userData, true)
+      expect([...await privately.closed()].sort(), outcome).toEqual(['.eth', '.og'])
+      expect(await privately.givenUp(), outcome).toEqual([])
+      expect(await privately.reopen(), outcome).toEqual([])
+      expect(createPreinstallRecord({ userData, log: () => {} }).outcomeOf(ORIGIN), `${outcome}: the record is as it was`).toBe(outcome === 'never tried' ? undefined : outcome === 'under way' ? 'started' : outcome === 'given up' || outcome === 'refused' ? 'refused-error' : 'installed')
+    }
   })
 })
 

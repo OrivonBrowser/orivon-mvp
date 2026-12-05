@@ -46,10 +46,10 @@ function registry (entries: readonly IntegrationEntry[]): NameRouterSource & { s
 }
 
 /** The router as the install subsystem feeds it at a start: the registry, and the closed namespaces the record of `userData` gives for the packet. */
-async function routerFor (userData: string, entries: readonly IntegrationEntry[]) {
+async function routerFor (userData: string, entries: readonly IntegrationEntry[], privateSession = false) {
   const feed = registry(entries)
   const pending = createPendingResolvers()
-  const packets = resolverPacketsOf([await packetFor(['.eth'])], userData, false)
+  const packets = resolverPacketsOf([await packetFor(['.eth'])], userData, privateSession)
   pending.set(await packets.closed())
   const router = new NameRouter()
   followNameRouter(feed, router, () => {}, undefined, pending)
@@ -114,6 +114,26 @@ describe('a name under the namespace of a resolver packet the build lists', () =
     expect(lookup(router, 'shop.eth').path).toBe('integration')
     feed.set(entries.map((entry) => entry.key === '.eth' ? { ...entry, order: entry.id === 'builtin:chromium-eth' ? -1 : entry.order } : entry))
     expect(lookup(router, 'shop.eth').path).toBe('engine')
+  })
+
+  it('never reaches the engine row in a private session, whether the packet is installing, was refused, was given up or is installed and removed', async () => {
+    for (const outcome of ['installing', 'refused', 'given up', 'installed'] as const) {
+      const userData = profile()
+      if (outcome === 'installing') recordOf(userData).start(ORIGIN)
+      if (outcome === 'refused') { recordOf(userData).start(ORIGIN); recordOf(userData).finish(ORIGIN, 'refused-error', true) }
+      if (outcome === 'given up') recordOf(userData).giveUp(ORIGIN, 'refused-error')
+      if (outcome === 'installed') { recordOf(userData).start(ORIGIN); recordOf(userData).finish(ORIGIN, 'installed', true) }
+      const { router } = await routerFor(userData, seeded(engineRowOf('*')), true)
+      for (const host of ['shop.eth', 'a.b.eth']) expect(lookup(router, host), `${outcome}: ${host}`).toEqual({ path: 'integration', asked: [] })
+      expect(lookup(router, 'shop.example.com').path, 'every other name keeps its path').toBe('engine')
+    }
+  })
+
+  it('is answered as the registry says in a private session when the profile holds the resolver', async () => {
+    const names = installed(resolverDeclaration('names', ['.eth']), '.eth')
+    const { router } = await routerFor(profile(), seeded(engineRowOf('*'), engineRowOf('.eth'), names), true)
+    expect(lookup(router, 'shop.eth').path).toBe('integration')
+    expect(lookup(router, 'shop.eth').asked).toHaveLength(1)
   })
 
   it('is tried again at the next start, and closed until the try adds it', async () => {
