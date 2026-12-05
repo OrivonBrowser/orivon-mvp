@@ -33,19 +33,22 @@ const OWN = new Map<string, { readonly id: string, readonly own: string } | unde
   [CLAIM_HANDLE, undefined]
 ])
 
-/** The rows `rowSourcesOf` hands the host for the package: each read by the reader, under the scheme the declaration serves first, with the words the declaration gives it. */
-export function ipfsRowSources (): SchemeRowSource[] {
+/**
+ * The rows `rowSourcesOf` hands the host for the package: each read by the reader, under the scheme the declaration serves first, with the words the declaration gives it.
+ * `reaching` says the declaration reaches a node, as main marks it: each row of it reaches that node unless the declaration says the row reads only the network.
+ */
+export function ipfsRowSources (reaching = false): SchemeRowSource[] {
   const wordsOf = (id: string): SchemeRowSource['words'] => {
     const declared = IPFS_DECLARATION.loadRows?.find((row) => row.id === id)
     return declared === undefined ? undefined : { source: declared.source ?? IPFS_DECLARATION.name, note: declared.note, ...(declared.offer === undefined ? {} : { offer: declared.offer }), ...(declared.yes === undefined ? {} : { yes: declared.yes }) }
   }
   return [{ row: NODE_ROW_ID, handle: NODE_HANDLE, words: wordsOf(NODE_ROW) }, { row: GATEWAYS_ROW_ID, handle: GATEWAYS_HANDLE, words: wordsOf(GATEWAYS_ROW) }]
-    .map(({ words, ...each }) => ({ ...each, record: IPFS_RECORD, scheme: 'ipfs', name: IPFS_READER_NAME, ...(words === undefined ? {} : { words }) }))
+    .map(({ words, ...each }) => ({ ...each, record: IPFS_RECORD, scheme: 'ipfs', name: IPFS_READER_NAME, ...(reaching && IPFS_DECLARATION.loadRows?.find((row) => row.id === (each.row === NODE_ROW_ID ? NODE_ROW : GATEWAYS_ROW))?.networkOnly !== true ? { reachesNode: true as const } : {}), ...(words === undefined ? {} : { words }) }))
 }
 
 /** The claims `followSchemeClaims` makes for the two schemes the reader serves. */
-export function ipfsClaims (): SchemeClaim[] {
-  return SCHEMES.map((scheme) => ({ scheme, followsNames: true, identity: IPFS_RECORD, by: { row: CLAIM_HANDLE, name: IPFS_READER_NAME } }))
+export function ipfsClaims (reaching = false): SchemeClaim[] {
+  return SCHEMES.map((scheme) => ({ scheme, followsNames: true, identity: IPFS_RECORD, ...(reaching ? { reachesNode: true as const } : {}), by: { row: CLAIM_HANDLE, name: IPFS_READER_NAME } }))
 }
 
 /** The person's order with the package's two rows where the declaration places them (the node's early, the gateways' late), and the two built-in IPFS rows after the rest, which load nothing. */
@@ -76,9 +79,9 @@ export interface IpfsWorld {
 
 /**
  * The reader over `fetch`, with the options `createIpfsRow` takes. `order` is the person's order the host starts with; a spec that changes it tells the host.
- * A call the reader fails with a refusal is answered `invalid`, any other failure `unavailable`, as main answers an integration that threw.
+ * A call the reader fails with a refusal is answered `invalid`, any other failure `unavailable`, as main answers an integration that threw. `reaching`: the declaration reaches a node (`ipfsRowSources`).
  */
-export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, order: readonly LoadRow[] = ipfsOrder()): IpfsWorld {
+export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, order: readonly LoadRow[] = ipfsOrder(), reaching = false): IpfsWorld {
   const row = createIpfsRow(options)
   const calls: string[] = []
   const mounts: string[] = []
@@ -109,7 +112,7 @@ export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, orde
     row,
     calls,
     mounts,
-    config: { protocolRows: ipfsRowSources(), protocolSchemes: ipfsClaims(), loadOrder: order },
+    config: { protocolRows: ipfsRowSources(reaching), protocolSchemes: ipfsClaims(reaching), loadOrder: order },
     post: (forward) => (message) => {
       if (message.type === 'protocol-call') void answer(message)
       else if (message.type === 'protocol-cancel') stoppable.get(message.id)?.abort()

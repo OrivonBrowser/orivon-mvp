@@ -71,7 +71,8 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     handle: rowHandleFor(source, entries, found),
     name: found.reader.name,
     ...(offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }),
-    ...(found.reader.declaration !== undefined && reachesNode(found.reader.declaration) ? { reachesNode: true as const } : {}),
+    // Decided per row: a row of a declaration that reaches a node reaches it unless the row says it reads only the network.
+    ...(found.reader.declaration !== undefined && found.networkOnly !== true && reachesNode(found.reader.declaration) ? { reachesNode: true as const } : {}),
     ...(found.words === undefined ? {} : { words: found.words })
   }))
 }

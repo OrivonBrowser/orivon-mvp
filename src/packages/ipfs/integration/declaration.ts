@@ -58,7 +58,9 @@ export const IPFS_DECLARATION: ProtocolIntegration = {
       source: 'Public gateways',
       note: 'verified; gateways see what you read',
       offer: 'Load through public gateways once',
-      yes: 'you loaded this page through public gateways after your node could not serve it'
+      yes: 'you loaded this page through public gateways after your node could not serve it',
+      // Its reads go to the gateways over the route of the load and never to the node, so a website on a tunnel of its own may be read through it whatever the nodes do.
+      networkOnly: true
     }
   ],
   // A source another integration brings with a server of its own (`data-gathering`, record `ipfs`) is read by this one, through the fetch the browser fences to that server.

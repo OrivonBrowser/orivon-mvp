@@ -47,6 +47,27 @@ describe('the rows and claims of a protocol whose declaration reaches a node', (
     expect(addresses.claimedSchemes().find((claim) => claim.scheme === 'mynet')).not.toHaveProperty('reachesNode')
   })
 
+  it('mark each row on its own: a row that says it reads only the network is not marked, a row of the same declaration that says nothing is', () => {
+    const declaration = { ...reader({ net: { tcp: { connect: ['localhost:24451'] }, https: { connect: ['gateway.example:443'] } } }), loadRows: [ROW, { record: 'ipfs', id: 'servers', mode: 'ask', note: 'verified', networkOnly: true }] } as unknown as Integration
+    const rows = rowSourcesOf(sourceOf(entriesOf(declaration)))
+    expect(rows).toHaveLength(2)
+    expect(rows.find((row) => row.row.endsWith('.main'))).toMatchObject({ reachesNode: true })
+    expect(rows.find((row) => row.row.endsWith('.servers'))).not.toHaveProperty('reachesNode')
+    const [main, servers] = acceptedRowSources(rows)
+    expect(main).toMatchObject({ reachesNode: true })
+    expect(servers).not.toHaveProperty('reachesNode')
+    // The scheme's own claim, which serves no row, is marked for the declaration as before.
+    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    followSchemeClaims([sourceOf(entriesOf(declaration))], addresses, () => {})
+    expect(addresses.claimedSchemes().find((claim) => claim.scheme === 'mynet')).toMatchObject({ reachesNode: true })
+  })
+
+  it('leave a row that says it reads only the network unmarked when the declaration reaches no node, and mark none that says nothing', () => {
+    const rows = rowSourcesOf(sourceOf(entriesOf({ ...reader({ net: { https: { connect: ['gateway.example:443'] } } }), loadRows: [ROW, { record: 'ipfs', id: 'servers', note: 'verified', networkOnly: true }] } as unknown as Integration)))
+    expect(rows).toHaveLength(2)
+    for (const row of rows) expect(row).not.toHaveProperty('reachesNode')
+  })
+
   it('drop a mark that is not exactly true when the host checks the rows again', () => {
     const [row] = rowSourcesOf(sourceOf(entriesOf(reader())))
     expect(acceptedRowSources([{ ...row, reachesNode: 'yes' }])[0]).not.toHaveProperty('reachesNode')

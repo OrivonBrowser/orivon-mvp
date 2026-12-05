@@ -27,6 +27,8 @@ export interface LoadRowFacts {
   readonly yes?: string
   /** Whether the declaration worded the row (listed it in `loadRows`), as against a row that takes every default. */
   readonly worded: boolean
+  /** Set when the row says its reads go only to servers over the network (`LoadRowDeclaration.networkOnly`), never to a program on this computer. */
+  readonly networkOnly?: true
 }
 
 const rowsOf = (declaration: Integration): readonly LoadRowDeclaration[] =>
@@ -44,7 +46,8 @@ function factsOf (declaration: Integration, record: string, row: LoadRowDeclarat
     note: row?.note ?? declaration.name,
     ...(row?.offer === undefined ? {} : { offer: row.offer }),
     ...(row?.yes === undefined ? {} : { yes: row.yes }),
-    worded: row !== undefined
+    worded: row !== undefined,
+    ...(row?.networkOnly === true ? { networkOnly: true as const } : {})
   }
 }
 

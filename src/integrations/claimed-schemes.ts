@@ -74,6 +74,8 @@ export interface ClaimedRow {
   readonly reader: IntegrationEntry
   /** The name its declaration gave the row (`CallRow.own`). */
   readonly own?: string
+  /** Set when its declaration says the row reads only the network (`LoadRowDeclaration.networkOnly`). */
+  readonly networkOnly?: true
   /** The words its declaration gave the row (`LoadRowDeclaration`), when it worded it: what a page says when it offers the row. */
   readonly words?: { readonly source: string, readonly note: string, readonly offer?: string, readonly yes?: string }
 }
@@ -93,7 +95,7 @@ export function claimedRows (entries: readonly IntegrationEntry[], revocationOf:
     const scheme = reader.key
     const facts = loadFactsOf(entry)
     const words = facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : undefined
-    rows.push({ row: entry.id, record: entry.key, scheme, reader, ...(facts === undefined ? {} : { own: facts.own }), ...(words === undefined ? {} : { words }) })
+    rows.push({ row: entry.id, record: entry.key, scheme, reader, ...(facts === undefined ? {} : { own: facts.own }), ...(facts?.networkOnly === true ? { networkOnly: true as const } : {}), ...(words === undefined ? {} : { words }) })
   }
   return rows
 }
