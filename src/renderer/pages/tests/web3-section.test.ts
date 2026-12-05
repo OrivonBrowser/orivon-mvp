@@ -118,7 +118,8 @@ describe('the softening row', () => {
 })
 
 describe('the IPFS rows', () => {
-  const named = (order: readonly LoadRow[]): SummaryRow[] => order.map((each) => ({ ...each, name: rowNameOf(each.id, IPFS_INSTALLED_ROWS) }))
+  // Main flags the rows that read through a node on this computer, from what each row's integration declares: here, the package's node row.
+  const named = (order: readonly LoadRow[]): SummaryRow[] => order.map((each) => ({ ...each, name: rowNameOf(each.id, IPFS_INSTALLED_ROWS), ...(each.id === IPFS_NODE ? { reachesNode: true as const } : {}) }))
   function withOrder (order: readonly LoadRow[]): SettingsState {
     const state = stateWith({ forcedOff: false })
     state.web3.loadOrder = named(order)
@@ -167,9 +168,10 @@ describe('the IPFS rows', () => {
     expect(ids.indexOf('web3-load-order')).toBe(ids.indexOf('web3-ipfs-lookup') - 1)
   })
 
-  it('reads the order main last said, and counts the node as in use while it has not been said', () => {
+  it('reads the order main last said, and counts no node as in use while no row that reaches one has been said', () => {
     expect(withSource('gateways').web3.loadOrder.find((each) => each.id === IPFS_NODE)?.mode).toBe('off')
-    expect(ipfsNodeInUse(stateWith({ forcedOff: false }).web3.loadOrder)).toBe(true)
+    expect(ipfsNodeInUse(stateWith({ forcedOff: false }).web3.loadOrder)).toBe(false)
+    expect(ipfsNodeInUse(withSource('node').web3.loadOrder)).toBe(true)
     expect(ipfsNodeInUse(withSource('gateways').web3.loadOrder)).toBe(false)
   })
 
