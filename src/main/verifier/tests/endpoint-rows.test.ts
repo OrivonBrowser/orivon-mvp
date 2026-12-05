@@ -7,7 +7,9 @@ import { add } from '../../../integrations/registry-edit.js'
 import type { NewInstalled } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { accepted, installed, seeded } from '../../../integrations/tests/fixtures.js'
+import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import { acceptedRowSources } from '../../../protocols/verifier-host/scheme-row-source.js'
+import { ipfsGatewaysOn, ipfsNodeRowUsed } from '../host-config.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from '../scheme-claims.js'
 
 const ROW = { record: 'ipfs', id: 'main', mode: 'on', source: 'Mynet', note: 'verified' } as const
@@ -38,6 +40,20 @@ describe('the row an installed server brings, read by the protocol that reads se
     expect(found).not.toHaveProperty('reachesNode')
     expect(rows.find((row) => row.name === 'Reader')).toMatchObject({ reachesNode: true })
     expect(acceptedRowSources(rows)).toHaveLength(2)
+  })
+
+  it("is marked as a server's row, which the host keeps, and is no gateways row of the reader: it only reaches its own server, so it says nothing of public gateways", () => {
+    const rows = rowSourcesOf(sourceOf(entriesOf(reader({ loadRows: [ROW, { record: 'ipfs', id: 'servers', note: 'verified', networkOnly: true }] }), server())))
+    const found = endpointRow(rows)
+    expect(found).toMatchObject({ endpoint: true })
+    for (const own of rows.filter((row) => row.name === 'Reader')) expect(own).not.toHaveProperty('endpoint')
+    expect(acceptedRowSources(rows).find((row) => row.row === found?.row)).toMatchObject({ endpoint: true })
+    const orderOf = (...on: Array<string | undefined>) => [...DEFAULT_LOAD_ORDER, ...rows.map((row) => ({ id: row.row, mode: on.includes(row.row) ? 'on' as const : 'off' as const }))]
+    const gateways = rows.find((row) => row.name === 'Reader' && row.reachesNode !== true)?.row
+    expect(gateways, 'the reader\'s own network-only row').toBeDefined()
+    expect(ipfsGatewaysOn(orderOf(found?.row), rows), 'only a server\'s row is On').toBe(false)
+    expect(ipfsGatewaysOn(orderOf(found?.row, gateways), rows), 'the reader\'s own network-only row is On').toBe(true)
+    expect(ipfsNodeRowUsed(orderOf(found?.row), rows), 'and it never turns the node on').toBe(false)
   })
 
   it("is no row when the protocol does not list its record type, is off or is revoked, or when the server is revoked or has no endpoint", () => {

@@ -74,6 +74,8 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     ...(found.endpoint === undefined ? (offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }) : (found.endpoint.site === undefined ? {} : { site: found.endpoint.site })),
     // Decided per row: a row of a declaration that reaches a node reaches it unless the row says it reads only the network. A row another integration brought reads only the server it declared.
     ...(rowReachesNode(found) ? { reachesNode: true as const } : {}),
+    // Marked, so what counts the reader's own rows (a network-only one is "public gateways") leaves a server's row out: it reaches only the server its integration declared.
+    ...(found.endpoint === undefined ? {} : { endpoint: true as const }),
     ...(found.words === undefined ? {} : { words: found.words })
   }))
 }

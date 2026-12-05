@@ -21,6 +21,8 @@ export interface SchemeRowSource {
   readonly site?: string
   /** Set when the integration's declaration reaches a node, a program on this computer (`reachesNode`): a website on a tunnel of its own is read through the row only while the nodes run through that tunnel. Absent: it reaches none. */
   readonly reachesNode?: true
+  /** Set for a row another integration brought with a server of its own, which the reader reads through that one server only (`ClaimedRow.endpoint`): it is that server's row, never one of the reader's own. Absent: the reader declared the row. */
+  readonly endpoint?: true
   /** The words the declaration gave the row, when it worded it: the source beside the badge, what loading through it proves or costs, the button that loads a site through it once, and the line under such a page. */
   readonly words?: SchemeRowWords
 }
@@ -48,12 +50,12 @@ export function acceptedRowSources (list: readonly unknown[] | undefined): Schem
   const kept: SchemeRowSource[] = []
   for (const candidate of list ?? []) {
     if (typeof candidate !== 'object' || candidate === null) continue
-    const { row, record, scheme, handle, name, site, words, reachesNode } = candidate as Record<string, unknown>
+    const { row, record, scheme, handle, name, site, words, reachesNode, endpoint } = candidate as Record<string, unknown>
     if (!isRowId(row) || (BUILTIN_ROW_IDS as readonly string[]).includes(row) || typeof record !== 'string' || !(RECORD_TYPES as readonly string[]).includes(record) || typeof scheme !== 'string' || !WORD.test(scheme) || !isRowHandle(handle)) continue
     if (typeof name !== 'string' || name.length === 0 || name.length > 64 || (site !== undefined && (typeof site !== 'string' || site.length > 128))) continue
     if (kept.some((each) => each.row === row)) continue
     const worded = wordsOf(words)
-    kept.push({ row, record, scheme, handle, name, ...(typeof site === 'string' ? { site } : {}), ...(reachesNode === true ? { reachesNode: true as const } : {}), ...(worded === undefined ? {} : { words: worded }) })
+    kept.push({ row, record, scheme, handle, name, ...(typeof site === 'string' ? { site } : {}), ...(reachesNode === true ? { reachesNode: true as const } : {}), ...(endpoint === true ? { endpoint: true as const } : {}), ...(worded === undefined ? {} : { words: worded }) })
   }
   return kept
 }

@@ -85,7 +85,7 @@ function keyScopeSaltOf (stored: Pick<VerifierStore, 'keyScopeSalt'>): { readonl
   }
 }
 
-type RowFacts = Pick<SchemeRowSource, 'row' | 'record' | 'scheme' | 'reachesNode'>
+type RowFacts = Pick<SchemeRowSource, 'row' | 'record' | 'scheme' | 'reachesNode' | 'endpoint'>
 
 /**
  * Whether the row reads the record type in the scheme the record type is addressed in (the scheme of its own name). A protocol that serves another scheme and lists a row of the
@@ -104,9 +104,12 @@ export function ipfsNodeRowUsed (rows: readonly LoadRow[], sources: readonly Row
   return rows.some((row) => nodeRows.has(row.id) && row.mode !== 'off')
 }
 
-/** Whether a row that reads IPFS only over the network (public gateways) is On: the person has said yes to reading through them. Counted as `ipfsNodeRowUsed` counts. */
+/**
+ * Whether a row that reads IPFS only over the network (public gateways) is On: the person has said yes to reading through them. Counted as `ipfsNodeRowUsed` counts, and a row another
+ * integration brought with a server of its own is not one: it reaches that server and no gateway, so it says nothing of reading through public gateways.
+ */
 export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly RowFacts[]): boolean {
-  const networkRows = new Set(sources.filter((source) => source.record === 'ipfs' && readsOwnScheme(source) && source.reachesNode !== true).map((source) => source.row))
+  const networkRows = new Set(sources.filter((source) => source.record === 'ipfs' && readsOwnScheme(source) && source.reachesNode !== true && source.endpoint !== true).map((source) => source.row))
   return rows.some((row) => networkRows.has(row.id) && row.mode === 'on')
 }
 
