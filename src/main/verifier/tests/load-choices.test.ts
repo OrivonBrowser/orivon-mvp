@@ -48,8 +48,8 @@ describe('LoadChoicesStore', () => {
   it('refuses a row that is not one of the table, and an origin that is not one', () => {
     const store = new LoadChoicesStore(null)
     expect(store.setFrom(SITE, 'my-own-server')).toBe(false)
-    expect(store.setFrom('pick.eth', 'ipfs-node')).toBe(false)
-    expect(store.setFrom('https://pick.eth/page', 'ipfs-node')).toBe(false)
+    expect(store.setFrom('pick.eth', 'https')).toBe(false)
+    expect(store.setFrom('https://pick.eth/page', 'https')).toBe(false)
     expect(store.setCrossCheck('not a url', true)).toBe(false)
     expect(store.get(SITE)).toEqual({ crossCheck: false })
   })
@@ -57,7 +57,7 @@ describe('LoadChoicesStore', () => {
   it('takes the id of an installed source as a row, and a row of the registry only while the registry holds it', () => {
     const installed = 'https://source.example#mirror'
     expect(new LoadChoicesStore(null).setFrom(SITE, installed)).toBe(true)
-    const held = new Set(['ipfs-node', installed])
+    const held = new Set(['https', installed])
     const store = new LoadChoicesStore(null, (row) => held.has(row))
     expect(store.setFrom(SITE, installed)).toBe(true)
     expect(store.setFrom(SITE, SWARM_ROW)).toBe(false)
@@ -72,7 +72,7 @@ describe('LoadChoicesStore', () => {
     const store = new LoadChoicesStore(null)
     const heard: Array<string | null> = []
     const stop = store.onChange((origin) => heard.push(origin))
-    store.setFrom(SITE, 'ipfs-gateways')
+    store.setFrom(SITE, SWARM_ROW)
     store.setCrossCheck('https://other.eth', true)
     store.forget(SITE)
     expect(store.get(SITE)).toEqual({ crossCheck: false })
@@ -98,7 +98,7 @@ describe('LoadChoicesStore', () => {
 
   it('keeps in memory only, and writes no file, when it has no path', async () => {
     const store = new LoadChoicesStore(null)
-    store.setFrom(SITE, 'ipfs-node')
+    store.setFrom(SITE, 'https')
     await store.flush()
     expect(store.persistent).toBe(false)
   })
