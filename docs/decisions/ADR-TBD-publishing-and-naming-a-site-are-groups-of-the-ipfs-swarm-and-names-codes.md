@@ -169,10 +169,13 @@ The groups were built after this draft. These are the places the build showed th
   for `getAddresses` and for a held change alone. A confirmation chip is cut at 60 characters, so the warning for an address
   this browser did not publish for the site is short: "Not published here for this site: make sure you control it", and so are the two
   that say a name's inherited records stop applying.
-- After the send the answer waits, for the time the call has, for a receipt in a block the light client verified and for the
-  name to read the new value from a block at or after it, drops the cached resolution of the name, and then says `seen` with
-  the block and whether it was proven. A fixture chain is never proven, so the end-to-end tests cannot show `proven: true`; a
-  change of a real name is a practice test.
+- After the send the answer asks the person's nodes for the receipt every few seconds, for the time the call has and at most a
+  minute, and once the receipt reports a success reads the name again. When the name reads the new value it says `seen`, with
+  the block the read carried (the receipt's when the read carried none) and whether every answer was proven. The record page
+  asks as a site does, so its answers are never proven and carry no block: a read is not ordered after the block that holds the
+  transaction, and a node that lags answers the old value and the wait goes on. A read that carries a block is held to the
+  receipt's. A fixture chain is never proven, so the end-to-end tests cannot show `proven: true`; a change of a real name is a
+  practice test.
 - The addresses published here for a caller are the IPNS keys it made, the folders it announced and the manifests of the Swarm
   feeds the browser made for it, each a `bzz://` address; a `bzz://` value that is none of these shows the warning.
 
