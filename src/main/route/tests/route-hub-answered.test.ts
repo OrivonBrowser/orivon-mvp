@@ -9,7 +9,8 @@ import type { RouteTarget } from '../../../broker/route/table.js'
 import { createRouteHub } from '../route-hub.js'
 import type { RouteHub, RouteHubOptions } from '../route-hub.js'
 import { RouteStore } from '../route-store.js'
-import { onTunnelAnswered, resetTunnelsAnswered, tunnelsAnswered } from '../tunnel-answered.js'
+import { noteTunnelAnswered, onTunnelAnswered, onTunnelForgotten, resetTunnelsAnswered, tunnelsAnswered } from '../tunnel-answered.js'
+import type { AnsweredRoute } from '../../../protocols/verifier-host/protocol.js'
 
 const SITE = 'https://node.example'
 const NODE = 'integration:https://node.example#btc'
@@ -133,5 +134,46 @@ describe('an instance on a tunnel\'s route', () => {
     socket.write('ping')
     await nextData(socket)
     expect(tunnelsAnswered()).toEqual(['nym'])
+  })
+})
+
+describe('what answered through a tunnel is forgotten when what carries it changes', () => {
+  /** The routes forgotten while `change` runs, with every route that had answered before it. */
+  function forgottenBy (options: Partial<RouteHubOptions>, change: (hub: RouteHub) => void): AnsweredRoute[] {
+    const forgotten: AnsweredRoute[] = []
+    const stop = onTunnelForgotten((route) => { forgotten.push(route) })
+    const { hub } = setup(() => undefined, options)
+    for (const route of ['nym', 'socks5', 'integration', 'browser'] as const) noteTunnelAnswered(route)
+    change(hub)
+    stop()
+    return forgotten
+  }
+
+  it('forgets the proxy\'s route when its address changed, so a host that starts is not told it answered, and nothing else', () => {
+    const forgotten = forgottenBy({ activeTunnelPrincipal: () => 'integration:https://tunnel.example#t' }, (hub) => { hub.addressChanged() })
+    expect(forgotten).toEqual(['socks5'])
+    expect(tunnelsAnswered()).toEqual(['nym', 'integration', 'browser'])
+  })
+
+  it('forgets the whole browser\'s route with the proxy\'s while the whole browser is on the proxy, and the third-party tunnel\'s while the proxy stands in for it', () => {
+    expect(forgottenBy({ everywhere: () => true, defaultKind: () => 'socks5' }, (hub) => { hub.addressChanged() }).sort()).toEqual(['browser', 'integration', 'socks5'])
+    expect(tunnelsAnswered()).toEqual(['nym'])
+  })
+
+  it('forgets the third-party tunnel\'s route when the active tunnel integration changed, and the whole browser\'s only while it is on that tunnel', () => {
+    expect(forgottenBy({}, (hub) => { hub.integrationChanged() })).toEqual(['integration'])
+    resetTunnelsAnswered()
+    expect(forgottenBy({ everywhere: () => true, defaultKind: () => 'integration', activeTunnelPrincipal: () => 'integration:https://tunnel.example#t' }, (hub) => { hub.integrationChanged() })).toEqual(['integration', 'browser'])
+  })
+
+  it('forgets the whole browser\'s route when the tunnel it is on, or whether it is on one, changed', () => {
+    let everywhere = false
+    let kind: 'nym' | 'socks5' = 'nym'
+    const options = { everywhere: () => everywhere, defaultKind: () => kind } satisfies Partial<RouteHubOptions>
+    expect(forgottenBy(options, (hub) => { kind = 'socks5'; hub.defaultKindChanged('nym') })).toContain('browser')
+    resetTunnelsAnswered()
+    expect(forgottenBy(options, (hub) => { everywhere = true; hub.everywhereChanged(false) })).toEqual(['browser'])
+    resetTunnelsAnswered()
+    expect(forgottenBy(options, (hub) => { hub.everywhereChanged(true) })).toEqual([])
   })
 })

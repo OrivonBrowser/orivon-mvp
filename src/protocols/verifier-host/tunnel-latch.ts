@@ -97,6 +97,11 @@ export class TunnelLatch {
     this.answer()
   }
 
+  /** What carries the tunnel changed, so nothing has answered through it as it is now: the next load that goes out through it waits for a first answer again. Loads already watching are not told again of an answer they have had. */
+  forget (): void {
+    this.answeredYet = false
+  }
+
   private ask (load: object | undefined): void {
     const watches = load === undefined ? undefined : this.listening.get(load)
     if (watches !== undefined) this.tell(watches, (watch) => { watch.asked() })

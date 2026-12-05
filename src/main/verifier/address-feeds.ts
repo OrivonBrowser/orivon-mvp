@@ -7,7 +7,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { foundDomains } from '../route/tunnel-domains-subsystem.js'
 import { hostRoadCarried, onHostRoad } from '../route/host-road.js'
-import { onTunnelAnswered, tunnelsAnswered } from '../route/tunnel-answered.js'
+import { onTunnelAnswered, onTunnelForgotten, tunnelsAnswered } from '../route/tunnel-answered.js'
 import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
 import type { NamePaths, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { followNamePaths, namePathsOf } from './name-paths.js'
@@ -35,6 +35,7 @@ export function followAddressFeeds (send: (message: ToHost) => void): AddressFee
   followNamePaths(NAME_ROUTER, send, found)
   onHostRoad((carried) => { send({ type: 'requests-carried', carried }) })
   onTunnelAnswered((route) => { send({ type: 'tunnel-answered', route }) })
+  onTunnelForgotten((route) => { send({ type: 'tunnel-forgotten', route }) })
   return {
     protocolSchemes: () => schemes.entries(),
     namePaths: () => namePathsOf(NAME_ROUTER, found),

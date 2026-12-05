@@ -177,6 +177,8 @@ export interface RunningHost {
   protocolReply: (message: Extract<ToHost, { type: 'protocol-reply' }>) => void
   /** Main's word that the first byte of an answer came back through the front of `route`: it answers that tunnel's latch, which nothing a reader answers does. A route that is not one is dropped. */
   tunnelAnswered: (route: AnsweredRoute) => void
+  /** Main's word that what carries `route` changed: nothing has answered through it as it is now, whatever the host's own requests or main told before. */
+  tunnelForgotten: (route: AnsweredRoute) => void
   /** A line an installed integration says of a call the host made to it (a name resolver, a source that runs as a page, the row of a scheme), for the step the host listed for that call. */
   callProgress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
   /** Main's answer to a test network's light client asking for a checkpoint. */
@@ -446,6 +448,11 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       if (!ANSWERED_ROUTES.includes(route)) return
       answeredRoutes.add(route)
       latchOf(route === 'browser' ? undefined : route)?.answeredThrough()
+    },
+    tunnelForgotten: (route) => {
+      if (!ANSWERED_ROUTES.includes(route)) return
+      answeredRoutes.delete(route)
+      latchOf(route === 'browser' ? undefined : route)?.forget()
     },
     callProgress: (message) => { ethNodes.asker.progress(message); stores.gather.progress(message); protocolAsker.progress(message) },
     checkpointGiven: (message) => { checkpointAsker.reply(message) },

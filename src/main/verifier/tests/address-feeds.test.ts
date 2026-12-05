@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { noteHostRoad } from '../../route/host-road.js'
-import { noteTunnelAnswered, resetTunnelsAnswered } from '../../route/tunnel-answered.js'
+import { forgetTunnelAnswered, noteTunnelAnswered, resetTunnelsAnswered } from '../../route/tunnel-answered.js'
 import { followAddressFeeds } from '../address-feeds.js'
 import type { FoundDomain } from '../../../protocols/found-domains.js'
 import type { ToHost } from '../../../protocols/verifier-host/protocol.js'
@@ -45,6 +45,22 @@ describe('the tunnels that carried a response back, as the host is told', () => 
       { type: 'tunnel-answered', route: 'browser' }
     ])
     expect(feeds.tunnelsAnswered()).toEqual(['nym', 'browser'])
+  })
+
+  it('tells the host each route that was forgotten, and a host that starts after is not told it answered', () => {
+    const sent: ToHost[] = []
+    const feeds = followAddressFeeds((message) => { sent.push(message) })
+    noteTunnelAnswered('socks5')
+    noteTunnelAnswered('nym')
+    forgetTunnelAnswered('socks5')
+    expect(feeds.tunnelsAnswered()).toEqual(['nym'])
+    noteTunnelAnswered('socks5')
+    expect(sent.filter((message) => message.type === 'tunnel-answered' || message.type === 'tunnel-forgotten')).toEqual([
+      { type: 'tunnel-answered', route: 'socks5' },
+      { type: 'tunnel-answered', route: 'nym' },
+      { type: 'tunnel-forgotten', route: 'socks5' },
+      { type: 'tunnel-answered', route: 'socks5' }
+    ])
   })
 })
 

@@ -141,6 +141,33 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
     expect(endedSteps(spied.posted, 'second.eth')?.[0]).toEqual({ stage: 'route', by: 'Nym', label: 'Connecting through Nym', state: 'done' })
   })
 
+  it('lists it again for the next load once main said what carries the tunnel changed, for that tunnel alone', async () => {
+    const spied = deps()
+    const host = await start(spied)
+    host.tunnelAnswered('socks5')
+    host.tunnelAnswered('nym')
+    expect(await load(host, 'first.eth', 'socks5')).toBe(200)
+    expect(endedSteps(spied.posted, 'first.eth')?.map((step) => step.stage)).toEqual(['name', 'content', 'page'])
+    host.tunnelForgotten('socks5')
+    spied.carried.route = 'socks5'
+    expect(await load(host, 'second.eth', 'socks5')).toBe(200)
+    expect(endedSteps(spied.posted, 'second.eth')?.[0]).toEqual({ stage: 'route', by: 'your proxy', label: 'Connecting through your proxy', state: 'done' })
+    spied.carried.route = undefined
+    expect(await load(host, 'first.eth', 'nym')).toBe(200)
+    expect(endedSteps(spied.posted, 'first.eth')?.map((step) => step.stage)).toEqual(['name', 'content', 'page'])  })
+
+  it('lists it again for the next load of a browser on a tunnel once main said the tunnel it is on changed', async () => {
+    const spied = deps()
+    const host = await start(spied, { front: { port: 1 } })
+    host.tunnelAnswered('browser')
+    expect(await load(host, 'first.eth', undefined)).toBe(200)
+    expect(endedSteps(spied.posted, 'first.eth')?.map((step) => step.stage)).toEqual(['name', 'content', 'page'])
+    host.tunnelForgotten('browser')
+    spied.carried.route = 'browser'
+    expect(await load(host, 'second.eth', undefined)).toBe(200)
+    expect(endedSteps(spied.posted, 'second.eth')?.[0]).toEqual({ stage: 'route', by: 'the tunnel', label: 'Connecting through the tunnel', state: 'done' })
+  })
+
   it('lists it again for the next load when the reader answered from its own store, with no request carried through the tunnel', async () => {
     const spied = deps()
     const host = await start(spied)

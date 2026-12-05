@@ -15,3 +15,6 @@ export interface TunnelAnsweredConfig {
 
 /** The first byte of an answer came back through the front of `route`, from a target that is not this computer. */
 export interface TunnelAnsweredMessage { readonly type: 'tunnel-answered', readonly route: AnsweredRoute }
+
+/** What carries `route` changed: nothing has answered through it as it is now, so the host's latch for it waits for a first answer again, as a host started now would. */
+export interface TunnelForgottenMessage { readonly type: 'tunnel-forgotten', readonly route: AnsweredRoute }

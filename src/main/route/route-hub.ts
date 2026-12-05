@@ -16,7 +16,7 @@ import { tunnelStateOf } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
 import { isLoopbackHost } from '../../broker/policy/origin.js'
-import { noteTunnelAnswered } from './tunnel-answered.js'
+import { forgetTunnelAnswered, noteTunnelAnswered } from './tunnel-answered.js'
 import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
 import { kindOfProfile, profileOf } from './site-partition.js'
 import type { Profile } from './site-partition.js'
@@ -166,7 +166,7 @@ export interface RouteHub {
   front: (origin: string) => Promise<RouteFront>
   /** The credentials the front listening on `port` expects, for the proxy challenge Chromium answers through the app. */
   credentialsForPort: (port: number) => { readonly username: string, readonly password: string } | undefined
-  /** Call when the proxy address saved in the settings changed: every origin that goes through the proxy drops its connections and is told. */
+  /** Call when the proxy address saved in the settings changed: every origin that goes through the proxy drops its connections and is told, and what answered through the proxy is forgotten. */
   addressChanged: () => void
   /** Call when the default tunnel changed from `previous`: the shared identity and every origin with no entry of its own move to the new tunnel. */
   defaultKindChanged: (previous: TunnelKind) => void
@@ -180,7 +180,7 @@ export interface RouteHub {
   onChange: (listener: (origin: string, routed: boolean, cause: RouteChangeCause) => void) => () => void
   /**
    * The active tunnel integration changed, or went: every origin that chose the third-party tunnel, by an entry or by the default as it
-   * was (`previousDefault`) or is, drops its connections and is told its route moved. Nothing is rewritten.
+   * was (`previousDefault`) or is, drops its connections and is told its route moved, and what answered through that tunnel is forgotten. Nothing is rewritten.
    */
   integrationChanged: (previousDefault?: TunnelKind) => void
   /** Resolves when the fronts of switched-off apps have stopped. */
@@ -307,6 +307,17 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
    * route's provider with no front between, so this is where the first byte of what it is answered is seen.
    */
   const answeredBy = (kind: TunnelKind): readonly AnsweredRoute[] => everywhere() && kind === present(defaultKind()) ? [kind, 'browser'] : [kind]
+  /**
+   * The routes whose latch the tunnel `kind` carries now: its own, the third-party tunnel's while a built-in one stands in for it, and the whole browser's while it is on it. What changes under `kind`
+   * (its address) is what these routes' first byte back said.
+   */
+  const routesCarriedBy = (kind: TunnelKind): AnsweredRoute[] => [
+    kind,
+    ...(kind !== 'integration' && !integrationActive() && builtInKind() === kind ? ['integration' as const] : []),
+    ...(everywhere() && present(defaultKind()) === kind ? ['browser' as const] : [])
+  ]
+  /** What carries `routes` changed, so that nothing has answered through them as they are: the next first byte back answers them anew (`tunnel-answered.ts`). */
+  const forgetAnswered = (routes: readonly AnsweredRoute[]): void => { for (const route of new Set(routes)) forgetTunnelAnswered(route) }
   /** The tunnel an integration's own host leaves by (`RouteHub.hostKindOf`). */
   const hostKindOf = (principal: string): TunnelKind | undefined => {
     const integration = integrationOf(principal)
@@ -417,6 +428,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     },
     addressChanged: () => {
       health.clear()
+      forgetAnswered(routesCarriedBy('socks5'))
       // With the list unreadable, setting or clearing the address changes which origins are routed at all.
       const candidates = new Set([...(routed(SHARED_ORIGIN) || fronts.has(SHARED_ORIGIN) ? [SHARED_ORIGIN] : []), ...thirdPartyProfile(), ...store.origins(), ...fronts.keys(), ...(store.unreadable() || everywhere() ? options.installed?.() ?? [] : [])])
       for (const origin of candidates) {
@@ -431,6 +443,8 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     },
     defaultKindChanged: (previous) => {
       health.clear()
+      // The whole browser's tunnel is another one, and the third-party tunnel is carried by the default while no integration is active.
+      forgetAnswered(['browser', ...(integrationActive() ? [] : ['integration' as const])])
       // The shared identity and every installed app that follows the default; an origin with an entry of its own, a website or an app, is where it was.
       const candidates = new Set([SHARED_ORIGIN, ...thirdPartyProfile(), ...fronts.keys(), ...(options.installed?.() ?? []), ...store.entries().filter(([, entry]) => entry === 'integration').map(([origin]) => origin)])
       for (const origin of candidates) {
@@ -447,6 +461,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       health.clear()
       const now = everywhere()
       if (now === previous) return
+      forgetAnswered(['browser'])
       // The shared identity, and every installed app that follows the default (whether or not it has been used since the start). An origin with an entry of its own, a website or an app, is where it was.
       const affected = new Set([SHARED_ORIGIN, ...(options.installed?.() ?? [])])
       for (const origin of affected) {
@@ -460,6 +475,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     },
     integrationChanged: (previousDefault = defaultKind()) => {
       health.clear()
+      forgetAnswered(['integration', ...(everywhere() && (defaultKind() === 'integration' || previousDefault === 'integration') ? ['browser' as const] : [])])
       // Every origin that chose the third-party tunnel, by an entry or by the default as it was or is now. An origin that chose another tunnel is where it was.
       const candidates = new Set([SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, ...fronts.keys(), ...store.origins(), ...(options.installed?.() ?? [])])
       for (const origin of candidates) {

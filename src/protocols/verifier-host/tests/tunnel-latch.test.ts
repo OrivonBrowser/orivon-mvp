@@ -21,6 +21,21 @@ describe('TunnelLatch', () => {
     expect(latch.hasAnswered()).toBe(true)
   })
 
+  it('waits for a first answer again once what carries the tunnel changed, by its own request and by main\'s word', async () => {
+    const latch = new TunnelLatch()
+    await latch.watching(answering)('https://a.example/1')
+    expect(latch.hasAnswered()).toBe(true)
+    latch.forget()
+    expect(latch.hasAnswered()).toBe(false)
+    const load = {}
+    const { told } = watched(latch, load)
+    await inLoad(load, async () => { await latch.carrying(async () => 'read'); await latch.watching(answering)('https://a.example/2') })
+    expect(told).toEqual(['asked', 'asked', 'answered'])
+    latch.forget()
+    latch.answeredThrough()
+    expect(latch.hasAnswered()).toBe(true)
+  })
+
   it('tells a watcher of each request of its load while none was answered, and once of the first answer', async () => {
     const latch = new TunnelLatch()
     const load = {}

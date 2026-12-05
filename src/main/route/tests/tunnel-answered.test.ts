@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { answeredRouteOf, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, DIRECT_PROFILE_ORIGIN } from '../route-hub.js'
-import { noteTunnelAnswered, onTunnelAnswered, resetTunnelsAnswered, tunnelsAnswered } from '../tunnel-answered.js'
+import { forgetTunnelAnswered, noteTunnelAnswered, onTunnelAnswered, onTunnelForgotten, resetTunnelsAnswered, tunnelsAnswered } from '../tunnel-answered.js'
 
 afterEach(() => { resetTunnelsAnswered() })
 
@@ -19,6 +19,21 @@ describe('the tunnels that have answered', () => {
     stop()
     noteTunnelAnswered('socks5')
     expect(heard).toHaveBeenCalledTimes(2)
+  })
+
+  it('forgets a route when what carries it changed, tells the listeners of the first byte of it again, and tells the listeners of forgetting even for a route main never heard answer', () => {
+    const heard = vi.fn()
+    const forgotten = vi.fn()
+    onTunnelAnswered(heard)
+    onTunnelForgotten(forgotten)
+    noteTunnelAnswered('socks5')
+    noteTunnelAnswered('nym')
+    forgetTunnelAnswered('socks5')
+    expect(tunnelsAnswered()).toEqual(['nym'])
+    noteTunnelAnswered('socks5')
+    expect(heard.mock.calls).toEqual([['socks5'], ['nym'], ['socks5']])
+    forgetTunnelAnswered('browser')
+    expect(forgotten.mock.calls).toEqual([['socks5'], ['browser']])
   })
 
   it('names the tunnel whose latch a front answers: a tunnel profile\'s, or the whole browser\'s for the shared front, and nobody\'s for an app or the direct profile', () => {
