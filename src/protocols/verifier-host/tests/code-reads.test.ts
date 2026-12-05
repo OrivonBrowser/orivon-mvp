@@ -273,7 +273,7 @@ describe('an IPFS stat for a principal\'s code', () => {
 
 describe('an IPFS read for a principal\'s code, with the person\'s node chosen', () => {
   const gatewaysOn = ipfsOrder('on', 'on')
-  const gatewaysFirst = moveRow(gatewaysOn, GATEWAYS_ROW_ID, 1)
+  const gatewaysFirst = [...moveRow(gatewaysOn, GATEWAYS_ROW_ID, 1)]
 
   /** Reads with the node unable to serve, as a node that stopped would. */
   async function readWithNodeOff (host: RunningHost, gw: ReturnType<typeof fakeGateways>, fields: Parameters<typeof get>[1] = { path: 'docs/b.txt' }): Promise<Bytes> {
