@@ -174,6 +174,20 @@ describe('loadedUnderOrigin: a page whose bytes the word of an installed reader 
     expect(await loadedUnderOrigin(SHOP)).toBe('checked')
   })
 
+  it('keeps the word a tab\'s document loaded under, whatever the providers rate the reader afterwards: a rating that moves widens or narrows no loaded page\'s grants, and only the next load takes the new word', async () => {
+    readerWord.mockResolvedValue(true)
+    provenance.mockResolvedValue(by(READER))
+    const loadedChecked = open(`${SHOP}/`, 'checked')
+    const loadedLevel1 = open(`${OTHER}/`, 'unchecked-https')
+    readerWord.mockResolvedValue(false)
+    expect(await loadedUnderOrigin(SHOP, loadedChecked.id)).toBe('checked')
+    readerWord.mockResolvedValue(true)
+    expect(await loadedUnderOrigin(OTHER, loadedLevel1.id)).toBe('unchecked-https')
+    // A page no tab shows a document of is read by the mount, and so by the rating now.
+    readerWord.mockResolvedValue(false)
+    expect(await loadedUnderOrigin(SHOP)).toBe('unchecked-https')
+  })
+
   it('asks about no reader for a page nothing named a reader for', async () => {
     provenance.mockResolvedValue(CHECKED)
     expect(await loadedUnderOrigin(SHOP)).toBe('checked')

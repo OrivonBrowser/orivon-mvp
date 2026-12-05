@@ -159,6 +159,14 @@ describe('verifierNameEvidence for a page whose bytes only a reader\'s word chec
     expect(level1?.loadedFrom?.text).not.toContain('verified')
   })
 
+  it('follows the rating in both directions, asked at each question: the words come back once the reader is rated above Level 1 again', async () => {
+    const evidence = evidenceOf(checkedByReader('plain.eth', READER))
+    useReaderWordRule(async (row) => row !== READER)
+    expect((await evidence.verifierNameEvidence('https://plain.eth', null, false))?.loadedFrom?.text).toContain('not checked')
+    useReaderWordRule(async () => true)
+    expect((await evidence.verifierNameEvidence('https://plain.eth', null, false))?.loadedFrom?.text).toContain('verified')
+  })
+
   it('says the same of a page an integration serves for its scheme that has a pin, which the words of the live mount are still read for', async () => {
     BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
     const evidence = evidenceOf(checkedByReader('hello.fixproto.orivon', 'p0123456789ab'))

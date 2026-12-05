@@ -43,9 +43,10 @@ export async function readerWordNow (row: string): Promise<boolean> {
 
 /**
  * Whether the word of the reader that checked the bytes behind `provenance` counts now: true when no reader's word is what checked them (a page nothing named a reader for is judged by
- * the rest of its load), else `readerWordNow`. The one function a page's grants and its Site info words ask, at each question. The host's header is the same rule asked of main through the host's own question
- * (`answerReaderWord`): afresh for a document, a frame, a service worker's script and a principal's code, and answered from the last few seconds for the other files of a page. A document on screen keeps
- * the word it was loaded under (`loaded-under-origin.ts`) until its tab loads again, so the one load is said one thing for as long as it is shown.
+ * the rest of its load), else `readerWordNow`. Asked at each question by Site info's words (`site-evidence.ts`), which therefore follow the rating now, and by the grant record for a page no tab shows a document of. The host's
+ * header is the same rule asked of main through the host's own question (`answerReaderWord`): afresh for a document, a frame, a service worker's script and a principal's code, and answered from the last few seconds for
+ * the other files of a page. A tab that shows a document keeps the word it loaded under (`loaded-under-origin.ts`) for its grants until it loads again, so a rating that moves widens or narrows no loaded page's grants; Site info
+ * is the one surface that says what the rating is now, and it can differ from those grants until the tab loads again.
  */
 export async function checkerWordCounts (provenance: SiteProvenance): Promise<boolean> {
   const checker = provenance.servedFrom?.checkedBy

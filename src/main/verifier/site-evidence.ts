@@ -113,7 +113,9 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
-    // The words are those the page's grants and its header say: a reader whose word does not count checked nothing, for a name's page and for a claimed page that has a pin as for any other.
+    // The words follow the rating now, asked at each question: a reader whose word does not count checked nothing, for a name's page and for a claimed page that has a pin as for any other, and one rated above Level 1
+    // again says it was checked again. A tab's grants are not drawn from this: they keep the word its document loaded under until the tab loads again (`loadedUnderOrigin`), so a rating that moves is never a widening of
+    // what a loaded page may do, and after it moves Site info and a grant can say different things until the tab loads again.
     const counted = live !== null && !await checkerWordCounts(live) ? withoutReadersCheck(live) : live
     return chooseNameEvidence(pin?.content, servedFromCache, counted, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.(), inputs.nameRowOf)
   }
