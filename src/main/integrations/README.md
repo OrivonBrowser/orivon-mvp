@@ -178,7 +178,7 @@ leave a row for the next start with no record. A restart sets the file aside aga
 no setting names one. A row whose origin the build's list pairs with a package (`listed-origins.ts`) has the source `listed`.
 A profile whose settings file still holds the retired `web3.scoreProvider` is read by `migrate-score-provider.ts` at each start, once the packets are added: a custom address becomes the
 installed "Your provider", the only one on and allowed in private windows, with the official provider (a listed package's) installed and off (a custom
-provider replaces the official one, never joins it), and an empty value turns the official one off. The key leaves the file only when the row survives a restart (`survivesRestart`, DESIGN.md). An address is read as the address bar reads it and, where the bar does not know its scheme yet, by the schemes the listed packages declare: a package's claim reaches the bar only once its rows are added, so the result never waits on that.
+provider replaces the official one, never joins it), and an empty value turns the official one off. The key leaves the file only when the row survives a restart (`survivesRestart`, DESIGN.md).
 
 **The load order is the registry's one list.** The rows of the `data-gathering` type are the order a name's content is loaded
 in, across every record type: `builtins/loading.ts` describes the built-in rows with the place and the mode the recommended
