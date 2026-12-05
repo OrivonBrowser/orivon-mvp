@@ -85,7 +85,7 @@ describe('isAnsweredBy', () => {
 })
 
 describe('isFromHost source-held for an unproven node', () => {
-  const held = { type: 'source-held', host: 'server.eth', row: 'ipfs-node', node: 'dRPC', navigation: true }
+  const held = { type: 'source-held', host: 'server.eth', row: 'https://fixture-node.example#ipfs', node: 'dRPC', navigation: true }
 
   it('accepts the node that said where the name points, and refuses one that cannot be shown', () => {
     expect(isFromHost(held)).toBe(true)

@@ -37,8 +37,8 @@ describe('isFromHost source-held', () => {
     ['a held https row', held],
     ['a held http row, for a page load or a file', { ...held, row: 'http', navigation: false }],
     ['no server named', { type: 'source-held', host: 'server.eth', row: 'https', navigation: true }],
-    ['a node named', { type: 'source-held', host: 'server.eth', row: 'ipfs-node', node: 'dRPC', navigation: true }],
-    ['an installed resolver named', { type: 'source-held', host: 'server.eth', row: 'ipfs-node', node: 'Fixture names', resolver: true, navigation: true }]
+    ['a node named', { type: 'source-held', host: 'server.eth', row: 'https://fixture-node.example#ipfs', node: 'dRPC', navigation: true }],
+    ['an installed resolver named', { type: 'source-held', host: 'server.eth', row: 'https://fixture-node.example#ipfs', node: 'Fixture names', resolver: true, navigation: true }]
   ])('accepts %s', (_what, message) => {
     expect(isFromHost(message)).toBe(true)
   })
@@ -49,6 +49,7 @@ describe('isFromHost source-held', () => {
     ['a name spelled in capitals', { host: 'Server.eth' }],
     ['a host that is not a string', { host: 5 }],
     ['a row the table does not have', { row: 'elsewhere' }],
+    ['a row of an installed integration that is not spelled as one is', { row: 'https://fixture-node.example' }],
     ['a row that is not a string', { row: 5 }],
     ['a server with a control character in it', { server: 'a\u202eb.example' }],
     ['a server that is empty', { server: '' }],
