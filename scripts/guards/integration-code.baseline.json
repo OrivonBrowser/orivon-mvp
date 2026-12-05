@@ -314,7 +314,7 @@
     "src/main/standards/builtin-decoders.ts": 13,
     "src/main/standards/install-claude-code.ts": 1,
     "src/main/standards/install-models.ts": 3,
-    "src/main/standards/install-standards.ts": 34,
+    "src/main/standards/install-standards.ts": 31,
     "src/main/standards/models-view.ts": 12,
     "src/main/standards/rate-buckets.ts": 3,
     "src/main/standards/site-models/known-models.ts": 3,
