@@ -123,7 +123,7 @@ function withoutSaid (rows: readonly ConfirmRow[], said: readonly string[]): rea
 /**
  * `cautions` the shell adds, as caution chips after every danger chip and before the decoder's own cautions, so a full strip cuts the decoder's last chips and never these; the chips of an installed Crypto come last of all.
  * A caution that a chip the browser wrote already says is not drawn twice, and a chip (a Crypto's, or a decoder's cut short) that says the same words gives way to the browser's, which stands whatever the Crypto wrote or left out.
- * A caution that is drawn also gives way in the rows: a sentence of a row that says the same words is taken out, and a row that said only those words is dropped, so a Crypto that wrote the words as a row (Nostr's decoder writes every sentence after the first so) does not show them again beside the chip.
+ * A caution that is drawn also gives way in the rows: a sentence of a row that says the same words is taken out, and a row that said only those words is dropped, so a Crypto that wrote the words as a row (a decoder writes every sentence after the first so) does not show them again beside the chip.
  */
 export function withCautions (facts: ConfirmFacts, cautions: readonly string[]): ConfirmFacts {
   const said = new Set(facts.chips.filter((chip) => chip.quoted !== true).map((chip) => chip.text))

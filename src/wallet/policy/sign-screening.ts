@@ -144,7 +144,7 @@ function screenEth (input: ScreeningInput): Screening {
 }
 
 /** The warnings of the browser's own reading, from the table the decoders declare theirs in. */
-const readingWarningsFor = (input: ScreeningInput): readonly string[] => readingWarningsOf(input.payloadType, input.payload, { btc: input.btc })
+const readingWarningsFor = (input: ScreeningInput): readonly string[] => readingWarningsOf(input.payloadType, input.payload, input.btc === undefined ? {} : { btc: input.btc })
 
 const isBtcMessage = (payloadType: string): boolean => payloadType === BTC_BIP322 || payloadType === BTC_BIP137
 

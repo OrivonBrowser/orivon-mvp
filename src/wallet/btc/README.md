@@ -12,8 +12,8 @@ The handler that signs is [`../sign-payloads/btc.ts`](../sign-payloads/btc.ts), 
 [`../../standards/official/btc-0-1.json`](../../standards/official/btc-0-1.json).
 
 **What it depends on.** `@scure/btc-signer`, `@scure/base`, `@noble/hashes` and `@noble/curves`, as exact direct dependencies of
-`package.json`, and the types of [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts),
-[`../address-list.ts`](../address-list.ts) and [`../answer-verdict.ts`](../answer-verdict.ts). `../sign-payloads/btc.ts` also depends on [`../keys/secp256k1.ts`](../keys/README.md).
+`package.json`, and the types of `../crypto.ts`, `../account.ts`,
+`../address-list.ts` and `../answer-verdict.ts`, and `../reading-warnings.ts`, the table its decoder declares into. `../sign-payloads/btc.ts` also depends on [`../keys/secp256k1.ts`](../keys/README.md).
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/broker/`, `src/preload/`, or anything that opens a
 connection. What a build reads from the network (`getTransaction`) and from the Account (`publicKey`) is passed in as functions,
