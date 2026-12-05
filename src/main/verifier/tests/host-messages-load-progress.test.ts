@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { deserialize, serialize } from 'node:v8'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { isFromHost } from '../host-messages.js'
 import { copyOfLoadSteps } from '../load-steps-check.js'
 import { LoadProgress, MAX_LOAD_STEPS, MAX_STEP_BY, MAX_STEP_DETAIL, MAX_STEP_LABEL } from '../../../protocols/resolution/progress.js'
@@ -28,7 +29,11 @@ describe('isFromHost load-progress', () => {
     expect(isFromHost(message({ steps: [], ended: 'loaded' }))).toBe(true)
   })
 
+  // The address of content an installed protocol serves is a host the verifier serves once that protocol's scheme is claimed, as the shell claims it when the protocol is installed.
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+
   it('accepts a host that is an address and a partition that is an origin', () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'ipfs', followsNames: true, by: { row: 'p0123456789ab', name: 'Reader' } }])
     expect(isFromHost(message({}, { host: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon', partition: 'https://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon' }))).toBe(true)
   })
 
