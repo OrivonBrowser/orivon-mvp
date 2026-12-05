@@ -63,8 +63,13 @@ export function followNodeRow (registry: NodeRowRegistry, origin: string, held: 
     // bzz://, leaves the row's own state as it was and reads nothing from the node.
     const on = row !== undefined && row.state !== 'off' && claimedRows(entries, registry.revocationOf).some((claimed) => claimed.row === row.id)
     const nodes = entries.filter(isNodeRow)
-    // A mark of a row that is gone, or that is not Off now (the person switched it on), says nothing any more.
-    const standing = (marks ?? held.read()).filter((mark) => nodes.some((node) => sameRow(mark, node) && node.state === 'off'))
+    // A mark of a row that is not Off now (the person switched it on) says nothing any more, and neither does one of a row that is gone while the package is still in the registry (removed, or dropped by
+    // an update). While the registry holds no row of the package at all (a start that could not read it, or a packet that has not arrived) a mark is kept: dropping it would leave the rows Off for good.
+    const packageHere = entries.some((entry) => entry.origin === origin)
+    const standing = (marks ?? held.read()).filter((mark) => {
+      const node = nodes.find((each) => sameRow(mark, each))
+      return node === undefined ? !packageHere : node.state === 'off'
+    })
     const markOf = (node: IntegrationEntry): HeldRow | undefined => standing.find((mark) => sameRow(mark, node))
     // A node row of the same code that is on is the person's own choice of a node, which this never makes idle: the mark of a row beside it is let go, the row stays Off.
     const runBySomeoneElse = (node: IntegrationEntry): boolean => entries.some((other) => other.type === 'network-node' && other.key === node.key && other.id !== node.id && other.state === 'on')

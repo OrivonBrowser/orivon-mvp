@@ -360,3 +360,41 @@ describe('the node runs only while its row is read, not merely while the row is 
     expect(lines.some((line) => /nothing reads/u.test(line)), 'the reason is in the log for the report').toBe(true)
   })
 })
+
+describe('the record of what the follower switched Off outlives a registry that holds none of the package\'s rows', () => {
+  it('keeps the record when a start finds none of the package\'s rows, and puts the rows back exactly at the next start that has them', () => {
+    const dir = profile()
+    const first = start(dir)
+    follow(first, fileHeldRows(dir))
+    addPacket(first)
+    const [one] = first.entries().filter(isNodeRow)
+    expect(first.change((rows) => setState(rows, one!, 'ask')).ok).toBe(true)
+    setPersonsRow(first, 'off')
+    expect(nodeStates(first)).toEqual(['off', 'off'])
+    expect(fileHeldRows(dir).read()).toHaveLength(2)
+    // A start whose registry could not be read has none of the package's rows at its first settle.
+    const unreadable = start(profile())
+    follow(unreadable, fileHeldRows(dir))
+    expect(unreadable.entries().some(isNodeRow)).toBe(false)
+    expect(fileHeldRows(dir).read(), 'the record stands').toHaveLength(2)
+    // The next start reads the registry: the Swarm row comes back On and exactly those rows go back, Ask staying Ask.
+    const good = start(dir)
+    follow(good, fileHeldRows(dir))
+    setPersonsRow(good, 'on')
+    expect(nodeStates(good).sort()).toEqual(['ask', 'on'])
+  })
+
+  it('drops the record of a row that is gone while the package is still there', () => {
+    const dir = profile()
+    const service = start(dir)
+    follow(service, fileHeldRows(dir))
+    addPacket(service)
+    setPersonsRow(service, 'off')
+    expect(fileHeldRows(dir).read()).toHaveLength(2)
+    expect(service.uninstall(`${ORIGIN}#${SWARM_NODE_ID}`).ok).toBe(true)
+    expect(service.entries().some(isNodeRow)).toBe(false)
+    expect(service.entries().some((entry) => entry.origin === ORIGIN), 'the package\'s reader is still there').toBe(true)
+    expect(fileHeldRows(dir).read()).toEqual([])
+  })
+})
+
