@@ -230,7 +230,10 @@ const leftOut = () => {
 
 const readonly = {
   chainId: () => CHAIN_ID,
-  blockNumber: () => HEAD,
+  blockNumber: () => {
+    state.blocks.push('latest')
+    return HEAD
+  },
   getBalance: async (context, address) => {
     const key = account(address)
     switch (key) {
