@@ -34,6 +34,8 @@ export interface ListenerRegistry {
   readonly secureOf: (origin: string) => readonly TlsListenerReport[]
   /** The ports held now by the origins `owns` accepts, at either scope and by a TLS listener as by a plain one. */
   readonly portsOf: (owns: (origin: string) => boolean) => ReadonlySet<number>
+  /** Calls `listener()` each time a port starts being held by an origin or stops being held by every origin. A listener that throws is skipped. Returns the unsubscribe. */
+  readonly onChange: (listener: () => void) => () => void
 }
 
 export function createListenerRegistry (): ListenerRegistry {
@@ -42,6 +44,7 @@ export function createListenerRegistry (): ListenerRegistry {
   const ports = new Map<string, Map<number, number>>()
 
   const subscribers = new Set<(origin: string, port: number) => void>()
+  const changes = new Set<() => void>()
   const secure = new Map<string, Set<SecureListenerEntry>>()
 
   function announce (origin: string, port: number): void {
@@ -54,10 +57,22 @@ export function createListenerRegistry (): ListenerRegistry {
     }
   }
 
+  function changed (): void {
+    for (const listener of [...changes]) {
+      try {
+        listener()
+      } catch {
+        // One subscriber failing must not keep the others from hearing it.
+      }
+    }
+  }
+
   function add (origin: string, port: number): () => void {
     const byPort = ports.get(origin) ?? new Map<number, number>()
     ports.set(origin, byPort)
-    byPort.set(port, (byPort.get(port) ?? 0) + 1)
+    const before = byPort.get(port) ?? 0
+    byPort.set(port, before + 1)
+    if (before === 0) changed()
     let forgotten = false
     return () => {
       if (forgotten) return
@@ -70,6 +85,7 @@ export function createListenerRegistry (): ListenerRegistry {
       byPort.delete(port)
       if (byPort.size === 0 && ports.get(origin) === byPort) ports.delete(origin)
       announce(origin, port)
+      changed()
     }
   }
 
@@ -97,6 +113,10 @@ export function createListenerRegistry (): ListenerRegistry {
     onLastForgotten: (listener) => {
       subscribers.add(listener)
       return () => { subscribers.delete(listener) }
+    },
+    onChange: (listener) => {
+      changes.add(listener)
+      return () => { changes.delete(listener) }
     }
   }
 }

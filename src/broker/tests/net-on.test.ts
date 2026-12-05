@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, manifestWith, okSecureSocket, okSocket } from './index.test-helpers.js'
+import { APP, manifestWith, okSecureSocket, okSocket, okUdpSocket } from './index.test-helpers.js'
 import { echoServer, recordedRoute, registerAndGrant, routedBroker } from './net-route.test-helpers.js'
 import type { EchoServer } from './net-route.test-helpers.js'
 import type { DialedSecureSocket, DialedSocket } from '../broker-contracts.js'
@@ -114,6 +114,20 @@ describe('the loopback rule of a host instance', () => {
 
     expect((await rejection(instance.connectSecure(APP, { host: 'localhost', port: 8443 }))).code).toBe('denied')
     expect(deps.dialSecure).not.toHaveBeenCalled()
+  })
+
+  // Datagrams cross routes no more than connections do: the send of a socket the instance bound is held to the same gate, per datagram, before the socket is asked to send.
+  it('refuses a datagram to a local port the gate says another route holds, and sends to every other port, from a socket the instance bound', async () => {
+    const send = vi.fn(async () => ({ sent: true as const }))
+    const broker = routedBroker(undefined, { bind: async () => okUdpSocket({ send }) })
+    await registerAndGrant(broker, { net: { udp: { bind: { local: ['30000-30010'] }, send: ['127.0.0.1:*'] } } }, [['udp.bind.local', ['30000-30010']], ['udp.send', ['127.0.0.1:*']]])
+    const socket = await broker.netOn({ loopbackGate: (port) => port !== 8080 }).udpBind(APP, { port: 30000 })
+    const datagram = (port: number) => ({ data: new Uint8Array([1]), address: '127.0.0.1', port, family: 'IPv4' as const })
+
+    expect(await socket.send(datagram(8080))).toEqual({ sent: false, code: 'denied' })
+    expect(send).not.toHaveBeenCalled()
+    expect(await socket.send(datagram(9090))).toEqual({ sent: true })
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('does not look at a port of any other host: a gate never refuses a name that is no address of this machine', async () => {

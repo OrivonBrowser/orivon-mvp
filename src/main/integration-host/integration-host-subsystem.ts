@@ -183,6 +183,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 origin: spec.origin,
                 declarationId: spec.declarationId,
                 kind: spec.kind,
+                runs: () => runsNow(spec.principal),
                 ...(spec.route === undefined ? {} : { route: spec.route }),
                 source: spec.source,
                 entryUrl: spec.entryUrl,
