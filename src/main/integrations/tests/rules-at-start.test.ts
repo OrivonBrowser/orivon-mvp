@@ -66,6 +66,9 @@ describe('an installed integration held to the rules of this version at start', 
     expect(made.noted[0]?.summary).toBe('A rule of this version took a permission from an integration you installed (network node).')
     expect(made.noted[0]?.summary).not.toContain('PRICE')
     expect(made.noted[0]?.detail).toContain('A rule of this version refuses ETH_0_1 to a network node.')
+    // The groups the record held and the groups taken from the broker are both listed, so a report shows what was lost.
+    expect(made.noted[0]?.detail).toContain('record held addresses, sign, series, plan')
+    expect(made.noted[0]?.detail).toContain('taken from the broker addresses, sign, series, plan')
   })
 
   it('stays on when the use it lost was optional', () => {
@@ -91,13 +94,23 @@ describe('an installed integration held to the rules of this version at start', 
     expect(made.service.grants.get(PRINCIPAL)?.uses).toEqual([{ code: 'UNHEARD_0_1@bisq.eth', groups: ['read'] }])
   })
 
-  it('is left as it is for the run when a code it provides is not defined: what it reaches is not known', () => {
+  it('has what is refused to it held back for the run when a code it provides is not defined: taken from the broker, its record and row left as they are', () => {
     const declaration = withUses(nodeDeclaration('price', ['ETH_PRICE_0_1', 'UNHEARD_0_1@bisq.eth']), 'ETH_0_1')
     const made = rig(declaration, [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
+    const found = made.run()
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ code: 'ETH_0_1', heldBack: true, turnedOff: false })
+    expect([...made.revoked].sort()).toEqual(ADDRESS_GROUPS.map((group) => `${PRINCIPAL} ETH_0_1 ${group}`).sort())
+    expect(made.logged.join('\n')).toContain('not defined')
+    expect(made.service.grants.get(PRINCIPAL)?.uses).toEqual([{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
+    expect(rowOf(made.service)?.state).toBe('on')
+  })
+
+  it('still never revokes a use of a code that is not defined, whatever else it provides', () => {
+    const declaration = withUses(nodeDeclaration('price', ['ETH_PRICE_0_1', 'UNHEARD_0_1@bisq.eth']), { code: 'OTHER_0_1@bisq.eth', optional: true })
+    const made = rig(declaration, [{ code: 'OTHER_0_1@bisq.eth', groups: ['read'] }])
     expect(made.run()).toEqual([])
     expect(made.revoked).toEqual([])
-    expect(made.logged.join('\n')).toContain('not defined')
-    expect(rowOf(made.service)?.state).toBe('on')
   })
 
   it('judges nothing in a private window, which writes neither the record nor the broker\'s grants', () => {

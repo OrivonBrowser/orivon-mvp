@@ -2,7 +2,8 @@
 // reach checks an install makes, over the declaration its row pins and the standards the browser holds now: a use a rule refuses is taken away (its groups are
 // revoked in the broker and in the record of what was accepted), and the integration is turned off when it cannot do without the use. The row, its record and
 // its data stay, so a version that allows the use again, or the person's own removal, decides what becomes of them. Run after the standards are put back and before
-// any principal is registered, so a grant a rule refuses is never restored.
+// any principal is registered. The broker keeps an integration's code grants in its own ledger, read from its own file the first time the principal is touched, and
+// registering a principal restores only its capability kinds, so a grant revoked here stays gone for the run whether or not the record could be written.
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
@@ -29,24 +30,29 @@ export interface RuleRefusal {
   readonly code: StandardCode
   /** The reason, in the words `revocationOf` gives a row Orivon turned off. */
   readonly words: string
-  /** The groups taken away. */
+  /** The groups the record of what was accepted listed for the code. */
+  readonly held: readonly string[]
+  /** The groups taken away from the broker's ledger. */
   readonly revoked: readonly string[]
   /** The integration cannot do without the use, so its rows are off. */
   readonly turnedOff: boolean
+  /** A code it provides is not defined at this start, so what it reaches is not known: the groups are held back for the run in the broker, and the record and the rows are left as they are. */
+  readonly heldBack: boolean
 }
 
 /** The groups of `use` that `declaration` may have been given: those the browser lists now and any the record kept. */
 const groupsOf = (use: PlannedUse, kept: readonly string[]): readonly string[] => [...new Set([...use.groups.map((group) => group.id), ...kept])]
 
 function note (principal: string, type: Integration['type'], refusal: RuleRefusal): void {
-  const lines = [`principal ${principal}`, refusal.words, `groups ${refusal.revoked.join(', ') || 'none held'}`, refusal.turnedOff ? 'turned off' : 'kept on']
+  const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, refusal.turnedOff ? 'turned off' : refusal.heldBack ? 'held back for this run' : 'kept on']
   noteProblem({ area: 'integration', summary: `A rule of this version took a permission from an integration you installed (${typeWords(type)}).`, code: 'rule-recheck', detail: lines.join('\n') })
 }
 
 /**
- * Holds every installed integration to the reach checks again and acts on what a rule refuses now. A code the browser holds no definition of is skipped
- * for the session and never revoked, and so is a declaration that provides one: what it reaches is not known until the definition is back. Nothing
- * is judged in a private session, which writes neither the record nor the broker's grants. Returns the uses it took away, for the report.
+ * Holds every installed integration to the reach checks again and acts on what a rule refuses now. A use of a code the browser holds no definition of is skipped
+ * for the run and never revoked. A declaration that provides such a code is judged as an install judges it (the code counts as answered to others), and what is
+ * refused to it is held back in the broker for the run only: its record and rows are not changed, since what it reaches is not known until the definition is back.
+ * Nothing is judged in a private session, which writes neither the record nor the broker's grants. Returns the uses it took away, for the report.
  */
 export function recheckInstalledRules ({ integrations, standards, use, log = (message) => { console.warn(message) } }: RulesAtStart): readonly RuleRefusal[] {
   if (integrations.privateSession) return []
@@ -58,10 +64,8 @@ export function recheckInstalledRules ({ integrations, standards, use, log = (me
     seen.add(principal)
     const record = integrations.grants.get(principal)
     if (record === undefined) continue
-    if (providesOf(declaration).some((code) => standards.view.lookup(code) === null)) {
-      log(`[integrations] ${principal} is not held to the rules of this version in this run: a code it provides is not defined`)
-      continue
-    }
+    const heldBack = providesOf(declaration).some((code) => standards.view.lookup(code) === null)
+    if (heldBack) log(`[integrations] ${principal} provides a code that is not defined, so what is refused to it is held back for this run only`)
     const planned = plannedUses(declaration, standards)
     const refused = new Map<StandardCode, PlannedUse>()
     for (const { code } of installReachVerdicts(declaration, planned, standards.view)) {
@@ -80,10 +84,10 @@ export function recheckInstalledRules ({ integrations, standards, use, log = (me
           log(`[integrations] the group ${group} of ${code} was not taken from ${principal}: ${String(error)}`)
         }
       }
-      if (kept.length > 0) uses = withUseGroups(uses, planOf, [])
-      needed = needed || !planOf.optional
-      const refusal: RuleRefusal = { principal, code, words: ruleOfThisVersion(declaration.type, code), revoked, turnedOff: !planOf.optional }
-      log(`[integrations] ${principal}: ${refusal.words}${refusal.turnedOff ? ' It is turned off, with its data kept.' : ''}`)
+      if (!heldBack && kept.length > 0) uses = withUseGroups(uses, planOf, [])
+      needed = needed || (!heldBack && !planOf.optional)
+      const refusal: RuleRefusal = { principal, code, words: ruleOfThisVersion(declaration.type, code), held: kept, revoked, turnedOff: !heldBack && !planOf.optional, heldBack }
+      log(`[integrations] ${principal}: ${refusal.words}${refusal.turnedOff ? ' It is turned off, with its data kept.' : heldBack ? ' It is held back for this run.' : ''}`)
       note(principal, declaration.type, refusal)
       found.push(refusal)
     }
@@ -91,7 +95,7 @@ export function recheckInstalledRules ({ integrations, standards, use, log = (me
       try {
         integrations.grants.put({ ...record, uses })
       } catch (error) {
-        log(`[integrations] the record of ${principal} was not changed: ${String(error)}`)
+        log(`[integrations] the record of ${principal} was not changed, so the next start takes the groups away again: ${String(error)}`)
       }
     }
     if (needed) {
