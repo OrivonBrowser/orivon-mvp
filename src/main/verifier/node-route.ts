@@ -1,6 +1,9 @@
-// Which way the local nodes (IPFS, Swarm) leave: through the tunnel only when the whole browser is on it AND the person
-// asked the nodes to follow ("Use tunnel to run network nodes"). Otherwise a node connects directly, whatever the tunnel
-// does for the pages, which is what makes IPFS and Swarm pages load at a normal speed beside a tunnelled browser.
+// Which way the local nodes (IPFS, Swarm) leave: through the tunnel when the whole browser is on it AND the person asked the
+// nodes to follow ("Use tunnel to run network nodes"), or when the whole browser is on it and a proxy of the system's own
+// applies (T20: a node that followed no tunnel would then have no way out). Otherwise a node connects directly, whatever the
+// tunnel does for the pages, which is what makes IPFS and Swarm pages load at a normal speed beside a tunnelled browser.
+// What a website on a tunnel of its own may read of the nodes waits on the setting alone (`nodesMayServeTunnelSites`): a proxy
+// comes and goes, and a node on the tunnel only for a proxy serves no tunnelled website.
 // The setting is supplied once the settings are read; until then the nodes run direct, the setting's default.
 
 import { ownRequestsTunnelled } from '../route/own-requests.js'
@@ -26,10 +29,15 @@ export function nodesFollowTunnel (): boolean {
   return followTunnel()
 }
 
+/** Whether the person's setting alone puts the nodes on the tunnel: the whole browser is on it and the nodes were asked to follow it. A proxy of the system does not count here. */
+function nodesFollowBySetting (): boolean {
+  return ownRequestsTunnelled() && followTunnel()
+}
+
 /** What puts a node on the tunnel now: the person's setting, or a proxy of the system's own that applies while the whole browser is on the tunnel. Undefined while it runs direct. */
 function nodesTunnelCause (): 'the nodes setting' | 'a proxy of the system' | undefined {
   if (!ownRequestsTunnelled()) return undefined
-  if (followTunnel()) return 'the nodes setting'
+  if (nodesFollowBySetting()) return 'the nodes setting'
   return systemProxyApplies() ? 'a proxy of the system' : undefined
 }
 
@@ -39,13 +47,15 @@ export function nodesRunThroughTunnel (): boolean {
 }
 
 /**
- * Whether the nodes may serve a website whose profile is the tunnel `tunnel`: only when they run through that same tunnel. A node that connects directly (the setting off, its
+ * Whether the nodes may serve a website whose profile is the tunnel `tunnel`: only when the person's setting puts them on that same tunnel. A node that connects directly (the setting off, its
  * default, or the browser not on a tunnel) shows its peers this computer's address and the blocks a site asks for, which the tunnel hides for that website; and a node on
- * another tunnel would read from the exit the nodes use. A website refused here reads IPFS through gateways that go through its own tunnel, and Swarm is refused
- * (`tunnel-protocols.ts`, `ipfs-keep.ts`). The one rule every reader of the nodes for a tunnelled website asks: a package that reads `ipfs://` or `bzz://` consults this and adds no rule of its own.
+ * another tunnel would read from the exit the nodes use. A node that is on the tunnel only because a proxy of the system applies does not count: the answer is read when the host's
+ * config is built and a node fixes its route when it starts, and a proxy that comes or goes between the two would leave a direct node serving a tunnelled website. A website refused
+ * here reads IPFS through gateways that go through its own tunnel, and Swarm is refused (`tunnel-protocols.ts`, `ipfs-keep.ts`). The one rule every reader of the nodes for a
+ * tunnelled website asks: a package that reads `ipfs://` or `bzz://` consults this and adds no rule of its own.
  */
 export function nodesMayServeTunnelSites (tunnel: TunnelKind): boolean {
-  return nodesRunThroughTunnel() && nodesTunnel() === tunnel
+  return nodesFollowBySetting() && nodesTunnel() === tunnel
 }
 
 /**

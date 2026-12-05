@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { setOwnRequests } from '../../route/own-requests.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed } from '../host-config.js'
+import { configureNodeRoute } from '../node-route.js'
 import { swarmEndpoints } from '../node-endpoints.js'
 import { loopbackPort, routePort } from '../loopback-port.js'
 import type { HostConfigInputs } from '../host-config.js'
@@ -159,6 +161,19 @@ describe('buildHostConfig', () => {
       expect(logged).toHaveBeenCalledWith('[verifier] routes: whole browser off the tunnel, nodes direct')
     } finally {
       logged.mockRestore()
+    }
+  })
+
+  it('lets no tunnelled website read a node that is on the tunnel only because a proxy of the system applies when the config is built: the node fixes its route when it starts, and the answer may have moved by then', async () => {
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel: async () => new Response(), direct: async () => new Response(), directSession: () => ({}) })
+    configureNodeRoute({ followTunnel: () => false, systemProxyApplies: () => true })
+    try {
+      const config = await buildHostConfig(inputs('node'))
+      expect(config.nodesRouted, 'the nodes do run through the tunnel while the proxy applies').toBe(true)
+      expect(config.tunnelSitesReadNodes).toEqual({ nym: false, socks5: false, integration: false })
+    } finally {
+      setOwnRequests(undefined)
+      configureNodeRoute({ followTunnel: () => false })
     }
   })
 
