@@ -354,9 +354,9 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect(lines).toHaveLength(1)
     expect(lines[0]).toMatch(/could not be opened/)
     expect(lines[0]).not.toMatch(/space-1|[ab]{40}/)
-    // The next read opens it again, with the old floors taken in: the floor read is the old one, not none.
+    // The next read opens it again, with the old floors taken in: the floor answered is the higher of the old one (4) and the one raised while the database was shut (5), never the lower alone.
     refusing = false
-    expect(await store.highest(OWNER, TOPIC)).toBe(4n)
+    expect(await store.highest(OWNER, TOPIC)).toBe(5n)
     await indexes.settled()
     expect([...page.items.keys()]).toEqual([])
   })
@@ -499,6 +499,59 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     store.record(OWNER, TOPIC, 6n)
     await indexes.settled()
     expect((await rowsIn(name)).find((row) => row.space === 'space-1')!.feeds).toEqual({ [`${OWNER}/${TOPIC}`]: '6' })
+  })
+
+  it('keeps the floor of a record whose row cannot be read in memory, unwritten, and answers it, never the older row, until a write of it commits', async () => {
+    const name = freshName()
+    const first = partitionedFeedIndexes(pageStorage(), { name })
+    first.of('space-1').record(OWNER, TOPIC, 3n)
+    await first.settled()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
+    // Opens the database first, so the failures below are the row and its write alone.
+    await indexes.of('opened').highest(OWNER, TOPIC)
+    const reading = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementationOnce(() => { throw new Error('the row cannot be read') })
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('the quota is full') })
+    try {
+      indexes.of('space-1').record(OWNER, TOPIC, 5n)
+      await indexes.settled()
+    } finally {
+      reading.mockRestore()
+      writing.mockRestore()
+    }
+    expect(lines.filter((line) => line.includes('a row could not be read'))).toHaveLength(1)
+    // The row holds 3 and the floor raised is 5: a feed read at the row would accept an update below the one this page has seen.
+    expect(await indexes.of('space-1').highest(OWNER, TOPIC)).toBe(5n)
+    // A later raise writes the floors held, the one kept included, and the row is the higher of them.
+    indexes.of('space-1').record(OWNER, topicOf(2), 1n)
+    await indexes.settled()
+    expect((await rowsIn(name)).find((row) => row.space === 'space-1')!.feeds).toEqual({ [`${OWNER}/${TOPIC}`]: '5', [`${OWNER}/${topicOf(2)}`]: '1' })
+  })
+
+  it('keeps no floor of a record whose row cannot be read once as many spaces as are held are unwritten', async () => {
+    const name = freshName()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name })
+    await indexes.of('opened').highest(OWNER, TOPIC)
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('the quota is full') })
+    try {
+      for (let n = 0; n < 256; n++) {
+        const store = indexes.of(`space-${String(n)}`)
+        await store.highest(OWNER, TOPIC)
+        store.record(OWNER, TOPIC, 2n)
+      }
+      await indexes.settled()
+      // Not held open, and no room to hold it: the record is lost, as a read of the space is unavailable.
+      indexes.of('late').record(OWNER, TOPIC, 9n)
+      await indexes.settled()
+    } finally {
+      writing.mockRestore()
+    }
+    // The floors of the held spaces are written again by the next read of a space not held: the floor of `late` is not among them.
+    expect(await indexes.of('another').highest(OWNER, TOPIC)).toBeUndefined()
+    await indexes.settled()
+    const spaces = await spacesIn(name)
+    expect(spaces).toHaveLength(256)
+    expect(spaces).not.toContain('late')
   })
 
   it('answers unavailable for a space not held open while the floors of as many spaces as are held are unwritten, writes them again at that read, and reads once they are written', async () => {

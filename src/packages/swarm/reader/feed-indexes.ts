@@ -6,7 +6,8 @@
 // integration (65,536 stamps), and the floors it allows are what 16 MiB of rows hold at 128 bytes each. A party whose calls carry that many spaces (a call carries the space of the page that makes it, a tab load the space of its origin) can still push the oldest rows out: the first line of the log says so, once for each run, in counts.
 // A feed is never read without its floor: a floor that cannot be read (the database does not open, a row does not read) makes `highest` reject as unavailable, nothing is remembered of the failure, and the next read tries again.
 // The node's page shares the database: every answer for a space is the higher of the floors this page holds and the row read at that moment (unavailable when the row cannot be read), the floors the other page saved are taken into the
-// ones this page holds when this page raises one, and a space whose raised floors no write has committed is never let go of from memory.
+// ones this page holds when this page raises one, and a space whose raised floors no write has committed is never let go of from memory. A floor raised while the database does not open, or while a row does not read, is kept the same way,
+// until as many spaces as are held hold floors no write has committed: then it is lost, as a read of a space not held is unavailable.
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
 import { MAX_FEEDS_PER_SPACE, SPACES, connect, rowOf, transact } from './floor-database.js'
@@ -22,7 +23,7 @@ const DATABASE = 'swarm-feed-floors'
 const MAX_FEEDS = 4096
 /** The spaces whose floors are held open in memory at once: another is read from storage again when it is asked for. A space whose raised floors are not written yet is held open beyond this, as far as the next bound allows. */
 const MAX_OPEN_SPACES = 256
-/** The spaces whose raised floors are not written yet at most: past it a space that is not held open is not read, so what memory holds of floors the database lacks is never let go of. */
+/** The spaces whose raised floors are not written yet at most: past it a space that is not held open is not read, and a floor raised for one whose row cannot be read is not kept, so what memory holds of floors the database lacks is never let go of. */
 const MAX_UNWRITTEN_SPACES = MAX_OPEN_SPACES
 /** The spaces that hold a row at most, the one written longest ago going first: main's bound on the keeps of one integration, which the sender counts in stamps. */
 export const MAX_INDEXED_SPACES = 65_536
@@ -63,7 +64,7 @@ export function memoryFeedIndexes (): FeedIndexStore {
 export interface PartitionedFeedIndexes {
   /**
    * The store of `space`: its indexes alone, and none of another's. `highest` answers with a promise for the higher of the floor this page holds and the one the row of the space holds now, so it is never below a floor the
-   * other page committed, and the promise rejects as `unavailable` when the row cannot be read: a feed is not read from zero. A `record` that cannot be written leaves the floor in memory, and its space held open, until a write of it commits.
+   * other page committed, and the promise rejects as `unavailable` when the row cannot be read: a feed is not read from zero. A `record` that cannot be written, or whose row cannot be read, leaves the floor in memory, and its space held open, until a write of it commits.
    */
   readonly of: (space: string) => FeedIndexStore
   /**
@@ -95,7 +96,7 @@ export interface FloorOptions {
 /**
  * The indexes of each space as a row of the database `options.name`, at most `bounds.spaces` rows and `bounds.floors` floors in them, taking in what the old store kept in `legacy` (the page's `localStorage`)
  * once. A retired space's store keeps nothing from then on: the browser never names a retired space again. A row written past the bound takes the place of the one written longest ago: what the browser never retires ages out here.
- * A floor that cannot be written is kept in memory, its space held open, until a write of it commits; a store that cannot be read answers no floor at all, never an empty one.
+ * A floor that cannot be written, or whose row cannot be read to write it into, is kept in memory, its space held open, until a write of it commits; a store that cannot be read answers no floor at all, never an empty one.
  */
 export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOptions = {}): PartitionedFeedIndexes {
   const bounds = { spaces: options.bounds?.spaces ?? MAX_INDEXED_SPACES, floors: options.bounds?.floors ?? MAX_INDEXED_FLOORS }
@@ -103,7 +104,10 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
   const retired = new Set<string>()
   /** Counts the clearings of every space: a store made in an earlier one is dead. */
   let generation = 0
-  /** The floors of the spaces held open, each complete: a space that is not here is read from its row before it answers. Oldest touched first. */
+  /**
+   * The floors of the spaces held open, oldest touched first: a space that is not here is read from its row before it answers. A map holds the floors this page read or raised for the space, and one kept for a record whose
+   * row could not be read holds only the floors raised, so no answer is taken from a map alone: every read takes the row in (`floorsOf`) and every write merges at the higher index.
+   */
   const open = new Map<string, Map<string, bigint>>()
   /** The spaces held open whose latest raised floors no committed write holds, each with the number of its latest write: such a space is never let go of, so its floors are never read as the older row. */
   const unwritten = new Map<string, number>()
@@ -305,6 +309,17 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     }
   }
 
+  /**
+   * The floor of a record whose step failed (the database did not open, or the row could not be read): kept in memory with the floors raised for the space, marked unwritten, and written with them, so a read never
+   * answers below it. Nothing is kept for a retired space, or past as many spaces as are held with floors no write holds: that floor is lost, as a read of such a space is unavailable.
+   */
+  const keepUnread = (space: string, dead: () => boolean, feed: string, index: bigint): void => {
+    if (dead()) return
+    const held = open.get(space)
+    if (held === undefined && unwritten.size >= MAX_UNWRITTEN_SPACES) return
+    raise(space, held ?? new Map(), feed, index)
+  }
+
   /** Raises the floor of `feed` in `space` to `index`, when it is higher, and writes the row. */
   const raise = (space: string, floors: Map<string, bigint>, feed: string, index: bigint): void => {
     const current = floors.get(feed)
@@ -336,13 +351,13 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
           const feed = `${owner}/${topic}`
           const floors = open.get(space)
           if (floors !== undefined) { raise(space, floors, feed, index); return }
-          // The space was let go of from memory since it was read: its row is read and the floor raised in one step, so a write that fails leaves the floor in memory, as a held space's does. A row that cannot be read loses this raise and nothing else.
+          // The space was let go of from memory since it was read: its row is read and the floor raised in one step, so a write that fails leaves the floor in memory, as a held space's does. A step that fails (the database does not open, the row cannot be read) keeps the floor in memory as well.
           void run(async (found) => {
             if (dead()) return
             const floors = open.get(space) ?? await floorsOf(space, found)
             // The browser retired the space, or cleared every space, while the row was read: nothing is held or written for it.
             if (!dead()) raise(space, floors, feed, index)
-          }).catch(() => undefined)
+          }).catch(() => { keepUnread(space, dead, feed, index) })
         }
       }
     },
