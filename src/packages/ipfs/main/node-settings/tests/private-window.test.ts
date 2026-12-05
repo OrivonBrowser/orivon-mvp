@@ -1,7 +1,7 @@
 // The node's settings in a private window: a private session starts from the profile's own, read from the copy core takes of the package's preference folder, and writes nothing, in
 // its own folder or the profile's. Plain files in a temporary profile; the package's door and the registry are not started.
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs'
+import { join, sep } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { clearNodeSettings, nodeSettings } from '../../../../../main/announce/node-settings-hook.js'
 import { PACKAGE_PREFERENCES_DIR } from '../../../../../main/launch/package-preferences.js'
@@ -76,6 +76,30 @@ describe('the node\'s settings in a private window', () => {
     expect(settings.set('lookupService', false)).toBe(true)
     expect(settings.lookupService()).toBe(false)
     expect(existsSync(join(lookalike, PACKAGE_PREFERENCES_DIR)), 'nothing was written there').toBe(false)
+  })
+
+  it('write only in the directory that was judged: a path through a link and back, or a link in the directory\'s place, holds its changes in memory and writes nowhere', () => {
+    const profileDir = profile()
+    const tmp = profile()
+    const sessionDir = createPrivateDir(profileDir, profileDir, tmp, undefined, preferenceFilesOf())
+    const elsewhere = profile()
+    symlinkSync(elsewhere, join(sessionDir, 'x'))
+    const through = installNodeSettings({ folder: `${sessionDir}${sep}x${sep}..`, isPrivate: true, tmp, log: () => {} })
+    expect(through.set('lookupService', false)).toBe(true)
+    expect(through.lookupService()).toBe(false)
+    expect(existsSync(join(sessionDir, PACKAGE_PREFERENCES_DIR, NODE_SETTINGS_FILE)), 'the session\'s own file was not written').toBe(false)
+    expect(readdirSync(elsewhere), 'nothing was written where the link leads').toEqual([])
+
+    const linked = join(tmp, 'orivon-private-abc124')
+    symlinkSync(elsewhere, linked)
+    const inPlace = installNodeSettings({ folder: linked, isPrivate: true, tmp, log: () => {} })
+    expect(inPlace.set('lookupService', false)).toBe(true)
+    expect(readdirSync(elsewhere), 'nothing was written where the link in its place leads').toEqual([])
+
+    const trailing = installNodeSettings({ folder: `${sessionDir}${sep}`, isPrivate: true, tmp, log: () => {} })
+    expect(trailing.set('lookupService', false)).toBe(true)
+    expect(existsSync(join(sessionDir, PACKAGE_PREFERENCES_DIR, NODE_SETTINGS_FILE)), 'the directory itself, named with a trailing separator, is written').toBe(true)
+    removePrivateDir(sessionDir, tmp)
   })
 
   it('are the defaults when the profile never set one, and a private session creates no file', () => {

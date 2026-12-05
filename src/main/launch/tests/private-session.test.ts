@@ -2,11 +2,11 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { everywhereBeforeReady, readSettingBeforeReady, settingsFileProblem } from '../../settings/settings-file.js'
 import { MAX_PREFERENCE_BYTES, PACKAGE_PREFERENCES_DIR } from '../package-preferences.js'
-import { GRACE_MS, createPrivateDir, isPrivateDir, isPrivateDirName, markPrivate, removeAfterExit, removePrivateDir, sweepPrivateDirs } from '../private-session.js'
+import { GRACE_MS, createPrivateDir, isPrivateDirName, markPrivate, privateDirAt, removeAfterExit, removePrivateDir, sweepPrivateDirs } from '../private-session.js'
 
 let root: string
 let tmp: string
@@ -31,11 +31,33 @@ describe('a private session\'s directory', () => {
 
   it('is told by its place and its name together: a name shaped like one, or a place that is the temp folder, is not enough', async () => {
     const dir = createPrivateDir(home, home, tmp)
-    expect(isPrivateDir(dir, tmp)).toBe(true)
-    expect(isPrivateDir(join(home, dir.slice(tmp.length + 1)), tmp), 'a name shaped like a private directory, elsewhere').toBe(false)
-    expect(isPrivateDir(join(tmp, 'Downloads'), tmp), 'in the temp folder, with another name').toBe(false)
-    expect(isPrivateDir(join(dir, 'inner'), tmp), 'below one').toBe(false)
-    expect(isPrivateDir(dir, home), 'beside another temp folder').toBe(false)
+    expect(privateDirAt(dir, tmp)).toBe(dir)
+    expect(privateDirAt(join(home, dir.slice(tmp.length + 1)), tmp), 'a name shaped like a private directory, elsewhere').toBeUndefined()
+    expect(privateDirAt(join(tmp, 'Downloads'), tmp), 'in the temp folder, with another name').toBeUndefined()
+    expect(privateDirAt(join(dir, 'inner'), tmp), 'below one').toBeUndefined()
+    expect(privateDirAt(dir, home), 'beside another temp folder').toBeUndefined()
+  })
+
+  it('is told by what is on disk at that place: a link, a file or nothing is not a directory made here, however it is named', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    expect(privateDirAt(`${dir}${sep}`, tmp), 'a trailing separator names the same directory, and it is returned without it').toBe(dir)
+    const elsewhere = join(root, 'elsewhere')
+    await mkdir(elsewhere)
+    await symlink(elsewhere, join(tmp, 'orivon-private-abcdef'))
+    expect(privateDirAt(join(tmp, 'orivon-private-abcdef'), tmp), 'a link at the directory\'s own place').toBeUndefined()
+    await writeFile(join(tmp, 'orivon-private-ghijkl'), 'file')
+    expect(privateDirAt(join(tmp, 'orivon-private-ghijkl'), tmp), 'a file').toBeUndefined()
+    expect(privateDirAt(join(tmp, 'orivon-private-mnopqr'), tmp), 'nothing there').toBeUndefined()
+  })
+
+  it('is never named by a text the system reads otherwise: a path through a link and back, or ending in the folder itself, is refused', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    const elsewhere = join(root, 'elsewhere')
+    await mkdir(elsewhere)
+    await symlink(elsewhere, join(dir, 'x'))
+    expect(privateDirAt(`${dir}${sep}x${sep}..`, tmp), 'a link x, then back up from it').toBeUndefined()
+    expect(privateDirAt(`${dir}${sep}.`, tmp), 'the folder itself').toBeUndefined()
+    expect(privateDirAt(`${tmp}${sep}..${sep}tmp${sep}${dir.slice(tmp.length + 1)}`, tmp), 'the temp folder reached by going up and down').toBeUndefined()
   })
 
   it('begins with the settings, shortcuts and search engines of the profile that opened it and the light client\'s checkpoint, and nothing else', async () => {
@@ -200,6 +222,19 @@ describe('removing a private directory', () => {
   })
 })
 
+describe('removing what is named through a link', () => {
+  it('removes nothing for a text that only reaches a private directory by dropping a segment: through a link and back, or the folder itself', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    const elsewhere = join(root, 'elsewhere')
+    await mkdir(elsewhere)
+    await symlink(elsewhere, join(dir, 'x'))
+    expect(removePrivateDir(`${dir}${sep}x${sep}..`, tmp)).toBe(false)
+    expect(removePrivateDir(`${dir}${sep}.`, tmp)).toBe(false)
+    expect(existsSync(dir)).toBe(true)
+    expect(existsSync(elsewhere)).toBe(true)
+  })
+})
+
 describe('removing a private directory after its process has ended', () => {
   it.skipIf(process.platform === 'win32')('removes it once the process is gone, with whatever was written to it meanwhile', async () => {
     const dir = createPrivateDir(home, home, tmp)
@@ -226,6 +261,18 @@ describe('removing a private directory after its process has ended', () => {
     expect(removeAfterExit(other, 1, tmp, 'linux', spawn as never)).toBe(false)
     expect(removeAfterExit(join(root, 'orivon-private-abcdef'), 1, tmp, 'linux', spawn as never)).toBe(false)
     expect(removeAfterExit(join(tmp, 'orivon-private-abcdef'), 1, tmp, 'win32', spawn as never)).toBe(false)
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it.skipIf(process.platform === 'win32')('does nothing for a link in the directory\'s place, or a path through a link and back', async () => {
+    const spawn = vi.fn()
+    const elsewhere = join(root, 'elsewhere')
+    await mkdir(elsewhere)
+    await symlink(elsewhere, join(tmp, 'orivon-private-abcdef'))
+    expect(removeAfterExit(join(tmp, 'orivon-private-abcdef'), 1, tmp, 'linux', spawn as never)).toBe(false)
+    const dir = createPrivateDir(home, home, tmp)
+    await symlink(elsewhere, join(dir, 'x'))
+    expect(removeAfterExit(`${dir}/x/..`, 1, tmp, 'linux', spawn as never)).toBe(false)
     expect(spawn).not.toHaveBeenCalled()
   })
 

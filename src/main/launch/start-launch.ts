@@ -14,7 +14,7 @@ import type { Launch } from './launch-context.js'
 import { launchData, requestFromArgv } from './launch-request.js'
 import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
 import { copyPrivateIntegrations } from './private-integrations.js'
-import { createPrivateDir, isPrivateDir, markPrivate } from './private-session.js'
+import { createPrivateDir, markPrivate, privateDirAt } from './private-session.js'
 import { ProfileStore } from './profile-store.js'
 import type { PeerSource } from './peer-spawn.js'
 
@@ -83,11 +83,12 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
     dir = launch.dir
     profileId = launch.id
   } else if (launch.kind === 'private') {
-    // The directory of a private session is deleted when it ends, so one named on a command line must be one this browser made.
-    if (launch.dir !== null && (!isPrivateDir(launch.dir, tmp) || !existsSync(launch.dir))) {
-      return fail('that is not the directory of a private session')
-    }
-    if (launch.dir === null) {
+    // The directory of a private session is deleted when it ends, so one named on a command line must be one this browser made: judged by what is on disk at that place, and used from here on as the path that was
+    // judged, never as the text said it.
+    const given = launch.dir === null ? null : privateDirAt(launch.dir, tmp)
+    if (given === undefined) return fail('that is not the directory of a private session')
+    if (given !== null) launched = { ...launch, dir: given }
+    if (given === null) {
       try {
         madeDir = createPrivateDir(home, home, tmp, launch.tunnel)
         copyPrivateIntegrations(home, madeDir)
@@ -98,12 +99,12 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
     } else if (launch.tunnel === 'nym') {
       // The opener wrote this already; written again so that what this process reads first holds whatever the flag says.
       try {
-        forceSettingsFile(join(launch.dir, 'settings.json'), NYM_HELD_SETTINGS)
+        forceSettingsFile(join(given, 'settings.json'), NYM_HELD_SETTINGS)
       } catch (error) {
         return fail(`the private session could not be held to its tunnel: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
-    dir = launch.dir ?? madeDir ?? home
+    dir = given ?? madeDir ?? home
     profileId = 'private'
     markPrivate(dir, process.pid)
   }

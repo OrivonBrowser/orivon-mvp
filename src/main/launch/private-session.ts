@@ -76,18 +76,27 @@ export function markPrivate (dir: string, pid: number, now = Date.now(), uptimeS
 
 export const isPrivateDirName = (name: string): boolean => NAME.test(name)
 
-/** Whether `path` is where and as a private session's directory is made: directly in the temp folder `tmp`, named as mkdtemp names it. A name alone is no proof, as one can be given to any folder. */
-export const isPrivateDir = (path: string, tmp = tmpdir()): boolean => {
+/**
+ * The path of the private session's directory that `path` names, or undefined when it names none. A directory made here sits directly in the temp folder `tmp`, is named as mkdtemp names it, and is, at that very
+ * place, a directory on disk: not a link, a file or nothing. A name alone is no proof, as one can be given to any folder, and a text can say one place and be followed to another: a `.` or `..` segment is
+ * refused, since the text drops what the system follows (`<dir>/x/..` with a link `x` leaves the directory). The caller uses the path returned from there on, never the text it asked about.
+ */
+export function privateDirAt (path: string, tmp = tmpdir()): string | undefined {
+  if (path.split(/[\\/]+/).some((segment) => segment === '.' || segment === '..')) return undefined
   const target = resolve(path)
-  return dirname(target) === resolve(tmp) && isPrivateDirName(basename(target))
+  if (dirname(target) !== resolve(tmp) || !isPrivateDirName(basename(target))) return undefined
+  try {
+    return lstatSync(target).isDirectory() ? target : undefined
+  } catch {
+    return undefined
+  }
 }
 
-/** Removes a private directory: only one made here (named as mkdtemp names it, directly under the temp directory, no link). */
+/** Removes a private directory: only one made here (see `privateDirAt`: named as mkdtemp names it, directly under the temp directory, a directory and no link). */
 export function removePrivateDir (dir: string, tmp = tmpdir()): boolean {
-  const target = resolve(dir)
-  if (!isPrivateDir(target, tmp)) return false
+  const target = privateDirAt(dir, tmp)
+  if (target === undefined) return false
   try {
-    if (!lstatSync(target).isDirectory()) return false
     // Retried: on Windows a file Chromium has just closed is briefly still open.
     rmSync(target, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
     return !existsSync(target)
@@ -103,8 +112,8 @@ const CLEANER = 'n=0; while kill -0 "$1" 2>/dev/null && [ "$n" -lt 60 ]; do n=$(
  * process cannot do: Chromium writes after it. False where that cannot be done (no `sh` on Windows) or the directory is
  * not one made here; the caller then removes it itself and the sweep takes what is left. */
 export function removeAfterExit (dir: string, pid: number, tmp = tmpdir(), platform: NodeJS.Platform = process.platform, spawn: typeof nodeSpawn = nodeSpawn): boolean {
-  const target = resolve(dir)
-  if (platform === 'win32' || !isPrivateDir(target, tmp)) return false
+  const target = privateDirAt(dir, tmp)
+  if (platform === 'win32' || target === undefined) return false
   try {
     const cleaner = spawn('/bin/sh', ['-c', CLEANER, 'orivon-private-cleanup', String(pid), target], { detached: true, stdio: 'ignore' })
     cleaner.on('error', () => {})

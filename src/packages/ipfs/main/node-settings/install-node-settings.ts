@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { writeFileAtomic } from '../../../../broker/adapters/atomic-write.js'
 import { setNodeSettings } from '../../../../main/announce/node-settings-hook.js'
 import { PACKAGE_PREFERENCES_DIR } from '../../../../main/launch/package-preferences.js'
-import { isPrivateDir } from '../../../../main/launch/private-session.js'
+import { privateDirAt } from '../../../../main/launch/private-session.js'
 import { NODE_SETTINGS_FILE } from '../../node-settings-file.js'
 import { createNodeSettings } from './node-settings.js'
 import type { InstalledNodeSettings, NodeSettingsFile } from './node-settings.js'
@@ -47,11 +47,11 @@ function fileIn (folder: string): NodeSettingsFile {
 
 /** Makes the package's settings and gives core's readers the way to them. */
 export function installNodeSettings ({ folder, isPrivate, tmp, log = (line) => { console.log(line) } }: NodeSettingsInputs): InstalledNodeSettings {
-  const file = folder === undefined ? undefined : fileIn(folder)
-  // A private session's folder is its own directory, deleted when it ends: the file there is its copy of the profile's, and its changes go into that copy. Handed any other folder it
-  // keeps them in memory, started from what the folder holds, so nothing it holds can reach a profile.
-  const writesHere = !isPrivate || (folder !== undefined && isPrivateDir(folder, tmp))
-  const settings = writesHere ? createNodeSettings(file, log) : createNodeSettings(undefined, log, file?.read())
+  // A private session's folder is its own directory, deleted when it ends: the file there is its copy of the profile's, and its changes go into that copy. The directory is judged by what is on disk and
+  // written as the path that was judged. Handed any other folder it keeps them in memory, started from what the folder holds, so nothing it holds can reach a profile.
+  const own = isPrivate && folder !== undefined ? privateDirAt(folder, tmp) : undefined
+  const file = folder === undefined ? undefined : fileIn(own ?? folder)
+  const settings = !isPrivate || own !== undefined ? createNodeSettings(file, log) : createNodeSettings(undefined, log, file?.read())
   setNodeSettings(settings)
   return settings
 }
