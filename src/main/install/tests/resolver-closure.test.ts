@@ -4,6 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { engineRowOf } from '../../../integrations/engine-order.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import type { InstallRunner } from '../../integrations/install-runner.js'
+import { createPreinstaller } from '../../preinstalled/run.js'
+import type { Preinstaller } from '../../preinstalled/run.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { NameRouter } from '../../../protocols/name-router.js'
 import { createRig, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
@@ -134,6 +139,28 @@ describe('a name under the namespace of a resolver packet the build lists', () =
     const { router } = await routerFor(profile(), seeded(engineRowOf('*'), engineRowOf('.eth'), names), true)
     expect(lookup(router, 'shop.eth').path).toBe('integration')
     expect(lookup(router, 'shop.eth').asked).toHaveLength(1)
+  })
+
+  it('is reported as tried again exactly when the next start does try it again', async () => {
+    const userData = profile()
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'id' })
+    try {
+      const listed = await packetFor(['.eth'])
+      const packets = resolverPacketsOf([listed], userData, false)
+      let tries = 0
+      const runner: InstallRunner = { install: async () => { tries += 1; return { outcome: 'refused', refusals: [{ code: 'module-hash', words: 'Not this file.' }] } } }
+      const preinstaller = (): Preinstaller => createPreinstaller({ sites: [listed], record: recordOf(userData), privateSession: false, runnerFor: () => runner, log: () => {}, retriedAtStart: packets.retriedAtStart })
+      for (let start = 0; start < MAX_PREINSTALL_TRIES; start++) await preinstaller().run()
+      expect(tries).toBe(MAX_PREINSTALL_TRIES)
+      expect(noted.at(-1)?.detail, 'the last try of the count').toContain('is tried again the next time the browser starts, counting from none')
+      expect(await preinstaller().run(), 'with nothing reopened the count is spent').toEqual([])
+      expect(await packets.reopen()).toEqual([ORIGIN])
+      await preinstaller().run()
+      expect(tries, 'the report was true: the next start tried it again').toBe(MAX_PREINSTALL_TRIES + 1)
+    } finally {
+      setProblemNoter(() => undefined)
+    }
   })
 
   it('is tried again at the next start, and closed until the try adds it', async () => {

@@ -33,6 +33,8 @@ export interface StartPreinstallsDeps {
   readonly sites: readonly ListedSite[]
   /** The quit's notice (`launch.ts`): a try under way is ended by it and nothing is begun after it. */
   readonly quit?: QuitNotice
+  /** Whether a site given up is tried again at each start (`PreinstallDeps.retriedAtStart`). */
+  readonly retriedAtStart?: (origin: string) => Promise<boolean>
 }
 
 /** The pre-installer of `deps.sites`, over a record read afresh from the profile's file. */
@@ -47,6 +49,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
     privateSession: deps.privateSession,
     ...(deps.quit === undefined ? {} : { quit: deps.quit }),
+    ...(deps.retriedAtStart === undefined ? {} : { retriedAtStart: deps.retriedAtStart }),
     ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
     runnerFor: (site, origin, files, notices) => {

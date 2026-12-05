@@ -35,6 +35,11 @@ export interface PreinstallDeps {
   /** The runner that adds `site` from `files`; `notices` collects what the runner says in a notice. */
   readonly runnerFor: (site: PreinstalledSite, origin: string, files: ReadonlyMap<string, Uint8Array>, notices: string[]) => InstallRunner
   readonly log?: (message: string) => void
+  /**
+   * Whether a site given up is tried again at each start all the same (a name resolver packet: `pending.ts`'s `reopen` starts its count over). Its report then says so instead of
+   * that it will not be tried again. Absent: no site is.
+   */
+  readonly retriedAtStart?: (origin: string) => Promise<boolean>
   /** Told when the browser quits: the try under way is put back as it stood and no site is begun after it, so a quit is never one of the starts the browser cut short. Absent, a try the process leaves is cut short. */
   readonly quit?: QuitNotice
 }
@@ -49,10 +54,10 @@ export interface Preinstaller {
 /** Whether a try that ended in `outcome` says nothing about the site: it was cancelled, or refused for a reason that comes and goes. Such a try is not one of the site's counted tries. */
 export const isPassingOutcome = (outcome: string): boolean => outcome === 'cancelled' || (outcome.startsWith('refused-') && isPassingRefusal(outcome.slice('refused-'.length)))
 
-/** How a try that was not added stands for the count: it is the `tries`th counted try, or it does not count and the site is tried again. */
-type Standing = { readonly tries: number } | 'passing'
+/** How a try that was not added stands for the count: it is the `tries`th counted try, or it does not count and the site is tried again. `retried`: no try is left, and the site is tried again at the next start all the same. */
+type Standing = { readonly tries: number, readonly retried: boolean } | 'passing'
 
-const standingOf = (code: string, tries: number): Standing => isPassingRefusal(code) ? 'passing' : { tries }
+const standingOf = (code: string, tries: number, retried: boolean): Standing => isPassingRefusal(code) ? 'passing' : { tries, retried }
 
 /** The longest reason a report's log line carries: the start of a host's own words. */
 const REASON_CHARS = 300
@@ -65,7 +70,7 @@ function noteRefused (origin: string, code: string, words: string, standing?: St
     ? ''
     : standing === 'passing'
       ? `: it does not count as one of its ${max} tries, so it is tried again`
-      : standing.tries >= MAX_PREINSTALL_TRIES ? `: try ${String(standing.tries)} of ${max}, and it will not be tried again` : `: try ${String(standing.tries)} of ${max}, and it is tried again the next time the browser starts`
+      : standing.tries >= MAX_PREINSTALL_TRIES && !standing.retried ? `: try ${String(standing.tries)} of ${max}, and it will not be tried again` : `: try ${String(standing.tries)} of ${max}, and it is tried again the next time the browser starts${standing.tries >= MAX_PREINSTALL_TRIES ? ', counting from none' : ''}`
   const why = reason === undefined || reason === '' ? '' : `. Why: ${reason.slice(0, REASON_CHARS)}`
   noteProblem({ area: AREA, code: `preinstall-refused:${code}`.slice(0, 64), summary: `A site this browser carries, ${site}, was not added when this profile started: ${words}`, detail: `${origin}${later}${why}` })
 }
@@ -101,9 +106,11 @@ function idsToAdd (deps: PreinstallDeps, site: PreinstalledSite, files: Readonly
 async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string, tries: number, ahead?: Loaded): Promise<PreinstallOutcome> {
   const { site } = listed
   const loaded = ahead ?? await load(listed, origin)
+  // Only the last try of the count says whether the site is tried again at the next start all the same.
+  const retried = tries >= MAX_PREINSTALL_TRIES && await deps.retriedAtStart?.(origin) === true
   if ('code' in loaded) {
     if (loaded.log !== undefined) deps.log?.(loaded.log)
-    noteRefused(origin, loaded.code, loaded.code === 'no-files' ? 'this build carries none of its files.' : 'its files are not the ones this build lists.', { tries })
+    noteRefused(origin, loaded.code, loaded.code === 'no-files' ? 'this build carries none of its files.' : 'its files are not the ones this build lists.', { tries, retried })
     return loaded.code === 'no-files' ? 'refused-no-files' : 'refused-other-files'
   }
   const notices: string[] = []
@@ -120,19 +127,19 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
     const shown = result.refusals.find((refusal) => !isPassingRefusal(refusal.code)) ?? result.refusals[0]
     const code = shown?.code ?? 'none'
     const reason = result.refusals.flatMap((refusal) => 'detail' in refusal && refusal.detail !== undefined ? [refusal.detail] : []).join('; ')
-    noteRefused(origin, code, result.refusals.map((refusal) => refusal.words).join(' '), standingOf(code, tries), reason)
+    noteRefused(origin, code, result.refusals.map((refusal) => refusal.words).join(' '), standingOf(code, tries, retried), reason)
     return `refused-${code}`
   } catch (error) {
-    noteRefused(origin, 'error', 'it could not be installed.', { tries })
+    noteRefused(origin, 'error', 'it could not be installed.', { tries, retried })
     deps.log?.(`[preinstalled] the install of ${origin} failed: ${String(error)}`)
     return 'refused-error'
   }
 }
 
 /** A site whose last try was cut short and that has no try left: written down as such, once, so a report names it. */
-function settleInterrupted (deps: PreinstallDeps, origin: string): void {
+async function settleInterrupted (deps: PreinstallDeps, origin: string): Promise<void> {
   if (deps.record.cutShortOf(origin) === 0) return
-  noteRefused(origin, 'interrupted', 'the browser stopped while adding it.', { tries: MAX_PREINSTALL_TRIES })
+  noteRefused(origin, 'interrupted', 'the browser stopped while adding it.', { tries: MAX_PREINSTALL_TRIES, retried: await deps.retriedAtStart?.(origin) === true })
   deps.record.giveUp(origin, 'refused-interrupted')
 }
 
@@ -152,7 +159,7 @@ export function createPreinstaller (deps: PreinstallDeps): Preinstaller {
       if (deps.quit?.quitting() === true) break
       if (again && !isPassingOutcome(deps.record.outcomeOf(origin) ?? '')) continue
       if (!deps.record.mayTry(origin)) {
-        settleInterrupted(deps, origin)
+        await settleInterrupted(deps, origin)
         continue
       }
       // With the extensions off, the files are read first: a site that lists nothing but extensions is neither tried nor written down, and what cannot be read is refused below as it is with them on.

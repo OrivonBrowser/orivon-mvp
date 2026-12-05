@@ -143,6 +143,17 @@ describe('a packet that declares a namespace and that was given up', () => {
     expect(await packets.reopen(), 'a packet that may be tried is left').toEqual([])
   })
 
+  it('is said to be tried again at each start only when it declares a namespace in a session that adds packets', async () => {
+    const userData = profile()
+    const listed = await listedResolver(['.eth'])
+    expect(await resolverPacketsOf([listed], userData, false).retriedAtStart(ORIGIN)).toBe(true)
+    expect(await resolverPacketsOf([listed], userData, false).retriedAtStart('https://other.example')).toBe(false)
+    expect(await resolverPacketsOf([listed], userData, true).retriedAtStart(ORIGIN)).toBe(false)
+    const made = createRig({ site: { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } } })
+    rigs.push(made)
+    expect(await resolverPacketsOf([await listedFrom(made, ['trade'])], userData, false).retriedAtStart(ORIGIN)).toBe(false)
+  })
+
   it('is left given up when it declares no namespace, so the rule for every other packet stands', async () => {
     const userData = profile()
     const made = createRig({ site: { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } } })

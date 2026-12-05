@@ -175,10 +175,10 @@ export const integrationInstallSubsystem: Subsystem = {
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry,
     // but not past PACKETS_LAUNCH_WAIT_MS, so a host that never answers does not hold the launch; the pass then goes on in the background.
     // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
-    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit })
+    const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession)
+    const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart })
     // The namespaces of the name resolvers the packages add stay closed to the router until the record says the packet was added, so no name under one is looked up in DNS meanwhile,
     // not even once the packet is given up: read now, told again whenever a pass has ended. A packet given up is tried again at this start and named in the report.
-    const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession)
     const toldGivenUp = new Set<string>()
     const markPending = async (): Promise<void> => {
       PENDING_RESOLVERS.set(await resolverPackets.closed().catch(() => []))

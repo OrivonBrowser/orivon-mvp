@@ -78,6 +78,30 @@ describe('adding the sites a build lists', () => {
     ])
   })
 
+  it('says in the report of the last try that a site its caller retries at each start is tried again, and never that it will not be', async () => {
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'module-hash', words: 'Not this file.' }] }
+    const { base, problems } = setup(refusal)
+    const asked: string[] = []
+    const preinstaller = createPreinstaller({ ...withSites(base, [await listedFrom(rig(), ['trade'])]), retriedAtStart: async (origin) => { asked.push(origin); return true } })
+    for (const _ of [1, 2, 3]) await preinstaller.run()
+    expect(problems.map((problem) => problem.detail)).toEqual([
+      `${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts`,
+      `${ORIGIN}: try 2 of 3, and it is tried again the next time the browser starts`,
+      `${ORIGIN}: try 3 of 3, and it is tried again the next time the browser starts, counting from none`
+    ])
+    expect(asked, 'asked only for the try that uses the count up').toEqual([ORIGIN])
+    expect(problems.some((problem) => problem.detail?.includes('will not be tried again'))).toBe(false)
+  })
+
+  it('says a site whose starts were all cut short is tried again when its caller retries it at each start', async () => {
+    const { base, problems, record } = setup()
+    for (let start = 0; start < MAX_CUT_SHORT; start++) record.start(ORIGIN)
+    await createPreinstaller({ ...withSites(base, [await listedFrom(rig(), ['trade'])]), retriedAtStart: async () => true }).run()
+    expect(problems).toHaveLength(1)
+    expect(problems[0]?.detail).toContain('is tried again the next time the browser starts')
+    expect(problems[0]?.detail).not.toContain('will not be tried again')
+  })
+
   it('stops trying once a later try adds the site, and then never adds it again', async () => {
     const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'module-hash', words: 'Not this file.' }] }
     const { base, requests, answer, record } = setup(refusal)

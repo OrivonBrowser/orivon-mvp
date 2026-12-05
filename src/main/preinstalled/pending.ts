@@ -23,6 +23,8 @@ export interface ResolverPackets {
   readonly closed: () => Promise<readonly string[]>
   /** The packets that declare a namespace and that the record gives up; none in a private session, which reads no record. */
   readonly givenUp: () => Promise<readonly GivenUp[]>
+  /** Whether a packet given up is tried again at each start: true for a packet that declares a namespace, in a session that adds packets. */
+  readonly retriedAtStart: (origin: string) => Promise<boolean>
   /** Gives each packet that declares a namespace and that the record gives up a fresh run of tries; the origins it did so for. It reads no file when no packet is given up, and writes nothing in a private session. */
   readonly reopen: () => Promise<readonly string[]>
 }
@@ -62,6 +64,7 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
       const record = recordNow()
       return (await standing()).filter(({ origin }) => !record.added(origin) && !record.mayTry(origin)).map(({ origin, namespaces }) => ({ origin, namespaces, outcome: record.outcomeOf(origin) ?? 'unreadable' }))
     },
+    retriedAtStart: async (origin) => !privateSession && (await standing()).some((packet) => packet.origin === origin),
     reopen: async () => {
       if (privateSession) return []
       const record = recordNow()
