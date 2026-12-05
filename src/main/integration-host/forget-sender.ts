@@ -124,6 +124,12 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   const handedTo = held(loaded?.handed ?? {}, loaded?.kept)
   const owed = owedFrom(loaded?.owed ?? {})
   const owedAll = new Set<string>(loaded?.owedAll ?? [])
+  /** How many times each host has been owed the clear in this run: a clear that was sent settles only while no later one was owed, so a late answer never forgets a clear that came after it. */
+  const clearsOwed = new Map<string, number>()
+  const oweClear = (host: string): void => {
+    owedAll.add(host)
+    clearsOwed.set(host, (clearsOwed.get(host) ?? 0) + 1)
+  }
   /** The instances on a tunnel's route each integration has had, which are hosts of their own to be told what was retired. */
   const instances = new Map<Principal, Set<string>>(Object.entries(loaded?.instances ?? {}).map(([principal, hosts]) => [principal as Principal, new Set(hosts)]))
   const hostsOf = (principal: Principal): string[] => [principal, ...(instances.get(principal) ?? [])]
@@ -190,7 +196,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     const owing = owed.get(host) ?? new Set<string>()
     for (const space of spaces) owing.add(space)
     // More than a host can be told one by one is owed as the one clear, which retires every stamp whether the sender held a record of it or not: no stamp is let go of unsaid.
-    if (owing.size > MAX_OWED) { owedAll.add(host); owed.delete(host); return }
+    if (owing.size > MAX_OWED) { oweClear(host); owed.delete(host); return }
     owed.set(host, owing)
   }
 
@@ -206,7 +212,11 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   function tell (host: string, sends: Iterable<ForgetSend>, spaces: readonly string[], cleared?: true): boolean {
     const answers = [...sends].map((send) => deliver(send, spaces, cleared))
     if (answers.length === 0 || answers.some((answer) => answer === false)) return false
-    const settled = (): void => { if (cleared === true) owedAll.delete(host); else settle(host, spaces) }
+    const sentAt = clearsOwed.get(host) ?? 0
+    const settled = (): void => {
+      if (cleared !== true) settle(host, spaces)
+      else if ((clearsOwed.get(host) ?? 0) === sentAt) owedAll.delete(host)
+    }
     if (answers.every((answer) => answer === true)) { settled(); return true }
     void Promise.all(answers).then((all) => {
       if (!all.every(Boolean)) return
@@ -225,7 +235,9 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       // tunnel's route as well as its own, since each has a page and storage of its own and hears at its own start.
       for (const host of hostsOf(principal)) {
         owe(host, told)
-        tell(host, live.get(host) ?? [], told)
+        // Everything the host is still owed, not only these: what an earlier send did not settle (the page rejected it, answered after the host left) is sent again whenever the host is told.
+        const owing = owed.get(host)
+        if (owing !== undefined) tell(host, live.get(host) ?? [], [...owing])
         if (owedAll.has(host)) tell(host, live.get(host) ?? [], [], true)
       }
     }
@@ -284,7 +296,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     },
     retiredAll () {
       // Every host of whoever was handed a stamp, whose host runs or who is still owed one, is owed the clear; it is written down with the stamps `retire` owes, before anything is sent.
-      for (const host of [...[...handedTo.keys()].flatMap(hostsOf), ...live.keys(), ...owed.keys()]) owedAll.add(host)
+      for (const host of [...[...handedTo.keys()].flatMap(hostsOf), ...live.keys(), ...owed.keys()]) oweClear(host)
       retire([...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps]))])
       for (const host of [...owedAll]) tell(host, live.get(host) ?? [], [], true)
       write()

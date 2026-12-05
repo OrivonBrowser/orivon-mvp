@@ -107,6 +107,33 @@ describe('a clear of cached data', () => {
     expect(fileLedger(path).load().owedAll).toBeUndefined()
   })
 
+  it('is not settled by the late answer to an earlier clear when a later one is owed', async () => {
+    const path = fresh()
+    const sender = createForgetSender(fileLedger(path))
+    sender.handed(SWARM, stamp(1))
+    const clears: Array<(heard: boolean) => void> = []
+    sender.attach(SWARM, (_spaces, cleared) => cleared === true ? new Promise<boolean>((resolve) => { clears.push(resolve) }) : true)
+    sender.retiredAll()
+    const first = clears.splice(0)
+    expect(first.length).toBeGreaterThan(0)
+    // Another clear is owed while the first is not yet answered, and it is sent too.
+    sender.handed(SWARM, stamp(2))
+    sender.retiredAll()
+    expect(clears.length).toBeGreaterThan(0)
+    const turns = async (): Promise<void> => { for (let turn = 0; turn < 5; turn++) await Promise.resolve() }
+    // The first is answered late: it settles nothing, since the host was owed a clear after it was sent.
+    for (const answer of first) answer(true)
+    await turns()
+    expect(fileLedger(path).load().owedAll).toEqual([SWARM])
+    const next = host()
+    sender.attach(SWARM, next.send)
+    expect(next.told).toContain('all')
+    // The answer to the last one sent settles it.
+    for (const answer of clears) answer(true)
+    await turns()
+    expect(fileLedger(path).load().owedAll).toBeUndefined()
+  })
+
   it('is told again to an integration whose host left before its page received it', () => {
     const sender = createForgetSender()
     sender.handed(IPFS, stamp(1))
