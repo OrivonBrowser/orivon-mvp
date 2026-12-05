@@ -58,6 +58,23 @@ describe('an update that fails and is undone, over a use the rules refuse by the
     expect(made.integrations.entries().find((entry) => entry.principal === principal)?.name).toBe('Trade')
   })
 
+  it('says in the log which code it did not give back and how many groups of it, and nothing of whose they were', async () => {
+    const { made, update, deps } = await setUp()
+    const groups = made.integrations.grants.get(principal)?.uses.find((use) => use.code === 'IPFS_0_1')?.groups.length ?? 0
+    expect(groups).toBeGreaterThan(0)
+    const written: string[] = []
+    const spy = vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { written.push(String(line)) })
+    try {
+      await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)
+    } finally {
+      spy.mockRestore()
+    }
+    const told = written.filter((line) => line.includes('were not given back'))
+    expect(told).toEqual([`[integrations] an update was undone and ${String(groups)} group(s) were not given back, because the rules refuse their code now: IPFS_0_1 (${String(groups)})`])
+    expect(told[0]).not.toContain(ORIGIN)
+    expect(told[0]).not.toContain(principal)
+  })
+
   it('still gives back a group of a use the rules allow', async () => {
     const { made, update, deps } = await setUp()
     // The standard that made the rules refuse the use is gone again by the time the update is undone.
