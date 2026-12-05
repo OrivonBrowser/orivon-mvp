@@ -16,7 +16,7 @@ import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { declaresListener } from '../integrations/declared-sockets.js'
-import { REACH_CLASS_BY_TYPE, opensConnection } from '../integrations/reach-tables.js'
+import { ANSWERS_ON_CALL_ROUTE, REACH_CLASS_BY_TYPE, opensConnection } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
 import { accountDoor } from '../wallet/account-door-seat.js'
 import { createAgentCounts } from '../agent-floor/counts.js'
@@ -123,6 +123,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     routeOfPort: (port) => ctx.integrationHost?.routeOfPort(port),
     broker: () => ctx.broker?.use,
     router: () => standards.useRouter,
+    answersOnCallRoute: (principal) => rows(principal).some((entry) => ANSWERS_ON_CALL_ROUTE.has(entry.type)),
+    leavesBy: (principal) => ctx.routes?.hub.hostKindOf(principal),
     declared: (principal) => {
       const declaration = rows(principal)[0]?.declaration
       // An integration its site runs for itself has no row: what it declares is what the site's files held when its host started.

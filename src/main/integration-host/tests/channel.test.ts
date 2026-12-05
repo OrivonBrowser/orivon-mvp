@@ -556,6 +556,56 @@ describe('a request the integration makes while it answers', () => {
     expect(r.strikes).toHaveLength(1)
   })
 
+  describe('on the integration\'s own behalf while a name resolver answers a call in a tunnel', () => {
+    const IN_TUNNEL = { serves: { caller: 'internal:verifier', onBehalfOf: 'load of shop.sol', tunnel: 'nym' } } as const
+
+    it('is refused, and reaches no provider, when the host\'s own route does not leave by that tunnel; the same request inside the call is made', async () => {
+      const r = rig({ answersOnCallRoute: true })
+      const walk = await ask(r, IN_TUNNEL)
+      await request(r, { id: 5 })
+      expect(answersOf(r.sent).at(-1)).toMatchObject({ id: 5, ok: false, code: 'closed' })
+      expect(r.seen, 'nothing is made on the integration\'s own route while it answers a call in a tunnel').toEqual([])
+      expect(r.logged.join('\n')).toContain('on its own behalf')
+      await request(r, { id: 6, serving: walk.id })
+      expect(r.seen).toHaveLength(1)
+      expect(r.seen[0]?.parties).toMatchObject({ onBehalfOf: 'load of shop.sol', tunnel: 'nym' })
+    })
+
+    it('is made when the host\'s own route leaves by that tunnel, and by an instance on it, and refused for an instance on another tunnel', async () => {
+      const own = rig({ answersOnCallRoute: true, leavesBy: () => 'nym' })
+      await ask(own, IN_TUNNEL)
+      await request(own, { id: 5 })
+      expect(own.seen).toHaveLength(1)
+      const instance = rig({ answersOnCallRoute: true, route: 'nym' })
+      await ask(instance, IN_TUNNEL)
+      await request(instance, { id: 5 })
+      expect(instance.seen[0]?.parties).toMatchObject({ caller: NODE, tunnel: 'nym' })
+      const other = rig({ answersOnCallRoute: true, route: 'socks5' })
+      await ask(other, IN_TUNNEL)
+      await request(other, { id: 5 })
+      expect(answersOf(other.sent).at(-1)).toMatchObject({ id: 5, ok: false, code: 'closed' })
+      expect(other.seen).toEqual([])
+    })
+
+    it('is made when no call in a tunnel is being answered, and by a host that answers no names', async () => {
+      const r = rig({ answersOnCallRoute: true })
+      const plain = await ask(r)
+      await request(r, { id: 5 })
+      expect(r.seen).toHaveLength(1)
+      r.channel.receive({ type: 'reply', id: plain.id, ok: true, value: 1 })
+      await plain.settled
+      const walk = await ask(r, IN_TUNNEL)
+      r.channel.receive({ type: 'reply', id: walk.id, ok: true, value: 1 })
+      await walk.settled
+      await request(r, { id: 6 })
+      expect(r.seen).toHaveLength(2)
+      const other = rig()
+      await ask(other, IN_TUNNEL)
+      await request(other, { id: 5 })
+      expect(other.seen).toHaveLength(1)
+    })
+  })
+
   it('is made as the integration whatever the message says: it cannot name a caller, an origin, a declaration, a depth, a deadline or a party', async () => {
     const r = rig()
     for (const [index, field] of ['caller', 'origin', 'declarationId', 'depth', 'deadlineAt', 'onBehalfOf'].entries()) {

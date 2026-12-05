@@ -47,6 +47,10 @@ export interface ChannelHubDeps {
   readonly accountDoor?: () => AccountDoorSeat | undefined
   /** The floors of `principal` when it is an AI agent, from the registry's record of what it is; undefined for any other host. */
   readonly agent?: (principal: Principal) => ChannelAgentDoor | undefined
+  /** Whether `principal` answers names a website asked (its type is one of `ANSWERS_ON_CALL_ROUTE`): its host makes no request on its own behalf while it answers a call in a tunnel its route does not leave by. */
+  readonly answersOnCallRoute?: (principal: Principal) => boolean
+  /** The tunnel the own host of `principal` leaves by now (`RouteHub.hostKindOf`), read at each request; undefined when it leaves directly. */
+  readonly leavesBy?: (principal: Principal) => TunnelKind | undefined
 }
 
 export interface ChannelHub {
@@ -103,6 +107,8 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       principal,
       // The pool says which route the host it forked is on: the channel of an instance puts that route on every call the instance makes for itself.
       ...(route === undefined ? {} : { route }),
+      ...(deps.answersOnCallRoute?.(principal) === true ? { answersOnCallRoute: true as const } : {}),
+      ...(deps.leavesBy === undefined ? {} : { leavesBy: () => deps.leavesBy?.(principal) }),
       send: (message) => { adapter.postMessage(message) },
       router,
       doors: {

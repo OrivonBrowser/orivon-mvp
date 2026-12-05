@@ -58,7 +58,10 @@ interface Routes {
   readonly kinds?: Readonly<Record<string, string>>
 }
 
-function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true } = {}) {
+/** The host a principal is started as, when a test has a document for each. */
+interface HostDocument { readonly principal: Principal, readonly adapter: HostProcessAdapter }
+
+function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true, hosts?: readonly HostDocument[] } = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
   service.install(installed(options.listens === true ? withListen(withNet(nodeDeclaration('mine', [READ]))) : withNet(nodeDeclaration('mine', [READ])), READ))
@@ -94,8 +97,8 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes,
         backgroundEnded: () => {},
         strike: (principal: Principal, _kind: string, reason: string) => { log.push(`[integration-host] ${principal}: ${reason}`) }
       },
-      start: async (principal: Principal, route?: 'nym' | 'socks5' | 'integration'): Promise<AcquireResult> => { started.push(principal); startedRoutes.push(route); routeStarted = route; return { ok: true, adapter: doc.adapter } },
-      principalOfPort: () => 'ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL,
+      start: async (principal: Principal, route?: 'nym' | 'socks5' | 'integration'): Promise<AcquireResult> => { started.push(principal); startedRoutes.push(route); routeStarted = route; return { ok: true, adapter: options.hosts?.find((host) => host.principal === principal)?.adapter ?? doc.adapter } },
+      principalOfPort: (port: unknown) => options.hosts?.find((host) => host.adapter.port === port)?.principal ?? ('ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL),
       routeOfPort: () => routeStarted
     }
   } as unknown as SubsystemContext
@@ -334,6 +337,40 @@ describe('a call the tunnel of its party cannot carry', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(made.doc.sent.filter((message) => (message as { type?: string }).type === 'call')).toHaveLength(1)
     expect(made.startedRoutes).toEqual([undefined])
+  })
+
+  it('refuses what a name resolver\'s own host asks on its own behalf while it answers a call in a tunnel its route does not leave by, and makes what it asks inside the call on that tunnel', async () => {
+    const nodeDocument = document()
+    const names = document()
+    const made = setup({ routes: {}, authorized: true, ownerOfPort: integrationPrincipal(ORIGIN, 'mine') ?? '', hosts: [{ principal: integrationPrincipal(ORIGIN, 'mine') ?? '', adapter: nodeDocument.adapter }, { principal: integrationPrincipal(ORIGIN, 'res') ?? '', adapter: names.adapter }] })
+    const resolver = { ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as const
+    expect(made.service.install(installed(resolver, '.sol')).ok).toBe(true)
+    const nodeEntry = made.row('mine')
+    const resolverEntry = made.row('res')
+    const nodeProvider = nodeEntry === undefined ? undefined : made.hosted.providerFor(nodeEntry)
+    const resolverProvider = resolverEntry === undefined ? undefined : made.hosted.providerFor(resolverEntry)
+    if (nodeProvider === undefined || resolverProvider === undefined) throw new Error('no provider')
+    made.standards.providers.add(nodeProvider)
+    made.standards.providers.add(resolverProvider)
+    made.observers[0]?.(nodeProvider.id, nodeDocument.adapter)
+    nodeDocument.deliver({ type: 'ready', provides: [READ] })
+    made.observers[0]?.(resolverProvider.id, names.adapter)
+    names.deliver({ type: 'ready', provides: ['NAMES_0_1'] })
+    const walk = made.standards.router.callInternal('internal:verifier', 'NAMES_0_1', 'resolve', ['shop.sol'], { onBehalfOf: 'load of shop.sol', tunnel: 'nym' })
+    walk.catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const calls = (sent: readonly unknown[]) => sent.filter((message) => (message as { type?: string }).type === 'call')
+    const answers = (sent: readonly unknown[]) => sent.filter((message) => (message as { type?: string }).type === 'answer')
+    const answering = calls(names.sent)
+    expect(answering).toHaveLength(1)
+    names.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [] })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(answers(names.sent)).toEqual([{ type: 'answer', id: 5, ok: false, code: 'closed' }])
+    expect(calls(nodeDocument.sent), 'the node was not asked for a name a tunnelled website asked, from the route of the resolver\'s own host').toHaveLength(0)
+    names.deliver({ type: 'call-code', id: 6, code: 'ETH_NET_0_1', fn: 'chainId', args: [], serving: (answering[0] as { id: number }).id })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(calls(nodeDocument.sent)).toHaveLength(1)
+    expect(made.started.flatMap((principal, index) => principal === nodeProvider.id ? [made.startedRoutes[index]] : []), 'the node answers on the tunnel of the call, as an instance').toEqual(['nym'])
   })
 
   it('is refused for a node that declares a port to listen on, "the node has one route": no instance is made, the node is not asked, and the router walks on', async () => {

@@ -382,7 +382,8 @@ is dropped and its ports are closed. The types and their validators are in
   answering now; any other value, one that ended, one never sent or one another host is answering, is refused `'closed'` (and
   struck when the id was never issued to this host), never made on the integration's own behalf, whose route is the instance's and
   not the route of the call it meant to serve. A request with no `serving` is on the integration's own behalf: depth 1, a fresh
-  deadline, no party. A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
+  deadline, no party; a name resolver's host (a type in `ANSWERS_ON_CALL_ROUTE`) that makes one while it answers a call in a tunnel its route does not leave by is refused
+  `'closed'` and the log says so (an instance on that tunnel, or a host whose own route leaves by it, makes it as any host does). A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
   one hop, never more than its own function allows, and serves the root of the chain: whom the asker's call served, or the asker.
   Inside a call that has no deadline it has the deadline of its own function, and none when its function declares none.
 - **The broker's check wraps every call.** The code must be one the entry declares in `uses`; the integration's own grant is
