@@ -9,13 +9,13 @@ import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
 import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
-import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../packages/nodes/integration/declaration.js'
 import { ETHFS_NODE_ID } from '../../network-nodes/builtins.js'
 import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ROW_ID } from '../../../packages/thorchain/integration/declaration.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
 import { ETHFS_DECLARATION, ETHFS_ORIGIN, ETHFS_RECORD, ETHFS_ROW_ID, ETHFS_SCHEME } from '../../../packages/ethfs/integration/declaration.js'
+import { SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, SWARM_SCHEME } from '../../../packages/swarm/integration/declaration.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
@@ -27,6 +27,10 @@ import type { AccountHealth } from '../../wallet/wallet-health.js'
 
 /** The row the eth:// integration declares, once it is added: the registry's id of a row of a declaration that gathers one record type, with that record. */
 const ETHFS_LOAD_ROW_ID = `${ETHFS_ROW_ID}@${ETHFS_RECORD}`
+
+/** The Swarm reader as the browser adds it from its package's site, with the row it declares: the registry's id of a row of a declaration that gathers one record type, with that record. */
+const SWARM_ORIGIN = 'https://swarm.orivon.eth'
+const SWARM_LOAD_ROW_ID = `${SWARM_ORIGIN}#${SWARM_PROTOCOL_DECLARATION.id}@${SWARM_RECORD}`
 
 /** The rows of the Bitcoin node and the prices node as the first start leaves them: rows added from the site of the packet that carries them, one for each code. */
 const BITCOIN_ROW_ID = `${NODES_ORIGIN}#${BITCOIN_DECLARATION.id}`
@@ -71,8 +75,8 @@ function world (): World {
     nym: { state: 'idle' },
     providers: new Set(),
     account: { status: 'working' },
-    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// and eth:// integrations with the rows they declare, the THORNode node and the Boltz node).
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), thornodeNode(), boltzNode()),
+    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3://, eth:// and bzz:// integrations with the rows they declare, the THORNode node and the Boltz node).
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), installed(SWARM_PROTOCOL_DECLARATION, SWARM_SCHEME, SWARM_ORIGIN), installed(SWARM_PROTOCOL_DECLARATION, SWARM_RECORD, SWARM_ORIGIN, { row: { record: SWARM_RECORD } }), thornodeNode(), boltzNode()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
@@ -287,7 +291,7 @@ describe('what a row uses', () => {
     expect(of(ethfs)).toEqual({ status: 'working' })
     w.settings['web3.lightClient'] = false
     expect(of(ethfs)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
-    expect(of(loadEntryId('swarm-node'))).not.toMatchObject({ code: 'ETH_NET_0_1_READONLY' })
+    expect(of(SWARM_LOAD_ROW_ID)).not.toMatchObject({ code: 'ETH_NET_0_1_READONLY' })
   })
 
   it('has the row the web3:// integration declares need that integration, on and running, and the Ethereum node it reads through', () => {

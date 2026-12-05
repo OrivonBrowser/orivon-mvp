@@ -22,15 +22,18 @@ describe('how a source\'s health reads on its step', () => {
 })
 
 describe('the loaders the path walks', () => {
+  // The Swarm reader is the row of the Swarm package, an installed-style row: its id is the integration's, and its name is the declaration's.
+  const SWARM_ROW = 'https://swarm.orivon.eth#swarm'
+  const swarm = row('swarm', 'bzz', 2, { id: SWARM_ROW, name: "Orivon's Swarm node", builtIn: false, state: 'off' })
   const snapshot: Snapshot = {
-    rows: [row('owner', 'contenthash', 0), row('ipfs-node', 'ipfs', 1, { icon: 'ipfs' }), row('swarm-node', 'bzz', 2, { state: 'off' })],
+    rows: [row('owner', 'contenthash', 0), row('ipfs-node', 'ipfs', 1, { icon: 'ipfs' }), swarm],
     groups: [],
     gaps: [{ id: 'gap:arw', key: 'arw', order: 3 }]
   }
 
   it('are the sources in the person\'s order, by the names their steps show, without the owner\'s default and the places no source holds', () => {
     const rows = loadOrderRowsOf(loadSources(snapshot), healthOf)
-    expect(rows.map((each) => each.id)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'gap:arw'])
+    expect(rows.map((each) => each.id)).toEqual(['owner', 'ipfs-node', SWARM_ROW, 'gap:arw'])
     expect(loadersOf(rows)).toEqual([
       { name: "Orivon's IPFS node", mode: 'on', icon: 'ipfs' },
       { name: "Orivon's Swarm node", mode: 'off' }

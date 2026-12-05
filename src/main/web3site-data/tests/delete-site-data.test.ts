@@ -20,6 +20,7 @@ import type { DeleteStep } from '../delete-site-data.js'
 import { createCallLedger } from '../../standards/model-providers/call-ledger.js'
 
 const ORIGIN = 'https://site.example'
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
 
 function recorder (): { steps: DeleteStep[], ran: string[], step: (name: string, run?: () => Promise<void> | void) => DeleteStep } {
   const ran: string[] = []
@@ -103,7 +104,7 @@ describe('deleteSiteData', () => {
 describe('the step that forgets where a site loads from', () => {
   it("forgets the site's choice, and no other site's", async () => {
     const choices = new LoadChoicesStore(null)
-    choices.setFrom(ORIGIN, 'swarm-node')
+    choices.setFrom(ORIGIN, SWARM_ROW)
     choices.setCrossCheck(ORIGIN, true)
     choices.setFrom('https://other.example', 'https')
     const report = await deleteSiteData({ refusals: [], steps: [loadChoicesStep((origin) => { choices.forget(origin) })] }, ORIGIN)
@@ -123,10 +124,10 @@ describe('the step that forgets where a site loads from', () => {
 
   it('is refused with the rest when the site is in use, and forgets nothing', async () => {
     const choices = new LoadChoicesStore(null)
-    choices.setFrom(ORIGIN, 'swarm-node')
+    choices.setFrom(ORIGIN, SWARM_ROW)
     const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [loadChoicesStep((origin) => { choices.forget(origin) })] }, ORIGIN)
     expect(report.ok).toBe(false)
-    expect(choices.get(ORIGIN).from).toBe('swarm-node')
+    expect(choices.get(ORIGIN).from).toBe(SWARM_ROW)
   })
 })
 
@@ -169,7 +170,7 @@ describe('the step that forgets the grants a site confirmed for loading from its
 
   it('leaves the site no confirmed grant, and no other site loses one', async () => {
     const choices = new LoadChoicesStore(null)
-    choices.setFrom(ORIGIN, 'swarm-node')
+    choices.setFrom(ORIGIN, SWARM_ROW)
     choices.confirmGrants(ORIGIN, [KEY], 'https')
     choices.confirmGrants('https://other.example', [KEY], 'https')
     const report = await deleteSiteData({ refusals: [], steps: stepsFor(choices) }, ORIGIN)

@@ -21,6 +21,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
+import { SWARM_WORDS } from '../support/load-order-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 
@@ -127,7 +128,7 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       const radios = await popup.locator('#loading-page [role="radio"]').evaluateAll((els) => els.map((el) => ({ text: (el as HTMLElement).innerText.replaceAll('\n', ' | '), checked: el.getAttribute('aria-checked'), row: (el as HTMLElement).dataset['row'] ?? '' })))
       check(`the first radio is the person's order in Integrations, lit (${JSON.stringify(radios)})`, radios[0]?.text === `Your order in ${LOAD_ORDER_PLACE.short}` && radios[0].checked === 'true')
       check('then one radio for each row that could load the name, in the walk\'s order, the Off row last and marked', JSON.stringify(radios.map((radio) => radio.row)) === JSON.stringify(['', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https']) && radios[4]?.text.includes('(off in your order)') === true && radios.slice(0, 4).every((radio) => !radio.text.includes('(off in your order)')), JSON.stringify(radios))
-      check('a radio names the type, the source, the record and what the check proves', radios[2]?.text.includes(`${ROW_WORDS['swarm-node'].badge} · ${ROW_WORDS['swarm-node'].source}`) === true && radios[2].text.includes('verified'))
+      check('a radio names the type, the source, the record and what the check proves', radios[2]?.text.includes(`${SWARM_WORDS.badge} · ${SWARM_WORDS.source}`) === true && radios[2].text.includes('verified'))
       check('only one radio is a Tab stop, the lit one', await popup.locator('#loading-page [role="radio"][tabindex="0"]').count() === 1 && await popup.locator('#loading-page [role="radio"][aria-checked="true"][tabindex="0"]').count() === 1)
 
       // Arrows only move; Space chooses.
@@ -142,7 +143,7 @@ it('[site-info-load-from] the main page names the source that loaded the page an
 
       popup = await openLoaded(running, chrome)
       const chosen = await textOf(popup, '#loaded-from')
-      check(`the block now names Swarm and says the person chose it (${chosen})`, chosen.includes(`${ROW_WORDS['swarm-node'].name} · verified`) && chosen.includes('You chose this source for this site') && chosen.includes('its content.bzz record'))
+      check(`the block now names Swarm and says the person chose it (${chosen})`, chosen.includes(`${SWARM_WORDS.name} · verified`) && chosen.includes('You chose this source for this site') && chosen.includes('its content.bzz record'))
       check('and offers Use my order', await popup.locator('#load-from-reset').isVisible())
       await popup.locator('#load-from-open').click()
       check('the Swarm radio is lit on the Load from page', await popup.locator('#loading-page [data-row="swarm-node"][aria-checked="true"]').count() === 1 && await popup.locator('#loading-page [role="radio"][aria-checked="true"]').count() === 1)
@@ -189,7 +190,7 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       popup = await openLoaded(running, chrome)
       const failed = await textOf(popup, '#loaded-from .loaded-failed')
       check(`the block names Orivon's IPFS node as the source that failed first (${failed})`, failed.startsWith(`${ROW_WORDS['ipfs-node'].name} could not load it`) && await popup.locator('#loaded-from .loaded-failed.warn .icon-warning').count() === 1)
-      check('and the page that loaded is Swarm', (await textOf(popup, '#loaded-from')).includes(`${ROW_WORDS['swarm-node'].name} · verified`))
+      check('and the page that loaded is Swarm', (await textOf(popup, '#loaded-from')).includes(`${SWARM_WORDS.name} · verified`))
       check('no public gateway was asked', publicGateway.requests.length === 0, JSON.stringify(publicGateway.requests))
     } finally {
       if (app !== undefined) await closeElectronApp(app)

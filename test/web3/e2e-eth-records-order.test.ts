@@ -15,7 +15,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { savedLoadOrder, setLoadRowMode } from '../support/load-order-support.js'
+import { savedLoadOrder, setLoadRowMode, SWARM_WORDS } from '../support/load-order-support.js'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -110,7 +110,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       const view = findViewShowing(running, started.chrome, 'https://records.eth/')
       check('the page runs at https://records.eth in both loads', view !== undefined && await evaluateRetrying(view, () => location.origin) === 'https://records.eth')
       const info = await siteInfoText(running, started.chrome)
-      check(`the site info names the Swarm node as the source, by its row's name (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes(ROW_WORDS['swarm-node'].name))
+      check(`the site info names the Swarm node as the source, by its row's name (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes(SWARM_WORDS.name))
       check('no public gateway was asked', publicGateway.requests.length === 0, JSON.stringify(publicGateway.requests))
       await closeElectronApp(running)
       running = undefined
@@ -138,7 +138,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       const button = errorView.locator('#load-through-swarm-node')
       const offered = await button.textContent({ timeout: 10_000 }).catch(() => null)
       const text = await evaluateRetrying(errorView, () => document.body.innerText)
-      check(`it offers "${ROW_WORDS['swarm-node'].offer}" (${String(offered)}; the page says ${text.slice(0, 400).replaceAll('\n', ' | ')})`, offered === ROW_WORDS['swarm-node'].offer)
+      check(`it offers "${SWARM_WORDS.offer}" (${String(offered)}; the page says ${text.slice(0, 400).replaceAll('\n', ' | ')})`, offered === SWARM_WORDS.offer)
       check('it points to the table in its words', text.includes(LOAD_ORDER_PLACE.words))
       check(`nothing was asked of the Swarm node before the press (${String(swarm.requests.length - swarmBefore)})`, swarm.requests.length === swarmBefore)
       await button.click({ timeout: 5_000 }).catch(() => {})
@@ -149,7 +149,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       check('no public gateway was asked', publicGateway.requests.length === 0, JSON.stringify(publicGateway.requests))
 
       expect(first.ok && swarmLoad.ok && ipfsRecord.ok && asked.ok && pressed.ok && again.ok).toBe(true)
-      expect(offered).toBe(ROW_WORDS['swarm-node'].offer)
+      expect(offered).toBe(SWARM_WORDS.offer)
     } finally {
       if (running !== undefined) await closeElectronApp(running)
       await node.close()

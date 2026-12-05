@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, GatheredFile, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
+import type { LoadRow } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
@@ -10,10 +11,14 @@ import type { LoadChoice } from '../../protocol.js'
 import { SITE_TTL_MS, Sites } from '../sites.js'
 
 const P = 'https://top.example'
+/** The row of the Swarm package, an installed-style row, and an order that holds it On after the IPFS node. */
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+const WITH_SWARM: readonly LoadRow[] = DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'ipfs-node' ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
 const ON: LoadChoice = { crossCheck: true }
 const ipfsRecord: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafkqaaa' }, provenance: { via: 'fixture' } }
 const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: { kind: 'swarm', cid: 'bafkqaab' }, provenance: { via: 'fixture' } }
 const httpsRecord: NameRecord = { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://site.example/' }, provenance: { via: 'fixture' } }
+const sitesWithSwarm = (registry: ProtocolRegistry, now?: () => number): Sites => new Sites(registry, now, undefined, undefined, undefined, undefined, WITH_SWARM)
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex')
 
 /** What a gatherer was asked to mount, and the files its sites hold. */
@@ -23,7 +28,7 @@ interface Rig {
 }
 
 function rig (records: readonly NameRecord[], rows: readonly string[]) {
-  const state: Rig = { mounts: [], files: { 'ipfs-node': { '/a.js': 'one' }, 'swarm-node': { '/a.js': 'one' }, 'ipfs-gateways': { '/a.js': 'one' }, https: { '/a.js': 'one' } } }
+  const state: Rig = { mounts: [], files: { 'ipfs-node': { '/a.js': 'one' }, [SWARM_ROW]: { '/a.js': 'one' }, 'ipfs-gateways': { '/a.js': 'one' }, https: { '/a.js': 'one' } } }
   const gatherer = (row: string): DataGatherer => ({
     id: row,
     supports: () => true,
@@ -40,7 +45,7 @@ function rig (records: readonly NameRecord[], rows: readonly string[]) {
     }
   })
   const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [...records] }
-  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: rows.map((row) => ({ row, gatherer: gatherer(row) })) })])
+  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: rows.map((row) => ({ row, gatherer: gatherer(row), ...(row === SWARM_ROW && { installed: { type: 'bzz' as const, name: 'Swarm node' } }) })) })])
   return { state, registry }
 }
 
@@ -48,30 +53,30 @@ const settled = async (): Promise<void> => { for (let i = 0; i < 20; i++) await 
 
 describe('Sites, for a site the person compares with a second source', () => {
   it('gives a site no cross-check unless the person asked for one', async () => {
-    const { registry } = rig([ipfsRecord, swarmRecord], ['ipfs-node', 'swarm-node'])
-    expect((await new Sites(registry).get('a.eth', P)).crossCheck).toBeUndefined()
+    const { registry } = rig([ipfsRecord, swarmRecord], ['ipfs-node', SWARM_ROW])
+    expect((await sitesWithSwarm(registry).get('a.eth', P)).crossCheck).toBeUndefined()
   })
 
   it("compares with the next source of the person's order that has a record, and mounts it at the first file, in the page's partition", async () => {
-    const { registry, state } = rig([ipfsRecord, swarmRecord], ['ipfs-node', 'swarm-node'])
-    const loaded = await new Sites(registry).get('a.eth', P, false, false, ON)
+    const { registry, state } = rig([ipfsRecord, swarmRecord], ['ipfs-node', SWARM_ROW])
+    const loaded = await sitesWithSwarm(registry).get('a.eth', P, false, false, ON)
     expect(loaded.site.servedFrom?.source).toBe('ipfs-node')
-    expect(loaded.crossCheck?.report()).toEqual({ with: 'swarm-node', compared: 0, differed: [] })
+    expect(loaded.crossCheck?.report()).toEqual({ with: SWARM_ROW, compared: 0, differed: [] })
     expect(state.mounts.map((m) => m.row)).toEqual(['ipfs-node'])
 
     loaded.crossCheck?.compare('/a.js', digestOf('one'))
     await settled()
-    expect(state.mounts.map((m) => [m.row, m.record.type, m.partition])).toEqual([['ipfs-node', 'contenthash', P], ['swarm-node', 'bzz', P]])
-    expect(loaded.crossCheck?.report()).toEqual({ with: 'swarm-node', compared: 1, differed: [] })
+    expect(state.mounts.map((m) => [m.row, m.record.type, m.partition])).toEqual([['ipfs-node', 'contenthash', P], [SWARM_ROW, 'bzz', P]])
+    expect(loaded.crossCheck?.report()).toEqual({ with: SWARM_ROW, compared: 1, differed: [] })
   })
 
   it('records a file whose bytes differ between the two sources', async () => {
-    const { registry, state } = rig([ipfsRecord, swarmRecord], ['ipfs-node', 'swarm-node'])
-    state.files['swarm-node'] = { '/a.js': 'two' }
-    const loaded = await new Sites(registry).get('a.eth', P, false, false, ON)
+    const { registry, state } = rig([ipfsRecord, swarmRecord], ['ipfs-node', SWARM_ROW])
+    state.files[SWARM_ROW] = { '/a.js': 'two' }
+    const loaded = await sitesWithSwarm(registry).get('a.eth', P, false, false, ON)
     loaded.crossCheck?.compare('/a.js', digestOf('one'))
     await settled()
-    expect(loaded.crossCheck?.report()).toEqual({ with: 'swarm-node', compared: 1, differed: [{ path: '/a.js' }] })
+    expect(loaded.crossCheck?.report()).toEqual({ with: SWARM_ROW, compared: 1, differed: [{ path: '/a.js' }] })
   })
 
   it('follows the order: with the gateways row On it is the second source of the same record', async () => {
@@ -125,9 +130,9 @@ describe('Sites, for a site the person compares with a second source', () => {
 
   it('keeps what it found when the same bytes are proved again in the background', async () => {
     const clock = { now: 0 }
-    const { registry, state } = rig([ipfsRecord, swarmRecord], ['ipfs-node', 'swarm-node'])
-    state.files['swarm-node'] = { '/a.js': 'two' }
-    const sites = new Sites(registry, () => clock.now)
+    const { registry, state } = rig([ipfsRecord, swarmRecord], ['ipfs-node', SWARM_ROW])
+    state.files[SWARM_ROW] = { '/a.js': 'two' }
+    const sites = sitesWithSwarm(registry, () => clock.now)
     const first = await sites.get('a.eth', P, false, false, ON)
     first.crossCheck?.compare('/a.js', digestOf('one'))
     await settled()
@@ -142,13 +147,13 @@ describe('Sites, for a site the person compares with a second source', () => {
   })
 
   it('makes no cross-check for a mount that keeps nothing, since nothing would read what it found', async () => {
-    const { registry } = rig([ipfsRecord, swarmRecord], ['ipfs-node', 'swarm-node'])
-    expect((await new Sites(registry).get('a.eth', undefined, false, false, ON)).crossCheck).toBeUndefined()
+    const { registry } = rig([ipfsRecord, swarmRecord], ['ipfs-node', SWARM_ROW])
+    expect((await sitesWithSwarm(registry).get('a.eth', undefined, false, false, ON)).crossCheck).toBeUndefined()
   })
 
   it('keeps a mount under the cross-check apart from the same site mounted without it', async () => {
-    const { registry } = rig([ipfsRecord, swarmRecord], ['ipfs-node', 'swarm-node'])
-    const sites = new Sites(registry)
+    const { registry } = rig([ipfsRecord, swarmRecord], ['ipfs-node', SWARM_ROW])
+    const sites = sitesWithSwarm(registry)
     expect((await sites.get('a.eth', P)).crossCheck).toBeUndefined()
     expect((await sites.get('a.eth', P, false, false, ON)).crossCheck).toBeDefined()
     expect((await sites.get('a.eth', P)).crossCheck).toBeUndefined()
