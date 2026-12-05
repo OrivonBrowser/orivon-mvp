@@ -103,6 +103,13 @@ const nodeHandlesOf = (pointers: readonly PointerStep[]): readonly string[] =>
     return provenance.via === 'chain' ? [provenance.answeredBy.id] : provenance.via === 'integration' ? provenance.provedBy ?? [] : []
   })
 
+/**
+ * Whether a name resolver's record names no provider its own reads went through (`provedBy` absent or empty): it said the record from its own cache, or main named none. Such a record
+ * rests on the resolver's row alone unless the resolver reads through nodes, which the trust reader decides from the resolver's declaration.
+ */
+const namesNoReader = (pointers: readonly PointerStep[]): boolean =>
+  pointers.some((step) => step.step === 'contenthash' && step.provenance.via === 'integration' && (step.provenance.provedBy ?? []).length === 0)
+
 export interface NameEvidence {
   /** Undefined when nothing says what content this name points to. */
   readonly content: ContentEvidence | undefined
@@ -115,6 +122,8 @@ export interface NameEvidence {
    * as the resolver's row does: a page is never shown above the level of the node that proved its name. A node main no longer holds is named `FORGOTTEN_NODE`, never left out. Absent when no node answered.
    */
   readonly provedBy?: readonly ResolverRow[]
+  /** Present when a name resolver chose the record and main named no provider its reads went through (`namesNoReader`): the page is held to the nodes of a resolver that declares one, as one no node proved. */
+  readonly readersUnnamed?: true
   /** The rows that could load this name, each with the record it would load, in the order the walk tries them: what a person may choose between. Empty when the evidence is not a live mount's. */
   readonly candidates?: readonly { readonly row: string, readonly record: RecordType }[]
   /** The types of the name's records some row could load: a row of one of them is a candidate even when the walk did not reach it. */
@@ -407,6 +416,7 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
     content: contentOf(provenance, nameProven),
     loadedFrom: loaded,
     ...(provedBy === undefined ? {} : { provedBy }),
+    ...(namesNoReader(provenance.pointers) ? { readersUnnamed: true as const } : {}),
     ...(provenance.nameRow === undefined ? {} : { resolvedBy: rowOf(provenance.nameRow) ?? { row: provenance.nameRow, name: FORGOTTEN_RESOLVER } }),
     plainHttp: serverOf(provenance)?.scheme === 'http',
     candidates: provenance.rows ?? [],

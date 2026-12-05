@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { UNNAMED_NODES, UNNAMED_NODES_ROW, addressAnswerersFor, addressAnswerersOf, addressProvedByOf, unprovenAnswerFor, unprovenAnswerOf, usesChainNode } from '../address-answerers.js'
+import { UNNAMED_NODES, UNNAMED_NODES_ROW, addressAnswerersFor, addressAnswerersOf, addressProvedByOf, readsThroughNodeFor, unprovenAnswerFor, unprovenAnswerOf, usesChainNode } from '../address-answerers.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { FORGOTTEN_NODE } from '../../verifier/name-evidence.js'
@@ -208,6 +208,21 @@ describe('usesChainNode', () => {
   it('is true for a row that uses any code while the registry of standards is not up: nothing says it reads through none', () => {
     expect(usesChainNode(reading('NAMES_0_3'), undefined)).toBe(true)
     expect(usesChainNode(reading(), undefined)).toBe(false)
+  })
+})
+
+describe('readsThroughNodeFor', () => {
+  const view = createStandardRegistry(OFFICIAL_MODULES).asView()
+  const entries = [{ id: 'node-reader', uses: [{ code: 'ETH_NET_0_1_READONLY' }] }, { id: 'no-node', uses: [{ code: 'NAMES_0_3' }] }]
+  const ctx = { integrations: { entries: () => entries }, standards: { view } } as never
+
+  it('says whether the registry row declares a code of a node, and no for a row the registry does not hold', () => {
+    const reads = readsThroughNodeFor(ctx)
+    expect([reads('node-reader'), reads('no-node'), reads('removed')]).toEqual([true, false, false])
+  })
+
+  it('holds no row to read through a node while the registry of integrations is not up', () => {
+    expect(readsThroughNodeFor({ standards: { view } } as never)('node-reader')).toBe(false)
   })
 })
 

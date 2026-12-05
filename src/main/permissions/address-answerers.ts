@@ -140,10 +140,18 @@ function depsFor (ctx: AnswererContext, shownAnswer: AddressAnswererDeps['shownA
     choiceOfContents: tabChoiceOfContents,
     shownAnswer,
     ...(nodeRowOf === undefined ? {} : { nodeRowOf }),
-    readsThroughNode: (row) => {
-      const entry = ctx.integrations?.entries().find((each) => each.id === row)
-      return entry !== undefined && usesChainNode(entry, ctx.standards?.view)
-    }
+    readsThroughNode: readsThroughNodeFor(ctx)
+  }
+}
+
+/**
+ * Whether the row of the registry declares a code of a node (`usesChainNode`), read when asked. A row the registry does not hold reads through none, and is rated as no row is.
+ * It is how an answer that names no node is told from one whose resolver reads through none: an address answer (`addressProvedByOf`) and a record (`site-trust-reader.ts`) alike.
+ */
+export function readsThroughNodeFor (ctx: AnswererContext): (row: string) => boolean {
+  return (row) => {
+    const entry = ctx.integrations?.entries().find((each) => each.id === row)
+    return entry !== undefined && usesChainNode(entry, ctx.standards?.view)
   }
 }
 
