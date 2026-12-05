@@ -2,6 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { answeredRouteOf, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN, DIRECT_PROFILE_ORIGIN } from '../route-hub.js'
+import { ANSWERED_ROUTES, TUNNEL_ROUTES } from '../../../protocols/verifier-host/protocol.js'
+import type { TunnelRoute } from '../../../protocols/verifier-host/protocol.js'
+import { TUNNEL_KINDS } from '../route-state.js'
+import type { TunnelKind } from '../route-state.js'
 import { forgetTunnelAnswered, noteTunnelAnswered, onTunnelAnswered, onTunnelForgotten, resetTunnelsAnswered, tunnelsAnswered } from '../tunnel-answered.js'
 
 afterEach(() => { resetTunnelsAnswered() })
@@ -43,5 +47,15 @@ describe('the tunnels that have answered', () => {
     expect(answeredRouteOf(SHARED_ORIGIN)).toBe('browser')
     expect(answeredRouteOf(DIRECT_PROFILE_ORIGIN)).toBeUndefined()
     expect(answeredRouteOf('https://an-app.example')).toBeUndefined()
+  })
+})
+
+describe('the routes a latch can be answered for', () => {
+  it('are every tunnel main routes through, and the whole browser\'s', () => {
+    // Each direction is checked by the compiler as well: a tunnel one side lacks does not typecheck.
+    const kindsAreRoutes: readonly TunnelRoute[] = TUNNEL_KINDS
+    const routesAreKinds: readonly TunnelKind[] = TUNNEL_ROUTES
+    expect([...ANSWERED_ROUTES]).toEqual([...kindsAreRoutes, 'browser'])
+    expect([...routesAreKinds]).toEqual([...TUNNEL_KINDS])
   })
 })

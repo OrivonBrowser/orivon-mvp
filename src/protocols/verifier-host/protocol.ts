@@ -19,6 +19,7 @@ import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, E
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, RequestsCarriedMessage } from './name-resolver-protocol.js'
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessage } from './tunnel-answered-protocol.js'
+import type { TunnelRoute } from './tunnel-routes.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
 import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
@@ -36,6 +37,7 @@ export * from './name-resolver-protocol.js'
 export * from './scheme-claim-protocol.js'
 export * from './protocol-call-protocol.js'
 export * from './tunnel-answered-protocol.js'
+export * from './tunnel-routes.js'
 export * from './relay-protocol.js'
 export * from './keep-protocol.js'
 export * from './load-notices-protocol.js'
@@ -76,9 +78,6 @@ export const MAX_NAME_RECORDS = 16
 export const MAX_NAME_RECORD_VALUE = 2048
 export const MAX_NAME_PROTOCOL = 32
 export const MAX_ANSWERED_BY = 80
-
-/** The tunnels a website can have: Nym, the person's own SOCKS5 proxy, or the active third-party tunnel integration. */
-export type TunnelRoute = 'nym' | 'socks5' | 'integration'
 
 /**
  * How a request's fetches leave this process. `direct`: Electron's `net`, outside the tunnel unless the whole browser is on
