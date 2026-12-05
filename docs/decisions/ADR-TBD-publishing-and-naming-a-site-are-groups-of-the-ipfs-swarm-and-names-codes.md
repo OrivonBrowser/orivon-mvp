@@ -163,10 +163,10 @@ The groups were built after this draft. These are the places the build showed th
   words, when it has none and a default exists, and in other fixed words when the resolver does not say. A name whose resolver does not
   accept its owner (an ENSv2 public resolver that has never seen the name, or a permissioned resolver that lists no role for the
   account) is `unavailable`, in a sentence that says the resolver does not accept the change from this account.
-- The wallet draws its own sheet for the transaction. The browser holds the change it built, keyed by the site, the resolver
-  and the exact data, and the decoder reads the name, the value held and the new value from the transaction's own bytes, using
-  the held context only when the bytes prove it fits. The caller is an internal one, `internal:names`, which the wallet answers
-  for `getAddresses` and for a held change alone. A confirmation chip is cut at 60 characters, so the warning for an address
+- The wallet draws its own sheet for the transaction. The decoder reads the name and the new value from the transaction's own
+  bytes, as the call the resolver's declaration lists (`contracts`: the code at the address is compared with its hash at install
+  and at every sheet), and reads the value held now with the read that declaration names. It does the same for whoever asks: the
+  record page asks as a site does, and the wallet answers it as it answers a site. A confirmation chip is cut at 60 characters, so the warning for an address
   this browser did not publish for the site is short: "Not published here for this site: make sure you control it", and so are the two
   that say a name's inherited records stop applying.
 - After the send the answer asks the person's nodes for the receipt every few seconds, for the time the call has and at most a
@@ -174,8 +174,7 @@ The groups were built after this draft. These are the places the build showed th
   the block the read carried (the receipt's when the read carried none) and whether every answer was proven. The record page
   asks as a site does, so its answers are never proven and carry no block: a read is not ordered after the block that holds the
   transaction, and a node that lags answers the old value and the wait goes on. A read that carries a block is held to the
-  receipt's. A fixture chain is never proven, so the end-to-end tests cannot show `proven: true`; a change of a real name is a
-  practice test.
+  receipt's. The page's answers are never proven on any chain, so the words it shows never say "checked on this computer".
 - The addresses published here for a caller are the IPNS keys it made, the folders it announced and the manifests of the Swarm
   feeds the browser made for it, each a `bzz://` address; a `bzz://` value that is none of these shows the warning.
 
