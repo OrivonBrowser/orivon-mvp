@@ -178,6 +178,22 @@ describe('copying the packages\' preference files', () => {
     expect(readFileSync(made, 'utf8')).toBe('planted')
   })
 
+  it('refuses a name at which a hard link to a file this copy made was put between two picks: a made file is the answer only for its own name, and for a name that differs from it in case alone', () => {
+    const folder = join(from, PACKAGE_PREFERENCES_DIR)
+    writeFileSync(join(folder, 'a.json'), '{"a":1}')
+    writeFileSync(join(folder, 'b.json'), '{"a":2}')
+    const madeA = join(into, PACKAGE_PREFERENCES_DIR, 'a.json')
+    const laterB = join(into, PACKAGE_PREFERENCES_DIR, 'b.json')
+    after.create = (path) => {
+      if (path !== laterB) return
+      after.create = undefined
+      linkSync(madeA, laterB)
+    }
+    expect(() => { copyPackagePreferences(from, into, ['a.json', 'b.json']) }).toThrow(/EEXIST/)
+    expect(readFileSync(laterB, 'utf8'), 'the second pick is not the copy of its own file').toBe('{"a":1}')
+    expect(after.open.size, 'every descriptor closed after a refusal').toBe(0)
+  })
+
   it('holds the descriptor of each file it made open until the last is made, and closes every one, whether the copy ends or is refused', () => {
     const folder = join(from, PACKAGE_PREFERENCES_DIR)
     writeFileSync(join(folder, 'a.json'), '{"a":1}')
