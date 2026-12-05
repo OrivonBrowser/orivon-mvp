@@ -56,6 +56,8 @@ interface Routes {
   readonly apps?: readonly string[]
   readonly profiles?: Readonly<Record<string, string>>
   readonly kinds?: Readonly<Record<string, string>>
+  /** The tunnel each integration's own host leaves by on the person's setting alone, where a proxy of the system moves it: what `kinds` says when left out. */
+  readonly bySetting?: Readonly<Record<string, string>>
 }
 
 function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true } = {}) {
@@ -82,7 +84,8 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes,
           profileFor: (origin: string) => options.routes?.profiles?.[origin],
           kindOf: (origin: string) => options.routes?.kinds?.[origin],
           // An integration's own host leaves where its offering origin does; the test's integrations are all offered from `ORIGIN`.
-          hostKindOf: (principal: string) => options.routes?.kinds?.[principal.slice('integration:'.length, principal.indexOf('#'))]
+          hostKindOf: (principal: string) => options.routes?.kinds?.[principal.slice('integration:'.length, principal.indexOf('#'))],
+          hostKindBySetting: (principal: string) => (options.routes?.bySetting ?? options.routes?.kinds)?.[principal.slice('integration:'.length, principal.indexOf('#'))]
         }
       }
     }),
@@ -369,6 +372,14 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(routeAsked).toBeUndefined()
     expect(await asked({}, { caller: OPEN })).toEqual({ reached: true, outcome: 'answered' })
     expect(routeAsked).toBeUndefined()
+  })
+
+  it('is answered by an instance on the website\'s tunnel while the own host is on that tunnel only because a proxy of the system applies, since the proxy may go before the call ends', async () => {
+    const routes: Routes = { profiles: { [SHOP]: 'nym' }, kinds: { [ORIGIN]: 'nym' }, bySetting: {} }
+    expect(await asked(routes, { caller: SHOP })).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked).toBe('nym')
+    expect(await asked({ ...routes, bySetting: { [ORIGIN]: 'nym' } }, { caller: SHOP })).toEqual({ reached: true, outcome: 'answered' })
+    expect(routeAsked, 'the setting itself puts the own host on that tunnel').toBeUndefined()
   })
 
   it('is answered by an instance on the tunnel of a tab\'s choice for a website that has no tunnel of its own, and by the own host for a tab with no choice', async () => {
