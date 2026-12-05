@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { FromHost, HostConfig, NameChainEntry, NameResolverEntry } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
@@ -16,27 +17,31 @@ afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 const row = (handle: string, name: string, extra: Partial<NameResolverEntry> = {}): NameResolverEntry => ({ namespace: '.fixturens', handle, name, reaches: false, ...extra })
 
-/** A host whose rows answer as `answers` says by handle, and whose `.eth` names are the fixture's. */
+const NODE = 'http://127.0.0.1:20123'
+
+/** A host whose rows answer as `answers` says by handle, and whose `.eth` names are the fixture's, loaded through the IPFS package's rows. */
 async function hostOver (rows: readonly NameChainEntry[], answers: Readonly<Record<string, unknown>>): Promise<RunningHost> {
   const gateways = fakeGateways(dag.blocks)
   const serve = async (url: string, init?: RequestInit): Promise<Response> => await gateways.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal })
+  const reader = ipfsWorld({ fetch: gateways.fetch, node: NODE, gateways: ['https://a.gateway'], nameServices: [] })
   let started: RunningHost | undefined
   const deps: HostDeps = {
     fetch: serve,
     routedFetch: () => serve,
     resolveHost: async () => { throw new Error('no name is resolved in this test') },
-    post: (message: FromHost) => {
+    post: reader.post((message: FromHost) => {
       if (message.type !== 'code-call' || !message.code.startsWith('NAMES_')) return
       setTimeout(() => { started?.codeReply({ type: 'code-reply', id: message.id, ok: true, value: answers[message.provider] ?? NOTHING }) }, 0)
-    },
+    }),
     startLightClient: () => { throw new Error('no light client in this test') },
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') }
   }
-  const config: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, namePaths: { integration: ['fixturens', 'eth'], engine: [], other: 'engine', found: [] }, nameResolvers: rows, fixtures: { 'named.eth': `ipfs://${CID}` } }
+  const config: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, namePaths: { integration: ['fixturens', 'eth'], engine: [], other: 'engine', found: [] }, nameResolvers: rows, fixtures: { 'named.eth': `ipfs://${CID}` }, ...reader.config }
   const host = await startHost(config, deps)
+  reader.attach(host)
   started = host
   running.push(host)
   return host
