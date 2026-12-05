@@ -1,15 +1,14 @@
-// The Swarm node on this computer, as the rest of the shell reaches it
-// (local-node-subsystem.ts is the shared part): which kind it is, and when a
-// test build serves Swarm from its own endpoints. Without the node Swarm stays
-// off with a reason and nothing else changes.
+// The Swarm node on this computer, as the rest of the shell reaches it. The node is an installed integration's page (the Swarm package's `swarm-node` declaration,
+// added at a profile's first start like any integration): it holds the loopback port its declaration names and runs the node at the first connection, so this file
+// starts and stops nothing. It reads which installed row answers the node's code and where that row listens (`page-node.ts`), and gives the host that endpoint. Swarm
+// is read from the node unless the person switched it off or no installed integration answers; Swarm then stays off with that reason and nothing else changes. The
+// storage and the node's wallet are still the browser's (`swarm-storage.ts`), and so is a test build that serves Swarm from its own endpoints.
 
-import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
 import type { SwarmNodeState } from '../../protocols/swarm-node/protocol.js'
-import manifest from '../../../resources/swarm-node/swarm-node.json'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE } from '../../protocols/swarm-node/chain-mapper.js'
-import { chainConfigured } from '../../protocols/swarm-node/config.js'
 import type { StandardRouter } from '../standards/standard-router.js'
-import { createLocalNodeSubsystem } from './local-node-subsystem.js'
+import { createPageNode, declaredNodeOf } from './page-node.js'
 import { createNodeBroadcastGate } from './node-broadcast-gate.js'
 import { createNodeChainAnswerer } from './node-chain-answerer.js'
 import { createSwarmStorage } from './swarm-storage.js'
@@ -21,20 +20,28 @@ import { MAX_UPLOAD_SECONDS } from '../../protocols/swarm-node/upload-clock.js'
 import { createNodeKeySeal } from './swarm-node-key.js'
 import type { NodeKeySeal, NodeKeySealDeps } from './swarm-node-key.js'
 import type { SwarmNodeReading } from '../diagnostics/diagnostics-facts.js'
-import type { LocalNodeManifest } from './local-node-artifact.js'
 import { ethTestSeam, exposeNodeBroadcast } from './test-seam.js'
 
-const MANIFEST: LocalNodeManifest = manifest
+/** The code the node answers: the installed row that does is the node. */
+const NODE_CODE = 'SWARM_0_1'
 
 /** Whether the person lets the node run. Set once the settings are read; until then it is on, the setting's default. */
 let allowedByPerson: () => boolean = () => true
 
-export function configureSwarmNode (options: { enabled: () => boolean }): void {
+/** The registry's rows, which say whether a node is installed, on, and where it listens. Set once the registry exists. */
+let rows: () => readonly IntegrationEntry[] = () => []
+
+export function configureSwarmNode (options: { enabled: () => boolean, entries?: () => readonly IntegrationEntry[] }): void {
   allowedByPerson = options.enabled
+  if (options.entries !== undefined) rows = options.entries
+  swarmNode.refresh()
 }
 
 /** Why a Swarm address says Swarm is off, and where the person turns it on. */
 export const SWARM_SWITCHED_OFF = 'Swarm is switched off. Switch it on in Settings under Web3, or from Available networks in the toolbar'
+
+/** What the person reads when no installed integration answers the node's code. */
+export const SWARM_NODE_MISSING = "Orivon's Swarm node is not installed. Add it from Integrations"
 
 /** The standards' router, once they exist: the node's reads of the chain go through it as the browser's own. */
 let routerOf: () => Pick<StandardRouter, 'callInternal'> | undefined = () => undefined
@@ -58,12 +65,10 @@ export const broadcastGate = createNodeBroadcastGate({ address: () => walletAddr
 
 const chain = createNodeChainAnswerer({ router: () => routerOf(), code: GNOSIS_NET_CODE, functions: CHAIN_FUNCTIONS, broadcast: broadcastGate })
 
-export const swarmNode = createLocalNodeSubsystem({
-  kind: SWARM_NODE_IDENTITY,
-  manifest: MANIFEST,
-  chain,
-  secret: async () => await keySeal?.secret(),
-  disabled: () => ethTestSeam() !== undefined ? 'a test build serves Swarm from its own endpoints' : allowedByPerson() ? undefined : SWARM_SWITCHED_OFF
+export const swarmNode = createPageNode({
+  node: () => declaredNodeOf(rows(), NODE_CODE),
+  disabled: () => ethTestSeam() !== undefined ? 'a test build serves Swarm from its own endpoints' : allowedByPerson() ? undefined : SWARM_SWITCHED_OFF,
+  missing: SWARM_NODE_MISSING
 })
 
 /** A buy takes up to five minutes on the node's side, so a request to it is held open that long; each call bounds itself with a signal. */
@@ -143,9 +148,9 @@ export function swarmNodeEndpoint (): string {
   return swarmNode.endpoint()
 }
 
-/** What a bug report says of the node's chain and key: whether a chain is configured, where the key stands, whether a plain key of an earlier version is still kept, how the node's calls for the chain ended, how its broadcasts were decided, and how the purchases of storage ended. */
+/** What a bug report says of the node's chain and key: where the key stands, whether a plain key of an earlier version is still kept, how the node's calls for the chain ended, how its broadcasts were decided, and how the purchases of storage ended. */
 export function swarmNodeReading (): SwarmNodeReading {
-  return { chainConfigured: chainConfigured(), key: keySeal?.storage() ?? 'unused', plainLeft: swarmPlainKeyLeft(), chainCalls: chain.counts(), broadcasts: broadcastGate.counts(), storage: swarmStorage.reading() }
+  return { key: keySeal?.storage() ?? 'unused', plainLeft: swarmPlainKeyLeft(), chainCalls: chain.counts(), broadcasts: broadcastGate.counts(), storage: swarmStorage.reading() }
 }
 
 /** The node's wallet address, once a start has made its keystore. */

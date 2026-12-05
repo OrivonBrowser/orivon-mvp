@@ -165,6 +165,8 @@ export const routeSubsystem: Subsystem = {
       // A settings file that cannot be used counts as the whole browser being on the tunnel (Settings says why).
       savedEverywhere: heldToNym || everywhereBeforeReady(join(userData, 'settings.json')),
       savedKind,
+      // The nodes follow the tunnel from the first call of a node host that starts with the browser, as the person last said, not after the settings are followed.
+      savedNodes: readSettingBeforeReady(join(userData, 'settings.json'), 'network.tunnel.nodes'),
       nym: createNym(readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.privacy'), heldToNym || readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.enabled')),
       // Asked only when the list of tunnel settings cannot be read; the broker exists by then.
       installed: () => [...new Set([...(ctx.broker?.app.registeredOriginsSync() ?? []), ...(ctx.broker?.app.persistedAppsSync().map((installed) => installed.origin) ?? [])])],
@@ -184,6 +186,8 @@ export const routeSubsystem: Subsystem = {
         dropServiceWorkers: async (partition, origin) => { await (partition === undefined ? session.defaultSession : session.fromPartition(partition)).clearStorageData({ origin, storages: ['serviceworkers'] }) }
       },
       integrationBroker: () => ctx.broker,
+      // A network node is what the registry says an integration is (its declared type); the person's setting for nodes decides the route of its host.
+      nodeHost: (principal) => ctx.integrations?.entries().some((entry) => entry.principal === principal && entry.type === 'network-node') === true,
       electron: {
         // An allowed Web3 site that runs where websites run is a website here: its tunnel, its session and its identity are a website's.
         isApp: hasOwnPartition,

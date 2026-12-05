@@ -3,9 +3,9 @@ import { kindNamed } from '../kinds.js'
 import { envName } from '../protocol.js'
 
 describe('kindNamed', () => {
-  it('finds the kinds this build runs by their names, and nothing else', () => {
-    expect(kindNamed('swarm-node')?.noun).toBe('Swarm node')
-    expect(kindNamed('ipfs-node')?.noun).toBe('IPFS node')
+  it('finds no kind: every node this build ships is an installed integration\'s page, not a process the browser forks', () => {
+    expect(kindNamed('swarm-node')).toBeUndefined()
+    expect(kindNamed('ipfs-node')).toBeUndefined()
     expect(kindNamed('nothing-node')).toBeUndefined()
     expect(kindNamed('')).toBeUndefined()
   })

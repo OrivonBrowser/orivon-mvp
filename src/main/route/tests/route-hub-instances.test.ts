@@ -1,0 +1,128 @@
+// An integration's host may be on a route its offering site does not have: an instance on a tunnel's route (`routeVia`), and a network node,
+// whose route the person's setting for nodes decides (`hostKindOf`).
+
+import { afterEach, describe, expect, it } from 'vitest'
+import type { RouteProvider } from '../../../broker/route/provider.js'
+import type { RouteTarget } from '../../../broker/route/table.js'
+import { integrationIdentityKey, integrationOf } from '../integration-identity.js'
+import { createRouteHub } from '../route-hub.js'
+import type { RouteHub, RouteHubOptions } from '../route-hub.js'
+import { RouteStore } from '../route-store.js'
+
+const SITE = 'https://node.example'
+const NODE = 'integration:https://node.example#btc'
+const SIBLING = 'integration:https://node.example#ltc'
+const NYM_TARGET: RouteTarget = { host: 'nym.invalid', port: 0 }
+const PROXY: RouteTarget = { host: '127.0.0.1', port: 9050 }
+
+const hubs: RouteHub[] = []
+afterEach(async () => { for (const hub of hubs.splice(0)) await hub.dispose() })
+
+function setup (extra: Partial<RouteHubOptions> = {}, proxy: RouteTarget | undefined = PROXY) {
+  const store = new RouteStore(null)
+  const built: Array<{ key: string, target: RouteTarget }> = []
+  const hub = createRouteHub({
+    store,
+    targetOf: (kind) => kind === 'nym' ? NYM_TARGET : proxy,
+    defaultKind: () => 'socks5',
+    providerFor: (key, target) => {
+      built.push({ key, target })
+      return { connect: async () => { throw new Error(`fake provider for ${key}`) } } satisfies RouteProvider
+    },
+    ...extra
+  })
+  hubs.push(hub)
+  return { store, hub, built }
+}
+
+const identityOf = (principal: string): string => integrationIdentityKey(integrationOf(principal)!)
+
+describe('an instance on a tunnel\'s route', () => {
+  it('goes through that tunnel whatever route its offering site has, and signs in as the integration itself', () => {
+    const { hub, store, built } = setup()
+    expect(hub.routeFor(NODE)).toBeUndefined()
+
+    expect(hub.routeVia('nym')(NODE)).toBeDefined()
+    expect(built.at(-1)).toEqual({ key: identityOf(NODE), target: NYM_TARGET })
+
+    store.setEntry(SITE, 'socks5')
+    expect(hub.routeVia('nym')(NODE)).toBeDefined()
+    expect(built.at(-1)?.target).toEqual(NYM_TARGET)
+    expect(hub.routeVia('socks5')(NODE)).toBeDefined()
+    expect(built.at(-1)).toEqual({ key: identityOf(NODE), target: PROXY })
+  })
+
+  it('is one route for one integration and another for a sibling declaration, so they never share a circuit', () => {
+    const { hub } = setup()
+    const via = hub.routeVia('nym')
+    expect(via(NODE)).toBe(via(NODE))
+    expect(via(SIBLING)).not.toBe(via(NODE))
+  })
+
+  it('refuses, never goes direct, when the tunnel has no address, and for anything that is not an integration', async () => {
+    const { hub } = setup({}, undefined)
+    const route = hub.routeVia('socks5')(NODE)
+    expect(route).toBeDefined()
+    await expect(route?.provider.connect('x.test', 443, new AbortController().signal)).rejects.toThrow()
+    const foreign = hub.routeVia('nym')(SITE)
+    expect(foreign).toBeDefined()
+    await expect(foreign?.provider.connect('x.test', 443, new AbortController().signal)).rejects.toThrow()
+  })
+
+  it('leaves directly only for the tunnel integration that is the tunnel, matched by its exact principal', () => {
+    const { hub } = setup({ activeTunnelPrincipal: (kind) => kind === 'integration' ? NODE : undefined })
+    expect(hub.routeVia('integration')(NODE)).toBeUndefined()
+    expect(hub.routeVia('integration')(SIBLING)).toBeDefined()
+    expect(hub.routeVia('nym')(NODE)).toBeDefined()
+  })
+
+  it('goes by the built-in tunnel that carries the third-party tunnel while none is active', () => {
+    const { hub, built } = setup({ activeTunnelPrincipal: () => undefined, thirdPartyPending: () => false })
+    hub.routeVia('integration')(NODE)
+    expect(built.at(-1)?.target).toEqual(PROXY)
+  })
+})
+
+describe('the person\'s setting for nodes decides the route of a network node\'s host', () => {
+  const asNode = { nodeHost: (principal: string) => principal === NODE }
+
+  it('leaves directly unless the whole browser is on a tunnel and the nodes were asked to follow it, whatever its site\'s own entry says', () => {
+    let nodes = false
+    let everywhere = false
+    const { hub, store } = setup({ ...asNode, nodesFollow: () => nodes, everywhere: () => everywhere })
+    store.setEntry(SITE, 'nym')
+    expect(hub.hostKindOf(NODE)).toBeUndefined()
+    expect(hub.routeFor(NODE)).toBeUndefined()
+
+    everywhere = true
+    expect(hub.hostKindOf(NODE)).toBeUndefined()
+    expect(hub.routeFor(NODE)).toBeUndefined()
+
+    nodes = true
+    expect(hub.hostKindOf(NODE)).toBe('socks5')
+    expect(hub.routeFor(NODE)).toBeDefined()
+
+    everywhere = false
+    expect(hub.hostKindOf(NODE)).toBeUndefined()
+  })
+
+  it('follows the default tunnel the setting names, as the built-in nodes did, and its tunnel integration when that is the default', () => {
+    const { hub, built } = setup({ ...asNode, nodesFollow: () => true, everywhere: () => true, defaultKind: () => 'nym' })
+    expect(hub.hostKindOf(NODE)).toBe('nym')
+    hub.routeFor(NODE)
+    expect(built.at(-1)).toEqual({ key: identityOf(NODE), target: NYM_TARGET })
+  })
+
+  it('leaves an integration that is no node where its offering origin goes, and never reads the setting for it', () => {
+    const { hub, store } = setup({ ...asNode, nodesFollow: () => true, everywhere: () => false })
+    expect(hub.hostKindOf(SIBLING)).toBeUndefined()
+    store.setEntry(SITE, 'nym')
+    expect(hub.hostKindOf(SIBLING)).toBe('nym')
+    expect(hub.hostKindOf(NODE)).toBeUndefined()
+  })
+
+  it('says nothing for a key that is not an integration', () => {
+    const { hub } = setup({ ...asNode, nodesFollow: () => true, everywhere: () => true })
+    expect(hub.hostKindOf(SITE)).toBeUndefined()
+  })
+})

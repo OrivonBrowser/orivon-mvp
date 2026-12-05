@@ -26,12 +26,19 @@ import { INTEGRATION_HOST_NET_PORT_CHANNEL } from '../channels.js'
 
 /** What a host may ask for: the control methods of a page's `orivon.net`, each answered by the broker under the host's principal. */
 const METHODS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.udpBind', 'net.listen', 'net.listenSecure', 'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'])
+/** What a switched-off integration is refused: every call that opens a socket or a listener or asks the network a question. Ending or tuning what it already holds stays answerable. */
+const OPENS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.udpBind', 'net.listen', 'net.listenSecure'])
 
 export interface HostNetDeps {
   /** The integration this host runs for, as the pool bound it to the host. */
   readonly principal: Principal
   /** The host's main frame now, or null once the document is gone. The only frame a request is taken from and a port is given to. */
   readonly mainFrame: () => PortDeliveryFrame | null
+  /**
+   * Whether the integration may run now, read at every request: the person has it off, or its rows are gone, and nothing it asks to open is served, whatever grants the broker holds for it and
+   * whether its host has left yet. The check does not depend on the host ending.
+   */
+  readonly runs: () => boolean
   /** The broker's net methods, each taking the principal in place of an origin. */
   readonly net: Pick<Broker['net'], 'connect' | 'connectSecure' | 'lookup' | 'udpBind' | 'listen' | 'listenSecure'>
   readonly createPortPair: () => PortPair
@@ -109,6 +116,7 @@ export function createHostNet (deps: HostNetDeps): HostNet {
       if (event.senderFrame === null || event.senderFrame !== mainFrame()) return { id: envelope.id, ok: false, code: 'denied', message: 'no authenticated host for this frame' }
       const { method } = envelope
       if (!METHODS.has(method)) return { id: envelope.id, ok: false, code: 'invalid', message: `unknown control method: ${method}` }
+      if (OPENS.has(method) && !deps.runs()) return { id: envelope.id, ok: false, code: 'denied', message: 'this integration is off' }
       if (!(await admitControlCall(deps.limiter, principal, method))) return { id: envelope.id, ok: false, code: 'limit', message: 'this integration is calling too frequently; wait and retry' }
       try {
         return { id: envelope.id, ok: true, result: await run(event, method as NetControlMethod, envelope.id, envelope.payload, envelope.timeoutMs) }

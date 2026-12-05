@@ -19,6 +19,8 @@ export interface SchemeRowSource {
   readonly name: string
   /** The site that offered the integration, as a person reads it; absent for one the browser carries. */
   readonly site?: string
+  /** Set when the integration's declaration reaches a node, a program on this computer (`reachesNode`): a website on a tunnel of its own is read through the row only while the nodes run through that tunnel. Absent: it reaches none. */
+  readonly reachesNode?: true
   /** The words the declaration gave the row, when it worded it: the source beside the badge, what loading through it proves or costs, the button that loads a site through it once, and the line under such a page. */
   readonly words?: SchemeRowWords
 }
@@ -46,12 +48,12 @@ export function acceptedRowSources (list: readonly unknown[] | undefined): Schem
   const kept: SchemeRowSource[] = []
   for (const candidate of list ?? []) {
     if (typeof candidate !== 'object' || candidate === null) continue
-    const { row, record, scheme, handle, name, site, words } = candidate as Record<string, unknown>
+    const { row, record, scheme, handle, name, site, words, reachesNode } = candidate as Record<string, unknown>
     if (!isRowId(row) || (BUILTIN_ROW_IDS as readonly string[]).includes(row) || typeof record !== 'string' || !(RECORD_TYPES as readonly string[]).includes(record) || typeof scheme !== 'string' || !WORD.test(scheme) || !isRowHandle(handle)) continue
     if (typeof name !== 'string' || name.length === 0 || name.length > 64 || (site !== undefined && (typeof site !== 'string' || site.length > 128))) continue
     if (kept.some((each) => each.row === row)) continue
     const worded = wordsOf(words)
-    kept.push({ row, record, scheme, handle, name, ...(typeof site === 'string' ? { site } : {}), ...(worded === undefined ? {} : { words: worded }) })
+    kept.push({ row, record, scheme, handle, name, ...(typeof site === 'string' ? { site } : {}), ...(reachesNode === true ? { reachesNode: true as const } : {}), ...(worded === undefined ? {} : { words: worded }) })
   }
   return kept
 }

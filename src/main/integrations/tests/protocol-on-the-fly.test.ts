@@ -1,11 +1,12 @@
 // The door a scope's host answers through, the sheet and the steps behind a page's link to a scheme its site serves for the pages it opens, and the ends of a scope.
 import { describe, expect, it } from 'vitest'
+import type { ProtocolIntegration } from '../../../contracts/index.js'
 import { createProtocolScopes } from '../../../integrations/protocol-scopes.js'
 import type { ProtocolScopes } from '../../../integrations/protocol-scopes.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import type { OnTheFly, OnTheFlyOffer } from '../on-the-fly.js'
-import { addToBrowserScheme, createProtocolOffer, protocolOfferQuestion, scopeToAdd, withProtocolScopes } from '../protocol-on-the-fly.js'
+import { addToBrowserScheme, createProtocolOffer, protocolOfferQuestion, protocolSummaryOf, scopeToAdd, withProtocolScopes } from '../protocol-on-the-fly.js'
 
 const ORIGIN = 'https://fixa.eth'
 const PRINCIPAL = 'integration:https://fixa.eth#fix'
@@ -86,6 +87,20 @@ describe('the door the verifier asks a scope\'s row through', () => {
     scopes.open({ ...site, declarationId: 'second', scheme: 'otherproto' }, 8)
     await door.reconcile()
     expect(scopes.live().map((scope) => scope.scheme)).toEqual(['otherproto'])
+  })
+})
+
+describe('what an offer says of a protocol declaration', () => {
+  const declared = (capabilities?: Record<string, unknown>): ProtocolIntegration => ({ type: 'protocol', id: 'fix', name: 'Fixture protocol', schemes: ['fixproto'], followsNames: true, loadingScreen: { title: 'Reading' }, ...(capabilities === undefined ? {} : { capabilities }) }) as unknown as ProtocolIntegration
+
+  it('says the schemes and the words, and that it reaches a program on this computer when it connects to a loopback port or listens on one', () => {
+    expect(protocolSummaryOf(declared())).toEqual({ schemes: ['fixproto'], followsNames: true, loadingScreen: { title: 'Reading' } })
+    expect(protocolSummaryOf(declared({ net: { tcp: { connect: ['localhost:24451'] } } }))).toMatchObject({ reachesNode: true })
+    expect(protocolSummaryOf(declared({ net: { tcp: { listen: { local: ['24451'] } } } }))).toMatchObject({ reachesNode: true })
+  })
+
+  it('says nothing of a node for a declaration that reaches public hosts only', () => {
+    expect(protocolSummaryOf(declared({ net: { https: { connect: ['gateway.example:443'] }, tcp: { connect: ['peer.example:443'] } } }))).not.toHaveProperty('reachesNode')
   })
 })
 
@@ -175,6 +190,15 @@ describe('a page\'s link to a scheme its site serves for the pages it opens', ()
     expect(scopes.scopeOfTab(tab.id)).toBeUndefined()
     expect(scopes.claims()[0]).toMatchObject({ scheme: 'fixproto', onlyFrom: 'fixa.eth', loadingScreen: { title: 'Reading' } })
     expect(ended).toEqual([ORIGIN])
+  })
+
+  it('claims the scheme as one that reaches a node when the offer says so, and as no such claim when it does not', async () => {
+    const reaching = rig({ offers: [offer({ protocol: { schemes: ['fixproto'], reachesNode: true } })] })
+    expect(await reaching.flow.offer('fixproto', 'fixproto://hello', { tab: reaching.tab, origin: ORIGIN })).toBe(true)
+    expect(reaching.scopes.claims()[0]).toMatchObject({ scheme: 'fixproto', reachesNode: true })
+    const plain = rig()
+    expect(await plain.flow.offer('fixproto', 'fixproto://hello', { tab: plain.tab, origin: ORIGIN })).toBe(true)
+    expect(plain.scopes.claims()[0]).not.toHaveProperty('reachesNode')
   })
 
   it('does not ask again for a choice kept for exactly the declaration the site makes now', async () => {

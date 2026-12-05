@@ -7,8 +7,9 @@ import type { Integration } from '../../../contracts/index.js'
 import type { InstallRunner, InstallRunResult } from '../../integrations/install-runner.js'
 import { createRig, sha256, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
-import { createPreinstallRecord } from '../record.js'
+import { MAX_CUT_SHORT, MAX_PREINSTALL_TRIES, createPreinstallRecord } from '../record.js'
 import { createPreinstaller } from '../run.js'
+import type { PreinstalledSite } from '../sites.js'
 import { readPacketFolder } from '../store.js'
 import type { PreinstallDeps } from '../run.js'
 import { listedFrom } from './site-fixture.js'
@@ -59,14 +60,14 @@ describe('adding the sites a build lists', () => {
     record.start(ORIGIN)
     expect(await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
     expect(requests).toHaveLength(1)
-    expect(record.triesOf(ORIGIN)).toBe(2)
+    expect(record.triesOf(ORIGIN)).toBe(1)
   })
 
   it('does not try it a fourth time, and the third try says in its report that it will not be tried again', async () => {
-    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'bundle-unavailable', words: 'Not now.' }] }
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'module-hash', words: 'Not this file.' }] }
     const { base, requests, problems, record } = setup(refusal)
     const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
-    for (const _ of [1, 2, 3]) expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-bundle-unavailable' }])
+    for (const _ of [1, 2, 3]) expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-module-hash' }])
     expect(await preinstaller.run()).toEqual([])
     expect(requests).toHaveLength(3)
     expect(record.triesOf(ORIGIN)).toBe(3)
@@ -78,10 +79,10 @@ describe('adding the sites a build lists', () => {
   })
 
   it('stops trying once a later try adds the site, and then never adds it again', async () => {
-    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'bundle-unavailable', words: 'Not now.' }] }
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'module-hash', words: 'Not this file.' }] }
     const { base, requests, answer, record } = setup(refusal)
     const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
-    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-bundle-unavailable' }])
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-module-hash' }])
     answer.result = installed
     expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
     expect(await preinstaller.run()).toEqual([])
@@ -121,9 +122,9 @@ describe('adding the sites a build lists', () => {
     expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:cancelled', 'preinstall-refused:cancelled'])
   })
 
-  it('names in a report, once, a site whose three tries were all cut short, and does not try it', async () => {
+  it('names in a report, once, a site whose tries were all cut short, and does not try it', async () => {
     const { base, problems, requests, record } = setup()
-    for (const _ of [1, 2, 3]) record.start(ORIGIN)
+    for (let start = 0; start < MAX_CUT_SHORT; start++) record.start(ORIGIN)
     const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
     expect(await preinstaller.run()).toEqual([])
     expect(await preinstaller.run()).toEqual([])
@@ -198,13 +199,13 @@ describe('the extensions a site carries follow the default profile', () => {
 
 describe('a site that is not added', () => {
   it('is reported with the site and the reason, and recorded with that reason', async () => {
-    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'bundle-unavailable', words: 'Not now.' }] }
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'module-hash', words: 'Not this file.' }] }
     const { base, problems, record } = setup(refusal)
     const results = await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()
-    expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-bundle-unavailable' }])
-    expect(problems).toEqual([expect.objectContaining({ area: 'integration', code: 'preinstall-refused:bundle-unavailable', summary: expect.stringContaining('app.example.com') as string, detail: `${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts` })])
-    expect(problems[0]?.summary).toContain('Not now.')
-    expect(record.outcomeOf(ORIGIN)).toBe('refused-bundle-unavailable')
+    expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-module-hash' }])
+    expect(problems).toEqual([expect.objectContaining({ area: 'integration', code: 'preinstall-refused:module-hash', summary: expect.stringContaining('app.example.com') as string, detail: `${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts` })])
+    expect(problems[0]?.summary).toContain('Not this file.')
+    expect(record.outcomeOf(ORIGIN)).toBe('refused-module-hash')
     expect(record.mayTry(ORIGIN)).toBe(true)
   })
 
@@ -255,5 +256,69 @@ describe('a site that is not added', () => {
     expect(results.map((result) => result.outcome)).toEqual(['refused-error', 'refused-error'])
     expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:error', 'preinstall-refused:error'])
     expect(requests).toHaveLength(2)
+  })
+})
+
+describe('a try that says nothing about the site', () => {
+  const stopped = (reason?: string): InstallRunResult => ({ outcome: 'refused', refusals: [{ code: 'node-not-started', words: 'Orivon could not start it.', ...(reason === undefined ? {} : { detail: reason }) }] })
+
+  it('is not counted, so the site is tried at every start however many there are, and is added by the first that gets through', async () => {
+    const { base, requests, record, answer } = setup(stopped('restarting'))
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    for (let start = 1; start <= MAX_PREINSTALL_TRIES * 3; start++) expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-node-not-started' }])
+    expect(requests).toHaveLength(MAX_PREINSTALL_TRIES * 3)
+    expect(record.triesOf(ORIGIN)).toBe(0)
+    expect(record.mayTry(ORIGIN)).toBe(true)
+    answer.result = installed
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(record.triesOf(ORIGIN)).toBe(1)
+    expect(record.mayTry(ORIGIN)).toBe(false)
+  })
+
+  it('carries the reason the host gave into the report, which says the refusal is not counted', async () => {
+    const { base, problems } = setup(stopped('the host of the node did not open: page did not load'))
+    await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()
+    expect(problems).toEqual([expect.objectContaining({ code: 'preinstall-refused:node-not-started', summary: expect.stringContaining('Orivon could not start it.') as string })])
+    expect(problems[0]?.detail).toBe(`${ORIGIN}: it does not count as one of its 3 tries, so it is tried again. Why: the host of the node did not open: page did not load`)
+  })
+
+  it('keeps the reason to what a report can hold, and names the try as counted when the refusal is about the site', async () => {
+    const long = 'x'.repeat(2_000)
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'conformance-failed', words: 'It failed its tests.', detail: long }] }
+    const { base, problems } = setup(refusal)
+    await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()
+    expect(problems[0]?.detail).toBe(`${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts. Why: ${'x'.repeat(300)}`)
+  })
+
+  it('is a lasting one when any refusal of the try is about the site: it counts, and the report names that refusal', async () => {
+    const mixed: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'node-not-started', words: 'Orivon could not start it.' }, { code: 'module-hash', words: 'Not this file.' }] }
+    const { base, problems, record } = setup(mixed)
+    expect(await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()).toEqual([{ origin: ORIGIN, outcome: 'refused-module-hash' }])
+    expect(record.triesOf(ORIGIN)).toBe(1)
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:module-hash'])
+  })
+
+  it('is not counted when the install was stopped either', async () => {
+    const { base, record } = setup({ outcome: 'cancelled' })
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    for (let start = 1; start <= MAX_PREINSTALL_TRIES + 1; start++) await preinstaller.run()
+    expect(record.triesOf(ORIGIN)).toBe(0)
+    expect(record.mayTry(ORIGIN)).toBe(true)
+  })
+
+  it('is tried once more by `again`, which leaves every other site alone: the one added and the one refused for a lasting reason', async () => {
+    const { base, requests, record } = setup()
+    const listed = await listedFrom(rig(), ['trade'])
+    const at = (address: string) => ({ ...listed, site: { ...listed.site, address, folder: address } })
+    const outcomes: Record<string, InstallRunResult> = { 'done.example': installed, 'lasting.example': { outcome: 'refused', refusals: [{ code: 'module-hash', words: 'Not this file.' }] }, 'passing.example': stopped() }
+    const runnerFor = (site: PreinstalledSite): InstallRunner => ({ install: async (request) => { requests.push(request); return outcomes[site.address] ?? installed } })
+    const preinstaller = createPreinstaller({ ...base, runnerFor, sites: [at('done.example'), at('lasting.example'), at('passing.example')] })
+    expect((await preinstaller.run()).map((result) => result.outcome)).toEqual(['installed', 'refused-module-hash', 'refused-node-not-started'])
+    expect(requests).toHaveLength(3)
+    outcomes['passing.example'] = installed
+    expect(await preinstaller.again()).toEqual([{ origin: 'https://passing.example', outcome: 'installed' }])
+    expect(requests).toHaveLength(4)
+    expect(record.outcomeOf('https://lasting.example')).toBe('refused-module-hash')
+    expect(await preinstaller.again()).toEqual([])
   })
 })

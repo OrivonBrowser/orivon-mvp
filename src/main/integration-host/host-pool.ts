@@ -1,8 +1,11 @@
-// The sealed hosts that are live, one per hosted declaration, and the rules for which sleeps. There is no limit on how many run: a start is
-// never refused for room, and a machine short of memory puts one on-demand host to sleep at a time. No Electron: what makes a host and
-// what reads the machine's memory are injected, so the pressure rule, the private-window rule and the end of a host run under plain vitest.
+// The sealed hosts that are live, one per hosted declaration and route, and the rules for which sleeps. A declaration's own host runs on the route
+// its offering site has; a tunnel's websites are served by a second instance of the host, on that tunnel's route, which starts at the first call
+// that needs it. There is no limit on how many run: a start is never refused for room, and a machine short of memory puts one on-demand host to
+// sleep at a time. No Electron: what makes a host and what reads the machine's memory are injected, so the pressure rule, the private-window rule
+// and the end of a host run under plain vitest.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { ComponentLaunch } from './component-launch.js'
 import type { HostSource } from './host-handler.js'
 import { HostSupervisor } from './host-process.js'
@@ -18,9 +21,17 @@ export const hostKindOf = (spec: Pick<HostSpec, 'component'>): HostKind => spec.
 /** How long an exit is waited for, when a host is put to sleep or ended, before the wait is given up. */
 export const EXIT_WAIT_MS = 10_000
 
+/** The key the pool files a host under: the declaration's own host is its principal, an instance on a tunnel's route the principal and that route. */
+export const hostIdOf = (principal: Principal, route?: TunnelKind): string => route === undefined ? principal : `${principal} via ${route}`
+
 /** What starts one host: the declaration it runs for and the files it is allowed to read. */
 export interface HostSpec {
   readonly principal: Principal
+  /**
+   * The tunnel this instance's own requests leave by, whatever route its offering site has; absent for the declaration's own host, which takes
+   * its offering site's. Only an installed integration has an instance on a route, and one never runs in the background.
+   */
+  readonly route?: TunnelKind
   readonly origin: string
   readonly declarationId: string
   /**
@@ -62,6 +73,8 @@ export type AcquireResult =
 /** One host the pool holds. */
 export interface HostReading {
   readonly principal: Principal
+  /** The tunnel of its route, for an instance that runs on one; absent for the declaration's own host. */
+  readonly route?: TunnelKind
   readonly kind: HostKind
   /** Whether it keeps running with no tab of its site open. */
   readonly background: boolean
@@ -89,12 +102,12 @@ export interface HostPoolDeps {
   readonly privateSession: boolean
   readonly fork: (spec: HostSpec) => HostProcessAdapter
   /** Whether the host of `principal` is carrying work that sleeping it would cut off; such a host is never the one put to sleep. */
-  readonly busy?: (principal: Principal) => boolean
+  readonly busy?: (principal: Principal, route?: TunnelKind) => boolean
   /** Takes everything the declaration's session holds, of every kind. `kind` is the host's own when the pool holds one, else absent (the installed integration being removed). */
   readonly clearStorage: (origin: string, declarationId: string, kind?: HostSpec['kind']) => Promise<void>
-  readonly onMessage?: (principal: Principal, message: HostMessage) => void
-  /** Told of each host's life, whether the host was started by an acquire or by the supervisor's restart. */
-  readonly onEvent?: (principal: Principal, event: HostEvent) => void
+  readonly onMessage?: (principal: Principal, message: HostMessage, route?: TunnelKind) => void
+  /** Told of each host's life, whether the host was started by an acquire or by the supervisor's restart; `route` is the instance's, absent for the declaration's own host. */
+  readonly onEvent?: (principal: Principal, event: HostEvent, route?: TunnelKind) => void
   readonly log?: (message: string) => void
   readonly now?: () => number
   readonly setTimer?: (callback: () => void, ms: number) => unknown
@@ -111,31 +124,43 @@ export interface HostPoolDeps {
 
 export interface HostPool {
   /**
-   * Makes sure the host of `principal` runs. A start is never refused for room, whatever the number of hosts that run. `resolve` runs
-   * once the pool's turn comes, so it reads what is true then and never what was true when the call was made; null answers `unknown`.
-   * Resolves when the document is up and holds its channel.
+   * Makes sure the host of `principal` runs, on `route` when one is given (an instance beside the declaration's own host). A start is
+   * never refused for room, whatever the number of hosts that run. `resolve` runs once the pool's turn comes, so it reads what is true
+   * then and never what was true when the call was made; null answers `unknown`. Resolves when the document is up and holds its channel.
    */
-  acquire: (principal: Principal, resolve: () => HostSpec | null) => Promise<AcquireResult>
+  acquire: (principal: Principal, resolve: () => HostSpec | null, route?: TunnelKind) => Promise<AcquireResult>
   /** Marks the host as just used, for the order hosts are put to sleep in. */
-  touch: (principal: Principal) => void
+  touch: (principal: Principal, route?: TunnelKind) => void
   /**
-   * Puts the host of `principal` to sleep: its process exits, nothing counts as a crash and nothing starts it again, and a later
-   * acquire starts a new one. Its session keeps what it stored. Resolves once the process has left; rejects when it does not
-   * leave in time. Does nothing for a principal with no host, or one being ended.
+   * Puts the host of `principal` (on `route`, when one is given) to sleep: its process exits, nothing counts as a crash and nothing starts
+   * it again, and a later acquire starts a new one. Its session keeps what it stored. Resolves once the process has left; rejects when it
+   * does not leave in time. Does nothing for a principal with no host, or one being ended.
    */
-  sleep: (principal: Principal) => Promise<void>
+  sleep: (principal: Principal, route?: TunnelKind) => Promise<void>
   /**
-   * Ends the host of `principal` for good: stops its supervisor (a bare kill would restart it), waits for the process to exit,
-   * clears every kind of data of its session, and forgets it, so a later host of the same declaration starts new and empty.
-   * Clears the session when there is no host too. Rejects when the exit does not come. With `kind`, a host of the other kind is left
-   * alone (an installed integration is not the on-the-fly one of the same declaration).
+   * Puts to sleep every instance of `principal` (of every principal, when none is given) that runs on a route of its own, leaving the declaration's own host: a tunnel moved. Like `sleepAtOnce` it does not queue behind the pool's turn,
+   * so each instance's process is told to leave in the same tick and none goes on running on the route it had while a start waits. Resolves once each has left.
+   */
+  sleepRoutes: (principal?: Principal) => Promise<void>
+  /**
+   * `sleep` for every host of `principal`, the declaration's own and each instance on a route, that must stop now: it does not queue behind the pool's turn (a start that is waiting for a document, a memory check),
+   * so each host's process is told to leave in the same tick. For an integration that was switched off. A later acquire reads what is true then and starts nothing for a principal that may not run.
+   */
+  sleepAtOnce: (principal: Principal) => Promise<void>
+  /**
+   * Ends the hosts of `principal`, the declaration's own and every instance on a route, for good: stops each supervisor (a bare kill
+   * would restart it), waits for the processes to exit, clears every kind of data of their sessions, and forgets them, so a later host
+   * of the same declaration starts new and empty. Clears the sessions when there is no host too. Rejects when an exit does not come.
+   * With `kind`, a host of the other kind is left alone (an installed integration is not the on-the-fly one of the same declaration).
    */
   end: (principal: Principal, kind?: HostSpec['kind']) => Promise<void>
   /** The principal whose host holds the main end `port` of its channel. The channel takes who is speaking from here, never from a message. */
   principalOfPort: (port: HostPort) => Principal | undefined
-  /** The adapter of the process that runs the host of `principal` now, if one does. */
-  adapterOf: (principal: Principal) => HostProcessAdapter | undefined
-  /** The principals whose host holds a view now. */
+  /** The route of the instance that holds the main end `port`: undefined for the declaration's own host and for a port no host holds (`principalOfPort` says which). */
+  routeOfPort: (port: HostPort) => TunnelKind | undefined
+  /** The adapter of the process that runs the host of `principal` (the instance on `route`, when one is given) now, if one does. */
+  adapterOf: (principal: Principal, route?: TunnelKind) => HostProcessAdapter | undefined
+  /** The principals whose host holds a view now, each once, whatever number of instances it has. */
   live: () => readonly Principal[]
   /**
    * Reads the machine's free memory once and, when it is below the line, puts to sleep the on-demand host used longest ago that may sleep
@@ -191,7 +216,7 @@ function absentHost (): HostProcessAdapter {
 export function createHostPool (deps: HostPoolDeps): HostPool {
   const now = deps.now ?? Date.now
   const exitWaitMs = deps.exitWaitMs ?? EXIT_WAIT_MS
-  const entries = new Map<Principal, Entry>()
+  const entries = new Map<string, Entry>()
   const endings = new Map<Principal, Promise<void>>()
   let tail: Promise<unknown> = Promise.resolve()
   let closed = false
@@ -205,6 +230,10 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
 
   let lastSlept: SleepNote | undefined
 
+  /** The hosts of `principal`: its own and every instance on a route. */
+  const entriesOf = (principal: Principal): Entry[] => [...entries.values()].filter((entry) => entry.spec.principal === principal)
+  const nameOf = (entry: Entry): string => entry.spec.route === undefined ? entry.spec.principal : `${entry.spec.principal} on ${entry.spec.route}`
+
   const holdsView = (entry: Entry): boolean => entry.adapter !== undefined && !entry.adapter.exited
   const wantsToRun = (entry: Entry): boolean => entry.supervisor.processInfo() !== undefined || entry.supervisor.restarting
   const counts = (entry: Entry): boolean => holdsView(entry) || wantsToRun(entry)
@@ -214,7 +243,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     const gone = new Promise<void>((resolve) => { entry.exitWaiters.push(resolve) })
     let timer: unknown
     const late = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => { reject(new Error(`the host of ${entry.spec.principal} did not exit`)) }, exitWaitMs)
+      timer = setTimeout(() => { reject(new Error(`the host of ${nameOf(entry)} did not exit`)) }, exitWaitMs)
     })
     try {
       await Promise.race([gone, late])
@@ -237,7 +266,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
         fork: () => {
           const fresh = entry.fresh ?? entry.resolve()
           entry.fresh = undefined
-          if (fresh === null || fresh.principal !== entry.spec.principal) {
+          if (fresh === null || fresh.principal !== entry.spec.principal || fresh.route !== entry.spec.route) {
             // Gone since the host last started (switched off, revoked): nothing restarts it, and a later acquire starts it afresh.
             queueMicrotask(() => { entry.supervisor.idle() })
             return absentHost()
@@ -250,9 +279,9 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
             entry.exitCode = code
             if (entry.adapter === adapter) entry.adapter = undefined
             for (const wake of entry.exitWaiters.splice(0)) wake()
-            deps.onEvent?.(entry.spec.principal, { kind: 'exit' })
+            deps.onEvent?.(entry.spec.principal, { kind: 'exit' }, entry.spec.route)
           })
-          adapter.opened.then((opened) => { if (opened.ok) deps.onEvent?.(entry.spec.principal, { kind: 'up' }) }).catch((error: unknown) => { deps.log?.(`[integration-host] ${entry.spec.principal}: a listener of its start failed: ${String(error)}`) })
+          adapter.opened.then((opened) => { if (opened.ok) deps.onEvent?.(entry.spec.principal, { kind: 'up' }, entry.spec.route) }).catch((error: unknown) => { deps.log?.(`[integration-host] ${nameOf(entry)}: a listener of its start failed: ${String(error)}`) })
           return adapter
         },
         config: () => ({}),
@@ -260,10 +289,10 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           down: (reason, restarting) => {
             // A test host the pool ended once the install's check was done leaves with code 0: that is the check finishing, not a host that stopped. One that crashed still says so.
             const checkDone = entry.spec.kind === 'install-check' && entry.stopping && entry.exitCode === 0
-            if (!checkDone) deps.log?.(`[integration-host] ${entry.spec.principal}: ${reason}${restarting ? '; it will be started again' : ''}`)
-            deps.onEvent?.(entry.spec.principal, { kind: 'down', reason, restarting })
+            if (!checkDone) deps.log?.(`[integration-host] ${nameOf(entry)}: ${reason}${restarting ? '; it will be started again' : ''}`)
+            deps.onEvent?.(entry.spec.principal, { kind: 'down', reason, restarting }, entry.spec.route)
           },
-          message: (message) => { deps.onMessage?.(entry.spec.principal, message) }
+          message: (message) => { deps.onMessage?.(entry.spec.principal, message, entry.spec.route) }
         },
         ...(deps.setTimer === undefined ? {} : { setTimer: deps.setTimer }),
         now
@@ -278,11 +307,11 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
    * again would hold every start back for nothing). A host in the middle of answering a call is not told apart.
    */
   const sleepOne = async (memory: MemoryReading): Promise<Principal | undefined> => {
-    const candidates = [...entries.values()].filter((entry) => holdsView(entry) && wantsToRun(entry) && !entry.stopping && !entry.spec.background && deps.busy?.(entry.spec.principal) !== true)
+    const candidates = [...entries.values()].filter((entry) => holdsView(entry) && wantsToRun(entry) && !entry.stopping && !entry.spec.background && deps.busy?.(entry.spec.principal, entry.spec.route) !== true)
     const victim = candidates.sort((a, b) => a.lastUsed - b.lastUsed)[0]
     if (victim === undefined) return undefined
     lastSlept = { kind: hostKindOf(victim.spec), freeMb: memory.freeMb, lineMb: memory.lineMb }
-    deps.log?.(`[integration-host] ${victim.spec.principal} is put to sleep: ${String(memory.freeMb)} MB of memory is free, under the ${String(memory.lineMb)} MB line`)
+    deps.log?.(`[integration-host] ${nameOf(victim)} is put to sleep: ${String(memory.freeMb)} MB of memory is free, under the ${String(memory.lineMb)} MB line`)
     victim.supervisor.idle()
     try {
       await exited(victim)
@@ -299,14 +328,19 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     return await inTurn(async () => await sleepOne(memory))
   }
 
-  const acquireNow = async (principal: Principal, resolve: () => HostSpec | null): Promise<AcquireResult> => {
+  const acquireNow = async (principal: Principal, resolve: () => HostSpec | null, route?: TunnelKind): Promise<AcquireResult> => {
     if (closed) return refused('closed')
     await endings.get(principal)
     const spec = resolve()
     if (spec === null) return refused('unknown')
     if (spec.principal !== principal) throw new Error('a host was resolved for another principal than the one asked for')
+    if (spec.route !== route) throw new Error('a host was resolved for another route than the one asked for')
+    // An instance on a route is the installed integration's alone, and never the one that keeps running with no tab open.
+    if (route !== undefined && spec.kind !== 'installed') return refused('unknown')
+    if (route !== undefined && spec.background) throw new Error('an instance on a route does not run in the background')
     if (deps.privateSession && spec.kind === 'installed' && !spec.allowedInPrivate) return refused('private-window')
-    let entry = entries.get(principal)
+    const id = hostIdOf(principal, route)
+    let entry = entries.get(id)
     if (entry?.stopping === true) return refused('ending')
     // A host of the other kind (the site's own copy, once the integration is installed) leaves, its session cleared, before this one starts.
     if (entry !== undefined && entry.spec.kind !== spec.kind) {
@@ -315,7 +349,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     }
     if (entry === undefined) {
       entry = make(spec, resolve)
-      entries.set(principal, entry)
+      entries.set(id, entry)
     }
     entry.lastUsed = now()
     if (!wantsToRun(entry)) {
@@ -340,29 +374,36 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     return { ok: false, reason: 'failed', detail: opened.reason }
   }
 
-  const sleepNow = async (principal: Principal): Promise<void> => {
-    const entry = entries.get(principal)
+  const sleepNow = async (principal: Principal, route?: TunnelKind): Promise<void> => {
+    const entry = entries.get(hostIdOf(principal, route))
     if (entry === undefined || entry.stopping || endings.has(principal)) return
     entry.supervisor.idle()
     await exited(entry)
   }
 
+  const sleepRoutesNow = async (principal?: Principal): Promise<void> => {
+    const instances = [...entries.values()].filter((entry) => entry.spec.route !== undefined && (principal === undefined || entry.spec.principal === principal) && !entry.stopping && !endings.has(entry.spec.principal))
+    for (const entry of instances) entry.supervisor.idle()
+    await Promise.all(instances.map(async (entry) => { await exited(entry) }))
+  }
+
   const end = async (principal: Principal, kind?: HostSpec['kind']): Promise<void> => {
     const parsed = parsePrincipal(principal)
     if (parsed?.kind !== 'integration') throw new Error('only an integration has a host')
-    const present = entries.get(principal)
-    if (kind !== undefined && present !== undefined && present.spec.kind !== kind) return
+    const present = entriesOf(principal)
+    if (kind !== undefined && present.some((entry) => entry.spec.kind !== kind)) return
     const running = endings.get(principal)
     if (running !== undefined) return await running
     const work = (async () => {
-      const entry = entries.get(principal)
-      if (entry !== undefined) {
+      const held = entriesOf(principal)
+      for (const entry of held) {
         entry.stopping = true
         entry.supervisor.stop()
-        await exited(entry)
       }
-      await deps.clearStorage(parsed.origin, parsed.declarationId, entry?.spec.kind ?? kind)
-      entries.delete(principal)
+      await Promise.all(held.map(async (entry) => { await exited(entry) }))
+      // The declaration's own host and every instance share a kind, so one clear covers the sessions of all of them.
+      await deps.clearStorage(parsed.origin, parsed.declarationId, held[0]?.spec.kind ?? kind)
+      for (const entry of held) entries.delete(hostIdOf(entry.spec.principal, entry.spec.route))
     })().finally(() => { endings.delete(principal) })
     endings.set(principal, work)
     return await work
@@ -377,22 +418,25 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
   }, MEMORY_CHECK_MS)
 
   return {
-    acquire: async (principal, resolve) => await inTurn(async () => await acquireNow(principal, resolve)),
-    touch: (principal) => {
-      const entry = entries.get(principal)
+    acquire: async (principal, resolve, route) => await inTurn(async () => await acquireNow(principal, resolve, route)),
+    touch: (principal, route) => {
+      const entry = entries.get(hostIdOf(principal, route))
       if (entry !== undefined) entry.lastUsed = now()
     },
-    sleep: async (principal) => { await inTurn(async () => { await sleepNow(principal) }) },
+    sleep: async (principal, route) => { await inTurn(async () => { await sleepNow(principal, route) }) },
+    sleepRoutes: async (principal) => { await sleepRoutesNow(principal) },
+    sleepAtOnce: async (principal) => { await Promise.all([sleepNow(principal), sleepRoutesNow(principal)]) },
     end,
     principalOfPort: (port) => [...entries.values()].find((entry) => entry.adapter?.port === port)?.spec.principal,
-    adapterOf: (principal) => {
-      const entry = entries.get(principal)
+    routeOfPort: (port) => [...entries.values()].find((entry) => entry.adapter?.port === port)?.spec.route,
+    adapterOf: (principal, route) => {
+      const entry = entries.get(hostIdOf(principal, route))
       return entry !== undefined && holdsView(entry) ? entry.adapter : undefined
     },
-    live: () => [...entries.values()].filter(holdsView).map((entry) => entry.spec.principal),
+    live: () => [...new Set([...entries.values()].filter(holdsView).map((entry) => entry.spec.principal))],
     checkMemory,
     reading: () => ({
-      hosts: [...entries.values()].filter(counts).map((entry): HostReading => ({ principal: entry.spec.principal, kind: hostKindOf(entry.spec), background: entry.spec.background, source: entry.spec.kind, state: holdsView(entry) ? 'live' : 'restarting' })),
+      hosts: [...entries.values()].filter(counts).map((entry): HostReading => ({ principal: entry.spec.principal, ...(entry.spec.route === undefined ? {} : { route: entry.spec.route }), kind: hostKindOf(entry.spec), background: entry.spec.background, source: entry.spec.kind, state: holdsView(entry) ? 'live' : 'restarting' })),
       ...(lastSlept === undefined ? {} : { lastSlept })
     }),
     shutdown: async () => {

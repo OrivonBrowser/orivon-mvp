@@ -1,12 +1,15 @@
 // The page's half of the one-time move of an earlier node into this one's storage. The browser lends the page the earlier node's files and its key's secret, sealed
 // for this page's principal (`orivonIntegration.secrets` opens it, nothing else does), under the paths of `host-offer-wire.ts`; the page copies the files into the
 // storage the node runs on, keeps the sealed secret where `secret.ts` reads it, and says what it holds, and only then does the browser let go of the earlier files.
-// A copy that does not finish leaves nothing behind, so the node starts empty and the earlier files are still where they were. An earlier node the browser cannot lend
-// yet is `waiting`, never `none`: `import-when-ready.ts` asks again, so the node is never started on empty storage beside an earlier node that is coming.
+// A copy that does not finish leaves nothing behind (not even the folders it made), and the earlier files are still where they were. An earlier node the browser cannot lend
+// yet is `waiting`, never `none`: `import-when-ready.ts` asks again, so the node is never started on empty storage beside an earlier node that is coming; and a carry that
+// `failed` leaves the node down in the same way, so that the next start asks again over empty storage and the identity and the pins are never orphaned by a fresh node.
 
 import type { WasiFs } from '@orivon/shim/wasi/context.js'
-import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, failedOf, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
+import { refusedBy } from '../../../integrations/offer-wait.js'
+import type { CarryFailure } from '../../../integrations/offer-wait.js'
 
 /** The name of the sealed key secret among the offered texts, which is also the name `secret.ts` reads it under. */
 export const KEY_SECRET_NAME = 'key-secret'
@@ -18,10 +21,12 @@ export interface ImportDeps {
   readonly fs: WasiFs
   readonly keep: (name: string, value: string) => void
   readonly forget: (name: string) => void
+  /** Told why one attempt failed, a closed code, just before it answers `failed`. */
+  readonly onFailure?: (why: CarryFailure) => void
 }
 
 /**
- * `none`: nothing was offered. `imported`: the files and the secret are here and the browser has them. `failed`: nothing was kept, and the browser was told.
+ * `none`: nothing was offered. `imported`: the files and the secret are here and the browser has them. `failed`: nothing was kept, and the browser was told, or the browser refused the carry itself.
  * `waiting`: the browser holds an earlier node it cannot lend yet; nothing was written and nothing was said, and the page asks again.
  */
 export type ImportOutcome = 'none' | 'imported' | 'failed' | 'waiting'
@@ -78,21 +83,38 @@ async function say (deps: ImportDeps, said: Imported): Promise<boolean> {
   }
 }
 
-/** Takes away everything one attempt wrote, so a failed attempt leaves the storage as it found it (empty). */
+const topOf = (path: string): string => path.includes('/') ? path.slice(0, path.indexOf('/')) : path
+
+/**
+ * Takes away everything one attempt wrote, so a failed attempt leaves the storage as it found it (empty). The attempt began on empty storage, so each offered path's top folder is
+ * the attempt's own: its files and the folders the copy made for them both go, or the next start would find the storage holding something and refuse to carry into it.
+ */
 async function undo (deps: ImportDeps, offered: Offered): Promise<void> {
-  for (const file of offered.files) await remove(deps.fs, file.path).catch(() => undefined)
+  for (const file of offered.files) await remove(deps.fs, topOf(file.path)).catch(() => undefined)
   for (const name of Object.keys(offered.values)) deps.forget(name)
   await remove(deps.fs, IMPORTING_MARK).catch(() => undefined)
 }
 
 /**
  * Reads what the browser offers, if it offers anything, and copies it in. Storage that already holds the node's own files and has no mark of an interrupted copy is
- * never written to: the answer is `failed`, so the browser keeps the earlier files and goes on without moving them.
+ * never written to: the answer is `failed`, the browser keeps the earlier files, and the node is not started over them. A failed attempt leaves the storage as it found it
+ * (empty), so the next start asks again.
  */
 export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
+  const failed = (why: CarryFailure): 'failed' => {
+    deps.onFailure?.(why)
+    return 'failed'
+  }
   const response = await deps.fetch(OFFER_INDEX).catch(() => undefined)
-  if (response === undefined || response.status === 404) return 'none'
+  // 404 is the door's only "none": a door that did not answer may be lending an earlier node, so the node is not started over it.
+  if (response === undefined) return failed('offer-unreadable')
+  if (response.status === 404) return 'none'
   if (response.status === OFFER_NOT_READY_STATUS && notReadyOf(await response.json().catch((): undefined => undefined))) return 'waiting'
+  // The browser kept the earlier node and said why: nothing is written, nothing is said back, and the node stays down.
+  if (response.status === OFFER_FAILED_STATUS) {
+    const why = failedOf(await response.json().catch((): undefined => undefined))
+    if (why !== undefined) return failed(refusedBy(why))
+  }
   let offered: Offered | undefined
   try {
     offered = response.ok ? offeredOf(await response.json()) : undefined
@@ -101,17 +123,19 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   }
   if (offered === undefined) {
     await say(deps, { ok: false })
-    return 'failed'
+    return failed('offer-unreadable')
   }
   const sealed = offered
+  let wrote = false
   try {
     const interrupted = await deps.fs.stat(IMPORTING_MARK).then(() => true, (error: unknown) => { if (missing(error)) return false; throw error })
     if (interrupted) {
       for (const name of await deps.fs.readdir('.')) await remove(deps.fs, name)
     } else if ((await deps.fs.readdir('.')).length > 0) {
       await say(deps, { ok: false })
-      return 'failed'
+      return failed('storage-not-empty')
     }
+    wrote = true
     await (await deps.fs.open(IMPORTING_MARK, 'w')).close()
     const held: OfferedFile[] = []
     for (const file of sealed.files) held.push({ path: file.path, size: await copy(deps, file) })
@@ -119,10 +143,11 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     await remove(deps.fs, IMPORTING_MARK)
     if (await say(deps, { ok: true, files: held })) return 'imported'
     await undo(deps, sealed)
-    return 'failed'
+    return failed('browser-not-told')
   } catch {
-    await undo(deps, sealed)
+    // Only what this attempt wrote is taken away: before the storage was found empty (or wiped of an interrupted copy) nothing here is this attempt's.
+    if (wrote) await undo(deps, sealed)
     await say(deps, { ok: false })
-    return 'failed'
+    return failed('copy-failed')
   }
 }

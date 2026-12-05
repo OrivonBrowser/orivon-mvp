@@ -7,7 +7,6 @@ import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { PairedNames } from '../../../integrations/package-name.js'
 import { allowedInPrivateWindows } from '../../../integrations/registry-model.js'
-import { capabilityGrantId } from '../../../main/integrations/planned-grants.js'
 import { createTurns } from '../../../main/integrations/turns.js'
 import { conformanceStandIn } from '../../../main/dev/dev-integration-calls.js'
 import { createInstallRunner } from '../../../main/integrations/install-runner.js'
@@ -16,13 +15,11 @@ import type { Rig, Site } from '../../../main/integrations/tests/install-rig.js'
 import { listedFrom } from '../../../main/preinstalled/tests/site-fixture.js'
 import { startPreinstalls } from '../../../main/preinstalled/start.js'
 import { BROWSER_CALLS_GRANT_ID } from '../../../standards/risk-table.js'
-import { THORCHAIN_APP_ID, THORCHAIN_APP_NAME, THORCHAIN_PACKAGE_INFO, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_DECLARATION_ID } from '../integration/declaration.js'
+import { THORCHAIN_APP_ID, THORCHAIN_APP_NAME, THORCHAIN_PACKAGE_INFO, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_DECLARATION_ID, THORNODE_SERVERS } from '../integration/declaration.js'
 import { THORCHAIN_PACKET } from '../main/index.js'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const PAIRED: PairedNames = (name, origin) => name === THORCHAIN_APP_ID && origin === ORIGIN
-/** The one kind the operators are patterns of: the row of `capabilities.net.https.connect`. */
-const CONNECT = capabilityGrantId('https.connect')
 
 let files: Record<string, string | Uint8Array>
 beforeAll(async () => {
@@ -43,6 +40,8 @@ const depsOf = (made: Rig): Rig['deps'] => ({ ...made.deps, nodes: refusingNodes
 const add = async (made: Rig): Promise<unknown> => await createInstallRunner(depsOf(made)).install({ hintedUrl: `${ORIGIN}/` })
 const rowsOf = (made: Rig) => made.integrations.entries().filter((entry) => !entry.builtIn)
 const principal = (): string => integrationPrincipal(ORIGIN, THORNODE_DECLARATION_ID) ?? ''
+/** What the broker's ledger holds under the principal: a capability kind the install granted, over the patterns its declaration names. */
+const heldKinds = async (made: Rig) => (await made.broker.app.grants(principal())).map(({ capability, patterns }) => ({ capability, patterns }))
 
 describe('the THORChain packet, added at the first start from the files the build carries', () => {
   it('is added with no question as the row an Add of the same files writes: one row for the node, off in a private window', async () => {
@@ -62,7 +61,7 @@ describe('the THORChain packet, added at the first start from the files the buil
     expect(made.packageNames.of(ORIGIN)).toEqual(network.packageNames.of(ORIGIN))
   })
 
-  it('records the answer an Add records: the grant of its type, the row of the capability kind its operators are patterns of and the grant to answer the browser\'s own calls, all on, and no code used', async () => {
+  it('records the answer an Add records: the grant of its type and the grant to answer the browser\'s own calls, all on, the capability kind its operators are patterns of in the broker\'s ledger over the two servers and no more, and no code used', async () => {
     const network = rig(served())
     expect(await add(network)).toMatchObject({ outcome: 'installed' })
     const listed = await listedFrom(network, [THORNODE_DECLARATION_ID])
@@ -78,7 +77,10 @@ describe('the THORChain packet, added at the first start from the files the buil
     expect(pre?.publisher).toEqual(listed.site.publisher)
     expect(made.ledger.granted(principal())).toEqual(network.ledger.granted(principal()))
     expect(pre).toMatchObject({ principal: principal(), origin: ORIGIN, declarationId: THORNODE_DECLARATION_ID, type: 'network-node', scope: 'browser', uses: [] })
-    expect(pre?.grants.map((grant) => grant.id)).toEqual(['network-node', CONNECT, BROWSER_CALLS_GRANT_ID])
+    // The record keeps the rows of the integration's own grants: a capability kind is held by the broker's ledger under the principal, as a site's is.
+    expect(pre?.grants.map((grant) => grant.id)).toEqual(['network-node', BROWSER_CALLS_GRANT_ID])
+    expect(await heldKinds(made)).toEqual([{ capability: 'https.connect', patterns: [...THORNODE_SERVERS] }])
+    expect(await heldKinds(made)).toEqual(await heldKinds(network))
     expect(pre?.grants.every((grant) => grant.on && !grant.optional)).toBe(true)
     expect(JSON.stringify(pre?.grants)).toBe(JSON.stringify(net?.grants))
   })

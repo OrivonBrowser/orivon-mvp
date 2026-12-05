@@ -283,7 +283,8 @@ describe('the servers of the tunnel integrations that carry something', () => {
 })
 
 describe('the port a tunnel integration\'s server listens on', () => {
-  const ownPort = ownLoopbackPortCheck({ verifier: verifierPorts, nodes: heldNodePorts, routeFront: () => false })
+  const CALLER = 'https://app.example'
+  const ownPort = ownLoopbackPortCheck({ verifier: verifierPorts, nodes: heldNodePorts, declared: () => [], routeFront: () => false })
 
   it('is one the browser holds as its own, so no app\'s loopback grant and no page is let near it', async () => {
     const tunnels = createIntegrationTunnels({
@@ -294,11 +295,11 @@ describe('the port a tunnel integration\'s server listens on', () => {
     const one = await tunnels.endpoint(TUNNEL)
     const two = await tunnels.endpoint(OTHER_TUNNEL)
 
-    expect(ownPort(one.port)).toBe(true)
-    expect(ownPort(two.port)).toBe(true)
+    expect(ownPort(one.port, CALLER)).toBe(true)
+    expect(ownPort(two.port, CALLER)).toBe(true)
     expect(heldNodePorts().has(one.port)).toBe(true)
     expect(one.port).not.toBe(two.port)
-    expect(ownPort(80)).toBe(false)
+    expect(ownPort(80, CALLER)).toBe(false)
     await tunnels.stopAll()
   })
 
@@ -313,8 +314,8 @@ describe('the port a tunnel integration\'s server listens on', () => {
     const after = await tunnels.endpoint(TUNNEL)
 
     expect(after.port).not.toBe(before.port)
-    expect(ownPort(after.port)).toBe(true)
-    expect(ownPort(before.port)).toBe(false)
+    expect(ownPort(after.port, CALLER)).toBe(true)
+    expect(ownPort(before.port, CALLER)).toBe(false)
     await tunnels.stopAll()
   })
 })

@@ -276,6 +276,8 @@ export interface InstalledRow {
   readonly offer?: string
   readonly yes?: string
   readonly integration?: string
+  /** The host of the site that offered the integration; absent for one the browser's own files hold. A surface that words the row says it with the name, so the words are never taken for the browser's. */
+  readonly site?: string
 }
 
 /** The rows installed integrations brought, by the row id the table spells (`<origin>#<declarationId>`). */

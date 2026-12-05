@@ -18,6 +18,7 @@ import type { CodeProvider } from '../standards/standard-router.js'
 import { checkDeclaration } from './install-plan.js'
 import type { DeclarationContext } from './install-plan.js'
 import type { Refusal } from './install-refusals.js'
+import { protocolSummaryOf } from './protocol-on-the-fly.js'
 import type { ScoreLevel } from './catalogue-service.js'
 import type { IntegrationBundles } from './integration-bundles.js'
 import type { OnTheFlyChoice, OnTheFlyChoices } from './on-the-fly-choices.js'
@@ -31,7 +32,7 @@ export interface OnTheFlyOffer {
   readonly keys?: readonly string[]
   readonly level: ScoreLevel | null | undefined
   /** What a protocol declaration says of the addresses it serves: the schemes, and the words and names rule of each. */
-  readonly protocol?: Pick<ProtocolIntegration, 'schemes' | 'followsNames' | 'loadingScreen'>
+  readonly protocol?: Pick<ProtocolIntegration, 'schemes' | 'followsNames' | 'loadingScreen'> & { readonly reachesNode?: true }
 }
 
 export interface OnTheFlyDeps {
@@ -87,9 +88,8 @@ export interface OnTheFly {
   /** Whether the person's choice of `declarationId` for `origin` is kept for exactly the declaration `declarationHash` stands for. */
   chosen: (origin: string, declarationId: string, declarationHash: string) => boolean
   /**
-   * The providers `caller` is given for the module code `moduleCode`: only a caller in the scope of a choice (the site, and its own
-   * on-the-fly integrations) is given one, and only for what no browser-wide provider answers. `wide` says whether one does, for the
-   * key given (a namespace or record type) or for the code alone.
+   * The providers `caller` is given for the module code `moduleCode`: only a caller in the scope of a choice (the site, and its own on-the-fly integrations) is given one,
+   * and only for what no browser-wide provider answers. `wide` says whether one does, for the key given (a namespace or record type) or for the code alone.
    */
   providersFor: (moduleCode: string, caller: Principal | undefined, wide: (key: string | undefined) => boolean) => readonly CodeProvider[]
   /** Reads the manifest, checks the declaration again and fetches the site's files; the host is started after this and only while the site has a page. Rejects when the integration cannot run now. */
@@ -383,7 +383,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
           name: declaration.name,
           codes: providesOf(declaration),
           ...(declaration.type === 'name-resolution' ? { keys: declaration.namespaces } : {}),
-          ...(declaration.type === 'protocol' ? { protocol: { schemes: declaration.schemes, ...(declaration.followsNames === undefined ? {} : { followsNames: declaration.followsNames }), ...(declaration.loadingScreen === undefined ? {} : { loadingScreen: declaration.loadingScreen }) } } : {}),
+          ...(declaration.type === 'protocol' ? { protocol: protocolSummaryOf(declaration) } : {}),
           level
         })
       }

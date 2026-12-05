@@ -57,6 +57,17 @@ describe('opening a scope', () => {
   })
 })
 
+describe('a scope whose declaration reaches a node', () => {
+  it('claims the scheme as one that does, and a scope that does not claims it as no such scheme', () => {
+    const { scopes } = table()
+    scopes.open(site({ reachesNode: true }), 7)
+    expect(scopes.claims()[0]).toMatchObject({ reachesNode: true })
+    const other = table().scopes
+    other.open(site(), 7)
+    expect(other.claims()[0]).not.toHaveProperty('reachesNode')
+  })
+})
+
 describe('the token a request is stamped with', () => {
   const ask = (scopes: ReturnType<typeof table>['scopes'], over: Partial<{ tab: number | undefined, host: string, top: string | undefined, mainFrame: boolean }> = {}): string | undefined =>
     scopes.tokenFor({ tab: 7, host: 'hello.fixproto.orivon', top: 'https://hello.fixproto.orivon/', mainFrame: false, ...over })

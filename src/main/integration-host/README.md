@@ -8,19 +8,20 @@ execution) and when it is let go (ten idle minutes).
 
 | File | What it is |
 |---|---|
-| `host-partition.ts` | `hostKey`, `hostPartition`, `isHostPartition`: the session name of a declaration (`persist:integration-<32 hex>`, the first 128 bits of the declaration's key, or `integration-<32 hex>` in memory for a loopback or plain-http origin) and the one exact test for it. A declaration a site runs on the fly has `integration-otf-<32 hex>`, in memory in every window |
+| `host-partition.ts` | `hostKey`, `hostPartition`, `partitionsOfKind`, `isHostPartition`: the session name of a declaration and of its instance on a route (`persist:integration-<32 hex>`, the first 128 bits of the declaration's key, or `integration-<32 hex>` in memory for a loopback or plain-http origin) and the one exact test for it. A declaration a site runs on the fly has `integration-otf-<32 hex>`, in memory in every window |
 | `host-handler.ts` | `createHostHandler` (the origin's pinned bundle at the accepted hash, no reach or grant, no service worker script, `HOST_SANDBOX` on every answer, never cross-origin isolated; a panel carries the same sandbox) and `sealVerdict` (which requests the session lets through). |
 | `host-offer.ts`, `host-offer-hook.ts` | What a package lends its host once, served under `/.orivon-offer/` to the host's own page (DESIGN.md). |
 | `host-session.ts` | `openHostSession`: the session made, marked as one that sets its own proxy, denied every permission (an installed host gets handlers closed over its principal for its USB and camera grants, and `select-hid-device` served only to a placed panel), sealed, confined to the discard port and answering the bundle; `clearHostStorage` and `clearHostPartition`, for when the integration goes (and, for a site's own, each time its host ends) |
 | `host-view.ts` | `openHostView`: the offscreen `WebContentsView`, never attached to a window, locked against navigation and popups, told at launch what the browser gave this host from its own record (its entry, what it may provide, the network), loaded once the session is confirmed confined; `isIntegrationHost`, the record of every host's web contents; `openedHostOf`, the view as the process adapter sees it |
 | `host-console.ts` | `relayedLevel` and `createHostConsoleLimit`: what of a hosted page's console reaches main's log, at the level it was written, and how much (the browser's own warnings are no line of the page; twenty lines a minute, each cut at 500 characters, one line saying the rest are left out; the SDK's drop summary always passes). |
 | `host-process.ts` | `createHostProcess`: the adapter that gives a host the few members of `HostProcess` the supervisor uses; `HostSupervisor`, the supervisor over it. |
-| `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, `checkMemory`, `reading`, the private-window rule and the end of a host; the host of a site's own integration (`kind: 'on-the-fly'`) is started from the source `onTheFlyFrom` was given once its files and declaration were checked. |
+| `host-pool.ts` | `createHostPool`: the hosts that are live, one per declaration and route, `checkMemory`, `reading`, the private-window rule and the end of a host; the host of a site's own integration (`kind: 'on-the-fly'`) is started from the source `onTheFlyFrom` was given once its files and declaration were checked. |
 | `memory-pressure.ts` | `readMemory`, `isLow`: the machine's free memory, by system, against a line of a tenth of it. No Electron |
 | `channel-failure-log.ts` | `createFailureLog`: one log line for each failed call of an installed integration and each `use` that comes back null, in a budget of its own (the lines: Reading why a call failed). |
 | `channel-types.ts` | The shapes of a host's channel (`ChannelDoors`, `ChannelAccountDoor`, `ChannelDeps`, `InboundCall`, `IntegrationChannel`), which `channel.ts` re-exports. Types only, no Electron |
 | `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. |
 | `channel-streams.ts` | The streams a host's channel carries, read one item at a time. `createInboundStream`: what the router reads when the document answered a call with an async iterable (`pull` per read, `step` the answer, `cancel` when the router gives the iterator back). `createOutboundStreams`: the streams the document opened with a `call-code` for a function that streams, each read by `pull`, ended by `cancel`, the host going, the enclosing call ending, its grant taken back (`denied`) or the longest time a stream may run. `failureOf`: how a failed call is told to the document, its code and, for a `limit` the spent budget caused, the `platformCode` `budget`, the one reason a page may rely on (no other message or reason goes). Nothing is sent that was not asked for. |
+| `route-instances.ts` | `createRouteInstances`, `createLoopbackRule`: an installed integration's instance on a tunnel's route, started at the first call and slept when idle, and the rule that keeps a route's hosts off another route's local ports. No Electron |
 | `channel-hub.ts` | `createChannelHub`: gives each host the pool forks its channel, closes it when the host exits, and finds the channel of an installed integration's host, starting the host when none runs. Its doors refuse a request of an integration none of whose rows is on, so a host that is leaving can no longer use a code. |
 | `channel.ts` (an AI agent's floors) | A host that is given `agent` is the host of an AI agent: each call it makes waits at that door, after the broker's grant check and before the router, for what [`../agent-floor/`](../agent-floor/) asks of the person; its `plan` message (`agent.plan`) goes to the same door, and its `mode` message (`agent.mode`) is answered from it with the mode the person chose (`channel-agent.ts`). The function's deadline runs from the person's answer, within the longest a call may last. The door also asks before a call sends out an address the browser never showed the agent (`reads`), whichever provider answers, and for another host's call inside one of the agent's (`agentOf`), and notes each request and answer for the record of what the agent was shown. Any other host has no door, and its `plan` and `mode` are refused |
 | `channel-lane.ts` | The page lane of a channel's places: a call that serves a page the person asked to open (`InboundCall.lane`) may take any of the channel's `MAX_IN_FLIGHT` places, every other call stops at `MAX_IN_FLIGHT - PAGE_LANE_ROOM` (`placesFor`), and `createPostingWindow` posts at most `OTHER_LANE_WINDOW` (8) of the others at once. The lane is never sent to the document. How the others wait: [`DESIGN.md`](DESIGN.md) |
@@ -43,7 +44,7 @@ execution) and when it is let go (ten idle minutes).
 | `tunnel-bridge.ts` | `createTunnelBridge`: the browser's end of the connections routed through one tunnel integration's host. Opens a stream with `tunnel-open`, hands the host's main frame the port of that stream, and relays its bytes behind the socket relay's credit windows, trusting nothing the document sends: an overrun, an oversize frame or a frame of another kind errors the stream. Streams are capped apart from the channel's calls. |
 | `tunnel-conditions.ts` | `createTunnelConditions`: how the connections a tunnel integration is asked to open are going. `watch` counts one open: a stream that opened clears the strikes, a refusal by the tunnel's code (or silence) is a strike and one log line, any other end counts for nothing; three strikes inside ten minutes make the tunnel failing (`conditionOf`, read by the integration's row and by Settings > Tunnels). `egressRefused` is the host's `net` telling that a connection to a literal address of this computer or a local network was refused, which names the reason of the open that then fails; `destinationKindOf` says the kind of an address without resolving a name. The reasons are in `docs/architecture/integration-hosting.md`, Tunnels. |
 | `removal-hold.ts` | `createRemovalHold`: the installed integrations being removed. Their spec is read as none and no tunnel server starts for them, from the first step of the removal until the row is gone or the removal is refused. |
-| `integration-off.ts` | `integrationNotOff` (an integration is not off unless it has rows and none of them lets it run, by `runsHost`: every row off, an AI agent that is not the one in use, or any AI agent while AI agents are turned off) and `createOffSwitch`: when the rows or the grants change, puts the host of every integration that is off to sleep with its session kept, and tells the subsystem when one that was off, with or without a host up, is on again so its Background host starts. |
+| `integration-off.ts` | `integrationNotOff` (not off unless it has rows and none of them lets it run, by `runsHost`: every row off, an AI agent that is not the one in use, or any AI agent while AI agents are turned off), `integrationRuns` (a row lets it run, as the doors ask) and `createOffSwitch`: when the rows or the grants change, puts the host of each integration that is off to sleep at once, session kept, and tells the subsystem when one that was off is on again, so its Background host starts. |
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts and reads what the page wrote to its console, for `test/integrations/e2e-host-seal.test.ts` |
 
@@ -98,18 +99,11 @@ connected, up to 64, because a document that never comes up must not grow memory
 comes: the view's renderer died or its contents were destroyed, `kill` closed the view, or the host could not be opened at all
 (which the supervisor then restarts on its backoff like any crash). The view is closed once however many of those meet.
 
-**`host-pool.ts` keys a host by declaration, and no limit applies to how many run.** Two declarations of one origin are two
+**`host-pool.ts` keys a host by declaration and route, and no limit applies to how many run.** Two declarations of one origin are two
 hosts in two sessions (a resolver and a node of one site share no storage, `BroadcastChannel` or renderer process). A start is never refused for room; while the machine is short of memory the pool puts one on-demand host to sleep per check ([`DESIGN.md`](DESIGN.md)). One acquire, sleep or check runs after another, and the spec is read when its turn comes, so what starts is
 what the registry says then.
 
-**Ending a host runs in one order: stop, await the exit, clear, forget.** `supervisor.stop()` first, because a bare kill makes
-the supervisor start the host again after its backoff and `stop()` is permanent; then wait for the adapter's exit, because
-`stop()` offers no waiter; then clear every kind of data of the declaration's session; then drop the stopped supervisor, so a
-reinstall builds a new one. The integration's removal calls this before it touches a grant, a record or the bundle, and refuses every
-start of the integration (`refuseStarts`, `removal-hold.ts`) from before the call until its row is gone or the removal is refused: a call
-or a stream that waited for the end would otherwise read the row, still listed, and fork a new host in the session just cleared. If the exit
-does not come in `EXIT_WAIT_MS` the end rejects, nothing is cleared, and a new host of the declaration is refused as `ending`
-rather than started beside an old one. `clearHostPartition` makes no session for a partition no host made in this profile.
+**Ending a host runs in one order: stop, await the exit, clear, forget** (every route's instance with it), and the integration's removal refuses every start until its row is gone: [DESIGN.md](DESIGN.md).
 
 **A host is never attributed to a site, and the record of hosts is a `WeakSet`.** A session whose partition is a host's is never
 the session of any site, so `senderAttributed` finds no origin for it and the control channel refuses it; `isIntegrationHost`
@@ -195,12 +189,13 @@ standards register, so `launch()` is called from `src/main/index.ts` once `insta
 when the cap refused it.
 
 **An integration that is off has its host put to sleep, not ended, and the doors refuse it meanwhile.** Ending a host clears the
-session, which is what removing an integration means; switching one off, or Orivon's list turning it off, keeps everything the host
-stored, so `createOffSwitch` uses the pool's `sleep`. Sleeping needs no restart rule of its own: the supervisor's idle state is not a crash
-and the pool resolves the spec again at every start, which is null for a row that is off. The exit takes a moment, and a page can send
-`use` and `call-code` requests in it, so `createChannelHub` also reads the rows at each request (`mayRun`): the ledger still holds the
-grants, because off is not removal, and would otherwise answer. A host that was put to sleep for being off is started again, when it
-has Background execution, by `launch()` as the rows turn on; any other starts with its next call.
+session, which removing an integration means; switching one off, or Orivon's list turning it off, keeps what the host stored, so
+`createOffSwitch` uses the pool's `sleepAtOnce` (`sleep`, unqueued). The idle state is not a crash and every start resolves the
+spec again, null for a row that is off. The exit takes a moment, so the doors read the rows at each request:
+`createChannelHub` (`mayRun`), `net-bridge.ts` and `secrets-bridge.ts` (`integrationRuns`) refuse an integration that is off, or whose
+rows are gone, host gone or not; its grants stay in the ledger and serve it again when the row
+is on. A host put to sleep for being off is started again, when it has Background execution, by `launch()` as the rows turn on; any
+other starts with its next call.
 
 **A component's background run is supervised in its document and counted here.** The launch argument carries `background`, true only
 when `installedHostSpec` found the Background execution switch on, so a page cannot ask for the second instance. The document starts

@@ -15,6 +15,8 @@ export interface ScopeSite {
   readonly scheme: string
   readonly followsNames: boolean
   readonly loadingScreen?: LoadingScreen
+  /** Set when the declaration reaches a node (`reachesNode`): a website on a tunnel of its own is read through it only while the nodes run through that tunnel. */
+  readonly reachesNode?: true
   /** The site as a person reads it ("fixa.eth"), for the page a load outside every scope gets. */
   readonly site: string
 }
@@ -186,6 +188,7 @@ export function createProtocolScopes (deps: ProtocolScopesDeps): ProtocolScopes 
       scheme: scope.scheme,
       followsNames: scope.followsNames,
       ...(scope.loadingScreen === undefined ? {} : { loadingScreen: scope.loadingScreen }),
+      ...(scope.reachesNode === true ? { reachesNode: true as const } : {}),
       onlyFrom: scope.site,
       by: { row: scope.handle, name: scope.name, site: scope.site }
     })),

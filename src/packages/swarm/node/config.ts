@@ -1,9 +1,9 @@
 // The node's YAML and arguments, from the API port, the data directory and the secret main hands over. The key's password reaches the node
 // as an argument, which lives in the WebAssembly instance only: neither the YAML nor any other file of the data directory holds it.
 
-import { GUEST_DATA_DIR } from '../local-node/kind.js'
-import type { LocalNodeConfig, NodeSecret } from '../local-node/protocol.js'
-import { SESSION_DIR } from './key-files.js'
+import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
+import type { LocalNodeConfig, NodeSecret } from '../../../protocols/local-node/protocol.js'
+import { SESSION_DIR } from '../../../protocols/swarm-node/key-files.js'
 
 export const CONFIG_FILE = 'swarm-node.yaml'
 

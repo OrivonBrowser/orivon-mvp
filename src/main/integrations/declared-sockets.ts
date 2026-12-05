@@ -1,6 +1,7 @@
 // Whether a declaration asks for any capability a socket serves. What it asks for is shown and granted at install, and the broker checks every
 // socket against what was granted, so a declaration that asks is allowed to name `wasi:sockets` in a component's glue and its host is given `net`;
 // with nothing granted each socket it opens is refused as a site's is. Plain TypeScript.
+import { LOCALHOST, LOOPBACK_LITERALS, parsePattern } from '../../broker/policy/connect-patterns.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -11,6 +12,33 @@ export function declaresSocketKind (declaration: Pick<Integration, 'capabilities
   if (net === undefined) return false
   const listens = (scopes: { readonly local?: readonly unknown[], readonly network?: readonly unknown[] } | undefined): boolean => (scopes?.local?.length ?? 0) + (scopes?.network?.length ?? 0) > 0
   return (net.tcp?.connect?.length ?? 0) > 0 || listens(net.tcp?.listen) || listens(net.udp?.bind) || (net.udp?.send?.length ?? 0) > 0 || (net.https?.connect?.length ?? 0) > 0
+}
+
+/**
+ * Whether a declaration lists a port its page listens on (`tcp.listen`, either scope): a page that holds a port of its own, which two copies of it cannot hold. Such a page, a node,
+ * runs once, on its own route; a page that only connects may have a copy on another route. A datagram bind is not read: its range is ephemeral, and each copy takes its own port.
+ */
+export function declaresListener (declaration: Pick<Integration, 'capabilities'>): boolean {
+  const listen = declaration.capabilities?.net?.tcp?.listen
+  return (listen?.local?.length ?? 0) + (listen?.network?.length ?? 0) > 0
+}
+
+/** Whether a declaration lists a tcp connect to a loopback address (`localhost`, `127.0.0.1`, `[::1]`), at any port: its page talks to a program on this computer. */
+function connectsToLoopback (declaration: Pick<Integration, 'capabilities'>): boolean {
+  for (const pattern of declaration.capabilities?.net?.tcp?.connect ?? []) {
+    const parsed = parsePattern(pattern)
+    if (parsed !== null && (parsed.host.toLowerCase() === LOCALHOST || LOOPBACK_LITERALS.includes(parsed.host))) return true
+  }
+  return false
+}
+
+/**
+ * Whether what a declaration's page reads is a program on this computer, a node: the page holds a port itself (`declaresListener`), or it connects to a loopback address.
+ * Read from the declaration alone: never from an id, a scheme or a package. Such a program keeps the route it was started with, so a website on a tunnel of its own may be
+ * read through it only while it runs through that same tunnel (`HostConfig.tunnelSitesReadNodes`); the one predicate every reader of a node asks.
+ */
+export function reachesNode (declaration: Pick<Integration, 'capabilities'>): boolean {
+  return declaresListener(declaration) || connectsToLoopback(declaration)
 }
 
 /** What `principal`'s row says of its sockets now: `net` while a row of it that is not off declares a socket kind, else `none`. One word, equal while the answer is, so a change of it can be told. */

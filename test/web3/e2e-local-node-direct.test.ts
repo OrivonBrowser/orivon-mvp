@@ -1,9 +1,9 @@
-// The IPFS node beside the tunnel. The node is an installed integration's page, so it leaves by the route of the site that offers it and by no setting of its own:
-//   - A person who sets the node's site to no tunnel while the whole browser is on one finds the node connecting directly: the shell opens an ipfs:// address, the node's
-//     page holds its API port and runs the node, and not one of its connections reaches the tunnel's fixture, which refuses everything. The browser's own requests still go
-//     to the tunnel (a tab's request to a name only the fixture maps proves the tunnel carries them).
-//   - "Use tunnel to run network nodes" left off (its default) no longer takes the node outside the tunnel, as it took the node the browser used to run in a process of its
-//     own: with the whole browser on the tunnel and the node's site left as it is, the node's connections arrive at the fixture as the node's integration.
+// The IPFS node beside the tunnel. The node is an installed integration's page whose declaration names a node kind, so the person's "Use tunnel to run network nodes" decides where it
+// leaves, as it decided the node the browser used to run in a process of its own, and no setting of the site that offers it does:
+//   - With the whole browser on a tunnel and the setting left off (its default) the node connects directly: the shell opens an ipfs:// address, the node's page holds its API port
+//     and runs the node, and not one of its connections reaches the tunnel's fixture, which refuses everything. The browser's own requests still go to the tunnel (a tab's request
+//     to a name only the fixture maps proves the tunnel carries them).
+//   - With the setting on, the same node's connections arrive at the fixture as the node's integration (e2e-local-node-routed.test.ts holds that case for every connection and socket).
 // What a node outside the tunnel does on the network is bounded as the node it replaced was: it holds no datagram socket, and the one plain-DNS path it has is its own resolver's
 // TCP connections to 1.1.1.1 and 1.0.0.1 for the names of its peers; every other lookup is the broker's, answered by the browser's resolver (e2e-local-node-lookups.test.ts says
 // where). The browser's process opens the node's sockets, so the first test holds that process to both while the node dials. It reads the operating system's socket table, so it
@@ -23,7 +23,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { CID, IPFS_NODE_ORIGIN, NODE_API_PORT, datagrams, dnsOutside, leaving, listensOn, nodeSignIn, seedTunnel, socketsOf } from './local-node-route-support.js'
+import { CID, NODE_API_PORT, datagrams, dnsOutside, leaving, listensOn, nodeSignIn, seedTunnel, socketsOf } from './local-node-route-support.js'
 import type { Socket } from './local-node-route-support.js'
 
 const fetched = existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.js')) && existsSync(resolve('resources', 'ipfs-node', 'ipfs-node.json'))
@@ -46,21 +46,21 @@ describe.skipIf(!fetched)('the IPFS node beside the tunnel', () => {
     expect(await assertNoElectronSurvivors()).toEqual([])
   })
 
-  /** The browser on the tunnel, with `direct` the origins set to no tunnel, and a tab opened at the control name. */
-  async function launchOnTunnel (direct: readonly string[]): Promise<{ app: ElectronApplication, chrome: Page, socks: Socks5Fixture }> {
+  /** The browser on the tunnel, with `nodes` the person's "Use tunnel to run network nodes", and a tab opened at the control name. */
+  async function launchOnTunnel (nodes: boolean): Promise<{ app: ElectronApplication, chrome: Page, socks: Socks5Fixture }> {
     const server = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>control</title><body>control</body>') })
     control = server
     await new Promise<void>((done, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', done) })
     const controlPort = (server.address() as AddressInfo).port
     socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { [`${CONTROL}:${String(CONTROL_PORT)}`]: { host: '127.0.0.1', port: controlPort } } })
     const running = socks
-    const launched = await launchShell({ seedProfile: async (userDataDir) => { seedTunnel(userDataDir, running.port, { nodes: false, direct }) } })
+    const launched = await launchShell({ seedProfile: async (userDataDir) => { seedTunnel(userDataDir, running.port, { nodes }) } })
     app = launched.app
     return { ...launched, socks: running }
   }
 
-  it.skipIf(process.platform !== 'linux')('[local-node-direct-beside-the-tunnel] with its site set to no tunnel, starts when an ipfs:// address asks for it, and none of its connections goes to the tunnel', async () => {
-    const run = await launchOnTunnel([IPFS_NODE_ORIGIN])
+  it.skipIf(process.platform !== 'linux')('[local-node-direct-beside-the-tunnel] with "Use tunnel to run network nodes" off, starts when an ipfs:// address asks for it, and none of its connections goes to the tunnel', async () => {
+    const run = await launchOnTunnel(false)
     await clickAddressBarRetrying(run.chrome, `http://${CONTROL}:${String(CONTROL_PORT)}/`)
     expect(await waitFor(() => run.socks.requests.some((request) => request.destination === CONTROL), 60_000), `the browser's own request reached the tunnel: ${JSON.stringify(run.socks.requests.slice(0, 4))}`).toBe(true)
 
@@ -83,8 +83,8 @@ describe.skipIf(!fetched)('the IPFS node beside the tunnel', () => {
     expect(dnsOutside(held), 'its port-53 connections go only to 1.1.1.1 and 1.0.0.1').toEqual([])
   }, 300_000)
 
-  it('[local-node-follows-its-site] with the whole browser on the tunnel and "Use tunnel to run network nodes" off, the node\'s connections still arrive at the tunnel as its integration', async () => {
-    const run = await launchOnTunnel([])
+  it('[local-node-follows-the-nodes-setting] with the whole browser on the tunnel and "Use tunnel to run network nodes" on, the node\'s connections arrive at the tunnel as its integration', async () => {
+    const run = await launchOnTunnel(true)
     await clickAddressBarRetrying(run.chrome, `ipfs://${CID}/`)
     const own = nodeSignIn(run.app)
     const nodeRequests = (): typeof run.socks.requests => run.socks.requests.filter((request) => request.userId === own)

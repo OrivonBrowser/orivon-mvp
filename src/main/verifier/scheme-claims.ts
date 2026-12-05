@@ -15,6 +15,7 @@ import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { ProtocolSchemesMessage } from '../../protocols/verifier-host/protocol.js'
 import { integrationIdOf } from '../../trust/integration-subject.js'
+import { reachesNode } from '../integrations/declared-sockets.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
 import type { ClaimSource } from './claim-source.js'
 import { protocolScopes } from './protocol-scopes-store.js'
@@ -70,6 +71,7 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     handle: rowHandleFor(source, entries, found),
     name: found.reader.name,
     ...(offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }),
+    ...(found.reader.declaration !== undefined && reachesNode(found.reader.declaration) ? { reachesNode: true as const } : {}),
     ...(found.words === undefined ? {} : { words: found.words })
   }))
 }
@@ -92,7 +94,8 @@ export function followSchemeClaims (sources: readonly ClaimSource[], addresses: 
         seen.add(found.scheme)
         const handle = handleFor(source, entries, found)
         next.set(handle, { row: found.row, scheme: found.scheme })
-        claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), ...(found.identity === undefined ? {} : { identity: found.identity }), by: { row: handle, name: found.name, ...(found.site === undefined ? {} : { site: found.site }) } })
+        const declaration = entries.find((each) => each.id === found.row && each.key === found.scheme)?.declaration
+        claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), ...(found.identity === undefined ? {} : { identity: found.identity }), ...(declaration !== undefined && reachesNode(declaration) ? { reachesNode: true as const } : {}), by: { row: handle, name: found.name, ...(found.site === undefined ? {} : { site: found.site }) } })
       }
     }
     for (const scoped of scopes?.claims() ?? []) {

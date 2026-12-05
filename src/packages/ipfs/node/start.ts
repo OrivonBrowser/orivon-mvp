@@ -6,6 +6,7 @@ import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
 import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
 import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
 import type { WasiFs } from '@orivon/shim/wasi/context.js'
+import { scrubbedOf } from '../../../protocols/local-node/secret-scrub.js'
 import { loadComponentFrom } from '../../../protocols/local-node/component-source.js'
 import type { LoaderSeams, ReadChecked } from '../../../protocols/local-node/component-source.js'
 import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
@@ -63,7 +64,9 @@ export const COMPONENT_NAME = PROGRAM_NAME
 
 /** Starts the node and resolves once the component runs; every failure of the setup is posted as `failed` and thrown. */
 export async function startPageNode (config: Pick<LocalNodeConfig, 'apiPort' | 'options' | 'secret'>, deps: PageNodeDeps): Promise<RunningPageNode> {
-  const post = (message: FromNode): void => { deps.post(message.type === 'failed' ? failure(message.stage, message.message) : message) }
+  // The secret stands in the node's arguments, so a line it writes or a reason it fails with may hold it: nothing leaves this page without it taken out.
+  const scrub = scrubbedOf(config.secret?.value)
+  const post = (message: FromNode): void => { deps.post(message.type === 'failed' ? failure(message.stage, scrub(message.message)) : message) }
   try {
     await takeAwayLocks(deps.fs)
   } catch (error) {
@@ -71,7 +74,8 @@ export async function startPageNode (config: Pick<LocalNodeConfig, 'apiPort' | '
     throw error
   }
   const tail: string[] = []
-  const onLine = (line: string): void => {
+  const onLine = (raw: string): void => {
+    const line = scrub(raw)
     tail.push(line)
     if (tail.length > LOG_TAIL) tail.shift()
     deps.onLog?.(line)

@@ -1,5 +1,6 @@
-// The offered files read against the integrations that hold keys: staged once, compared with the root each record holds, and only for a type that holds keys, declared
-// as accepted, that runs from files. A content address is read once for the run; a version whose files cannot be fetched is a refusal, never a guess.
+// The offered files read against the integrations that hold keys: staged once, compared with the root each record holds, and only for a type that holds keys that runs
+// from files, whether or not its declaration moved. A record that holds no root counts as other files. A content address is read once for the run; a version whose files
+// cannot be fetched is a refusal, never a guess.
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
@@ -48,14 +49,30 @@ describe('the offered files, read against the integrations that hold keys', () =
     expect(read).toMatchObject({ ok: true, files: { moved: new Set([`${ORIGIN}#signer`, `${ORIGIN}#coins`]) } })
   })
 
-  it('reads nothing for a type that holds no keys, a declaration that moved, a record with no files and an integration the site no longer declares', async () => {
+  it('reads nothing for a type that holds no keys, an integration the site no longer declares and a key holder that runs from no files', async () => {
     const { stage, keyFiles } = rig('sha256:old', 'sha256:new')
     expect(await keyFiles.read([rowOf(search()), rowOf(node())], planOf([search(), node()]))).toEqual({ ok: true, files: undefined })
-    const moved = { ...account(), name: 'Renamed' } as Integration
-    expect(await keyFiles.read([rowOf(account())], planOf([moved]))).toEqual({ ok: true, files: undefined })
     expect(await keyFiles.read([rowOf(account())], planOf([]))).toEqual({ ok: true, files: undefined })
-    expect(await rig(undefined, 'sha256:new').keyFiles.read([rowOf(account())], planOf([account()]))).toEqual({ ok: true, files: undefined })
+    const noFiles = { type: 'account', id: 'signer', name: 'Signer', descriptors: [] } as unknown as Integration
+    expect(await keyFiles.read([rowOf(noFiles)], planOf([noFiles]))).toEqual({ ok: true, files: undefined })
     expect(stage).not.toHaveBeenCalled()
+  })
+
+  it('asks as one whose files moved when its record holds no root of files, never reading it as the files accepted', async () => {
+    for (const make of [account, crypto]) {
+      const declaration = make()
+      const read = await rig(undefined, 'sha256:new').keyFiles.read([rowOf(declaration)], planOf([declaration]))
+      expect(read).toEqual({ ok: true, files: { root: 'sha256:new', moved: new Set([`${ORIGIN}#${declaration.id}`]) } })
+    }
+  })
+
+  it('reads the files for a key holder whose declaration moved as well, so the question is pinned to the files it was asked about', async () => {
+    const { stage, keyFiles } = rig('sha256:old', 'sha256:new')
+    const renamed = { ...account(), name: 'Renamed' } as Integration
+    expect(await keyFiles.read([rowOf(account())], planOf([renamed]))).toEqual({ ok: true, files: { root: 'sha256:new', moved: new Set([`${ORIGIN}#signer`]) } })
+    expect(stage).toHaveBeenCalledTimes(1)
+    const sameRoot = await rig('sha256:new', 'sha256:new').keyFiles.read([rowOf(account())], planOf([renamed]))
+    expect(sameRoot).toEqual({ ok: true, files: { root: 'sha256:new', moved: new Set() } })
   })
 
   it('refuses, and says why, when the offered files cannot be fetched', async () => {

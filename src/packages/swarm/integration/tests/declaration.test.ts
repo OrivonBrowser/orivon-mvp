@@ -5,7 +5,7 @@ import { originOf } from '../../../../main/preinstalled/snapshot.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { packet } from '../../packet.js'
 import { SWARM_API_PORT, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, swarmManifest } from '../declaration.js'
-import { SWARM_PACKET } from '../listing.js'
+import { SWARM_PACKET } from '../../listing.js'
 import { SWARM_NODE_PAGE } from '../pages.js'
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -25,11 +25,15 @@ describe('the Swarm package\'s declaration', () => {
     expect(SWARM_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['SWARM_0_1', 'SWARM_0_2'] })
     expect(SWARM_NODE_DECLARATION.uses?.map((use) => use.code)).toEqual(['GNOSIS_NET_0_1'])
     expect(SWARM_NODE_DECLARATION.capabilities?.net?.tcp?.connect).toContain(`localhost:${String(SWARM_API_PORT)}`)
+    expect(SWARM_NODE_DECLARATION.capabilities?.secrets).toEqual({})
   })
 
-  it('is listed by no build: the packet is named, not added', async () => {
+  it('is listed by the build after IPFS and before web3, so the node is installed at a profile\'s first start', async () => {
     const { PREINSTALLED_PACKETS } = await import('../../../preinstalled.js')
-    expect(PREINSTALLED_PACKETS.map((each) => each.name)).not.toContain(SWARM_PACKET.name)
+    const names = PREINSTALLED_PACKETS.map((each) => each.name)
+    expect(names).toContain(SWARM_PACKET.name)
+    expect(names.indexOf('ipfs')).toBeLessThan(names.indexOf(SWARM_PACKET.name))
+    expect(names.indexOf(SWARM_PACKET.name)).toBeLessThan(names.indexOf('web3'))
   })
 
   it.skipIf(!existsSync('resources/swarm-node/swarm-node.core.wasm'))('assembles into a site whose manifest lists the node\'s pinned files and the page\'s script', async () => {

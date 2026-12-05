@@ -144,6 +144,57 @@ describe('an Account whose files moved and whose declaration did not', () => {
   })
 })
 
+describe('an Account whose record holds no root of files, or whose declaration moved with its files', () => {
+  it('asks when its record holds no root of files, though the files are the ones pinned', async () => {
+    const { made, up } = await installed(signer, 'account.html')
+    const record = made.integrations.grants.get(principalOf('ledger'))
+    if (record === undefined) throw new Error('the account has no record')
+    const { bundleHash: _recorded, ...unpinned } = record
+    made.integrations.grants.putAll([unpinned])
+    made.serve({ version: '1.0.1', files: page('account.html', 'one') })
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(made.asked).toHaveLength(1)
+    expect(made.asked[0]?.title).toBe('Update Ledger?')
+  })
+
+  it('pins a changed declaration to the files the person is asked about: files that moved again before the apply are refused', async () => {
+    const { made, nodes } = await installed(signer, 'account.html')
+    const first = await made.bundles.pinnedHash(ORIGIN)
+    const deps = { ...made.deps, skipRunnableGate: true, nodes }
+    made.serve({ version: '1.0.1', integrations: [{ ...signer, name: 'Ledger Live' }], files: page('account.html', 'two') })
+    const planned = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
+    if (!planned.ok) throw new Error(planned.refusal.words)
+    const held = installedOf(made.integrations.entries(), ORIGIN)
+    const read = await createKeyFiles(deps).read(held, planned.plan)
+    if (!read.ok) throw new Error(read.refusal.words)
+    const update = planUpdate(deps, held, planned.plan, undefined, read.files)
+    expect(update.asks).toBe(true)
+    expect(update.files).toBeDefined()
+    made.serve({ files: page('account.html', 'three') })
+    const hosts = { sleep: vi.fn(async (_principal: Principal) => {}), end: vi.fn(async (_principal: Principal) => {}) }
+    const relaunch = vi.fn(async () => {})
+    const applied = await applyUpdate({ ...deps, hosts, relaunch }, update, new Map(), ORIGIN)
+    expect(applied).toMatchObject({ ok: false, refusal: { code: 'files-changed' } })
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(first)
+    expect(hosts.sleep).not.toHaveBeenCalled()
+  })
+
+  it('names a different version for a changed declaration when only its files moved, so a question about the earlier files is asked again', async () => {
+    const { made, nodes } = await installed(signer, 'account.html')
+    const deps = { ...made.deps, skipRunnableGate: true, nodes }
+    const keyOf = async (words: string): Promise<string> => {
+      made.serve({ version: '1.0.1', integrations: [{ ...signer, name: 'Ledger Live' }], files: page('account.html', words) })
+      const planned = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
+      if (!planned.ok) throw new Error(planned.refusal.words)
+      const held = installedOf(made.integrations.entries(), ORIGIN)
+      const read = await createKeyFiles(deps).read(held, planned.plan)
+      if (!read.ok) throw new Error(read.refusal.words)
+      return planUpdate(deps, held, planned.plan, undefined, read.files).offeredKey
+    }
+    expect(await keyOf('two')).not.toBe(await keyOf('three'))
+  })
+})
+
 describe('an integration that holds no keys, whose files moved and whose declaration did not', () => {
   it('is not asked about: the check moves it, and a reload then finds nothing to move', async () => {
     const { made, up } = await installed(node, 'node.html')

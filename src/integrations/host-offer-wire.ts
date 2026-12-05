@@ -1,5 +1,5 @@
 // What passes between the browser and a host's page when the browser lends the host an offer (`../main/integration-host/host-offer.ts`): the three paths the host's
-// session answers under `OFFER_PATH`, the three answers to the list (the offer, "not ready yet", and none), and the shapes the page reads and says back. Pure data and
+// session answers under `OFFER_PATH`, the four answers to the list (the offer, "not ready yet", "failed" and none), and the shapes the page reads and says back. Pure data and
 // checks, so the page and the browser read one definition.
 
 /** The paths of the offer, which the bundle's own files never shadow: a request under it goes to the offer while there is one. */
@@ -21,6 +21,27 @@ export const OFFER_NOT_READY_STATUS = 503
 /** Whether the body of a `OFFER_NOT_READY_STATUS` answer is the door's word for "not ready yet", and not some other 503. */
 export function notReadyOf (body: unknown): boolean {
   return ((body ?? {}) as { state?: unknown }).state === OFFER_NOT_READY
+}
+
+/**
+ * The closed word of a door whose earlier node is owed and cannot be carried (the browser refused it, or could not tell): the list is answered `OFFER_FAILED_STATUS` with
+ * `{ state: OFFER_FAILED, why }`, `why` a short code (`failureCode`) and never a path or a secret. The page leaves its node down, because 404 is the only "none" and a node
+ * started over an earlier one that is still owed would make a key or a wallet of its own.
+ */
+export const OFFER_FAILED = 'failed'
+export const OFFER_FAILED_STATUS = 409
+
+const MAX_CODE_CHARS = 40
+
+/** `why` as a code a door may carry (lowercase letters, digits and hyphens), or `refused` for anything else: a word that could hold a path or a secret never crosses the door. */
+export function failureCode (why: string): string {
+  return /^[a-z0-9-]+$/.test(why) && why.length <= MAX_CODE_CHARS ? why : 'refused'
+}
+
+/** The code of a `OFFER_FAILED_STATUS` answer's body, or undefined when the body is not the door's word for "failed". */
+export function failedOf (body: unknown): string | undefined {
+  const { state, why } = (body ?? {}) as { state?: unknown, why?: unknown }
+  return state === OFFER_FAILED ? failureCode(typeof why === 'string' ? why : '') : undefined
 }
 
 /** The most files an offer may list or the page may report. */
