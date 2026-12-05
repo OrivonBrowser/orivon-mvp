@@ -268,10 +268,7 @@ export async function siteWorkersDropped (origin: string): Promise<void> {
 let uncheckedSource: UncheckedSource | undefined
 export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSource
 
-/**
- * Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the
- * person about it. Called once the broker and the windows exist, which is after this subsystem has started.
- */
+/** Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the person about it. Called once the broker and the windows exist, which is after this subsystem has started. */
 export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<UncheckedSourceDeps<Tab>, 'choices'>): void {
   uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices() })
 }
