@@ -329,10 +329,9 @@ export function boot (runtime: Runtime): void {
       const listedNames = ctx.integrationInstall?.packageNames
       const listed = { holds: (origin: string) => isListedOrigin(listedNames, origin), declarations: ctx.integrationInstall?.listedDeclarations ?? [] }
       shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, listed, isDevEthName }).override)
-      // What the person kept for an earlier build's built-in rows goes to the rows of the packets that took them over; the settings file's order, if it still holds one, is read after and overrides, as it always did.
+      // What the person kept for an earlier build's built-in rows goes to the rows of the packets that took them over, then the settings file's order, if it still holds one, then the settings an earlier build kept (a service turned off, a source chosen): none undoes the one before it, unless the setting yields to the order.
       const carries = ctx.integrationInstall?.rowCarries ?? []
       ctx.integrations.carryModes(carries)
-      // The order the file held is read first; the settings an earlier build kept (a service the person had turned off, a source they had chosen) then give their rows their modes, which the order must not undo, unless the setting yields to it.
       const order = migrateLoadOrder({ service: ctx.integrations, settings: shell.settings, carries })
       if (order !== 'refused') migrateCarriedSettings({ service: ctx.integrations, settings: shell.settings, carries, orderBrought: order === 'migrated' })
     }
