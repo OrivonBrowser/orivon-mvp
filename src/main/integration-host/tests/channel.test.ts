@@ -559,7 +559,7 @@ describe('a request the integration makes while it answers', () => {
   describe('on the integration\'s own behalf while a name resolver answers a call in a tunnel', () => {
     const IN_TUNNEL = { serves: { caller: 'internal:verifier', onBehalfOf: 'load of shop.sol', tunnel: 'nym' } } as const
 
-    it('is refused, and reaches no provider, when the host\'s own route does not leave by that tunnel; the same request inside the call is made', async () => {
+    it('is refused, and reaches no provider, when the host is not an instance on that tunnel; the same request inside the call is made', async () => {
       const r = rig({ answersOnCallRoute: true })
       const walk = await ask(r, IN_TUNNEL)
       await request(r, { id: 5 })
@@ -571,11 +571,12 @@ describe('a request the integration makes while it answers', () => {
       expect(r.seen[0]?.parties).toMatchObject({ onBehalfOf: 'load of shop.sol', tunnel: 'nym' })
     })
 
-    it('is made when the host\'s own route leaves by that tunnel, and by an instance on it, and refused for an instance on another tunnel', async () => {
-      const own = rig({ answersOnCallRoute: true, leavesBy: () => 'nym' })
+    it('is made by an instance on that tunnel, and refused for an instance on another tunnel and for the own host, whatever route that leaves by: its own requests carry no tunnel', async () => {
+      const own = rig({ answersOnCallRoute: true })
       await ask(own, IN_TUNNEL)
       await request(own, { id: 5 })
-      expect(own.seen).toHaveLength(1)
+      expect(answersOf(own.sent).at(-1)).toMatchObject({ id: 5, ok: false, code: 'closed' })
+      expect(own.seen).toEqual([])
       const instance = rig({ answersOnCallRoute: true, route: 'nym' })
       await ask(instance, IN_TUNNEL)
       await request(instance, { id: 5 })

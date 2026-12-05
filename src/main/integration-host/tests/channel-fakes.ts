@@ -77,9 +77,8 @@ export interface RigOptions {
   readonly groups?: true
   /** The route of the instance the host is: its calls on its own behalf carry it as their tunnel. */
   readonly route?: ChannelDeps['route']
-  /** The host answers names (`ChannelDeps.answersOnCallRoute`), and the tunnel its own route leaves by now. */
+  /** The host answers names (`ChannelDeps.answersOnCallRoute`). */
   readonly answersOnCallRoute?: true
-  readonly leavesBy?: ChannelDeps['leavesBy']
   /** The module that defines BTC_NET_0_1, in place of the plain one; `streamModuleJson()` adds `watchBlocks`, a function that streams its result. */
   readonly module?: Record<string, any>
 }
@@ -116,7 +115,6 @@ export function rig (options: RigOptions = {}): Rig {
     principal,
     ...(options.route === undefined ? {} : { route: options.route }),
     ...(options.answersOnCallRoute === true ? { answersOnCallRoute: true as const } : {}),
-    ...(options.leavesBy === undefined ? {} : { leavesBy: options.leavesBy }),
     send: options.send ?? ((message) => { sent.push(message) }),
     router: router.forBroker,
     doors: {

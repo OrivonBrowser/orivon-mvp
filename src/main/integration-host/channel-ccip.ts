@@ -11,8 +11,8 @@ export function withoutCcipRead (module: string | undefined, fn: string, args: r
 }
 
 /**
- * The tunnel of a call a name resolver's host is answering that its own route does not leave by, or undefined: a request on the integration's own behalf made meanwhile would
- * leave from this computer, carrying the name the website asked.
+ * The tunnel of a call a name resolver's host is answering that the host is not an instance on (`leaves`: its `route`, none for the own host), or undefined: a request on the integration's own behalf
+ * made meanwhile would leave from this computer, carrying the name the website asked.
  */
 export function tunnelNotLeftBy (served: readonly { readonly tunnel?: string }[], leaves: string | undefined): string | undefined {
   return served.find((context) => context.tunnel !== undefined && context.tunnel !== leaves)?.tunnel

@@ -82,10 +82,13 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
   const opens = opensConnection({ type: entry.type, declaration })
   const calls = usesOf(declaration).length > 0
   if (ANSWERS_ON_CALL_ROUTE.has(entry.type) ? !opens && !calls : !opens || (REACH_CLASS_BY_TYPE[entry.type] !== 'egress' && !calls)) return {}
+  // A host that answers names is never counted as leaving by a tunnel, whatever its route: a request it makes on its own behalf carries no tunnel, and a node it calls takes the route of the resolver's own
+  // site, which is not the route the host leaves by when that is the whole browser's tunnel. Every call that serves a tunnel goes to its instance, whose own requests carry the tunnel (`ChannelDeps.route`).
+  const onCallRoute = ANSWERS_ON_CALL_ROUTE.has(entry.type)
   const base: ServeCheckDeps = {
     ...servedByRoutes(ctx),
     // The setting alone: a host on the tunnel only because a proxy applies would leave directly when the proxy goes, in the middle of a call that serves a website on that tunnel.
-    ownTunnel: () => entry.principal === undefined ? undefined : ctx.routes?.hub.hostKindBySetting(entry.principal)
+    ownTunnel: () => entry.principal === undefined || onCallRoute ? undefined : ctx.routes?.hub.hostKindBySetting(entry.principal)
   }
   const who = entry.principal ?? entry.id
   // A tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so the check follows the tab the call serves.
@@ -105,7 +108,7 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
         say(`[integration-host] ${who} was not asked for a call in the ${route} tunnel: it declares a port to listen on, so it has one route and no instance on that tunnel`)
         throw fail('unavailable', 'it declares a port to listen on, so it has one route')
       }
-      if (route !== undefined) say(`[integration-host] ${who} answers a call in the ${route} tunnel from its instance on that tunnel: its own host leaves ${base.ownTunnel() === undefined ? 'directly' : `by the ${String(base.ownTunnel())} tunnel`}`)
+      if (route !== undefined) say(`[integration-host] ${who} answers a call in the ${route} tunnel from its instance on that tunnel: ${onCallRoute ? 'its own host answers no call in a tunnel' : `its own host leaves ${base.ownTunnel() === undefined ? 'directly' : `by the ${String(base.ownTunnel())} tunnel`}`}`)
       return route
     }
   }
@@ -147,7 +150,6 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     broker: () => ctx.broker?.use,
     router: () => standards.useRouter,
     answersOnCallRoute: (principal) => rows(principal).some((entry) => ANSWERS_ON_CALL_ROUTE.has(entry.type)),
-    leavesBy: (principal) => ctx.routes?.hub.hostKindOf(principal),
     declared: (principal) => {
       const declaration = rows(principal)[0]?.declaration
       // An integration its site runs for itself has no row: what it declares is what the site's files held when its host started.

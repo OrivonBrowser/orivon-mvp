@@ -267,10 +267,10 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     throw fail('closed', 'the call this request was made inside is no longer answered')
   }
 
-  /** A request on the integration's own behalf, which a name resolver's host may not make while it answers a call in a tunnel its route does not leave by (`tunnelNotLeftBy`): it would leave from this computer. Refused, and logged. */
+  /** A request on the integration's own behalf, which a name resolver's host may not make while it answers a call in a tunnel other than the one it is an instance on (`tunnelNotLeftBy`): it would leave from this computer. Refused, and logged. */
   function refuseOwnBehalfInTunnel (message: Extract<FromIntegration, { type: 'call-code' }>): void {
-    const tunnel = deps.answersOnCallRoute === true ? tunnelNotLeftBy([...pending.values()].map((held) => held.serves), deps.route ?? deps.leavesBy?.()) : undefined
-    if (tunnel !== undefined) throw failures.ended(`call of ${message.code}.${message.fn}`, 'closed', `a request on its own behalf was refused while it answers a call in the ${tunnel} tunnel, which its host does not leave by`, 'this request is not made inside the call being answered')
+    const tunnel = deps.answersOnCallRoute === true ? tunnelNotLeftBy([...pending.values()].map((held) => held.serves), deps.route) : undefined
+    if (tunnel !== undefined) throw failures.ended(`call of ${message.code}.${message.fn}`, 'closed', `a request on its own behalf was refused while it answers a call in the ${tunnel} tunnel, which this host is not an instance on`, 'this request is not made inside the call being answered')
   }
 
   /** The functions the Account's door gives for `code`, or null when `code` is not the Account's or the door is not offered to this host. */
