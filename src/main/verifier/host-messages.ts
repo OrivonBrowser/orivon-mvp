@@ -18,9 +18,10 @@ import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { MAX_ADDRESS_NAME, isShownScheme } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
+import { isRowId } from '../../protocols/resolution/load-order.js'
 import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
+import { isGatherPage } from './gather-origin-check.js'
 import { isProtocolAsk } from './protocol-call-check.js'
 import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
 import { isNamePayToAnswer } from './name-pay-to-reply.js'
@@ -324,6 +325,8 @@ function isGatherAsk (message: Record<string, unknown>): boolean {
   if (!isShortString(message['partition'], MAX_GATHER_PARTITION) || !PARTITION_KEY.test(message['partition'])) return false
   if (!isCount(message['deadlineMs']) || message['deadlineMs'] < 1 || message['deadlineMs'] > MAX_GATHER_MS || !isGatherCall(message['call'])) return false
   const call = message['call'] as { readonly fn: string, readonly partition?: string }
+  // The origin a stamp is made from is a website's own, and only a mount's call carries it, with the tunnel its profile uses.
+  if (!isGatherPage(call.fn, message['origin'], message['route'], message['unspaced'])) return false
   // A mount names the space in its own arguments too, and the two are the one key.
   return isProgressAsk(message['progress']) && (call.fn !== 'mount' || call.partition === message['partition'])
 }
@@ -351,9 +354,9 @@ function isHeldServer (value: unknown): boolean {
   return isShortString(value, MAX_HELD_SERVER) && !UNSHOWABLE.test(value)
 }
 
-/** The row of a load that was held and the name it was for: a row of the table and a name the host serves, or the integration of a claimed scheme and its page. */
+/** The row of a load that was held and the name it was for: a row spelled as the table's are (a built-in id, or the id an installed integration brings; the table is not asked whether it holds it) with nothing in it that cannot be shown, since main writes it into lines its report keeps, and a name the host serves, or the integration of a claimed scheme and its page. */
 function isSourceHeld (message: Record<string, unknown>): boolean {
-  return (isHeldAtClaimedPage(message) ?? (isServedName(message['host']) && typeof message['row'] === 'string' && (BUILTIN_ROW_IDS as readonly string[]).includes(message['row']))) &&
+  return (isHeldAtClaimedPage(message) ?? (isServedName(message['host']) && isRowId(message['row']) && !UNSHOWABLE.test(message['row']))) &&
     (message['server'] === undefined || isHeldServer(message['server'])) &&
     (message['node'] === undefined || (isShortString(message['node'], MAX_NODE_NAME) && !UNSHOWABLE.test(message['node']))) &&
     (message['resolver'] === undefined || (message['resolver'] === true && message['node'] !== undefined)) &&

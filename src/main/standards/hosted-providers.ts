@@ -10,6 +10,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
+import { hostedSiteOf, keepsThrough, unowedPartitionOf } from './hosted-partition.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import { fileLedger } from '../integration-host/forget-ledger.js'
 import { createForgetSender } from '../integration-host/forget-sender.js'
@@ -129,7 +130,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   // Where the spaces handed to the hosts are written down, so a space handed in an earlier run is told of when it is retired later; none in a private session, which keeps nothing.
   const forgets = createForgetSender(spacesFile === undefined ? undefined : fileLedger(spacesFile))
   retiredSpaces.listen((spaces) => { forgets.retired(spaces) })
-  retiredSpaces.listenHanded((principal, space) => { forgets.handed(principal as Principal, space) })
+  // A page load through a reader keeps what it reads under the space, so a space it hands is one the reader may hold data under.
+  retiredSpaces.listenHanded((principal, space, site) => { forgets.handed(principal as Principal, space, { keeping: true, ...(site === undefined ? {} : { site }) }) })
   // Clearing cached data replaces the salt every stamp is made with: every space ever handed is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.
   forgetEvents.onCleared(() => { forgets.retiredAll() })
   const hub = createChannelHub({
@@ -193,7 +195,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         groups: groupsProvided(provided, standards.view),
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
-        ...(partitionOf === undefined ? {} : { partitionOf, handed: forgets.handed }),
+        ...(partitionOf === undefined ? {} : { partitionOf: unowedPartitionOf(partitionOf, forgets.owes, (line) => { log(line) }), siteOf: hostedSiteOf, handed: (who: Principal, space: string, call: { readonly code: string, readonly writes: boolean, readonly site?: string }) => { forgets.handed(who, space, { keeping: keepsThrough(call), ...(call.site === undefined ? {} : { site: call.site }) }) } }),
         ...checkFor(ctx, entry, declaration),
         registry: standards.view,
         strike: (who, reason) => { strike(who, reason) }

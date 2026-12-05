@@ -11,6 +11,14 @@ export function partitionStoreKey (saltHex: string, partition: string): string {
 }
 
 /**
+ * The origin of the page a load is for, when `partition` names one: main makes the stamp the integration is handed from it and the generation a Delete of the site raised. A code read's partition
+ * (`code:<principal>#<generation>`) already names its own generation, and a load with no profile space keeps nothing, so neither names an origin.
+ */
+export function pageOriginOf (partition: string | undefined): string | undefined {
+  return partition === undefined || partition.startsWith('code:') ? undefined : partition
+}
+
+/**
  * `partition` as an integration is told of it on `route`: the direct route's is the partition itself, a tunnel's is under the tunnel's own name, so an integration
  * cannot tell that a site read through a tunnel is the one it saw read directly.
  */

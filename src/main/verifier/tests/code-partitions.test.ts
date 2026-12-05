@@ -9,7 +9,7 @@ import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
-import { CodePartitions, MAX_KEEPING_PRINCIPALS, MAX_RETIRED_PARTITIONS } from '../code-partitions.js'
+import { CodePartitions, KeepingFull, MAX_KEEPING_TOTAL, MAX_RETIRED_PARTITIONS } from '../code-partitions.js'
 import { VerifierStore } from '../verifier-store.js'
 
 const SITE = 'https://tracker.example'
@@ -113,21 +113,22 @@ describe('the generation of a principal\'s partition', () => {
     expect(read.hasKept('internal:browser')).toBe(true)
   })
 
-  it('drops the oldest generation past its cap, and the oldest principal that kept something', () => {
+  it('drops the oldest generation past its cap, and refuses a principal past the room of its list, dropping none', () => {
     const { dir } = fresh()
     mkdirSync(dir, { recursive: true })
     const hashes = Array.from({ length: MAX_RETIRED_PARTITIONS }, (_, at) => at.toString(16).padStart(64, '0'))
-    const kept = Array.from({ length: MAX_KEEPING_PRINCIPALS }, (_, at) => `https://site${String(at)}.example`)
+    const kept = Array.from({ length: MAX_KEEPING_TOTAL }, (_, at) => `https://site${String(at)}.example`)
     writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ generations: Object.fromEntries(hashes.map((hash) => [hash, 1])), kept }))
     const parts = new CodePartitions(dir, () => 'a'.repeat(64))
     parts.retire(SITE)
-    parts.noteKept('https://newest.example')
+    expect(() => { parts.noteKept('https://newest.example') }).toThrow(KeepingFull)
     const stored = JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as { generations: Record<string, number>, kept: string[] }
     expect(Object.keys(stored.generations)).toHaveLength(MAX_RETIRED_PARTITIONS)
     expect(Object.keys(stored.generations)).not.toContain(hashes[0])
-    expect(stored.kept).toHaveLength(MAX_KEEPING_PRINCIPALS)
-    expect(stored.kept).not.toContain('https://site0.example')
-    expect(stored.kept.at(-1)).toBe('https://newest.example')
+    expect(stored.kept).toHaveLength(MAX_KEEPING_TOTAL)
+    expect(stored.kept).toContain('https://site0.example')
+    expect(stored.kept).not.toContain('https://newest.example')
+    expect(parts.hasKept('https://site0.example')).toBe(true)
   })
 })
 
@@ -237,18 +238,18 @@ describe('who asked the node to announce a root', () => {
     expect(parts.hasAnnounced('https://other.example')).toBe(true)
   })
 
-  it('keeps the newest past its cap', () => {
+  it('refuses a principal past its cap and drops none', () => {
     const { dir } = fresh()
     mkdirSync(dir, { recursive: true })
-    const announced = Array.from({ length: MAX_KEEPING_PRINCIPALS }, (_, at) => `https://site${String(at)}.example`)
+    const announced = Array.from({ length: MAX_KEEPING_TOTAL }, (_, at) => `https://site${String(at)}.example`)
     writeFileSync(join(dir, 'code-partitions.json'), JSON.stringify({ announced }))
     const parts = new CodePartitions(dir, () => 'a'.repeat(64))
-    parts.noteAnnounced('https://newest.example')
-    expect(parts.hasAnnounced('https://site0.example')).toBe(false)
+    expect(() => { parts.noteAnnounced('https://newest.example') }).toThrow(KeepingFull)
+    expect(parts.hasAnnounced('https://site0.example')).toBe(true)
     expect(parts.hasAnnounced('https://site1.example')).toBe(true)
-    expect(parts.hasAnnounced('https://newest.example')).toBe(true)
+    expect(parts.hasAnnounced('https://newest.example')).toBe(false)
     const stored = JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as { announced: string[] }
-    expect(stored.announced).toHaveLength(MAX_KEEPING_PRINCIPALS)
+    expect(stored.announced).toHaveLength(MAX_KEEPING_TOTAL)
   })
 })
 
@@ -489,10 +490,16 @@ describe('forgetting what a principal kept inside one profile', () => {
     expect(parts.generationOf(SITE)).toBe(0)
   })
 
-  it('does not rename the partition of a principal that kept nothing', async () => {
+  it('does not rename the partition of an integration that kept and read nothing', async () => {
+    const { parts } = fresh()
+    await createProfileFilesForgetter({ partitions: () => parts, pins: vi.fn(), unpin: vi.fn() })(INTEGRATION, 'nym')
+    expect(parts.generationOf(INTEGRATION, 'nym')).toBe(0)
+  })
+
+  it('renames the partition of a site\'s own principal that kept nothing: its page loads are handed a stamp of it without being recorded', async () => {
     const { parts } = fresh()
     await createProfileFilesForgetter({ partitions: () => parts, pins: vi.fn(), unpin: vi.fn() })(SITE, 'nym')
-    expect(parts.generationOf(SITE, 'nym')).toBe(0)
+    expect(parts.generationOf(SITE, 'nym')).toBe(1)
   })
 })
 
@@ -626,7 +633,7 @@ describe('what the file holds that this build does not hold', () => {
 
   describe('past the room it has', () => {
     const hashes = Array.from({ length: MAX_RETIRED_PARTITIONS + 3 }, (_, at) => `https://p${String(at)}.example`)
-    const principals = Array.from({ length: MAX_KEEPING_PRINCIPALS + 1 }, (_, at) => `https://site${String(at)}.example`)
+    const principals = Array.from({ length: MAX_KEEPING_TOTAL + 1 }, (_, at) => `https://site${String(at)}.example`)
 
     it('reads the newest records and keeps the oldest as written, which name nothing and are dropped as a retirement drops them, so their partitions are named from 0', () => {
       const { dir } = fresh()
@@ -638,14 +645,16 @@ describe('what the file holds that this build does not hold', () => {
       expect(parts.generationOf(hashes[0] ?? '')).toBe(0)
       expect(parts.hasKept('https://site0.example')).toBe(false)
       expect(parts.hasKept('https://site1.example')).toBe(true)
-      expect(parts.hasKept(`https://site${String(MAX_KEEPING_PRINCIPALS)}.example`)).toBe(true)
-      parts.noteKept('https://newest.example')
+      expect(parts.hasKept(`https://site${String(MAX_KEEPING_TOTAL)}.example`)).toBe(true)
+      // The list is full: a new principal is refused and none is dropped to make room, and what the file holds past the room is written back as it was.
+      expect(() => { parts.noteKept('https://newest.example') }).toThrow(KeepingFull)
+      parts.noteAnnounced('https://unrelated.example')
       const stored = JSON.parse(textOf(dir)) as { generations: object, kept: string[], read: string[] }
       expect(Object.keys(stored.generations)).toHaveLength(MAX_RETIRED_PARTITIONS + 3)
       expect(stored.kept).toContain('https://site0.example')
-      expect(stored.kept).toHaveLength(MAX_KEEPING_PRINCIPALS + 1)
-      expect(stored.read).toHaveLength(MAX_KEEPING_PRINCIPALS + 1)
-      expect(opened(dir).hasKept('https://newest.example')).toBe(true)
+      expect(stored.kept).toHaveLength(MAX_KEEPING_TOTAL + 1)
+      expect(stored.read).toHaveLength(MAX_KEEPING_TOTAL + 1)
+      expect(opened(dir).hasKept('https://newest.example')).toBe(false)
     })
 
     it('goes with the principal when the principal is retired, so a record of it is not found after an upgrade', () => {
@@ -657,7 +666,7 @@ describe('what the file holds that this build does not hold', () => {
       const stored = JSON.parse(textOf(dir)) as { kept: string[], read: string[] }
       expect(stored.kept).not.toContain('https://site0.example')
       expect(stored.read).not.toContain('https://site0.example')
-      expect(stored.kept).toHaveLength(MAX_KEEPING_PRINCIPALS)
+      expect(stored.kept).toHaveLength(MAX_KEEPING_TOTAL)
       expect(stored.kept).toContain('https://site1.example')
     })
   })

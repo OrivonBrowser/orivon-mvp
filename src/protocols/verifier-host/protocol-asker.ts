@@ -27,6 +27,10 @@ export interface ProtocolAsk {
   readonly onBehalfOf: string
   /** The opaque key of the profile space the load is made for, with every call, so main can hold a mount to the space it was made in. */
   readonly partition: string
+  /** The partition the key was made from, when it is a website's origin; main stamps it with the generation of the site (`ProtocolCallMessage.origin`). */
+  readonly origin?: string
+  /** The load has no profile space, so `partition` is a key made for it alone (`ProtocolCallMessage.unspaced`). On a `mount`. */
+  readonly unspaced?: true
   readonly deadlineMs: number
   /** The scope of the load, as the shell stamped it on the request: main takes a call to a row a site serves for its own pages only with the live token of that site's scope. */
   readonly scope?: string
@@ -79,7 +83,7 @@ export function createProtocolAsker (post: (message: FromHost) => void): Protoco
           settle(() => { reject(new ProtocolCallFailed('timeout', 'the integration did not answer in time')) })
         }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })
-        post({ type: 'protocol-call', id, row: ask.row, scheme: ask.scheme, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.scope === undefined ? {} : { scope: ask.scope }), ...(ask.route === undefined ? {} : { route: ask.route }), ...(ask.report === undefined ? {} : { progress: true as const }) })
+        post({ type: 'protocol-call', id, row: ask.row, scheme: ask.scheme, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.origin === undefined ? {} : { origin: ask.origin }), ...(ask.unspaced === true ? { unspaced: true as const } : {}), ...(ask.scope === undefined ? {} : { scope: ask.scope }), ...(ask.route === undefined ? {} : { route: ask.route }), ...(ask.report === undefined ? {} : { progress: true as const }) })
       })
     },
     progress (message) {

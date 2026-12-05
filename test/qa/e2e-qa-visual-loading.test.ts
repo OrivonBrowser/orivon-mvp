@@ -28,13 +28,12 @@ import { savedGrants } from '../web3/first-visit-support.js'
 import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, startReaskRig } from '../web3/reask-support.js'
 import { openLoadedFrom } from '../support/site-info-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { ETHFS_ROW, showRows, WEB3_ROW } from '../support/load-order-support.js'
+import { ETHFS_ROW, showRows, SWARM_ROW, WEB3_ROW } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
-import { SWARM_ROW } from '../support/load-order-support.js'
 
 /** Settings > Web3's line saying how old the light client's shipped checkpoint is: it reads a day more each day. */
 const CHECKPOINT_AGE: Rect = { x: 700, y: 645, width: 440, height: 30 }

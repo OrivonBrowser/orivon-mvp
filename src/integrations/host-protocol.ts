@@ -137,6 +137,8 @@ export type FromIntegration =
   | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number, readonly stream?: true, readonly proof?: ProofAsk }
   | { readonly type: 'pull', readonly id: number }
   | { readonly type: 'cancel', readonly id: number }
+  /** The page's handler of `OrivonIntegrationHost.onForget` received the partitions of the `forget` message with this id: the browser stops owing them to this host. */
+  | { readonly type: 'forgot', readonly id: number }
   /** An AI agent's plan: the calls it intends, as it declared them. Only an AI agent's host may send it; the `answer` is empty when the person accepted it. */
   | { readonly type: 'plan', readonly id: number, readonly steps: readonly unknown[] }
   /** An AI agent asks which mode the person has put it in. Only an AI agent's host may send it; the `answer` carries the mode. */
@@ -259,6 +261,11 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (data.refused !== undefined && data.refused !== true) return refuse(id, 'a refusal says so with true')
       if (data.limited !== undefined && (data.limited !== true || data.refused !== undefined)) return refuse(id, 'a limit says so with true')
       return { ok: true, message: { type, id, ok: false, code: data.refused === true ? 'invalid' : data.limited === true ? 'limit' : replyCodeOf(data.code), ...(data.refused === true ? { refused: true as const } : {}), ...(data.limited === true ? { limited: true as const } : {}) } }
+    }
+    case 'forgot': {
+      const extra = keysOnly(data, ['type', 'id'])
+      if (extra !== undefined) return refuse(id, extra)
+      return isId(id) ? { ok: true, message: { type, id } } : refuse(undefined, 'forgot names a forget')
     }
     case 'pull':
     case 'cancel': {

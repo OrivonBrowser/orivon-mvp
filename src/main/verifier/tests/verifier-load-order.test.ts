@@ -46,6 +46,7 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
       onCompleted: () => none,
       onHeadersReceived: () => none,
       onResponseStarted: () => none,
+      onBeforeRedirect: () => none,
       onErrorOccurred: () => none
     }
   }

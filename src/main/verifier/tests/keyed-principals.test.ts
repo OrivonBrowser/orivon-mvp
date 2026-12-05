@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KEYED_PRINCIPALS_FILE, KeyedPrincipals, MAX_KEYED_PRINCIPALS } from '../keyed-principals.js'
+import { KEYED_PRINCIPALS_FILE, KeyedPrincipals, MAX_KEYED_PER_SITE, MAX_KEYED_PRINCIPALS } from '../keyed-principals.js'
 import { VerifierStore } from '../verifier-store.js'
 
 const SITE = 'https://garden.example'
@@ -94,32 +94,46 @@ describe('the principals that made a key', () => {
     expect(new KeyedPrincipals(dir).principalsOf(SITE)).toEqual([SITE])
   })
 
-  it('keeps the newest past its cap, at read and at write alike', () => {
+  it('drops nobody past its cap, at read or at write: a file past it is read whole and the next principal is refused', () => {
     const { dir, file } = fresh()
     mkdirSync(dir, { recursive: true })
     const many = Array.from({ length: MAX_KEYED_PRINCIPALS + 3 }, (_, at) => `https://site${String(at)}.example`)
     writeFileSync(file, JSON.stringify({ version: 1, principals: many, owed: [] }))
     const keyed = new KeyedPrincipals(dir)
-    expect(keyed.reading().principals).toBe(MAX_KEYED_PRINCIPALS)
-    expect(keyed.principalsOf('https://site0.example')).toEqual([])
-    expect(keyed.principalsOf('https://site2.example')).toEqual([])
-    expect(keyed.principalsOf('https://site3.example')).toEqual(['https://site3.example'])
-    keyed.note('https://newest.example')
+    expect(keyed.reading().principals).toBe(MAX_KEYED_PRINCIPALS + 3)
+    expect(keyed.principalsOf('https://site0.example')).toEqual(['https://site0.example'])
+    expect(() => { keyed.note('https://newest.example') }).toThrow(/holds .* for every site/)
     const stored = JSON.parse(readFileSync(file, 'utf8')) as { principals: string[] }
-    expect(stored.principals).toHaveLength(MAX_KEYED_PRINCIPALS)
-    expect(stored.principals.at(-1)).toBe('https://newest.example')
-    expect(stored.principals).not.toContain('https://site3.example')
+    expect(stored.principals).toEqual(many)
   })
 
-  it('does not evict a principal whose keys are owed for removal to make room', () => {
+  it('refuses a principal past the room of every site together, with nothing dropped, whether or not any is owed', () => {
     const { dir, file } = fresh()
     mkdirSync(dir, { recursive: true })
     const many = Array.from({ length: MAX_KEYED_PRINCIPALS }, (_, at) => `https://site${String(at)}.example`)
     writeFileSync(file, JSON.stringify({ version: 1, principals: many, owed: ['https://site0.example'] }))
     const keyed = new KeyedPrincipals(dir)
-    keyed.note('https://newest.example')
+    expect(() => { keyed.note('https://newest.example') }).toThrow()
     expect(keyed.principalsOf('https://site0.example')).toEqual(['https://site0.example'])
-    expect(keyed.principalsOf('https://site1.example')).toEqual([])
+    expect(keyed.principalsOf('https://site1.example')).toEqual(['https://site1.example'])
+    expect(keyed.owes('https://site0.example')).toBe(true)
+    expect(keyed.reading().principals).toBe(MAX_KEYED_PRINCIPALS)
+  })
+
+  it('never lets one site\'s principals push out another\'s: past its share the site is refused, and the other site\'s record, and Delete of it, still find it', () => {
+    const { keyed, log } = fresh()
+    keyed.note(OTHER)
+    // One site's origins and integrations, counted by registrable domain: its subdomains are one site.
+    const own = Array.from({ length: MAX_KEYED_PER_SITE }, (_, at) => `https://s${String(at)}.busy.example`)
+    for (const principal of own) keyed.note(principal)
+    expect(() => { keyed.note('https://one-more.busy.example') }).toThrow(/for the site/)
+    expect(() => { keyed.note('integration:https://another.busy.example#feed') }).toThrow(/for the site/)
+    expect(keyed.principalsOf(OTHER)).toEqual([OTHER])
+    expect(keyed.reading().principals).toBe(MAX_KEYED_PER_SITE + 1)
+    // A principal of a site that has room is still recorded.
+    expect(() => { keyed.note('https://third.example') }).not.toThrow()
+    expect(keyed.principalsOf('https://third.example')).toEqual(['https://third.example'])
+    expect(log).toEqual([])
   })
 })
 

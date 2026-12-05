@@ -4,7 +4,7 @@
 
 import type { StepReport } from '../resolution/progress.js'
 import { GATHER_FAILURES, MAX_GATHER_MS } from './protocol.js'
-import type { FromHost, GatherCall, GatherFailure, ToHost } from './protocol.js'
+import type { FromHost, GatherCall, GatherFailure, ToHost, TunnelRoute } from './protocol.js'
 
 /** How long past its own deadline a call waits for main's answer before it counts as lost. */
 const REPLY_GRACE_MS = 2_000
@@ -24,6 +24,12 @@ export interface GatherAsk {
   readonly onBehalfOf: string
   /** The opaque key of the profile space the load is made for, with every call, so main can hold a mount to the space it was made in. */
   readonly partition: string
+  /** The partition the key was made from, when it is a website's origin, on a `mount`: main stamps it with the generation of the site (`gather-call`'s `origin`). */
+  readonly origin?: string
+  /** The load has no profile space, so `partition` is a key made for it alone (`gather-call`'s `unspaced`). On a `mount`. */
+  readonly unspaced?: true
+  /** The tunnel the load's profile uses, on a `mount`; absent for the direct route. */
+  readonly route?: TunnelRoute
   readonly deadlineMs: number
   /** The step the load lists for this call: the source's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
   readonly report?: StepReport
@@ -72,7 +78,7 @@ export function createGatherAsker (post: (message: FromHost) => void): GatherAsk
           settle(() => { reject(new GatherCallFailed('timeout', 'the source did not answer in time')) })
         }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })
-        post({ type: 'gather-call', id, row: ask.row, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.report === undefined ? {} : { progress: true as const }) })
+        post({ type: 'gather-call', id, row: ask.row, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.origin === undefined ? {} : { origin: ask.origin }), ...(ask.unspaced === true ? { unspaced: true as const } : {}), ...(ask.route === undefined ? {} : { route: ask.route }), ...(ask.report === undefined ? {} : { progress: true as const }) })
       })
     },
     progress (message) {

@@ -57,6 +57,7 @@ import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
 import { createHostAsks, type ChosenProtocolRowOf, type SourceOf } from './host-asks.js'
 import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.js'
+import { loadsInFlight } from './loads-in-flight.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { createTestnetCheckpoints } from './testnet-checkpoints.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsGatewaysOn, ipfsNodeRowUsed } from './host-config.js'
@@ -109,6 +110,9 @@ const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff()
  */
 const hostAsks = createHostAsks({
   send: (message) => { supervisor?.send(message) },
+  mountSpace: (origin, route) => verifierMountSpace(origin, route),
+  partitionSalt: () => verifierStore().partitionSalt(),
+  inFlight: (origin, route) => loadsInFlight.has(origin, route),
   checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : await testnetCheckpoints.fresh(network) },
   relayLookup
 })
@@ -315,7 +319,7 @@ const hostConfigInputs: HostConfigInputs = {
 const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 
-const { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
+const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -328,11 +332,12 @@ const { requestHost, verifierCodePartition, verifierContentAddress, verifierEthC
   partitionSalt: () => verifierStore().partitionSalt(),
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
-  noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) },
+  noteRead: (principal, topOrigin) => { verifierStore().codePartitions.noteRead(principal, topOrigin) },
   noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
-  noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) }
+  noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) },
+  loads: loadsInFlight
 })
-export { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierRecordFetch, verifierNameForget, askOutcome }
+export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierRecordFetch, verifierNameForget, askOutcome }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService, publish: verifierIpfsPublishIn, profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsOpenPort()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
@@ -446,17 +451,12 @@ export const verifierSubsystem: Subsystem = {
           if (value.state === 'failed' && value.bootstrapMissing === true) renewal.recoverUnserved()
           changed()
         },
-        gnosisStatus: (value) => {
-          for (const line of gnosis.reported(value)) console[line.level](`[verifier] ${line.text}`)
-          changed()
-        },
+        gnosisStatus: (value) => { for (const line of gnosis.reported(value)) console[line.level](`[verifier] ${line.text}`); changed() },
         ...hostKeeps({ store: verifierStore, choose: () => { renewal.choose() }, changed }),
         ...loadProgressEvents(() => ctx.integrations?.entries() ?? []),
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         ...hostAsks.events((reply) => { host.send(reply) }),
-        sourceHeld: (notice) => {
-          uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
-        },
+        sourceHeld: (notice) => { uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) }) },
         relay: (message) => { responder.receive(message) },
         servesApplied: noteServesApplied,
         abandoned: () => { responder.abortAll() },

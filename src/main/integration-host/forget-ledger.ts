@@ -1,16 +1,22 @@
-// The file a forget sender writes down what it would lose when the browser quits (`forget-sender.ts`): for each integration, the stamps of the spaces it was handed and the ones it still has to be told are
-// retired. The stamps are the salted hashes the integrations see, so the file names no site; clearing cached data retires every one of them and empties it. A file that cannot be read holds nothing, and
-// one that cannot be written leaves the sender as it was. No Electron.
-import { readFileSync } from 'node:fs'
+// The file a forget sender writes down what it would lose when the browser quits (`forget-sender.ts`): for each integration, the stamps of the spaces it was handed (those it may hold data
+// under apart, each with the tag of the top-level site it was handed for), and the ones it still has to be told are retired. The stamps are the salted hashes the integrations see and a tag
+// is a hash made with a salt of the file's own, so the file names a site only by a keyed hash, whose key sits beside it; clearing cached data retires every one of them, empties it and makes the next tag with another salt. The first line is the whole state; a stamp handed after it is one line appended, so a site never makes the browser rewrite the file, and the lines are folded into a
+// new first line when the sender next writes it down whole. A line the quit cut short is not read. A file that cannot be read holds nothing, and one that cannot be written leaves the
+// sender as it was. No Electron.
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { MAX_HANDED, MAX_LEDGER_PRINCIPALS, MAX_OWED } from './forget-sender.js'
-import type { ForgetLedger, LedgerState } from './forget-sender.js'
+import { MAX_HANDED, MAX_KEPT_TOTAL, MAX_LEDGER_PRINCIPALS, MAX_OWED } from './forget-sender.js'
+import type { ForgetLedger, LedgerNote, LedgerState } from './forget-sender.js'
 
 const VERSION = 1
 /** The longest principal a record may name: the one the host admits (`code-partitions.ts`). */
 const MAX_PRINCIPAL = 200
 /** A space as the browser stamps it (`verifierCodePartition`): the base64url of a SHA-256. Anything else in the file is not one, and is left out. */
 const STAMP = /^[A-Za-z0-9_-]{43}$/
+const isStamp = (value: unknown): value is string => typeof value === 'string' && STAMP.test(value)
+/** A site's tag: 22 characters of base64url (`forget-sender.ts`). */
+const TAG = /^[A-Za-z0-9_-]{22}$/
+const SALT = /^[0-9a-f]{32}$/
 
 function recordsOf (value: unknown, limit: number): Record<string, string[]> {
   const records: Record<string, string[]> = {}
@@ -18,24 +24,98 @@ function recordsOf (value: unknown, limit: number): Record<string, string[]> {
   for (const [principal, spaces] of Object.entries(value)) {
     if (Object.keys(records).length >= MAX_LEDGER_PRINCIPALS) break
     if (principal.length === 0 || principal.length > MAX_PRINCIPAL || !Array.isArray(spaces)) continue
-    records[principal] = (spaces as unknown[]).filter((space): space is string => typeof space === 'string' && STAMP.test(space)).slice(-limit)
+    records[principal] = (spaces as unknown[]).filter(isStamp).slice(-limit)
   }
   return records
 }
 
+/** The tag each stamp of each principal was handed for: the entries that are not a stamp with a tag are not read. */
+function sitesOf (value: unknown): Record<string, Record<string, string>> {
+  const records: Record<string, Record<string, string>> = {}
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return records
+  for (const [principal, tags] of Object.entries(value)) {
+    if (Object.keys(records).length >= MAX_LEDGER_PRINCIPALS) break
+    if (principal.length === 0 || principal.length > MAX_PRINCIPAL || typeof tags !== 'object' || tags === null || Array.isArray(tags)) continue
+    records[principal] = Object.fromEntries((Object.entries(tags) as Array<[string, unknown]>).filter((entry): entry is [string, string] => isStamp(entry[0]) && typeof entry[1] === 'string' && TAG.test(entry[1])).slice(-MAX_KEPT_TOTAL))
+  }
+  return records
+}
+
+/** What a line of stamps handed after the first one says, or nothing for a line that is not one. */
+function noteOf (line: string): LedgerNote | undefined {
+  try {
+    const parsed: unknown = JSON.parse(line)
+    if (!Array.isArray(parsed) || (parsed.length !== 3 && parsed.length !== 4)) return undefined
+    const [principal, space, keeping, site] = parsed as unknown[]
+    if (typeof principal !== 'string' || principal.length === 0 || principal.length > MAX_PRINCIPAL || !isStamp(space)) return undefined
+    if (site !== undefined && (typeof site !== 'string' || !TAG.test(site))) return undefined
+    return { principal, space, keeping: keeping === 1, ...(site === undefined ? {} : { site }) }
+  } catch {
+    return undefined
+  }
+}
+
+/** The state with `notes` folded in, as the sender holds them: the newest of a principal's reads last, and the bounds the sender keeps. A keep is never let go of for a read. */
+function folded (state: LedgerState, notes: readonly LedgerNote[]): LedgerState {
+  const kept = new Map<string, Set<string>>(Object.entries(state.kept ?? {}).map(([principal, spaces]) => [principal, new Set(spaces)]))
+  const reads = new Map<string, Set<string>>(Object.entries(state.handed).map(([principal, spaces]) => [principal, new Set(spaces.filter((space) => kept.get(principal)?.has(space) !== true))]))
+  const tags = new Map<string, Record<string, string>>(Object.entries(state.sites ?? {}).map(([principal, byStamp]) => [principal, { ...byStamp }]))
+  const principals = new Set([...reads.keys(), ...kept.keys()])
+  for (const { principal, space, keeping, site } of notes) {
+    if (!principals.has(principal)) {
+      if (principals.size >= MAX_LEDGER_PRINCIPALS) continue
+      principals.add(principal)
+    }
+    const own = kept.get(principal) ?? new Set<string>()
+    const seen = reads.get(principal) ?? new Set<string>()
+    if (keeping) {
+      seen.delete(space)
+      if (!own.has(space) && own.size < MAX_KEPT_TOTAL) own.add(space)
+      if (site !== undefined && own.has(space)) tags.set(principal, { ...tags.get(principal), [space]: site })
+    } else if (!own.has(space)) {
+      seen.delete(space)
+      seen.add(space)
+      while (seen.size > MAX_HANDED) seen.delete(seen.values().next().value as string)
+    }
+    kept.set(principal, own)
+    reads.set(principal, seen)
+  }
+  const handed: Record<string, string[]> = {}
+  const keptOut: Record<string, string[]> = {}
+  const sitesOut: Record<string, Record<string, string>> = {}
+  for (const principal of principals) {
+    const own = kept.get(principal) ?? new Set<string>()
+    handed[principal] = [...(reads.get(principal) ?? []), ...own]
+    if (own.size > 0) keptOut[principal] = [...own]
+    const named = Object.entries(tags.get(principal) ?? {}).filter(([space]) => own.has(space))
+    if (named.length > 0) sitesOut[principal] = Object.fromEntries(named)
+  }
+  return { handed, ...(Object.keys(keptOut).length === 0 ? {} : { kept: keptOut }), ...(Object.keys(sitesOut).length === 0 || state.salt === undefined ? {} : { sites: sitesOut, salt: state.salt }), owed: state.owed }
+}
+
 /** The ledger kept in the file at `path`. */
 export function fileLedger (path: string): ForgetLedger {
+  const whole = (state: LedgerState): string => JSON.stringify({ version: VERSION, handed: state.handed, ...(state.kept === undefined || Object.keys(state.kept).length === 0 ? {} : { kept: state.kept }), ...(state.sites === undefined || state.salt === undefined || Object.keys(state.sites).length === 0 ? {} : { sites: state.sites, salt: state.salt }), owed: state.owed })
   return {
     load: (): LedgerState => {
       try {
-        const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+        const [first, ...later] = readFileSync(path, 'utf8').split('\n')
+        const parsed: unknown = JSON.parse(first ?? '')
         if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== VERSION) return { handed: {}, owed: {} }
-        const { handed, owed } = parsed as { handed?: unknown, owed?: unknown }
-        return { handed: recordsOf(handed, MAX_HANDED), owed: recordsOf(owed, MAX_OWED) }
+        const { handed, kept, sites, salt, owed } = parsed as { handed?: unknown, kept?: unknown, sites?: unknown, salt?: unknown, owed?: unknown }
+        const keptRecords = recordsOf(kept, MAX_KEPT_TOTAL)
+        const siteRecords = sitesOf(sites)
+        const notes = later.map(noteOf).filter((note): note is LedgerNote => note !== undefined)
+        return folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT_TOTAL), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), ...(typeof salt === 'string' && SALT.test(salt) ? { sites: siteRecords, salt } : {}), owed: recordsOf(owed, MAX_OWED) }, notes)
       } catch {
         return { handed: {}, owed: {} }
       }
     },
-    save: (state) => { writeFileAtomic(path, JSON.stringify({ version: VERSION, handed: state.handed, owed: state.owed })) }
+    save: (state) => { writeFileAtomic(path, `${whole(state)}\n`) },
+    note: ({ principal, space, keeping, site }) => {
+      // A first stamp writes the file whole, so every later line has a first line to follow.
+      if (!existsSync(path)) writeFileAtomic(path, `${whole({ handed: {}, owed: {} })}\n`)
+      appendFileSync(path, `${JSON.stringify(site === undefined ? [principal, space, keeping ? 1 : 0] : [principal, space, keeping ? 1 : 0, site])}\n`)
+    }
   }
 }

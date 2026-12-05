@@ -333,7 +333,7 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
 })
 
 describe('the connection levels Orivon gives what it ships', () => {
-  it('rates Helios and the ENS resolver that reads through it 2, by Orivon', () => {
+  it('rates Helios, the Gnosis light client and the ENS resolver that reads through Helios 2, by Orivon', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
     expect(levels.levelOf(ETH_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })

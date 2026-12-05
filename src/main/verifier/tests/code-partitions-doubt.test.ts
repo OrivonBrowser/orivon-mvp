@@ -9,7 +9,7 @@ import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { createCodeFilesForgetter, createForgetsPayer, createOriginProfileForgetter } from '../code-files-forget.js'
-import { CodePartitions, MAX_KEEPING_PRINCIPALS, PartitionUnnamed } from '../code-partitions.js'
+import { CodePartitions, KeepingFull, MAX_KEEPING_TOTAL, PartitionUnnamed } from '../code-partitions.js'
 import { ForgetStats } from '../forgotten-stats.js'
 import { KeyedPrincipals } from '../keyed-principals.js'
 import { createKeptInTheNode } from '../kept-in-the-node.js'
@@ -206,16 +206,20 @@ describe('an item of the kept list that this build cannot read', () => {
 })
 
 describe('the room a list has', () => {
-  it('takes an item that names the principal it drops, so the oldest principal is not in doubt again after a restart', () => {
+  it('takes an item that names the principal a retirement drops, so that principal is not in doubt again after a restart, and a full list drops none to make room', () => {
     const dir = fresh()
-    const principals = Array.from({ length: MAX_KEEPING_PRINCIPALS }, (_, at) => `https://site${String(at)}.example`)
+    const principals = Array.from({ length: MAX_KEEPING_TOTAL }, (_, at) => `https://site${String(at)}.example`)
     seed(dir, JSON.stringify({ version: 1, kept: [...principals, { principal: 'https://site0.example', n: 1 }] }))
     const parts = opened(dir)
     expect(parts.hasKept('https://site0.example')).toBe(true)
-    parts.noteKept('https://newest.example')
+    expect(() => { parts.noteKept('https://newest.example') }).toThrow(KeepingFull)
+    expect(parts.hasKept('https://site0.example')).toBe(true)
+    parts.retire('https://site0.example')
     expect(parts.hasKept('https://site0.example')).toBe(false)
     expect(textOf(dir)).not.toContain('"principal"')
     expect(opened(dir).hasKept('https://site0.example')).toBe(false)
+    parts.noteKept('https://newest.example')
+    expect(opened(dir).hasKept('https://newest.example')).toBe(true)
   })
 })
 

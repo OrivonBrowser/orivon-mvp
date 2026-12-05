@@ -5,8 +5,10 @@
 
 import type { Principal } from '../../broker/policy/principal.js'
 import { GATHER_CODE, GATHER_FAILURES } from '../../protocols/verifier-host/protocol.js'
-import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
+import { createMountCheck } from './mount-check.js'
+import type { MountCheckDeps } from './mount-check.js'
 
 /** The most mounts remembered at once: a source that mints more than this without the host ever reading them is not read from afterwards. */
 export const MAX_BOUND_MOUNTS = 2048
@@ -25,11 +27,17 @@ export interface GatherSourceFacts {
   readonly state: 'on' | 'ask'
 }
 
-export interface GatherAnswererDeps {
+/** `spaceOf`, `keyOf` and `log` are the mount check's (`mount-check.ts`); a `spaceOf` that throws because code storage is stopped serves the load under a fresh key made for it alone, handed to no sender. */
+export interface GatherAnswererDeps extends MountCheckDeps {
   /** The standards' internal door (`StandardRouter.callInternal`). */
   readonly call: (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions) => Promise<unknown>
   /** The source behind a row of the load order, when the row is an installed source of a kind that runs as a page and the person has not turned it off; undefined for any other row. */
   readonly sourceOf: (row: string) => GatherSourceFacts | undefined
+  /**
+   * Told of each space a `mount` hands `provider`, with the site it counts for when it names one, so the provider hears when the browser retires it. A throw, or a rejection, refuses the mount: the sender cannot keep
+   * more for the site, so no space goes out that a Delete could not find.
+   */
+  readonly handed?: (provider: string, space: string, site?: string) => void | Promise<void>
 }
 
 export interface GatherAnswerer {
@@ -44,6 +52,8 @@ export interface GatherAnswerer {
 interface Bound {
   readonly generation: number
   readonly partition: string
+  /** The route the mount was stamped for: a read of it is answered on that route alone. */
+  readonly route: FetchRoute
 }
 
 const codeOf = (error: unknown): GatherFailure => {
@@ -51,14 +61,15 @@ const codeOf = (error: unknown): GatherFailure => {
   return GATHER_FAILURES.find((known) => known === code) ?? 'unavailable'
 }
 
-export function createGatherAnswerer ({ call, sourceOf }: GatherAnswererDeps): GatherAnswerer {
+export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight, log, handed }: GatherAnswererDeps): GatherAnswerer {
+  const checkMount = createMountCheck({ ...(spaceOf === undefined ? {} : { spaceOf }), ...(keyOf === undefined ? {} : { keyOf }), ...(inFlight === undefined ? {} : { inFlight }), ...(log === undefined ? {} : { log }) }, 'a source')
   const open = new Map<number, AbortController>()
   const bound = new Map<string, Bound>()
 
   const bind = (key: string, value: Bound): boolean => {
     const held = bound.get(key)
     // The same id for a second mount in the same space is the source's business; in another space it would let one read reach the other's files.
-    if (held !== undefined && held.generation === value.generation) return held.partition === value.partition
+    if (held !== undefined && held.generation === value.generation) return held.partition === value.partition && held.route === value.route
     if (held === undefined && bound.size >= MAX_BOUND_MOUNTS) bound.delete(bound.keys().next().value as string)
     bound.set(key, value)
     return true
@@ -74,10 +85,15 @@ export function createGatherAnswerer ({ call, sourceOf }: GatherAnswererDeps): G
       let args: readonly unknown[]
       if (asked.fn === 'mount') {
         if (asked.recordType !== source.record || asked.partition !== message.partition) return { ok: false, code: 'denied' }
-        args = [asked.recordType, asked.value, asked.partition]
+        // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
+        const stamp = checkMount({ ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
+        if (!stamp.ok) return { ok: false, code: stamp.code }
+        const { space, site } = stamp
+        try { if (stamp.keeps) await handed?.(source.provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
+        args = [asked.recordType, asked.value, space]
       } else {
         const held = bound.get(`${source.provider}\n${asked.mountId}`)
-        if (held === undefined || held.generation !== generation || held.partition !== message.partition) return { ok: false, code: 'denied' }
+        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
         args = asked.fn === 'read' ? [asked.mountId, asked.path, asked.offset, asked.length] : [asked.mountId]
       }
       const controller = new AbortController()
@@ -90,7 +106,7 @@ export function createGatherAnswerer ({ call, sourceOf }: GatherAnswererDeps): G
         const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
-          if (typeof mountId !== 'string' || !bind(`${source.provider}\n${mountId}`, { generation, partition: message.partition })) return { ok: false, code: 'invalid' }
+          if (typeof mountId !== 'string' || !bind(`${source.provider}\n${mountId}`, { generation, partition: message.partition, route: message.route ?? 'direct' })) return { ok: false, code: 'invalid' }
         }
         return { ok: true, value }
       } catch (error) {

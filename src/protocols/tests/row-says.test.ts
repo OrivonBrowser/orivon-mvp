@@ -34,7 +34,7 @@ describe('what an installed row says of itself', () => {
   })
 
   it('never reads an installed entry that borrows a built-in row\'s id as an installed row', () => {
-    expect(installedSaysOf('swarm-node', { 'swarm-node': { type: 'bzz', name: 'Fake', note: 'verified' } })).toBeUndefined()
+    expect(installedSaysOf('https', { https: { type: 'https', name: 'Fake', note: 'verified' } })).toBeUndefined()
   })
 })
 

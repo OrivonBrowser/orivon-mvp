@@ -12,6 +12,7 @@ import { holdsWorkerScript, refusesWorkerScript } from '../sessions/app-workers.
 import { noteMainFrameResponse } from '../sessions/shell-answered.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
+import { pageOriginOf } from '../../protocols/verifier-host/partition-key.js'
 import { documentLoads } from './document-loads-store.js'
 import { noteDocumentAnswer } from './document-loads.js'
 import { protocolScopes } from './protocol-scopes-store.js'
@@ -23,7 +24,11 @@ import { canBeDecided } from './decision-gate.js'
 import type { DecisionGate } from './decision-gate.js'
 import { answerOnSession, decisionOnSession } from './session-decision.js'
 import type { AskRouteOf } from './session-decision.js'
+import { loadsInFlight } from './loads-in-flight.js'
 import { isHandedToShell } from './shell-serves.js'
+
+/** The sessions the stamp was installed on, counted so a request is noted under its session as well as its id. */
+let stampedSessions = 0
 
 let decisionGate: DecisionGate | undefined
 
@@ -99,6 +104,15 @@ export function verifiedHostFilter (): WebRequestFilter {
  * saw (see README.md's Design notes).
  */
 export function installPartitionStamp (target: Session, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>, askRouteOf: AskRouteOf<Session>): void {
+  const session = ++stampedSessions
+  const requestOf = (id: number): string => `${String(session)}:${String(id)}`
+  // A page's request is a load in flight from the stamp to its end, and only for an origin a mount may name: the verifier host asks main for a space only for such a page (`mount-check.ts`).
+  const ended = (details: { readonly id: number }): void => { loadsInFlight.end(requestOf(details.id)) }
+  webRequestOwnerFor(target).onCompleted(verifiedHostFilter(), targetsVerifiedHost, ended)
+  webRequestOwnerFor(target).onErrorOccurred(verifiedHostFilter(), targetsVerifiedHost, ended)
+  // A redirect ends the load it was noted for: one off the integration path never reports a completion the filters above match (they read the final address), and one onto another page of it is a request the next stamp below notes again under the partition
+  // that stamp names: the page's own for a main-frame request, so a mount for the page the request left is denied, and the top page's for a frame's or a subresource's.
+  webRequestOwnerFor(target).onBeforeRedirect(verifiedHostFilter(), targetsVerifiedHost, ended)
   webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
     const host = new URL(details.url).hostname
     // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided may yet be:
@@ -126,6 +140,8 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     // A read made for a page is marked as one, which is how the server knows it may tell the read which reader checked the bytes; any other request has the mark removed, whatever a page set.
     const marked = withHeader(partitioned, FETCH_READ_HEADER, forPage === undefined ? undefined : '1')
     const stamped = forPage === undefined ? withNavigation(marked, NAVIGATION_HEADER, NAVIGATION_SECRET) : withHeader(marked, NAVIGATION_HEADER, undefined)
+    // The route is the front's of this session, which is the listener its requests reach the host on.
+    if (partition !== undefined && pageOriginOf(partition) !== undefined) loadsInFlight.begin(requestOf(details.id), partition, askRouteOf(target)?.route ?? 'direct')
     // The scope is the tab's, not the site's: it is read from the tab and the host the request is for, and never from what the person chose for a site.
     const scope = protocolScopes.tokenFor({ tab: details.webContentsId, host, top: frame?.top?.url, mainFrame: details.resourceType === 'mainFrame' })
     const choice = withLoadChoice(stamped, scope === undefined ? chosen : { ...chosen, scope })

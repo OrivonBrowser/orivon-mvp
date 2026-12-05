@@ -6,7 +6,7 @@ import type { OrivonIntegrationHost, OrivonNet } from '../../../contracts/index.
 import { featureOptions } from '../../../protocols/ipfs-node/protocol.js'
 import type { FromNode } from '../../../protocols/local-node/protocol.js'
 import { NODE_API_PORT, NODE_ENDPOINT, STORAGE_WORKER_PATH } from './declaration.js'
-import { createForget } from './forget.js'
+import { createForget, PENDING_FORGETS } from './forget.js'
 import { ImportBook } from './imports.js'
 import { PinTurns, createKeeps } from './keep.js'
 import { createNodeLifecycle } from './lifecycle.js'
@@ -62,7 +62,7 @@ const lifecycle = createNodeLifecycle({
 // yet the page waits and asks again; the node then starts only when the earlier node was carried or there is none, and the browser, which was told how the copy ended, is
 // the one that says so on the report. After a carry that failed the node stays down and the port is not held (the condition says why), so no identity is made beside an
 // earlier one still owed; the next start asks again.
-void importWhenReady({
+const held = importWhenReady({
   fetch: async (input, init) => await fetch(input, init),
   fs,
   keep: (name, value) => { window.localStorage.setItem(name, value) },
@@ -74,9 +74,13 @@ window.addEventListener('pagehide', () => { void lifecycle.close() })
 
 // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
 const reader = createNodeReader(async (url, init) => await fetch(url, init))
-const keeps = createKeeps({ endpoint: NODE_ENDPOINT, send: async (url, init) => await fetch(url, init), readBack: reader, pinTurns: new PinTurns() })
+const keeps = createKeeps({ endpoint: NODE_ENDPOINT, send: async (url, init) => await fetch(url, init), readBack: reader, pinTurns: new PinTurns(), readied: () => { void forget.retry() } })
 const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : code === 'limit' ? host.limit(reason) : host.unavailable(reason) })
 const provided = createProvided({ reads: createReads({ reader }), keeps, imports, refusal: host.refusal, limit: host.limit, unavailable: host.unavailable })
 host.provide('IPFS_0_1', provided.IPFS_0_1)
 host.provide('IPFS_0_2', provided.IPFS_0_2)
-host.onForget((spaces) => { void createForget({ keeps, reader, log: (line) => { console.log(line) } })(spaces) })
+// The spaces the browser retired are written down in this page's own storage until the node has let go of what it held in them.
+const forget = createForget({ keeps, reader, pending: { read: () => JSON.parse(window.localStorage.getItem(PENDING_FORGETS) ?? '[]') as string[], write: (spaces) => { window.localStorage.setItem(PENDING_FORGETS, JSON.stringify(spaces)) } }, log: (line) => { console.log(line) } })
+host.onForget((spaces) => { void forget.hear(spaces) })
+// What was retired while the node could not be asked is let go of once it is held, and again at each health check that passes.
+void held.then(() => forget.retry())

@@ -6,8 +6,9 @@ import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
 import { ETH_TEST_NETWORKS, fetchPartyOf, TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
-import type { EthRpcReply, EthTestNetwork, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply, EthTestNetwork, FetchRoute, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { INTERNAL_PARTITION } from '../../protocols/verifier-host/keep-protocol.js'
+import type { LoadsInFlight } from './loads-in-flight.js'
 import type { IpfsForgetOp, IpfsPageOp, IpfsPublishing } from '../../protocols/verifier-host/keep-protocol.js'
 import type { LightClientNetwork } from '../../protocols/verifier-host/chain-params.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
@@ -15,7 +16,7 @@ import type { Profile } from '../route/site-partition.js'
 import { codePartition, EVERY_PARTITION } from './code-partitions.js'
 import { nestedSpacePrincipal } from './nested-space.js'
 import { randomBytes } from 'node:crypto'
-import { partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
+import { pageOriginOf, partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -70,14 +71,16 @@ export interface VerifierRequestInputs {
   readonly throughTunnel: () => boolean
   /** Whether the groups main sent the host allow what it said becomes of `host`: a host that lies is not believed when it sends a name to DNS or to an address of its choosing. Absent: only content and a stop are believed. */
   readonly outcomeAdmitted?: (host: string, outcome: NameOutcome) => boolean
+  /** The loads main has in flight (`loads-in-flight.ts`): a mount main asks the host for is noted from its ask to its reply, so the host's own ask to main for the stamp of that page is one of a load in flight. Absent: none is noted. */
+  readonly loads?: Pick<LoadsInFlight, 'begin' | 'end'>
   /** The profile's partition salt, with which the stamp an integration is told of a site's space is made; absent: one for this run, so no stamp outlives it. */
   readonly partitionSalt?: () => string
   /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
   readonly noteKept: (principal: string) => void
-  /** Records that the principal's code is about to read Swarm content, or that a pair's space is about to be handed out, so that Delete finds the principal and retires its partition and every stamp it was handed. Throws when it cannot be recorded. */
-  readonly noteRead?: (principal: string) => void
+  /** Records that the principal's code is about to read Swarm content, or that a pair's space is about to be handed out, so that Delete finds the principal and retires its partition and every stamp it was handed; `topOrigin` is the origin of the page whose load made the record, when it was not the principal's own. Throws when it cannot be recorded. */
+  readonly noteRead?: (principal: string, topOrigin?: string) => void
   /** Records that the principal is about to ask the node for a key, so that a Delete finds the keys again after cached data is cleared. Throws when it cannot be recorded, and then no key is made. */
   readonly noteKeyed?: (principal: string) => void
   /** Records that the principal is about to ask the node to announce a root, so that a Delete knows to withdraw what it announced. Throws when it cannot be recorded. */
@@ -125,6 +128,12 @@ export interface VerifierRequests {
   verifierNameForget: (host: string, deadlineMs: number) => Promise<HostReplies['name-forget']>
   /** The stamp of the space a call is kept in (`CodeSpace`): the one name an integration is told of that space. */
   verifierCodePartition: (space: CodeSpace) => string
+  /**
+   * The stamp of the space the browser keeps for the page at `origin` on `route`, which a protocol row is handed for a load of it: made as a code stamp is, from the partition's name and the generation a
+   * Delete of the site raised, so the next load is handed another and the stamp a Delete retires is the one handed. It records the site as one whose partitions a Delete retires. Throws when code storage
+   * is stopped or holds a generation this build cannot read: a stamp named without it could be a retired space's.
+   */
+  verifierMountSpace: (origin: string, route?: FetchRoute) => string
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page), by the route of the tab that shows it. */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number, tunnel?: TunnelRoute, unprovenHistory?: boolean) => Promise<EthRpcReply>
@@ -145,6 +154,8 @@ export interface VerifierRequests {
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
+  /** The mounts main asked the host for itself, counted so each is noted under a request of its own. */
+  let mountsAsked = 0
   const runSalt = randomBytes(32).toString('hex')
   const stampOf = (partition: string): string => partitionStoreKey(inputs.partitionSalt?.() ?? runSalt, partition)
   /** The host's supervisor, starting the host if it is not running and waiting until it listens; throws when it never started. */
@@ -183,7 +194,14 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const routed = routeForProfile(inputs.profileOf(origin))
     const only = partition === undefined ? await inputs.pinnedRecordOf?.(origin) : undefined
     const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
-    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs))
+    const mounting = partition ?? new URL(origin).origin
+    const noted = pageOriginOf(mounting) === undefined || inputs.loads === undefined ? undefined : `main:${String(++mountsAsked)}`
+    if (noted !== undefined) inputs.loads?.begin(noted, mounting, routed.route ?? 'direct')
+    try {
+      return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: mounting, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs))
+    } finally {
+      if (noted !== undefined) inputs.loads?.end(noted)
+    }
   }
 
   /** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */
@@ -302,7 +320,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    * site a call serves: the hash of the partition's name with the profile's salt, so it names no origin, differs by profile and by generation (a retirement makes a new one). A call made through an integration inside a principal's chain has the space of the pair, named from the principal's generation and the integration's retirements
    * (`nestedSpacePrincipal`): never the principal's own, and a Delete of the principal or the removal of the integration names it anew. Throws when the tab's tunnel cannot carry the page, when code storage is stopped or holds a
    * generation this build cannot read (`CodePartitions.generationOf`): a name made without the store could be a retired space's, and for `keeping`, when the record of it cannot be written.
-   * Its one caller, `hostedPartitionOf`, refuses the call it serves then.
+   * Its one caller, `hostedPartitionOf`, refuses the call it serves then. The stamp is the key the IPFS node's store holds that space under.
    */
   function verifierCodePartition (space: CodeSpace): string {
     const profile = space.origin === undefined ? undefined : profileFor(space.origin, space.webContentsId)
@@ -313,10 +331,16 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     // A pair is recorded at its first naming whether or not the call keeps (a host keeps what it reads under the stamp too, and the site's Delete retires and tells it), whatever modules the call reaches.
     if (space.through !== undefined) {
       if (inputs.noteRead === undefined) throw new Error('no record is kept of the spaces handed to the integrations of a site')
-      inputs.noteRead(principal)
+      inputs.noteRead(principal, space.origin)
     }
     if (space.keeping) inputs.noteKept(principal)
     return stampOf(codePartition(principal, inputs.generationOf(principal, profile), profile))
+  }
+
+  function verifierMountSpace (origin: string, route: FetchRoute = 'direct'): string {
+    // The site's own principal is not recorded as having read: a Delete retires it whatever it read (`CodePartitions.principalsOf` lists the origin itself), so a page that mounts many origins fills no list of who read.
+    const profile = inputs.profileOf(origin)
+    return stampOf(partitionOnRoute(route, codePartition(origin, inputs.generationOf(origin, profile), profile)))
   }
 
   /** One file of IPFS content, every block checked, for the code of `principal` (running for `origin`, whose tunnel the read follows). A failure of the read is the reply; a host that is down or silent rejects. */
@@ -397,5 +421,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome }
 }

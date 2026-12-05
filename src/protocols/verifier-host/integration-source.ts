@@ -17,7 +17,7 @@ import { recordTypeOf } from '../resolution/walk.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
 import { GatherCallFailed } from './gather-asker.js'
 import type { GatherAsker } from './gather-asker.js'
-import { partitionOnRoute, partitionStoreKey } from './partition-key.js'
+import { pageOriginOf, partitionOnRoute, partitionStoreKey } from './partition-key.js'
 import { inertContentType, servedContentType } from './served-type.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/buffer-budget.js'
@@ -182,11 +182,11 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
   const record = (records: readonly NameRecord[]): NameRecord | undefined =>
     records.find((candidate) => recordTypeOf(candidate) === source.record && gatherValueOf(source.record, candidate.pointer) !== undefined)
 
-  /** `report`, when given, is the step the source's lines of what it is doing for this call are shown on. */
-  const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport): Promise<unknown> => {
+  /** `report`, when given, is the step the source's lines of what it is doing for this call are shown on. `origin`, on a mount, is the website whose space `partition` stands for: main hands the source the stamp of it, with the generation of the site. */
+  const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport, origin?: string, unspaced = false): Promise<unknown> => {
     return await turn(async () => {
       try {
-        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(report === undefined ? {} : { report }) }, signal)
+        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(origin === undefined ? {} : { origin, ...(route === 'direct' ? {} : { route }) }), ...(unspaced ? { unspaced: true as const } : {}), ...(report === undefined ? {} : { report }) }, signal)
       } catch (error) {
         if (error instanceof GatherCallFailed) throw unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
         throw error
@@ -208,7 +208,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       const party = hints?.party ?? partyOf(name)
       mountSignal?.throwIfAborted()
 
-      const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, MOUNT_DEADLINE_MS, mountSignal, hints?.report))
+      const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, MOUNT_DEADLINE_MS, mountSignal, hints?.report, pageOriginOf(partition), partition === undefined))
       // A record of these types names its content by hash, which fixes the identity: a hop the source says it followed would only let it choose, and is dropped.
       const pointers: PointerStep[] = [firstStep(name, named)]
 

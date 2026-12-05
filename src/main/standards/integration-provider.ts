@@ -46,8 +46,13 @@ export interface IntegrationProviderOptions {
    * Asked before the host is, and a throw refuses the call `unavailable`: a call its site cannot be named a space for starts nothing and the router walks on.
    */
   readonly partitionOf?: (parties: ServedParties, call: { readonly code: string, readonly writes: boolean }) => string | undefined
-  /** Told each stamp `partitionOf` hands `principal`, so the one sender of what the browser retired (`../integration-host/forget-sender.ts`) tells it of those and no other. */
-  readonly handed?: (principal: Principal, partition: string) => void
+  /** The top-level site whose space `parties` serve, which the sender counts the keeps of the integration for (`../integration-host/forget-sender.ts`). */
+  readonly siteOf?: (parties: ServedParties) => string | undefined
+  /**
+   * Told each stamp `partitionOf` hands `principal`, so the one sender of what the browser retired (`../integration-host/forget-sender.ts`) tells it of those and no other. Asked once the host is up and before the call
+   * reaches it, and a throw refuses the call `unavailable`: a keep the site has no share left for sends nothing, and the router walks on.
+   */
+  readonly handed?: (principal: Principal, partition: string, call: { readonly code: string, readonly writes: boolean, readonly site?: string }) => void
   readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
   readonly strike: (principal: Principal, reason: string) => void
 }
@@ -60,6 +65,17 @@ function spaceOf (options: IntegrationProviderOptions, parties: ServedParties, c
     return options.partitionOf?.(parties, call)
   } catch {
     throw unavailable('the space of the site this call serves cannot be named')
+  }
+}
+
+/** Tells the sender `partition` is handed to `principal`, with the site it is for; `unavailable` when the sender refuses the keep. */
+function handedSpace (options: IntegrationProviderOptions, principal: Principal, parties: ServedParties, partition: string, call: { readonly code: string, readonly writes: boolean }): void {
+  if (options.handed === undefined) return
+  const site = options.siteOf?.(parties)
+  try {
+    options.handed(principal, partition, { ...call, ...(site === undefined ? {} : { site }) })
+  } catch {
+    throw unavailable('the integration cannot hold more for the site this call serves')
   }
 }
 
@@ -157,7 +173,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const serves: CallContext = { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal, route)
-        // A Delete while the host started retired the stamp named before: what the host keeps under that one would be in a space its owner no longer has, so the stamp is named again, and that one is handed on and told to the ledger.
+        // A Delete while the host started retired the stamp named before: what the host keeps under that one would be in a space its owner no longer has, so the stamp is named again, and that one is told to the sender, with the site it is for, before the integration can see it, and handed on. A refusal there has sent nothing.
         let partition: string | undefined
         if (named !== undefined) {
           try {
@@ -167,7 +183,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
             refused = error
             throw error
           }
-          options.handed?.(principal, partition)
+          handedSpace(options, principal, parties, partition, space)
         }
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.

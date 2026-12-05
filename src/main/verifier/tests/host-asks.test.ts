@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FromHost, ToHost } from '../../../protocols/verifier-host/protocol.js'
+import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import type { StandardsService } from '../../standards/standards-service.js'
 import { installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { createHostAsks } from '../host-asks.js'
+import { retiredSpaces } from '../retired-spaces.js'
 import { askNameOutcome, pendingNameAsks, setNameOutcomeAsker } from '../name-outcome-asker.js'
 import { useReaderWordRule } from '../reader-word.js'
 import type { NameRouterSource } from '../name-router-feed.js'
@@ -36,7 +38,12 @@ function setup (): { asks: ReturnType<typeof createHostAsks>, replies: ToHost[],
   return { asks, replies: [], pending: standards }
 }
 
-afterEach(() => { vi.restoreAllMocks() })
+// A mount hands its space to the sender before the source is asked, and waits for the browser's store of handed spaces to have a listener: there is one, as there is once the standards are installed.
+beforeEach(() => { retiredSpaces.listenHanded(() => {}) })
+afterEach(() => {
+  vi.restoreAllMocks()
+  retiredSpaces.listenHanded(undefined)
+})
 
 describe('what the verifier host asks of main in the middle of a request', () => {
   it('sends the reply to a call to a source when the host that asked is still the one running', async () => {
@@ -348,5 +355,53 @@ describe('the addresses of a name the host asks for', () => {
     asks.events((reply) => { replies.push(reply) }).addressLookup(2, 'gateway.example')
     await vi.waitFor(() => { expect(replies).toHaveLength(1) })
     expect(replies[0]).toEqual({ type: 'address-answer', id: 2, host: 'gateway.example', kind: 'none' })
+  })
+})
+
+describe('the page a protocol row is asked to mount', () => {
+  const SALT = 'cd'.repeat(32)
+  const PAGE = 'https://hash.bzz.orivon'
+  const HANDLE = 'p0123456789ab'
+  const ROW_PRINCIPAL = 'integration:https://reader.example#reader'
+  type ProtocolCall = Extract<FromHost, { type: 'protocol-call' }>
+  const call = (partition: string, origin: string): ProtocolCall => ({
+    type: 'protocol-call', id: 5, row: HANDLE, scheme: 'fixproto', onBehalfOf: 'load of fixproto://hello', partition, deadlineMs: 1000,
+    call: { fn: 'mount', name: 'hello', partition }, origin
+  })
+
+  function asking (partitionSalt: (() => string) | undefined) {
+    const stamped: string[] = []
+    const given: unknown[][] = []
+    const asks = createHostAsks({ mountSpace: (origin) => { stamped.push(origin); return `stamp(${origin})` }, inFlight: () => true, ...(partitionSalt === undefined ? {} : { partitionSalt }) })
+    asks.standardsFrom(() => ({ router: { callInternal: async (_principal: string, _code: string, _fn: string, args: readonly unknown[]) => { given.push([...args]); return { mountId: 'm1' } } } }) as unknown as StandardsService)
+    asks.protocolRowsFrom((handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? ROW_PRINCIPAL : undefined)
+    asks.hostStarting()
+    const replies: ToHost[] = []
+    const events = asks.events((reply) => { replies.push(reply) })
+    return { events, replies, stamped, given }
+  }
+
+  it('is stamped when the key of the call is the one the host\'s salt makes of the origin, and denied, stamping nothing, when it is another\'s', async () => {
+    const { events, replies, stamped } = asking(() => SALT)
+    events.protocolCall(call(partitionStoreKey(SALT, partitionOnRoute('direct', PAGE)), PAGE))
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    expect(replies[0]).toMatchObject({ type: 'protocol-reply', id: 5, ok: true })
+    expect(stamped).toEqual([PAGE])
+    events.protocolCall({ ...call(partitionStoreKey(SALT, partitionOnRoute('direct', PAGE)), 'https://victim.example'), id: 6 })
+    await vi.waitFor(() => { expect(replies).toHaveLength(2) })
+    expect(replies[1]).toEqual({ type: 'protocol-reply', id: 6, ok: false, code: 'denied' })
+    expect(stamped).toEqual([PAGE])
+  })
+
+  it('is never stamped when main has no salt to make the key with: the row is handed a key main made for the load, never the host\'s own', async () => {
+    const { events, replies, stamped, given } = asking(undefined)
+    const hostKey = partitionStoreKey(SALT, partitionOnRoute('direct', PAGE))
+    events.protocolCall(call(hostKey, PAGE))
+    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
+    expect(replies[0]).toMatchObject({ type: 'protocol-reply', id: 5, ok: true })
+    expect(stamped).toEqual([])
+    expect(given).toHaveLength(1)
+    expect(given[0]?.[2]).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(given[0]?.[2]).not.toBe(hostKey)
   })
 })

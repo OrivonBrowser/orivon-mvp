@@ -196,6 +196,8 @@ describe('the messages of a stream', () => {
     expect(parseFromIntegration({ type: 'step', id: 3, ok: false, code: 'timeout' })).toEqual({ ok: true, message: { type: 'step', id: 3, ok: false, code: 'timeout' } })
     expect(parseFromIntegration({ type: 'pull', id: 3 })).toEqual({ ok: true, message: { type: 'pull', id: 3 } })
     expect(parseFromIntegration({ type: 'cancel', id: 3 })).toEqual({ ok: true, message: { type: 'cancel', id: 3 } })
+    expect(parseFromIntegration({ type: 'forgot', id: 3 })).toEqual({ ok: true, message: { type: 'forgot', id: 3 } })
+    expect(parseFromIntegration({ type: 'forgot', id: 3, extra: 1 }).ok).toBe(false)
     expect(parseFromIntegration({ type: 'call-code', id: 2, code: CODE, fn: 'watchBlocks', args: [1], stream: true })).toMatchObject({ ok: true, message: { stream: true } })
     expect(parseFromIntegration({ type: 'call-code', id: 2, code: CODE, fn: 'watchBlocks', args: [], serving: 5, stream: true })).toMatchObject({ ok: true, message: { serving: 5, stream: true } })
     expect(parseFromIntegration({ type: 'call-code', id: 2, code: CODE, fn: 'chainId', args: [] })).not.toHaveProperty('message.stream')

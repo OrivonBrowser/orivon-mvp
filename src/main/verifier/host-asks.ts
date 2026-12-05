@@ -4,7 +4,9 @@
 // light client asks for when it starts. Each is forgotten when the host that made it is gone.
 
 import type { CallRow } from '../../contracts/index.js'
-import type { EthNodeState, EthTestNetwork, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { EthNodeState, EthTestNetwork, FetchRoute, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import { partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
+import { mirrorSiteOf } from '../route/cookie-mirror/mirror-site.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { createCodeCallAnswerer } from './code-call-answerer.js'
 import type { CodeCall } from './code-call-answerer.js'
@@ -47,6 +49,12 @@ export interface HostAsksOptions {
   readonly checkpoints?: { readonly fresh: (network: EthTestNetwork | 'gnosis') => Promise<string | undefined> }
   /** The name relay's lookup while it runs, read at each ask; none while no relay does, and the host then looks the name up itself. */
   readonly relayLookup?: () => RelayHostLookup | undefined
+  /** The stamp of the space the browser keeps for the page at `origin` on `route`, which a protocol row is handed for a load of it (`verifierMountSpace`); without it a row is handed the host's key. */
+  readonly mountSpace?: (origin: string, route: FetchRoute) => string
+  /** The partition salt the host was given, which a mount's key is made with: a mount that names an origin is stamped only when its key is the one this salt makes of that origin and route (`keyOf` of `protocol-answerer.ts`). Without it no page load is stamped. */
+  readonly partitionSalt?: () => string
+  /** Whether main has a load in flight for the page at `origin` on `route`: a mount that names an origin is stamped only for one (`mount-check.ts`). Without it no page load is stamped. */
+  readonly inFlight?: (origin: string, route: FetchRoute) => boolean
 }
 
 export interface HostAsks {
@@ -85,6 +93,7 @@ export interface HostAsks {
 
 export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   const send = options.send ?? (() => undefined)
+  const { mountSpace, partitionSalt, inFlight } = options
   const checkpoints = options.checkpoints ?? { fresh: async () => undefined }
   let standards: () => StandardsService | undefined = () => undefined
   let sourceOf: SourceOf = () => undefined
@@ -111,13 +120,24 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   })
   const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send })
   let generation = 0
+  // The space a page load hands an integration is the browser's stamp of the page's site, and the sender is told it with its site before the integration is asked.
+  const handing = {
+    ...(mountSpace === undefined || partitionSalt === undefined ? {} : {
+      spaceOf: (origin: string, route: FetchRoute) => ({ space: mountSpace(origin, route), site: mirrorSiteOf(origin) ?? origin }),
+      keyOf: (origin: string, route: FetchRoute) => partitionStoreKey(partitionSalt(), partitionOnRoute(route, origin)),
+      ...(inFlight === undefined ? {} : { inFlight })
+    }),
+    handed: (provider: string, space: string, site?: string) => retiredSpaces.hand(provider, space, site),
+    log: (line: string) => { console.warn(line) }
+  }
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {
       const service = standards()
       if (service === undefined) throw Object.assign(new Error('the standards have not started'), { code: 'unavailable' })
       return await service.router.callInternal(principal, code, fn, args, options)
     },
-    sourceOf: (row) => sourceOf(row)
+    sourceOf: (row) => sourceOf(row),
+    ...handing
   })
   const protocols = createProtocolAnswerer({
     call: async (principal, code, fn, args, options) => {
@@ -127,7 +147,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     },
     providerOf: (handle, scheme, scope, key) => protocolProviderOf(handle, scheme, scope, key),
     rowOf: (handle, scheme, key, call) => protocolRowOf(handle, scheme, key, call),
-    handed: (provider, space) => { retiredSpaces.hand(provider, space) }
+    ...handing
   })
   return {
     ethereumNodes,

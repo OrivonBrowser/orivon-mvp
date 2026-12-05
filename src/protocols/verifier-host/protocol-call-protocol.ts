@@ -53,6 +53,13 @@ export interface ProtocolCallMessage {
    * other. Left out for a load on no tunnel of its own. Every call of one load carries the same, `read` included, since the mount a `mount` made lives in that instance.
    */
   readonly route?: TunnelRoute
+  /**
+   * The partition the call's key was made from, when it is a website's own origin: main makes the stamp the row is handed from it and the generation a Delete of the website raised, so the next
+   * load of the website is handed another space than the one retired. Left out for a partition that names its own generation (a code read's) and for a call that serves no space.
+   */
+  readonly origin?: string
+  /** Set on a `mount` of a load that has no profile space: its `partition` is a key made for that load alone and no website's, so main makes no stamp and hands no sender a space for it. Never with `origin`. */
+  readonly unspaced?: true
   readonly progress?: true
 }
 

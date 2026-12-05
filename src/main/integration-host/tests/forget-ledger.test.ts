@@ -59,14 +59,14 @@ describe('what is handed to a host, kept between runs', () => {
     first.handed(SWARM, ONE)
     first.handed(SWARM, TWO)
     // The browser quits at once: what was handed is on disk by then.
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ version: 1, handed: { [SWARM]: [ONE, TWO] } })
+    expect(fileLedger(path).load()).toMatchObject({ handed: { [SWARM]: [ONE, TWO] } })
 
     const later = createForgetSender(fileLedger(path))
     const swarm = hears()
     later.attach(SWARM, swarm.send)
     later.retired([TWO, 'never-handed'])
     expect(swarm.sent).toEqual([[TWO]])
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ handed: { [SWARM]: [ONE] } })
+    expect(fileLedger(path).load()).toMatchObject({ handed: { [SWARM]: [ONE] } })
   })
 
   it('reaches every space of an earlier run when the cached data is cleared in a later one', () => {
@@ -89,16 +89,15 @@ describe('what is handed to a host, kept between runs', () => {
 
   it('has a space on disk before the integration can see it, so a quit at once and a Delete after the restart still reach it', () => {
     const path = fresh()
-    const writes: string[][] = []
-    const watching: ForgetLedger = { ...fileLedger(path), save: (state) => { writes.push([...(state.handed[SWARM] ?? [])]); fileLedger(path).save(state) } }
-    const sender = createForgetSender(watching)
+    const sender = createForgetSender(fileLedger(path))
+    // Each is on disk inside the call that handed it, before it returned: nothing waits for a timer the quit would lose, and a space already held writes nothing.
     sender.handed(SWARM, ONE)
-    // The write was made inside the call that handed the space, before it returned: nothing waits for a timer the quit would lose.
-    expect(writes).toEqual([[ONE]])
+    expect(fileLedger(path).load().handed).toEqual({ [SWARM]: [ONE] })
+    const size = readFileSync(path, 'utf8').length
     sender.handed(SWARM, ONE)
-    expect(writes).toHaveLength(1)
+    expect(readFileSync(path, 'utf8')).toHaveLength(size)
     sender.handed(SWARM, TWO)
-    expect(writes).toEqual([[ONE], [ONE, TWO]])
+    expect(fileLedger(path).load().handed).toEqual({ [SWARM]: [ONE, TWO] })
 
     // The browser quits with no other call, and starts again; the Delete of the site that held `two` reaches the host.
     const restarted = createForgetSender(fileLedger(path))

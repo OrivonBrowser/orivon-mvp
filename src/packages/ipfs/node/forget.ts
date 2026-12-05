@@ -1,39 +1,94 @@
 // What the node's page lets go of for a space the browser retired (`OrivonIntegrationHost.onForget`): the blocks its reader kept for it, and every pin the node holds in it, listed and let go of
-// until the node lists none. A node that cannot be asked leaves the pins where they are: the browser tells a host again the spaces it missed when the host next starts, and the node's
-// own store holds nothing under a name the browser no longer gives out. Nothing here throws: what the handler throws is dropped.
+// until the node lists none. The spaces are written down in the page's own storage the moment the handler receives them and leave it only when the node let go of everything it held there, so
+// a node that cannot be asked (it is not up yet, or answers badly) leaves them pending and they are let go of when it next can be: after the page's node is held, and after the next health
+// check that passes (`retry`). A page that was closed first reads them at its next start. Nothing here throws: what the handler throws is dropped.
 import type { Keeps } from './keep.js'
 
 /** One list holds at most 1000 pins, so this many rounds let go of far more than a store can hold. */
 const MAX_ROUNDS = 20
+/** The name of the page's own storage item that holds the spaces still pending. */
+export const PENDING_FORGETS = 'pending-forgets'
+/** The most spaces held pending: the oldest is let go of past it. */
+export const MAX_PENDING = 4096
+
+export interface PendingStore {
+  /** The spaces written down; none when nothing is, or the storage cannot be read. */
+  readonly read: () => readonly string[]
+  /** Replaces what is written down; may throw when the storage is full or gone. */
+  readonly write: (spaces: readonly string[]) => void
+}
 
 export interface ForgetDeps {
   readonly keeps: Pick<Keeps, 'pins' | 'pin'>
   readonly reader: { readonly forget: (space: string) => void }
+  readonly pending: PendingStore
   readonly log?: (line: string) => void
 }
 
-/** The function `onForget` is given. */
-export function createForget (deps: ForgetDeps): (spaces: readonly string[]) => Promise<void> {
-  async function letGo (space: string): Promise<void> {
+export interface Forget {
+  /** The function `onForget` is given. */
+  readonly hear: (spaces: readonly string[]) => Promise<void>
+  /** Lets go again of the spaces still pending, when the node may be able to be asked. */
+  readonly retry: () => Promise<void>
+}
+
+export function createForget (deps: ForgetDeps): Forget {
+  let running: Promise<void> | undefined
+
+  const pending = (): string[] => {
+    try { return [...new Set(deps.pending.read())] } catch { return [] }
+  }
+  const write = (spaces: readonly string[]): void => {
+    try { deps.pending.write(spaces.slice(-MAX_PENDING)) } catch { deps.log?.('[ipfs-node] the retired spaces could not be written down') }
+  }
+
+  /** Whether nothing remains of the space in the node: false when the node could not be asked or did not let go of a pin, which leaves it pending. */
+  async function letGo (space: string): Promise<boolean> {
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const listed = await deps.keeps.pins(space)
       // A refused space is one the node would never keep in: nothing is held there.
-      if (!listed.ok) { if (listed.failure !== 'refused') deps.log?.('[ipfs-node] a retired space could not be listed'); return }
-      if (listed.pins.length === 0) return
-      let letGo = 0
+      if (!listed.ok) { if (listed.failure === 'refused') return true; deps.log?.('[ipfs-node] a retired space could not be listed'); return false }
+      if (listed.pins.length === 0) return true
+      let released = 0
       for (const { cid } of listed.pins) {
         const reply = await deps.keeps.pin(space, cid, true)
-        if (reply.ok) letGo++
-        else if (reply.failure !== 'not-found') { deps.log?.('[ipfs-node] a pin of a retired space could not be let go of'); return }
+        if (reply.ok) released++
+        else if (reply.failure !== 'not-found') { deps.log?.('[ipfs-node] a pin of a retired space could not be let go of'); return false }
       }
       // A list that names pins the node says it does not hold cannot be emptied by asking again.
-      if (letGo === 0) return
+      if (released === 0) return true
     }
+    return false
   }
-  return async (spaces) => {
-    for (const space of spaces) {
-      deps.reader.forget(space)
-      try { await letGo(space) } catch { /* the next retirement lists again */ }
-    }
+
+  async function sweep (): Promise<void> {
+    let again: boolean
+    do {
+      let released = 0
+      let left = 0
+      for (const space of pending()) {
+        let done = false
+        try { done = await letGo(space) } catch { /* the next sweep lists again */ }
+        if (done) { released++; write(pending().filter((held) => held !== space)) } else left++
+      }
+      // A node that answered for one space after another could not be asked for is asked for that one again; one that answered for none is left until it is next held or healthy.
+      again = released > 0 && left > 0
+    } while (again)
+  }
+
+  const retry = async (): Promise<void> => {
+    // A sweep under way asks every pending space itself, so a retry made while it runs (the health check it makes passing) adds nothing.
+    if (running !== undefined) { await running; return }
+    running = sweep().finally(() => { running = undefined })
+    await running
+  }
+
+  return {
+    hear: async (spaces) => {
+      for (const space of spaces) deps.reader.forget(space)
+      write([...pending().filter((held) => !spaces.includes(held)), ...spaces])
+      await retry()
+    },
+    retry
   }
 }

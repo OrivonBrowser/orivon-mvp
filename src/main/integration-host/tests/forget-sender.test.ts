@@ -77,14 +77,18 @@ describe('what the browser tells an integration of the spaces it retired', () =>
     expect(gone.sent).toEqual([['x'], ['y']])
   })
 
-  it('hands the retirements the store of spaces tells to whoever listens, and drops one told before anyone does', () => {
+  it('hands the retirements the store of spaces tells to whoever listens, and keeps one told before anyone does until someone does', () => {
     const spaces = createRetiredSpaces()
     const told: Array<readonly string[]> = []
     spaces.tell(['early'])
+    spaces.hand(IPFS, 'handed-early')
+    const handed: Array<readonly [string, string]> = []
     spaces.listen((retired) => { told.push(retired) })
+    spaces.listenHanded((principal, space) => { handed.push([principal, space]) })
     spaces.tell(['a', 'b'])
     spaces.tell([])
-    expect(told).toEqual([['a', 'b']])
+    expect(told).toEqual([['early'], ['a', 'b']])
+    expect(handed).toEqual([[IPFS, 'handed-early']])
   })
 
   describe('across a restart of the browser', () => {
@@ -143,16 +147,16 @@ describe('what the browser tells an integration of the spaces it retired', () =>
     })
 
     it('runs on in memory when the file is missing, unreadable, from another version or holds something else', () => {
-      for (const content of [undefined, '{ not json', '[]', JSON.stringify({ version: 99, handed: { [IPFS]: [ONE] } }), JSON.stringify({ version: 1, handed: { [IPFS]: ['not a stamp', 7, ONE] }, owed: 'no' })]) {
+      for (const content of [undefined, '{ not json', '[]', JSON.stringify({ version: 99, handed: { [IPFS]: [ONE] } }), JSON.stringify({ version: 1, handed: { [IPFS]: ['', 7, 'x'.repeat(300), ONE] }, owed: 'no' })]) {
         const path = file()
         if (content !== undefined) writeFileSync(path, content)
         const sender = createForgetSender(fileLedger(path))
         const ipfs = heard()
         sender.attach(IPFS, ipfs.send)
         sender.handed(IPFS, TWO)
-        sender.retired([TWO, 'not a stamp'])
+        sender.retired([TWO, ''])
         expect(ipfs.sent.flat().includes(TWO), String(content)).toBe(true)
-        expect(ipfs.sent.flat().includes('not a stamp'), String(content)).toBe(false)
+        expect(ipfs.sent.flat().includes(''), String(content)).toBe(false)
       }
     })
 
@@ -160,11 +164,10 @@ describe('what the browser tells an integration of the spaces it retired', () =>
       const path = file()
       const sender = createForgetSender(fileLedger(path))
       sender.handed(IPFS, ONE)
-      const written = readFileSync(path, 'utf8')
+      expect(fileLedger(path).load()).toEqual({ handed: { [IPFS]: [ONE] }, owed: {} })
       writeFileSync(path, 'changed under it')
       sender.handed(IPFS, ONE)
       expect(readFileSync(path, 'utf8')).toBe('changed under it')
-      expect(JSON.parse(written)).toEqual({ version: 1, handed: { [IPFS]: [ONE] }, owed: {} })
     })
   })
 })

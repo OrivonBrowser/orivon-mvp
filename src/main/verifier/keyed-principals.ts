@@ -1,17 +1,25 @@
 // The principals that made an IPNS key in the node, kept beside the verifier's other files and never emptied by clearing cached data. A key is a site's
 // lasting address and lives in the node's key file, under a scope that clearing the cache does not change, so the record of who made one must outlive the
 // cache too: `code-partitions.json` forgets who kept something when cached data is cleared, and a Delete that depended on it could no longer find the keys.
-// A principal is written down before the node is asked for its key, and leaves only when its keys were deleted. Durable: no Electron.
+// A principal is written down before the node is asked for its key, and leaves only when its keys were deleted: none is dropped to make room, since one let go of is a principal
+// a Delete of its site can no longer find. Durable: no Electron.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { readStoredFile } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
-import { isKeeper, originOfKeeper } from './code-partitions.js'
+import { isKeeper, originOfKeeper, siteOfKeeper } from './code-partitions.js'
 
 export const KEYED_PRINCIPALS_FILE = 'keyed-principals.json'
-/** Principals kept at once, the oldest dropped first: generous, since each needed a grant from the person for the publish group. */
+/**
+ * Principals the record holds for one top-level site (its origins and the integrations of them, counted by registrable domain). Past it the site's next principal is refused and nothing is dropped, so no
+ * site's activity pushes out a record another site made. Each principal needed a grant from the person for the publish group; the figure is *provisional* until a measure of real use settles it.
+ */
+export const MAX_KEYED_PER_SITE = 256
+/** Principals the record holds for every site together; past it a new principal is refused, whichever site asks. */
 export const MAX_KEYED_PRINCIPALS = 4096
+const AREA = 'keyed-principals'
 const VERSION = 1
 
 /** What a report may say of the record: counts and whether it is usable, never a principal. */
@@ -45,7 +53,7 @@ function read (path: string, log: Log): State {
   if (stored.kind === 'unreadable') return BLOCKED
   const { principals, owed, version: _version, ...rest } = stored.file
   const listed = Array.isArray(principals) ? principals as unknown[] : []
-  const known = [...new Set(listed.filter((entry): entry is string => typeof entry === 'string' && nameable(entry)))].slice(-MAX_KEYED_PRINCIPALS)
+  const known = [...new Set(listed.filter((entry): entry is string => typeof entry === 'string' && nameable(entry)))]
   const extra = listed.filter((entry) => typeof entry !== 'string' || !nameable(entry))
   const owing = Array.isArray(owed) ? (owed as unknown[]).filter((entry): entry is string => typeof entry === 'string' && known.includes(entry)) : []
   return { principals: new Set(known), owed: new Set(owing), extra, rest, blocked: false }
@@ -66,8 +74,8 @@ export class KeyedPrincipals {
 
   /**
    * Records that the principal is about to ask the node for a key, before the ask is sent: one that times out can still land in the node. Throws when the
-   * record cannot be written or used, when no Delete could name the principal, and while the keys the person asked to remove are still owed, so a key that
-   * Delete could not find again, or that the person already asked to be gone, is never made.
+   * record cannot be written or used, when no Delete could name the principal, when the record has no room for it (its site holds `MAX_KEYED_PER_SITE`, or every site together `MAX_KEYED_PRINCIPALS`), and
+   * while the keys the person asked to remove are still owed, so a key that Delete could not find again, or that the person already asked to be gone, is never made.
    */
   note (principal: string): void {
     const now = this.loaded()
@@ -75,11 +83,8 @@ export class KeyedPrincipals {
     if (!nameable(principal)) throw new Error('only a site or an integration of one makes a lasting address')
     if (now.owed.has(principal)) throw new Error('the lasting addresses this site had are owed for removal, so none is made until they are gone')
     if (now.principals.has(principal)) return
+    this.admit(now.principals, principal)
     const next = new Set(now.principals).add(principal)
-    for (const oldest of next) {
-      if (next.size <= MAX_KEYED_PRINCIPALS) break
-      if (!now.owed.has(oldest)) next.delete(oldest)
-    }
     if (!this.commit({ ...now, principals: next })) throw new Error('the record of who made a lasting address could not be written, so no address is made')
   }
 
@@ -130,6 +135,24 @@ export class KeyedPrincipals {
   reading (): KeyedPrincipalsReading {
     const now = this.loaded()
     return { principals: now.principals.size, owed: now.owed.size, blocked: now.blocked }
+  }
+
+  /** The refusals already noted in this run, by cap: one note each, so a site that keeps asking cannot fill the notes. */
+  private readonly refusals = new Set<string>()
+
+  /** Throws, and records nothing, when `principals` holds as many as its site may or every site together may; the refusal is noted once per cap, with counts only. */
+  private admit (principals: ReadonlySet<string>, principal: string): void {
+    const site = siteOfKeeper(principal)
+    let own = 0
+    for (const each of principals) if (siteOfKeeper(each) === site) own += 1
+    const cap = principals.size >= MAX_KEYED_PRINCIPALS ? 'total' : own >= MAX_KEYED_PER_SITE ? 'site' : undefined
+    if (cap === undefined) return
+    const words = cap === 'site' ? `${String(own)} for the site (at most ${String(MAX_KEYED_PER_SITE)})` : `${String(principals.size)} for every site (at most ${String(MAX_KEYED_PRINCIPALS)})`
+    if (!this.refusals.has(cap)) {
+      this.refusals.add(cap)
+      noteProblem({ area: AREA, summary: `The record of who made a lasting address has no room for another principal: it holds ${words}, so no address is made for it.`, code: `keyed-full-${cap}` })
+    }
+    throw new Error(`the record of who made a lasting address holds ${words} principals, so no address is made`)
   }
 
   private loaded (): State {

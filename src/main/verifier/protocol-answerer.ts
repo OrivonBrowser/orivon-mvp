@@ -6,10 +6,12 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import type { CallRow } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
-import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 import type { CallKey } from './chosen-for-call.js'
 import type { RowCall } from './row-endpoints.js'
+import { createMountCheck } from './mount-check.js'
+import type { MountCheckDeps } from './mount-check.js'
 
 /** The most mounts remembered for one provider, as for a source that runs as a page: a row that mints more than that is read only from the ones it minted last or the host read last, and never costs another row a mount. */
 export const MAX_BOUND_PROTOCOL_MOUNTS = 2048
@@ -26,7 +28,8 @@ type Message = Extract<FromHost, { type: 'protocol-call' }>
 export type ProtocolAnswer = { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: GatherFailure }
 export type ProtocolReply = Extract<ToHost, { type: 'protocol-reply' }>
 
-export interface ProtocolAnswererDeps {
+/** `spaceOf` and `keyOf` are the mount check's (`mount-check.ts`); a `spaceOf` that throws because code storage is stopped serves the load under a fresh key made for it alone, handed to no sender. */
+export interface ProtocolAnswererDeps extends MountCheckDeps {
   /** The standards' internal door (`StandardRouter.callInternal`). */
   readonly call: (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions) => Promise<unknown>
   /**
@@ -36,8 +39,11 @@ export interface ProtocolAnswererDeps {
   readonly providerOf: (handle: string, scheme: string, scope: string | undefined, key: CallKey) => string | undefined
   /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
   readonly rowOf?: (handle: string, scheme: string, key: CallKey, call: RowCall) => CallRow | undefined
-  /** Told of each space a `mount` hands `provider` (the call's partition, never an empty one), so the provider hears when the browser retires it. */
-  readonly handed?: (provider: string, space: string) => void
+  /**
+   * Told of each space a `mount` hands `provider` (never an empty one), with the site it counts for when it names one, so the provider hears when the browser retires it. A throw, or a rejection, refuses the mount:
+   * the sender cannot keep more for the site, so no space goes out that a Delete could not find.
+   */
+  readonly handed?: (provider: string, space: string, site?: string) => void | Promise<void>
 }
 
 export interface ProtocolAnswerer {
@@ -55,6 +61,8 @@ interface Bound {
   readonly scheme: string
   /** The scope the mount was made for: a read of it is answered for that scope alone, so a mount a scope made is never read once its token is another's. */
   readonly scope: string | undefined
+  /** The route the mount was stamped for: a read of it is answered on that route alone, so a mount made on one tunnel is never read on another or directly. */
+  readonly route: FetchRoute
 }
 
 const codeOf = (error: unknown): GatherFailure => {
@@ -62,7 +70,8 @@ const codeOf = (error: unknown): GatherFailure => {
   return GATHER_FAILURES.find((known) => known === code) ?? 'unavailable'
 }
 
-export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: ProtocolAnswererDeps): ProtocolAnswerer {
+export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyOf, inFlight, handed, log }: ProtocolAnswererDeps): ProtocolAnswerer {
+  const checkMount = createMountCheck({ ...(spaceOf === undefined ? {} : { spaceOf }), ...(keyOf === undefined ? {} : { keyOf }), ...(inFlight === undefined ? {} : { inFlight }), ...(log === undefined ? {} : { log }) }, 'an address scheme')
   const open = new Map<number, AbortController>()
   /** The mounts of each provider, by id, the one read or minted least recently first; a provider's table is the one its own mounts fill. */
   const bound = new Map<string, Map<string, Bound>>()
@@ -83,7 +92,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: Pro
     const held = table.get(id)
     // The same id for a second mount in the same space is the row's business; in another space it would let one read reach the other's files.
     if (held !== undefined && held.generation === value.generation) {
-      if (held.partition !== value.partition || held.scheme !== value.scheme) return false
+      if (held.partition !== value.partition || held.scheme !== value.scheme || held.route !== value.route) return false
       // Another scope of the row's own space: the one the id was made for has ended, and a read under its token is refused before it gets here.
       table.delete(id)
       table.set(id, held.scope !== value.scope ? value : held)
@@ -119,11 +128,18 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: Pro
         args = [scheme, asked.name]
       } else if (asked.fn === 'mount') {
         if (asked.partition !== message.partition) return { ok: false, code: 'denied' }
-        if (asked.partition !== '') handed?.(provider, asked.partition)
-        args = [scheme, asked.name, asked.partition]
+        // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
+        const stamp = checkMount({ ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
+        if (!stamp.ok) return { ok: false, code: stamp.code }
+        const { space, site } = stamp
+        const hand = stamp.keeps && space !== ''
+        if (hand) {
+          try { await handed?.(provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
+        }
+        args = [scheme, asked.name, space]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)
-        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.scope !== message.scope) return { ok: false, code: 'denied' }
+        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.scope !== message.scope || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
         touch(provider, asked.mountId, held)
         args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length, ...(asked.form === undefined ? [] : [asked.form])]
       }
@@ -146,7 +162,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: Pro
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.
-          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, partition: message.partition, scheme, scope: message.scope }))) return { ok: false, code: 'invalid' }
+          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, partition: message.partition, scheme, scope: message.scope, route: message.route ?? 'direct' }))) return { ok: false, code: 'invalid' }
         }
         return { ok: true, value }
       } catch (error) {

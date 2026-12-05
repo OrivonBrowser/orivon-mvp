@@ -6,7 +6,7 @@ import { originOfKeeper } from '../code-partitions.js'
 import { ListeningGate } from '../listening-gate.js'
 import { createVerifierRequests } from '../verifier-requests.js'
 
-function requestsWith (noteKept: (principal: string) => void, noteRead?: (principal: string) => void): ReturnType<typeof createVerifierRequests> {
+function requestsWith (noteKept: (principal: string) => void, noteRead?: (principal: string, topOrigin?: string) => void): ReturnType<typeof createVerifierRequests> {
   const gate = new ListeningGate(10_000)
   gate.starting()
   return createVerifierRequests({
@@ -52,10 +52,13 @@ describe('verifierCodePartition', () => {
 
   it('records a pair when its space is first named, whether the call keeps or only reads, and hands no stamp when the record cannot be written', () => {
     const read: string[] = []
-    const requests = requestsWith(() => {}, (principal) => { read.push(principal) })
+    const tops: Array<string | undefined> = []
+    const requests = requestsWith(() => {}, (principal, topOrigin) => { read.push(principal); tops.push(topOrigin) })
     requests.verifierCodePartition({ principal: APP, through: STORE, origin: APP, keeping: false })
     expect(read).toHaveLength(1)
     expect(originOfKeeper(read[0] ?? '')).toBe(APP)
+    // The record counts for the site at the root of the chain, which the pair is a principal of.
+    expect(tops).toEqual([APP])
     requests.verifierCodePartition({ principal: APP, origin: APP, keeping: false })
     expect(read).toHaveLength(1)
     const failing = requestsWith(() => {}, () => { throw new Error('the record cannot be written') })

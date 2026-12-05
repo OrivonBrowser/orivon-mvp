@@ -424,6 +424,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       case 'pull': outStreams.pull(message.id); return
       case 'cancel': outStreams.cancel(message.id); return
       case 'tunnel-opened': return
+      case 'forgot': { const heard = forgetting.get(message.id); forgetting.delete(message.id); heard?.(true); return }
       case 'progress': onProgress(message); return
       case 'condition': onCondition(message); return
       case 'row-fetch': rowFetches.handle(message); return
@@ -463,6 +464,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     }
   }
 
+  /** The forgets sent that the page's handler has not yet said it received, by the id of the message: each is told true once the handler has received them, false when the host exits first. */
+  const forgetting = new Map<number, (heard: boolean) => void>()
   const wakeAll = (): void => { for (const wake of [...waiters]) wake() }
   deps.connected?.then(
     () => { youngUntil = now() + provideWaitMs; wakeAll() },
@@ -472,13 +475,19 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   return {
     call,
     receive,
-    forget: (spaces) => send({ type: 'forget', id: nextId++, partitions: [...spaces] }),
+    forget: (spaces) => {
+      const id = nextId++
+      if (!send({ type: 'forget', id, partitions: [...spaces] })) return false
+      return new Promise<boolean>((resolve) => { forgetting.set(id, resolve) })
+    },
     provided: () => provides,
     leftOut,
     close () {
       if (closed) return
       closed = true
       closing.abort()
+      for (const heard of [...forgetting.values()]) heard(false)
+      forgetting.clear()
       outStreams.closeAll()
       turns.close(fail('unavailable', 'the host is gone'))
       for (const held of [...pending.values()]) {
