@@ -19,6 +19,12 @@ beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
 
 const SITE = 'https://pick.eth'
+/** The IPFS package's node and gateways rows, by the ids the registry gives them, in the person's order after the rows that are built in. */
+const NODE = 'https://ipfs.orivon.eth#ipfs@ipfs.node'
+const GATEWAYS = 'https://ipfs.orivon.eth#ipfs@ipfs.gateways'
+/** What the registry says of the two rows, by which the page knows the record each loads. */
+const PACKAGE_ROWS = { [NODE]: { type: 'ipfs' as const, name: "Orivon's IPFS node" }, [GATEWAYS]: { type: 'ipfs' as const, name: 'Public gateways' } }
+const ORDER = [...DEFAULT_LOAD_ORDER.slice(0, 2), { id: NODE, mode: 'on' as const }, { id: GATEWAYS, mode: 'ask' as const }, ...DEFAULT_LOAD_ORDER.slice(2)]
 
 const loader = { pinFor: async () => null, ddocFor: async () => undefined } as unknown as Loader
 const ctx = { broker: createBroker(baseDeps()), loader } as unknown as SubsystemContext
@@ -32,14 +38,14 @@ function sources (store: LoadChoicesStore, evidence: NameEvidence | undefined): 
     deliveryOverrideFor: () => undefined,
     localDdocHashFor: async () => undefined,
     providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true),
-    loadChoices: { get: (origin) => store.get(origin), setFrom: (origin, row) => store.setFrom(origin, row), setCrossCheck: (origin, on) => store.setCrossCheck(origin, on), order: () => DEFAULT_LOAD_ORDER }
+    loadChoices: { get: (origin) => store.get(origin), setFrom: (origin, row) => store.setFrom(origin, row), setCrossCheck: (origin, on) => store.setCrossCheck(origin, on), order: () => ORDER, installedRows: () => PACKAGE_ROWS }
   }
 }
 
 const TWO_RECORDS: NameEvidence = {
   content: { source: 'live', cid: 'bafy', pointersVerified: true },
   loadedFrom: undefined,
-  candidates: [{ row: 'ipfs-node', record: 'ipfs' }, { row: 'swarm-node', record: 'bzz' }],
+  candidates: [{ row: NODE, record: 'ipfs' }, { row: 'swarm-node', record: 'bzz' }],
   nameProven: true,
   line: 'n',
   rows: []
@@ -81,7 +87,8 @@ describe('the site-info controller and where a site loads from', () => {
     expect(trust?.loading).toEqual({
       choice: 'swarm-node',
       crossCheck: true,
-      candidates: [{ row: 'ipfs-node', record: 'ipfs', checks: 'verified', off: false }, { row: 'swarm-node', record: 'bzz', checks: 'verified', off: false }, { row: 'ipfs-gateways', record: 'ipfs', checks: 'verified', off: false }]
+      installed: PACKAGE_ROWS,
+      candidates: [{ row: NODE, record: 'ipfs', checks: 'verified', off: false }, { row: 'swarm-node', record: 'bzz', checks: 'verified', off: false }, { row: GATEWAYS, record: 'ipfs', checks: 'verified', off: false }]
     })
     expect(controller.setLoadFrom(SITE, null)).toBe(true)
     expect((await controller.siteTrustFor(SITE))?.loading?.choice).toBeNull()
@@ -193,7 +200,7 @@ describe('the site-info controller and where a site loads from', () => {
     })
 
     it('names the server the mount names, and keeps where the site loads from as the mount has it', async () => {
-      const controller = createSiteInfoController(ctx, served(() => true, { ...plainServer, candidates: [{ row: 'ipfs-node', record: 'ipfs' }] }))
+      const controller = createSiteInfoController(ctx, served(() => true, { ...plainServer, candidates: [{ row: NODE, record: 'ipfs' }] }))
       const trust = await controller.siteTrustFor(`${SITE}/`, 7)
       expect(trust).toMatchObject({ server: { host: 'bisq.org', protected: false }, connection: 'insecure' })
       expect(trust?.loading?.candidates).toHaveLength(2)
@@ -244,7 +251,7 @@ describe('the site-info controller and where a site loads from', () => {
     it('leaves a mount that does not say its files were checked as the mount has it', async () => {
       const unproven: NameEvidence = { ...TWO_RECORDS, content: { source: 'pinned', cid: 'bafy', pointersVerified: true, unprovenBy: 'a node' } }
       const named: NameEvidence = { ...TWO_RECORDS, content: { source: 'live', server: 'bisq.org', protected: true }, candidates: [] }
-      const warned: NameEvidence = { ...TWO_RECORDS, loadedFrom: { source: 'ipfs-gateways', tone: 'warn', words: 'w' } as never }
+      const warned: NameEvidence = { ...TWO_RECORDS, loadedFrom: { source: GATEWAYS, tone: 'warn', words: 'w' } as never }
       for (const evidence of [unproven, named, warned]) {
         const trust = await trustOf(fromServer([7], evidence), 7)
         expect(trust?.name?.rows.map((row) => row.term), JSON.stringify(evidence.content)).not.toContain('This page was served')
