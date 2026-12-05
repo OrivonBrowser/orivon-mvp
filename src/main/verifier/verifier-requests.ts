@@ -12,7 +12,7 @@ import type { IpfsForgetOp, IpfsPageOp, IpfsPublishing } from '../../protocols/v
 import type { LightClientNetwork } from '../../protocols/verifier-host/chain-params.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
-import { codePartition } from './code-partitions.js'
+import { codePartition, EVERY_PARTITION } from './code-partitions.js'
 import { nestedSpacePrincipal } from './nested-space.js'
 import { randomBytes } from 'node:crypto'
 import { partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
@@ -303,14 +303,16 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   /**
    * The stamp of the space the browser keeps for a call's code reads and keeps in, in the profile of `space.origin` (the shared one when none), which is all an integration is told of the
    * site a call serves: the hash of the partition's name with the profile's salt, so it names no origin, differs by profile and by generation (a retirement makes a new one), and is the
-   * key the IPFS node's store holds that space under. A call made through an integration inside a principal's chain has the space of the pair, named from the principal's generation
-   * (`nestedSpacePrincipal`): never the principal's own, and a Delete of the principal names it anew. Throws when the tab's tunnel cannot carry the page, when code storage is stopped or holds a
+   * key the IPFS node's store holds that space under. A call made through an integration inside a principal's chain has the space of the pair, named from the principal's generation and the integration's retirements
+   * (`nestedSpacePrincipal`): never the principal's own, and a Delete of the principal or the removal of the integration names it anew. Throws when the tab's tunnel cannot carry the page, when code storage is stopped or holds a
    * generation this build cannot read (`CodePartitions.generationOf`): a name made without the store could be a retired space's, and for `keeping`, when the record of it cannot be written.
    * Its one caller, `hostedPartitionOf`, refuses the call it serves then.
    */
   function verifierCodePartition (space: CodeSpace): string {
     const profile = space.origin === undefined ? undefined : profileFor(space.origin, space.webContentsId)
-    const principal = space.through === undefined ? space.principal : nestedSpacePrincipal(space.principal, space.through, inputs.generationOf(space.principal, profile))
+    const { through } = space
+    // The removal of an integration retires every partition of its own (`CodePartitions.retirementsOf`), which names each pair it holds anew.
+    const principal = through === undefined ? space.principal : nestedSpacePrincipal(space.principal, through, inputs.generationOf(space.principal, profile), EVERY_PARTITION.reduce((sum, each) => sum + inputs.generationOf(through, each), 0))
     // Recorded before the stamp is handed out: what an integration keeps under it can land in the node though the ask times out, and Delete must find the principal again (a pair's is found by its site's origin). Throws when it cannot be recorded, so no keep starts that Delete could not find.
     // A pair is recorded at its first naming whether or not the call keeps (a host keeps what it reads under the stamp too, and the site's Delete retires and tells it), whatever modules the call reaches.
     if (space.through !== undefined) {

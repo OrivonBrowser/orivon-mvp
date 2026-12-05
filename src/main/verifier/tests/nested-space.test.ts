@@ -56,7 +56,7 @@ function setup () {
   const forget = createCodeFilesForgetter({ partitions: () => partitions, pins: requests.verifierIpfsPinsIn, unpin: requests.verifierIpfsUnpinIn })
   /** What Delete of the site at `origin` does: every principal of it, the site first. */
   const remove = async (origin: string): Promise<void> => { for (const principal of partitions.principalsOf(origin)) await forget(principal) }
-  return { partitions, held, under, keep, retired, space, remove, requests, request }
+  return { partitions, held, under, keep, retired, space, remove, forget, requests, request }
 }
 
 describe('the space of a call an integration makes inside a site\'s call', () => {
@@ -135,6 +135,33 @@ describe('the space of a call an integration makes inside a site\'s call', () =>
     space({ principal: SITE, through: X })
     await remove(SITE)
     expect(request).not.toHaveBeenCalled()
+  })
+
+  it('is renamed when the integration is removed, so a reinstalled one finds nothing it kept before, as in its own space; the pins stay recorded against the site until its Delete', async () => {
+    const { space, keep, under, forget, remove, partitions, requests } = setup()
+    const before = space({ principal: SITE, through: X, keeping: true })
+    const own = space({ principal: X, keeping: true })
+    keep(before, 'x-pin')
+    keep(own, 'x-own')
+    await forget(X)
+    expect([...under(own)]).toEqual([])
+    const after = space({ principal: SITE, through: X, keeping: true })
+    expect(after).not.toBe(before)
+    const pairs = partitions.principalsOf(SITE).filter((principal) => principal !== SITE)
+    expect(pairs).toHaveLength(2)
+    expect(await requests.verifierIpfsPinsIn(pairs[1] ?? '', undefined, 1000)).toEqual({ ok: true, pins: [] })
+    expect([...under(before)]).toEqual(['x-pin'])
+    expect(space({ principal: SITE, through: Y, keeping: true })).not.toBe(after)
+    await remove(SITE)
+    expect([...under(before)]).toEqual([])
+  })
+
+  it('stays the same while nothing is removed: a call again, and the removal of another integration, find the same pair', async () => {
+    const { space, forget } = setup()
+    const pair = space({ principal: SITE, through: X })
+    expect(space({ principal: SITE, through: X })).toBe(pair)
+    await forget(Y)
+    expect(space({ principal: SITE, through: X })).toBe(pair)
   })
 
   it('leaves another site\'s pair alone when a site is deleted', async () => {
