@@ -66,10 +66,11 @@ interface Mounted {
   readonly partition: string | undefined
 }
 
-/** The reader over the node, shared by the protocol's page and the node's own page: one gatherer, one cache kept per partition, and the means to drop a partition's. */
+/** The reader over the node, shared by the protocol's page and the node's own page: one gatherer, one cache kept per partition, and the means to drop what was kept for the spaces the browser retired. */
 export interface SwarmReader {
   readonly gatherer: DataGatherer
-  readonly forget: (partition: string) => void
+  /** The listener each page gives `onForget`: every chunk kept for each of `partitions` is dropped, so a read of a deleted site's content asks the node again. Nothing here throws. */
+  readonly forget: (partitions: readonly string[]) => void
 }
 
 export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' | 'wake' | 'limits' | 'endpoint'>): SwarmReader {
@@ -84,7 +85,7 @@ export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' 
     ...(options.wake !== undefined && { beforeMount: options.wake }),
     ...(options.limits !== undefined && { limits: options.limits })
   })
-  return { gatherer, forget: (partition) => { memory.forget(partition) } }
+  return { gatherer, forget: (partitions) => { for (const partition of partitions) memory.forget(partition) } }
 }
 
 export function createSwarmRow (options: RowOptions): SwarmRow {
@@ -152,7 +153,7 @@ export function createSwarmRow (options: RowOptions): SwarmRow {
 
     forget: (partitions) => {
       const gone = new Set(partitions)
-      for (const partition of gone) reader.forget(partition)
+      reader.forget(partitions)
       for (const [id, held] of mounts) if (held.partition !== undefined && gone.has(held.partition)) mounts.delete(id)
     }
   }

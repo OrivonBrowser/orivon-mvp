@@ -77,4 +77,4 @@ const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader
 surface.provide('SWARM_0_1', { get })
 // The read group of the second code is the same function: its publish group is the browser's.
 surface.provide('SWARM_0_2', { get })
-surface.onForget((partitions) => { for (const partition of partitions) reader.forget(partition) })
+surface.onForget(reader.forget)
