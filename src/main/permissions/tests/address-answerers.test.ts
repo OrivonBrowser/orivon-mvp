@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { addressAnswerersFor, addressAnswerersOf, addressProvedByOf, unprovenAnswerFor, unprovenAnswerOf } from '../address-answerers.js'
+import { UNNAMED_NODES, UNNAMED_NODES_ROW, addressAnswerersFor, addressAnswerersOf, addressProvedByOf, unprovenAnswerFor, unprovenAnswerOf, usesChainNode } from '../address-answerers.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
 import { FORGOTTEN_NODE } from '../../verifier/name-evidence.js'
 import type { AddressAnswererDeps } from '../address-answerers.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
@@ -150,6 +152,62 @@ describe('addressProvedByOf', () => {
     expect(addressProvedByOf(deps({ answerOf: () => PROVED, nodeRowOf, askRouteOf: () => undefined }).deps)('https://www.example-web2.test')).toEqual([])
     expect(addressProvedByOf(deps({ answerOf: () => PROVED, nodeRowOf, isApp: () => true }).deps)('https://www.example-web2.test')).toEqual([])
     expect(addressProvedByOf(deps({ answerOf: () => PROVED, nodeRowOf }).deps)('orivon://settings')).toEqual([])
+  })
+})
+
+// A resolver that declares a code of a node reads through the person's nodes, so an address answer of it that names none is one no node is known to have proved.
+describe('addressProvedByOf, for an address answer that names no node', () => {
+  const NODE = { row: 'https://node.example#node', name: 'Added node' }
+  const UNNAMED = { decision: 'address', rows: [ROW] } as const
+  const readsOnly = (...rows: string[]) => (row: string): boolean => rows.includes(row)
+  const NOT_NAMED = [{ row: UNNAMED_NODES_ROW, name: UNNAMED_NODES }]
+
+  it('names the nodes nobody can name when a row that could have answered declares a node code', () => {
+    expect(addressProvedByOf(deps({ answerOf: () => UNNAMED, readsThroughNode: readsOnly(ROW) }).deps)('https://www.example-web2.test')).toEqual(NOT_NAMED)
+    expect(addressProvedByOf(deps({ answerOf: () => ({ decision: 'address', rows: [ROW, OTHER] }), readsThroughNode: readsOnly(OTHER) }).deps)('https://www.example-web2.test')).toEqual(NOT_NAMED)
+  })
+
+  it('names the same for the answer the document noted, whatever the router holds now', () => {
+    const { deps: d } = deps({ answerOf: () => ({ decision: undefined, rows: [] }), shownAnswer: () => UNNAMED, readsThroughNode: readsOnly(ROW) })
+    expect(addressProvedByOf(d)('https://www.example-web2.test', 7)).toEqual(NOT_NAMED)
+  })
+
+  it('names nothing when no row that could have answered declares a node code, or when none is told', () => {
+    expect(addressProvedByOf(deps({ answerOf: () => UNNAMED, readsThroughNode: readsOnly(OTHER) }).deps)('https://www.example-web2.test')).toEqual([])
+    expect(addressProvedByOf(deps({ answerOf: () => UNNAMED }).deps)('https://www.example-web2.test')).toEqual([])
+  })
+
+  it('names only the nodes the answer names, and nothing for an answer that is not an address', () => {
+    const named = { decision: 'address', rows: [ROW], provedBy: ['nadded0000001'] } as const
+    expect(addressProvedByOf(deps({ answerOf: () => named, nodeRowOf: () => NODE, readsThroughNode: readsOnly(ROW) }).deps)('https://www.example-web2.test')).toEqual([NODE])
+    for (const decision of ['content', 'engine', undefined] as const) expect(addressProvedByOf(deps({ answerOf: () => ({ decision, rows: [ROW] }), readsThroughNode: readsOnly(ROW) }).deps)('https://www.example-web2.test')).toEqual([])
+  })
+})
+
+describe('usesChainNode', () => {
+  const view = createStandardRegistry(OFFICIAL_MODULES).asView()
+  const reading = (...codes: string[]): Parameters<typeof usesChainNode>[0] => ({ uses: codes.map((code) => ({ code })) })
+
+  it('is true for a row that uses a code of a node of a chain, whichever profile of it', () => {
+    expect(usesChainNode(reading('ETH_NET_0_1_READONLY'), view)).toBe(true)
+    expect(usesChainNode(reading('NAMES_0_1', 'ETH_NET_0_1'), view)).toBe(true)
+  })
+
+  it('reads the uses of a declaration as much as the uses a row Orivon ships lists', () => {
+    expect(usesChainNode({ declaration: { uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'reads' }] } } as never, view)).toBe(true)
+  })
+
+  it('is false for a row that uses no code, a code that is no node\'s, a node that proves nothing, or a code nothing defines', () => {
+    expect(usesChainNode(reading(), view)).toBe(false)
+    expect(usesChainNode({}, view)).toBe(false)
+    expect(usesChainNode(reading('NAMES_0_3'), view)).toBe(false)
+    expect(usesChainNode(reading('IPFS_0_1', 'ETH_PRICE_0_1'), view)).toBe(false)
+    expect(usesChainNode(reading('NOPE_0_1'), view)).toBe(false)
+  })
+
+  it('is true for a row that uses any code while the registry of standards is not up: nothing says it reads through none', () => {
+    expect(usesChainNode(reading('NAMES_0_3'), undefined)).toBe(true)
+    expect(usesChainNode(reading(), undefined)).toBe(false)
   })
 })
 

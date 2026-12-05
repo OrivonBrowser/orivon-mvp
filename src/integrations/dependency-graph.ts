@@ -90,7 +90,7 @@ export function entryProvides (entry: IntegrationEntry): readonly StandardCode[]
 }
 
 /** What a row uses, each with whether it can do without. */
-export function entryUses (entry: IntegrationEntry): readonly EntryUse[] {
+export function entryUses (entry: Pick<IntegrationEntry, 'declaration' | 'uses'>): readonly EntryUse[] {
   return entry.declaration === undefined ? entry.uses ?? [] : usesOf(entry.declaration)
 }
 

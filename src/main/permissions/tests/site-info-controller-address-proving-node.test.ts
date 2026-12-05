@@ -3,7 +3,8 @@ import { createBroker } from '../../../broker/index.js'
 import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
 import type { Loader, LoadResult } from '../../../loader/index.js'
 import type { SubsystemContext } from '../../registry.js'
-import { NameRouter } from '../../../protocols/name-router.js'
+import { DECISION_TTL_MS, MAX_DECISIONS, NameRouter } from '../../../protocols/name-router.js'
+import type { DecisionRoute } from '../../../protocols/name-router.js'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
 import type { SourceLevelFor } from '../../browsing/site-trust.js'
@@ -54,25 +55,36 @@ async function outcomeReadThrough (readThrough: readonly string[] | undefined): 
   return sent as NameOutcome
 }
 
-/** The trust of the page once the host was answered with an address as each of `answers` says, in order: the nodes that answer's reads went through, or none. */
-async function trustAfter (answers: ReadonlyArray<readonly string[] | undefined>, levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>, sourceLevelFor: SourceLevelFor = rated(levels)) {
-  const router = new NameRouter()
+type Levels = Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>
+
+/** A router whose one group holds the resolver, on the clock `clock.now` that a test moves. */
+function routerOf (clock: { now: number } = { now: 0 }): NameRouter {
+  const router = new NameRouter({ now: () => clock.now })
   router.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: RESOLVER.row, state: 'on' }] }])
-  for (const readThrough of answers) {
-    const outcome = await outcomeReadThrough(readThrough)
-    expect(outcome.kind).toBe('address')
-    router.record(HOST, 'address', undefined, outcome.kind === 'address' ? outcome.provedBy : undefined)
-  }
+  return router
+}
+
+/** Records on `router`, for the front on `route`, the address answer the host ends the walk of `HOST` with when the resolver's reads went through `readThrough`. */
+async function answered (router: NameRouter, readThrough: readonly string[] | undefined, route: DecisionRoute = undefined): Promise<void> {
+  const outcome = await outcomeReadThrough(readThrough)
+  expect(outcome.kind).toBe('address')
+  router.record(HOST, 'address', route, outcome.kind === 'address' ? outcome.provedBy : undefined)
+}
+
+/** The trust of the page the tab shows, carried by the front on `how.route`; `how.nodeCode` says whether the resolver's declaration uses a code of a node that proves what it answers. */
+async function trustOn (router: NameRouter, levels: Levels, how: { readonly route?: DecisionRoute, readonly nodeCode?: boolean, readonly sourceLevelFor?: SourceLevelFor } = {}) {
+  const sourceLevelFor = how.sourceLevelFor ?? rated(levels)
   const deps: AddressAnswererDeps = {
     answerOf: (host, route) => router.answerOf(host, route),
     onIntegrationPath: () => true,
     entries: () => [{ id: RESOLVER.row, name: RESOLVER.name }],
-    askRouteOf: () => ({ route: undefined }),
+    askRouteOf: () => ({ route: how.route }),
     profileFor: () => undefined,
     isApp: () => false,
     choiceOfContents: () => undefined,
     shownAnswer: () => undefined,
-    nodeRowOf: (handle) => NODES.get(handle)
+    nodeRowOf: (handle) => NODES.get(handle),
+    readsThroughNode: (row) => how.nodeCode === true && row === RESOLVER.row
   }
   const sources: SiteTrustSources = {
     isOriginServedFromCacheSync: () => false,
@@ -89,7 +101,14 @@ async function trustAfter (answers: ReadonlyArray<readonly string[] | undefined>
   return await createSiteInfoController(ctx(), sources).siteTrustFor(ORIGIN, 7)
 }
 
-async function trustOf (readThrough: readonly string[] | undefined, levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>, sourceLevelFor?: SourceLevelFor) {
+/** The trust of the page once the host was answered with an address as each of `answers` says, in order: the nodes that answer's reads went through, or none. */
+async function trustAfter (answers: ReadonlyArray<readonly string[] | undefined>, levels: Levels, sourceLevelFor: SourceLevelFor = rated(levels)) {
+  const router = routerOf()
+  for (const readThrough of answers) await answered(router, readThrough)
+  return await trustOn(router, levels, { sourceLevelFor })
+}
+
+async function trustOf (readThrough: readonly string[] | undefined, levels: Levels, sourceLevelFor?: SourceLevelFor) {
   return await trustAfter([readThrough], levels, sourceLevelFor)
 }
 
@@ -126,5 +145,53 @@ describe('the trust of a page whose name a NAMES_0_3 resolver answered with an a
     for (const handle of ['https', 'http', 'owner']) {
       expect(await trustOf([handle], {}, real)).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, rated: false } })
     }
+  })
+})
+
+// A resolver that declares a code of a node reads through the person's nodes, and the nodes it names are what hold the page. An answer that names none, because the resolver answered from its own
+// cache after the decision it repeats was gone, was kept on another route, or was evicted, is still the answer of a resolver that reads through nodes: no node is known to have proved it.
+describe('the trust of a page whose name a resolver that declares a node code answered with an address that names no node', () => {
+  const LEVELS: Levels = { [RESOLVER.row]: 4, [ADDED.row]: 4 }
+  const NOBODY_PROVED = { displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, rated: false } }
+
+  it('holds the page as low as one that no node proved, whatever the resolver is rated', async () => {
+    const router = routerOf()
+    await answered(router, undefined)
+    expect(await trustOn(router, LEVELS, { nodeCode: true })).toMatchObject(NOBODY_PROVED)
+  })
+
+  it('leaves the page to the nodes the answer names, and to the resolver\'s own row when it declares no node code', async () => {
+    const named = routerOf()
+    await answered(named, [ADDED.handle])
+    expect(await trustOn(named, LEVELS, { nodeCode: true })).toMatchObject({ displayedLevel: 3, cappedBySource: false })
+    const unnamed = routerOf()
+    await answered(unnamed, undefined)
+    expect(await trustOn(unnamed, LEVELS, { nodeCode: false })).toMatchObject({ displayedLevel: 3, cappedBySource: false })
+  })
+
+  it('holds it so when the answer is repeated after the decision it repeats expired', async () => {
+    const clock = { now: 0 }
+    const router = routerOf(clock)
+    await answered(router, [ADDED.handle])
+    clock.now += DECISION_TTL_MS
+    await answered(router, undefined)
+    expect(await trustOn(router, LEVELS, { nodeCode: true })).toMatchObject(NOBODY_PROVED)
+  })
+
+  it('holds it so when the answer is repeated after the router evicted the decision it repeats', async () => {
+    const router = routerOf()
+    await answered(router, [ADDED.handle])
+    for (let at = 0; at < MAX_DECISIONS; at++) router.record(`other${at}.eth`, 'address', undefined, [ADDED.handle])
+    expect(router.answerOf(HOST, undefined)).toEqual({ decision: undefined, rows: [] })
+    await answered(router, undefined)
+    expect(await trustOn(router, LEVELS, { nodeCode: true })).toMatchObject(NOBODY_PROVED)
+  })
+
+  it('holds the page so on another route than the one the answer was proved on, and leaves the proved route to its node', async () => {
+    const router = routerOf()
+    await answered(router, [ADDED.handle], undefined)
+    await answered(router, undefined, 'nym')
+    expect(await trustOn(router, { ...LEVELS, [ADDED.row]: 2 }, { nodeCode: true })).toMatchObject({ displayedLevel: 2, sourceCap: { level: 2, source: 'Added node', rated: true } })
+    expect(await trustOn(router, LEVELS, { nodeCode: true, route: 'nym' })).toMatchObject(NOBODY_PROVED)
   })
 })
