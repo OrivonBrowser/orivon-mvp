@@ -51,6 +51,9 @@ describe('a signed call that sets a record is followed until the node answers th
     run.node.text = 'https://new.example'
     await run.tick()
     expect(run.ended).toEqual([true])
+    // One drop more waits a step after the read that showed the change, for a walk that read through another node; after it nothing is dropped.
+    expect(run.timers).toHaveLength(1)
+    await run.tick()
     expect(run.timers).toHaveLength(0)
     expect(nameJudgementReading().landed).toEqual({ seen: 1, 'not-seen-yet': 0 })
     // Each read asked the registry's declared view of the key, for the site the call was made for.
@@ -111,6 +114,8 @@ describe('a series of declared calls signed at once', () => {
     run.node.text = 'https://new.example'
     await run.tick()
     expect(run.ended).toEqual([true])
+    expect(run.timers).toHaveLength(1)
+    await run.tick()
     expect(run.timers).toHaveLength(0)
   })
 
