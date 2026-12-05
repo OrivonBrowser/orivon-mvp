@@ -1,16 +1,17 @@
 // The spaces this page has asked the node to keep something in (an add, a pin or an import), written down in the page's own durable storage (`durable-list.ts`) the first time each is asked for, and committed
-// before the node is asked. The node lists the pins of a space only when it is asked for that space, so when the browser retires every stamp at once (the person cleared cached data) these are the spaces whose
-// pins this page can let go of. A space leaves the list only when the browser retires it, and the whole list when it retires every one: never to make room, since a space let go of from the list keeps its pins
-// past a clear. A space that cannot be listed (the list is full, or the storage cannot be read or take it) is not kept in: `note` says so, and the keep is refused before the node is asked. Nothing here throws.
+// before the node is asked. The node lists the pins of a space only when it is asked for that space, so these are the spaces whose pins this page can find to let go of when the browser retires one. A space
+// leaves the list only when the browser retires it, never to make room: a space let go of from the list would keep its pins past its Delete. A space that cannot be listed (the list is full, or the storage
+// cannot be read or take it) is not kept in: `note` says so, and the keep is refused before the node is asked. A Clear deletes the node's store and writes the list empty (`empty`), whatever it held, so what it
+// names is gone whether or not it was listed. Nothing here throws.
 
 import type { DurableList } from './durable-list.js'
 
 /** The name of the list in the page's durable storage. */
 export const KEPT_SPACES = 'kept-spaces'
 /**
- * The most spaces listed: a keep in a space past it is refused `unavailable`, and no listed space is let go of for it. It is the most spaces a clear can write down as pending (`MAX_PENDING` in `forget.ts`):
- * a longer list would be a clear this page could never take in, which leaves the browser owing it for good. It is the count main keeps for the spaces one integration may hold data under (`MAX_KEPT` in
- * `main/integration-host/forget-sender.ts`), so the page and main reach their ends at about the same point; a page that fills it refuses the keeps of other sites until a Delete or a Clear retires some.
+ * The most spaces listed: a keep in a space past it is refused `unavailable`, and no listed space is let go of for it, so a Delete finds every space a keep was made in. It is the count main keeps for the spaces
+ * one host may hold data under (`MAX_KEPT` in `main/integration-host/forget-sender.ts`, per host as this page is), so the page and main reach their ends at about the same point; a page that fills it refuses the
+ * keeps of other sites until a Delete or a Clear retires some. A Clear is never refused for it: the list is written empty and the store deleted.
  */
 export const MAX_KEPT_SPACES = 4096
 
@@ -27,8 +28,8 @@ export interface KeptSpaces {
   readonly all: () => Promise<readonly string[]>
   /** The spaces the browser retired are no longer listed. */
   readonly release: (spaces: readonly string[]) => Promise<void>
-  /** Empties the list. */
-  readonly clear: () => Promise<void>
+  /** Writes the list empty whatever it held, even a list that could not be read: true once committed, false, with the list as it was, when the storage could not take it. */
+  readonly empty: () => Promise<boolean>
 }
 
 export function createKeptSpaces (list: SpaceList): KeptSpaces {
@@ -77,10 +78,12 @@ export function createKeptSpaces (list: SpaceList): KeptSpaces {
       // A list that could not be rewritten still names spaces already let go of, which costs one more look at a clear and nothing else.
       if (changed) await save()
     }) },
-    clear: async () => { await serial(async () => {
-      if (!await load() || held.size === 0) return
+    empty: async () => await serial(async () => {
+      const before = [...held]
       held.clear()
-      await save()
-    }) }
+      if (await save()) { loaded = true; return true }
+      for (const space of before) held.add(space)
+      return false
+    })
   }
 }

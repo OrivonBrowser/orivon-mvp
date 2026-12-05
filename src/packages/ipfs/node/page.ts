@@ -86,15 +86,11 @@ const provided = createProvided({ reads: createReads({ reader }), keeps, imports
 host.provide('IPFS_0_1', provided.IPFS_0_1)
 host.provide('IPFS_0_2', provided.IPFS_0_2)
 // The spaces the browser retired are written down in this page's own storage until the node has let go of what it held in them.
-const forget = createForget({ keeps, reader, kept, pending: lists(PENDING_FORGETS), log: (line) => { console.log(line) } })
+// A clear retires every space, and what the node holds for any of them is in its store, listed or not: the store goes, and only then does the browser stop owing the clear. The start waits for an earlier node to be moved in first.
+const forget = createForget({ keeps, reader, kept, pending: lists(PENDING_FORGETS), emptyStore: async () => { await held.catch(() => {}); await emptyStore({ lifecycle, fs }) }, log: (line) => { console.log(line) } })
 // The browser stops owing the spaces once they are committed, and keeps owing any the storage could not take; letting go of the pins is the retry's.
 host.onForget(async (spaces, cleared) => {
-  if (!await forget.record(spaces, cleared)) throw new Error('the retired spaces could not be written down')
-  // A clear retires every space, and what the node holds for any of them is in its store, listed or not: the store goes, and only then does the browser stop owing the clear. The start waits for an earlier node to be moved in first.
-  if (cleared === true) {
-    await held.catch(() => {})
-    await emptyStore({ lifecycle, fs })
-  }
+  if (!await forget.record(spaces, cleared)) throw new Error(cleared === true ? 'the clear could not be finished' : 'the retired spaces could not be written down')
   void forget.retry()
 })
 // What was retired while the node could not be asked is let go of once it is held, and again at each health check that passes.

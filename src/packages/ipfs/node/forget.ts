@@ -2,7 +2,8 @@
 // until the node lists none. The spaces are written down in the page's own durable storage (`durable-list.ts`) the moment the handler receives them, and `record` answers only once they are committed,
 // and they leave it only when the node let go of everything it held there, so
 // a node that cannot be asked (it is not up yet, or answers badly) leaves them pending and they are let go of when it next can be: after the page's node is held, and after the next health
-// check that passes (`retry`). A page that was closed first reads them at its next start. Nothing here throws: what the handler throws is dropped.
+// check that passes (`retry`). A page that was closed first reads them at its next start. A clear retires every space at once and is not that: the node's store is deleted (`clear-store.ts`) and both lists
+// are written empty, whatever they held and whether the node answers. Nothing here throws: what the handler throws is dropped.
 import type { DurableList } from './durable-list.js'
 import type { Keeps } from './keep.js'
 import type { KeptSpaces } from './kept-spaces.js'
@@ -11,7 +12,7 @@ import type { KeptSpaces } from './kept-spaces.js'
 const MAX_ROUNDS = 20
 /** The name of the page's own storage item that holds the spaces still pending. */
 export const PENDING_FORGETS = 'pending-forgets'
-/** The most spaces held pending: the oldest is let go of past it. */
+/** The most spaces held pending: a retirement that would pass it is refused and stays owed to the browser, which past its own bound owes the one clear instead; a clear is never counted against it. */
 export const MAX_PENDING = 4096
 
 /** The list of spaces still to be let go of, in the page's durable storage: what `write` resolved for is committed. */
@@ -21,17 +22,21 @@ export interface ForgetDeps {
   readonly keeps: Pick<Keeps, 'pins' | 'pin'>
   readonly reader: { readonly forget: (space: string) => void, readonly forgetAll: () => void }
   readonly pending: PendingStore
-  /** The spaces this page asked the node to keep something in, which a clear lets go of as it does the ones the browser names. */
+  /** The spaces this page asked the node to keep something in: written empty at a clear. */
   readonly kept?: KeptSpaces
+  /** Stops the node, deletes its block and pin store and lets it start again (`clear-store.ts`); rejects when it could not, so the browser keeps owing the clear. */
+  readonly emptyStore: () => Promise<void>
   readonly log?: (line: string) => void
 }
 
 export interface Forget {
-  /** The function `onForget` is given: the spaces retired, or with `cleared` every one, which the page knows as the spaces it asked the node to keep something in. Records them, then lets go of what the node holds. */
+  /** The function `onForget` is given: the spaces retired, or with `cleared` every one. Records them, then lets go of what the node holds, or at a clear deletes its store. */
   readonly hear: (spaces: readonly string[], cleared?: boolean) => Promise<void>
   /**
    * Writes the spaces down as pending, which is what the browser stops owing once it hears of it: true only when every one is committed, and false, with nothing written and nothing listed forgotten, when the
-   * storage could not be read or take them or the list would pass `MAX_PENDING`, so a space is never dropped to make room and the browser keeps owing what was not written.
+   * storage could not be read or take them or the list would pass `MAX_PENDING`, so a space is never dropped to make room and the browser keeps owing what was not written. With `cleared`, which names no space:
+   * the reader's blocks are dropped, the node's store is deleted, and both lists are written empty, in that order; true only once all of it is done, and false, with the lists as they were, when the store could
+   * not be deleted or a list could not be written, so the browser keeps owing the clear. The node need not answer, and the size of the lists never refuses it.
    */
   readonly record: (spaces: readonly string[], cleared?: boolean) => Promise<boolean>
   /** Lets go again of the spaces still pending, when the node may be able to be asked. */
@@ -98,17 +103,24 @@ export function createForget (deps: ForgetDeps): Forget {
     } while (again)
   }
 
+  /**
+   * A clear: every block and pin the node holds for any space is in its store, listed or not, so the store goes and with it what the lists named. Nothing before the store is deleted can fail or wait on the
+   * lists, and the lists are written only after it, so a clear that could not finish is the whole of it again.
+   */
+  async function clear (): Promise<boolean> {
+    try { deps.reader.forgetAll() } catch { deps.log?.('[ipfs-node] the reader could not drop what it kept') }
+    try { await deps.emptyStore() } catch { deps.log?.('[ipfs-node] the node\'s store could not be deleted'); return false }
+    return await serial(async () => await write([]) && (await deps.kept?.empty() ?? true))
+  }
+
   async function record (named: readonly string[], cleared?: boolean): Promise<boolean> {
+    if (cleared === true) return await clear()
     return await serial(async () => {
-      // A clear names no space: what the page listed is what it can let go of, and what its reader kept is every block of every space.
-      const spaces = cleared === true ? [...new Set([...named, ...(await deps.kept?.all() ?? [])])] : named
-      if (cleared === true) deps.reader.forgetAll()
-      else for (const space of spaces) deps.reader.forget(space)
+      for (const space of named) deps.reader.forget(space)
       const held = await pending()
-      if (held === undefined || !await write([...held.filter((each) => !spaces.includes(each)), ...spaces])) return false
-      // The list is emptied once the spaces are committed as pending, so a quit between the two loses none.
-      if (cleared === true) await deps.kept?.clear()
-      else await deps.kept?.release(spaces)
+      if (held === undefined || !await write([...held.filter((each) => !named.includes(each)), ...named])) return false
+      // The list is released once the spaces are committed as pending, so a quit between the two loses none.
+      await deps.kept?.release(named)
       return true
     })
   }

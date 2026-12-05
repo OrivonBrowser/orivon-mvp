@@ -252,7 +252,7 @@ describe('a space that cannot be listed', () => {
 })
 
 describe('a clear of cached data', () => {
-  it('lets go of the pins a space kept that the browser never named, from the spaces the page was asked to keep something in', async () => {
+  it('empties the node\'s store at a clear whatever the browser named, since a space that kept something through the node is on the page\'s list and the store holds it either way', async () => {
     const listed: string[] = []
     const { keeps, node } = await started({ features: 'add,pin', kept: async (space) => { listed.push(space); return true } })
     const cid = await added(keeps, 'kept before the clear')
@@ -265,12 +265,13 @@ describe('a clear of cached data', () => {
     const kept = createKeptSpaces(box.stored)
     for (const space of listed) await kept.note(space)
     const forgotAll: number[] = []
-    const forget = createForget({ keeps, reader: { forget: () => {}, forgetAll: () => { forgotAll.push(1) } }, kept, pending: box.pending })
+    const emptied: number[] = []
+    const forget = createForget({ keeps, reader: { forget: () => {}, forgetAll: () => { forgotAll.push(1) } }, kept, pending: box.pending, emptyStore: async () => { emptied.push(1) } })
     await forget.hear([], true)
-    expect(node.pinsOf(SPACE)).toEqual([])
-    expect(node.pinsOf(OTHER)).toEqual([])
+    expect(emptied).toHaveLength(1)
     expect(forgotAll).toHaveLength(1)
     expect(box.pending.stored).toEqual([])
+    expect(box.stored.stored).toEqual([])
   })
 
   it('notes the space of an add, a pin and an import, and of an unpin none', async () => {

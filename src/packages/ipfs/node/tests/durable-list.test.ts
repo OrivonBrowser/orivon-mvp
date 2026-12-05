@@ -93,8 +93,8 @@ describe('the node page over its durable lists', () => {
     await kept.note(SPACE)
     const down = { ok: false as const, failure: 'unavailable' as const, reason: 'the node is down' }
     const keeps = { pins: async () => down, pin: async () => down } as unknown as Parameters<typeof createForget>[0]['keeps']
-    const forget = createForget({ keeps, reader: { forget: () => {}, forgetAll: () => {} }, kept, pending: lists('pending-forgets') })
-    expect(await forget.record([], true)).toBe(true)
+    const forget = createForget({ keeps, reader: { forget: () => {}, forgetAll: () => {} }, kept, pending: lists('pending-forgets'), emptyStore: async () => {} })
+    expect(await forget.record([SPACE])).toBe(true)
     // The page is gone before it let go of anything: what it was told is read from the disk at the next start.
     expect(await durableLists(factory)('pending-forgets').read()).toEqual([SPACE])
     expect(await createKeptSpaces(durableLists(factory)('kept-spaces')).all()).toEqual([])

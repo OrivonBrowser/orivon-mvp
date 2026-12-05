@@ -26,13 +26,15 @@ function node (held: Record<string, string[]>) {
 }
 
 const storage = (): ReturnType<typeof memoryList> => memoryList()
+const noStore = async (): Promise<void> => {}
+const spaceNumber = (at: number): string => String(at).padStart(43, '0')
 
 describe('a retirement the node page hears while the node cannot be asked', () => {
   it('lets go of the pins once the node answers: when its health check passes again', async () => {
     const held = node({ [SPACE]: ['cid1', 'cid2'] })
     held.state.up = false
     const pending = storage()
-    const forget = createForget({ keeps: held.keeps, reader: held.reader, pending })
+    const forget = createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending })
     await forget.hear([SPACE])
     expect(held.held[SPACE]).toEqual(['cid1', 'cid2'])
     expect(held.state.forgot).toEqual([SPACE])
@@ -48,11 +50,11 @@ describe('a retirement the node page hears while the node cannot be asked', () =
     const held = node({ [SPACE]: ['cid1'], [OTHER]: ['cid9'] })
     held.state.up = false
     const pending = storage()
-    await createForget({ keeps: held.keeps, reader: held.reader, pending }).hear([SPACE, OTHER])
+    await createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending }).hear([SPACE, OTHER])
     expect(pending.stored).toEqual([SPACE, OTHER])
     held.state.up = true
     // A new page over the same storage: nothing was told to it, and it asks again as soon as the node is held.
-    await createForget({ keeps: held.keeps, reader: held.reader, pending }).retry()
+    await createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending }).retry()
     expect(held.held).toEqual({ [SPACE]: [], [OTHER]: [] })
     expect(pending.stored).toEqual([])
   })
@@ -63,7 +65,7 @@ describe('a retirement the node page hears while the node cannot be asked', () =
     let failing = true
     const keeps = { pins: held.keeps.pins, pin: async (space: string, cid: string, release: boolean) => failing && space === SPACE ? { ok: false as const, failure: 'unavailable' as const, reason: 'x' } : await real(space, cid, release) } as unknown as ForgetDeps['keeps']
     const pending = storage()
-    const forget = createForget({ keeps, reader: held.reader, pending })
+    const forget = createForget({ emptyStore: noStore, keeps, reader: held.reader, pending })
     await forget.hear([SPACE, OTHER])
     expect(held.held[OTHER]).toEqual([])
     expect(pending.stored).toEqual([SPACE])
@@ -76,57 +78,102 @@ describe('a retirement the node page hears while the node cannot be asked', () =
   it('treats a space the node refuses to keep in as let go of, and runs on when its storage cannot be written', async () => {
     const keeps = { pins: async () => ({ ok: false as const, failure: 'refused' as const, reason: 'no such space' }), pin: async () => ({ ok: false as const, failure: 'refused' as const, reason: 'x' }) } as unknown as ForgetDeps['keeps']
     const pending = storage()
-    await createForget({ keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending }).hear([SPACE])
+    await createForget({ emptyStore: noStore, keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending }).hear([SPACE])
     expect(pending.stored).toEqual([])
     const broken = memoryList()
     broken.breakReads = true
     broken.breakWrites = true
-    await expect(createForget({ keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending: broken }).hear([SPACE])).resolves.toBeUndefined()
+    await expect(createForget({ emptyStore: noStore, keeps, reader: { forget: () => {}, forgetAll: () => {} }, pending: broken }).hear([SPACE])).resolves.toBeUndefined()
   })
 })
 
 describe('a clear of cached data the node page hears', () => {
   const keptIn = (spaces: string[] = []) => { const box = memoryList(spaces); return { box, kept: createKeptSpaces(box) } }
+  /** A store the clear empties, and how many times it was asked to. */
+  const store = () => { const state = { emptied: 0 }; return { state, emptyStore: async () => { state.emptied++ } } }
 
-  it('lets go of the pins of every space the page asked the node to keep something in, one the browser never named, and the blocks its reader kept for any', async () => {
+  it('empties the node\'s store whatever the page listed, drops the blocks its reader kept for any space, and writes both lists empty', async () => {
     const held = node({ [SPACE]: ['cid1'], [OTHER]: ['cid2', 'cid3'] })
     const { box, kept } = keptIn()
     await kept.note(SPACE)
-    await kept.note(OTHER)
     const pending = storage()
-    await createForget({ keeps: held.keeps, reader: held.reader, pending, kept }).hear([], true)
-    expect(held.held).toEqual({ [SPACE]: [], [OTHER]: [] })
+    const { state, emptyStore } = store()
+    await createForget({ keeps: held.keeps, reader: held.reader, pending, kept, emptyStore }).hear([], true)
+    expect(state.emptied).toBe(1)
     expect(held.state.forgotAll).toBe(1)
+    // The pins go with the store: none is asked for one by one.
+    expect(held.state.unpinned).toEqual([])
     expect(pending.stored).toEqual([])
     expect(box.stored).toEqual([])
   })
 
-  it('leaves the spaces pending when the node cannot be asked, and lets go of them when it can, with the list already emptied', async () => {
+  it('does not need the node to answer: the store is emptied while the node is down, and nothing is left pending for it', async () => {
     const held = node({ [SPACE]: ['cid1'] })
     held.state.up = false
     const { box, kept } = keptIn([SPACE])
-    const pending = storage()
-    const forget = createForget({ keeps: held.keeps, reader: held.reader, pending, kept })
-    await forget.hear([], true)
-    expect(pending.stored).toEqual([SPACE])
-    expect(box.stored).toEqual([])
-    held.state.up = true
-    await createForget({ keeps: held.keeps, reader: held.reader, pending, kept }).retry()
-    expect(held.held[SPACE]).toEqual([])
+    const pending = memoryList([OTHER])
+    const { state, emptyStore } = store()
+    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending, kept, emptyStore }).record([], true)).toBe(true)
+    expect(state.emptied).toBe(1)
     expect(pending.stored).toEqual([])
+    expect(box.stored).toEqual([])
+  })
+
+  it('is never refused for the size of the lists: with the node held off, 3,000 spaces kept and 1,200 pending, the store is emptied and both lists are written empty', async () => {
+    const held = node({})
+    held.state.up = false
+    const { box, kept } = keptIn(Array.from({ length: 3000 }, (_, at) => spaceNumber(at)))
+    const pending = memoryList(Array.from({ length: 1200 }, (_, at) => spaceNumber(10_000 + at)))
+    const { state, emptyStore } = store()
+    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending, kept, emptyStore }).record([], true)).toBe(true)
+    expect(state.emptied).toBe(1)
+    expect(pending.stored).toEqual([])
+    expect(box.stored).toEqual([])
+  })
+
+  it('does it in order: the reader\'s blocks, then the store, then the two lists, and nothing before the store can throw', async () => {
+    const held = node({})
+    const order: string[] = []
+    const listed = (name: string, list: ReturnType<typeof memoryList>) => ({ read: list.read, write: async (spaces: readonly string[]) => { order.push(`${name} ${String(spaces.length)}`); await list.write(spaces) } })
+    const kept = createKeptSpaces(listed('kept', memoryList([SPACE])))
+    const reader = { forget: () => {}, forgetAll: () => { order.push('reader'); throw new Error('gone') } }
+    const emptyStore = async (): Promise<void> => { order.push('store') }
+    expect(await createForget({ keeps: held.keeps, reader, pending: listed('pending', storage()), kept, emptyStore }).record([], true)).toBe(true)
+    expect(order).toEqual(['reader', 'store', 'pending 0', 'kept 0'])
+  })
+
+  it('says false and leaves both lists as they were when the store could not be emptied, so the browser keeps owing the clear', async () => {
+    const held = node({})
+    const { box, kept } = keptIn([SPACE])
+    const pending = memoryList([OTHER])
+    const emptyStore = async (): Promise<void> => { throw new Error('a file of the store is locked') }
+    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending, kept, emptyStore }).record([], true)).toBe(false)
+    expect(pending.stored).toEqual([OTHER])
+    expect(box.stored).toEqual([SPACE])
+  })
+
+  it('writes the list of kept spaces empty though it could not be read, since what it named went with the store, and keeps in a space again afterwards', async () => {
+    const held = node({})
+    const box = memoryList([SPACE])
+    box.breakReads = true
+    const kept = createKeptSpaces(box)
+    expect(await kept.note(OTHER)).toBe(false)
+    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending: storage(), kept, emptyStore: noStore }).record([], true)).toBe(true)
+    expect(box.stored).toEqual([])
+    box.breakReads = false
+    expect(await kept.note(OTHER)).toBe(true)
   })
 
   it('drops a space the browser retired from the list, so the list holds only spaces still to be told', async () => {
     const held = node({ [SPACE]: ['cid1'], [OTHER]: ['cid2'] })
     const { box, kept } = keptIn([SPACE, OTHER])
-    await createForget({ keeps: held.keeps, reader: held.reader, pending: storage(), kept }).hear([SPACE])
+    await createForget({ keeps: held.keeps, reader: held.reader, pending: storage(), kept, emptyStore: noStore }).hear([SPACE])
     expect(box.stored).toEqual([OTHER])
     expect(held.state.forgotAll).toBe(0)
   })
 })
 
 describe('the spaces the page asked the node to keep something in', () => {
-  const spaceNumber = (at: number): string => String(at).padStart(43, '0')
 
   it('writes a space down once, however often it is asked for', async () => {
     const list = memoryList()
@@ -152,7 +199,7 @@ describe('the spaces the page asked the node to keep something in', () => {
     expect(await kept.note(OTHER)).toBe(true)
   })
 
-  it('lets go of the pins of the first space at a clear when a 4,097th was refused', async () => {
+  it('empties the store of the first space at a clear when a 4,097th was refused, and the list is empty after it', async () => {
     const held = node({ [SPACE]: ['cid1'] })
     const box = memoryList()
     const kept = createKeptSpaces(box)
@@ -160,12 +207,12 @@ describe('the spaces the page asked the node to keep something in', () => {
     for (let at = 1; at < MAX_KEPT_SPACES; at++) await kept.note(spaceNumber(at))
     expect(await kept.note(OTHER)).toBe(false)
     const pending = storage()
-    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending, kept }).record([], true)).toBe(true)
-    expect(pending.stored).toContain(SPACE)
-    await createForget({ keeps: held.keeps, reader: held.reader, pending, kept }).retry()
-    expect(held.held[SPACE]).toEqual([])
-    expect(held.state.unpinned).toEqual(['cid1'])
+    let emptied = 0
+    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending, kept, emptyStore: async () => { emptied++ } }).record([], true)).toBe(true)
+    expect(emptied).toBe(1)
+    expect(pending.stored).toEqual([])
     expect(box.stored).toEqual([])
+    expect(await kept.note(OTHER)).toBe(true)
   })
 
   it('refuses a space the storage could not write down, and lists it once the storage takes it', async () => {
@@ -214,7 +261,6 @@ describe('the spaces the page asked the node to keep something in', () => {
     const kept = createKeptSpaces(list)
     expect(await kept.note(SPACE)).toBe(false)
     await kept.release([OTHER])
-    await kept.clear()
     expect(list.writes).toBe(0)
     expect(list.stored).toEqual([OTHER])
     list.breakReads = false
@@ -227,7 +273,7 @@ describe('the spaces the page asked the node to keep something in', () => {
     list.breakReads = true
     list.breakWrites = true
     const kept = createKeptSpaces(list)
-    await expect(Promise.all([kept.note(SPACE), kept.release([SPACE]), kept.clear(), kept.all()])).resolves.toBeDefined()
+    await expect(Promise.all([kept.note(SPACE), kept.release([SPACE]), kept.empty(), kept.all()])).resolves.toBeDefined()
     expect(await kept.note(SPACE)).toBe(false)
   })
 })
@@ -236,7 +282,7 @@ describe('the spaces the node page writes down before the browser stops owing th
   it('records them and says so, listing nothing it did not write', async () => {
     const held = node({})
     const pending = storage()
-    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending }).record([SPACE, OTHER])).toBe(true)
+    expect(await createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending }).record([SPACE, OTHER])).toBe(true)
     expect(pending.stored).toEqual([SPACE, OTHER])
   })
 
@@ -245,7 +291,7 @@ describe('the spaces the node page writes down before the browser stops owing th
     const kept = createKeptSpaces(memoryList([SPACE]))
     const broken = memoryList()
     broken.breakWrites = true
-    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending: broken, kept }).record([], true)).toBe(false)
+    expect(await createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending: broken, kept }).record([], true)).toBe(false)
     expect(await kept.all()).toEqual([SPACE])
   })
 
@@ -253,7 +299,7 @@ describe('the spaces the node page writes down before the browser stops owing th
     const held = node({})
     const full = Array.from({ length: 4096 }, (_, at) => `s${String(at)}`)
     const pending = memoryList(full)
-    expect(await createForget({ keeps: held.keeps, reader: held.reader, pending }).record([SPACE])).toBe(false)
+    expect(await createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending }).record([SPACE])).toBe(false)
     expect(pending.stored).toEqual(full)
   })
 
@@ -261,7 +307,7 @@ describe('the spaces the node page writes down before the browser stops owing th
     const held = node({})
     const pending = memoryList([OTHER])
     pending.breakReads = true
-    const forget = createForget({ keeps: held.keeps, reader: held.reader, pending })
+    const forget = createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending })
     expect(await forget.record([SPACE])).toBe(false)
     expect(pending.writes).toBe(0)
     pending.breakReads = false
@@ -273,7 +319,7 @@ describe('the spaces the node page writes down before the browser stops owing th
     const held = node({})
     const pending = memoryList()
     pending.hold = true
-    const forget = createForget({ keeps: held.keeps, reader: held.reader, pending })
+    const forget = createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending })
     let said: boolean | undefined
     const recording = forget.record([SPACE]).then((answer) => { said = answer })
     await new Promise((resolve) => { setTimeout(resolve, 5) })
@@ -297,7 +343,7 @@ describe('the spaces the node page writes down before the browser stops owing th
     let gate: (() => void) | undefined
     const keeps = { pins: held.keeps.pins, pin: async (space: string, cid: string, release: boolean) => { await new Promise<void>((resolve) => { gate = resolve }); return await real(space, cid, release) } } as unknown as ForgetDeps['keeps']
     const pending = storage()
-    const forget = createForget({ keeps, reader: held.reader, pending })
+    const forget = createForget({ emptyStore: noStore, keeps, reader: held.reader, pending })
     await forget.record([SPACE])
     const sweeping = forget.retry()
     await new Promise((resolve) => { setTimeout(resolve, 5) })
