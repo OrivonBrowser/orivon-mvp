@@ -77,6 +77,60 @@ describe('adding the sites a build lists', () => {
     ])
   })
 
+  it('tries a site again at every start while the source it reads does not answer, never counting those tries, and says so in its report', async () => {
+    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] }
+    const { base, requests, problems, record } = setup(silent)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    for (const _ of [1, 2, 3, 4]) expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-provider-silent' }])
+    expect(requests).toHaveLength(4)
+    expect(record.triesOf(ORIGIN)).toBe(0)
+    expect(record.mayTry(ORIGIN)).toBe(true)
+    expect(problems.map((problem) => problem.detail)).toEqual(Array.from({ length: 4 }, () => `${ORIGIN}: no answer, so it does not count as one of its 3 tries (0 made), and it is tried again the next time the browser starts`))
+    expect(problems.some((problem) => problem.detail?.includes('will not be tried again'))).toBe(false)
+  })
+
+  it('still allows a third counted try after two wrong answers and one silent start, and stops after the third wrong answer', async () => {
+    const wrong: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-malformed', words: 'Not in the format.' }] }
+    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] }
+    const { base, requests, problems, record, answer } = setup(wrong)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    await preinstaller.run()
+    await preinstaller.run()
+    answer.result = silent
+    await preinstaller.run()
+    expect(record.triesOf(ORIGIN)).toBe(2)
+    expect(record.mayTry(ORIGIN)).toBe(true)
+    answer.result = wrong
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-provider-malformed' }])
+    expect(record.triesOf(ORIGIN)).toBe(3)
+    expect(await preinstaller.run()).toEqual([])
+    expect(requests).toHaveLength(4)
+    expect(problems.map((problem) => problem.detail)).toEqual([
+      `${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts`,
+      `${ORIGIN}: try 2 of 3, and it is tried again the next time the browser starts`,
+      `${ORIGIN}: no answer, so it does not count as one of its 3 tries (2 made), and it is tried again the next time the browser starts`,
+      `${ORIGIN}: try 3 of 3, and it will not be tried again`
+    ])
+  })
+
+  it('counts a try cut short by a crash even when the one before it got no answer', async () => {
+    const silent: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }] }
+    const { base, record } = setup(silent)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    await preinstaller.run()
+    for (const _ of [1, 2, 3]) record.start(ORIGIN)
+    expect(record.triesOf(ORIGIN)).toBe(3)
+    expect(await preinstaller.run()).toEqual([])
+  })
+
+  it('counts a refusal as a wrong answer when any of its reasons is one, so only a site every reason of which is silence is tried for free', async () => {
+    const mixed: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'provider-silent', words: 'This score provider did not answer.' }, { code: 'provider-malformed', words: 'Not in the format.' }] }
+    const { base, record } = setup(mixed)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    await preinstaller.run()
+    expect(record.triesOf(ORIGIN)).toBe(1)
+  })
+
   it('stops trying once a later try adds the site, and then never adds it again', async () => {
     const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'bundle-unavailable', words: 'Not now.' }] }
     const { base, requests, answer, record } = setup(refusal)
