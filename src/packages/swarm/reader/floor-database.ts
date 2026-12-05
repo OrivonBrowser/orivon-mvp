@@ -136,8 +136,11 @@ export interface Changes {
   /** The counts, as the transaction read them and as its changes leave them. */
   readonly held: Held
   readonly read: (space: string) => Promise<Row | undefined>
-  /** Writes `incoming` into the row of `space`: each floor at the higher of the index it has and the one given, the row written now when any floor was raised, and the oldest floors of a full row let go. */
-  readonly write: (space: string, incoming: ReadonlyMap<string, bigint>) => Promise<void>
+  /**
+   * Writes `incoming` into the row of `space`: each floor at the higher of the index it has and the one given, the row written now when any floor was raised, and the oldest floors of a full row let go. Resolves the
+   * floors the row holds then, so a page that holds the space's floors in memory takes in the higher floors another page wrote.
+   */
+  readonly write: (space: string, incoming: ReadonlyMap<string, bigint>) => Promise<ReadonlyMap<string, bigint>>
   readonly remove: (spaces: readonly string[]) => Promise<void>
   readonly clear: () => void
 }
@@ -201,11 +204,12 @@ export async function transact<T> (database: IDBDatabase, bounds: Bounds, step: 
           if (current === undefined || index > current) { merged.delete(feed); merged.set(feed, index); raised = true }
         }
         // A row that no floor of `incoming` raises is not written again, and so is not made the newest.
-        if (before !== undefined && !raised) return
+        if (before !== undefined && !raised) return before.feeds
         while (merged.size > MAX_FEEDS_PER_SPACE) merged.delete(merged.keys().next().value as string)
         store.put(valueOf(merged, ++held.clock), space)
         if (before === undefined) held.spaces++
         held.floors += merged.size - (before?.feeds.size ?? 0)
+        return merged
       },
       remove: async (spaces) => {
         const rows = await Promise.all(spaces.map(async (space) => rowOf(await request(store.get(space)))))

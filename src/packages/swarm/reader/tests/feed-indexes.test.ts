@@ -187,6 +187,39 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect((await rowsIn(name))[0]!.feeds).toEqual({ [`${OWNER}/${TOPIC}`]: '8' })
   })
 
+  it('takes the higher floor the other page saved into the floors it holds open, when it raises one, and never answers below it afterwards', async () => {
+    const name = freshName()
+    const lines: string[] = []
+    const first = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
+    const second = partitionedFeedIndexes(pageStorage(), { name })
+    // The first page holds the floors of the space open, at 5 and with one feed the second page does not know.
+    expect(await first.of('space-1').highest(OWNER, TOPIC)).toBeUndefined()
+    first.of('space-1').record(OWNER, TOPIC, 5n)
+    await first.settled()
+    // The second page saves 9, and a feed the first page holds no floor for.
+    second.of('space-1').record(OWNER, TOPIC, 9n)
+    second.of('space-1').record(OWNER, topicOf(2), 4n)
+    await second.settled()
+    first.of('space-1').record(OWNER, TOPIC, 7n)
+    await first.settled()
+    expect((await rowsIn(name))[0]!.feeds).toEqual({ [`${OWNER}/${topicOf(2)}`]: '4', [`${OWNER}/${TOPIC}`]: '9' })
+    expect(await first.of('space-1').highest(OWNER, TOPIC)).toBe(9n)
+    expect(await first.of('space-1').highest(OWNER, topicOf(2))).toBe(4n)
+    expect(lines).toEqual([])
+  })
+
+  it('holds the bound between the pages when they write at once', async () => {
+    const name = freshName()
+    const reader = partitionedFeedIndexes(pageStorage(), { name, bounds: { spaces: 3 } })
+    const node = partitionedFeedIndexes(pageStorage(), { name, bounds: { spaces: 3 } })
+    for (let n = 0; n < 8; n++) {
+      reader.of(`reader-${String(n)}`).record(OWNER, TOPIC, 1n)
+      node.of(`node-${String(n)}`).record(OWNER, TOPIC, 1n)
+    }
+    await Promise.all([reader.settled(), node.settled()])
+    expect((await spacesIn(name)).length).toBe(3)
+  })
+
   it('takes in the indexes the old store kept in the page\'s localStorage, once, and removes them', async () => {
     const name = freshName()
     const page = pageStorage()

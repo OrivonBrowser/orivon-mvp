@@ -205,13 +205,28 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       })
   }
 
-  /** Writes `floors` as the row of `space`, with the floors any other page of the origin wrote for it kept at the higher index, and lets go of what the write puts past the bound. A failure is said once and loses these floors only. */
-  const write = (space: string, floors: ReadonlyMap<string, bigint>): void => {
+  /** Takes the floors `row` holds into the floors held open, each at the higher index, so a floor another page of the origin saved is never missed by this page's answers. */
+  const takeIn = (floors: Map<string, bigint>, row: ReadonlyMap<string, bigint>): void => {
+    for (const [feed, index] of row) {
+      const current = floors.get(feed)
+      if (current !== undefined && index <= current) continue
+      floors.delete(feed)
+      floors.set(feed, index)
+    }
+    while (floors.size > MAX_FEEDS_PER_SPACE) floors.delete(floors.keys().next().value as string)
+  }
+
+  /**
+   * Writes `floors` as the row of `space`, with the floors any other page of the origin wrote for it kept at the higher index, and lets go of what the write puts past the bound. When `held` is the floors
+   * of the space held open, the row the write leaves is taken into them in the same transaction. A failure is said once and loses these floors only.
+   */
+  const write = (space: string, floors: ReadonlyMap<string, bigint>, held?: Map<string, bigint>): void => {
     const snapshot = new Map(floors)
     const born = generation
     void committed(async (found) => {
       if (retired.has(space) || born !== generation) return
-      const done = await transact(found, bounds, async (changes) => { await changes.write(space, snapshot) }, space)
+      const done = await transact(found, bounds, async (changes) => await changes.write(space, snapshot), space)
+      if (held !== undefined && open.get(space) === held) takeIn(held, done.result)
       dropFromOpen(done.dropped)
       announce(done.dropped, done.held)
     })
@@ -225,7 +240,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     floors.set(feed, index)
     while (floors.size > MAX_FEEDS_PER_SPACE) floors.delete(floors.keys().next().value as string)
     touched(space, floors)
-    write(space, floors)
+    write(space, floors, floors)
   }
 
   return {
