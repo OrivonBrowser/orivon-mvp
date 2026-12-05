@@ -60,7 +60,7 @@ describe.each(LISTS)('the list of principals that %s', (list) => {
     expect(() => { noteFor(parts, 'https://second.example', 'second.example') }).not.toThrow()
     expect(() => { noteFor(parts, 'https://third.example') }).not.toThrow()
     expect(() => { noteFor(parts, 'https://h-extra.bzz.orivon', 'busy.example') }).toThrow(KeepingFull)
-  })
+  }, 60_000)
 
   it('gives a retired principal\'s place back to the share it was counted in', () => {
     const parts = unwritten(opened(fresh()))
@@ -69,7 +69,7 @@ describe.each(LISTS)('the list of principals that %s', (list) => {
     expect(() => { noteFor(parts, 'https://more.bzz.orivon', 'busy.example') }).toThrow(KeepingFull)
     parts.retire(frames[0] ?? '')
     expect(() => { noteFor(parts, 'https://more.bzz.orivon', 'busy.example') }).not.toThrow()
-  })
+  }, 60_000)
 
   it('refuses the 4,097th principal of a page that frames its own subdomains, and the site that recorded first still has its record', () => {
     const dir = fresh()

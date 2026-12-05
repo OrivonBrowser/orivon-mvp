@@ -161,7 +161,7 @@ export class CodePartitions {
   private readonly path: string
   private debts: ReleasesOwed | undefined
   /** The top-level site each record of a list was made for, by list and principal, when the record named one: held in memory for this run, so a record read from the file counts for its own origin's site. Bounded by the lists. */
-  private readonly shares = new Map<string, string>()
+  private readonly shares: Readonly<Record<'kept' | 'announced' | 'read', Map<string, string>>> = { kept: new Map(), announced: new Map(), read: new Map() }
   /** The refusals already noted in this run, by list and cap: one note each, so a site that keeps asking cannot fill the notes. */
   private readonly refusals = new Set<string>()
 
@@ -302,7 +302,7 @@ export class CodePartitions {
       kept.delete(principal)
       announced.delete(principal)
       read.delete(principal)
-      for (const container of ['kept', 'announced', 'read'] as const) this.shares.delete(`${container}\n${principal}`)
+      for (const container of ['kept', 'announced', 'read'] as const) this.shares[container].delete(principal)
       const { layouts } = this.unread
       this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), announced: withoutNamed(layouts.announced, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
     }
@@ -314,7 +314,7 @@ export class CodePartitions {
    * made with is replaced with it, the node's database is gone, and so is everything these name. It is also what ends a stop of code storage.
    */
   clear (): void {
-    this.shares.clear()
+    for (const container of ['kept', 'announced', 'read'] as const) this.shares[container].clear()
     this.state = emptyState()
     this.unread = EMPTY_UNREAD
     this.blocked = false
@@ -332,7 +332,8 @@ export class CodePartitions {
     // A record counts for the top-level site of the page whose load made it when it names one, never for the frame's own origin: a page that frames thousands of content origins, each its own site, spends one share.
     const site = topSite ?? siteOfKeeper(principal)
     let own = 0
-    for (const each of items) if ((this.shares.get(`${container}\n${each}`) ?? siteOfKeeper(each)) === site) own += 1
+    const shares = this.shares[container]
+    for (const each of items) if ((shares.get(each) ?? siteOfKeeper(each)) === site) own += 1
     const cap = items.size >= MAX_KEEPING_TOTAL ? 'total' : own >= MAX_KEEPING_PER_SITE ? 'site' : undefined
     if (cap !== undefined) {
       const words = cap === 'site' ? `${String(own)} for the site (at most ${String(MAX_KEEPING_PER_SITE)})` : `${String(items.size)} for every site (at most ${String(MAX_KEEPING_TOTAL)})`
@@ -343,7 +344,7 @@ export class CodePartitions {
       throw new KeepingFull(`code storage holds ${words} principals of the list of those that ${container}`)
     }
     items.add(principal)
-    if (topSite !== undefined) this.shares.set(`${container}\n${principal}`, topSite)
+    if (topSite !== undefined) this.shares[container].set(principal, topSite)
   }
 
   /** Drops the oldest of `items` past `max`, and with each the items of the file that name it, so that none comes back as a live one at the next start. */
