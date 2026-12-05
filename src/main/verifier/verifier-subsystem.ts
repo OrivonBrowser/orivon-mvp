@@ -67,7 +67,7 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-node-subsystem.js'
+import { configureSwarmNode, configureSwarmNodeChain, swarmChoiceFlipped, swarmNode } from './swarm-node-subsystem.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node.js'
@@ -189,6 +189,8 @@ const nodeRowUsed = (): boolean => ipfsNodeRowUsed(loadOrderChoice(), protocolRo
  * one added, removed or repointed sleeps it. Any other change reaches a running host as the new order, and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
  */
 export function loadOrderChanged (): void {
+  // The person switched the Swarm node's row: its controller reads the choice again, and the host sleeps so nothing mounted from Swarm outlives a switch-off.
+  if (swarmChoiceFlipped()) idleHost()
   const nodeRowOff = !nodeRowUsed()
   const flipped = nodeRowOff !== nodeRowWasOff
   nodeRowWasOff = nodeRowOff
@@ -219,13 +221,6 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'rela
   if (setting === 'source') idleHost()
   // A running host asks a name service for an IPNS record only while the lookup service is allowed.
   else if (setting === 'lookupService') supervisor?.send({ type: 'ipfs-lookup', allowed: ipfsLookupServiceChoice() })
-  changed()
-}
-
-/** The person switched the Swarm node on or off: applied at once. The node's controller reads its switch again (a node that must not run is stopped and says why), and the host sleeps. */
-export function swarmSettingChanged (): void {
-  swarmNode.reconsider()
-  idleHost()
   changed()
 }
 

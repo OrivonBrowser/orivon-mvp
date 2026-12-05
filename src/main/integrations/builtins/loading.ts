@@ -193,6 +193,18 @@ export const useIpfsSource = (source: 'node' | 'gateways', taken: readonly Carri
 export const asEarlierRows = (rows: readonly LoadRow[], taken: readonly CarriedRow[]): LoadRow[] =>
   rows.map((row) => { const carry = taken.find((each) => each.to === row.id); return carry === undefined ? row : { id: carry.from, mode: row.mode } })
 
+/** The mode of the row that took over from the earlier row `from`: undefined while no row did, or it is not in the registry. */
+export const modeOfEarlier = (entries: readonly IntegrationEntry[], taken: readonly CarriedRow[], from: string): LoadRow['mode'] | undefined =>
+  asEarlierRows(loadOrderOf(entries), taken).find((row) => row.id === from)?.mode
+
+/** The row that took over from the earlier row `from`, given `mode`; every other row and the order stay as they are. Refused (`unknown-entry`) while no row did. */
+export const useModeOfEarlier = (from: string, mode: LoadRow['mode'], taken: readonly CarriedRow[]) => (entries: readonly IntegrationEntry[]): RegistryEdit => {
+  const to = taken.find((carry) => carry.from === from)?.to
+  const rows = loadOrderOf(entries)
+  if (to === undefined || !rows.some((row) => row.id === to)) return { ok: false, reason: 'unknown-entry' }
+  return applyLoadOrder(rows.map((row) => row.id === to ? { id: row.id, mode } : row))(entries)
+}
+
 /**
  * Calls `listener` when the load order changes, a mode or a place, or a source that loads by asking a server is added, removed or points elsewhere, or the handle of a row an
  * integration declared changes (`handlesOf`: it names the code and reach of the integration that reads the row, so a bundle-only update, a revoke or a change of what the

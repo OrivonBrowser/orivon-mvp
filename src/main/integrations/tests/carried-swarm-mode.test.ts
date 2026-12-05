@@ -7,7 +7,7 @@ import { SWARM_PACKET } from '../../../packages/swarm/listing.js'
 import { parseLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { originOf } from '../../preinstalled/snapshot.js'
-import { loadOrderOf } from '../builtins/loading.js'
+import { loadOrderOf, modeOfEarlier, useModeOfEarlier } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { builtIn, installed, profile } from './support.js'
@@ -93,5 +93,33 @@ describe('the settings file\'s order, which an earlier build wrote with the Swar
     const text = 'owner:on swarm-node:off https:on http:off'
     expect(parseLoadOrder(text, new Map(CARRIES.map((carry) => [carry.from, carry.to])))?.map((row) => `${row.id}:${row.mode}`)).toEqual(['owner:on', `${SWARM}:off`, 'https:on', 'http:off'])
     expect(parseLoadOrder(text)?.map((row) => row.id)).toEqual(['owner', 'https', 'http'])
+  })
+})
+
+describe('the switch of the Networks page and the node over the rows of the package that took over the Swarm node row', () => {
+  const open2 = (): IntegrationsService => { const service = open(profile()); service.seedBuiltIns(NOW); addPacket(service); return service }
+
+  it('reads the row\'s mode under the earlier id, and sets it On or Off without moving any other row or the order', () => {
+    const service = open2()
+    const order = (): string[] => loadOrderOf(service.entries()).map((row) => row.id)
+    const before = order()
+    expect(modeOfEarlier(service.entries(), CARRIES, 'swarm-node')).toBe('on')
+    expect(service.change(useModeOfEarlier('swarm-node', 'off', CARRIES)).ok).toBe(true)
+    expect(modeOfEarlier(service.entries(), CARRIES, 'swarm-node')).toBe('off')
+    expect(modeOf(service)).toBe('off')
+    expect(loadOrderOf(service.entries()).filter((row) => row.id !== SWARM).map((row) => row.mode)).toEqual(['on', 'on'])
+    expect(service.change(useModeOfEarlier('swarm-node', 'on', CARRIES)).ok).toBe(true)
+    expect(modeOf(service)).toBe('on')
+    expect(order()).toEqual(before)
+  })
+
+  it('refuses while no row took over, and while the packet is not in the registry', () => {
+    const service = open(profile())
+    service.seedBuiltIns(NOW)
+    expect(modeOfEarlier(service.entries(), CARRIES, 'swarm-node')).toBeUndefined()
+    expect(service.change(useModeOfEarlier('swarm-node', 'off', CARRIES)).ok).toBe(false)
+    addPacket(service)
+    expect(service.change(useModeOfEarlier('swarm-node', 'off', [])).ok).toBe(false)
+    expect(modeOf(service)).toBe('on')
   })
 })

@@ -470,7 +470,7 @@ describe('the verifier subsystem', () => {
     expect(started(1)?.config?.lightClientOff).toMatch(/switched off/)
   })
 
-  it('puts the host to sleep when the Swarm node is switched, so what it mounted from Swarm and its Swarm config do not outlive the switch', async () => {
+  it('puts the host to sleep when the Swarm node\'s row is switched off in the load order, so what it mounted from Swarm does not outlive the switch', async () => {
     vi.resetModules()
     vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
     const subsystem = await import('../verifier-subsystem.js')
@@ -481,8 +481,10 @@ describe('the verifier subsystem', () => {
     void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
+    subsystem.loadOrderChanged()
+    expect(forks()[0]?.killed, 'a load order change that leaves the Swarm row as it was does not sleep the host').toBe(false)
     swarmOn = false
-    subsystem.swarmSettingChanged()
+    subsystem.loadOrderChanged()
     expect(forks()[0]?.killed).toBe(true)
   })
 
