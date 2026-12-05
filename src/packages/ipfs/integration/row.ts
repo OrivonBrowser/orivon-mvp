@@ -59,6 +59,12 @@ export type IpfsRow = {
   readonly canonical: (context: IntegrationCallContext, scheme: unknown, name: unknown) => Promise<unknown>
   readonly mount: (context: IntegrationCallContext, scheme: unknown, name: unknown, partition: unknown) => Promise<unknown>
   readonly read: (context: IntegrationCallContext, mountId: unknown, path: unknown, query: unknown, offset: unknown, length: unknown, form?: unknown) => Promise<unknown>
+  /**
+   * The listener the page gives `onForget`: the mounts made under each of `partitions`, and the blocks kept for them, are dropped; with `cleared` every mount that had a space and every block kept is,
+   * whatever the stamp. A mount that named no space is the browser's own and stays. This reader keeps nothing else per space (the store a space's keep asks for is the node page's), and a read in flight
+   * when its mount ends may still put a block under the retired stamp, which no later mount is given.
+   */
+  readonly forget: (partitions: readonly string[], cleared?: boolean) => void
 }
 
 function randomId (): string {
@@ -96,6 +102,8 @@ const entryOfStat = (found: EntryStat): unknown => ({ kind: found.kind === 'dire
 interface Mounted {
   readonly site: MountedSite
   readonly sizes: Map<string, number>
+  /** The space the browser keeps for the site this load serves, when it named one. */
+  readonly partition: string | undefined
 }
 
 /** The path and query a url names on `origin`, or a refusal when it names any other server: a row's server is the one it declared, whatever the url a gatherer builds. */
@@ -112,8 +120,8 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
   const newMountId = options.newMountId ?? randomId
   const maxMounts = options.maxMounts ?? MAX_MOUNTS
   const common = { fetch, resolveTxt: noDns, ipnsSequences, ipnsNameServices: nameServices, ...(options.limits !== undefined && { limits: options.limits }) }
-  const node: DataGatherer = createIpfsGatherer({ ...common, gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
-  const gateways: DataGatherer = createIpfsGatherer({ ...common, gateways: options.gateways ?? GATEWAYS })
+  const node = createIpfsGatherer({ ...common, gateways: [options.node ?? NODE_ENDPOINT], localNode: true, sourceName: NODE_NAME, storeKey: { header: PARTITION_HEADER, key: (partition) => partition } })
+  const gateways = createIpfsGatherer({ ...common, gateways: options.gateways ?? GATEWAYS })
   const mounts = new Map<string, Mounted>()
 
   /**
@@ -167,7 +175,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         const keyed = typeof partition === 'string' && partition !== '' ? partition : undefined
         const site = await gatherer.mount(written, [record], context.signal, keyed, { ...(gatherer === node && { fallback: true }), report: (line) => { context.progress(line) } }).catch((error: unknown) => { throw gatherer === node ? nodeFailure(error, context.signal) : error })
         const mountId = newMountId()
-        mounts.set(mountId, { site, sizes: new Map() })
+        mounts.set(mountId, { site, sizes: new Map(), partition: keyed })
         while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
         return { mountId, identity: site.root !== undefined && 'cid' in site.root && site.root.kind === 'ipfs' ? `cid:${site.root.cid}` : null, problem: null, detail: null }
       } catch (error) {
@@ -203,6 +211,20 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
         const body = text(`Not found: ${clip(error.message)}`)
         return { status: 404, headers: [{ name: 'content-type', value: 'text/plain; charset=utf-8' }], size: body.length, bytes: body, end: true }
       }
+    },
+
+    forget: (partitions, cleared) => {
+      const gone = new Set(partitions)
+      if (cleared === true) {
+        node.forgetAll()
+        gateways.forgetAll()
+      } else {
+        for (const partition of gone) {
+          node.forget(partition)
+          gateways.forget(partition)
+        }
+      }
+      for (const [id, held] of mounts) if (held.partition !== undefined && (cleared === true || gone.has(held.partition))) mounts.delete(id)
     }
   }
 }
