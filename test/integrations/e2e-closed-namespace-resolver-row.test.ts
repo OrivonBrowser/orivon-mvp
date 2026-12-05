@@ -1,9 +1,9 @@
-// A name under a namespace whose name resolver the build lists and the profile has not added is closed, says so, and Name resolution shows the resolver. One fixture packet declares `.eth`
-// and no rig serves its site, so a start does not add it. Whatever way its install ends short of added (refused for any reason, cut short, given up, still being added), the spec names the
+// A name under a namespace whose name resolver the build lists and the profile has not added is closed, says so, and Name resolution shows the resolver. One fixture packet declares `.fixturens`
+// (a namespace no built-in resolver holds: `.eth` has one, which answers for itself) and no rig serves its site, so a start does not add it. Whatever way its install ends short of added (refused for any reason, cut short, given up, still being added), the spec names the
 // outcome it saw and holds every state to the same words:
-//   - `https://shop.eth/` opens the verifier's page for an unavailable site (the tab is titled "Cannot check this site right now") that says the resolver for .eth names is not added, with the
+//   - `https://shop.eth/` opens the verifier's page for an unavailable site (the tab is titled "Cannot check this site right now") that says the resolver for .fixturens names is not added, with the
 //     reason, that nothing was looked up in DNS and that Orivon tries again at the next start; never "no usable record";
-//   - orivon://settings/integrations/type/name-resolution heads a group "Names ending .eth" with the resolver's row ("Not added: <reason>" with Try again, or "Being added now" with none)
+//   - orivon://settings/integrations/type/name-resolution heads a group "Names ending .fixturens" with the resolver's row ("Not added: <reason>" with Try again, or "Being added now" with none)
 //     above Orivon's row (off, never looked up in DNS), a grip on both, and no link or switch;
 //   - placing Orivon above the resolver (Move to top) opens the namespace to the engine path, which the row says, and placing the resolver first again closes it;
 //   - Try again, where the row offers it, runs the install again with its checks and the row stays, the packet still not added unless that try added it (then the group goes).
@@ -24,8 +24,8 @@ const PACKET = 'fixturens'
 const SITE = 'closed-resolver.eth'
 const ORIGIN = `https://${SITE}`
 const OWNER = { kind: 'owner' as const, owner: `0x${'a1'.repeat(20)}` }
-const HEADING = 'Names ending .eth'
-const HOST = 'shop.eth'
+const HEADING = 'Names ending .fixturens'
+const HOST = 'shop.fixturens'
 const ROW_NAME = `Name resolver from ${SITE}`
 const TRY_AGAIN = /^Try adding .* again/
 
@@ -37,7 +37,7 @@ const groupOf = (page: Page): Locator => page.locator('section.group', { has: pa
 const wordsAt = async (page: Page, at: number): Promise<string> => (await groupOf(page).locator('.irow').nth(at).locator('.row-pending').textContent()) ?? ''
 
 it('[app:integration-closed-namespace-row] a resolver the build lists that is not added closes its namespace with words that say so, and Name resolution lists it with Try again and the engine row to place', async () => {
-  const files = await withDeclaredTree(fixturensResolverFiles({ appId: `orivon.${PACKET}`, namespaces: ['.eth'] })) as Record<string, string>
+  const files = await withDeclaredTree(fixturensResolverFiles({ appId: `orivon.${PACKET}`, namespaces: ['.fixturens'] })) as Record<string, string>
   const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], files, OWNER, PACKET)])
   const first = await launchShell({ env: listing.env })
   const app = first.app
