@@ -22,7 +22,7 @@ describe('the .eth packet', () => {
   it('declares a name resolver of .eth that answers the four name codes and asks for no more than the Ethereum read code', () => {
     const [declared] = manifest.integrations
     expect(declared).toMatchObject({ type: 'name-resolution', hosting: 'page', namespaces: [ENS_NAMESPACE], codes: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'] })
-    expect(declared?.uses.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY', 'ETH_0_1', 'ETH_NET_0_1'])
+    expect(declared?.uses.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY'])
     expect(declared).toEqual(JSON.parse(JSON.stringify(ENS_DECLARATION)))
     expect(manifest.capabilities).toEqual({})
   })
