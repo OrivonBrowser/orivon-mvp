@@ -85,4 +85,20 @@ describe('a standard installed while Orivon runs', () => {
     settle()
     expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
   })
+
+  it('judges a running integration whose provided code lost its definition as one that answers others, so a use that gets its definition later is judged', () => {
+    const { made, live, settle } = world(['QUOTE_0_1@bisq.eth'])
+    // It was started while its code was defined, and holds a grant of a code nothing defines yet.
+    expect(live.install(MODULES.read, BISQ).ok).toBe(true)
+    settle()
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(true)
+    expect(live.uninstall('QUOTE_0_1@bisq.eth', BISQ)).toBe(true)
+    settle()
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(true)
+    // The definition of the code it uses comes second: a provider of a code with no definition counts as one that others may call, so an address list is refused it.
+    expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+    settle()
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: [] }])
+  })
 })

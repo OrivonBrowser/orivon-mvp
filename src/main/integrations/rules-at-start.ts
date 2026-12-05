@@ -27,7 +27,7 @@ export interface RulesAtStart {
   readonly refuseStarts: (principal: string) => void
   /**
    * Given when a standard was installed or removed during the run: the principals the start left unstarted, which stay as they were until a start that holds the definition.
-   * Every other installed integration is judged again; one that provides a code with no definition is left alone, as a start leaves it, and none is newly refused a start.
+   * Every other installed integration is judged again, one that provides a code with no definition now as one that answers others, and none is newly refused a start for that.
    */
   readonly leftAlone?: ReadonlySet<string>
   readonly log?: (message: string) => void
@@ -85,8 +85,8 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
     const record = integrations.grants.get(principal)
     if (record === undefined) continue
     const undefinedCodes = providesOf(declaration).filter((code) => standards.view.lookup(code) === null)
-    if (undefinedCodes.length > 0) {
-      if (leftAlone !== undefined) continue
+    // At a start such a declaration is left unregistered and unstarted. During the run it is one that was started and is judged as one that answers others, which a provided code with no definition counts as.
+    if (undefinedCodes.length > 0 && leftAlone === undefined) {
       notRegistered.add(principal)
       refuseStarts(principal)
       log(`[integrations] ${principal} is not registered and its host is not started in this run: a code it provides is not defined (${undefinedCodes.join(', ')})`)
