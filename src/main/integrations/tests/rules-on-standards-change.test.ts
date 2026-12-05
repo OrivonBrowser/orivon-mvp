@@ -23,7 +23,7 @@ const LIST = 'LIST_0_1@bisq.eth'
 const BISQ = { official: false, host: 'https://bisq.eth' } as const
 
 /** A node that answers prices and holds, from before its code had a definition, a grant of a code a third party defines: an Address list the rules refuse it. */
-function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { failing?: boolean } = {}) {
+function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { failing?: boolean, unreadable?: string } = {}) {
   const made = createRig()
   rigs.push(made)
   const declaration = { ...withUses(nodeDeclaration('price', provides), { code: LIST, optional: true }), capabilities: {} }
@@ -32,15 +32,18 @@ function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { fail
   made.ledger.grant(PRINCIPAL, LIST, ['main'], { duration: 'remembered', askedAtInstall: true })
   const live = createLiveRegistry()
   const refused: string[] = []
+  const reasons: string[] = []
   const notRegistered = new Set<string>()
   const waiting: Array<() => void> = []
   const logged: string[] = []
-  const integrations = { entries: () => { if (reading.failing === true) throw new Error('the registry could not be read'); return made.integrations.entries() }, grants: made.integrations.grants, change: made.integrations.change, privateSession: false }
-  recheckWhenStandardsChange({ integrations, standards: { view: live.view }, use: made.use, refuseStarts: (principal) => refused.push(principal), notRegistered, onChange: live.onChange, later: (run) => waiting.push(run), log: (message) => logged.push(message) })
+  // The declaration of the principal named in `unreadable` cannot be read, which only its own judgment finds out.
+  const rows = (): ReturnType<typeof made.integrations.entries> => made.integrations.entries().map((row) => row.principal === reading.unreadable ? { ...row, declaration: { ...row.declaration, get codes (): never { throw new Error('the declaration could not be read') } } as never } : row)
+  const integrations = { entries: () => { if (reading.failing === true) throw new Error('the registry could not be read'); return rows() }, grants: made.integrations.grants, change: made.integrations.change, privateSession: false }
+  recheckWhenStandardsChange({ integrations, standards: { view: live.view }, use: made.use, refuseStarts: (principal, why) => { refused.push(principal); reasons.push(why) }, notRegistered, onChange: live.onChange, later: (run) => waiting.push(run), log: (message) => logged.push(message) })
   const settle = (): void => { for (const run of waiting.splice(0)) run() }
   /** The broker's check of a call, over the registry the standards are installed in and the ledger the integration's grants are in. */
   const calling = createUseCapability({ ledger: made.ledger, standards: live.view, now: () => 1000, canonical: (origin) => origin })
-  return { made, live, refused, notRegistered, settle, logged, calling }
+  return { made, live, refused, reasons, notRegistered, settle, logged, calling }
 }
 
 describe('a standard installed while Orivon runs', () => {
@@ -80,6 +83,31 @@ describe('a standard installed while Orivon runs', () => {
     expect(noted[0]).toMatchObject({ area: 'integration', code: 'rule-recheck' })
     expect(noted[0]?.detail).toContain('taken from the broker main')
     expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+  })
+
+  it('holds the integration whose judgment throws and judges the others, so none keeps a grant the rules refuse because of another', () => {
+    const { made, live, refused, reasons, settle, logged } = world(['ETH_PRICE_0_1'], { unreadable: PRINCIPAL })
+    const other = { ...withUses(nodeDeclaration('other', ['ETH_PRICE_0_1']), { code: LIST, optional: true }), capabilities: {} }
+    const OTHER = integrationPrincipal(ORIGIN, 'other') ?? ''
+    expect(made.integrations.install(installed(other, 'ETH_PRICE_0_1')).ok).toBe(true)
+    made.integrations.grants.put(grantFor(other, ORIGIN, { uses: [{ code: LIST, groups: ['main'] }] }))
+    made.ledger.grant(OTHER, LIST, ['main'], { duration: 'remembered', askedAtInstall: true })
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+    expect(() => { settle() }).not.toThrow()
+    // The one that threw is held for the run, with the words its row and its report say, and the report names it and why.
+    expect(refused).toEqual([PRINCIPAL])
+    expect(reasons[0]).toMatch(/^Not started in this run: .*could not be checked/)
+    const failed = noted.filter((problem) => problem.code === 'rule-recheck-failed')
+    expect(failed).toHaveLength(1)
+    expect(failed[0]?.detail).toContain(PRINCIPAL)
+    expect(failed[0]?.detail).toContain('the declaration could not be read')
+    expect(logged.join('\n')).toContain('is held back for the run')
+    // The other is judged: its grant is taken, its record and its report follow the change.
+    expect(made.ledger.has(OTHER, LIST, 'main')).toBe(false)
+    expect(made.integrations.grants.get(OTHER)?.uses).toEqual([{ code: LIST, groups: [] }])
+    expect(noted.some((problem) => problem.code === 'rule-recheck' && problem.detail?.includes(OTHER))).toBe(true)
   })
 
   it('leaves what the start left unstarted as it was, and refuses no start now', () => {

@@ -63,6 +63,7 @@ export interface RuleRefusal {
 const NOT_DEFINED = 'Not started in this run: a code it provides has no definition here.'
 const NOT_TAKEN = 'Not started in this run: a rule of this version refused a use it held, and the browser took that use away for this run but could not save that, so the next start takes it away again.'
 const PRIVATE_REFUSED = 'Not started: a rule of this version refused a use it held.'
+const NOT_JUDGED = 'Not started in this run: a rule of this version could not be checked against what it holds.'
 
 /** The groups of `use` that `declaration` may have been given: those the browser lists now and any the record kept. */
 const groupsOf = (use: PlannedUse, kept: readonly string[]): readonly string[] => [...new Set([...use.groups.map((group) => group.id), ...kept])]
@@ -102,6 +103,7 @@ function note (principal: string, type: Integration['type'], refusal: RuleRefusa
  * start that holds the definition.
  * A private session is judged the same way and writes nothing: its stores keep a change in memory over the copy of the profile it was given, so the grants a rule refuses are not live in
  * the window, and no start is allowed of an integration that cannot do without a refused use there whatever its row says; one whose refused use is optional starts without the use, as in a normal window.
+ * During the run a throw while one integration is judged holds that integration for the run and the rest are judged; a throw in `entries()` ends the pass.
  */
 export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, leftAlone, ledgerOnly, atOnce, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
   const found: RuleRefusal[] = []
@@ -111,86 +113,97 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
     const { principal, declaration } = row
     if (row.builtIn || principal === undefined || declaration === undefined || seen.has(principal) || leftAlone?.has(principal) === true) continue
     seen.add(principal)
-    const record = integrations.grants.get(principal)
-    if (record === undefined) continue
-    const undefinedCodes = providesOf(declaration).filter((code) => standards.view.lookup(code) === null)
-    if (ledgerOnly === true && undefinedCodes.length > 0) continue
-    // At a start such a declaration is left unregistered and unstarted. During the run it is one that was started and is judged as one that answers others, which a provided code with no definition counts as.
-    if (undefinedCodes.length > 0 && leftAlone === undefined) {
-      notRegistered.add(principal)
-      refuseStarts(principal, NOT_DEFINED)
-      log(`[integrations] ${principal} is not registered and its host is not started in this run: a code it provides is not defined (${undefinedCodes.join(', ')})`)
-      noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: a code it provides is not defined.`, code: 'provided-code-undefined', detail: `principal ${principal}\n${undefinedCodes.join(', ')}` })
-      continue
-    }
-    const planned = plannedUses(declaration, standards)
-    const refused = new Map<StandardCode, PlannedUse>()
-    for (const { code } of installReachVerdicts(declaration, planned, standards.view)) {
-      const planOf = planned.find((each) => each.code === code)
-      if (planOf?.defined === true) refused.set(code, planOf)
-    }
-    if (ledgerOnly === true) {
-      takeAtOnce(principal, refused, record.uses, use, atOnce, log)
-      continue
-    }
-    let uses = record.uses
-    let needed = false
-    let unremoved = false
-    const taken: Array<Omit<RuleRefusal, 'turnedOff' | 'turnOffFailed'>> = []
-    for (const [code, planOf] of refused) {
-      const kept = record.uses.find((each) => each.code === code)?.groups ?? []
-      const revoked: string[] = []
-      const unrevoked: string[] = []
-      for (const group of groupsOf(planOf, kept)) {
-        // Taken before this pass, when the standard changed: counted and reported here, not revoked again.
-        const before = atOnce?.get(keyOf(principal, code, group))
-        if (before !== undefined) {
-          (before === 'revoked' ? revoked : unrevoked).push(group)
-          continue
+    try {
+      const record = integrations.grants.get(principal)
+      if (record === undefined) continue
+      const undefinedCodes = providesOf(declaration).filter((code) => standards.view.lookup(code) === null)
+      if (ledgerOnly === true && undefinedCodes.length > 0) continue
+      // At a start such a declaration is left unregistered and unstarted. During the run it is one that was started and is judged as one that answers others, which a provided code with no definition counts as.
+      if (undefinedCodes.length > 0 && leftAlone === undefined) {
+        notRegistered.add(principal)
+        refuseStarts(principal, NOT_DEFINED)
+        log(`[integrations] ${principal} is not registered and its host is not started in this run: a code it provides is not defined (${undefinedCodes.join(', ')})`)
+        noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: a code it provides is not defined.`, code: 'provided-code-undefined', detail: `principal ${principal}\n${undefinedCodes.join(', ')}` })
+        continue
+      }
+      const planned = plannedUses(declaration, standards)
+      const refused = new Map<StandardCode, PlannedUse>()
+      for (const { code } of installReachVerdicts(declaration, planned, standards.view)) {
+        const planOf = planned.find((each) => each.code === code)
+        if (planOf?.defined === true) refused.set(code, planOf)
+      }
+      if (ledgerOnly === true) {
+        takeAtOnce(principal, refused, record.uses, use, atOnce, log)
+        continue
+      }
+      let uses = record.uses
+      let needed = false
+      let unremoved = false
+      const taken: Array<Omit<RuleRefusal, 'turnedOff' | 'turnOffFailed'>> = []
+      for (const [code, planOf] of refused) {
+        const kept = record.uses.find((each) => each.code === code)?.groups ?? []
+        const revoked: string[] = []
+        const unrevoked: string[] = []
+        for (const group of groupsOf(planOf, kept)) {
+          // Taken before this pass, when the standard changed: counted and reported here, not revoked again.
+          const before = atOnce?.get(keyOf(principal, code, group))
+          if (before !== undefined) {
+            (before === 'revoked' ? revoked : unrevoked).push(group)
+            continue
+          }
+          try {
+            if (use.revokePrincipal(principal, code, group)) revoked.push(group)
+          } catch (error) {
+            unrevoked.push(group)
+            log(`[integrations] the group ${group} of ${code} was taken from ${principal} for this run but not saved, so its rows are turned off and the next start takes it again: ${String(error)}`)
+          }
         }
+        // A group whose revoke threw is taken for this run (the ledger deletes it in memory before its save fails) but not saved: the record keeps listing it, so the next start takes it away again, and the integration is off for the run.
+        if (kept.length > 0 && unrevoked.length === 0) uses = withUseGroups(uses, planOf, [])
+        needed = needed || !planOf.optional || unrevoked.length > 0
+        unremoved = unremoved || unrevoked.length > 0
+        taken.push({ principal, code, words: ruleOfThisVersion(declaration.type, code), held: kept, revoked, unrevoked })
+      }
+      if (uses !== record.uses) {
         try {
-          if (use.revokePrincipal(principal, code, group)) revoked.push(group)
+          integrations.grants.put({ ...record, uses })
         } catch (error) {
-          unrevoked.push(group)
-          log(`[integrations] the group ${group} of ${code} was taken from ${principal} for this run but not saved, so its rows are turned off and the next start takes it again: ${String(error)}`)
+          log(`[integrations] the record of ${principal} was not changed, so the next start takes the groups away again: ${String(error)}`)
         }
       }
-      // A group whose revoke threw is taken for this run (the ledger deletes it in memory before its save fails) but not saved: the record keeps listing it, so the next start takes it away again, and the integration is off for the run.
-      if (kept.length > 0 && unrevoked.length === 0) uses = withUseGroups(uses, planOf, [])
-      needed = needed || !planOf.optional || unrevoked.length > 0
-      unremoved = unremoved || unrevoked.length > 0
-      taken.push({ principal, code, words: ruleOfThisVersion(declaration.type, code), held: kept, revoked, unrevoked })
-    }
-    if (uses !== record.uses) {
-      try {
-        integrations.grants.put({ ...record, uses })
-      } catch (error) {
-        log(`[integrations] the record of ${principal} was not changed, so the next start takes the groups away again: ${String(error)}`)
+      // A private window runs what a normal window runs: an integration whose refused use is optional starts without it, and one that cannot do without it is not started.
+      if (integrations.privateSession && needed) {
+        refuseStarts(principal, PRIVATE_REFUSED)
+        log(`[integrations] ${principal} is not started in this private window: a rule of this version refused a use it cannot do without`)
       }
-    }
-    // A private window runs what a normal window runs: an integration whose refused use is optional starts without it, and one that cannot do without it is not started.
-    if (integrations.privateSession && needed) {
-      refuseStarts(principal, PRIVATE_REFUSED)
-      log(`[integrations] ${principal} is not started in this private window: a rule of this version refused a use it cannot do without`)
-    }
-    // A group whose revoke threw is taken for this run but not saved, so the next start takes it again; a throw does not say the ledger took it, so the hold stays, and no host starts whether or not the row could be turned off.
-    if (unremoved) {
-      notRegistered.add(principal)
-      refuseStarts(principal, NOT_TAKEN)
-    }
-    const wasOn = needed && integrations.entries().some((entry) => entry.principal === principal && entry.state !== 'off')
-    let result: Pick<RuleRefusal, 'turnedOff' | 'turnOffFailed'> = { turnedOff: false }
-    if (needed) {
-      const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal) }))
-      result = off.ok ? { turnedOff: true } : { turnedOff: false, turnOffFailed: off.reason }
-    }
-    // The log and the report come after the change and say what came of it. A refusal a pass took before, which has nothing left to take and no row to turn off, is found again and is not told again.
-    for (const each of taken) {
-      const refusal: RuleRefusal = { ...each, ...result }
-      found.push(refusal)
-      if (each.revoked.length === 0 && each.unrevoked.length === 0 && !wasOn) continue
-      log(`[integrations] ${principal}: ${refusal.words}${refusal.turnedOff ? ' It is turned off, with its data kept.' : refusal.turnOffFailed === undefined ? '' : ` It could not be turned off: ${refusal.turnOffFailed}.`}`)
-      note(principal, declaration.type, refusal)
+      // A group whose revoke threw is taken for this run but not saved, so the next start takes it again; a throw does not say the ledger took it, so the hold stays, and no host starts whether or not the row could be turned off.
+      if (unremoved) {
+        notRegistered.add(principal)
+        refuseStarts(principal, NOT_TAKEN)
+      }
+      const wasOn = needed && integrations.entries().some((entry) => entry.principal === principal && entry.state !== 'off')
+      let result: Pick<RuleRefusal, 'turnedOff' | 'turnOffFailed'> = { turnedOff: false }
+      if (needed) {
+        const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal) }))
+        result = off.ok ? { turnedOff: true } : { turnedOff: false, turnOffFailed: off.reason }
+      }
+      // The log and the report come after the change and say what came of it. A refusal a pass took before, which has nothing left to take and no row to turn off, is found again and is not told again.
+      for (const each of taken) {
+        const refusal: RuleRefusal = { ...each, ...result }
+        found.push(refusal)
+        if (each.revoked.length === 0 && each.unrevoked.length === 0 && !wasOn) continue
+        log(`[integrations] ${principal}: ${refusal.words}${refusal.turnedOff ? ' It is turned off, with its data kept.' : refusal.turnOffFailed === undefined ? '' : ` It could not be turned off: ${refusal.turnOffFailed}.`}`)
+        note(principal, declaration.type, refusal)
+      }
+    } catch (error) {
+      // At a start a throw ends the start. During the run the principal that threw is held and the rest are judged: a ledger-only pass leaves it to the pass that follows, which fails closed.
+      if (leftAlone === undefined) throw error
+      if (ledgerOnly === true) log(`[integrations] the groups ${principal} lost were not taken at once after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
+      else {
+        refuseStarts(principal, NOT_JUDGED)
+        log(`[integrations] ${principal} is held back for the run, because it was not held to the rules again after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
+        noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: it was not checked again after a standard changed.`, code: 'rule-recheck-failed', detail: `principal ${principal}\n${failureDetail(error) ?? 'unknown failure'}` })
+      }
     }
   }
   return { refusals: found, notRegistered }
