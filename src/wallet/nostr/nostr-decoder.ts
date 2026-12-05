@@ -56,6 +56,19 @@ export function nostrTonePayload (payload: Uint8Array): NostrTone | null {
   return event === null ? null : nostrTone(event)
 }
 
+/**
+ * What the browser's own reading of an event warns of, as the sentences a caution chip carries: a delegation, and what a login lets whoever receives it do. They are fixed words
+ * written for the kind and tag the bytes name, with nothing the page wrote in them (where a login logs in stays a row of the reading, which is the page's text). The sheet draws them as
+ * the browser's cautions, whatever an installed Crypto says of the same request.
+ */
+export function nostrReadingWarnings (payload: Uint8Array): readonly string[] {
+  const event = readNostrEvent(payload)
+  if (event === null) return []
+  const login = event.kind === RELAY_LOGIN || event.kind === HTTP_LOGIN ? KINDS.get(event.kind)?.effect : undefined
+  const sentences = [login, event.tags.some((tag) => tag[0] === 'delegation') ? DELEGATION : undefined]
+  return sentences.filter((sentence): sentence is string => sentence !== undefined).map((sentence) => sentence.replace(/\.$/, ''))
+}
+
 /** The start of `text` on one line, quoted, cut where its drawing passes `max` characters, with every character that draws as nothing or as a blank spelled out (`\u{2800}`) so none of it can hide what follows. */
 function preview (text: string, max = PREVIEW_CHARS): string {
   const { text: start, cut } = clipDrawn(text.replace(LINE_BREAKS, ' ').replace(/\s+/g, ' ').trim(), max, spellQuoted)

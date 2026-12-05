@@ -9,7 +9,7 @@ import type { EthReading } from '../eth/eth-facts.js'
 import { knownToken, PERMIT2 } from '../eth/eth-known.js'
 import { parseSignIn, signInUriIsOnDomain } from '../eth/eth-siwe.js'
 import type { SignIn } from '../eth/eth-siwe.js'
-import { nostrTonePayload } from '../nostr/nostr-decoder.js'
+import { nostrReadingWarnings, nostrTonePayload } from '../nostr/nostr-decoder.js'
 import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { ethBody, isEthPayloadType } from '../sign-payloads/eth.js'
 import { NOSTR_EVENT } from '../sign-payloads/nostr.js'
@@ -158,7 +158,7 @@ export function screenPayload (input: ScreeningInput): Screening {
         : UNREADABLE
     case NOSTR_EVENT: {
       const tone = nostrTonePayload(input.payload)
-      return tone === null ? UNREADABLE : { risk: tone, warnings: [] }
+      return tone === null ? UNREADABLE : { risk: tone, warnings: [], readingWarnings: nostrReadingWarnings(input.payload) }
     }
     default:
       return UNREADABLE

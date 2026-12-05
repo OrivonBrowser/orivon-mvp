@@ -125,10 +125,9 @@ describe('the warnings of the browser\'s own reading', () => {
     expect(elsewhere.readingWarnings).toEqual([])
   })
 
-  it('are empty for a request that warns of nothing, and absent for a request of another code', () => {
+  it('are empty for a request that warns of nothing, and absent for a request the browser cannot read', () => {
     expect(eth(transaction({ to: SPENDER, value: 10n ** 18n }), 'eth-transaction').readingWarnings).toEqual([])
-    const note = encodeNostrEvent({ created_at: 1_700_000_000, kind: 1, tags: [], content: 'x' }) ?? new Uint8Array()
-    expect(screenPayload({ payloadType: 'nostr-event', payload: note, origin: SITE })).not.toHaveProperty('readingWarnings')
+    expect(screenPayload({ payloadType: 'unheard-of', payload: text('x'), origin: SITE })).not.toHaveProperty('readingWarnings')
   })
 })
 
@@ -275,6 +274,28 @@ describe('a Nostr event', () => {
 
   it('is severe for bytes that are not an event', () => {
     expect(nostr(text('{"kind":1}')).risk).toBe('severe')
+  })
+
+  describe('the warnings of the browser\'s own reading', () => {
+    const DELEGATION = ['delegation', 'a'.repeat(64), 'kind=1', 'b'.repeat(128)]
+
+    it('say what a delegation and each kind of login let another do, as fixed sentences with no full stop', () => {
+      expect(nostr(event(1, [DELEGATION]))).toMatchObject({ warnings: [], readingWarnings: ['It lets another key sign for this key'] })
+      expect(nostr(event(22_242, [['relay', 'wss://relay.example/']])).readingWarnings).toEqual(['It proves to a relay that this key is yours'])
+      expect(nostr(event(27_235, [['u', 'https://api.example/x'], ['method', 'GET']])).readingWarnings).toEqual(['It lets whoever receives it act as this key for the web request named next'])
+      expect(nostr(event(22_242, [['relay', 'wss://relay.example/'], DELEGATION])).readingWarnings).toEqual(['It proves to a relay that this key is yours', 'It lets another key sign for this key'])
+    })
+
+    it('hold none of the page\'s words: a login\'s address stays a row of the reading', () => {
+      const login = nostr(event(27_235, [['u', 'https://api.example/secret-path'], ['method', 'POST']]))
+      expect(JSON.stringify(login.readingWarnings)).not.toMatch(/api\.example|secret-path|POST/)
+    })
+
+    it('are empty for an event that warns of nothing, and absent for bytes that are not an event', () => {
+      expect(nostr(event(1)).readingWarnings).toEqual([])
+      expect(nostr(event(0)).readingWarnings).toEqual([])
+      expect(nostr(text('{"kind":1}'))).not.toHaveProperty('readingWarnings')
+    })
   })
 })
 

@@ -194,6 +194,25 @@ describe('the chips of an installed Crypto and the browser\'s own flags on one s
     })
   })
 
+  describe('a Nostr request the browser\'s own reading warns of', () => {
+    const delegated = { createdAt: 1_700_000_000, kind: 1, tags: [['delegation', 'a'.repeat(64), 'kind=1', 'b'.repeat(128)]], content: 'hello' }
+    const asked = async (cryptos: NonNullable<FixtureOptions['cryptos']>): Promise<WalletFixture['sheets'][number]['spec']['facts']['chips']> => {
+      const fixture = await walletFixture({ cryptos })
+      fixture.auto.answer = 'reject'
+      await fixture.call('NOSTR_0_1', 'signEvent', [delegated], { tab: fixture.newTab(1) }).catch(() => undefined)
+      return (await nextSheet(fixture)).spec.facts.chips
+    }
+
+    it('shows the delegation as the browser\'s caution whatever the Crypto answers', async () => {
+      expect(await asked(silentCrypto())).toEqual([{ kind: 'caution', text: 'It lets another key sign for this key' }])
+    })
+
+    it('shows it once when the Crypto wrote the same words, and keeps the Crypto\'s own chips after it', async () => {
+      const chips = await asked(theirs(says({ headline: 'Sign something', rows: [], chips: [{ kind: 'caution', text: 'It lets another key sign for this key' }, { kind: 'caution', text: 'Their own word' }] })))
+      expect(chips).toEqual([{ kind: 'caution', text: 'It lets another key sign for this key' }, { kind: 'caution', text: 'Their own word', quoted: true }])
+    })
+  })
+
   it('never mark a chip the build\'s own Crypto read as quoted', async () => {
     const { fixture, tab } = await ready()
     await fixture.call('ETH_0_1', 'signMessage', [message], { tab })
