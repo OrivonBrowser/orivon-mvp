@@ -227,3 +227,15 @@ describe('a node started for the tests of an update', () => {
     expect(events).not.toContain(`end ${principal}`)
   })
 })
+
+describe('a node started for the tests of an install while a part of the host is not published yet', () => {
+  const pool = { startUnderTest: async () => ({ ok: true as const, adapter: {} as HostProcessAdapter }), end: async () => {} }
+  const channels: Pick<ChannelHub, 'channelFor' | 'expecting'> = { expecting: () => () => {}, channelFor: async () => ({}) as IntegrationChannel }
+  const start = async (host: typeof pool | undefined, hub: typeof channels | undefined) =>
+    await createNodeHosting({ host: () => host, hub: () => hub, storage: () => STORAGE, registry, now: () => 1_000 }).start({ origin: ORIGIN, declaration, bundleHash: HASH })
+
+  it('says which part it is, so a refusal of the first start of a profile names it', async () => {
+    expect(await start(undefined, channels)).toEqual({ ok: false, reason: 'the pool of hosts is not published yet' })
+    expect(await start(pool, undefined)).toEqual({ ok: false, reason: 'the channels of the hosted integrations are not published yet' })
+  })
+})

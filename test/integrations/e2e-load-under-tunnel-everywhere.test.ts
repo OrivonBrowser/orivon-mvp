@@ -18,7 +18,7 @@ import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/
 import { startArwStore } from '../support/arw-store-fixture.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -60,7 +60,11 @@ function logOf (profile: string): string[] {
 /** Adds what the site at `origin` offers the way a person does: the install runs, asks, and is answered Add to browser in the panel. */
 async function addFromSite (app: ElectronApplication, origin: string, outcomes: number): Promise<void> {
   await startInstall(app, origin)
-  await waitQuestion(app, 90_000)
+  try {
+    await waitQuestion(app, 90_000)
+  } catch (error) {
+    throw new Error(`the install of ${origin} asked nothing (${JSON.stringify(await installedOutcomes(app))}): ${String(error)}`)
+  }
   await answerQuestion(app, 'Add to browser')
   if (!await waitFor(async () => (await installedOutcomes(app)).length === outcomes, 90_000)) throw new Error(`the install of ${origin} did not end`)
   const ended = (await installedOutcomes(app))[outcomes - 1]
@@ -79,6 +83,7 @@ it('[app:load-rows-answer-under-the-whole-browser-tunnel] a protocol integration
     try {
       // The installs read both sites from the fixture gateway, which the tunnel does not map: they are made with no tunnel.
       let app = await launchPhase(rig, { names: { [SITE_A]: 'a', [SOURCE_SITE]: 'v1' } })
+      await stubNativeDialogs(app)
       await addFromSite(app, ORIGIN_A, 1)
       await devGrant(app, grantRequest(SOURCE_ORIGIN, manifestOf('app.orivon.integrations.arw', 'Arweave source site')))
       await addFromSite(app, SOURCE_ORIGIN, 2)

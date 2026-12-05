@@ -39,7 +39,10 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
       const host = deps.host()
       const hub = deps.hub()
       const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(registry), libraryLinks(origin, [...libraries, ...deps.libraries?.(origin) ?? []]), underTest)
-      if (host === undefined || hub === undefined || spec === null) return { ok: false, reason: 'no host can be started for it' }
+      // Each reason is its own words: a report that says only that no host can be started leaves the person and the reader of a log to guess which of the three it was.
+      if (host === undefined) return { ok: false, reason: 'the pool of hosts is not published yet' }
+      if (hub === undefined) return { ok: false, reason: 'the channels of the hosted integrations are not published yet' }
+      if (spec === null) return { ok: false, reason: 'no host can be started for it' }
       const { principal } = spec
       // Given before the host is forked, which is when its channel is made.
       const withdraw = hub.expecting(principal, { provides: hostCodesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }, (code) => registry.functionsFor(code))
