@@ -253,6 +253,96 @@ describe('a clear whose whole write of the ledger failed', () => {
   })
 })
 
+describe('a clear that has begun and not ended', () => {
+  /** A sender over `path` with a stamp each of two integrations, a clear marked, and nothing yet owed for it. */
+  function marked (path: string): ReturnType<typeof createForgetSender> {
+    const sender = createForgetSender(fileLedger(path))
+    sender.handed(IPFS, stamp(1), true)
+    sender.handed(SWARM, stamp(2), true)
+    sender.markClear()
+    return sender
+  }
+
+  /** What a start after the browser quit tells each of the two integrations. */
+  function restarted (path: string): { readonly ipfs: Array<string[] | 'all'>, readonly swarm: Array<string[] | 'all'> } {
+    const later = createForgetSender(fileLedger(path))
+    const ipfs = host()
+    const swarm = host()
+    later.attach(IPFS, ipfs.send)
+    later.attach(SWARM, swarm.send)
+    return { ipfs: ipfs.told, swarm: swarm.told }
+  }
+
+  it('is still owed to every host when a Delete of another site wrote the whole ledger before the clear ended', () => {
+    const path = fresh()
+    const sender = marked(path)
+    sender.handed(IPFS, stamp(3))
+    expect(sender.retired([stamp(3)])).toBe(true)
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    const told = restarted(path)
+    expect(told.ipfs).toContain('all')
+    expect(told.swarm).toContain('all')
+  })
+
+  it('is still owed to every host when a host that starts is told what it missed and the ledger is written again', () => {
+    const path = fresh()
+    const sender = createForgetSender(fileLedger(path))
+    sender.handed(IPFS, stamp(1), true)
+    sender.handed(SWARM, stamp(2), true)
+    sender.retired([stamp(1)])
+    sender.markClear()
+    sender.attach(IPFS, host().send)
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    const told = restarted(path)
+    expect(told.ipfs).toContain('all')
+    expect(told.swarm).toContain('all')
+  })
+
+  it('is still owed to every host when a late answer to an earlier tell wrote the ledger before the clear ended', async () => {
+    const path = fresh()
+    const sender = createForgetSender(fileLedger(path))
+    sender.handed(IPFS, stamp(1), true)
+    sender.handed(SWARM, stamp(2), true)
+    let answer: (heard: boolean) => void = () => {}
+    sender.attach(IPFS, () => new Promise<boolean>((resolve) => { answer = resolve }))
+    sender.retired([stamp(1)])
+    sender.markClear()
+    answer(true)
+    for (let turn = 0; turn < 5; turn++) await Promise.resolve()
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    const told = restarted(path)
+    expect(told.ipfs).toContain('all')
+    expect(told.swarm).toContain('all')
+  })
+
+  it('is not marked once it ended and its owed clears were written, and a later write leaves no mark', () => {
+    const path = fresh()
+    const sender = marked(path)
+    sender.retiredAll()
+    expect(existsSync(clearMarkOf(path))).toBe(false)
+    sender.handed(IPFS, stamp(3))
+    sender.retired([stamp(3)])
+    expect(existsSync(clearMarkOf(path))).toBe(false)
+    expect(fileLedger(path).load().owedAll?.slice().sort()).toEqual([IPFS, SWARM])
+  })
+
+  it('keeps its mark when the write that ends it fails, and a write that then succeeds does not end it', () => {
+    const path = fresh()
+    const real = fileLedger(path)
+    let failing = false
+    const sender = createForgetSender({ ...real, save: (state) => { if (failing) throw new Error('the disk refused it'); real.save(state) } })
+    sender.handed(IPFS, stamp(1), true)
+    sender.markClear()
+    failing = true
+    sender.retiredAll()
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    failing = false
+    sender.handed(IPFS, stamp(3))
+    sender.retired([stamp(3)])
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+  })
+})
+
 describe('a start that finds the mark of a clear', () => {
   it('retires the stamps the state of before the clear held, as the clear did: they are owed to the host that was handed them, and the state holds none as handed', () => {
     const path = fresh()

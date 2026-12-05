@@ -53,7 +53,10 @@ export interface LedgerState {
   readonly owedAll?: readonly string[]
   /** The instances on a tunnel's route each integration has had, by `hostIdOf`, besides its own host; none when the ledger has no such record. */
   readonly instances?: Readonly<Record<string, readonly string[]>>
-  /** The hosts a mark names (`ForgetLedger.markClear`), none or more, when a clear was marked and no whole write has been made since: every host the state holds is then owed it, and these as well, as the state read may be the one from before the clear. */
+  /**
+   * The hosts a mark names (`ForgetLedger.markClear`), none or more, when a clear was marked and the state has not been written since the hosts were owed it: every host the state holds is then owed it, and
+   * these as well, as the state read may be the one from before the clear. A state to save that names them is written while the clear is not over, and the ledger keeps the mark with them.
+   */
   readonly clearMarked?: readonly string[]
 }
 
@@ -74,8 +77,8 @@ export interface ForgetLedger {
   readonly note?: (note: LedgerNote) => void
   /**
    * Writes down, apart from the whole state, that a clear is owed to `hosts` (every host the sender knows, running ones included) and to every host the state holds: a `load` then says `clearMarked` until a
-   * `save` has succeeded. A clear whose whole write failed, or that a quit cut short (the state is large, the disk refused it, or the browser left before it ended), leaves the state from before it, whose hosts
-   * are held as told; the mark is small enough to be written when the state is not, and the next start owes the clear to every host.
+   * `save` that does not name `clearMarked` has succeeded; one that does keeps the mark, with the hosts it names. A clear whose whole write failed, or that a quit cut short (the state is large, the disk refused it, or
+   * the browser left before it ended), leaves the state from before it, whose hosts are held as told; the mark is small enough to be written when the state is not, and the next start owes the clear to every host.
    */
   readonly markClear?: (hosts: readonly string[]) => void
 }
@@ -102,7 +105,7 @@ export interface ForgetSender {
   readonly retiredAll: () => void
   /**
    * The browser is about to clear what it kept about the sites visited, before anything is deleted or the salt replaced: a mark is written down, apart from the whole state, so a start after a quit in the
-   * middle owes every host the clear. `retiredAll` follows when the clear is over.
+   * middle owes every host the clear. It stays until `retiredAll` has written the clear as owed: every whole write between the two, a Delete's, a host that starts or a late answer, carries it.
    */
   readonly markClear: () => void
   /** Whether some integration has still to be told `space` is retired: a space that is, is not handed to a site again. */
@@ -158,12 +161,20 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
   /** The live hosts, by `hostIdOf`. */
   const live = new Map<string, Set<ForgetSend>>()
   let sinceWhole = 0
+  /** Whether a clear was marked and has not yet been written down as owed: every whole write in between names the hosts, so the ledger keeps the mark and a quit still owes each of them the clear. */
+  let clearing = false
   /** Every host this sender knows: the ones handed a stamp, every instance and the principal it belongs to, the ones that run and the ones owed something. */
-  const everyHost = (): string[] => [...handedTo.keys(), ...[...instances].flatMap(([principal, ids]) => [principal, ...ids]), ...live.keys(), ...owed.keys()]
+  const everyHost = (): string[] => [...handedTo.keys(), ...[...instances].flatMap(([principal, ids]) => [principal, ...ids]), ...live.keys(), ...owed.keys(), ...owedAll]
 
-  /** Writes what is held down whole, and says whether it was; a ledger that cannot be written leaves the sender as it was, which still tells every host it has. */
-  function write (): boolean {
-    if (ledger === undefined) return true
+  /**
+   * Writes what is held down whole, and says whether it was; a ledger that cannot be written leaves the sender as it was, which still tells every host it has. While a clear is marked and not ended it carries the mark,
+   * so a write for another reason never forgets it; `ending` is the write that holds the clear as owed, and a successful one ends the mark.
+   */
+  function write (ending = false): boolean {
+    if (ledger === undefined) {
+      if (ending) clearing = false
+      return true
+    }
     sinceWhole = 0
     const handed: Record<string, string[]> = {}
     const kept: Record<string, string[]> = {}
@@ -176,7 +187,8 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
     const hosts: Record<string, string[]> = {}
     for (const [principal, ids] of instances) hosts[principal] = [...ids]
     try {
-      ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: owing, ...(owedAll.size === 0 ? {} : { owedAll: [...owedAll] }), ...(instances.size === 0 ? {} : { instances: hosts }) })
+      ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: owing, ...(owedAll.size === 0 ? {} : { owedAll: [...owedAll] }), ...(instances.size === 0 ? {} : { instances: hosts }), ...(clearing && !ending ? { clearMarked: [...new Set(everyHost())] } : {}) })
+      if (ending) clearing = false
       return true
     } catch {
       // Told of at this run's retirements all the same.
@@ -271,6 +283,7 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
   const everyStamp = (): string[] => [...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps]))]
 
   function markClear (): void {
+    clearing = true
     const hosts = [...new Set(everyHost())]
     try {
       ledger?.markClear?.(hosts)
@@ -345,7 +358,7 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
       for (const host of everyHost()) oweClear(host)
       retire(everyStamp())
       for (const host of [...owedAll]) tell(host, live.get(host) ?? [], [], true)
-      write()
+      write(true)
     },
     owes (space) {
       for (const spaces of owed.values()) if (spaces.has(space)) return true

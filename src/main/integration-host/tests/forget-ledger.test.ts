@@ -147,4 +147,14 @@ describe('the hosts owed a clear that a ledger holds', () => {
     ledger.save({ handed: {}, owed: {} })
     expect(fileLedger(path).load().clearMarked).toBeUndefined()
   })
+
+  it('are kept by a whole write that says the clear is not over, with the hosts that write names, and forgotten by the first one that does not', () => {
+    const path = fresh()
+    const ledger = fileLedger(path)
+    ledger.markClear?.(['integration:a'])
+    ledger.save({ handed: {}, owed: {}, clearMarked: ['integration:a', 'integration:b'] })
+    expect(fileLedger(path).load().clearMarked).toEqual(['integration:a', 'integration:b'])
+    ledger.save({ handed: {}, owed: {} })
+    expect(fileLedger(path).load().clearMarked).toBeUndefined()
+  })
 })

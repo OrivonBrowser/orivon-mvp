@@ -1,5 +1,5 @@
 // The file a forget sender writes down what it would lose when the browser quits (`forget-sender.ts`): for each host of an integration (its own, and each instance on a tunnel's route), the stamps of the
-// spaces it was handed (those it may hold data under apart), the ones it still has to be told are retired, and the hosts owed the clear; a mark beside it says a clear began. The stamps are the salted hashes the
+// spaces it was handed (those it may hold data under apart), the ones it still has to be told are retired, and the hosts owed the clear; a mark beside it says a clear began, and stays until the clear is written down as owed. The stamps are the salted hashes the
 // integrations see, so the file names no site; clearing cached data retires every one of them and empties it. The first line is the whole state; a stamp handed after it is one line appended, so a site never makes the browser rewrite the file, and the lines are folded into a
 // new first line when the sender next writes it down whole. A line the quit cut short is not read. A file that cannot be read holds nothing, and one that cannot be written leaves the
 // sender as it was. No Electron.
@@ -88,6 +88,11 @@ export function fileLedger (path: string, log?: (line: string) => void): ForgetL
     markClear: (hosts) => { writeFileAtomic(mark, `${JSON.stringify(hosts.slice(-MAX_OWED_CLEARS))}\n`) },
     save: (state) => {
       writeFileAtomic(path, `${whole(state)}\n`)
+      // A state that names hosts is written while the clear is not over: the mark stays, with the hosts it now names.
+      if (state.clearMarked !== undefined) {
+        writeFileAtomic(mark, `${JSON.stringify(state.clearMarked.slice(-MAX_OWED_CLEARS))}\n`)
+        return
+      }
       // The state written holds what the mark stood for, so a start after this one needs no mark.
       try {
         rmSync(mark, { force: true })
