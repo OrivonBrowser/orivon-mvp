@@ -94,6 +94,6 @@ describe('the rows an added integration holds under its id', () => {
   it('names rows that are not of one declaration, and a built-in row, which holds no declaration', () => {
     const [first, second] = rowsOf(PRICES_DECLARATION) as [IntegrationEntry, IntegrationEntry]
     expect(rowFaultsOfId([first, { ...second, declarationHash: 'b'.repeat(64) }], PRICES)).toEqual(['rows of two declarations'])
-    expect(rowFaultsOfId([{ id: PRICES, type: 'network-node', key: 'ETH_PRICE_0_1', builtIn: true, name: 'a built-in', scope: 'browser', state: 'on', order: 0, installedAt: 1 }], PRICES)).toEqual(['a row that holds no declaration'])
+    expect(rowFaultsOfId([{ id: PRICES, type: 'network-node', key: 'ETH_PRICE_0_1', builtIn: true, name: 'a built-in', scope: 'browser', state: 'on', order: 0 }], PRICES)).toEqual(['a row that holds no declaration'])
   })
 })
