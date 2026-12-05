@@ -535,6 +535,11 @@ describe('the list of resolvers in the config', () => {
     expect(names.entries()).toEqual([{ ...ETH_ENTRY, unaskable: true }])
   })
 
+  it('keeps the marker of the row the suite named, and drops a row whose marker is not true', () => {
+    const names = createIntegrationNames([{ ...ETH_ENTRY, standIn: true }, { ...ETH_ENTRY, handle: 'r8', standIn: 'yes' }] as unknown as readonly NameChainEntry[], { ask: async () => null } as never)
+    expect(names.entries()).toEqual([{ ...ETH_ENTRY, standIn: true }])
+  })
+
   it('asks a row by the code its entry names, the highest of its namespace\'s, and by NAMES_0_1 when it names none', async () => {
     const { host, calls } = await hostWith({ nameResolvers: [{ ...ENTRY, code: 'NAMES_0_2' }] }, { r1: SAID })
     await get(host, 'site.fixturens')

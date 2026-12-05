@@ -105,7 +105,8 @@ it('[app:integration-name-resolver-order-live][app:integration-ens-resolver-firs
       check('the rig serves each page at the identifier its resolver names', rig.gateway.roots['first'] === cids.first && rig.gateway.roots['second'] === cids.second)
 
       // Both installs in one run: the namespace is routed as soon as the first row is on, so no install asks for a restart.
-      const app = await launchPhase(rig, { names })
+      // Orivon's ENS resolver is a package the build carries and a test build gives it no chain, so the fixture names stand in at its turn, as it would answer them.
+      const app = await launchPhase(rig, { names, env: { ORIVON_TEST_NAMES_IN_PLACE_OF: 'https://ens.orivon.eth#ens' } })
       await stubNativeDialogs(app)
       const profile = profileOf(app)
       await install(app, FIRST_SITE, 1)

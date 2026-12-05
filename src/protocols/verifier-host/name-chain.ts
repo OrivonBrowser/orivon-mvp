@@ -27,7 +27,7 @@ export type AskRow = (name: string, signal: AbortSignal, report: StepReport | un
  * gave the row, which a chain that ends in its records says it ended in; absent for the host's own resolvers asked with no row of the group.
  */
 export type ChainRow =
-  | { readonly kind: 'integration', readonly state: NameRowState, readonly name: string, readonly ask: AskRow, readonly own?: true, readonly handle?: string }
+  | { readonly kind: 'integration', readonly state: NameRowState, readonly name: string, readonly ask: AskRow, readonly own?: true, readonly handle?: string, readonly standIn?: true }
   | { readonly kind: 'engine', readonly state: 'on' | 'off', readonly closed?: string }
 
 /** Where a chain ended. `stop` carries the error a page is made from. `row`: the handle of the row whose records ended it. */

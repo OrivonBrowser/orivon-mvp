@@ -216,6 +216,24 @@ describe('the fixture seam of a test build, in place of a row at its turn', () =
     expect(await over([row('.sol', 'r1')]).chains.outcome('fixture.sol')).toEqual({ kind: 'content' })
   })
 
+  it('stands in for the row the suite named (`standIn`), wherever it is: the rows above it answer first, and the rows below it are never asked', async () => {
+    const middle = over([row('.sol', 'r1'), row('.sol', 'r2', { standIn: true }), row('.sol', 'r3')])
+    expect(await middle.chains.outcome('fixture.sol')).toEqual({ kind: 'content' })
+    expect(middle.calls.map((call) => call.provider)).toEqual(['r1'])
+    const first = over([row('.sol', 'r1', { standIn: true }), row('.sol', 'r2')])
+    expect(await first.chains.outcome('fixture.sol')).toEqual({ kind: 'content' })
+    expect(first.calls).toEqual([])
+    const above = over([row('.sol', 'r1', { standIn: true }), row('.sol', 'r2')], seam, { r2: FOUND })
+    expect(await above.registry.resolve('fixture.sol')).toMatchObject({ records: [{ pointer: { kind: 'ipfs' } }] })
+    expect(above.calls).toEqual([])
+  })
+
+  it('prefers the host\'s own row to the one the suite named', async () => {
+    const both = over([row('.eth', 'r1', { standIn: true }), ENS_ROW])
+    expect(await both.chains.outcome('fixture.eth')).toEqual({ kind: 'content' })
+    expect(both.calls.map((call) => call.provider)).toEqual(['r1'])
+  })
+
   it('leaves every other name of the group to its rows, as they were', async () => {
     const { chains, calls } = over([row('.sol', 'r1')])
     expect(await chains.outcome('other.sol')).toEqual({ kind: 'stop', reason: 'not-found' })

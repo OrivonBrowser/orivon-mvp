@@ -46,13 +46,14 @@ function engineOf (found: Given): NameEngineEntry | undefined {
 
 /** The name resolver an entry is, with the name cleaned and qualified again here (a resolver is never shown as one of Orivon's own sources, whatever the list said), or undefined when it is malformed. */
 function resolverOf (found: Given, seen: Set<string>): NameResolverEntry | undefined {
-  const { namespace, handle, name, reaches, state, code, own, unaskable } = found
+  const { namespace, handle, name, reaches, state, code, own, unaskable, standIn } = found
   if (typeof namespace !== 'string' || !NAMESPACE.test(namespace) || typeof handle !== 'string' || !NAME_HANDLE_PATTERN.test(handle) || seen.has(handle)) return undefined
   if (typeof name !== 'string' || name.length === 0 || name.length > MAX_NODE_NAME || UNSHOWABLE.test(name) || typeof reaches !== 'boolean') return undefined
   if (state !== undefined && !ROW_STATES.includes(state)) return undefined
   if (code !== undefined && !(NAMES_CODES as readonly unknown[]).includes(code)) return undefined
   if (own !== undefined && own !== true) return undefined
   if (unaskable !== undefined && unaskable !== true) return undefined
+  if (standIn !== undefined && standIn !== true) return undefined
   seen.add(handle)
   return {
     namespace,
@@ -62,7 +63,8 @@ function resolverOf (found: Given, seen: Set<string>): NameResolverEntry | undef
     ...(state === undefined ? {} : { state: state as NameRowState }),
     ...(code === undefined ? {} : { code: code as NamesCode }),
     ...(own === true ? { own } : {}),
-    ...(unaskable === true ? { unaskable } : {})
+    ...(unaskable === true ? { unaskable } : {}),
+    ...(standIn === true ? { standIn } : {})
   }
 }
 
