@@ -1,10 +1,10 @@
-// A group the record reads off may still be in the broker: an update that failed and could not put its record back leaves the groups it narrowed there. Taking such a group away in the entry
-// reaches the broker all the same, because revoking is idempotent, so the person can always take back what the entry cannot show them.
+// Taking a group away in the entry reaches the broker even when the record already reads it off, because revoking is idempotent: whatever left the two disagreeing, the person can take back
+// what the entry cannot show them. A failed update leaves none of that behind (`install-left-off.test.ts`): its undo gives the broker what the stored record lists.
 import { describe, expect, it } from 'vitest'
 import { AGENT, AGENT_ID, TOKENS, assistantRig } from './use-groups-rig.js'
 import type { Rig } from './use-groups-rig.js'
 
-/** The state a failed undo leaves: the record holds none of the tokens groups, the broker still holds `spend`. */
+/** A record and a broker that disagree: the record holds none of the tokens groups, the broker still holds `spend`. */
 function narrowedRecordOnly (rig: Rig): void {
   const record = rig.record()
   if (record === undefined) throw new Error('the rig holds no record')

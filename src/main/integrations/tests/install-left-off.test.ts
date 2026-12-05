@@ -159,6 +159,26 @@ describe('an update that adds the signing and the broadcast as optional', () => 
     expect(made.use.handleForPrincipal(PRINCIPAL, KEYS, { provided: true })).toBeNull()
   })
 
+  it('leaves the broker holding what the record lists when the update fails and its undo of the records fails too', async () => {
+    const { made, run, up } = site(resolverOf(undefined, { entry: 'resolver.html', uses: [use(READ, false), use(KEYS, true)] }) as Integration)
+    expect(await run()).toMatchObject({ outcome: 'installed' })
+    expect(granted(made, KEYS).length).toBeGreaterThan(0)
+    made.serve({ version: '2.0.0', integrations: [resolver(true)], files: FILES })
+    const put = made.integrations.grants.putAll.bind(made.integrations.grants)
+    vi.spyOn(made.integrations.grants, 'putAll').mockImplementation((records) => { if (records.some((record) => record.version === '1.0.0')) throw new Error('disk full'); put(records) })
+    vi.spyOn(made.use, 'grantPrincipal').mockImplementationOnce(() => { throw new Error('ledger refused') })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'refused' })
+
+    // The record stays as the update wrote it: it lists the read and not the use the update reported as left off, and the broker holds exactly that.
+    expect(made.integrations.grants.get(PRINCIPAL)?.version).toBe('2.0.0')
+    expect(recordCodes(made)).toEqual([READ])
+    expect(granted(made, READ).length).toBeGreaterThan(0)
+    expect(granted(made, KEYS)).toEqual([])
+    expect(granted(made, SEND)).toEqual([])
+  })
+
   it('is refused as before when the pair it adds is required', async () => {
     const { made, run, up } = site(READS_ONLY())
     expect(await run()).toMatchObject({ outcome: 'installed' })

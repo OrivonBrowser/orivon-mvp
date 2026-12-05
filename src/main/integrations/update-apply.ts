@@ -219,12 +219,36 @@ function heldStandards (deps: ApplyDeps, codes: readonly string[]): ReadonlyMap<
   return new Map(codes.map((code) => [code, deps.standards.view.lookup(code)]))
 }
 
+/** What a failed update must put back: the records as they were, and each item whose principal's code grants it changed. */
+interface Touched {
+  before: readonly IntegrationGrant[] | undefined
+  readonly written: UpdateItem[]
+}
+
+/**
+ * Gives each principal in `written` exactly the uses its stored record lists, after the records were put back or could not be. The ledger is cleared first, so a group the record does not list is
+ * not left behind, and the plan holds the codes of both declarations, since the record lists those of the one it was last written for.
+ */
+function putCodeGrantsBack (deps: ApplyDeps, origin: string, written: readonly UpdateItem[]): void {
+  for (const item of written) {
+    try {
+      deps.use.forgetPrincipal(item.principal)
+      const record = deps.integrations.grants.get(item.principal)
+      if (record === undefined || record.uses.length === 0) continue
+      const plan = offered([...plannedUses(item.installed, deps.standards), ...(item.next?.uses ?? [])], origin)
+      deps.use.grantPrincipal(item.principal, plan, { decision: 'remembered', groups: record.uses.map((use) => ({ code: use.code, groups: [...use.groups] })) }, { askedAtInstall: true })
+    } catch (restoring) {
+      console.warn(`[integrations] the code grants of ${item.principal} were not put back: ${String(restoring)}`)
+    }
+  }
+}
+
 async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked): Promise<ApplyResult> {
   const { origin, items } = update
   const installer = { official: false, host: origin }
   const retired = items.flatMap((item) => retiredCode(item) ?? [])
   const held = heldStandards(deps, [...retired, ...[...checked.modules.values()].map((module) => module.code)])
-  let before: readonly IntegrationGrant[] | undefined
+  const touched: Touched = { before: undefined, written: [] }
   const undo = (): void => {
     for (const [code, module] of held) {
       try {
@@ -234,17 +258,19 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
         console.warn(`[integrations] the standard ${code} was not put back: ${String(error)}`)
       }
     }
-    if (before === undefined) return
+    if (touched.before === undefined) return
     try {
-      deps.integrations.grants.putAll(before)
+      deps.integrations.grants.putAll(touched.before)
     } catch (error) {
-      console.warn(`[integrations] the records of ${origin} were not put back (${String(before.length)} of them): ${String(error)}; the broker may hold groups the entries read as off, and taking one away there reaches it`)
+      console.warn(`[integrations] the records of ${origin} were not put back (${String(touched.before.length)} of them): ${String(error)}; the code grants follow the records as they stand`)
     }
+    // Whichever records the store holds now, the broker holds what they list and no more: the record, the entry and the broker agree.
+    putCodeGrantsBack(deps, origin, touched.written)
   }
   const unsaved = (): ApplyResult => failed('Orivon could not save the change, so the integrations were not updated.')
   let result: ApplyResult
   try {
-    result = await commit(deps, update, answers, pin, checked, retired, (records) => { before = records })
+    result = await commit(deps, update, answers, pin, checked, retired, touched)
   } catch (error) {
     console.warn(`[integrations] an update of ${origin} stopped: ${String(error)}`)
     result = unsaved()
@@ -253,7 +279,7 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
   return result
 }
 
-async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], keepBefore: (records: readonly IntegrationGrant[]) => void): Promise<ApplyResult> {
+async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], touched: Touched): Promise<ApplyResult> {
   const { origin, items } = update
   const installer = { official: false, host: origin }
   // Read before anything is changed: the system may take a moment to say, and the registry's change must not wait for it.
@@ -288,7 +314,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     before.push(held)
     after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id), update.offered.read.manifest.version))
   }
-  keepBefore(before)
+  touched.before = before
   deps.integrations.grants.putAll(after)
   let rowsBefore: Parameters<Parameters<IntegrationsService['change']>[0]>[0] | undefined
   const changed = deps.integrations.change((rows) => {
@@ -311,7 +337,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   })
   if (!changed.ok) return failed('Orivon could not save the change, so the integrations were not updated.')
   // The change is saved: what the person accepted is written to the ledger now, so a change that failed had nothing to undo there.
-  const written: UpdateItem[] = []
+  const written = touched.written
   const putBack: Array<() => Promise<void>> = []
   try {
     for (const item of items) {
@@ -340,19 +366,10 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   } catch (error) {
     console.warn(`[integrations] the grants of ${origin} were not written, so the update is undone: ${String(error)}`)
     for (const restore of putBack.reverse()) await restore().catch((restoring: unknown) => { console.warn(`[integrations] the capability grants of ${origin} were not put back: ${String(restoring)}`) })
-    // The rows go back to what they were, and each principal the ledger was changed for holds the uses its record listed before.
+    // The rows go back to what they were. The code grants of each principal the ledger was changed for are put back by the undo, from the record as the store holds it by then.
     if (rowsBefore !== undefined) {
       const earlier = rowsBefore
       deps.integrations.change(() => ({ ok: true, entries: earlier }))
-    }
-    for (const item of written) {
-      const record = before.find((candidate) => candidate.principal === item.principal)
-      try {
-        deps.use.forgetPrincipal(item.principal)
-        if (record !== undefined && record.uses.length > 0) deps.use.grantPrincipal(item.principal, offered(plannedUses(item.installed, deps.standards), origin), { decision: 'remembered', groups: record.uses.map((use) => ({ code: use.code, groups: [...use.groups] })) }, { askedAtInstall: true })
-      } catch (restoring) {
-        console.warn(`[integrations] the code grants of ${item.principal} were not put back: ${String(restoring)}`)
-      }
     }
     return failed('Orivon could not save the change, so the integrations were not updated.')
   }
