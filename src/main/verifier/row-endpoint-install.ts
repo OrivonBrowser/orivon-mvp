@@ -1,0 +1,38 @@
+// Binds the fetch of a row's server (`row-endpoints.ts`) to this process: the route's own requests (`ownFetchForTab`, which signs in to a tunnel's front and never falls back to another way), this computer's resolver and
+// the pinned dial where no proxy applies, whether an integration runs, and the meter its requests are counted in. Tied to Electron through `net`.
+import { net } from 'electron'
+import { createControlLimiter } from '../../broker/transport/control-limiter.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { createDirectFetch } from '../../protocols/verifier-host/direct-fetch.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { integrationRuns } from '../integration-host/integration-off.js'
+import { ownFetchForTab, ownRequestsTunnelled } from '../route/own-requests.js'
+import { ccipDirectFor } from './host-proxy.js'
+import { rowEndpointsOf } from './row-endpoints.js'
+import type { RowCall } from './row-endpoints.js'
+import { rowTransportOf } from './row-endpoint-transport.js'
+import { ethTestSeam } from './test-seam.js'
+import type { ClaimedRow } from '../../integrations/claimed-schemes.js'
+import type { CallRow } from '../../contracts/index.js'
+
+/**
+ * The `endpointOf` for `protocolRowOf`, made over the registry's rows: a request to a row's server is the declaring integration's, counted in a bucket of its own at the rate a host's control calls are, and
+ * answered `unavailable` once the integration is off or removed.
+ */
+export function installRowEndpoints (entries: () => readonly IntegrationEntry[]): (call: RowCall) => (declared: NonNullable<ClaimedRow['endpoint']>) => CallRow['endpoint'] {
+  const meter = createControlLimiter(() => Date.now())
+  const directFetch = createDirectFetch()
+  return rowEndpointsOf({
+    transportOf: rowTransportOf({
+      fetchOn: (route) => ownFetchForTab(async (url, init) => await net.fetch(url, init), route),
+      resolveHost: electronResolveHost,
+      directFetch,
+      noProxy: async () => await ccipDirectFor(ethTestSeam() !== undefined),
+      ownTunnelled: ownRequestsTunnelled
+    }),
+    allowLoopback: () => ethTestSeam()?.recordUrlsOnLoopback === true,
+    runs: (principal: Principal) => integrationRuns(entries(), principal, false),
+    meter: (principal: Principal) => meter.tryConsume(principal)
+  })
+}

@@ -57,7 +57,8 @@ describe('the row an installed server brings, read by the protocol that reads se
     const fetch = async (): Promise<Response> => new Response('')
     const asked: unknown[] = []
     const wired = protocolRowOf(sources, handle, 'mynet', (declared) => { asked.push(declared); return { name: declared.name, origin: declared.origin, fetch } })
-    expect(asked).toEqual([{ name: 'Gateway Co', origin: 'https://gateway.example', site: expect.any(String) }])
+    // The server's own integration is named by its principal, so the request is made, counted and stopped as that integration's.
+    expect(asked).toEqual([{ name: 'Gateway Co', origin: 'https://gateway.example', principal: expect.stringMatching(/^integration:.*#gw$/), site: expect.any(String) }])
     expect(wired).toMatchObject({ id: unwired?.id, endpoint: { name: 'Gateway Co', origin: 'https://gateway.example' } })
     expect(wired).not.toHaveProperty('own')
     // A row of the reader's own declaration is told its own word and no server.

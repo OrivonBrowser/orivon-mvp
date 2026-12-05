@@ -2,6 +2,7 @@
 // not turned off by the revocation list. Pure over the rows, so the address table, the page that lists link schemes and the
 // check at install read the same answer.
 
+import type { Principal } from '../broker/policy/principal.js'
 import type { SchemeClaim } from '../protocols/scheme-claims.js'
 import { isReservedOrigin } from './reserved-origin.js'
 import { declarationIdOf, loadFactsOf } from './load-rows.js'
@@ -80,7 +81,7 @@ export interface ClaimedRow {
    * Set for a row another integration brought with an `endpoint` that `reader` reads (`ProtocolIntegration.readsEndpoints`): the row's own integration's name and the site that offered it, and the
    * origin it declared, which is the only server the reader reaches for this row. Such a row is no row of the reader's own declaration: it has no `own`.
    */
-  readonly endpoint?: { readonly name: string, readonly origin: string, readonly site?: string }
+  readonly endpoint?: { readonly name: string, readonly origin: string, readonly principal: Principal, readonly site?: string }
   /** The words its declaration gave the row (`LoadRowDeclaration`), when it worded it: what a page says when it offers the row. */
   readonly words?: { readonly source: string, readonly note: string, readonly offer?: string, readonly yes?: string }
 }
@@ -91,13 +92,13 @@ export interface ClaimedRow {
  */
 function endpointRowOf (entry: IntegrationEntry, entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow | undefined {
   const declaration = entry.declaration
-  if (entry.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined || revocationOf(entry) !== undefined) return undefined
+  if (entry.builtIn || entry.principal === undefined || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined || revocationOf(entry) !== undefined) return undefined
   const reader = entries.find((each) => each.type === 'protocol' && each.state === 'on' && each.declaration?.type === 'protocol' && each.declaration.readsEndpoints?.includes(entry.key) === true && revocationOf(each) === undefined && !isReservedScheme(each.key))
   if (reader === undefined) return undefined
   const facts = loadFactsOf(entry)
   const words = facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : undefined
   const site = offeringSite(entry)
-  return { row: entry.id, record: entry.key, scheme: reader.key, reader, endpoint: { name: entry.name, origin: declaration.endpoint, ...(site === undefined ? {} : { site }) }, ...(words === undefined ? {} : { words }) }
+  return { row: entry.id, record: entry.key, scheme: reader.key, reader, endpoint: { name: entry.name, origin: declaration.endpoint, principal: entry.principal, ...(site === undefined ? {} : { site }) }, ...(words === undefined ? {} : { words }) }
 }
 
 /**

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EndpointTransport } from '../../../protocols/verifier-host/endpoint-fence.js'
 import { rowEndpointOf } from '../row-endpoint.js'
+import type { RowOwner } from '../row-endpoint.js'
 
 const DECLARED = { name: 'Gateway Co', origin: 'https://gateway.example' }
 const PUBLIC = '93.184.216.34'
@@ -19,8 +20,8 @@ function rig (dns: Record<string, string[]> = { 'gateway.example': [PUBLIC] }) {
   return { transport, sent, resolved }
 }
 
-const endpointOf = (world = rig()) => {
-  const endpoint = rowEndpointOf(DECLARED, world.transport, { allowLoopback: false })
+const endpointOf = (world = rig(), owner: RowOwner = { runs: () => true, meter: () => true }) => {
+  const endpoint = rowEndpointOf(DECLARED, world.transport, { allowLoopback: false, owner })
   if (endpoint === undefined) throw new Error('no endpoint')
   return endpoint
 }
@@ -69,7 +70,44 @@ describe('the endpoint a reader is given for a row another integration brought',
 
   it('gives no way to a server that is not an origin an endpoint may be', () => {
     for (const origin of ['http://gateway.example', 'https://user:pw@gateway.example', 'https://gateway.example/path', 'gateway.example', '']) {
-      expect(rowEndpointOf({ name: 'X', origin }, rig().transport, { allowLoopback: false }), origin).toBeUndefined()
+      expect(rowEndpointOf({ name: 'X', origin }, rig().transport, { allowLoopback: false, owner: { runs: () => true, meter: () => true } }), origin).toBeUndefined()
     }
+  })
+  it('answers unavailable, before anything is looked up or sent, once the integration that declared the server is off or removed', async () => {
+    const world = rig()
+    let running = true
+    const endpoint = endpointOf(world, { runs: () => running, meter: () => true })
+    await endpoint.fetch('/x')
+    running = false
+    await expect(endpoint.fetch('/x')).rejects.toMatchObject({ code: 'unavailable' })
+    expect(world.sent).toHaveLength(1)
+    expect(world.resolved).toEqual(['gateway.example'])
+  })
+
+  it('counts each request to the integration that declared the server, and sends none that its own rate refuses', async () => {
+    const world = rig()
+    let counted = 0
+    const endpoint = endpointOf(world, { runs: () => true, meter: () => { counted += 1; return counted <= 2 } })
+    await endpoint.fetch('/a')
+    await endpoint.fetch('/b')
+    await expect(endpoint.fetch('/c')).rejects.toMatchObject({ code: 'limit' })
+    expect(counted).toBe(3)
+    expect(world.sent.map((each) => each.url)).toEqual(['https://gateway.example/a', 'https://gateway.example/b'])
+  })
+
+  it('counts nothing for a request it refuses for its path or method', async () => {
+    let counted = 0
+    const endpoint = endpointOf(rig(), { runs: () => true, meter: () => { counted += 1; return true } })
+    await expect(endpoint.fetch('https://evil.example/x')).rejects.toThrow()
+    await expect(endpoint.fetch('/x', { method: 'POST' as never })).rejects.toThrow()
+    expect(counted).toBe(0)
+  })
+
+  it('refuses a redirect, to the same origin or another, and sends no second request', async () => {
+    const world = rig()
+    const redirecting: EndpointTransport = { ...world.transport, fetch: async (url, init) => { world.sent.push({ url, headers: {} }); return new Response(null, { status: 302, headers: { location: 'https://evil.example/x' } }) } }
+    const endpoint = rowEndpointOf(DECLARED, redirecting, { allowLoopback: false, owner: { runs: () => true, meter: () => true } })
+    await expect(endpoint?.fetch('/x')).rejects.toMatchObject({ name: 'RedirectRefused' })
+    expect(world.sent).toHaveLength(1)
   })
 })
