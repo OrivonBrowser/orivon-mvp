@@ -107,6 +107,8 @@ describe('add', () => {
     expect(add(one, installed(nodeDeclaration('drpc', [ETH]), ETH))).toEqual({ ok: false, reason: 'duplicate' })
     expect(add([], builtIn('x', 'network-node', ETH, { id: 'helios' }))).toEqual({ ok: false, reason: 'invalid-entry' })
     expect(add([], builtIn('x', 'network-node', ETH, { id: 'builtin:Helios' }))).toEqual({ ok: false, reason: 'invalid-entry' })
+    // The id a packet's row has (`<origin>#<declaration id>`) is an installed row's: a row seeded as a built-in cannot carry it.
+    expect(add([], builtIn('x', 'name-resolution', '.eth', { id: 'https://names.example#resolver' }))).toEqual({ ok: false, reason: 'invalid-entry' })
     expect(add([], builtIn('x', 'network-node', 'not a code'))).toEqual({ ok: false, reason: 'invalid-entry' })
     expect(add([], builtIn('x', 'crypto', 'BTC_0_1', { installedAt: Number.NaN }))).toEqual({ ok: false, reason: 'invalid-entry' })
     expect(add([], builtIn('x', 'dashboard', 'newtab'))).toEqual({ ok: false, reason: 'invalid-entry' })

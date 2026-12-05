@@ -90,6 +90,8 @@ export interface CallOptions {
   readonly caller?: string
   /** What the integration that makes the call says of a name's other records (`UseOptions.otherRecords`). */
   readonly otherRecords?: OtherRecordsWord
+  /** The names the chain that asked carries (`UseCall.names`). */
+  readonly names?: readonly string[]
   readonly onBehalfOf?: string
   /** The tab the page that called is in; none for a call no page started. */
   readonly tab?: FakeTab | undefined
@@ -267,6 +269,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
       args: [...args],
       ...(onBehalfOf === undefined ? {} : { onBehalfOf }),
       ...(options.otherRecords === undefined ? {} : { otherRecords: options.otherRecords }),
+      ...(options.names === undefined ? {} : { names: options.names }),
       ...(tab === undefined ? {} : { page: { contents: () => tab, stillOn: (origin: string) => tab.alive && tab.origin === origin }, sender: tab.id }),
       ...(tab === undefined && sender !== undefined ? { sender } : {})
     }
