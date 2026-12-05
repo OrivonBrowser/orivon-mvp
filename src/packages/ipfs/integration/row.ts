@@ -108,7 +108,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
       if (!isScheme(scheme)) throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
       try {
         const target = targetOf(context, scheme, String(name))
-        if (target.kind === 'dnslink') return { name: null, refusal: 'a DNS name is read by the browser, which does not hand its DNSLink to this integration for a typed address' }
+        if (target.kind === 'dnslink') return { name: null, refusal: 'a DNS name is read by the browser, which hands this integration the content the name publishes and never the name' }
         return { name: addressSpelling(target), refusal: null }
       } catch (error) {
         if (error instanceof ResolutionError && error.failure === 'invalid-name') return { name: null, refusal: clip(error.message) }
