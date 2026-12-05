@@ -72,6 +72,7 @@ import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node.js'
 import { forgetEvents } from './forget-events.js'
+import { RETIRED_EARLY_FILE, retiredSpaces } from './retired-spaces.js'
 import { forgetStats } from './forgotten-stats.js'
 export { configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort as ipfsPublishPort } from './ipfs-node.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
@@ -370,6 +371,8 @@ export const verifierSubsystem: Subsystem = {
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
     followFound() // the host never looks up a name under a domain found for a proxy: the record opens before this subsystem, and a host starts after it
+    // The forgets owed from an earlier run are made once the host listens, which can be before the integration host's sender listens: what is retired till then is written down, so a quit first still owes it.
+    retiredSpaces.writeAhead(ctx.privateSession ? undefined : join(verifierStore().directory, RETIRED_EARLY_FILE))
     removeSwarmChunkFiles(verifierStore().directory).catch((error: unknown) => { console.error('[verifier] the Swarm chunk files an earlier version kept could not be deleted:', error) })
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
