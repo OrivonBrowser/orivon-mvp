@@ -33,8 +33,8 @@ describe('the integrations domain: packages', () => {
   it('answers the packages request with every package as a card', async () => {
     const answer = await domainOver(service()).handle({ type: 'packages' }, caller) as PackagesReply
     const names = answer.ok ? answer.packages.map((card) => card.name) : []
-    // Swarm and ENS stand for the protocols the browser serves with no row of theirs in this registry.
-    expect(names).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ens', 'com.example.prices'])
+    // Swarm stands for the protocol the browser serves with no row of its own in this registry; ENS is a packet's package, which a registry of built-ins alone holds none of.
+    expect(names).toEqual(['orivon.ipfs', 'orivon.swarm', 'com.example.prices'])
   })
 
   it('answers the package request with the Info detail and the score of the site', async () => {

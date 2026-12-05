@@ -8,6 +8,7 @@ import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
+import { ETH_ROWS } from '../../tests/name-router.test-helpers.js'
 import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
 
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
@@ -77,8 +78,8 @@ describe('the domains on the integration path an installed resolver brought', ()
     expect(await status(host, 'x.com')).toBe(404)
   })
 
-  it('leave a name a built-in protocol serves to that protocol', async () => {
-    const host = await startHost(config(pathsOf('eth', 'fixturens')), deps())
+  it('leave a name a group of its own has a row for to that group, though another domain is on the path too', async () => {
+    const host = await startHost(config({ ...pathsOf('eth', 'fixturens'), nameResolvers: ETH_ROWS }), deps())
     running.push(host)
     expect(await status(host, 'fixture.eth')).toBe(200)
   })

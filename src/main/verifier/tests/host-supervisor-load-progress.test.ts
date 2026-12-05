@@ -1,10 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import { deserialize, serialize } from 'node:v8'
 import type { HostConfig } from '../../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../../protocols/resolution/progress.js'
 import { HostSupervisor } from '../host-supervisor.js'
 import type { HostProcess } from '../host-supervisor.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 class FakeHost extends EventEmitter implements HostProcess {
   postMessage (): void {}

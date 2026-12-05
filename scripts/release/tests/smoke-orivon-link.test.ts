@@ -5,6 +5,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LINK, REFUSED_LINK, execProgram, linuxChecks, registryValue } from '../smoke-orivon-link.mjs'
 import { parseOrivonLink } from '../../../src/main/launch/orivon-link.js'
+import { routeDomains, routeNothing } from '../../../src/protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('registryValue', () => {
   const output = [

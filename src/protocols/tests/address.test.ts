@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PLAIN_ORIGIN, ProtocolAddresses, isShownScheme, labelFor } from '../address.js'
 import { BUILTIN_PROTOCOLS } from '../builtin.js'
 import { NameRouter } from '../name-router.js'
 import type { NameGroup } from '../name-router.js'
 import { describeProtocol } from '../protocol.js'
 import type { SchemeClaim } from '../scheme-claims.js'
+import { routeDomains, routeNothing } from './name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
@@ -51,6 +56,9 @@ describe('ProtocolAddresses', () => {
     for (const host of ['example.com', 'fixturens', 'site.fixturens.', 'a..fixturens', 'id.orv']) expect(live.servedName(host), host).toBeUndefined()
     router.setGroups([engineGroup('.fixturens')])
     expect(live.servedName('site.fixturens')).toBeUndefined()
+    // `.eth` is no name of the build's own: it is served while the router holds a resolver of it above the engine, and not otherwise.
+    expect(live.servedName('vitalik.eth')).toBeUndefined()
+    router.setGroups([integrationGroup('.eth'), engineGroup('.fixturens')])
     expect(live.servedName('vitalik.eth')).toEqual({ namespace: '.eth', name: 'vitalik.eth' })
   })
 

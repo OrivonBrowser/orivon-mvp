@@ -61,6 +61,18 @@ it('starts a new profile with the bookmarks, uBlock Origin pinned, the Extension
     const items = await barItems(chrome)
     expect(items.map((item) => item.title)).toEqual(BAR)
     for (const item of items) expect(item.image, item.title).toBe('data:image/png;base64,')
+    // The store keeps an `ipfs://` name at the origin it is served at (`https://vitalik.eth/`), which it does only while the name router already holds `.eth` on the integration path
+    // as the bar is first written: the group of the ENS package's row, pending its first install, is in the router before the store reads the defaults.
+    const written = async (): Promise<Array<string | undefined>> => {
+      try {
+        return (JSON.parse(await readFile(join(dir, 'bookmarks.json'), 'utf8')) as { roots: { bar: Array<{ url?: string }> } }).roots.bar.map((node) => node.url)
+      } catch {
+        return []
+      }
+    }
+    const KEPT = ['https://app.uniswap.org/', 'https://jamescarnley.eth/', 'https://ensinterviews.eth/', 'https://web3compass.net/', 'https://vitalik.eth/']
+    expect(await waitFor(async () => (await written()).length === KEPT.length)).toBe(true)
+    expect(await written()).toEqual(KEPT)
 
     expect(await waitFor(() => readRegistry(dir).some((entry) => entry.id === UBLOCK_ORIGIN_ID && entry.enabled))).toBe(true)
     // It is the copy the packet `orivon.extensions` carries, added from the files of its site: unpacked into the profile as any carried extension is.

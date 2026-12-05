@@ -1,9 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMissingProviderSheet } from '../../consent/missing-provider-sheet.js'
 import type { SheetRequest } from '../../consent/missing-provider-sheet.js'
 import type { QuestionResult } from '../../shell/question/question-spec.js'
 import type { OnTheFlyOffer } from '../on-the-fly.js'
 import { onTheFlySheetSource, onTheFlySheetSourceFor } from '../on-the-fly-sheet-source.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ORIGIN = 'https://bisq.eth'
 const request = (extra: Partial<SheetRequest> = {}): SheetRequest => ({ code: 'BTC_PRICE_0_1', title: 'Bitcoin price', origin: ORIGIN, isPrivate: false, ...extra })

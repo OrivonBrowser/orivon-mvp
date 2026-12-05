@@ -12,6 +12,8 @@ import type { PackageNames, PackageRecord } from '../package-names.js'
 import { packagesOf, toCard } from '../packages.js'
 import type { PackageDetail } from '../packages.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
+import { ENS_NAME, ENS_PACKAGE, ENS_SUMMARY, ENS_TITLE } from '../../../packages/ens/integration/declaration.js'
+import { ENS_ORIGIN, ENS_PACKET_ROW_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
 import { cryptoDeclaration, installed, nodeDeclaration, profile } from './support.js'
 
 const open = (): IntegrationsService => {
@@ -38,8 +40,8 @@ describe('the built-in packages', () => {
   const list = over(service)
 
   it('come first, in the shelf\'s order, each with the origin it has: none', () => {
-    expect(list.slice(0, 6).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes'])
-    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
+    expect(list.slice(0, 6).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs'])
+    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.sqlite', 'orivon.components'])
     for (const each of list) {
       expect(each.builtIn).toBe(true)
       expect(each.origin).toBeUndefined()
@@ -55,11 +57,6 @@ describe('the built-in packages', () => {
     expect(ipfs?.members.map((member) => member.type)).toEqual(['data-gathering', 'data-gathering', 'protocol'])
     expect(ipfs?.members.map((member) => member.entry)).toEqual(['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways', undefined])
     expect(ipfs?.members[2]).toMatchObject({ name: 'ipfs:// and ipns://', alwaysOn: true, mark: 'ipfs' })
-  })
-
-  it('stand for the protocol that opens .eth names in the ENS package, beside its resolver', () => {
-    const ens = named(list, 'orivon.ens')
-    expect(ens?.members.map((member) => [member.type, member.name])).toEqual([['name-resolution', "Orivon's ENS resolver"], ['protocol', '.eth names']])
   })
 
   it('hold no Ethereum card: the light client is a packet\'s row, and the web3:// row is the packet\'s own', () => {
@@ -131,6 +128,22 @@ describe('a package the build carries as a packet', () => {
     expect(ids.indexOf(ids.find((id) => id.startsWith('builtin:')) ?? '')).toBeLessThan(ids.indexOf(`${NODES}#feed`))
     expect(list.map((each) => each.name).indexOf('orivon.nodes')).toBe(list.map((each) => each.name).indexOf('orivon.ethfs') - 1)
     expect(list.filter((each) => each.origin === NODES)).toHaveLength(1)
+  })
+
+  it('is the ENS package\'s card, made from its packet\'s declaration alone: its one resolver row, no protocol member, and the summary its manifest gives', () => {
+    // Core ships no `.eth` row and no `.eth` protocol: the card is what the row the first start adds (`ensPacketRow`) and the manifest say, as for any package a site declares.
+    const service = open()
+    expect(service.install(ensPacketRow()).ok).toBe(true)
+    const names = createPackageNames({ userData: undefined, paired: (name, origin) => name === ENS_PACKAGE && origin === ENS_ORIGIN })
+    expect(names.keep({ origin: ENS_ORIGIN, name: ENS_PACKAGE, title: ENS_TITLE, info: { summary: ENS_SUMMARY } }, () => true)).toBeDefined()
+    const list = packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS })
+    const held = list.filter((each) => each.name === ENS_PACKAGE)
+    expect(held).toHaveLength(1)
+    expect(held[0]).toMatchObject({ title: ENS_TITLE, builtIn: false, origin: ENS_ORIGIN, verified: true, summary: ENS_SUMMARY })
+    expect(held[0]?.members.map((member) => [member.type, member.name, member.entry])).toEqual([['name-resolution', ENS_NAME, ENS_PACKET_ROW_ID]])
+    expect(list.filter((each) => each.origin === ENS_ORIGIN)).toHaveLength(1)
+    // Without the packet's row no card of the name is left: the built-in table holds none (builtin-packages.test.ts).
+    expect(named(over(open()), ENS_PACKAGE)).toBeUndefined()
   })
 
   it('keeps the table\'s summary and mark where the packet gives none', () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { loadTarget } from '../../browsing/load-target.js'
 import { typedAddress } from '../../browsing/typed-address.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
@@ -25,8 +26,9 @@ function depsFor (choice?: TabTunnelChoice, gateway: PlanDeps['gateway'] = undef
   return { typedAddress, loadTarget, partitionForTab, gateway, choice }
 }
 
-beforeEach(() => { setSiteRoutes({ profileFor: () => undefined }) })
-afterEach(() => { setSiteRoutes(undefined); BUILTIN_ADDRESSES.claimSchemes([]) })
+// A `.eth` name is its own origin while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { setSiteRoutes({ profileFor: () => undefined }); routeDomains('eth') })
+afterEach(() => { setSiteRoutes(undefined); BUILTIN_ADDRESSES.claimSchemes([]); routeNothing() })
 
 describe('planning a read from the text a page gave', () => {
   it.each([
