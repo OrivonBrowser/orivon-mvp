@@ -181,13 +181,17 @@ export const MAX_ANSWERS = 64
  * `address`:`port`, asked for as `hostArg`: checkConnect's own decision,
  * re-run against a replacement grant (HandleTable.replaceGrant) with the
  * address the socket actually reached, so nothing is resolved again.
+ * `fakeIpAnswers` and `ownAddress` are `ConnectCheckOptions`' and mean what they mean there:
+ * the allowance holds only for a caller that can say which addresses are this computer's, and
+ * not for one of them, read again now.
  */
-export function connectStillAuthorised (patterns: readonly Pattern[], hostArg: string, address: string, port: number, fakeIpAnswers = false): boolean {
+export function connectStillAuthorised (patterns: readonly Pattern[], hostArg: string, address: string, port: number, fakeIpAnswers = false, ownAddress?: (address: string) => boolean): boolean {
   const pre = preflightConnect(patterns, hostArg, port)
   if (!pre.ok) return false
   const reached = canonicalAddress(address)
-  const fakeIp = fakeIpAnswers && !pre.isLiteral
-  return reached !== null && pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port, fakeIp))
+  if (reached === null) return false
+  const fakeIp = fakeIpAnswers && ownAddress !== undefined && !pre.isLiteral && !(isFakeIpAnswer(reached) && ownAddress(reached))
+  return pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port, fakeIp))
 }
 
 /** What a caller of `checkConnect` may ask for beyond the grant. */

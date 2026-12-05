@@ -178,7 +178,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         destroy,
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkConnectSecure(patterns, host, port).allowed &&
-          (addressUnchecked || connectStillAuthorised(patterns, host, socketFields.remoteAddress, port, answersChecked))
+          (addressUnchecked || connectStillAuthorised(patterns, host, socketFields.remoteAddress, port, answersChecked, deps.ownAddress))
       })
 
       const handshake = authorizationError === undefined

@@ -235,6 +235,21 @@ describe('a proxy on this computer that answers every name with an address of 19
     expect(dialed).toEqual([])
   })
 
+  it('closes a connection the grant replacement no longer covers because this computer came to hold its address: a regrant asks which addresses are this computer\'s as the dial did', async () => {
+    const destroy = vi.fn()
+    const held = new Set<string>()
+    const { broker } = await granted(resolvesTo(['198.18.3.7']), { dialSecure: async () => okSecureSocket({ remoteAddress: '198.18.3.7', destroy }) })
+    const instance = broker.netOn({ checkResolvedAnswers: true, ownAddress: (address) => held.has(address) })
+    await instance.connectSecure(APP, { host: 'rpc.example', port: 443 })
+
+    await broker.grant(APP, 'https.connect', GRANTED)
+    expect(destroy).not.toHaveBeenCalled()
+
+    held.add('198.18.3.7')
+    await broker.grant(APP, 'https.connect', GRANTED)
+    expect(destroy).toHaveBeenCalled()
+  })
+
   it('is refused whatever it answers when the net cannot say which addresses are this computer\'s', async () => {
     const { broker, dialed } = await granted(resolvesTo(['198.18.3.7']))
     const instance = broker.netOn({ checkResolvedAnswers: true })
