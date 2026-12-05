@@ -99,7 +99,15 @@ it('[app:names-record-page-opens-from-its-package-page] opens the record page of
   expect(await records.locator('h1').textContent({ timeout: 20_000 })).toBe('Orivon\'s ENS record page')
   expect(await page.locator('.gui-slot').textContent()).toContain('open in a tab of its own')
 
-  const { sheet, said } = await changing('site.eth', FOREIGN, 'reject')
+  console.log('USES', JSON.stringify(await records.evaluate(async () => {
+    const use = (window as unknown as { orivon: { use: (code: string, options?: object) => Promise<Record<string, unknown> | null> } }).orivon.use
+    const out: Record<string, string> = {}
+    for (const [code, groups] of [['ETH_NET_0_1_READONLY', ['read']], ['ETH_0_1', ['addresses', 'sign']], ['ETH_NET_0_1', ['broadcast']]] as const) {
+      try { const handle = await use(code, { groups }); out[code] = handle === null ? 'null' : Object.keys(handle).join(',') } catch (error) { out[code] = `threw ${(error as { code?: string, message?: string }).code ?? ''} ${(error as { message?: string }).message ?? ''}` }
+    }
+    return out
+  })))
+  const { sheet, said } = await changing('site.eth', FOREIGN, 'reject').catch(async (error: unknown) => { console.log('CHANGE-FAILED', await records.locator('#result').textContent().catch(() => 'no result'), String(error)); throw error })
   expect(sheet.asker).toContain('ens.orivon.eth')
   const rows = sheet.payloadRows.join('\n')
   expect(rows).toContain(`New: ${FOREIGN}`)
