@@ -654,10 +654,10 @@ describe('the log line of a refused start', () => {
 
   it('says why the spec read as none when the caller knows, and still logs one line when saying why throws', async () => {
     const { pool, logs } = setup()
-    await pool.acquire(principalOf('held'), () => null, () => 'a rule of this version refused a use it held')
+    await pool.acquire(principalOf('held'), () => null, undefined, () => 'a rule of this version refused a use it held')
     expect(refusals(logs, 'held')).toHaveLength(1)
     expect(refusals(logs, 'held')[0]).toMatch(/gave none when its turn came: a rule of this version refused a use it held$/)
-    await pool.acquire(principalOf('broken'), () => null, () => { throw new Error('unreadable') })
+    await pool.acquire(principalOf('broken'), () => null, undefined, () => { throw new Error('unreadable') })
     expect(refusals(logs, 'broken')).toHaveLength(1)
     expect(refusals(logs, 'broken')[0]).toMatch(/gave none when its turn came$/)
   })

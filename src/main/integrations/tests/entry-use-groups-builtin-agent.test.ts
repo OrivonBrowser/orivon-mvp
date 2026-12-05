@@ -40,8 +40,8 @@ function agentRig () {
 
 describe('the switches of the built-in agent\'s uses', () => {
   it('are judged apart from an install of the agent, which would leave its names use off beside what it may send out', () => {
-    const { planned } = agentRig()
-    const together = judgeUses(AGENT_DECLARATION, planned, (considered) => installReachRefusals(AGENT_DECLARATION, considered)).leftOff.map((left) => left.code)
+    const { planned, standards } = agentRig()
+    const together = judgeUses(AGENT_DECLARATION, planned, (considered) => installReachRefusals(AGENT_DECLARATION, considered, standards.view)).leftOff.map((left) => left.code)
     expect(together).toContain(NAMES)
   })
 

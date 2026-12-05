@@ -17,7 +17,7 @@ const READ = 'ETH_NET_0_1_READONLY'
 
 const resolver = (...uses: Array<string | { code: string, optional?: boolean }>): Integration =>
   withUses<Integration>({ type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['.demo'], entry: 'names.html' }, ...uses)
-const judged = (declaration: Integration): ReturnType<typeof judgedUses> => judgedUses(declaration, plannedUses(declaration, standards))
+const judged = (declaration: Integration): ReturnType<typeof judgedUses> => judgedUses(declaration, plannedUses(declaration, standards), standards.view)
 const codes = (uses: ReadonlyArray<{ readonly code: string }>): string[] => uses.map((use) => use.code)
 
 describe('a resolver that declares the signing and the broadcast of Ethereum', () => {
@@ -45,20 +45,20 @@ describe('a resolver that declares the signing and the broadcast of Ethereum', (
   it('refuses the whole integration, with every refusal it had, when the uses are required', () => {
     const declaration = resolver(READ, KEYS, SEND)
     const uses = plannedUses(declaration, standards)
-    const result = judgedUses(declaration, uses)
+    const result = judgedUses(declaration, uses, standards.view)
     expect(result.leftOff).toEqual([])
     expect(result.uses).toBe(uses)
-    expect(result.refusals).toEqual(installReachRefusals(declaration, uses))
+    expect(result.refusals).toEqual(installReachRefusals(declaration, uses, standards.view))
     expect(result.refusals.length).toBeGreaterThan(0)
   })
 
   it('refuses the whole integration, leaving nothing off, when the refusal is about uses it cannot do without and its optional use is another', () => {
     const declaration = resolver(READ, KEYS, SEND, { code: 'BTC_NET_0_1_READONLY', optional: true })
     const uses = plannedUses(declaration, standards)
-    const result = judgedUses(declaration, uses)
+    const result = judgedUses(declaration, uses, standards.view)
     expect(result.leftOff).toEqual([])
     expect(result.uses).toBe(uses)
-    expect(result.refusals).toEqual(installReachRefusals(declaration, uses))
+    expect(result.refusals).toEqual(installReachRefusals(declaration, uses, standards.view))
   })
 
   it('leaves alone an optional use no rule refuses', () => {
@@ -80,14 +80,14 @@ describe('the switches of a use a rule would leave off', () => {
   const WORDS = 'A rule of this version refuses ETH_0_1 to a name resolution.'
 
   it('are no switch while the record does not hold the use, and say which rule leaves it off', () => {
-    const rows = groupRowsOf(declaration, planned, [], false).get(KEYS) ?? []
+    const rows = groupRowsOf(declaration, planned, [], false, standards.view).get(KEYS) ?? []
     expect(rows.length).toBeGreaterThan(0)
     expect(rows.every((row) => !row.switchable && !row.on && row.leftOff === WORDS)).toBe(true)
   })
 
   it('stay marked left off of an installed integration whose record holds the use, whatever its groups: a group it holds can be switched off, one it does not hold cannot be switched on', () => {
-    const first = (groupRowsOf(declaration, planned, [], false).get(KEYS) ?? [])[0]?.id ?? ''
-    const rows = groupRowsOf(declaration, planned, [{ code: KEYS, groups: [first] }], false).get(KEYS) ?? []
+    const first = (groupRowsOf(declaration, planned, [], false, standards.view).get(KEYS) ?? [])[0]?.id ?? ''
+    const rows = groupRowsOf(declaration, planned, [{ code: KEYS, groups: [first] }], false, standards.view).get(KEYS) ?? []
     expect(rows.length).toBeGreaterThan(0)
     expect(rows.every((row) => row.leftOff === WORDS)).toBe(true)
     expect(rows.filter((row) => row.on || row.switchable).map((row) => row.id)).toEqual([first])
@@ -96,7 +96,7 @@ describe('the switches of a use a rule would leave off', () => {
 
   it('are judged one use at a time for a built-in, which no install added: none is marked left off, and each is a switch the person may turn on', () => {
     for (const held of [[], [{ code: KEYS, groups: [] }]]) {
-      const rows = groupRowsOf(declaration, planned, held, true).get(KEYS) ?? []
+      const rows = groupRowsOf(declaration, planned, held, true, standards.view).get(KEYS) ?? []
       expect(rows.length).toBeGreaterThan(0)
       expect(rows.every((row) => row.leftOff === undefined && row.switchable)).toBe(true)
     }

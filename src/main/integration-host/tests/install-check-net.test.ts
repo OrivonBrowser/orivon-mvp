@@ -38,7 +38,7 @@ describe('a host an install is testing, for a principal the broker still holds g
     const calls: BrokerCall[] = []
     const broker = grantedBroker(calls)
     const event = frameFor('https://site.example')
-    const net = createHostNet({ principal: PRINCIPAL, mainFrame: () => event.senderFrame, net: netForHost('install-check', broker.net), createPortPair: () => fakePortPair().pair })
+    const net = createHostNet({ principal: PRINCIPAL, mainFrame: () => event.senderFrame, net: netForHost('install-check', broker.net), runs: () => true, createPortPair: () => fakePortPair().pair })
     for (const [method, payload] of OPENS) {
       expect(await net.handle(event, request(method, payload)), method).toMatchObject({ ok: false, code: 'denied' })
     }
@@ -49,7 +49,7 @@ describe('a host an install is testing, for a principal the broker still holds g
     const calls: BrokerCall[] = []
     const broker = grantedBroker(calls)
     const event = frameFor('https://site.example')
-    const net = createHostNet({ principal: PRINCIPAL, mainFrame: () => event.senderFrame, net: netForHost('installed', broker.net), createPortPair: () => fakePortPair().pair })
+    const net = createHostNet({ principal: PRINCIPAL, mainFrame: () => event.senderFrame, net: netForHost('installed', broker.net), runs: () => true, createPortPair: () => fakePortPair().pair })
     expect(await net.handle(event, request('net.lookup', { hostname: 'esplora.example' }))).toMatchObject({ ok: true })
     expect(calls.length).toBeGreaterThan(0)
   })

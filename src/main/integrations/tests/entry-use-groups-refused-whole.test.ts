@@ -14,7 +14,7 @@ const KEYS_REQUIRED: Integration = { ...ASSISTANT, uses: [{ code: CHAIN, why: 'I
 describe('an installed row whose declaration is refused whole', () => {
   it('is refused whole by the rules, with no optional use left off for it', () => {
     const rig = assistantRig(['spend'], { declaration: KEYS_REQUIRED })
-    const judged = judgeUses(KEYS_REQUIRED, plannedUses(KEYS_REQUIRED, rig.standards), (considered) => installReachRefusals(KEYS_REQUIRED, considered))
+    const judged = judgeUses(KEYS_REQUIRED, plannedUses(KEYS_REQUIRED, rig.standards), (considered) => installReachRefusals(KEYS_REQUIRED, considered, rig.standards.view))
     expect(judged.refusals.length).toBeGreaterThan(0)
     expect(judged.leftOff).toEqual([])
   })

@@ -45,6 +45,7 @@ function start (defined: Parameters<typeof standardsWith>[0], privateSession = f
   const hub = createChannelHub({
     start: async (principal) => await pool.acquire(principal, () => specOf(principal)),
     principalOfPort: pool.principalOfPort,
+    routeOfPort: pool.routeOfPort,
     broker: () => undefined,
     router: () => undefined,
     declared: () => ({ provides: [PRICE], uses: [] }),
