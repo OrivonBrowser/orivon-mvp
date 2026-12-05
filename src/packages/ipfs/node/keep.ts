@@ -47,6 +47,8 @@ export interface KeepDeps {
   /** The node's row alone, which the read-back after an add is made through: a gatherer with the node's endpoint and no gateway, so no public source can vouch for an added CID. */
   readonly readBack: Pick<DataGatherer, 'mount'>
   readonly pinTurns: PinTurns
+  /** Told each time the node passed its health check and has the features asked for: what waited for the node may be tried again. */
+  readonly readied?: () => void
 }
 
 export const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason: clipMessage(reason) })
@@ -80,6 +82,7 @@ export async function prepare (deps: KeepDeps, space: string, features: NodeFeat
     const advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
     const missing = [features].flat().find((feature) => !advertised.includes(feature))
     if (missing !== undefined) return fail('unavailable', lacksWords(missing))
+    deps.readied?.()
   } catch (error) {
     const failed = codeFailure(error)
     // A node that would not start or answer is down, in words a page may be told; what it said stays after them. A call that was stopped or ran out of time says nothing of the node.

@@ -7,7 +7,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { NET } from '../../integration-host/tests/channel-fakes.js'
 import type { IntegrationChannel } from '../../integration-host/channel.js'
-import { hostedPartitionOf } from '../hosted-partition.js'
+import { hostedPartitionOf, unowedPartitionOf } from '../hosted-partition.js'
 import type { PartitionStamp } from '../hosted-partition.js'
 import { createIntegrationProvider } from '../integration-provider.js'
 import { createStandardRouter } from '../standard-router.js'
@@ -166,5 +166,19 @@ describe('a call an integration makes inside a site\'s call', () => {
     await expect(router.forBroker.call(request(second(topLevel('internal:verifier', Date.now(), 10_000, `load of ${SITE}`), MIDDLE)), never)).resolves.toBe(123)
     expect(started.channels).toBe(1)
     expect(handed.map((each) => each.partition)).toEqual([undefined])
+  })
+})
+
+describe('a space an integration has still to be told is retired', () => {
+  it('is not handed to a site: the call is refused `unavailable`, with the reason in the report, and a space that is no longer owed is', () => {
+    const owed = new Set(['old'])
+    const lines: string[] = []
+    const stampOfCall = unowedPartitionOf((parties) => parties.caller === SITE ? (owed.has('old') ? 'old' : 'new') : undefined, (space) => owed.has(space), (line) => { lines.push(line) })
+    expect(() => stampOfCall({ caller: SITE }, { code: 'IPFS_0_1', writes: false })).toThrow(expect.objectContaining({ code: 'unavailable' }))
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).not.toContain(SITE)
+    expect(stampOfCall({ caller: 'internal:verifier' }, { code: 'IPFS_0_1', writes: false })).toBeUndefined()
+    owed.delete('old')
+    expect(stampOfCall({ caller: SITE }, { code: 'IPFS_0_1', writes: false })).toBe('new')
   })
 })

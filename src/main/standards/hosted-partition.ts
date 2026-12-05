@@ -13,6 +13,9 @@ import type { ServedParties } from './router-types.js'
 /** What names a space in the profile of an origin: `BuiltinVerifier.verifierCodePartition`. */
 export type PartitionStamp = (principal: string, origin?: string, webContentsId?: number, keeping?: boolean) => string
 
+/** Whether a call may leave data under its site's space: a write through a module that reaches a store of files. One predicate, read by the browser's record of who kept (`verifierCodePartition`'s `keeping`) and by the sender's record of the stamps an integration may hold data under. */
+export const keepsThrough = (call: { readonly code: string, readonly writes: boolean }): boolean => call.writes && isStorageModule(call.code)
+
 const isBrowsers = (principal: string): boolean => principal.startsWith('internal:') || principal.startsWith('integration:')
 
 /** The principal whose space `parties` serve: the caller of the chain's first call, or none when that is the browser or an integration. */
@@ -31,10 +34,25 @@ export function hostedPartitionOf (stamp: PartitionStamp, log: (line: string) =>
     if (owner === undefined) return undefined
     try {
       // The route of a call inside a chain is the root's, as a read the root made would leave by: never the nearest integration's own site.
-      return stamp(owner, owner === parties.caller ? routeOriginOf(parties) : originOf(owner), parties.sender, call !== undefined && call.writes && isStorageModule(call.code))
+      return stamp(owner, owner === parties.caller ? routeOriginOf(parties) : originOf(owner), parties.sender, call !== undefined && keepsThrough(call))
     } catch (error) {
       log(`[hosted-partition] a call was refused: no space can be named for the site it serves (${(error instanceof Error ? error.message : String(error)).slice(0, REASON_CHARS)})`)
       throw fail('unavailable', 'the space of the site this call serves cannot be named')
     }
+  }
+}
+
+/**
+ * The stamp of a call's space, refused `unavailable` while some integration has still to be told it is retired: a site at an origin whose generation record was let go is never handed the
+ * name of a space an integration may still hold the files of, so what an earlier site kept there is never the next one's.
+ */
+export function unowedPartitionOf (partitionOf: (parties: ServedParties, call: { readonly code: string, readonly writes: boolean }) => string | undefined, owes: (space: string) => boolean, log: (line: string) => void): (parties: ServedParties, call: { readonly code: string, readonly writes: boolean }) => string | undefined {
+  return (parties, call) => {
+    const space = partitionOf(parties, call)
+    if (space !== undefined && owes(space)) {
+      log('[hosted-partition] a call was refused: the space of its site is one an integration has still to be told is retired')
+      throw fail('unavailable', 'the space of the site this call serves is still being let go of')
+    }
+    return space
   }
 }
