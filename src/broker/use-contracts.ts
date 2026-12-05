@@ -375,7 +375,7 @@ export interface BrokerUseMethods {
    * defines the code now: a use of an undefined code is never judged, so a group taken while a standard was there is not a group a rule refuses once it is gone. The caller holds the record
    * that lists them. Taking a row takes the daily budget the person set on it, so `budgets` names the one each group held (`grantedPrincipal`, read before the take): a group it names none for
    * comes back with the default of an integration, no limit, so a caller that cannot name the budget of a group must not put it back, or a limit the person chose would read as none.
-   * A group the ledger holds again by then keeps the figure it holds. Main's alone; throws `internal` for any other principal, `invalid` for a budget that is neither a number nor no limit,
+   * A group the ledger holds again by then is left as it is, its duration and its figure, because it was given since the take. Main's alone; throws `internal` for any other principal, `invalid` for a budget that is neither a number nor no limit,
    * and when the file cannot be written (the groups are held in memory all the same), and the errors of the ledger's `grant` for a name or a count it refuses. No transport calls it.
    */
   restorePrincipal (principal: Principal, code: string, groups: readonly string[], budgets: Readonly<Record<string, DailyBudget>>): void

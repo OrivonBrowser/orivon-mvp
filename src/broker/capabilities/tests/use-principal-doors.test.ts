@@ -120,6 +120,18 @@ describe('the doors that take the principal of an integration', () => {
     expect(ledger.has(INTEGRATION, NET, 'read')).toBe(false)
   })
 
+  it('puts back only the groups the ledger does not hold, so a grant given this time between the passes stays this time, with its own figure', () => {
+    const { use, ledger } = build()
+    use.grantPrincipal(INTEGRATION, use.plan(SITE, [NET]), { decision: 'remembered', groups: [{ code: NET, groups: ['read', 'broadcast'] }] })
+    for (const group of ['read', 'broadcast']) use.revokePrincipal(INTEGRATION, NET, group)
+    ledger.grant(INTEGRATION, NET, ['read'], { duration: 'this-time', budgets: { read: 10 } })
+    const given = ledger.get(INTEGRATION, NET, 'read')
+    use.restorePrincipal(INTEGRATION, NET, ['read', 'broadcast'], { read: 100, broadcast: 7 })
+    expect(ledger.get(INTEGRATION, NET, 'read')).toBe(given)
+    expect(ledger.get(INTEGRATION, NET, 'read')).toMatchObject({ duration: 'this-time', askedAtInstall: false, dailyBudget: 10 })
+    expect(ledger.get(INTEGRATION, NET, 'broadcast')).toMatchObject({ duration: 'remembered', askedAtInstall: true, dailyBudget: 7 })
+  })
+
   it('ends the grants of an integration given only this time at the end of its visit, and not its site\'s or the remembered ones', () => {
     const { use, ledger } = build()
     use.grant(SITE, use.plan(SITE, [NET]), { decision: 'this-time', groups: [{ code: NET, groups: ['read'] }] })
