@@ -49,6 +49,8 @@ export interface KeepDeps {
   readonly pinTurns: PinTurns
   /** Told each time the node passed its health check and has the features asked for: what waited for the node may be tried again. */
   readonly readied?: () => void
+  /** Told the space of each add, pin and import before it is sent, so the page can let go of what the node keeps there when the browser retires every space at once. */
+  readonly kept?: (space: string) => void
 }
 
 export const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason: clipMessage(reason) })
@@ -153,6 +155,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
       if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_ADD_BYTES) return fail('refused', `what is added is between 1 byte and ${String(MAX_ADD_BYTES)} bytes`)
       const ready = await prepare(deps, space, 'add', cancelled)
       if (isFailure(ready)) return ready
+      deps.kept?.(space)
       try {
         const response = await deps.send(`${ready.endpoint}/orivon/add`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/octet-stream' }, body: new Uint8Array(bytes), signal: ready.signal })
         if (!response.ok) return await statusFailure(response, 'the content')
@@ -176,6 +179,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
       if (!named.ok) return fail('refused', named.reason)
       const ready = await prepare(deps, space, 'car', cancelled)
       if (isFailure(ready)) return ready
+      deps.kept?.(space)
       try {
         const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/import`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/vnd.ipld.car' }, body: new Uint8Array(bytes), signal: ready.signal })
         const response = await deps.pinTurns.run(space, send, ready.signal)
@@ -205,6 +209,7 @@ export function createKeeps (deps: KeepDeps): Keeps {
       if (cid === undefined) return fail('refused', 'the CID is not a base32 CIDv1')
       const ready = await prepare(deps, space, 'pin', cancelled, deadlineMs)
       if (isFailure(ready)) return ready
+      if (!unpin) deps.kept?.(space)
       try {
         const send = async (): Promise<Response> => await deps.send(`${ready.endpoint}/orivon/pin/${cid}`, { method: unpin ? 'DELETE' : 'POST', headers: ready.headers, signal: ready.signal })
         // Only a pin takes the node's one pin slot; letting go of one does not wait for it.

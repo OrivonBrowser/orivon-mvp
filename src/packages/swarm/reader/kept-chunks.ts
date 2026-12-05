@@ -18,6 +18,9 @@ export const MAX_KEPT_CHUNKS = 65_536
 export const MAX_KEPT_UPDATES = 4096
 /** Eviction stops at this share of the bound, so the next write does not evict again. */
 const KEPT_AFTER_EVICTION = 0.9
+/** The spaces a store remembers it was asked about, so a clear can name them, and the spaces it remembers as retired, so a mount that was running when its space was retired puts nothing back. The oldest is let go of past each. */
+const MAX_SEEN = 4096
+const MAX_RETIRED = 8192
 const FLUSH_ROWS = 64
 const FLUSH_MS = 250
 const ADDRESS = /^[0-9a-f]{64}$/
@@ -44,8 +47,10 @@ export interface KeptStore {
   readonly getUpdate: (partition: string, feed: FeedId) => Promise<KeptUpdate | undefined>
   /** Deletes what is kept for `feed` in `partition` while it is still update `index`. */
   readonly dropUpdate: (partition: string, feed: FeedId, index: bigint) => Promise<void>
-  /** Deletes everything kept for each of `partitions`: chunks, queued ones and feed updates. */
+  /** Deletes everything kept for each of `partitions`: chunks, queued ones and feed updates; and keeps nothing more for them. */
   readonly forget: (partitions: readonly string[]) => Promise<void>
+  /** Deletes everything kept for every space, queued rows included, and keeps nothing more for a space this store was asked about before: the browser cleared what every stamp is made with. */
+  readonly forgetAll: () => Promise<void>
   /** Writes what is queued; resolves once every operation made so far has finished. */
   readonly settled: () => Promise<void>
 }
@@ -74,6 +79,8 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
   const maxChunks = bounds.chunks ?? MAX_KEPT_CHUNKS
   const maxUpdates = bounds.updates ?? MAX_KEPT_UPDATES
   const queued = new Map<string, Row>()
+  const seen = new Set<string>()
+  const retired = new Set<string>()
   let clock = 0
   let opened: Promise<IDBDatabase | undefined> | undefined
   /** Every operation runs after the one before it, so a forget never overtakes a write it was made after. */
@@ -168,6 +175,20 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
     })
   }
 
+  const touch = (partition: string): void => {
+    seen.delete(partition)
+    seen.add(partition)
+    while (seen.size > MAX_SEEN) seen.delete(seen.values().next().value as string)
+  }
+  const retire = (partitions: Iterable<string>): void => {
+    for (const partition of partitions) {
+      seen.delete(partition)
+      retired.delete(partition)
+      retired.add(partition)
+    }
+    while (retired.size > MAX_RETIRED) retired.delete(retired.values().next().value as string)
+  }
+
   const later = (): void => {
     if (queued.size >= FLUSH_ROWS) { void flush(); return }
     timer ??= setTimeout(() => { timer = undefined; void flush() }, FLUSH_MS)
@@ -175,12 +196,14 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
 
   return {
     put (partition, address, bytes) {
-      if (!ADDRESS.test(address) || partition === '' || bytes.length > MAX_CHUNK_BYTES) return
+      if (!ADDRESS.test(address) || partition === '' || bytes.length > MAX_CHUNK_BYTES || retired.has(partition)) return
+      touch(partition)
       queued.set(`${partition}\n${address}`, { partition, address, bytes: new Uint8Array(bytes) })
       later()
     },
     async get (partition, address) {
       if (!ADDRESS.test(address)) return undefined
+      touch(partition)
       const waiting = queued.get(`${partition}\n${address}`)
       if (waiting !== undefined) return new Uint8Array(waiting.bytes)
       return await run<Uint8Array | undefined>(undefined, async (database) => {
@@ -198,7 +221,8 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
       })
     },
     async putUpdate (partition, feed, index, chunk) {
-      if (partition === '' || chunk.length > MAX_SOC_BYTES) return
+      if (partition === '' || chunk.length > MAX_SOC_BYTES || retired.has(partition)) return
+      touch(partition)
       await run<void>(undefined, async (database) => {
         const transaction = database.transaction(UPDATES, 'readwrite')
         const done = finished(transaction)
@@ -234,6 +258,7 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
     },
     async forget (partitions) {
       const gone = new Set(partitions.filter((partition) => partition !== ''))
+      retire(gone)
       for (const [id, row] of queued) if (gone.has(row.partition)) queued.delete(id)
       await run<void>(undefined, async (database) => {
         const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
@@ -242,6 +267,18 @@ export function createKeptStore (name: string, factory: IDBFactory = indexedDB, 
           transaction.objectStore(CHUNKS).delete(spaceRange(partition))
           transaction.objectStore(UPDATES).delete(spaceRange(partition))
         }
+        await done
+      })
+    },
+    async forgetAll () {
+      retire([...seen])
+      queued.clear()
+      if (timer !== undefined) { clearTimeout(timer); timer = undefined }
+      await run<void>(undefined, async (database) => {
+        const transaction = database.transaction([CHUNKS, UPDATES], 'readwrite')
+        const done = finished(transaction)
+        transaction.objectStore(CHUNKS).clear()
+        transaction.objectStore(UPDATES).clear()
         await done
       })
     },
@@ -301,5 +338,11 @@ export class KeptChunkMemory implements BlockMemory, KeptFeedUpdates {
   forget (partitions: readonly string[]): void {
     for (const partition of partitions) this.memory.forget(partition)
     void this.store.forget(partitions)
+  }
+
+  /** Drops everything kept for every space, in memory and in the store. Never rejects. */
+  forgetAll (): void {
+    this.memory.forgetAll()
+    void this.store.forgetAll()
   }
 }

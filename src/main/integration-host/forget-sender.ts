@@ -24,10 +24,10 @@ export const MAX_LEDGER_PRINCIPALS = 1024
 export const COMPACT_AFTER = 4096
 
 /**
- * Sends one message of at most `MAX_FORGET_PARTITIONS` stamps to a live host. It returns true, or a promise that settles true, only once the host's page has handled them; false, or a
- * promise that settles false, when it could not be sent, the host exited first, or no handler was there to receive them.
+ * Sends one message of at most `MAX_FORGET_PARTITIONS` stamps to a live host, or with `cleared` the one message that says every stamp is retired and names none. It returns true, or a promise
+ * that settles true, only once the host's page has handled them; false, or a promise that settles false, when it could not be sent, the host exited first, or no handler was there to receive them.
  */
-export type ForgetSend = (spaces: readonly string[]) => boolean | Promise<boolean>
+export type ForgetSend = (spaces: readonly string[], cleared?: true) => boolean | Promise<boolean>
 
 /** What a ledger holds: for each integration, the stamps it was handed, which of them it may hold data under, and the ones it still has to be told are retired. */
 export interface LedgerState {
@@ -35,6 +35,8 @@ export interface LedgerState {
   /** The stamps of `handed` the integration may hold data under; none when the ledger has no such stamp. */
   readonly kept?: Readonly<Record<string, readonly string[]>>
   readonly owed: Readonly<Record<string, readonly string[]>>
+  /** The integrations that still have to be told every stamp is retired (the person cleared cached data); none when the ledger has no such record. */
+  readonly owedAll?: readonly string[]
 }
 
 /** A stamp handed to an integration, as one line a ledger can append. */
@@ -63,7 +65,11 @@ export interface ForgetSender {
   readonly attach: (principal: Principal, send: ForgetSend) => () => void
   /** The browser retired `spaces`: every integration that was handed one hears of those it was handed. */
   readonly retired: (spaces: readonly string[]) => void
-  /** The browser cleared what it kept about the sites visited: every space ever handed to any integration is retired. */
+  /**
+   * The browser cleared what it kept about the sites visited, and replaced what every stamp is made with: every space ever handed to any integration is retired, the ones this sender holds
+   * a record of told one by one, and each integration that was handed one, or whose host runs, is told that all are, so it drops what it kept under a stamp this sender lost, trimmed or never held.
+   * That is owed to each of them, asleep or not running, until its host's page received it.
+   */
   readonly retiredAll: () => void
   /** Whether some integration has still to be told `space` is retired: a space that is, is not handed to a site again. */
   readonly owes: (space: string) => boolean
@@ -98,6 +104,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   const loaded = ledger?.load()
   const handedTo = held(loaded?.handed ?? {}, loaded?.kept)
   const owed = owedFrom(loaded?.owed ?? {})
+  const owedAll = new Set<Principal>((loaded?.owedAll ?? []) as readonly Principal[])
   while (handedTo.size > MAX_LEDGER_PRINCIPALS) handedTo.delete(handedTo.keys().next().value as Principal)
   const live = new Map<Principal, Set<ForgetSend>>()
   let sinceWhole = 0
@@ -115,7 +122,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     }
     for (const [principal, spaces] of owed) owing[principal] = [...spaces]
     try {
-      ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: owing })
+      ledger.save({ handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: owing, ...(owedAll.size === 0 ? {} : { owedAll: [...owedAll] }) })
     } catch {
       // Told of at this run's retirements all the same.
     }
@@ -132,7 +139,14 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     }
   }
 
-  function deliver (send: ForgetSend, spaces: readonly string[]): boolean | Promise<boolean> {
+  function deliver (send: ForgetSend, spaces: readonly string[], cleared?: true): boolean | Promise<boolean> {
+    if (cleared === true) {
+      try {
+        return send([], true)
+      } catch {
+        return false
+      }
+    }
     const results: Array<boolean | Promise<boolean>> = []
     for (let at = 0; at < spaces.length; at += MAX_FORGET_PARTITIONS) {
       let result: boolean | Promise<boolean>
@@ -162,14 +176,15 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     if (owing.size === 0) owed.delete(principal)
   }
 
-  /** Sends `spaces` to each of `sends` and settles them when every one has handled them; the ledger is written when the answers come, if they come after the call. */
-  function tell (principal: Principal, sends: Iterable<ForgetSend>, spaces: readonly string[]): boolean {
-    const answers = [...sends].map((send) => deliver(send, spaces))
+  /** Sends `spaces`, or with `cleared` the clear that names none, to each of `sends` and settles what was owed when every one has handled it; the ledger is written when the answers come, if they come after the call. */
+  function tell (principal: Principal, sends: Iterable<ForgetSend>, spaces: readonly string[], cleared?: true): boolean {
+    const answers = [...sends].map((send) => deliver(send, spaces, cleared))
     if (answers.length === 0 || answers.some((answer) => answer === false)) return false
-    if (answers.every((answer) => answer === true)) { settle(principal, spaces); return true }
+    const settled = (): void => { if (cleared === true) owedAll.delete(principal); else settle(principal, spaces) }
+    if (answers.every((answer) => answer === true)) { settled(); return true }
     void Promise.all(answers).then((all) => {
       if (!all.every(Boolean)) return
-      settle(principal, spaces)
+      settled()
       write()
     }, () => {})
     return true
@@ -212,7 +227,10 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       senders.add(send)
       live.set(principal, senders)
       const missed = owed.get(principal)
-      if (missed !== undefined && missed.size > 0 && tell(principal, [send], [...missed])) write()
+      let told = missed !== undefined && missed.size > 0 && tell(principal, [send], [...missed])
+      // The clear after the stamps it follows: what a host dropped for each stamp it held is dropped again for every other, before any call it answers.
+      if (owedAll.has(principal) && tell(principal, [send], [], true)) told = true
+      if (told) write()
       return () => {
         const current = live.get(principal)
         current?.delete(send)
@@ -223,7 +241,11 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       retire(spaces)
     },
     retiredAll () {
+      // Whoever was handed a stamp, whose host runs or who is still owed one, is owed the clear; it is written down with the stamps `retire` owes, before anything is sent.
+      for (const principal of [...handedTo.keys(), ...live.keys(), ...owed.keys()]) owedAll.add(principal)
       retire([...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps]))])
+      for (const principal of [...owedAll]) tell(principal, live.get(principal) ?? [], [], true)
+      write()
     },
     owes (space) {
       for (const spaces of owed.values()) if (spaces.has(space)) return true

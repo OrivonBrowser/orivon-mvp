@@ -108,8 +108,8 @@ function loadable (records: readonly NameRecord[]): NameRecord | undefined {
   return records.find((r) => LOADABLE.has(r.pointer.kind))
 }
 
-/** What `createIpfsGatherer` makes: a gatherer that can also drop the blocks it kept for one partition. */
-export type IpfsGatherer = DataGatherer & { readonly forget: (partition: string) => void }
+/** What `createIpfsGatherer` makes: a gatherer that can also drop the blocks it kept for one partition, or for every one. */
+export type IpfsGatherer = DataGatherer & { readonly forget: (partition: string) => void, readonly forgetAll: () => void }
 
 export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer {
   const local = options.localNode === true
@@ -150,6 +150,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
   return {
     id: 'ipfs',
     forget: (partition) => { cache.forget(partition) },
+    forgetAll: () => { cache.forgetAll() },
     supports: (records) => loadable(records) !== undefined,
     async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
       const fetch = fetchFor(partition)

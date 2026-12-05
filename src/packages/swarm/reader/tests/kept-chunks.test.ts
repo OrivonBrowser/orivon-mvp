@@ -27,7 +27,7 @@ const recordFor = (reference: string): NameRecord => ({ type: 'contenthash', poi
 /** A page's `localStorage`, which a restart of the reader keeps. */
 function pageStorage (): IndexStorage & { readonly items: Map<string, string> } {
   const items = new Map<string, string>()
-  return { items, getItem: (key) => items.get(key) ?? null, setItem: (key, value) => { items.set(key, value) }, removeItem: (key) => { items.delete(key) } }
+  return { items, getItem: (key) => items.get(key) ?? null, setItem: (key, value) => { items.set(key, value) }, removeItem: (key) => { items.delete(key) }, key: (at) => [...items.keys()][at] ?? null, get length () { return items.size } }
 }
 
 /** A node that has none of the chunks and answers nothing else, counting what it is asked. */

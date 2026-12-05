@@ -149,6 +149,12 @@ export class BlockCache implements BlockMemory {
     }
   }
 
+  /** Drops every block kept, whatever its partition: the stamps they were kept under are all retired. */
+  forgetAll (): void {
+    this.blocks.clear()
+    this.bytes = 0
+  }
+
   share (partition: string, key: string, start: StartFetch): SharedFetch {
     const id = `${partition}\n${key}`
     const existing = this.inFlight.get(id)

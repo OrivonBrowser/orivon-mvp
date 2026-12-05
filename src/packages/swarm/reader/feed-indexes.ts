@@ -15,7 +15,7 @@ const MAX_OPEN_SPACES = 256
 const MAX_RETIRED_SPACES = 1024
 
 /** The part of a page's `localStorage` the indexes use. */
-export type IndexStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+export type IndexStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
 
 /** A store over `storage` (a page's `localStorage`) under `key`: a value that is not an index is ignored, and a failed write is not an error. */
 function storedFeedIndexes (storage: Pick<Storage, 'getItem' | 'setItem'>, key: string, limit: number): FeedIndexStore {
@@ -58,12 +58,16 @@ export interface PartitionedFeedIndexes {
   readonly of: (space: string) => FeedIndexStore
   /** Drops every index seen in each of `spaces`, from storage and from memory. Nothing here throws. */
   readonly forget: (spaces: readonly string[]) => void
+  /** Drops every index seen in any space, from storage and from memory, and puts nothing back for a space opened before: the browser cleared what every stamp is made with. Nothing here throws. */
+  readonly forgetAll: () => void
 }
 
 /** The indexes of each space under the key `feed-indexes/<space>` of `storage`. A retired space's store keeps nothing from then on: the browser never names a retired space again. */
 export function partitionedFeedIndexes (storage: IndexStorage): PartitionedFeedIndexes {
   const open = new Map<string, FeedIndexStore>()
   const retired = new Set<string>()
+  /** Counts the clears: a store made before the latest one holds and takes nothing, so a mount still running for a space of before puts nothing back. */
+  let cleared = 0
   const keyOf = (space: string): string => `${KEY}/${space}`
   try {
     // The one key every space shared before each had its own: it names feeds no retirement could reach.
@@ -74,9 +78,11 @@ export function partitionedFeedIndexes (storage: IndexStorage): PartitionedFeedI
   /** The store of `space`, which holds and takes nothing once the space is retired, so a mount still running for it puts nothing back. */
   const make = (space: string): FeedIndexStore => {
     const inner = storedFeedIndexes(storage, keyOf(space), MAX_FEEDS_PER_SPACE)
+    const born = cleared
+    const live = (): boolean => !retired.has(space) && born === cleared
     return {
-      highest: (owner, topic) => retired.has(space) ? undefined : inner.highest(owner, topic),
-      record: (owner, topic, index) => { if (!retired.has(space)) inner.record(owner, topic, index) }
+      highest: (owner, topic) => live() ? inner.highest(owner, topic) : undefined,
+      record: (owner, topic, index) => { if (live()) inner.record(owner, topic, index) }
     }
   }
   return {
@@ -99,6 +105,22 @@ export function partitionedFeedIndexes (storage: IndexStorage): PartitionedFeedI
         } catch {
           // Storage that refuses a removal holds nothing the page can still read as another space's.
         }
+      }
+    },
+    forgetAll: () => {
+      cleared++
+      open.clear()
+      retired.clear()
+      try {
+        const prefix = `${KEY}/`
+        const names: string[] = []
+        for (let at = 0; at < storage.length; at++) {
+          const name = storage.key(at)
+          if (name !== null && name.startsWith(prefix)) names.push(name)
+        }
+        for (const name of names) storage.removeItem(name)
+      } catch {
+        // Storage that refuses it holds nothing this page reads as a space's.
       }
     }
   }

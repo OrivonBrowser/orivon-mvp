@@ -24,6 +24,12 @@ function recordsOf (value: unknown, limit: number): Record<string, string[]> {
   return records
 }
 
+/** The integrations a record says are owed the clear: names of the length the host admits, at most as many as a ledger holds. */
+function namesOf (value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return (value as unknown[]).filter((name): name is string => typeof name === 'string' && name.length > 0 && name.length <= MAX_PRINCIPAL).slice(0, MAX_LEDGER_PRINCIPALS)
+}
+
 /** What a line of stamps handed after the first one says, or nothing for a line that is not one. */
 function noteOf (line: string): LedgerNote | undefined {
   try {
@@ -46,22 +52,23 @@ function folded (state: LedgerState, notes: readonly LedgerNote[]): LedgerState 
     handed[principal] = [...(handed[principal] ?? []).filter((held) => held !== space), space].slice(-(MAX_HANDED + MAX_KEPT))
     if (keeping) kept[principal] = [...(kept[principal] ?? []).filter((held) => held !== space), space].slice(-MAX_KEPT)
   }
-  return { handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: state.owed }
+  return { handed, ...(Object.keys(kept).length === 0 ? {} : { kept }), owed: state.owed, ...(state.owedAll === undefined ? {} : { owedAll: state.owedAll }) }
 }
 
 /** The ledger kept in the file at `path`. */
 export function fileLedger (path: string): ForgetLedger {
-  const whole = (state: LedgerState): string => JSON.stringify({ version: VERSION, handed: state.handed, ...(state.kept === undefined || Object.keys(state.kept).length === 0 ? {} : { kept: state.kept }), owed: state.owed })
+  const whole = (state: LedgerState): string => JSON.stringify({ version: VERSION, handed: state.handed, ...(state.kept === undefined || Object.keys(state.kept).length === 0 ? {} : { kept: state.kept }), owed: state.owed, ...(state.owedAll === undefined || state.owedAll.length === 0 ? {} : { owedAll: state.owedAll }) })
   return {
     load: (): LedgerState => {
       try {
         const [first, ...later] = readFileSync(path, 'utf8').split('\n')
         const parsed: unknown = JSON.parse(first ?? '')
         if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== VERSION) return { handed: {}, owed: {} }
-        const { handed, kept, owed } = parsed as { handed?: unknown, kept?: unknown, owed?: unknown }
+        const { handed, kept, owed, owedAll } = parsed as { handed?: unknown, kept?: unknown, owed?: unknown, owedAll?: unknown }
         const keptRecords = recordsOf(kept, MAX_KEPT)
+        const clears = namesOf(owedAll)
         const notes = later.map(noteOf).filter((note): note is LedgerNote => note !== undefined)
-        return folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), owed: recordsOf(owed, MAX_OWED) }, notes)
+        return folded({ handed: recordsOf(handed, MAX_HANDED + MAX_KEPT), ...(Object.keys(keptRecords).length === 0 ? {} : { kept: keptRecords }), owed: recordsOf(owed, MAX_OWED), ...(clears.length === 0 ? {} : { owedAll: clears }) }, notes)
       } catch {
         return { handed: {}, owed: {} }
       }
