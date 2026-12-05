@@ -675,7 +675,8 @@ describe('a Crypto and an Address list', () => {
   })
 
   it('refuse a coin the build cannot hold them to', async () => {
-    expect((await itemOf(crypto(['BTC_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
+    expect((await itemOf(crypto(['XMR_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
+    expect((await itemOf(crypto(['BTC_0_1']))).refusals).toEqual([])
     expect((await itemOf(list(['XMR_0_1']))).refusals.map((refusal) => refusal.code)).toEqual(['wallet-coin'])
   })
 
