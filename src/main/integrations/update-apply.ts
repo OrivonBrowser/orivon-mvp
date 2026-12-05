@@ -258,7 +258,10 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
     try {
       deps.integrations.grants.putAll(before)
     } catch (error) {
-      console.warn(`[integrations] the records of ${origin} were not put back: ${String(error)}`)
+      // The records still hold what the update wrote while the rows, the ledger and the files went back: nothing may run from that, so each stops in memory, as a stop whose record cannot be written does.
+      console.warn(`[integrations] the records of ${origin} were not put back, so their integrations are stopped: ${String(error)}`)
+      for (const record of before) deps.integrations.grants.forceStopped(record.principal)
+      noteProblem({ area: 'integration', summary: 'An update that failed could not put the earlier records of an integration back, so the integration is stopped until it is removed and added again.', code: 'update-records-not-put-back', detail: `${String(before.length)} record(s)` })
     }
   }
   const unsaved = (): ApplyResult => failed('Orivon could not save the change, so the integrations were not updated.')
@@ -324,8 +327,9 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     before.push(held)
     after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id), update.offered.read.manifest.version))
   }
-  keepBefore(before)
+  // Kept only once the write is made: a write that threw changed nothing, so there is nothing to put back, and nothing to stop if the put-back cannot be written either.
   deps.integrations.grants.putAll(after)
+  keepBefore(before)
   let rowsBefore: Parameters<Parameters<IntegrationsService['change']>[0]>[0] | undefined
   const changed = deps.integrations.change((rows) => {
     rowsBefore ??= rows

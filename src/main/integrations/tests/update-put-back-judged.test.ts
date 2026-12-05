@@ -193,3 +193,54 @@ describe('the stop an undone update leaves, and who can lift it', () => {
     expect(up.relaunch).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('an update that fails and whose records cannot be put back', () => {
+  /** The write of the update's own records is made; the one that puts the earlier ones back is refused. */
+  async function setUpRefusing () {
+    const set = await setUp()
+    const real = set.made.integrations.grants.putAll.bind(set.made.integrations.grants)
+    let writes = 0
+    set.made.integrations.grants.putAll = (grants) => { writes += 1; if (writes > 1) throw new Error('the disk refused'); real(grants) }
+    return set
+  }
+
+  it('stops the integration in memory, tells the log and the report, and stays stopped when the person presses Accept over rows that went back', async () => {
+    const { made, update, deps } = await setUpRefusing()
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    const written: string[] = []
+    const spy = vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { written.push(String(line)) })
+    try {
+      expect(await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(made.integrations.grants.stopped().has(principal)).toBe(true)
+    expect(made.integrations.grants.get(principal)?.stopped).toBeUndefined()
+    expect(row(made)?.state).toBe('off')
+    expect(written.some((line) => line.includes('were not put back, so their integrations are stopped'))).toBe(true)
+    expect(noted).toHaveLength(1)
+    expect(noted[0]).toMatchObject({ area: 'integration', code: 'update-records-not-put-back', detail: '1 record(s)' })
+    // The rows went back to the earlier declaration while the record kept the update's: Accept does not run the one over the other.
+    const up = updatesRig(made)
+    made.asked.length = 0
+    made.script.press = 1
+    expect(await up.updates.review(idOf(made))).toEqual({ outcome: 'kept-off' })
+    expect(made.asked.map((question) => question.title)).toEqual(['Trade stays off'])
+    expect(made.integrations.grants.stopped().has(principal)).toBe(true)
+    expect(up.relaunch).not.toHaveBeenCalled()
+  })
+
+  it('stops nothing when the update\'s own write was refused: the records never changed', async () => {
+    const { made, update, deps } = await setUp()
+    made.integrations.grants.putAll = () => { throw new Error('the disk refused') }
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      expect(await applyUpdate(deps, update, yes(update), ORIGIN)).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(made.integrations.grants.stopped().has(principal)).toBe(false)
+    expect(row(made)?.state).not.toBe('off')
+  })
+})
