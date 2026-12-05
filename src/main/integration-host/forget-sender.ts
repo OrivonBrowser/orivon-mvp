@@ -278,8 +278,8 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       retire(spaces)
     },
     retiredAll () {
-      // Every host of whoever was handed a stamp, whose host runs or who is still owed one, is owed the clear; it is written down with the stamps `retire` owes, before anything is sent.
-      for (const host of [...[...handedTo.keys()].flatMap(hostsOf), ...live.keys(), ...owed.keys()]) owedAll.add(host)
+      // Every host of whoever was handed a stamp or has had an instance on a tunnel's route, whose host runs or who is still owed one, is owed the clear; it is written down with the stamps `retire` owes, before anything is sent.
+      for (const host of [...[...handedTo.keys(), ...instances.keys()].flatMap(hostsOf), ...live.keys(), ...owed.keys()]) owedAll.add(host)
       retire([...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps]))])
       for (const host of [...owedAll]) tell(host, live.get(host) ?? [], [], true)
       write()

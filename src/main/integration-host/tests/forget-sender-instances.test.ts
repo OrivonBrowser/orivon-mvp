@@ -84,6 +84,26 @@ describe('a retirement owed to the hosts of one integration', () => {
     expect(woken.told).toEqual([['one'], 'all'])
   })
 
+  it('owes a clear to an instance of an integration the sender holds no stamp of any more, so what that instance kept under a stamp the sender lost is dropped when it next runs', () => {
+    const sender = createForgetSender()
+    const own = host()
+    const instance = host()
+    const endOwn = sender.attach(SWARM, own.send)
+    const endInstance = sender.attach(SWARM, instance.send, 'nym')
+    sender.handed(SWARM, 'one')
+    sender.retired(['one'])
+    endOwn()
+    endInstance()
+    // Nothing is handed to the integration and nothing is owed to either host: the record of the instance is the only thing left of it.
+    sender.retiredAll()
+    const wokenInstance = host()
+    const wokenOwn = host()
+    sender.attach(SWARM, wokenInstance.send, 'nym')
+    sender.attach(SWARM, wokenOwn.send)
+    expect(wokenInstance.told).toEqual(['all'])
+    expect(wokenOwn.told).toEqual(['all'])
+  })
+
   it('keeps the instances of an integration to a bound, so a tunnel changing never makes it grow', () => {
     const path = fresh()
     const sender = createForgetSender(fileLedger(path))
