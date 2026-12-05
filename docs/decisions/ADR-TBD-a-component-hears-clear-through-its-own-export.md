@@ -17,7 +17,9 @@ again at its next start if it did not return. It drops everything it kept for an
 it holds on its own account. A component that does not export it is told every stamp it was handed that the browser still holds a record of, and every
 one its host document was handed since it started, 64 at a time, through `forgetting`, as a Delete tells them. It cannot be
 told a stamp the browser lost or trimmed, and a host that sleeps through a Clear with more stamps than the browser keeps
-owed for one host is told the clear alone. The integration's row says so.
+owed for one host is told the clear alone. The browser shows no note of it on the row of an integration that works, and writes one line of
+counts to its log for the report each time a Delete or a Clear could not be told in full. An export of `forgetting` or `clearing` that was not
+transpiled as asynchronous is read as missing at load, with one log line: the component still loads and serves its calls.
 
 The browser never wipes a component's own files at Clear.
 
@@ -51,13 +53,16 @@ exporting it. The component is the only party that knows which of its data is pe
   functions transpiled as asynchronous (`--async-exports`), since the Worker calls them as it calls `provider.call`.
 - The host side is the component host of `@orivon/shim` (its Worker calls the export, one entry at a time, and a running
   background instance is stopped for the erasure and started again after it) and `src/preload/component-forgetting.ts` (it
-  registers `onForget` and settles the browser's ack on the call's return). A failure acknowledges nothing, so the stamps stay owed.
+  registers `onForget` and settles the browser's ack on the call's return). A failure acknowledges nothing, so the stamps stay owed. The
+  stop of the background instance for an erasure is told to its supervisor as no ending of the component's own, so no strike counts against the host, and no
+  instance starts while an erasure runs or waits.
 - The package stays `orivon:integration@0.1.0`: a component's imports and exports are matched by their versioned name, so a
   new interface in the same version is read by name where it exists and never reached where it does not, while a new
   package version would stop every built component matching.
-- A component is handed no stamp unless the host passes `call-context.partition` to it, which the shim's Worker does not do in this build.
+- A component is handed the stamp of the site a call serves in its `call-context.partition`, and a call that serves no site carries none: what a
+  component keeps under no stamp is its own, and no Delete or `forgetting` reaches it.
 
 ## Reversibility
 
 - **Cost to reverse:** moderate: a component built with the export would carry an export the browser no longer calls.
-- **What would make us revisit:** the owner choosing to wipe a component's storage at Clear (Q-COMPONENT-CLEAR, option B).
+- **What would make us revisit:** the owner choosing to wipe a component's storage at Clear, which this decision leaves provisional.
