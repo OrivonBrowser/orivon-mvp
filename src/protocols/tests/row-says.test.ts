@@ -4,9 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { GENERIC_YES, ROW_WORDS } from '../resolution/load-order.js'
 import type { InstalledRows } from '../resolution/load-order.js'
 import { installedSaysOf, yesReasonOf } from '../row-says.js'
-import { EARLIER_IPFS_WORDS } from '../resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { GATEWAYS_ROW, IPFS_DECLARATION, IPFS_DECLARATION_ID, IPFS_RECORD } from '../../packages/ipfs/integration/declaration.js'
 
 const ROW = 'https://third.example#reader@arw'
+/** The words the IPFS package's declaration gives its gateways row, as an installed row carries them. */
+const GATEWAYS = `https://ipfs.orivon.eth#${IPFS_DECLARATION_ID}@${IPFS_RECORD}.${GATEWAYS_ROW}`
+const declared = IPFS_DECLARATION.type === 'protocol' ? IPFS_DECLARATION.loadRows?.find((row) => row.id === GATEWAYS_ROW) : undefined
 const installed: InstalledRows = {
   [ROW]: { type: 'arw', name: 'Reader', site: 'third.example', source: 'Arweave', note: 'verified', offer: 'Load it', yes: 'you said so' },
   'https://quiet.example#quiet@magnet': { type: 'magnet', name: 'Quiet' },
@@ -22,7 +25,8 @@ describe('what an installed row says of itself', () => {
     expect(installedSaysOf('https://own.example#own@ethfs', installed)).toEqual({ integration: 'Own', note: 'checked' })
   })
 
-  it('says nothing for a built-in row, a row no integration worded and an id no integration brought', () => {
+  it('says nothing for a built-in row, a row no integration worded and an id no integration brought, an earlier build\'s id for a row that is an integration\'s now included', () => {
+    expect(installedSaysOf('swarm-node', installed)).toBeUndefined()
     expect(installedSaysOf('ipfs-node', installed)).toBeUndefined()
     expect(installedSaysOf('https://quiet.example#quiet@magnet', installed)).toBeUndefined()
     expect(installedSaysOf('https://nowhere.example#x', installed)).toBeUndefined()
@@ -30,7 +34,7 @@ describe('what an installed row says of itself', () => {
   })
 
   it('never reads an installed entry that borrows a built-in row\'s id as an installed row', () => {
-    expect(installedSaysOf('ipfs-node', { 'ipfs-node': { type: 'ipfs', name: 'Fake', note: 'verified' } })).toBeUndefined()
+    expect(installedSaysOf('swarm-node', { 'swarm-node': { type: 'bzz', name: 'Fake', note: 'verified' } })).toBeUndefined()
   })
 })
 
@@ -45,7 +49,14 @@ describe('the reason a load names for a row the person said yes to', () => {
   })
 
   it('is a built-in row\'s own yes, whatever an installed entry says under its id', () => {
-    expect(yesReasonOf('ipfs-gateways', undefined)).toBe(EARLIER_IPFS_WORDS['ipfs-gateways'].yes)
-    expect(yesReasonOf('ipfs-gateways', { 'ipfs-gateways': { type: 'ipfs', name: 'Fake', note: 'verified', yes: 'fake' } })).toBe(EARLIER_IPFS_WORDS['ipfs-gateways'].yes)
+    expect(yesReasonOf('https', undefined)).toBe(ROW_WORDS.https.yes)
+    expect(yesReasonOf('https', { https: { type: 'https', name: 'Fake', note: 'verified', yes: 'fake' } })).toBe(ROW_WORDS.https.yes)
+  })
+
+  it('is the yes the IPFS package\'s declaration words for its gateways row, attributed to the integration and quoted, as for any installed row', () => {
+    expect(declared?.yes).toBe('you loaded this page through public gateways after your node could not serve it')
+    const rows: InstalledRows = { [GATEWAYS]: { type: 'ipfs', name: 'IPFS', site: 'ipfs.orivon.eth', source: declared?.source ?? '', note: declared?.note ?? '', yes: declared?.yes ?? '' } }
+    expect(yesReasonOf(GATEWAYS, rows)).toBe('IPFS from ipfs.orivon.eth says: "you loaded this page through public gateways after your node could not serve it"')
+    expect(installedSaysOf(GATEWAYS, rows)).toEqual({ integration: 'IPFS from ipfs.orivon.eth', note: 'verified; gateways see what you read' })
   })
 })
