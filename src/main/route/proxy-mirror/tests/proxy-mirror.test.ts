@@ -9,6 +9,7 @@ import { ANSWER_EVERY_MS, createProxyMirror, PROBE_FRESH_MS, READ_EVERY_MS, STAR
 import type { MirrorPass, ProxyMirror, ProxyMirrorDeps } from '../proxy-mirror.js'
 import type { SystemSettings } from '../settings-source.js'
 import { namesVerifierHost } from '../../verifier-name-guard.js'
+import { setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged } from '../../system-proxy.js'
 
 const MANUAL: SystemSettings = { kind: 'manual', proxyRules: 'http=proxy.test:3128;https=proxy.test:3128', exceptions: ['localhost', '*.corp.test'] }
 const MOVED: SystemSettings = { kind: 'manual', proxyRules: 'http=proxy.test:3129;https=proxy.test:3129', exceptions: ['localhost', '*.corp.test'] }
@@ -55,7 +56,7 @@ interface World {
   asked: string[]
 }
 
-function setup (options: { read?: boolean, held?: boolean, settings?: SystemSettings } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
+function setup (options: { read?: boolean, held?: boolean, settings?: SystemSettings, changed?: () => void } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
   const settings = options.settings ?? MANUAL
   const world: World = { settings, truth: settings, corrupt: () => undefined, nextReads: [], reads: 0, sets: [], applied: 0, applyClean: true, order: [], checkConfig: undefined, hang: false, hangCheck: false, gates: {}, systemSays: () => undefined, onApply: () => {}, asked: [] }
   const lines: string[] = []
@@ -92,6 +93,7 @@ function setup (options: { read?: boolean, held?: boolean, settings?: SystemSett
         return answer(config.proxyRules ?? '', (config.proxyBypassRules ?? '').split(';'), url)
       }
     },
+    ...(options.changed === undefined ? {} : { changed: options.changed }),
     apply: async () => {
       world.order.push('apply')
       world.applied += 1
@@ -598,6 +600,39 @@ describe('the probe: whether Chromium answers DIRECT for ordinary addresses wher
     await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
     expect(mirror.status()).toEqual(detecting('not-direct'))
     mirror.stop()
+  })
+
+  it('is told to whoever reads the system\'s answer about a proxy when it changes with nothing to apply: none to detect, then the probe going from DIRECT to a proxy', async () => {
+    let says = 'DIRECT'
+    const question = vi.fn(async () => says)
+    setSystemProxyProbe(question)
+    const { mirror, world } = setup({ settings: { kind: 'none' }, changed: () => { systemProxyChanged() } })
+    try {
+      systemProxyAppliesNow()
+      await vi.advanceTimersByTimeAsync(0)
+      await mirror.start()
+      await vi.advanceTimersByTimeAsync(0)
+      const asked = question.mock.calls.length
+      expect(systemProxyAppliesNow(), 'no proxy, and nothing to apply').toBe(false)
+      const applied = world.applied
+
+      world.settings = DETECTING
+      world.truth = DETECTING
+      await mirror.refresh()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(question.mock.calls.length, 'the settings now say to look for a script: the answer is asked again').toBe(asked + 1)
+
+      says = 'PROXY wpad.test:3128'
+      world.systemSays = () => says
+      await mirror.refresh()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(question.mock.calls.length, 'the probe went from DIRECT to a proxy: asked again').toBe(asked + 2)
+      expect(systemProxyAppliesNow(), 'the proxy is read before any socket opens').toBe(true)
+      expect(world.applied, 'the sessions stay on the system\'s config throughout').toBe(applied)
+    } finally {
+      mirror.stop()
+      setSystemProxyProbe(undefined)
+    }
   })
 
   it('is not part of the status for any settings but detection', async () => {

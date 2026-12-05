@@ -384,7 +384,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       await retryApply()
       return answers
     }
-    answersQuietUntil = inputs === lastInputs && answers !== lastAnswers ? Date.now() + ANSWERS_QUIET_MS : 0
+    const inputsMoved = inputs !== lastInputs
+    answersQuietUntil = !inputsMoved && answers !== lastAnswers ? Date.now() + ANSWERS_QUIET_MS : 0
     lastInputs = inputs
     lastAnswers = answers
     lastRouting = routing
@@ -409,6 +410,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       taken = await applyOnce()
       // A sign-in moved the sessions meanwhile and said so.
       if (applied !== outcome.config) return answers
+    } else if (inputsMoved) {
+      deps.changed?.()
     }
     publish()
     return answers

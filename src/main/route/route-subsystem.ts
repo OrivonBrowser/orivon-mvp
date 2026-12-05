@@ -273,8 +273,9 @@ export const routeSubsystem: Subsystem = {
       reloadSystem: async () => { await systemProxySession().forceReloadProxyConfig() },
       systemAnswer: async (url) => await systemProxySession().resolveProxy(url),
       check: { set: async (config) => { await systemCheckSession().setProxy(config) }, answer: async (url) => await systemCheckSession().resolveProxy(url) },
-      // The mirror applies a config when it saw the computer's settings change (or the router move): the answer a network node's host leaves by is asked again then, not when something next reads it, and once more after
-      // the answer's age whatever the first says, since Chromium's own session may not have read the change yet.
+      // The mirror says so when a pass's inputs moved (the settings, a script's text, the router's lists, the probe), and when it applies a config: the answer a network node's host leaves by is asked again then, not when something next
+      // reads it, and once more after the answer's age whatever the first says, since Chromium's own session may not have read the change yet. A pass that saw nothing move says nothing.
+      changed: () => { systemProxyChanged() },
       apply: async () => { systemProxyChanged(); return await routes.controller.systemChanged() },
       routing: nameRouting, environment: process.env,
       bridgePort: () => integrationFronts.bridge()?.port, developerHosts: () => devEthNames().names,
