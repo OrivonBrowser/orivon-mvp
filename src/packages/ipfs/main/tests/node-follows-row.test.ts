@@ -14,6 +14,7 @@ import { createIntegrationsService } from '../../../../main/integrations/integra
 import type { IntegrationsService } from '../../../../main/integrations/integrations-service.js'
 import { migrateLoadOrder } from '../../../../main/integrations/migrate-load-order.js'
 import { builtinEnv, seedBuiltins } from '../../../../main/integrations/seed-builtins.js'
+import { INSTALLED_FILE, INTEGRATIONS_DIR } from '../../../../main/integrations/stored-file.js'
 import { IPFS_CARRIES, IPFS_NODE_ROW, IPFS_PACKET_ORIGIN, installIpfsPacket } from '../../../../main/integrations/tests/ipfs-packet.test-helpers.js'
 import { grantFor, installed, nodeDeclaration, profile } from '../../../../main/integrations/tests/support.js'
 import type { Integration } from '../../../../contracts/index.js'
@@ -146,7 +147,7 @@ describe('the IPFS node runs only while the person\'s node row is on', () => {
     setPersonsRow(service, 'off')
     const listeners: Array<() => void> = []
     const messages: string[] = []
-    const refusing: NodeRowRegistry = { entries: () => service.entries(), revocationOf: () => undefined, change: () => ({ ok: false, reason: 'not-saved' }), onChange: (listener) => { listeners.push(listener); return () => {} } }
+    const refusing: NodeRowRegistry = { entries: () => service.entries(), revocationOf: () => undefined, blockedFiles: () => [], change: () => ({ ok: false, reason: 'not-saved' }), onChange: (listener) => { listeners.push(listener); return () => {} } }
     followNodeRow(refusing, IPFS_PACKET_ORIGIN, memoryOwnedOffs(), (message) => { messages.push(message) })
     for (const listener of listeners) listener()
     expect(messages).toHaveLength(1)
@@ -386,6 +387,28 @@ describe('the follower puts back only the rows it switched Off itself, each to t
     setPersonsRow(service, 'off')
     setPersonsRow(service, 'on')
     expect(nodeStates(service)).toEqual(['off', 'off'])
+  })
+
+  it('keeps its marks while the registry cannot be used, so the person\'s On is put back at the next start that can read it', () => {
+    // Premise: a list that cannot be read gives no rows, which says nothing of the rows being gone; only a registry that was read and does not hold a row says the row is gone.
+    const dir = profile()
+    const first = restart(dir)
+    addNode(first)
+    installIpfsPacket(first)
+    setPersonsRow(first, 'off')
+    expect(nodeStates(first)).toEqual(['off', 'off'])
+    const list = join(dir, INTEGRATIONS_DIR, INSTALLED_FILE)
+    const readable = readFileSync(list)
+    writeFileSync(list, '{ not json', 'utf8')
+    const unusable = restart(dir)
+    expect(unusable.blockedFiles(), 'the premise: the list is blocked, and the node\'s rows are not in the registry').toContain(INSTALLED_FILE)
+    expect(nodeStates(unusable)).toEqual([])
+    expect(JSON.parse(readFileSync(join(dir, OWNED_OFFS_FILE), 'utf8')).rows, 'both marks stand').toHaveLength(2)
+    writeFileSync(list, readable)
+    const next = restart(dir)
+    expect(nodeStates(next)).toEqual(['off', 'off'])
+    setPersonsRow(next, 'on')
+    expect(nodeStates(next), 'the rows it switched Off go back').toEqual(['on', 'on'])
   })
 
   it('reads the record as it was written, with the state each row was in, and a file that holds anything else as nothing', () => {
