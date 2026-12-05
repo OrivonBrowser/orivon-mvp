@@ -30,7 +30,8 @@ export interface ShownDocument {
   readonly servedBy?: ServingIntegration
   /**
    * Whether the integration that served the document was free of the cap its rating puts on a page, asked once, when the answer that began the load arrived, and never again for this
-   * document: a rating that moves afterwards changes nothing a shown document records. Present only for a document of an unchecked HTTPS answer that a claimed scheme's integration served.
+   * document. A grant given while the document is shown is recorded `checked`, the strict record, when this is true or the integration is free of the cap at the grant (`loaded-under-origin.ts`); a rating that
+   * falls afterwards never turns it into the waiver. Present only for a document of an unchecked HTTPS answer that a claimed scheme's integration served.
    */
   readonly uncappedAtLoad?: Promise<boolean>
 }

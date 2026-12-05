@@ -18,12 +18,16 @@ function documentShownBy (id: number, origin: string): ShownDocument | undefined
 }
 
 /**
- * What a document the tab shows is recorded as: the word it loaded under, with one rule on top. An integration judged Web3 vouches for what it serves, so a grant given while a page of a claimed
- * scheme is shown is given under a checked load when the integration that served it was free of the cap its rating puts on a page when the document loaded (`uncappedAtLoad`, asked once, at the load), and the hold
- * asks about it once an integration the cap binds serves the page, whether the person switched rows or the row updated. A rating that moves after the load changes nothing here; the next load takes it. Any other load is as it was said.
+ * What a document the tab shows is recorded as: the word it loaded under, with one rule on top. `checked` is the strict record: a grant recorded `checked` is asked about again on every later load nobody checked, and one
+ * recorded `unchecked-https` is waived over https (`held-code-grants.ts`'s `seenUnchecked`); the record gates nothing on the page that is showing. An integration judged Web3 vouches for what it serves, so a grant given
+ * while a page of a claimed scheme is shown is recorded `checked` when the integration that served it was free of the cap its rating puts on a page when the document loaded (`uncappedAtLoad`, asked once, at the load) or is
+ * free of it now, and the hold then asks about it once an integration the cap binds serves the page, whether the person switched rows or the row updated. Only a grant given while that integration was capped at both is
+ * waived. Any other load is as it was said.
  */
 async function recordedUnder (document: ShownDocument): Promise<GivenUnder> {
-  return document.under === 'unchecked-https' && document.uncappedAtLoad !== undefined && await document.uncappedAtLoad ? 'checked' : document.under
+  if (document.under !== 'unchecked-https') return document.under
+  if (document.uncappedAtLoad !== undefined && await document.uncappedAtLoad) return 'checked'
+  return await recordedUnderNow(document.origin, document.under, document.servedBy?.row)
 }
 
 /** What a page of a claimed scheme is recorded as when no document of a tab is known: as the mount that serves it says now, since no load recorded anything. `served` is the integration that served it. */

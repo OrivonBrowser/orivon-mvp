@@ -129,9 +129,25 @@ describe('a code grant given while the serving integration was judged Web3', () 
     grants.push({ code: SIGN, group: 'sign', grantedAt: 1, givenUnder: await loadedUnderOrigin(PAGE, page.id) } as CodeGrant)
     expect(source.holds(PAGE), 'seen over https; a weaker transport and a node are still asked about').toEqual(['http', 'node'])
   })
+
+  it('is recorded checked for a grant given after the integration was judged though the page loaded capped, so a later load nobody checked asks about it', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const grants: CodeGrant[] = []
+    const { source, judge } = holdWith(grants)
+    judge(undefined)
+    const page = opened(`${PAGE}/`, 'unchecked-https')
+    await new Promise((resolve) => setTimeout(resolve, 0)) // the question the load asked is answered, capped, before the verdict comes
+    judge({ level: 4, by: 'Attila' })
+    const under = await loadedUnderOrigin(PAGE, page.id)
+    expect(under, 'capped at the load, uncapped at the grant').toBe('checked')
+    grants.push({ code: SIGN, group: 'sign', grantedAt: 1, givenUnder: under } as CodeGrant)
+    expect(source.holds(PAGE), 'while it is judged Web3 nothing is held').toEqual([])
+    judge(undefined)
+    expect(source.holds(PAGE), 'a silent update the provider has not judged serves the page over https').toEqual(['https', 'http', 'node'])
+  })
 })
 
-// A document keeps the word it loaded under: whether its integration was capped by its rating is asked once, when the document loads, and a rating that moves afterwards widens or narrows nothing.
+// A document is recorded checked when its integration was uncapped when the document loaded or is at the grant: checked is the record a later load nobody checked asks about again, so a rating that moves is never read toward the waiver.
 describe('a claimed scheme\'s page keeps what its load recorded when the rating moves', () => {
   /** A hold whose answer for the row is `capped` now, and the `capped` the test changes. */
   function rated (capped: boolean) {
@@ -141,19 +157,20 @@ describe('a claimed scheme\'s page keeps what its load recorded when the rating 
     return { state, lowers }
   }
 
-  it('stays unchecked-https when the rating rises after the document loaded, and the next load is the one that takes the rise', async () => {
+  it('is unchecked-https while the integration is capped at the load and at the grant, and checked once the rating has risen by the grant, as a load after the rise is', async () => {
     BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const { state } = rated(true)
     const page = opened(`${PAGE}/`, 'unchecked-https')
+    expect(await loadedUnderOrigin(PAGE, page.id), 'capped at the load and still capped at the grant').toBe('unchecked-https')
     state.capped = false
-    expect(await loadedUnderOrigin(PAGE, page.id), 'the same document, after the rating rose').toBe('unchecked-https')
+    expect(await loadedUnderOrigin(PAGE, page.id), 'the same document, after the rating rose').toBe('checked')
 
     documentLoads.received(page as never, `${PAGE}/other`, 'unchecked-https')
     page.emit('did-navigate', {}, `${PAGE}/other`)
     expect(await loadedUnderOrigin(PAGE, page.id), 'a load that started after the rise').toBe('checked')
   })
 
-  it('stays checked when the rating falls after the document loaded: a grant is not narrowed from the word it was given under either', async () => {
+  it('stays checked when the rating falls after the document loaded: the record is never moved toward the waiver', async () => {
     BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const { state } = rated(false)
     const page = opened(`${PAGE}/`, 'unchecked-https')
