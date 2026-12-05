@@ -49,7 +49,10 @@ const hubs = new WeakMap<StandardsService, ChannelHub>()
 
 const senders = new WeakMap<StandardsService, ForgetSender>()
 
-/** The sender of what the browser retired to the hosts started for `standards`: a removal tells it the integration is gone, so nothing is owed to it any more, and whether a stamp is still owed can be asked of it. */
+/**
+ * The sender of what the browser retired to the hosts started for `standards`: a removal tells it the integration is gone, so nothing is owed to it any more. `owes` is read by tests alone: the browser's own refusal
+ * of a stamp still owed is `unowedPartitionOf`, which asks the sender directly.
+ */
 export const hostedForgetsOf = (standards: StandardsService): Pick<ForgetSender, 'released' | 'owes'> | undefined => senders.get(standards)
 
 /** The channels of the hosts started for `standards`: an install tests a node through one, and a test build asks a host directly rather than through the router. */

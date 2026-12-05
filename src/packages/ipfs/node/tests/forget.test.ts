@@ -1,7 +1,7 @@
 // What the node's page lets go of for a space the browser retired: a node that cannot be asked leaves the space pending in the page's own storage, and it is let go of when the node is held or
 // healthy, or at the page's next start.
 import { describe, expect, it } from 'vitest'
-import { createForget } from '../forget.js'
+import { createForget, forgetHandler, storeEmptiedAfter } from '../forget.js'
 import type { ForgetDeps } from '../forget.js'
 import { MAX_KEPT_SPACES, createKeptSpaces } from '../kept-spaces.js'
 import { memoryList } from './memory-list.test-helpers.js'
@@ -351,5 +351,46 @@ describe('the spaces the node page writes down before the browser stops owing th
     gate?.()
     await sweeping
     expect(pending.stored).toEqual([OTHER])
+  })
+})
+
+describe('what the node page gives the browser to call at a retirement, and at a clear', () => {
+  it('waits for the carry of an earlier node to end before the store is deleted, and deletes it whether the carry succeeded or failed', async () => {
+    for (const ending of ['resolves', 'rejects'] as const) {
+      const events: string[] = []
+      let end: () => void = () => {}
+      const carry = new Promise<void>((resolve, reject) => { end = ending === 'resolves' ? resolve : () => { reject(new Error('the carry failed')) } })
+      const empty = storeEmptiedAfter(carry, async () => { events.push('deleted') })
+      const emptied = empty()
+      await Promise.resolve()
+      expect(events).toEqual([])
+      end()
+      await emptied
+      expect(events, ending).toEqual(['deleted'])
+    }
+  })
+
+  it('deletes the store at a clear the browser calls, whatever the lists hold, and answers once the lists are empty', async () => {
+    const held = node({ [SPACE]: ['cid1'] })
+    held.state.up = false
+    const pending = storage()
+    const events: string[] = []
+    const forget = createForget({ emptyStore: storeEmptiedAfter(Promise.resolve(), async () => { events.push('deleted') }), keeps: held.keeps, reader: held.reader, pending })
+    await forget.record([SPACE])
+    const handler = forgetHandler(forget)
+    await expect(handler([], true)).resolves.toBeUndefined()
+    expect(events).toEqual(['deleted'])
+    expect(held.state.forgotAll).toBe(1)
+    expect(pending.stored).toEqual([])
+  })
+
+  it('throws, so the browser keeps owing it, when the store could not be deleted at a clear or the spaces could not be written down', async () => {
+    const held = node({})
+    const failing = createForget({ emptyStore: storeEmptiedAfter(Promise.resolve(), async () => { throw new Error('the store is locked') }), keeps: held.keeps, reader: held.reader, pending: storage() })
+    await expect(forgetHandler(failing)([], true)).rejects.toThrow('the clear could not be finished')
+    const unwritable = storage()
+    unwritable.breakWrites = true
+    const refusing = createForget({ emptyStore: noStore, keeps: held.keeps, reader: held.reader, pending: unwritable })
+    await expect(forgetHandler(refusing)([SPACE])).rejects.toThrow('the retired spaces could not be written down')
   })
 })

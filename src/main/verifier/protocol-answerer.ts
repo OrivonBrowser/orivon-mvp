@@ -124,7 +124,13 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, handed }: Pro
       } else if (asked.fn === 'mount') {
         if (asked.partition !== message.partition) return { ok: false, code: 'denied' }
         const stamp = asked.partition
-        if (stamp !== '' && handed !== undefined) hostAsked = async (route) => { if (route === undefined || isTunnelKind(route)) await handed(provider, stamp, route) }
+        // A route no host runs on records nothing, and the throw refuses the call before it is sent: a stamp is never left unrecorded for a host that may be told no more of it.
+        if (stamp !== '' && handed !== undefined) {
+          hostAsked = async (route) => {
+            if (route !== undefined && !isTunnelKind(route)) throw new Error('the host asked is on a route no host runs on')
+            await handed(provider, stamp, route)
+          }
+        }
         args = [scheme, asked.name, asked.partition]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)

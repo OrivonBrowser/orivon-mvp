@@ -3,7 +3,7 @@
 // and they leave it only when the node let go of everything it held there, so
 // a node that cannot be asked (it is not up yet, or answers badly) leaves them pending and they are let go of when it next can be: after the page's node is held, and after the next health
 // check that passes (`retry`). A page that was closed first reads them at its next start. A clear retires every space at once and is not that: the node's store is deleted (`clear-store.ts`) and both lists
-// are written empty, whatever they held and whether the node answers. Nothing here throws: what the handler throws is dropped.
+// are written empty, whatever they held and whether the node answers. Only the handler the page gives the browser throws (`forgetHandler`), when it could not record, so the browser keeps owing it.
 import type { DurableList } from './durable-list.js'
 import type { Keeps } from './keep.js'
 import type { KeptSpaces } from './kept-spaces.js'
@@ -139,5 +139,24 @@ export function createForget (deps: ForgetDeps): Forget {
       await retry()
     },
     retry
+  }
+}
+
+/**
+ * What the page gives `onForget`: it answers only once what the browser retired is written down, or at a clear once the store is deleted and both lists are empty (`record`), and throws when it is not, so the browser
+ * keeps owing it and tells the page again. What is let go of one by one then runs in the background (`retry`).
+ */
+export function forgetHandler (forget: Pick<Forget, 'record' | 'retry'>): (spaces: readonly string[], cleared?: boolean) => Promise<void> {
+  return async (spaces, cleared) => {
+    if (!await forget.record(spaces, cleared)) throw new Error(cleared === true ? 'the clear could not be finished' : 'the retired spaces could not be written down')
+    void forget.retry()
+  }
+}
+
+/** Deletes the node's store with `empty` once `carry`, the copy of an earlier node's files into this storage, has ended, whether it succeeded or failed: the copy writes into the store a clear is to delete, and it is not left running over it. */
+export function storeEmptiedAfter (carry: Promise<unknown>, empty: () => Promise<void>): () => Promise<void> {
+  return async () => {
+    await carry.catch(() => {})
+    await empty()
   }
 }

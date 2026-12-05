@@ -374,6 +374,19 @@ describe('the spaces a mount hands a provider', () => {
     expect(handed).toEqual([['space-a', 'nym'], ['space-b', undefined], ['space-c', undefined]])
   })
 
+  it('are told to no host when the provider names a route no host runs on, and the call it was waiting to send is refused', async () => {
+    const handed: Array<[string, string | undefined]> = []
+    let reached = false
+    const answerer = createProtocolAnswerer({
+      call: async (_principal, _code, _fn, _args, options) => { await options.hostAsked?.('not-a-tunnel'); reached = true; return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
+      providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
+      handed: (_provider, space, route) => { handed.push([space, route]) }
+    })
+    expect((await answerer.answer(mount({ route: 'nym' }), 1)).ok).toBe(false)
+    expect(handed).toEqual([])
+    expect(reached).toBe(false)
+  })
+
   it('are told to no host when the provider asked none, and a call that hands no space is given no way to say one', async () => {
     const handed: string[] = []
     const seen: Array<boolean> = []
