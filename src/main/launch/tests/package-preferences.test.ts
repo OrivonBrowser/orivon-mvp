@@ -7,26 +7,31 @@ import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_PREFERENCE_BYTES, PACKAGE_PREFERENCES_DIR, copyPackagePreferences } from '../package-preferences.js'
 
-const after = vi.hoisted(() => ({ lstat: undefined as ((path: string) => void) | undefined, caseless: false }))
+const after = vi.hoisted(() => ({ lstat: undefined as ((path: string) => void) | undefined, create: undefined as ((path: string) => void) | undefined, caseless: false }))
 vi.mock('node:fs', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs')>()
+  /** The entry of `path`'s folder that `path` names on a disk that does not tell `A.json` from `a.json`. */
+  const folded = (path: unknown): unknown => {
+    if (!after.caseless || typeof path !== 'string' || real.existsSync(path)) return path
+    const entry = real.existsSync(dirname(path)) ? real.readdirSync(dirname(path)).find((each) => each.toLowerCase() === basename(path).toLowerCase()) : undefined
+    return entry === undefined ? path : join(dirname(path), entry)
+  }
   return {
     ...real,
-    lstatSync: ((...args: Parameters<typeof real.lstatSync>) => { const stat = real.lstatSync(...args); after.lstat?.(String(args[0])); return stat }) as typeof real.lstatSync,
-    // A blocking open of a pipe with no writer never returns, which in a unit would hang the worker: it is refused here as what it would be.
+    lstatSync: ((...args: Parameters<typeof real.lstatSync>) => { const stat = real.lstatSync(folded(args[0]) as string, args[1] as never); after.lstat?.(String(args[0])); return stat }) as typeof real.lstatSync,
     openSync: ((...args: Parameters<typeof real.openSync>) => {
       const [path, flags] = args
+      // A blocking open of a pipe with no writer never returns, which in a unit would hang the worker: it is refused here as what it would be.
       if (typeof path === 'string' && real.statSync(path, { throwIfNoEntry: false })?.isFIFO() === true && (Number(flags) & real.constants.O_NONBLOCK) === 0) throw new Error('the open would block on a pipe')
-      return real.openSync(...args)
-    }) as typeof real.openSync,
-    // A disk that does not tell `A.json` from `a.json`: an exclusive create of a name finds the one that differs only in case already there.
-    writeFileSync: ((...args: Parameters<typeof real.writeFileSync>) => {
-      const [path, , options] = args
-      if (after.caseless && typeof path === 'string' && typeof options === 'object' && options?.flag === 'wx' && real.readdirSync(dirname(path)).some((entry) => entry.toLowerCase() === basename(path).toLowerCase())) {
-        throw Object.assign(new Error(`EEXIST: file already exists, open '${path}'`), { code: 'EEXIST' })
+      if (flags === 'wx' && typeof path === 'string') {
+        after.create?.(path)
+        // A disk that does not tell `A.json` from `a.json`: an exclusive create of a name finds the one that differs only in case already there.
+        if (after.caseless && real.readdirSync(dirname(path)).some((entry) => entry.toLowerCase() === basename(path).toLowerCase())) {
+          throw Object.assign(new Error(`EEXIST: file already exists, open '${path}'`), { code: 'EEXIST' })
+        }
       }
-      return real.writeFileSync(...args)
-    }) as typeof real.writeFileSync
+      return real.openSync(...args)
+    }) as typeof real.openSync
   }
 })
 
@@ -60,6 +65,7 @@ beforeEach(() => {
   mkdirSync(join(from, PACKAGE_PREFERENCES_DIR), { recursive: true })
   mkdirSync(into)
   after.lstat = undefined
+  after.create = undefined
   after.caseless = false
 })
 afterEach(() => { rmSync(root, { recursive: true, force: true }) })
@@ -113,6 +119,20 @@ describe('copying the packages\' preference files', () => {
     copyPackagePreferences(from, into, ['A.json', 'a.json'])
     expect(readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'A.json'), 'utf8')).toBe('{"a":1}')
     expect(readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'), 'utf8')).toBe('{"a":2}')
+  })
+
+  it.skipIf(diskIgnoresCase)('refuses a name whose file this copy did not make, though a name of it in another case was written: it is told by the file and not by the name', () => {
+    const folder = join(from, PACKAGE_PREFERENCES_DIR)
+    writeFileSync(join(folder, 'A.json'), '{"a":1}')
+    writeFileSync(join(folder, 'a.json'), '{"a":2}')
+    const planted = join(into, PACKAGE_PREFERENCES_DIR, 'a.json')
+    after.create = (path) => {
+      if (path !== planted) return
+      after.create = undefined
+      writeFileSync(planted, 'planted')
+    }
+    expect(() => { copyPackagePreferences(from, into, ['A.json', 'a.json']) }).toThrow(/EEXIST/)
+    expect(readFileSync(planted, 'utf8')).toBe('planted')
   })
 
   it('still refuses a file already in the session\'s folder, which is a real collision', () => {

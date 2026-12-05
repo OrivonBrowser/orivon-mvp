@@ -3,7 +3,7 @@
 // and only those are carried, so a file that is no preference (a key, an identity, a history, a list of sites the person visited) is never copied into a session that carries it away from
 // the profile. The session reads its copy and the profile's file is never written from it. A listed file that cannot be carried (a link, a folder, one over the bound) refuses the private
 // window: a session that started without it would read the package's default where the person chose otherwise. Plain Node.
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** The folder of a profile's directory that holds the packages' preference files. */
@@ -40,22 +40,46 @@ export function copyPackagePreferences (from: string, into: string, names: reado
     throw error
   }
   const target = join(into, PACKAGE_PREFERENCES_DIR)
-  // The names written, in lower case: on a disk that does not tell `A.json` from `a.json` two listed names are one file, and the second finds what the first wrote.
-  const written = new Set<string>()
-  let made = false
+  // The files this copy made, by device and inode: on a disk that does not tell `A.json` from `a.json` two listed names are one file, and the second finds the file the first made. Told by the file
+  // and not by its name, so a file that was not made here is never taken for one that was.
+  const made = new Set<string>()
+  let folderMade = false
   for (const name of names) {
     const bytes = readPreference(join(source, name), name)
     if (bytes === undefined) continue
     // Made once, and not recursively: a session's directory is fresh and holds no such folder, and one that exists (a link to somewhere else included) refuses the window rather than receive the files.
-    if (!made) mkdirSync(target, { mode: 0o700 })
-    made = true
+    if (!folderMade) mkdirSync(target, { mode: 0o700 })
+    folderMade = true
+    const path = join(target, name)
     try {
-      writeFileSync(join(target, name), bytes, { flag: 'wx', mode: 0o600 })
+      made.add(createFile(path, bytes))
     } catch (error) {
-      // Only a file this copy made itself is no collision; anything else already in the session's folder refuses the window.
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !written.has(name.toLowerCase())) throw error
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !isOneMade(path, made)) throw error
     }
-    written.add(name.toLowerCase())
+  }
+}
+
+/** Creates `path` new, never over a file or through a link, and writes `bytes` into it. Which file it made is returned as its device and inode. */
+function createFile (path: string, bytes: Buffer): string {
+  const fd = openSync(path, 'wx', 0o600)
+  try {
+    for (let at = 0; at < bytes.length;) at += writeSync(fd, bytes, at, bytes.length - at)
+    return identityOf(fstatSync(fd, { bigint: true }))
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** A file by its device and inode. A file system that gives no inode (zero) gives no identity, so no file is taken for one made here on its account. */
+const identityOf = (stat: { readonly dev: bigint, readonly ino: bigint }): string => stat.ino === 0n ? 'none' : `${String(stat.dev)}:${String(stat.ino)}`
+
+/** Whether the file at `path`, which exists, is one this copy made. */
+function isOneMade (path: string, made: ReadonlySet<string>): boolean {
+  try {
+    const found = identityOf(lstatSync(path, { bigint: true }))
+    return found !== 'none' && made.has(found)
+  } catch {
+    return false
   }
 }
 

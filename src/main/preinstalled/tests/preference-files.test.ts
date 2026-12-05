@@ -25,6 +25,7 @@ describe('the preference files the listings name', () => {
     const names = preferenceFilesOf()
     expect(names).toContain(NODE_SETTINGS_FILE)
     expect(names.length).toBeLessThanOrEqual(MAX_PREFERENCE_FILES)
+    expect(new Set(names.map((name) => name.toLowerCase())).size, 'no two names are equal ignoring case: the copy cannot tell them apart on a disk that does not').toBe(names.length)
     const dir = mkdtempSync(join(tmpdir(), 'orivon-preference-files-'))
     try {
       mkdirSync(join(dir, 'from', PACKAGE_PREFERENCES_DIR), { recursive: true })
