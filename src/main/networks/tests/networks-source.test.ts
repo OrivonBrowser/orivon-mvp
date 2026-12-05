@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LOAD_ORDER, moveRow, setMode } from '../../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER as BUILTIN_ORDER, moveRow, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
@@ -10,7 +10,20 @@ import { integrationNotes } from '../../integrations/integration-problems.js'
 import { createNetworksSource, isNetworkId, switchSetting } from '../networks-source.js'
 import type { NetworksEnv, ProcessMetric } from '../networks-source.js'
 import type { IntegrationFacts } from '../networks-view.js'
-import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+
+/**
+ * The load order as `NetworksEnv.loadOrder` speaks it: the IPFS node's and the gateways' rows under the two ids the card reads, which the runner's `asEarlierRows` gives the
+ * rows of the IPFS package when it hands the view the order. `source` sets them as the one-choice IPFS switch does: `node` has the node On and the gateways asking, `gateways`
+ * the node Off and the gateways On.
+ */
+function withIpfsSource (rows: readonly LoadRow[], source: 'node' | 'gateways'): LoadRow[] {
+  const modes = source === 'node' ? { 'ipfs-node': 'on', 'ipfs-gateways': 'ask' } as const : { 'ipfs-node': 'off', 'ipfs-gateways': 'on' } as const
+  const present = rows.some((row) => row.id === 'ipfs-node') && rows.some((row) => row.id === 'ipfs-gateways')
+  const full: LoadRow[] = present ? [...rows] : [...rows.slice(0, 1), { id: 'ipfs-node', mode: 'on' }, ...rows.slice(1, 2), { id: 'ipfs-gateways', mode: 'ask' }, ...rows.slice(2)]
+  return full.map((row) => row.id === 'ipfs-node' || row.id === 'ipfs-gateways' ? { id: row.id, mode: modes[row.id] } : row)
+}
+
+const DEFAULT_LOAD_ORDER: readonly LoadRow[] = withIpfsSource(BUILTIN_ORDER, 'node')
 
 interface Rig {
   readonly env: NetworksEnv

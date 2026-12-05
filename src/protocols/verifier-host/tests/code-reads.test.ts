@@ -311,7 +311,7 @@ describe('an IPFS read for a principal\'s code, with the person\'s node chosen',
   })
 
   it('reads the gateways as the person chose when the node row is Off', async () => {
-    const { host, gw } = await started({}, {}, withIpfsSource(ipfsOrder('off', 'on'), 'gateways'))
+    const { host, gw } = await started({}, {}, ipfsOrder('off', 'on'))
     const read = await get(host, { path: 'docs/b.txt' })
     expect(read.ok && text(read.bytes)).toBe('bee')
     expect(gw.requests.length).toBeGreaterThan(0)

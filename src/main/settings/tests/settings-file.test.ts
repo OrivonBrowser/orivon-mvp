@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { SETTINGS } from '../schema.js'
 import { everywhereBeforeReady, readSettingBeforeReady, retiredFromFile, settingsFileProblem, settingsFromFile } from '../settings-file.js'
-import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 let dir: string
 let file: string
@@ -42,12 +42,13 @@ describe('settingsFromFile', () => {
   })
 
   describe('the retired load order and IPFS source', () => {
-    const gatewaysOrder = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    /** The order text an earlier build wrote for the gateways as the IPFS source: its two rows under the ids those builds gave them, which `parseLoadOrder` hands to the packages' carries. */
+    const gatewaysOrder = 'owner:on ipfs-node:off swarm-node:on ipfs-gateways:on https:on http:off'
     const read = (values: Record<string, unknown>) => settingsFromFile({ version: 2, values })
     const retired = (values: Record<string, unknown>) => retiredFromFile({ version: 2, values })
 
     it('keeps the order verbatim apart from the settings, and never counts it as refused', () => {
-      const own = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'node').reverse())
+      const own = encodeLoadOrder(withIpfsRows(DEFAULT_LOAD_ORDER, 'node').reverse())
       expect(read({ 'web3.loadOrder': own, 'appearance.theme': 'dark' })).toEqual({ overrides: new Map([['appearance.theme', 'dark']]), dropped: 0 })
       expect(retired({ 'web3.loadOrder': own })).toEqual(new Map([['web3.loadOrder', own]]))
       expect(retired({ 'web3.loadOrder': 'not an order' })).toEqual(new Map([['web3.loadOrder', 'not an order']]))
@@ -66,7 +67,7 @@ describe('settingsFromFile', () => {
     })
 
     it('lets an order the file holds win, the default spelling included', () => {
-      const own = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'node').reverse())
+      const own = encodeLoadOrder(withIpfsRows(DEFAULT_LOAD_ORDER, 'node').reverse())
       expect(retired({ 'web3.ipfsSource': 'gateways', 'web3.loadOrder': own }).get('web3.loadOrder')).toBe(own)
       expect(retired({ 'web3.ipfsSource': 'gateways', 'web3.loadOrder': encodeLoadOrder(DEFAULT_LOAD_ORDER) }).get('web3.loadOrder')).toBe(encodeLoadOrder(DEFAULT_LOAD_ORDER))
     })
