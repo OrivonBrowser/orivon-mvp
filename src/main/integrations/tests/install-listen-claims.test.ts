@@ -1,10 +1,13 @@
 // The loopback ports an integration's page declares to listen on belong to the origin that declared them: an install refuses another origin's declaration of a range that overlaps one the registry holds, before
 // the person is asked, and an origin's own declarations may share a range.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { add } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { buildInstallPlan } from '../install-plan.js'
 import { createInstallRunner } from '../install-runner.js'
+import { applyUpdate } from '../update-apply.js'
+import { installedOf, planUpdate } from '../update-plan.js'
 import { shippedListensOf } from '../../preinstalled/listed.js'
 import type { ListedSite } from '../../preinstalled/listed.js'
 import { isPassingRefusal } from '../run-refusals.js'
@@ -134,6 +137,45 @@ describe('the ranges the packets this build ships declare', () => {
       expect(refusalOf(refused)?.code).toBe('listen-unread')
       expect(made.asked).toEqual([])
       expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    })
+
+    it('say, in the refusal, that reinstalling Orivon repairs its files when trying again does not', async () => {
+      const { run } = installAgainst([unreadPacket('shipped.orivon.eth')], [listening('a', { local: ['1630-1640'] })])
+      expect(refusalOf(await run())?.words).toMatch(/Try again; if it fails again, reinstalling Orivon repairs its files\.$/)
+    })
+
+    it('pass an update of an origin that already holds every range it lists, and refuse one that lists a range it does not hold, while a packet of the build could not be read', async () => {
+      const made = createRig({ site: { integrations: [listening('a', { local: ['1630-1640'] })], files: FILES } })
+      rigs.push(made)
+      const whole = { ...made.deps, nodes, skipRunnableGate: true, shippedListens: async (): Promise<ShippedListens> => ({ origins: new Set<string>(), claims: [] }) }
+      expect(await createInstallRunner(whole).install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#a`] })
+      const hosts = { sleep: vi.fn(async () => {}), end: vi.fn(async () => {}) }
+      const unread = { ...made.deps, nodes, skipRunnableGate: true, shippedListens: shippedListensOf([unreadPacket('shipped.orivon.eth')]), hosts, relaunch: vi.fn(async () => {}) }
+      const planned = async (): Promise<Awaited<ReturnType<typeof planUpdate>>> => {
+        const plan = await buildInstallPlan(unread, { hintedUrl: ORIGIN })
+        if (!plan.ok) throw new Error(plan.refusal.words)
+        return planUpdate(unread, installedOf(made.integrations.entries(), ORIGIN), plan.plan)
+      }
+      // The files change and the range does not: the origin holds it already.
+      made.serve({ version: '1.0.1', files: { 'node.html': '<!doctype html><title>two</title>' } })
+      expect(await applyUpdate(unread, await planned(), new Map(), ORIGIN)).toMatchObject({ ok: true })
+      // A narrower range is held too.
+      made.serve({ version: '1.0.2', integrations: [listening('a', { local: ['1633'] })] })
+      expect(await applyUpdate(unread, await planned(), new Map(), ORIGIN)).toMatchObject({ ok: true })
+      // A range beyond the ones the origin holds is not.
+      made.serve({ version: '1.0.3', integrations: [listening('a', { local: ['1633', '1650'] })] })
+      const refused = await applyUpdate(unread, await planned(), new Map(), ORIGIN)
+      expect(refused).toMatchObject({ ok: false, refusal: { code: 'listen-unread' } })
+      expect(!refused.ok && refused.refusal.words).toMatch(/^Node a was not updated, so nothing of this site was\. Orivon could not read the ports/)
+    })
+
+    it('refuse a new integration that lists a range its origin does not hold, though the origin holds another, while a packet of the build could not be read', async () => {
+      const made = createRig({ site: { integrations: [listening('b', { local: ['1650'] })], files: FILES } })
+      rigs.push(made)
+      expect(made.integrations.change((rows) => add(rows, installed(listening('a', { local: ['1633'] }), READONLY, ORIGIN))).ok).toBe(true)
+      const runner = createInstallRunner({ ...made.deps, nodes, shippedListens: shippedListensOf([unreadPacket('shipped.orivon.eth')]) })
+      expect(refusalOf(await runner.install({ hintedUrl: ORIGIN }))).toMatchObject({ code: 'listen-unread' })
+      expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)).toEqual([`${ORIGIN}#a`])
     })
 
     it('add a declaration from the origin of the packet that could not be read, and one that lists no range, since neither takes a range from a packet of the build', async () => {

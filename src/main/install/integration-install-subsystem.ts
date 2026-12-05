@@ -91,7 +91,7 @@ export const integrationInstallSubsystem: Subsystem = {
     const listed = listedSites()
     publishPreinstalledAdds(ctx, addsOf(listed.packets))
     // The ranges the packets declare to listen on, read when a declaration first lists one and kept once every packet was read: a packet this build ships is never refused by a range from outside the build, and a third party's declaration is refused the ranges the packets claim.
-    const shippedListens = shippedListensOf(listed.packets)
+    const shippedListens = shippedListensOf(listed.packets, undefined, (line) => { console.warn(line) })
     const installDeps = {
       loader,
       integrations,

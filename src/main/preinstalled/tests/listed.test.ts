@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
 import type { Integration } from '../../../contracts/index.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
 import { listSites, listedDeclarations, listedListens, listedSites, pairedNamesOf, shippedListensOf } from '../listed.js'
 import type { ShippedListens } from '../../integrations/listen-claims.js'
@@ -221,6 +223,29 @@ describe('what the packets declare', () => {
     expect('unread' in (await listedListens([listed]))).toBe(false)
   })
 
+  it('say each packet whose files could not be read or did not check, once for each read, with its folder and why, and note it for a report, and say nothing for the packets that were read or that have no files', async () => {
+    const listed = await listedFrom(served(), ['score'])
+    const broken = { site: { ...listed.site, folder: 'broken' }, read: async () => { throw new Error('the files are unreadable') } }
+    const changed = { ...listed, site: { ...listed.site, folder: 'changed', bundleHash: `sha256:${'0'.repeat(64)}` } }
+    const lines: string[] = []
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    try {
+      await listedListens([broken, listed, changed, { site: { ...listed.site, folder: 'nothing' }, read: undefined }], (line) => { lines.push(line) })
+      expect(lines).toHaveLength(2)
+      expect(lines[0]).toMatch(/broken.*the files are unreadable/)
+      expect(lines[1]).toMatch(/changed.*hash to sha256:/)
+      expect(lines.join('\n')).not.toMatch(/nothing|score/)
+      expect(noted.map((problem) => [problem.area, problem.code, problem.detail?.split(':')[0]])).toEqual([['integration', 'packet-unread', 'broken'], ['integration', 'packet-unread', 'changed']])
+      expect(noted.every((problem) => /reinstalling Orivon repairs its files/i.test(problem.summary))).toBe(true)
+      lines.length = 0
+      await listedListens([listed], (line) => { lines.push(line) })
+      expect(lines).toEqual([])
+    } finally {
+      setProblemNoter(() => undefined)
+    }
+  })
+
   it('keep the origin of a packet whose files could not be read among the origins, with none of its ranges, since it is still a packet the build ships', async () => {
     const listed = await listedFrom(served(), ['score'])
     const broken = { site: listed.site, read: async () => { throw new Error('unreadable') } }
@@ -274,5 +299,15 @@ describe('the reader of the packets\' listening ranges an install asks', () => {
     expect(await asked()).toEqual(whole())
     expect(await asked()).toEqual(whole())
     expect(reads).toBe(2)
+  })
+
+  it('says each read of an unread packet where it was asked to, so none is swallowed', async () => {
+    const lines: string[] = []
+    const broken = { site: { address: 'shipped.orivon.eth', folder: 'broken', ids: ['score'], bundleHash: `sha256:${'a'.repeat(64)}`, publisher: PUBLISHER }, read: async () => { throw new Error('the files are unreadable') } }
+    const asked = shippedListensOf([broken], listedListens, (line) => { lines.push(line) })
+    await asked()
+    await asked()
+    expect(lines).toHaveLength(2)
+    expect(lines.every((line) => line.includes('broken'))).toBe(true)
   })
 })

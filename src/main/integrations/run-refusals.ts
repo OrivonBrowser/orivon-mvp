@@ -126,9 +126,14 @@ export const gatewayDeclarationRefused = (name: string, subject: string, why: st
 export const listenDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
   ({ ...refusal('listen-declaration', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
 
-/** The ranges the integrations this build ships declare to listen on could not be read, so a declaration that lists one cannot be checked against them: a later try reads them again. */
+const UNREAD_WHY = 'Orivon could not read the ports the integrations it carries declare to listen on, so it cannot check the ports this one declares. Try again; if it fails again, reinstalling Orivon repairs its files.'
+
+/**
+ * The ranges the integrations this build ships declare to listen on could not be read, so a declaration that lists one cannot be checked against them: a later try reads them again, and files of this build that stay
+ * unreadable are repaired by reinstalling it. The code stays among the passing ones: the only try that counts passing codes, the profile's pre-install, meets it when a read failed at that moment, never for a package the build ships.
+ */
 export const listenRangesUnread = (name: string): RunRefusal =>
-  ({ ...refusal('listen-unread', `${name} was not added. Orivon could not read the ports the integrations it carries declare to listen on, so it cannot check the ports this one declares. Try again.`), update: `${name} was not updated, so nothing of this site was. Orivon could not read the ports the integrations it carries declare to listen on, so it cannot check the ports this one declares. Try again.` })
+  ({ ...refusal('listen-unread', `${name} was not added. ${UNREAD_WHY}`), update: `${name} was not updated, so nothing of this site was. ${UNREAD_WHY}` })
 
 /** The same words for a declaration the chain does not bear out: what the person's node showed of the contract is not what the integration says. */
 export const contractCodeRefused = (name: string, subject: string, why: string): RunRefusal =>

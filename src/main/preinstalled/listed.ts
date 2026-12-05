@@ -11,6 +11,7 @@ import type { Integration } from '../../contracts/index.js'
 import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { listenClaimsOf } from '../integrations/listen-claims.js'
 import type { ShippedListens } from '../integrations/listen-claims.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
@@ -80,11 +81,22 @@ export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAd
   })
 }
 
+/** Where a packet whose files could not be read is said, with its folder and why: the log, unless a caller says otherwise. */
+export type Say = (line: string) => void
+const toLog: Say = (line) => { console.warn(line) }
+const UNREAD_SUMMARY = 'A package this browser carries could not be read, so an integration from outside it that listens on a port is not added or updated until it can be. Reinstalling Orivon repairs its files.'
+
+/** Says that the package of `folder` could not be read for the ports it declares to listen on, in the log and as a note a report can be about. */
+function unreadPacket (folder: string, why: string, say: Say): void {
+  say(`[preinstalled] the package ${folder} was not read for the ports it declares to listen on: ${why}`)
+  noteProblem({ area: 'integration', code: 'packet-unread', summary: UNREAD_SUMMARY, detail: `${folder}: ${why}` })
+}
+
 /**
  * What each of `packets` declares of the integrations its listing names by id, read from its files after the files are checked against the hash the build embedded, with the origin the packet is added from, how many
  * of the packets that have files could not be read or did not check at this moment, and the origins of those packets: a packet that cannot be read is still one the build ships.
  */
-async function declaredByPackets (packets: readonly ListedSite[]): Promise<{ readonly declared: ReadonlyArray<{ readonly origin: string, readonly declarations: readonly Integration[] }>, readonly unread: number, readonly unreadOrigins: readonly string[] }> {
+async function declaredByPackets (packets: readonly ListedSite[], say: Say): Promise<{ readonly declared: ReadonlyArray<{ readonly origin: string, readonly declarations: readonly Integration[] }>, readonly unread: number, readonly unreadOrigins: readonly string[] }> {
   const read = await Promise.all(packets.map(async ({ site, read }) => {
     if (read === undefined) return undefined
     let origin: string | undefined
@@ -92,8 +104,11 @@ async function declaredByPackets (packets: readonly ListedSite[]): Promise<{ rea
       origin = originOf(site)
       const files = await checkSnapshot(site, await read())
       const found = await listedFiles(origin, files)
-      return found.ok ? { origin, declarations: (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) } : { unread: origin }
-    } catch {
+      if (found.ok) return { origin, declarations: (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) }
+      unreadPacket(site.folder, found.reason, say)
+      return { unread: origin }
+    } catch (error) {
+      unreadPacket(site.folder, String(error), say)
       return { unread: origin }
     }
   }))
@@ -114,16 +129,16 @@ async function declaredByPackets (packets: readonly ListedSite[]): Promise<{ rea
  * What the packets declare of the integrations their listings name by id, read from their files after the files are checked against the hash the build embedded. A packet
  * whose files are missing or differ declares nothing here: the run refuses it where it is tried.
  */
-export async function listedDeclarations (packets: readonly ListedSite[]): Promise<readonly Integration[]> {
-  return (await declaredByPackets(packets)).declared.flatMap(({ declarations }) => declarations)
+export async function listedDeclarations (packets: readonly ListedSite[], say: Say = toLog): Promise<readonly Integration[]> {
+  return (await declaredByPackets(packets, say)).declared.flatMap(({ declarations }) => declarations)
 }
 
 /**
  * The ranges the packets declare to listen on, and the origins they are added from, decided from the same declarations; `unread` says how many packets with files could not be read now, and is absent when none.
  * The origin of a packet that could not be read is among the origins: it is still one the build ships, though its ranges are not among the claims.
  */
-export async function listedListens (packets: readonly ListedSite[]): Promise<ShippedListens> {
-  const { declared, unread, unreadOrigins } = await declaredByPackets(packets)
+export async function listedListens (packets: readonly ListedSite[], say: Say = toLog): Promise<ShippedListens> {
+  const { declared, unread, unreadOrigins } = await declaredByPackets(packets, say)
   return {
     origins: new Set([...declared.map(({ origin }) => origin), ...unreadOrigins]),
     claims: declared.flatMap(({ origin, declarations }) => declarations.flatMap((declaration) => listenClaimsOf(declaration, origin))),
@@ -135,10 +150,10 @@ export async function listedListens (packets: readonly ListedSite[]): Promise<Sh
  * The reader of the packets' listening ranges that an install asks: the packets are read at the first install that needs the ranges, and the answer is kept for the rest of the run only when it is whole. A read that
  * rejects, or that left a packet unread, is made again at the next install, so a packet that could not be read once does not leave its ranges unclaimed, or every listening install refused, until the browser restarts.
  */
-export function shippedListensOf (packets: readonly ListedSite[], read: typeof listedListens = listedListens): () => Promise<ShippedListens> {
+export function shippedListensOf (packets: readonly ListedSite[], read: typeof listedListens = listedListens, say: Say = toLog): () => Promise<ShippedListens> {
   let kept: Promise<ShippedListens> | undefined
   return async () => {
-    const reading = kept ?? read(packets)
+    const reading = kept ?? read(packets, say)
     kept = reading
     try {
       const got = await reading

@@ -30,7 +30,7 @@ export function listenClaimsOf (declaration: Integration, origin: string): reado
 export interface ShippedListens {
   readonly origins: ReadonlySet<string>
   readonly claims: readonly ClaimedListen[]
-  /** How many packets with files could not be read when this was read, so their ranges are not among the claims, though their origins are among `origins`; absent when every one was read. A declaration from outside the build that lists a range is refused while this is set. */
+  /** How many packets with files could not be read when this was read, so their ranges are not among the claims, though their origins are among `origins`; absent when every one was read. A declaration from outside the build that lists a range its origin does not hold already is refused while this is set. */
   readonly unread?: number
 }
 
