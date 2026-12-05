@@ -113,7 +113,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       keyOf: (origin: string, route: FetchRoute) => partitionStoreKey(partitionSalt(), partitionOnRoute(route, origin)),
       ...(inFlight === undefined ? {} : { inFlight })
     }),
-    handed: (provider: string, space: string, site?: string) => retiredSpaces.hand(provider, space, site)
+    handed: (provider: string, space: string, site?: string) => retiredSpaces.hand(provider, space, site),
+    log: (line: string) => { console.warn(line) }
   }
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {
@@ -132,8 +133,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     },
     providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope),
     rowOf: (handle, scheme) => protocolRowOf(handle, scheme),
-    ...handing,
-    log: (line) => { console.warn(line) }
+    ...handing
   })
   return {
     ethereumNodes,
