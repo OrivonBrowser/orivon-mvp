@@ -3,20 +3,26 @@ import { LOAD_ORDER_PLACE, ROW_WORDS } from '../../protocols/resolution/load-ord
 import type { LoadedFrom } from '../../main/verifier/name-evidence.js'
 import type { SiteLoading } from '../../main/browsing/site-loading.js'
 import { choiceNote, failedLines, FAILED_SHOWN, hasSecondSource, introText, loadFromRadios, nameWithoutScheme, ORDER_RADIO } from '../site-info/loading-model.js'
-import { EARLIER_IPFS_WORDS } from '../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
+import { GATEWAYS_ROW, IPFS_DECLARATION, IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW } from '../../packages/ipfs/integration/declaration.js'
 
 // The words and the radios of the Load from page; the DOM is covered by test/sites/e2e-site-info-load-from.test.ts.
 
-const loaded = (overrides: Partial<LoadedFrom> = {}): LoadedFrom => ({ row: 'ipfs-node', name: 'IPFS node', text: 'x', tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [], ...overrides })
+/** The IPFS package's node row, as the registry names it and as the page is told its words: an installed row, worded by the package's declaration. */
+const NODE = `https://ipfs.orivon.eth#${IPFS_DECLARATION_ID}@${IPFS_RECORD}.${NODE_ROW}`
+const declaredNode = IPFS_DECLARATION.type === 'protocol' ? IPFS_DECLARATION.loadRows?.find((row) => row.id === NODE_ROW) : undefined
+const PACKAGE_ROWS = { [NODE]: { type: 'ipfs' as const, name: 'IPFS', site: 'ipfs.orivon.eth', ...(declaredNode?.source === undefined ? {} : { source: declaredNode.source }), ...(declaredNode?.note === undefined ? {} : { note: declaredNode.note }), ...(declaredNode?.offer === undefined ? {} : { offer: declaredNode.offer }) } }
+
+const loaded = (overrides: Partial<LoadedFrom> = {}): LoadedFrom => ({ row: NODE, name: 'IPFS node', text: 'x', tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [], ...overrides })
 const loading = (overrides: Partial<SiteLoading> = {}): SiteLoading => ({
   choice: null,
   crossCheck: false,
   candidates: [
-    { row: 'ipfs-node', record: 'ipfs', checks: 'verified', off: false },
+    { row: NODE, record: 'ipfs', checks: 'verified', off: false },
     { row: 'swarm-node', record: 'bzz', checks: 'verified', off: false },
     { row: 'https', record: 'https', checks: 'unchecked', off: true },
     { row: 'http', record: 'http', checks: 'unprotected', off: true }
   ],
+  installed: PACKAGE_ROWS,
   ...overrides
 })
 
@@ -35,10 +41,18 @@ describe('the Load from page words', () => {
 
   it('labels a row by its type and its source, with the record and what the check proves', () => {
     const [, ipfs, , https, http] = loadFromRadios(loading())
-    expect(ipfs?.label).toBe(`${EARLIER_IPFS_WORDS['ipfs-node'].badge} · ${EARLIER_IPFS_WORDS['ipfs-node'].source}`)
+    expect(ipfs?.label, 'the integration worded its row: the source it gave, not only the integration\'s name').toBe("IPFS · Orivon's IPFS node")
     expect(ipfs?.detail).toEqual({ record: 'its content.ipfs record', checks: 'verified', tone: 'ok' })
     expect(https?.detail).toMatchObject({ checks: 'not checked', tone: 'warn' })
     expect(http?.detail).toMatchObject({ checks: 'unprotected', tone: 'danger' })
+  })
+
+  it('tells the two rows one integration brings apart, each by the source its declaration worded', () => {
+    const gateways = IPFS_DECLARATION.type === 'protocol' ? IPFS_DECLARATION.loadRows?.find((row) => row.id === GATEWAYS_ROW) : undefined
+    const GATEWAYS = `https://ipfs.orivon.eth#${IPFS_DECLARATION_ID}@${IPFS_RECORD}.${GATEWAYS_ROW}`
+    const installed = { ...PACKAGE_ROWS, [GATEWAYS]: { type: 'ipfs' as const, name: 'IPFS', site: 'ipfs.orivon.eth', source: gateways?.source ?? '', note: gateways?.note ?? '' } }
+    const radios = loadFromRadios(loading({ candidates: [{ row: NODE, record: 'ipfs', checks: 'verified', off: false }, { row: GATEWAYS, record: 'ipfs', checks: 'verified', off: true }], installed }))
+    expect(radios.map((radio) => radio.label)).toEqual([ORDER_RADIO, "IPFS · Orivon's IPFS node", 'IPFS · Public gateways (off in your order)'])
   })
 
   it('labels a row an installed integration brought by its type and the name its declaration gave, and notes a choice of it in the same words', () => {
@@ -47,12 +61,12 @@ describe('the Load from page words', () => {
     const radios = loadFromRadios(loading({ choice: MIRROR, candidates: [{ row: MIRROR, record: 'ipfs', checks: 'verified', off: false }, { row: 'https://source.example#unlisted', record: 'ipfs', checks: 'verified', off: true }], installed }))
     expect(radios.map((radio) => radio.label)).toEqual([ORDER_RADIO, 'IPFS · Example mirror', 'https://source.example#unlisted (off in your order)'])
     expect(radios[1]?.checked).toBe(true)
-    expect(choiceNote(loaded({ row: 'ipfs-node' }), MIRROR, installed)).toBe('You chose IPFS Example mirror for this site')
+    expect(choiceNote(loaded({ row: NODE }), MIRROR, installed)).toBe('You chose IPFS Example mirror for this site')
     expect(choiceNote(loaded({ row: MIRROR }), MIRROR, installed)).toBe('You chose this source for this site')
   })
 
   it("names the owner's own record the way the Loaded from block does", () => {
-    const [, only] = loadFromRadios(loading({ candidates: [{ row: 'ipfs-node', record: 'contenthash', checks: 'verified', off: false }] }))
+    const [, only] = loadFromRadios(loading({ candidates: [{ row: NODE, record: 'contenthash', checks: 'verified', off: false }] }))
     expect(only?.detail?.record).toBe('Site Owner Default record')
   })
 
@@ -66,7 +80,7 @@ describe('the Load from page words', () => {
   it('needs two sources that can load the site before a second one can be compared', () => {
     expect(hasSecondSource(loading())).toBe(true)
     expect(hasSecondSource(loading({ candidates: [{ row: 'swarm-node', record: 'bzz', checks: 'verified', off: false }] }))).toBe(false)
-    const oneOn = loading({ candidates: [{ row: 'ipfs-node', record: 'ipfs', checks: 'verified', off: false }, { row: 'https', record: 'https', checks: 'unchecked', off: true }] })
+    const oneOn = loading({ candidates: [{ row: NODE, record: 'ipfs', checks: 'verified', off: false }, { row: 'https', record: 'https', checks: 'unchecked', off: true }] })
     expect(hasSecondSource(oneOn)).toBe(false)
     expect(hasSecondSource({ ...oneOn, choice: 'https' })).toBe(true)
   })
@@ -79,7 +93,7 @@ describe('the Loaded from block words', () => {
 
   it('says the person chose the source that loaded the page, and names the source they chose when another loaded it', () => {
     expect(choiceNote(loaded({ row: 'swarm-node' }), 'swarm-node')).toBe('You chose this source for this site')
-    expect(choiceNote(loaded({ row: 'ipfs-node' }), 'swarm-node')).toBe(`You chose ${ROW_WORDS['swarm-node'].name} for this site`)
+    expect(choiceNote(loaded({ row: NODE }), 'swarm-node')).toBe(`You chose ${ROW_WORDS['swarm-node'].name} for this site`)
   })
 
   it('shows the first failed sources, marks those that sent bad data, and counts the rest', () => {
