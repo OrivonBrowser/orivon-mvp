@@ -20,10 +20,10 @@ only the optional one goes when the other is required. The integration gets stri
 | Path | Where |
 |---|---|
 | A site, a catalogue, a store, an `orivon://` or `orvint://` link | `buildInstallPlan` reads each declaration through `itemOf` (`src/main/integrations/install-plan.ts`), which judges the uses with `judgedUses`; the install runner (`install-runner.ts`) offers and grants only `item.uses` |
-| An update | the update plan reads the offered declaration through the same `itemOf` (`update-plan.ts`), so `next.uses` and `next.leftOff` are the install's; `update-apply.ts` grants only what the question showed |
+| An update | the update plan reads the offered declaration through the same `itemOf` (`update-plan.ts`), so `next.uses` and `next.leftOff` are the install's; `update-apply.ts` grants only what the question showed, and takes from the record and the broker every use the new declaration leaves off that an earlier version had been granted, so a use the question says is left off is not held |
 | A folder loaded for testing | `unpacked-install.ts` plans through `buildInstallPlan` and installs through the same runner |
 | A pinned site and a packet the build ships | `src/main/preinstalled/run.ts` installs through the same runner |
-| The entry's switches | `groupRowsOf` (`use-groups.ts`) marks a left-off use as no switch, so the person cannot give afterwards what the install did not |
+| The entry's switches | `groupRowsOf` (`use-groups.ts`) marks a left-off use of an installed integration as no switch, whatever its record holds: the person can take a group of it away and never give one, so a record an earlier version left holding a refused half of a pair cannot turn it on. A built-in came in through no install (the built-in agent's uses are the answer to its first question, so a use it declined is not in its record), and its uses are judged one at a time |
 | A site's own copy of an integration, run on the fly | not left off: `checkDeclaration` refuses the whole declaration, since a run with no install has no question to say what was left out. This is the stricter side |
 
 ## Context
