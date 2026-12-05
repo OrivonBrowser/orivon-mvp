@@ -551,7 +551,7 @@ describe('manifest.integrations: the contracts a name resolver declares', () => 
     ['a member of a read this build lacks', [withFunction({ now: { signature: 'a(bytes32)', args: ['name'], returns: 'address', block: 'latest' } })]],
     ['a shape this build lacks', [withFunction({ shape: 'burn-name' })]],
     ['a part this build lacks', [withFunction({ args: [{ role: 'deadline' }] })]],
-    ['a way to read a name this build lacks', [withFunction({ args: [{ role: 'name', as: 'namehash' }] })]],
+    ['a way to read a name this build lacks', [withFunction({ args: [{ role: 'name', as: 'node' }] })]],
     ['a way to read a value this build lacks', [withFunction({ args: [{ role: 'value', as: 'bytes' }] })]],
     ['a read argument this build lacks', [withFunction({ now: { signature: 'a(bytes32)', args: ['block'], returns: 'address' } })]],
     ['an answer a read cannot be read as', [withFunction({ now: { signature: 'a(bytes32)', args: ['name'], returns: 'uint256' } })]]
@@ -560,6 +560,13 @@ describe('manifest.integrations: the contracts a name resolver declares', () => 
     expect(result.integrations).toEqual([SAMPLES.dashboard])
     expect(result.ignored).toHaveLength(1)
     expect(result.ignored[0]).toMatch(/^integrations\[0\]\.contracts\[0\].*: skipped$/)
+  })
+
+  it('reads a name given as its hash', () => {
+    const declared = withFunction({ args: [{ role: 'name', as: 'namehash' }] })
+    const result = read([resolverWith([declared])])
+    expect(result.ignored).toEqual([])
+    expect(result.integrations).toHaveLength(1)
   })
 
   it('drops a declaration it refuses from a manifest an earlier build pinned, rather than the manifest', () => {

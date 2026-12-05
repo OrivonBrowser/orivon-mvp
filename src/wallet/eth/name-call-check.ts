@@ -14,7 +14,7 @@ export type NameCallRefusal =
   | 'unsupported-chain' | 'bad-address' | 'bad-code-hash' | 'bad-implementation'
   | 'pinned-contract' | 'claimed-by-another' | 'namespace-wildcard' | 'namespace-not-served' | 'namespace-not-ascii'
   | 'signature-not-canonical' | 'claimed-selector' | 'duplicate-selector'
-  | 'arg-without-role' | 'extra-arg' | 'role-used-twice' | 'role-type' | 'namehash-name'
+  | 'arg-without-role' | 'extra-arg' | 'role-used-twice' | 'role-type'
   | 'unknown-shape' | 'shape-misfit' | 'read-missing' | 'read-unneeded' | 'read-misfit' | 'read-not-canonical'
 
 export type NameCallCheck =
@@ -48,10 +48,9 @@ const CODE_HASH = /^0x[0-9a-f]{64}$/
 const NAMESPACE = /^\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 const ROLES: readonly Role[] = ['name', 'key', 'account', 'token', 'value']
 /** The ABI type each way of reading a name or a value needs. */
-const NAME_TYPE: Readonly<Record<string, string>> = { 'label-bytes32': 'bytes32', 'dns-name': 'bytes', 'name-string': 'string' }
+const NAME_TYPE: Readonly<Record<string, string>> = { 'label-bytes32': 'bytes32', namehash: 'bytes32', 'dns-name': 'bytes', 'name-string': 'string' }
 const VALUE_TYPE: Readonly<Record<string, string>> = { address: 'address', text: 'string', contenthash: 'bytes', bytes32: 'bytes32' }
 const FIXED_TYPE: Readonly<Record<string, string>> = { key: 'string', account: 'address', token: 'uint256' }
-const NAMEHASH_SPELLINGS: readonly unknown[] = ['namehash', 'node']
 const NAME_KINDS = Object.keys(NAME_TYPE)
 const VALUE_KINDS = Object.keys(VALUE_TYPE)
 const REF_TYPE: Readonly<Record<string, string>> = { key: 'string', signer: 'address', token: 'uint256' }
@@ -113,7 +112,6 @@ function given (arg: unknown, type: AbiType): { readonly role: Role, readonly gi
   onlyKeys(arg, ['role'], reads ? ['as'] : [])
   let expected = FIXED_TYPE[role]
   if (role === 'name') {
-    if (NAMEHASH_SPELLINGS.includes(arg.as)) refuse('namehash-name')
     expected = own(NAME_TYPE, arg.as)
   } else if (role === 'value') {
     expected = own(VALUE_TYPE, arg.as)

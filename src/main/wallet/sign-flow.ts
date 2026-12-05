@@ -4,7 +4,7 @@
 // (`CryptoProvider.read`), shown under its name, and the rating and the shell's own lines are read from the bytes the Account will
 // hash and from nothing a page said. Nothing is signed for an answer that came after the call ended.
 import { fail } from '../../broker/errors.js'
-import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS } from '../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS } from '../../broker/policy/principal.js'
 import type { AccountRefusal, CipherRequest, CipherResult, SignRequest } from '../../wallet/account.js'
 import { answeredKeysOf } from '../../wallet/answer-check.js'
 import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
@@ -57,6 +57,11 @@ export interface SignFlowDeps {
   readonly strike: (entryId: string, reason: string) => void
   /** Writes a line to the main log, which a report carries; the console's warning when left out. */
   readonly say?: (line: string) => void
+  /**
+   * Told the names a declared name call carries once the person confirmed it and the Account signed it, so what the browser kept of each name (its cached walk and the mount of its site) is dropped and
+   * the next load reads the new record. Left out, nothing is dropped.
+   */
+  readonly nameChanged?: (names: readonly string[]) => void
   readonly now: () => number
 }
 
@@ -243,7 +248,7 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
   const headers: readonly LogHeader[] = 'kind' in work.entry ? [work.entry] : work.entry
   const record = (outcome: SigningLogEntry['outcome']): void => {
     for (const header of headers) {
-      deps.log.append({ ...header, at: deps.now(), principal: WALLET_SERVED_INTERNALS.includes(session.principal) || session.principal === NAMES_PRINCIPAL ? session.root : session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
+      deps.log.append({ ...header, at: deps.now(), principal: WALLET_SERVED_INTERNALS.includes(session.principal) ? session.root : session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
     }
   }
   // What ends the work after Confirm: the call ending, the person's Cancel, or the page leaving. Each says the same to the Account (its signal) and to the page (the refusal that fits).
@@ -339,7 +344,7 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
   }
 }
 
-export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore, explained?: ConfirmExplained, readBy?: ReadBy): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
+export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore, explained?: ConfirmExplained, readBy?: ReadBy, saidBy?: string): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
   const { session, context } = common
   mustBeWanted(context)
   const place = placeOf(session.parties, deps.places)
@@ -355,6 +360,7 @@ export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmF
       code: common.code,
       facts,
       ...(readBy === undefined ? {} : { readBy }),
+      ...(saidBy === undefined ? {} : { saidBy }),
       operationScore,
       risk,
       ...(explained === undefined ? {} : { explained }),
@@ -369,6 +375,8 @@ export interface RequestReading {
   readonly facts: ConfirmFacts
   /** Who read `facts`: set only when the Crypto of the job answered them. */
   readonly readBy?: ReadBy
+  /** The integration whose words a line of the request's box holds: a declared name call carries the answering integration's word on the name's other records. */
+  readonly saidBy?: string
   readonly risk: ConfirmSpec['risk']
   readonly score: OperationScore
   readonly explained?: ConfirmExplained
@@ -417,7 +425,7 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   const read = named?.changed === true ? withChangedCodeDanger(decoded) : decoded
   // What the browser's own reading warns of is drawn as the browser's whatever the Crypto that gave the facts wrote; a request nothing could read has no such lines.
   const readingCautions = given === undefined ? [] : screening.readingWarnings ?? []
-  const asRead = withNotes(withRows(withCautions(read, [...job.cautions ?? [], ...readingCautions]), [...job.rows ?? [], ...named?.rows ?? []]), job.notes ?? [])
+  const asRead = withNotes(withRows(withCautions(read, [...job.cautions ?? [], ...readingCautions]), [...job.rows ?? [], ...named?.rows ?? []]), [...job.notes ?? [], ...named?.notes ?? []])
   const rating = named?.rating ?? await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
   // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words and the risk the wallet gave them.
   const called = given !== undefined && screening.call !== undefined && screening.contract !== undefined
@@ -426,9 +434,13 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   if (called !== undefined) say(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
   const readBy = given?.readBy
+  const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender, screening.power?.address)
+  // A line the request's box holds that no signed byte gave is the answering integration's own word, so the box is captioned with its name.
+  const saidBy = named?.used === true && named.nameCall !== undefined && readBy?.quoted !== true && (named.notes?.length ?? 0) > 0 ? named.nameCall.integration : undefined
   return {
-    facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender, screening.power?.address),
+    facts,
     ...(readBy === undefined ? {} : { readBy }),
+    ...(saidBy === undefined ? {} : { saidBy }),
     risk: given === undefined ? 'severe' : called?.risk.risk ?? screening.risk,
     score: rating.score,
     ...(words?.kind === 'explained' ? { explained: words.explained } : {})
@@ -447,8 +459,8 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   await pinKeysFor(session, request)
   mustBeWanted(context)
   const reading = await readRequest(deps, job)
-  const { spec, place } = await frame(deps, job, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy)
-  return await confirmed(deps, {
+  const { spec, place } = await frame(deps, job, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy, reading.saidBy)
+  const signed = await confirmed(deps, {
     session,
     context,
     spec,
@@ -467,6 +479,9 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
       return signal.aborted ? CUT_SHORT : answered(deps, session, judged)
     }
   })
+  // The call is a declared name call the person confirmed and the Account signed: the names it carries are not what the browser kept of them.
+  if (job.nameCall?.kind === 'candidate') deps.nameChanged?.(job.nameCall.candidate.names ?? [])
+  return signed
 }
 
 /** The result of a prepared private-message call, once the person confirmed it. The log line holds neither text. */

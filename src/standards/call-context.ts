@@ -9,7 +9,7 @@
 // `armDeadline` is how a timer is armed for a deadline.
 
 import { USE_LIMITS } from '../contracts/index.js'
-import type { CallRow } from '../contracts/index.js'
+import type { CallRow, OtherRecordsWord } from '../contracts/index.js'
 import type { Principal } from '../broker/policy/principal.js'
 
 /** The deepest a chain of calls may go, the page's own call being the first. */
@@ -92,7 +92,21 @@ export interface CallContext {
    * call serves, as the integration is told it (`IntegrationCallContext.row`).
    */
   readonly row?: CallRow
+  /**
+   * The names the chain's calls to an integration were made with (the `name` of a names function), lower case and at most `MAX_CHAIN_NAMES`, the latest last,
+   * carried by each call made inside it. Only a hint of which name a transaction the chain asks to sign may be for: the wallet shows a name from it only when
+   * the bytes it signs hash to that name, so a chain that names a name it does not change shows nothing.
+   */
+  readonly names?: readonly string[]
+  /**
+   * What the integration that made this call says of a name's other records (`UseOptions.otherRecords`), set only by the host of an integration for its own call and never
+   * carried to a call made inside it; a page's call never carries it. Only the wallet reads it, for the sheet of a change of one record of a name.
+   */
+  readonly otherRecords?: OtherRecordsWord
 }
+
+/** The most names a chain carries. */
+export const MAX_CHAIN_NAMES = 4
 
 export type NestedCall =
   | { readonly ok: true, readonly context: CallContext }
@@ -123,6 +137,7 @@ export function nested (parent: CallContext, caller: Principal, now: number, hop
       ...(parent.lane === undefined ? {} : { lane: parent.lane }),
       ...(parent.tunnel === undefined ? {} : { tunnel: parent.tunnel }),
       ...(parent.lines === undefined ? {} : { lines: parent.lines }),
+      ...(parent.names === undefined ? {} : { names: parent.names }),
       depth: parent.depth + 1,
       deadlineAt
     }

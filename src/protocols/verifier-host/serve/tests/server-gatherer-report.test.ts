@@ -9,7 +9,7 @@ import type { MountedSite, NameResolver } from '../../../resolution/providers.js
 import type { NameRecord } from '../../../resolution/records.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
-import { ENS } from '../../../ens/descriptor.js'
+import { ENS } from '../../../tests/ens-descriptor.js'
 import { createIpfsGatherer } from '../../../ipfs/gatherer.js'
 import { memorySequenceStore } from '../../../ipfs/ipns.js'
 import { buildDag, fakeGateways } from '../../../ipfs/tests/dag.test-helpers.js'

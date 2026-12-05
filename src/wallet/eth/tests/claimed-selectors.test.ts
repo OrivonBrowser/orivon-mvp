@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 import { selectorOf } from '../abi-read.js'
 import { CLAIMED_SELECTORS, CLAIMED_SIGNATURES, PINNED_CONTRACTS, isClaimedSelector, isPinnedContract } from '../claimed-selectors.js'
 import { ETHFS_CREATE_SIGNATURES, ETHFS_FACTORY, ETHFS_FILE_STORE } from '../decoders/ethfs.js'
-import { SET_CONTENTHASH_SIGNATURES } from '../decoders/ens-resolver.js'
 import { DEPOSIT_SIGNATURES, THORCHAIN_ROUTERS } from '../decoders/thorchain-router.js'
 import { EXECUTE, EXECUTE_WITH_DEADLINE } from '../decoders/universal-router-parse.js'
 import { KNOWN_CALL_SIGNATURES } from '../eth-calldata.js'
@@ -71,9 +70,9 @@ describe('every reader of the browser is held', () => {
     for (const signature of KNOWN_CALL_SIGNATURES) expect(isClaimedSelector(selectorOf(signature)), signature).toBe(true)
   })
 
-  it('holds the two spellings of setContenthash the ENS resolver reader matches', () => {
-    expect(Object.values(SET_CONTENTHASH_SIGNATURES)).toHaveLength(2)
-    for (const signature of Object.values(SET_CONTENTHASH_SIGNATURES)) expect(isClaimedSelector(selectorOf(signature)), signature).toBe(true)
+  it('leaves setContenthash to the declaration of a name system, since no reader of the wallet words it', () => {
+    expect(isClaimedSelector(selectorOf('setContenthash(bytes32,bytes)'))).toBe(false)
+    expect(isClaimedSelector(selectorOf('setContenthash(bytes,bytes)'))).toBe(false)
   })
 
   it("holds the Universal Router's two execute selectors", () => {
@@ -134,7 +133,7 @@ describe('a reader added later cannot be shadowed', () => {
 
 const SENTINELS = ['0x0000000000000000000000000000000000000001', '0x0000000000000000000000000000000000000002']
 /** A literal that is no contract anyone is asked to trust: a development executor's made-up payee, and the account that publishes a pre-installed site (an account, never called). */
-const NOT_A_PIN: ReadonlySet<string> = new Set(['0x2222222222222222222222222222222222222222', '0x0c8b0442753e888b6261bc94a02cefed4c56b90c'])
+const NOT_A_PIN: ReadonlySet<string> = new Set(['0x2222222222222222222222222222222222222222', '0x0c8b0442753e888b6261bc94a02cefed4c56b90c', '0xf29100983e058b709f3d539b0c765937b804ac15', '0x231b0ee14048e9dccd1d247744d114a4eb5e8e63', '0x4976fb03c32e5b8cfe2b6ccb31c09ba78ebaba41'])
 
 function sourceFiles (directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

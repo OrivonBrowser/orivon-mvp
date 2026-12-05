@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
-import { ENS } from '../../ens/descriptor.js'
+import { ENS } from '../../tests/ens-descriptor.js'
 import { defineProtocol } from '../../protocol.js'
 import { ProtocolRegistry } from '../../registry.js'
 import { ResolutionError } from '../../resolution/records.js'

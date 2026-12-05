@@ -50,7 +50,7 @@ it('a loaded .eth site keeps its judged Level 4 while the gateways, the provider
       ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })],
       [`/score/website/${bucketOf(id)}.json`, bucketFile(id, 4)]
     ])
-    for (const [path, body] of shippedSourceFiles(4)) files.set(path, body)
+    for (const [path, body] of await shippedSourceFiles(4)) files.set(path, body)
     const provider: { server: Server, port: number } = await listen((req, res) => {
       asked.push(req.url ?? '')
       const body = files.get(req.url ?? '')

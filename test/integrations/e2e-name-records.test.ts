@@ -3,7 +3,7 @@
 // its own sheet on the asking tab with the name, the value it holds, the new value, the fee and whether this browser published that address for
 // the site, and only Confirm signs. The signed change is sent through the Ethereum code to the fixture node, which mines it, and the browser
 // reads the name again before it answers. A name the account does not manage, one with no resolver and one the resolver will not change draw no
-// sheet and sign nothing; Not now answers declined with nothing sent. A name on ENSv2 is judged by the resolver resolution reads, takes the change in
+// sheet and sign nothing; Not now answers declined with nothing sent. The report counts each declared call the wallet read (`browser.nameChanges`, `browser.nameJudgements`). A name on ENSv2 is judged by the resolver resolution reads, takes the change in
 // the form that resolver takes (the name written out), and says on the sheet when the change would end its other records. The IPNS name is made for the site by the fixture IPFS node, as publishing does, and the manifest of a Swarm feed by a stand-in for the Swarm node.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-records.test.ts
@@ -13,9 +13,9 @@ import { bytesToHex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
-import { CANNOT_JUDGE_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../src/protocols/ens/manager-words.js'
+import { CANNOT_JUDGE_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../src/packages/ens/integration/manager-words.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { INHERITED_WORDS } from '../../src/wallet/eth/decoders/ens-resolver.js'
+import { INHERITED_WORDS } from '../../src/wallet/eth/decoders/name-calls.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { PUBLIC_V2_RESOLVER, RESOLVER, V2_RESOLVER, ZERO, startEnsChain } from '../support/ens-chain-fixture.js'
@@ -172,7 +172,7 @@ it('[app:names-code-set-record-confirmed-in-the-wallet] shows the facts of the c
   expect(chain.simulatedFrom.every((from) => from.toLowerCase() === ME.toLowerCase())).toBe(true)
 
   const after = await counts()
-  expect(after['seen']).toBe((before['seen'] ?? 0) + 1)
+  expect(after['read']).toBe((before['read'] ?? 0) + 1)
   expect(JSON.stringify(after)).not.toMatch(/site\.eth|k51|0x[0-9a-f]{20}/)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
@@ -192,7 +192,7 @@ it('[app:names-code-set-record-confirmed-in-the-wallet] warns on the sheet of an
   expect(told).toEqual({ ok: true, value: { status: 'declined' } })
   expect(chain.mined).toHaveLength(mined)
   expect(chain.contenthashOf('declined.eth')).toBe(OLD_HEX)
-  expect((await counts())['declined']).toBe((before['declined'] ?? 0) + 1)
+  expect((await counts())['read']).toBe((before['read'] ?? 0) + 1)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:names-code-set-record-confirmed-in-the-wallet] counts the manifest of a Swarm feed the browser made for the site as an address published here', async () => {
@@ -230,12 +230,8 @@ it('[app:names-code-set-record-refuses-what-the-person-does-not-manage] answers 
   expect(chain.mined).toHaveLength(mined)
   expect(chain.contenthashOf('stranger.eth')).toBe(OLD_HEX)
 
-  const after = await counts()
-  expect(after['not-manager']).toBe((before['not-manager'] ?? 0) + 2)
-  expect(after['no-resolver']).toBe((before['no-resolver'] ?? 0) + 1)
-  expect(after['unjudged']).toBe((before['unjudged'] ?? 0) + 1)
-  // The router refuses a record type outside the module's enum, and a name of a namespace nobody serves, before the resolver is asked: four are the resolver's own.
-  expect(after['invalid']).toBe((before['invalid'] ?? 0) + 4)
+  // A refusal is the integration's answer before any call is made, and the router's refusal comes before the integration is asked: the browser read no declared call and counted none.
+  expect(await counts()).toEqual(before)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:names-code-set-record-refuses-what-the-person-does-not-manage] gives a site that was not allowed to manage no way to change a name', async () => {
@@ -266,8 +262,6 @@ it('[app:publish-judges-an-ensv2-name-by-its-resolver] changes a name on ENSv2 i
   expect(chain.simulatedFrom.every((from) => from.toLowerCase() === ME.toLowerCase())).toBe(true)
 
   const after = await judgements()
-  expect(after['registry']?.['v2']).toBe((before['registry']?.['v2'] ?? 0) + 1)
-  expect(after['setter']?.['name']).toBe((before['setter']?.['name'] ?? 0) + 1)
   expect(after['records']?.['inherited']).toBe((before['records']?.['inherited'] ?? 0) + 1)
   expect(JSON.stringify(after)).not.toMatch(/garden|k51|0x[0-9a-f]{20}/)
 }, QA_TEST_TIMEOUT_MS)
@@ -283,7 +277,9 @@ it('[app:publish-judges-an-ensv2-name-by-its-resolver] shows no warning of other
   expect(told).toMatchObject({ ok: true, value: { status: 'seen', value: address } })
   expect(chain.settersTaken.at(-1)).toBe('0xc5d7badd')
   expect(chain.contenthashOf('orchard.eth')).toBe(hashOf(address))
-  expect((await judgements())['records']).toEqual(before['records'])
+  const after = await judgements()
+  expect(after['records']?.['set']).toBe((before['records']?.['set'] ?? 0) + 1)
+  expect(after['records']?.['inherited']).toBe(before['records']?.['inherited'])
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:publish-judges-an-ensv2-name-by-its-resolver] answers unavailable, in words that say the resolver does not accept the owner, for a name on ENSv2 whose resolver refuses its owner, with no sheet and nothing signed', async () => {
@@ -293,5 +289,5 @@ it('[app:publish-judges-an-ensv2-name-by-its-resolver] answers unavailable, in w
   expect(await setRecord(site, view, ['locked.eth', 'contenthash', `ipns://${key}`])).toEqual({ ok: false, code: 'unavailable', message: V2_RESOLVER_REFUSES_OWNER })
   expect(await confirmGone(app)).toBe(true)
   expect(chain.mined).toHaveLength(mined)
-  expect((await judgements())['unjudged']?.['v2-refuses']).toBe((before['unjudged']?.['v2-refuses'] ?? 0) + 1)
+  expect(await judgements()).toEqual(before)
 }, QA_TEST_TIMEOUT_MS)

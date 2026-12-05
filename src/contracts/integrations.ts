@@ -270,8 +270,11 @@ export type NameCallShape =
  * The part one argument of a declared function plays, and how the browser reads its bytes. Every argument has exactly one part,
  * and a part is used by at most one argument of a function. The ABI type of the argument has to be the one its part is read from:
  *
- * - `name` is a `bytes32` read `as: 'label-bytes32'` (the label's bytes from the left, the rest zero), `bytes` read as
- *   `'dns-name'` (DNS wire format), or `string` read as `'name-string'` (the whole name).
+ * - `name` is a `bytes32` read `as: 'label-bytes32'` (the label's bytes from the left, the rest zero) or `'namehash'` (the name's hash, as a name system's
+ *   resolvers may take it), `bytes` read as `'dns-name'` (DNS wire format), or `string` read as `'name-string'` (the whole name). A hash cannot be read back
+ *   into a name, so the sheet shows a name for `'namehash'` only when a candidate hashes to it: the name the call in progress was made for, which the
+ *   chain that asked carries (the name a names function it serves was called with). A call whose hash no candidate matches is drawn with the hash and
+ *   the caution that the browser cannot tell which name it changes; what the name holds now is still the browser's read of that hash.
  * - `key` is a `string`: the name of a record.
  * - `account` is an `address`.
  * - `token` is a `uint256`: the id of a wrapped name.
@@ -280,7 +283,7 @@ export type NameCallShape =
  * An argument of any other type (an array, a tuple, an integer that is not a token) cannot be declared.
  */
 export type NameCallArg =
-  | { readonly role: 'name', readonly as: 'label-bytes32' | 'dns-name' | 'name-string' }
+  | { readonly role: 'name', readonly as: 'label-bytes32' | 'namehash' | 'dns-name' | 'name-string' }
   | { readonly role: 'key' }
   | { readonly role: 'account' }
   | { readonly role: 'token' }

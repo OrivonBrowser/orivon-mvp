@@ -3,13 +3,17 @@
 // first line of a spec runs. The rows are read from what the build lists (the packets' origins and ids), never from a list of names kept here, so a packet added to the
 // build is told apart with no change to a spec.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import type { IntegrationEntry } from '../../src/integrations/registry-model.js'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { PREINSTALLED_FILE } from '../../src/main/preinstalled/record.js'
+import { PACKETS_DIR, readPacketFolder } from '../../src/main/preinstalled/store.js'
+import { listedFiles } from '../../src/main/shipped-bundle/listed-files.js'
+import type { PacketListing } from '../../src/main/shipped-bundle/packet.js'
+import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { originOf } from '../../src/main/preinstalled/snapshot.js'
 import { EXTENSIONS_PACKET } from '../../src/packages/extensions/main/index.js'
 import { PREINSTALLED_PACKETS } from '../../src/packages/preinstalled.js'
@@ -25,6 +29,16 @@ const PACKET_ROW_IDS: ReadonlySet<string> = new Set(PREINSTALLED_PACKETS.flatMap
 
 /** Whether the row is one a packet of this build added at the profile's first start, and no spec's. */
 export const isPacketRow = (entry: Pick<IntegrationEntry, 'id'>): boolean => PACKET_ROW_IDS.has(entry.id)
+
+/**
+ * The identifier a Web3 Score provider files the integration `declarationId` of a packet under: `integration:<bundle hash>#<id>`, the bundle hash read from the files the build embedded for
+ * the packet (`out/main/packets/<name>/`), which is the hash the packet's grant record holds once a profile has added it. Known before a launch, so a provider can be given a verdict on it at once.
+ */
+export async function packetIntegrationId (packet: Pick<PacketListing, 'name' | 'address'>, declarationId: string): Promise<string> {
+  const read = await listedFiles(originOf(packet), await readPacketFolder(resolve('out/main', PACKETS_DIR, packet.name)))
+  if (!read.ok) throw new Error(`${packet.name}: ${read.reason}`)
+  return integrationIdOf({ kind: 'pinned', bundleHash: read.bundleHash, declarationId }) ?? ''
+}
 
 /** The rows of `installed.json` a spec's installs added: every installed row but the packets'. */
 export const installedRows = (userData: string): readonly IntegrationEntry[] => readInstalledEntries(userData).filter((entry) => !isPacketRow(entry))

@@ -7,7 +7,6 @@ import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/e
 import { createDataFetchProvider } from '../builtin-providers/data-fetch.js'
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createIpfsProvider } from '../builtin-providers/ipfs.js'
-import { createEnsNamesProvider } from '../builtin-providers/names.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import { createSwarmProvider } from '../builtin-providers/swarm.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
@@ -56,7 +55,6 @@ function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment
     { name: 'ipfs pins', run: async () => await ipfs.call('IPFS_0_1', 'pins', [], ctx), host: verifier.verifierIpfsPins, origin: at(2) },
     { name: 'swarm get', run: async () => await createSwarmProvider(verifier, env).call('SWARM_0_1', 'get', ['ab'.repeat(32)], ctx), host: verifier.verifierSwarmGet, origin: at(5) },
     { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
-    { name: 'name records', run: async () => await createEnsNamesProvider(verifier, env).call('NAMES_0_1', 'resolve', ['bisq.eth'], ctx), host: verifier.verifierNameRecords, origin: at(0) },
     { name: 'eth getBalance', run: async () => await createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS], ctx), host: verifier.verifierEthRpc, origin: at(0) }
   ]
 }

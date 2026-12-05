@@ -6,7 +6,7 @@ import type { InternalCaller, InternalDomain } from '../../pages/internal-ipc.js
 import type { StandardRouter } from '../../standards/standard-router.js'
 import { sendAssets } from '../send-assets.js'
 import { createSendLookups } from '../send-lookups.js'
-import type { AnswererKind, SendLookups } from '../send-lookups.js'
+import type { SendLookups } from '../send-lookups.js'
 import { createSendStats } from '../send-stats.js'
 import { walletDomain } from '../wallet-domain.js'
 import type { WalletHost } from '../wallet-domain.js'
@@ -29,7 +29,7 @@ interface Rigged {
   send: (command: unknown, from?: InternalCaller) => Promise<any>
 }
 
-function rig (options: { privateSession?: boolean, noSend?: boolean, answerer?: AnswererKind } = {}): Rigged {
+function rig (options: { privateSession?: boolean, noSend?: boolean } = {}): Rigged {
     const asked: Rigged['asked'] = []
   const reads = { from: 0, testNetworks: 0, lookup: 0 }
   const gone: Rigged['gone'] = []
@@ -38,7 +38,7 @@ function rig (options: { privateSession?: boolean, noSend?: boolean, answerer?: 
     asked.push({ code, fn, args })
     return await state.reply()
   }) as unknown as StandardRouter['callInternal']
-  const real = createSendLookups({ callInternal, answererOf: () => options.answerer ?? 'installed', now: () => 1_000, counts: createSendStats(), noteProblem: () => undefined, log: () => {} })
+  const real = createSendLookups({ callInternal, now: () => 1_000, counts: createSendStats(), noteProblem: () => undefined, log: () => {} })
   const lookups: SendLookups = { ...real, lookup: async (...call) => { reads.lookup += 1; return await real.lookup(...call) } }
   const host: WalletHost = {
     privateSession: options.privateSession === true,
@@ -108,15 +108,15 @@ describe('send.context', () => {
 })
 
 describe('send.lookup', () => {
-  it('answers what main read: an id, the text, the account, who answered, whether it is proven, and the kind of answerer', async () => {
+  it('answers what main read: an id, the text, the account, who answered and whether it is proven', async () => {
     const rigged = rig()
     const answer = await rigged.send({ type: 'send.lookup', text: 'shop.fixturens', asset: 'ETH' })
-    expect(answer).toEqual({ id: expect.any(String), text: 'shop.fixturens', account: ACCOUNT, by: 'Fixture names', proven: false, kind: 'installed' })
+    expect(answer).toEqual({ id: expect.any(String), text: 'shop.fixturens', account: ACCOUNT, by: 'Fixture names', proven: false, kind: 'name' })
     expect(rigged.asked).toEqual([{ code: 'NAMES_PAY_0_1', fn: 'payTo', args: ['shop.fixturens', 60] }])
   })
 
   it('includes the block when the answer names one, and nothing of a block otherwise', async () => {
-    const rigged = rig({ answerer: 'orivon' })
+    const rigged = rig()
     rigged.state.reply = async () => await Promise.resolve({ recipient: ACCOUNT, provenance: { by: 'a node', proven: true, block: 21_345_678 } })
     expect(await rigged.send({ type: 'send.lookup', text: 'shop.fixturens', asset: 'ETH' })).toMatchObject({ proven: true, block: 21_345_678 })
   })
@@ -158,13 +158,13 @@ describe('send.lookup', () => {
     rigged.state.chain = 11_155_111
     expect(await rigged.send({ type: 'send.lookup', text: 'shop.fixturens', asset: 'USDT' })).toEqual({ ok: false, reason: 'invalid-request' })
     expect(rigged.asked).toEqual([])
-    expect(await rigged.send({ type: 'send.lookup', text: 'shop.fixturens', asset: 'USDC@sepolia' })).toMatchObject({ kind: 'installed' })
+    expect(await rigged.send({ type: 'send.lookup', text: 'shop.fixturens', asset: 'USDC@sepolia' })).toMatchObject({ kind: 'name' })
   })
 
   it('never reads an account from the request: a page that names one is answered what main read', async () => {
     const rigged = rig()
     const answer = await rigged.send({ type: 'send.lookup', text: 'shop.fixturens', asset: 'ETH', account: '0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B', coinType: 0, by: 'me', proven: true })
-    expect(answer).toEqual({ id: expect.any(String), text: 'shop.fixturens', account: ACCOUNT, by: 'Fixture names', proven: false, kind: 'installed' })
+    expect(answer).toEqual({ id: expect.any(String), text: 'shop.fixturens', account: ACCOUNT, by: 'Fixture names', proven: false, kind: 'name' })
     expect(rigged.asked).toEqual([{ code: 'NAMES_PAY_0_1', fn: 'payTo', args: ['shop.fixturens', 60] }])
   })
 

@@ -62,16 +62,13 @@ export const PAYMENTS_PRINCIPAL: Principal = 'internal:payments'
 /** The caller of the EthFS node's work: it reads Ethereum and has the wallet sign and send a series of transactions, on behalf of the site that asked it to store files. */
 export const ETHFS_PRINCIPAL: Principal = 'internal:ethfs'
 
-/** The caller of a name change the browser makes for a site: the wallet answers it with the main address, on the site's behalf, and only for the one transaction the change builds. */
-export const NAMES_PRINCIPAL: Principal = 'internal:names'
-
 /**
  * The internal callers, the one list: main-process code that skips code grants and may call browser-only
  * codes and groups. They are reachable only through main's own internal call (never `broker.use`, never a
  * control message), and a frame's key is refused if it starts with `internal:` (`callerKeyFromSenderFrame`).
  * A later caller is appended here with a test that a frame cannot become it.
  */
-export const INTERNAL_PRINCIPALS: readonly Principal[] = ['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', PAYMENTS_PRINCIPAL, ETHFS_PRINCIPAL, NAMES_PRINCIPAL]
+export const INTERNAL_PRINCIPALS: readonly Principal[] = ['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', PAYMENTS_PRINCIPAL, ETHFS_PRINCIPAL]
 
 /** The internal callers the wallet answers as it answers a site: with the main address, on the site they serve, for a call main made through `callInternal`. The names caller is answered the same way for its one name-change transaction only, which the wallet checks on its own. */
 export const WALLET_SERVED_INTERNALS: readonly Principal[] = [PAYMENTS_PRINCIPAL, ETHFS_PRINCIPAL]

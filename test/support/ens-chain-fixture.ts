@@ -6,8 +6,8 @@
 import { decodeFunctionData, encodeErrorResult, keccak256, parseAbi, parseTransaction, toHex } from 'viem'
 import type { Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
-import { answer, ethEntries, labelOf, MIRROR } from '../../src/protocols/ens/tests/ens-chain-model.test-helpers.js'
-import type { World } from '../../src/protocols/ens/tests/ens-chain-model.test-helpers.js'
+import { answer, ethEntries, labelOf, MIRROR } from '../../src/packages/ens/integration/tests/ens-chain-model.test-helpers.js'
+import type { World } from '../../src/packages/ens/integration/tests/ens-chain-model.test-helpers.js'
 import { startEthRpcFixture } from './eth-rpc-fixture.js'
 import type { Reply, RpcCall, RunningEthRpcFixture } from './eth-rpc-fixture.js'
 

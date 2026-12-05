@@ -13,7 +13,7 @@ const STOPPED_WORDS = 'The send did not finish. Look at Activity before you try 
 const EXPIRED_WORDS = 'This name was looked up too long ago: look it up again.'
 const UNKNOWN_WORDS = 'Orivon could not read how the payment ended, so it may have been sent. Check Payments in progress, under the wallet button in the toolbar, before you send again.'
 
-/** What main keeps of an answer and tells the page; `kind` is who answered (`orivon`, `installed`, `unknown`) or `typed` for an address nobody answered. */
+/** What main keeps of an answer and tells the page; `kind` is `typed` for an address nobody answered, any other word for a name an answerer gave. */
 export interface AnswerFace {
   readonly text: string
   readonly by?: string
@@ -47,22 +47,17 @@ export function nameCaution (text: string): string | null {
   return /[^a-z0-9.-]/.test(text) ? NAME_CAUTION : null
 }
 
-/** Who answered, with the kind of answerer beside the name; null for an address the person typed. */
+/** Who answered; null for an address the person typed. */
 export function answererWords (answer: AnswerFace): string | null {
   if (answer.kind === 'typed' || answer.by === undefined) return null
-  const by = drawnText(answer.by)
-  if (answer.kind === 'orivon') return `${by} (Orivon's ENS)`
-  if (answer.kind === 'installed') return `${by} (a name resolver you installed)`
-  return by
+  return drawnText(answer.by)
 }
 
 /** Whether the answer is proven and, when it is not, whose word it is; null for an address the person typed. Only an answer main says is proven reads as proven. */
 export function proofWords (answer: AnswerFace): string | null {
   if (answer.kind === 'typed') return null
-  if (answer.proven) return `Proven: Orivon read it from Ethereum${answer.block === undefined ? '' : ` at block ${thousands(answer.block)}`}.`
   const by = drawnText(answer.by ?? 'Nobody')
-  if (answer.kind === 'installed') return `Not proven. ${by}, a name resolver you installed, answered, and Orivon cannot check its answer.`
-  if (answer.kind === 'orivon') return `Not proven. Orivon's ENS read it from ${by} without the light client.`
+  if (answer.proven) return `Proven: ${by} says it checked this against the chain${answer.block === undefined ? '' : `, block ${thousands(answer.block)}`}.`
   return `Not proven. ${by} answered, and Orivon cannot check its answer.`
 }
 

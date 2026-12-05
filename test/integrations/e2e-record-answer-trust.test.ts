@@ -22,9 +22,8 @@ import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from
 import { LOAD_TIMEOUT_MS } from '../web3/reask-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
-import { readScore, shippedSourceIds } from '../web3/score-provider-support.js'
+import { ensResolverId, readScore, shippedSourceIds } from '../web3/score-provider-support.js'
 import { startInstall } from './install-seam-support.js'
 import { installedOutcomes } from './protocol-support.js'
 import { FILES_KEPT_MS, installedIntegrationId, startTrustProvider } from './protocol-trust-support.js'
@@ -68,7 +67,8 @@ it('holds a page opened from a record to the lower of its source and the name re
     const provider = await startTrustProvider('Record answer provider')
     provider.judge('website', `cid:${cid}`, 'Record answer page', 4, [NAME])
     provider.judge('website', `cid:${ensCid}`, 'Built-in record page', 4, [ENS_NAME])
-    for (const { id, name } of shippedSourceIds()) if (id !== integrationIdOf({ kind: 'builtin', rowId: ENS_RESOLVER_ID })) provider.judge('integration', id, name, 4)
+    const ensId = await ensResolverId()
+    for (const { id, name } of await shippedSourceIds()) if (id !== ensId) provider.judge('integration', id, name, 4)
     let app: ElectronApplication | undefined
     try {
       check('the rig serves each page at the identifier its record names', rig.gateway.roots['page'] === cid && rig.gateway.roots['ens'] === ensCid)
@@ -121,7 +121,7 @@ it('holds a page opened from a record to the lower of its source and the name re
       const ens = await readUntil(live, '2', 'Capped at Level 2')
       check(`the page shows Level 2 while no provider rates the built-in resolver (${ens.level}, ${ens.label})`, ens.level === '2' && ens.label.includes('capped by its source'))
       check(`and the Web3 Score page names the built-in resolver (${ens.text.slice(0, 600)})`, ens.text.includes("was resolved by Orivon's ENS resolver"))
-      provider.judge('integration', integrationIdOf({ kind: 'builtin', rowId: ENS_RESOLVER_ID }) ?? '', "Orivon's ENS resolver", 4)
+      provider.judge('integration', ensId, "Orivon's ENS resolver", 4)
       check('the built-in name opens again', await visit(`https://${ENS_NAME}/`, 'ens record fixture'))
       const rated = await readUntil(live, '4', 'was resolved by')
       check(`the page shows Level 4 once the built-in resolver is rated Level 4 (${rated.level}, ${rated.label})`, rated.level === '4' && !rated.label.includes('capped by its source'))

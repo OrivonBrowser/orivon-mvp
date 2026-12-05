@@ -41,7 +41,6 @@ export const DECLARATION_WORDS: Readonly<Record<NameCallRefusal, string>> = {
   'extra-arg': 'a function has more arguments than its signature',
   'role-used-twice': 'two arguments of a function play the same part',
   'role-type': 'an argument has a type that does not fit the part it plays',
-  'namehash-name': 'a name is given only as a hash, which this browser cannot show',
   'unknown-shape': 'a function has a shape this browser does not know',
   'shape-misfit': 'the arguments of a function do not fit its shape',
   'read-missing': 'a function lacks the read its shape needs',
@@ -57,7 +56,8 @@ export const CODE_WORDS: Readonly<Record<CodeMismatch, string>> = {
   'beacon-slot': 'it hands calls to a beacon, a kind of proxy this browser does not read',
   'implementation-code-hash': 'the code it points to is not the code it names',
   delegation: 'its code can hand a call to other code, which this browser does not read',
-  selector: 'a function it names is not in the code'
+  selector: 'a function it names is not in the code',
+  'call-delegation': 'a function it names can run another call than the one shown, which this browser does not read'
 }
 
 export const codeWhy = (verdict: `mismatch: ${CodeMismatch}`): string => CODE_WORDS[verdict.slice('mismatch: '.length) as CodeMismatch]

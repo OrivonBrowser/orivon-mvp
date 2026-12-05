@@ -5,7 +5,7 @@ import type { DataGatherer, MountedSite, NameResolver } from '../../../resolutio
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
-import { ENS } from '../../../ens/descriptor.js'
+import { ENS } from '../../../tests/ens-descriptor.js'
 import { nodeSource } from '../../ipfs-sources.js'
 import { referenceCid } from '../../../swarm/reference.js'
 import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, PAGE_MOUNT_ROOM, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
