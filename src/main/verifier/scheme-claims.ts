@@ -74,6 +74,8 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     ...(found.endpoint === undefined ? (offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }) : (found.endpoint.site === undefined ? {} : { site: found.endpoint.site })),
     // Decided per row: a row of a declaration that reaches a node reaches it unless the row says it reads only the network. A row another integration brought reads only the server it declared.
     ...(found.reader.declaration !== undefined && found.endpoint === undefined && found.networkOnly !== true && reachesNode(found.reader.declaration) ? { reachesNode: true as const } : {}),
+    // A protocol that names the type of a row as the identity its addresses stand for hashes the content of records of that type itself; a row another integration brought is read for that server alone and says nothing of it.
+    ...(found.reader.declaration?.type === 'protocol' && found.endpoint === undefined && found.reader.declaration.identity === found.record ? { checksIdentity: true as const } : {}),
     ...(found.words === undefined ? {} : { words: found.words })
   }))
 }

@@ -160,11 +160,12 @@ const HASHED_BY_HOST: ReadonlySet<RecordType> = new Set(['ipfs', 'bzz'])
 
 /**
  * An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is
- * against the name's. Not for IPFS or Swarm content, whose blocks the host's own gatherers hash: a source's report of an identity says nothing of bytes the host did not check.
+ * against the name's. Not for IPFS or Swarm content, whose blocks the host's own gatherers hash: a source's report of an identity says nothing of bytes the host did not check, unless `readerChecks`:
+ * the row is read by a protocol that declares that record type its identity, which hashes every block itself.
  */
-function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck): SourceChecks {
+function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck, readerChecks = false): SourceChecks {
   if (root === undefined) return record === 'http' ? 'unprotected' : 'unchecked'
-  if ('identity' in root) return report.ok && report.fixed && !HASHED_BY_HOST.has(record) ? 'verified' : 'unchecked'
+  if ('identity' in root) return report.ok && report.fixed && (readerChecks || !HASHED_BY_HOST.has(record)) ? 'verified' : 'unchecked'
   return root.kind === 'ddoc' ? 'ddoc' : 'verified'
 }
 
@@ -404,7 +405,7 @@ export class ProtocolRegistry {
         const hints = { fallback, ...(request.party !== undefined && { party: request.party }), ...(listed !== undefined && { report: listed.report }) }
         const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, hints), timed.timeout)
         const report = checkedReport(mounted, type, step.record)
-        const checks = checksOf(mounted.root, type, report)
+        const checks = checksOf(mounted.root, type, report, Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity === true)
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? yesReasonOf(step.row, this.installed) : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), failed }

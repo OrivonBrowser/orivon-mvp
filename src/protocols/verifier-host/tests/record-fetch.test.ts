@@ -15,7 +15,7 @@ import type { FromHost, GatherSource, HostConfig, HostReplies } from '../protoco
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
-import { GATEWAYS_ROW_ID, NODE_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { GATEWAYS_ROW_ID, NODE_ROW_ID, ipfsOrder, ipfsRowSources, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import type { SchemeRowSource } from '../scheme-row-source.js'
 import type { Fetch } from '../../gateways/gateways.js'
 
@@ -238,6 +238,12 @@ describe('a fetch of IPFS content by its content id', () => {
     expect(failure(await fetchOf(asked.host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' }))).toMatchObject({ failure: 'unavailable' })
     expect(asked.gw.requests.filter((url) => url.startsWith(`${GATEWAY}/`))).toEqual([])
     expect(asked.posted.filter((message) => message.type === 'source-held')).toEqual([])
+  })
+
+  it('takes no reader\'s word for IPFS content unless its protocol declares the record type as its identity: a row that says nothing of it is a failed row', async () => {
+    const unsaid = ipfsRowSources().map(({ checksIdentity: _said, ...row }) => row)
+    const { host } = await started({ protocolRows: unsaid }, undefined, gatewaysChosen())
+    expect(failure(await fetchOf(host, { recordType: 'ipfs', value: folder.root.toString(), path: 'docs/b.txt' }))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('vouched for no identity') })
   })
 })
 
