@@ -15,7 +15,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, lightClient: LIGHT, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides }
+  return { port: 0, lightClient: LIGHT, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...overrides }
 }
 
 interface Clients { readonly started: (ClientLane | undefined)[], readonly asked: Record<string, number>, readonly fetches: Record<string, WebFetch> }

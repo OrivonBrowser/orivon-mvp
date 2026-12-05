@@ -7,8 +7,7 @@ export const GATHER_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet'] as const
 export type GatherRecordType = typeof GATHER_RECORD_TYPES[number]
 /**
  * The record types a source that runs as a page may gather: those whose bytes the host has no hash to check, so the source's word that it checked them is
- * all there is. IPFS and Swarm content is hashed by the host, which a page would only claim to have done, so a source of either is an endpoint source
- * (`endpoint-sources.ts`) and never a page.
+ * all there is. IPFS and Swarm content is hashed by a reader that checks it, which a page would only claim to have done, so a source of either is never a page.
  */
 export const PAGE_SOURCE_RECORD_TYPES = ['arw', 'magnet'] as const
 export type PageSourceRecordType = typeof PAGE_SOURCE_RECORD_TYPES[number]

@@ -134,11 +134,6 @@ exposeNodeBroadcast(async (rawHex) => await new Promise((resolve) => {
   chain.answer({ id: 0, fn: 'sendRawTransaction', args: [Uint8Array.from(Buffer.from(rawHex, 'hex'))] }, (result) => { resolve(result.ok ? { ok: true } : { ok: false, failure: result.failure }) })
 }))
 
-/** Whether the person has switched Swarm off; a test build that serves its own endpoints has no switch to honour. */
-export function swarmSwitchedOff (): boolean {
-  return ethTestSeam() === undefined && !allowedByPerson()
-}
-
 export function swarmNodeState (): SwarmNodeState {
   return swarmNode.state()
 }

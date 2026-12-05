@@ -7,7 +7,6 @@ import type { NameRecord, PointerStep } from '../resolution/records.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountHints, MountedSite, Refusal } from '../resolution/providers.js'
 import { PieceTally } from '../resolution/piece-tally.js'
 import type { StepReport } from '../resolution/progress.js'
-import { rowWordsOf } from '../resolution/load-order.js'
 import { pathSegments } from '../resolution/path-segments.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import { BlockCache, NO_BLOCK_MEMORY } from '../gateways/cache.js'
@@ -36,6 +35,11 @@ export interface SwarmGathererOptions {
   /** Bee-API origins asked for `/chunks`, in order of preference; none means Swarm content cannot be opened. A local node is the intended one. */
   readonly endpoints: readonly string[]
   readonly feedIndexes: FeedIndexStore
+  /**
+   * The newest index seen of each feed in one partition, for a mount that has one: a feed is then never read as older than that partition followed it, and what the partition followed goes with it when its
+   * data is cleared. Unset, every mount's indexes are `feedIndexes`.
+   */
+  readonly feedIndexesFor?: (partition: string) => FeedIndexStore
   /**
    * Where the update a mount followed a feed to is kept between runs, for a mount that has a partition. A feed followed before is
    * then followed again at once, from that update checked afresh, while a look for a newer one runs in the background and
@@ -147,7 +151,9 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
     ? undefined
     : { fetch: options.fetch, pool: new GatewayPool(options.endpoints, limits.perEndpointConcurrency, Date.now, options.route === undefined ? {} : { route: options.route }), limits, ...(options.log !== undefined && { log: options.log }) }
   const memory: BlockMemory = options.memory ?? new BlockCache()
-  const keeping = deps === undefined || options.keptUpdates === undefined ? undefined : new KeptFeeds(deps, options.feedIndexes, options.keptUpdates, () => options.route?.firstWait(limits.feedCheckTimeoutMs) ?? limits.feedCheckTimeoutMs, options.log)
+  /** The indexes a mount in `partition` follows feeds by. */
+  const indexesOf = (partition: string | undefined): FeedIndexStore => partition === undefined || options.feedIndexesFor === undefined ? options.feedIndexes : options.feedIndexesFor(partition)
+  const keeping = deps === undefined || options.keptUpdates === undefined ? undefined : new KeptFeeds(deps, indexesOf, options.keptUpdates, () => options.route?.firstWait(limits.feedCheckTimeoutMs) ?? limits.feedCheckTimeoutMs, options.log)
 
   return {
     id: 'swarm',
@@ -159,7 +165,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
       const startedAt = Date.now()
       // Cleared when the mount is done: the mount's step ends with it, and the site that outlives it holds nothing of the load's progress.
       let report = hints?.report
-      const sourceNamed = options.sourceName ?? rowWordsOf('swarm-node')?.source ?? 'your Swarm node'
+      const sourceNamed = options.sourceName ?? 'your Swarm node'
       const pieces = report === undefined ? undefined : new PieceTally(report, CHUNKS, () => sourceNamed, options.now)
       const node = startNode(options.beforeMount, signal)
       const fromDisk = newTally()
@@ -217,7 +223,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         report?.(`Asking ${sourceNamed} for the newest update of a feed`)
         sayWaiting(node)
         await node.ready(signal, fromDisk)
-        const resolved = await resolveFeed(feed, deps, options.feedIndexes, signal, onRefusal)
+        const resolved = await resolveFeed(feed, deps, indexesOf(partition), signal, onRefusal)
         if (keeping !== undefined && partition !== undefined) keeping.keep(feed, partition, resolved)
         return resolved
       }

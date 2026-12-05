@@ -1,0 +1,210 @@
+// The three functions of `PROTOCOL_0_1` for `bzz://`, over the Swarm reader: `canonical` spells an address one way, `mount` fixes the content one page load reads and `read` answers a slice
+// of a path. The reader is the verifying gatherer (`../../../protocols/swarm/gatherer.ts`): every chunk is hashed against its address, a feed update's signature is recovered against the
+// feed's owner and the newest feed index seen is never stepped back from, so the bytes a read answers are the ones the address names whichever node sent them. The node is the one on this computer,
+// reached at the loopback port the declaration lists; a call from the browser's own tab reads it in the partition the call is handed, so the chunks a site's page loads are kept for that site
+// alone, in the page's own storage when it gives one (`kept-chunks.ts`), where a visited address or feed opens again with a node that answers nothing. A node that cannot be woken, or reached, ends the mount `unavailable` in the package's words, which is also what a site on a tunnel of its own is answered: the browser keeps the
+// node's port from an instance on another route, so nothing is read from it directly.
+import type { IntegrationCallContext } from '../../../contracts/index.js'
+import { BlockCache } from '../../../protocols/gateways/cache.js'
+import type { Fetch } from '../../../protocols/gateways/gateways.js'
+import type { DataGatherer, GatheredFile, MountedSite } from '../../../protocols/resolution/providers.js'
+import { ResolutionError } from '../../../protocols/resolution/records.js'
+import type { NameRecord } from '../../../protocols/resolution/records.js'
+import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
+import type { PartitionedFeedIndexes } from './feed-indexes.js'
+import { createSwarmGatherer } from '../../../protocols/swarm/gatherer.js'
+import type { SwarmLimits } from '../../../protocols/swarm/limits.js'
+import type { StartNode } from '../../../protocols/swarm/node-wait.js'
+import { contentTypeFor } from '../../../loader/serve/content-type.js'
+import { SWARM_ENDPOINT, SWARM_SOURCE_NAME } from '../integration/declaration.js'
+import { addressPointer, canonicalCid } from './address.js'
+import { KeptChunkMemory } from './kept-chunks.js'
+import type { KeptStore } from './kept-chunks.js'
+
+/** The mounts remembered at once: the bound the browser keeps on the ids it has been given. */
+export const MAX_MOUNTS = 2048
+/** The most words of a refusal or a detail: the contract's bound. */
+const MAX_WORDS = 140
+/** The sizes remembered for the paths of one mount, so a read past the end of a file answers without asking the content. */
+const MAX_SIZES = 256
+const MAX_WHOLE_BYTES = 16 * 1024 * 1024
+
+const clip = (words: string): string => words.length <= MAX_WORDS ? words : `${words.slice(0, MAX_WORDS - 1)}…`
+const refuse = (message: string): Error => Object.assign(new Error(message), { code: 'invalid' })
+const text = (words: string): Uint8Array => new TextEncoder().encode(words)
+
+export interface RowOptions {
+  /** How the reader reaches the node: the page's own `fetch`, which the browser holds to the patterns the declaration lists. */
+  readonly fetch?: Fetch
+  /** The newest feed index seen of each feed. */
+  /** The indexes seen by mounts that have no space of their own. */
+  readonly feedIndexes: FeedIndexStore
+  /** The indexes seen in each space the browser hands a call, dropped with the space's chunks and feed updates. Unset, every mount uses `feedIndexes`. */
+  readonly partitioned?: PartitionedFeedIndexes
+  /** Starts the node when it sleeps and resolves once it can be read from; rejects in plain words when it will not serve. */
+  readonly wake?: StartNode
+  /** Where the chunks and feed updates the reader verified are kept between runs, for each space the browser hands a call. Unset, they are kept in memory for the life of the page. */
+  readonly kept?: KeptStore
+  /** The waits and bounds of the reader, where the defaults do not fit the surroundings. */
+  readonly limits?: Partial<SwarmLimits>
+  readonly endpoint?: string
+  readonly newMountId?: () => string
+  readonly maxMounts?: number
+}
+
+export interface SwarmRow {
+  readonly canonical: (context: IntegrationCallContext, scheme: unknown, name: unknown) => Promise<unknown>
+  readonly mount: (context: IntegrationCallContext, scheme: unknown, name: unknown, partition: unknown) => Promise<unknown>
+  readonly read: (context: IntegrationCallContext, mountId: unknown, path: unknown, query: unknown, offset: unknown, length: unknown) => Promise<unknown>
+  /** Drops what was kept for each partition the browser retired, and the mounts made under it. */
+  readonly forget: (partitions: readonly string[]) => void
+}
+
+function randomId (): string {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+const PROBLEMS: Readonly<Record<string, 'not-found' | 'unavailable' | 'unsupported' | 'refused'>> = { 'not-found': 'not-found', unavailable: 'unavailable', unsupported: 'unsupported', unverifiable: 'refused', 'invalid-name': 'refused' }
+
+interface Mounted {
+  readonly site: MountedSite
+  readonly sizes: Map<string, number>
+  readonly partition: string | undefined
+}
+
+/** The reader over the node, shared by the protocol's page and the node's own page: one gatherer, one cache kept per partition, and the means to drop what was kept for the spaces the browser retired. */
+export interface SwarmReader {
+  readonly gatherer: DataGatherer
+  /** The listener each page gives `onForget`: every chunk, feed update and feed index kept for each of `partitions`, in memory and in the page's storage, is dropped, so a read of a deleted site's content asks the node again. Nothing here throws. */
+  readonly forget: (partitions: readonly string[]) => void
+}
+
+export function createReader (options: Pick<RowOptions, 'fetch' | 'feedIndexes' | 'partitioned' | 'wake' | 'limits' | 'endpoint' | 'kept'>): SwarmReader {
+  const fetch: Fetch = options.fetch ?? (async (url, init) => await globalThis.fetch(url, { headers: init.headers, signal: init.signal }))
+  const cache = new BlockCache()
+  const kept = options.kept === undefined ? undefined : new KeptChunkMemory(options.kept)
+  const memory = kept ?? cache
+  const gatherer = createSwarmGatherer({
+    fetch,
+    endpoints: [options.endpoint ?? SWARM_ENDPOINT],
+    feedIndexes: options.feedIndexes,
+    ...(options.partitioned !== undefined && { feedIndexesFor: options.partitioned.of }),
+    memory,
+    ...(kept !== undefined && { keptUpdates: kept }),
+    sourceName: SWARM_SOURCE_NAME,
+    ...(options.wake !== undefined && { beforeMount: options.wake }),
+    ...(options.limits !== undefined && { limits: options.limits })
+  })
+  return {
+    gatherer,
+    forget: (partitions) => {
+      if (kept !== undefined) kept.forget(partitions)
+      else for (const partition of partitions) cache.forget(partition)
+      options.partitioned?.forget(partitions)
+    }
+  }
+}
+
+export function createSwarmRow (options: RowOptions): SwarmRow {
+  const newMountId = options.newMountId ?? randomId
+  const maxMounts = options.maxMounts ?? MAX_MOUNTS
+  const reader = createReader(options)
+  const mounts = new Map<string, Mounted>()
+
+  /** The words of a node that cannot serve, as the error page shows them: only that failure is cured by another row. */
+  const nodeFailure = (error: unknown, signal: AbortSignal): unknown => {
+    if (signal.aborted) return new ResolutionError('unavailable', `${SWARM_SOURCE_NAME} did not find this site in time`)
+    if (!(error instanceof ResolutionError) || error.failure !== 'unavailable') return error
+    return new ResolutionError('unavailable', `${SWARM_SOURCE_NAME} could not load this site: ${error.message}`)
+  }
+
+  return {
+    canonical: async (_context, scheme, name) => {
+      if (scheme !== 'bzz') throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
+      try {
+        return { name: canonicalCid(String(name)), refusal: null }
+      } catch (error) {
+        if (error instanceof ResolutionError && (error.failure === 'invalid-name' || error.failure === 'unsupported')) return { name: null, refusal: clip(error.message) }
+        throw error
+      }
+    },
+
+    mount: async (context, scheme, name, partition) => {
+      if (scheme !== 'bzz') throw refuse(`not a scheme of this protocol: ${String(scheme).slice(0, 40)}`)
+      const written = String(name)
+      try {
+        const cid = canonicalCid(written)
+        if (cid !== written) return { mountId: null, identity: null, problem: 'refused', detail: clip(`bzz://${written.slice(0, 80)} is not in canonical form`) }
+        const record: NameRecord = { type: 'contenthash', pointer: addressPointer(cid), provenance: { via: 'address' } }
+        const keyed = typeof partition === 'string' && partition !== '' ? partition : undefined
+        const site = await reader.gatherer.mount(written, [record], context.signal, keyed, { report: (line) => { context.progress(line) } }).catch((error: unknown) => { throw nodeFailure(error, context.signal) })
+        const mountId = newMountId()
+        mounts.set(mountId, { site, sizes: new Map(), partition: keyed })
+        while (mounts.size > maxMounts) mounts.delete(mounts.keys().next().value as string)
+        return { mountId, identity: `cid:${cid}`, problem: null, detail: null }
+      } catch (error) {
+        const problem = error instanceof ResolutionError ? PROBLEMS[error.failure] : undefined
+        if (problem === undefined) throw error
+        return { mountId: null, identity: null, problem, detail: clip((error as ResolutionError).message) }
+      }
+    },
+
+    read: async (context, mountId, path, query, offset, length) => {
+      const held = typeof mountId === 'string' ? mounts.get(mountId) : undefined
+      if (held === undefined) throw refuse('not a mount of this protocol')
+      const from = Number(offset)
+      const count = Number(length)
+      const where = String(path)
+      const key = `${where}?${String(query)}`
+      const known = held.sizes.get(key)
+      if (known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
+      try {
+        const file = await held.site.open(where, { start: from, end: from + count - 1 }, context.signal, undefined, String(query))
+        return await answerOf(file, from, count, held.sizes, key)
+      } catch (error) {
+        if (!(error instanceof ResolutionError) || error.failure !== 'not-found') throw error
+        const body = text(`Not found: ${clip(error.message)}`)
+        return { status: 404, headers: [{ name: 'content-type', value: 'text/plain; charset=utf-8' }], size: body.length, bytes: body, end: true }
+      }
+    },
+
+    forget: (partitions) => {
+      const gone = new Set(partitions)
+      reader.forget(partitions)
+      for (const [id, held] of mounts) if (held.partition !== undefined && gone.has(held.partition)) mounts.delete(id)
+    }
+  }
+}
+
+/** The bytes of `body` up to `limit`, ending the stream when it is reached. */
+export async function collect (body: AsyncIterable<Uint8Array>, limit: number): Promise<Uint8Array> {
+  const parts: Uint8Array[] = []
+  let total = 0
+  for await (const part of body) {
+    parts.push(part)
+    total += part.length
+    if (total >= limit) break
+  }
+  const joined = new Uint8Array(total)
+  let at = 0
+  for (const part of parts) { joined.set(part, at); at += part.length }
+  return joined.length > limit ? joined.subarray(0, limit) : joined
+}
+
+/** One read's answer from a gathered file: a slice of a sized file; any other status whole. */
+async function answerOf (file: GatheredFile, offset: number, count: number, sizes: Map<string, number>, key: string): Promise<unknown> {
+  const status = file.status ?? 200
+  const type = file.headers?.['content-type'] ?? file.contentType ?? contentTypeFor(file.servedPath)
+  const headers = [{ name: 'content-type', value: type }, ...Object.entries(file.headers ?? {}).filter(([name]) => name !== 'content-type').map(([name, value]) => ({ name, value }))]
+  if (status !== 200) {
+    const whole = await collect(file.body, MAX_WHOLE_BYTES)
+    const bytes = whole.subarray(offset, offset + count)
+    return { status, headers, size: whole.length, bytes, end: offset + bytes.length >= whole.length }
+  }
+  const bytes = await collect(file.body, count)
+  if (sizes.size >= MAX_SIZES) sizes.delete(sizes.keys().next().value as string)
+  sizes.set(key, file.size)
+  return { status, headers, size: file.size, bytes, end: offset + bytes.length >= file.size }
+}

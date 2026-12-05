@@ -124,7 +124,7 @@ describe('typeFacts', () => {
 describe('loadingHeadOf', () => {
   const source = (id: string, key: string, order: number): IntegrationRow => ({ ...row(id, 'data-gathering'), key, order })
   const loading: Snapshot = {
-    rows: [source('builtin:load-owner', 'contenthash', 0), source('builtin:load-ipfs-node', 'ipfs', 1), source('builtin:load-swarm-node', 'bzz', 2)],
+    rows: [source('builtin:load-owner', 'contenthash', 0), source('builtin:load-ipfs-node', 'ipfs', 1), { ...source('https://swarm.orivon.eth#swarm', 'bzz', 2), builtIn: false }],
     groups: [],
     gaps: [{ id: 'gap:arw', key: 'arw', order: 3 }]
   }

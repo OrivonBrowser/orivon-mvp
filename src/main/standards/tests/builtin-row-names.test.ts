@@ -9,7 +9,6 @@ import { BUILTIN_ROW_PROVIDERS } from '../builtin-providers/builtin-connection.j
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
 import { createEnsNamesProvider } from '../builtin-providers/names.js'
-import { createSwarmProvider } from '../builtin-providers/swarm.js'
 import type { CodeProvider } from '../standard-router.js'
 
 /** Every provider the browser ships for a row of the registry. None is called: only the name each one gives itself is read. */
@@ -19,7 +18,6 @@ function shippedProviders (): readonly CodeProvider[] {
     createEthNetProvider(unused, unused),
     createGnosisNetProvider(unused, unused),
     createEnsNamesProvider(unused, unused),
-    createSwarmProvider(unused, unused),
     createPasswordsProvider({ env: unused, accounts: async () => [] }),
     ...createWalletProviders({ flow: { decode: unused } } as never)
   ]

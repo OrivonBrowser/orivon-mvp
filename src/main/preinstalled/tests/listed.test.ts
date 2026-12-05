@@ -147,6 +147,30 @@ describe('the list a spec hands a test build', () => {
     vi.doUnmock('../../../packages/preinstalled.js')
   })
 
+  it('puts a swapped packet in the place of the build\'s packet of the same folder, keeps the others in order, and adds no package the build lacks', async () => {
+    const compiled = (name: string): PacketListing => ({ name, address: `${name}.orivon.eth`, ids: ['trade'], publisher: PUBLISHER })
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-seam-'))
+    made.push(folder)
+    mkdirSync(join(folder, 'swapped'))
+    writeFileSync(join(folder, 'swapped', 'index.html'), 'swapped')
+    const entry = (name: string) => ({ site: { address: `${name}.orivon.eth`, folder: name, ids: ['other'], bundleHash: `sha256:${'d'.repeat(64)}`, publisher: PUBLISHER }, directory: join(folder, 'swapped') })
+    const file = join(folder, 'list.json')
+    vi.resetModules()
+    vi.doMock('../../../packages/preinstalled.js', () => ({ PREINSTALLED_PACKETS: [compiled('first'), compiled('middle'), compiled('last')] }))
+    vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
+    const seamed = await import('../listed.js')
+    writeFileSync(file, JSON.stringify({ swap: [entry('middle'), entry('unlisted')] }))
+    const { packets, sites } = seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file })
+    expect(packets.map((each) => each.site.folder)).toEqual(['first', 'middle', 'last'])
+    expect(packets.map((each) => each.site.ids)).toEqual([['trade'], ['other'], ['trade']])
+    expect([...(await packets[1]?.read?.() ?? new Map()).keys()]).toEqual(['/index.html'])
+    expect(sites).toEqual([])
+    // A `packets` key still stands in for every packet of the build, and a swap beside it changes nothing.
+    writeFileSync(file, JSON.stringify({ packets: [entry('only')], swap: [entry('middle')] }))
+    expect(seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file }).packets.map((each) => each.site.folder)).toEqual(['only'])
+    vi.doUnmock('../../../packages/preinstalled.js')
+  })
+
   it('is not read where the compiled-in flag is not set', async () => {
     vi.resetModules()
     const plain = await import('../listed.js')

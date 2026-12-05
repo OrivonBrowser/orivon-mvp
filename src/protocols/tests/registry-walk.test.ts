@@ -13,6 +13,11 @@ const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 const SWARM_CID = referenceCid('ca6357a08e317d15ec560fef34e4c45f8f19f01c372aa70f169edb7a2c9e5d5e')
 const TOTAL_MS = 10_000
+/** The row of the Swarm package: the Swarm reader is an installed-style row, and no row of the build's own. */
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+const SWARM_INSTALLED = { type: 'bzz', name: 'Swarm node' } as const
+/** The default order with the Swarm row, On, after the IPFS node. */
+const WITH_SWARM: readonly LoadRow[] = DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'ipfs-node' ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
@@ -59,7 +64,7 @@ const hangs: Behaviour = async () => await new Promise<never>(() => {})
 const waitsForAbort: Behaviour = async (_records, signal) => await new Promise<never>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new Error('aborted')) }) })
 
 function registryOf (sources: Record<string, Source>): ProtocolRegistry {
-  return new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer })) })])
+  return new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: Object.entries(sources).map(([row, gatherer]) => ({ row, gatherer, ...(row === SWARM_ROW && { installed: SWARM_INSTALLED }) })) })])
 }
 
 const GATEWAYS_ON = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
@@ -321,11 +326,11 @@ describe('ProtocolRegistry.walk', () => {
 
   it('says what stands behind the bytes by the kind of root', async () => {
     const checksOf = async (row: string, record: NameRecord, root: MountedSite['root'] | null): Promise<unknown> => {
-      const order = setMode(DEFAULT_LOAD_ORDER, row, 'on')
+      const order = setMode(WITH_SWARM, row, 'on')
       return (await registryOf({ [row]: source(row, async () => mounted(row, root)) }).walk('a.eth', [record], request({ order }))).site.servedFrom?.checks
     }
     expect(await checksOf('ipfs-node', ipfsRecord(), { kind: 'ipfs', cid: CID })).toBe('verified')
-    expect(await checksOf('swarm-node', typed('bzz', { kind: 'swarm', cid: SWARM_CID }), { kind: 'swarm', cid: SWARM_CID })).toBe('verified')
+    expect(await checksOf(SWARM_ROW, typed('bzz', { kind: 'swarm', cid: SWARM_CID }), { kind: 'swarm', cid: SWARM_CID })).toBe('verified')
     expect(await checksOf('https', server('https'), { kind: 'ddoc', bundleHash: `sha256:${'a'.repeat(64)}` })).toBe('ddoc')
     expect(await checksOf('https', server('https'), { identity: `sha256:${'0a'.repeat(32)}` })).toBe('unchecked')
     expect(await checksOf('https', server('https'), null)).toBe('unchecked')
@@ -348,15 +353,15 @@ describe('ProtocolRegistry.walk', () => {
   it('walks the owner record first: a Swarm contenthash with a content.ipfs record loads from Swarm, and the IPFS record only if Swarm fails', async () => {
     const swarmContenthash: NameRecord = { type: 'contenthash', key: 'contenthash', pointer: { kind: 'swarm', cid: SWARM_CID }, provenance: chain }
     const records = [ipfsRecord(OTHER_CID), swarmContenthash]
-    const swarm = source('swarm-node')
+    const swarm = source(SWARM_ROW)
     const node = source('ipfs-node')
-    const walked = await registryOf({ 'swarm-node': swarm, 'ipfs-node': node }).walk('a.eth', records, request())
-    expect(walked.site.servedFrom).toMatchObject({ source: 'swarm-node', record: 'bzz' })
+    const walked = await registryOf({ [SWARM_ROW]: swarm, 'ipfs-node': node }).walk('a.eth', records, request({ order: WITH_SWARM }))
+    expect(walked.site.servedFrom).toMatchObject({ source: SWARM_ROW, record: 'bzz' })
     expect(node.calls).toEqual([])
     events.length = 0
-    const down = source('swarm-node', fails('unavailable'))
-    const fallback = await registryOf({ 'swarm-node': down, 'ipfs-node': source('ipfs-node') }).walk('a.eth', records, request())
-    expect(events).toEqual(['loading swarm-node', 'mount swarm-node', 'loading ipfs-node', 'mount ipfs-node'])
+    const down = source(SWARM_ROW, fails('unavailable'))
+    const fallback = await registryOf({ [SWARM_ROW]: down, 'ipfs-node': source('ipfs-node') }).walk('a.eth', records, request({ order: WITH_SWARM }))
+    expect(events).toEqual([`loading ${SWARM_ROW}`, `mount ${SWARM_ROW}`, 'loading ipfs-node', 'mount ipfs-node'])
     expect(fallback.site.servedFrom).toMatchObject({ source: 'ipfs-node', record: 'ipfs' })
   })
 
@@ -543,10 +548,10 @@ describe('ProtocolRegistry.walk', () => {
 
     it('mounts the candidate record by itself, in the partition given, and no other row', async () => {
       const node = source('ipfs-node')
-      const swarm = source('swarm-node')
+      const swarm = source(SWARM_ROW)
       const record = typed('bzz', { kind: 'swarm', cid: OTHER_CID })
-      const site = await registryOf({ 'ipfs-node': node, 'swarm-node': swarm }).mountCandidate('a.eth', { row: 'swarm-node', record }, [contenthash(), record], { signal: signal(), partition: 'https://top.example' })
-      expect(site.gatherer).toBe('swarm-node')
+      const site = await registryOf({ 'ipfs-node': node, [SWARM_ROW]: swarm }).mountCandidate('a.eth', { row: SWARM_ROW, record }, [contenthash(), record], { signal: signal(), partition: 'https://top.example' })
+      expect(site.gatherer).toBe(SWARM_ROW)
       expect(swarm.calls.map((call) => call.records)).toEqual([[record]])
       expect(node.calls).toEqual([])
     })
@@ -559,7 +564,7 @@ describe('ProtocolRegistry.walk', () => {
     })
 
     it('refuses a row nothing loads through', async () => {
-      await expect(registryOf({}).mountCandidate('a.eth', { row: 'swarm-node', record: contenthash() }, [], { signal: signal() })).rejects.toMatchObject({ failure: 'unsupported' })
+      await expect(registryOf({}).mountCandidate('a.eth', { row: SWARM_ROW, record: contenthash() }, [], { signal: signal() })).rejects.toMatchObject({ failure: 'unsupported' })
     })
 
     it('does not mount when its signal is already aborted', async () => {

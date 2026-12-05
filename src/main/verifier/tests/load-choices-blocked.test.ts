@@ -8,6 +8,7 @@ import { LoadChoicesStore } from '../load-choices.js'
 
 const dirs: string[] = []
 const SITE = 'https://pick.eth'
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
 const OTHER = 'https://other.eth'
 const noted: NewProblem[] = []
 setProblemNoter((problem) => { noted.push(problem); return 'note' })
@@ -27,7 +28,7 @@ const open = (file: string): LoadChoicesStore => new LoadChoicesStore(file, unde
 const textOf = (file: string): string => readFileSync(file, 'utf8')
 
 /** What a build that wrote the file with a source, a cross-check and a confirmation for two sites left. */
-const READABLE = `{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":true,"confirmedGrants":["https store"]},"${OTHER}":{"from":"swarm-node","confirmedGrants":["https wallet"]}}}`
+const READABLE = `{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":true,"confirmedGrants":["https store"]},"${OTHER}":{"from":"${SWARM_ROW}","confirmedGrants":["https wallet"]}}}`
 const NEWER = READABLE.replace('"version":1', '"version":2')
 
 describe('a store whose file is left as it is', () => {
@@ -61,7 +62,7 @@ describe('a store whose file is left as it is', () => {
     const next = open(file)
     expect(next.get(SITE)).toEqual({ crossCheck: false })
     expect(next.confirmedGrants(SITE, 'https')).toEqual([])
-    expect(next.get(OTHER)).toEqual({ from: 'swarm-node', crossCheck: false })
+    expect(next.get(OTHER)).toEqual({ from: SWARM_ROW, crossCheck: false })
     expect(next.confirmedGrants(OTHER, 'https')).toEqual(['wallet'])
     expect(textOf(file)).not.toContain(SITE)
     expect(textOf(file)).toContain(OTHER)
@@ -96,10 +97,10 @@ describe('a store whose file is left as it is', () => {
     writeFileSync(file, '{ not json')
     const lines: string[] = []
     const second = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
-    expect(second.setFrom(SITE, 'swarm-node')).toBe(true)
+    expect(second.setFrom(SITE, SWARM_ROW)).toBe(true)
     expect(second.setCrossCheck(SITE, true)).toBe(true)
     await second.flush()
-    expect(open(file).get(SITE)).toEqual({ from: 'swarm-node', crossCheck: true })
+    expect(open(file).get(SITE)).toEqual({ from: SWARM_ROW, crossCheck: true })
     expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [] })
     expect(lines.join('\n')).toContain('dropped')
   })
@@ -124,9 +125,9 @@ describe('a store whose file is left as it is', () => {
     expect(() => { open(file).forget(SITE) }).toThrow()
     rmSync(file)
     const second = open(file)
-    expect(second.setFrom(SITE, 'swarm-node')).toBe(true)
+    expect(second.setFrom(SITE, SWARM_ROW)).toBe(true)
     await second.flush()
-    expect(open(file).get(SITE)).toEqual({ from: 'swarm-node', crossCheck: false })
+    expect(open(file).get(SITE)).toEqual({ from: SWARM_ROW, crossCheck: false })
     expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [] })
   })
 
@@ -160,18 +161,18 @@ describe('a store whose file is left as it is', () => {
     expect(lines.join('\n')).toContain('could not be taken off the list')
     expect(noted).toContainEqual(expect.objectContaining({ area: 'load-choices-owed', code: 'owed-unpaid', detail: 'load-choices.json and load-choices-owed.json' }))
     expect(second.refusalOf(SITE)).toContain('could not be finished')
-    expect(second.setFrom(SITE, 'swarm-node')).toBe(false)
+    expect(second.setFrom(SITE, SWARM_ROW)).toBe(false)
     expect(second.setCrossCheck(SITE, true)).toBe(false)
     expect(second.setFrom(OTHER, 'https')).toBe(true)
     expect(second.get(SITE)).toEqual({ crossCheck: false })
     expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [SITE] })
 
     rmSync(stuck, { recursive: true })
-    expect(second.setFrom(SITE, 'swarm-node')).toBe(true)
+    expect(second.setFrom(SITE, SWARM_ROW)).toBe(true)
     await second.flush()
 
     expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [] })
-    expect(open(file).get(SITE)).toEqual({ from: 'swarm-node', crossCheck: false })
+    expect(open(file).get(SITE)).toEqual({ from: SWARM_ROW, crossCheck: false })
   })
 
   it('refuses every choice while the list of forgets it owes cannot be read, since one it holds may be for the site', () => {
@@ -181,7 +182,7 @@ describe('a store whose file is left as it is', () => {
 
     expect(store.refusalOf(SITE)).toContain('could not be read')
     expect(noted).toContainEqual(expect.objectContaining({ area: 'load-choices-owed', code: 'blocked', detail: 'load-choices.json and load-choices-owed.json' }))
-    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+    expect(store.setFrom(SITE, SWARM_ROW)).toBe(false)
     expect(store.get(SITE)).toEqual({ from: 'https', crossCheck: true })
   })
 
@@ -208,7 +209,7 @@ describe('a store whose file is left as it is', () => {
     expect(() => { store.forgetAll() }).toThrow('still owes')
 
     expect(store.get(SITE)).toEqual({ crossCheck: false })
-    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+    expect(store.setFrom(SITE, SWARM_ROW)).toBe(false)
   })
 
   it('is not a clear that finished while a forget of every site stays on the list, and is one once the list can be cleared', () => {
@@ -218,13 +219,13 @@ describe('a store whose file is left as it is', () => {
     const stuck = `${owedOf(file)}.${String(process.pid)}.tmp`
     mkdirSync(stuck)
     const store = open(file)
-    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+    expect(store.setFrom(SITE, SWARM_ROW)).toBe(false)
 
     expect(() => { store.forgetAll() }).toThrow('still owes')
 
     rmSync(stuck, { recursive: true })
     expect(() => { store.forgetAll() }).not.toThrow()
-    expect(store.setFrom(SITE, 'swarm-node')).toBe(true)
+    expect(store.setFrom(SITE, SWARM_ROW)).toBe(true)
   })
 
   it('leaves a store that reads its file, and a private session, with nothing owed and nothing refused', () => {

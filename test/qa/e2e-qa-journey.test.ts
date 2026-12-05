@@ -14,13 +14,14 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { CHECK_WORDS, ROW_WORDS } from '../../src/protocols/resolution/load-order.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { removeThroughBubble } from '../support/bookmark-bubble-helpers.js'
 import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { openLoadedFrom } from '../support/site-info-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, bookmarksBarMatches, bookmarkUrls, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { SWARM_ROW } from '../support/load-order-support.js'
 
 let server: FixtureServer
 beforeAll(async () => {
@@ -87,13 +88,14 @@ const pairPage = (title: string): string => `<!doctype html><meta charset="utf-8
 
 it('a name with two records opens from its owner record, and its site info says so and offers the other record', async () => {
   const node = await startFixtureGateway({ pair: { 'index.html': pairPage('pair ipfs') } })
-  const swarm = await startSwarmFixture()
+  const swarm = await startSwarmNode()
+  const swarmListing = await listSwarmNode()
   const pairSwarm = swarm.addSite({ 'index.html': pairPage('pair swarm') })
   const { app, chrome } = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pair.eth': { contenthash: `ipfs://${node.roots['pair']!}`, 'content.bzz': `bzz://${pairSwarm}` } }),
       ORIVON_TEST_IPFS_NODE: node.url,
-      ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+      ...swarmListing.env
     }
   })
   try {
@@ -111,11 +113,12 @@ it('a name with two records opens from its owner record, and its site info says 
       check('a Load from button leads to the name\'s other record', await popup.locator('#load-from-open').count() === 1)
       await popup.locator('#load-from-open').click()
       await popup.locator('#loading-page .radio-group').waitFor()
-      check('the Load from page lists the Swarm row for the name\'s content.bzz record', await popup.locator('#loading-page [role="radio"][data-row="swarm-node"]').count() === 1)
+      check('the Load from page lists the Swarm row for the name\'s content.bzz record', await popup.locator(`#loading-page [role="radio"][data-row="${SWARM_ROW}"]`).count() === 1)
     })
   } finally {
     await closeElectron(app)
     await node.close()
     await swarm.close()
+    swarmListing.dispose()
   }
 }, QA_TEST_TIMEOUT_MS * 2)

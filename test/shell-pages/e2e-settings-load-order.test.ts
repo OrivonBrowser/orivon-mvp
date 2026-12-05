@@ -15,6 +15,7 @@ import { dragBefore, ETHFS_ROW, FRESH_LOAD_ORDER, FRESH_ROW_IDS, loadRowModes, s
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { BUILTIN_ROW_IDS, LOAD_ORDER_PLACE, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
+import { SWARM_ROW } from '../support/load-order-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -82,7 +83,7 @@ it('tells who learns what the IPFS node fetches: the lookup services too while t
     const peersOnly = 'Verified. Runs on this computer; the IPFS peers it asks see which content you open'
     expect(await waitFor(async () => (await note.locator('.lo-note-text').textContent()) === peersOnly)).toBe(true)
     expect(await note.getAttribute('title')).toBe(peersOnly)
-    expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
+    expect(await page.locator(`${ROWS}[data-id="${SWARM_ROW}"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -96,11 +97,11 @@ it('moves a row by a pointer drag of its grip and saves the new order at once, t
     await setLoadRowMode(page, 'ipfs-node', 'ask')
     expect(await waitFor(async () => (await savedOrder(app))?.includes('ipfs-node:ask') === true)).toBe(true)
     expect(await page.locator(`${TABLE} .lo-restore`).isVisible()).toBe(false)
-    await dragBefore(page, 'https', 'swarm-node')
+    await dragBefore(page, 'https', SWARM_ROW)
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     expect(await page.locator(`${TABLE} .drop-line:not([hidden])`).count()).toBe(1)
     await page.mouse.up()
-    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'http']
+    const expected = ['owner', 'ipfs-node', 'https', SWARM_ROW, ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'http']
     await expectOrder(page, expected)
     const moved = FRESH_LOAD_ORDER.map((row) => row.id === 'ipfs-node' ? { id: row.id, mode: 'ask' as const } : row)
     expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(expected.map((id) => moved.find((row) => row.id === id) as typeof moved[number])))).toBe(true)
@@ -135,9 +136,9 @@ it('moves a row one place with its arrows, disables the arrow that has nowhere t
     expect(await down('https').isDisabled()).toBe(false)
     expect(await down('http').isDisabled()).toBe(true)
     await up('ipfs-gateways').click()
-    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', ETHFS_ROW, WEB3_ROW, 'https', 'http']
+    const afterUp = ['owner', 'ipfs-node', SWARM_ROW, 'ipfs-gateways', ETHFS_ROW, WEB3_ROW, 'https', 'http']
     await expectOrder(page, afterUp)
-    expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ipfs-node:on ${SWARM_ROW}:on ipfs-gateways:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
     // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
     expect(await waitFor(async () => (await page.locator(`${TABLE} > [role="status"]`).textContent()) === "IPFS Public gateways moved to 4 of 10")).toBe(true)
     // The arrow that was pressed keeps the keyboard, though the row moved.
@@ -161,9 +162,9 @@ it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its numb
     const grip = page.locator(`${ROWS}[data-id="ipfs-gateways"] .drag-grip`)
     await grip.focus()
     await page.keyboard.press('Alt+ArrowUp')
-    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', ETHFS_ROW, WEB3_ROW, 'https', 'http']
+    const afterUp = ['owner', 'ipfs-node', SWARM_ROW, 'ipfs-gateways', ETHFS_ROW, WEB3_ROW, 'https', 'http']
     await expectOrder(page, afterUp)
-    expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app))?.startsWith(`owner:on ipfs-node:on ${SWARM_ROW}:on ipfs-gateways:ask ${ETHFS_ROW}:on ${WEB3_ROW}:on`) === true)).toBe(true)
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways')
     // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
     expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('IPFS Public gateways moved to 4 of 10')
@@ -187,7 +188,7 @@ it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its numb
 it('leaves the order alone when Escape ends a drag', async () => {
   const { app, page } = await openTable()
   try {
-    await dragBefore(page, 'https', 'swarm-node')
+    await dragBefore(page, 'https', SWARM_ROW)
     expect(await page.evaluate(() => document.body.classList.contains('dragging'))).toBe(true)
     await page.keyboard.press('Escape')
     await page.mouse.up()
@@ -203,16 +204,16 @@ it('leaves the order alone when Escape ends a drag', async () => {
 it('keeps a drag going when a settings push arrives, and draws the push once the drag has ended', async () => {
   const { app, page } = await openTable()
   try {
-    expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
-    await dragBefore(page, 'https', 'swarm-node')
+    expect(await page.locator(`${ROWS}[data-id="${SWARM_ROW}"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
+    await dragBefore(page, 'https', SWARM_ROW)
     // Another window changes a setting the page shows: the push must not rebuild the list under the pointer.
     await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (d: string, c: unknown) => Promise<unknown> } }).orivonInternal.request('settings', { type: 'set', key: 'web3.swarmNode', value: false }))
-    expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
+    expect(await page.locator(`${ROWS}[data-id="${SWARM_ROW}"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     await page.mouse.up()
-    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'http']
+    const expected = ['owner', 'ipfs-node', 'https', SWARM_ROW, ETHFS_ROW, 'ipfs-gateways', WEB3_ROW, 'http']
     await expectOrder(page, expected)
-    expect(await waitFor(async () => (await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()) === 'The Swarm node is switched off below, so this row loads nothing')).toBe(true)
+    expect(await waitFor(async () => (await page.locator(`${ROWS}[data-id="${SWARM_ROW}"] .lo-note-text`).textContent()) === 'The Swarm node is switched off below, so this row loads nothing')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

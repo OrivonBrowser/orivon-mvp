@@ -32,7 +32,8 @@ import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, noPackageName, packageNameHeld, packageNamesUnreadable } from './install-refusals.js'
+import { serverUnread } from './unread-server.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, serverNotRead, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, noPackageName, packageNameHeld, packageNamesUnreadable } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { holderOfName, liveOriginsOf } from './package-names.js'
@@ -163,6 +164,11 @@ function pageContentRefusal (declaration: Integration): Refusal | null {
   return declaration.records.some((record) => !(PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(record) && (record === 'ipfs' || record === 'bzz')) ? pageHostedContentRecords(declaration.name) : null
 }
 
+/** A server named for a record type whose reader reads it from this computer alone: no row of the source would load anything. */
+function unreadServerRefusal (declaration: Integration, entries: readonly IntegrationEntry[]): Refusal | null {
+  return serverUnread(declaration, entries) ? serverNotRead(declaration.name) : null
+}
+
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
   if (integrationPrincipal(origin, declaration.id) === null || isReservedOrigin(origin) || (isUnpackedOrigin(origin) && context.unpacked !== true)) return [unsafeOrigin(origin)]
@@ -170,7 +176,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
-  const page = pageRefusal(declaration) ?? agentPanelRefusal(declaration, origin) ?? pageContentRefusal(declaration)
+  const page = pageRefusal(declaration) ?? agentPanelRefusal(declaration, origin) ?? pageContentRefusal(declaration) ?? unreadServerRefusal(declaration, entries)
   return [
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),

@@ -142,9 +142,10 @@ describe('moving a card\'s switch', () => {
 
   it('leaves it to the registry to move only the two IPFS rows, keeping the other rows\' order and modes', () => {
     const r = rig()
-    r.order = moveRow(setMode(DEFAULT_LOAD_ORDER, 'https', 'ask'), 'swarm-node', 0)
+    const swarmRow = 'https://swarm.orivon.eth#swarm@bzz'
+    r.order = moveRow(setMode([...DEFAULT_LOAD_ORDER.slice(0, 2), { id: swarmRow, mode: 'on' }, ...DEFAULT_LOAD_ORDER.slice(2)], 'https', 'ask'), swarmRow, 0)
     expect(createNetworksSource(r.env).setSwitch('ipfs', false)).toBe(true)
-    expect(r.order[0]).toEqual({ id: 'swarm-node', mode: 'on' })
+    expect(r.order[0]).toEqual({ id: swarmRow, mode: 'on' })
     expect(r.order.find((row) => row.id === 'https')).toEqual({ id: 'https', mode: 'ask' })
   })
 

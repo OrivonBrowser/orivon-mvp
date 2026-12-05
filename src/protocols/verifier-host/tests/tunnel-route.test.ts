@@ -15,7 +15,7 @@ import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE } from '../../route-pace.js'
 import { paceOn } from '../pace.js'
 import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
-import { SWARM_NOT_TUNNELLED, tunnelCcipDeps } from '../tunnel-protocols.js'
+import { tunnelCcipDeps } from '../tunnel-protocols.js'
 import { INTEGRATION_NOT_TUNNELLED } from '../integration-source.js'
 import { TunnelUnavailable } from '../routed-fetch.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
@@ -29,7 +29,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
+  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
 }
 
 interface Spied extends HostDeps {
@@ -370,31 +370,6 @@ describe('the IPFS reader for a tunnel-profile website', () => {
   })
 })
 
-describe('Swarm for a tunnel-profile website', () => {
-  async function swarmHost () {
-    const chunks = new Map<string, Uint8Array>()
-    const site = buildSite({ 'index.html': '<h1>on swarm</h1>' }, chunks)
-    const spied = deps()
-    const host = await startHost(config({ swarmEndpoints: ['https://swarm.endpoint'], fixtures: { 'swarm.eth': `bzz://${site}` } }), spied)
-    running.push(host)
-    return { host, spied, cid: referenceCid(site) }
-  }
-
-  it('is refused with a plain sentence, for an address and for a name, and nothing is fetched', async () => {
-    const { host, spied, cid } = await swarmHost()
-    for (const name of [`${cid}.bzz.orivon`, 'swarm.eth']) {
-      const answer = await get(host, name, true)
-      expect(answer.status).toBeGreaterThanOrEqual(400)
-      expect(answer.body).toContain('cannot send its traffic through the tunnel')
-    }
-    expect(spied.direct).toEqual([])
-    expect(spied.routed).toEqual([])
-  })
-
-  it('says the same words everywhere it is told', () => {
-    expect(SWARM_NOT_TUNNELLED).toContain('Swarm node Orivon runs on this computer')
-  })
-})
 
 describe('the light client of a tunnel-profile website', () => {
   const CONFIG: LightClientConfig = { executionRpcs: ['https://rpc.example'], consensusRpc: 'https://beacon.example', checkpoint: `0x${'ab'.repeat(32)}` }

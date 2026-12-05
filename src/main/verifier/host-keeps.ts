@@ -1,5 +1,5 @@
-// What the verifier host reports that main keeps for it: a newer checkpoint its light client verified, the IPNS sequence and the Swarm feed
-// index it followed, and the scheme a name was last found under. Apart from verifier-subsystem.ts, which stays under its line limit.
+// What the verifier host reports that main keeps for it: a newer checkpoint its light client verified, the IPNS sequence it followed, and the
+// scheme a name was last found under. Apart from verifier-subsystem.ts, which stays under its line limit.
 import { PLAIN_ORIGIN } from '../../protocols/address.js'
 import type { NameRouter } from '../../protocols/name-router.js'
 import type { SupervisorEvents } from './host-supervisor.js'
@@ -14,7 +14,7 @@ export interface HostKeepsDeps {
   readonly changed: () => void
 }
 
-export function hostKeeps (deps: HostKeepsDeps): Pick<SupervisorEvents, 'checkpoint' | 'ipnsSequence' | 'swarmFeedIndex' | 'nameScheme'> {
+export function hostKeeps (deps: HostKeepsDeps): Pick<SupervisorEvents, 'checkpoint' | 'ipnsSequence' | 'nameScheme'> {
   return {
     checkpoint: (root, timestamp) => {
       try {
@@ -27,7 +27,6 @@ export function hostKeeps (deps: HostKeepsDeps): Pick<SupervisorEvents, 'checkpo
       deps.changed()
     },
     ipnsSequence: (key, sequence) => { deps.store().saveIpnsSequence(key, sequence) },
-    swarmFeedIndex: (feed, index) => { deps.store().saveSwarmFeedIndex(feed, index) },
     nameScheme: (name, scheme) => { if (deps.store().recordNameScheme(name, scheme)) announceNameSchemeChange() }
   }
 }

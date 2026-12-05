@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { badgeOf, installedNote, isLoader, leadOf, loadOrderRowsOf, loaderCount, noteOf, originOf, servesOf, sourceNameOf } from '../shared/load-order-model.js'
 import type { LoadOrderRow } from '../shared/load-order-model.js'
 
+/** The Swarm reader is the row of the Swarm package, so its id is an installed row's. */
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+
 const row = (over: Partial<LoadOrderRow> = {}): LoadOrderRow => ({ id: 'https://source.example#mirror', mode: 'on', name: 'Example mirror', kind: 'ipfs', site: 'source.example', endpoint: 'https://gateway.example', builtIn: false, ...over })
 /** A row with none of the named fields, which a row from the page leaves out and does not set to undefined. */
 const without = (...fields: Array<'site' | 'endpoint'>): LoadOrderRow => {
@@ -71,7 +74,7 @@ describe('loadOrderRowsOf with a health', () => {
 
 describe('what a step of the ladder says', () => {
   const row = (over: Partial<LoadOrderRow>): LoadOrderRow => ({ id: 'ipfs-node', mode: 'on', name: 'Orivon IPFS', builtIn: true, ...over })
-  const settings = { swarmOff: false, lookupOn: true }
+  const settings = { lookupOn: true }
 
   it('names the source as the built-in words do, and an installed row by the name the registry gave it', () => {
     expect(sourceNameOf(row({}))).toBe("Orivon's IPFS node")
@@ -93,10 +96,9 @@ describe('what a step of the ladder says', () => {
     expect(originOf(row({ builtIn: false }))).toBe('Added by you')
   })
 
-  it('carries the note of a built-in, the Swarm and IPFS notes that follow their settings, and what an installed row\'s site says', () => {
+  it('carries the note of a built-in, the IPFS note that follows its setting, and what an installed row\'s site says, the Swarm reader\'s among them', () => {
     expect(noteOf(row({ id: 'http' }), settings)).toBe('Anyone on the network can change what it sends')
-    expect(noteOf(row({ id: 'swarm-node' }), settings)).toBe('Verified. Runs on this computer')
-    expect(noteOf(row({ id: 'swarm-node' }), { ...settings, swarmOff: true })).toBe('The Swarm node is switched off below, so this row loads nothing')
+    expect(noteOf(row({ id: SWARM_ROW, builtIn: false, site: 'swarm.orivon.eth', kind: 'bzz' }), settings)).toBe('Brought by swarm.orivon.eth')
     expect(noteOf(row({}), settings)).toContain('delegated-ipfs.dev')
     expect(noteOf(row({}), { ...settings, lookupOn: false })).toBe('Verified. Runs on this computer; the IPFS peers it asks see which content you open')
     expect(noteOf(row({ id: 'https://source.example#mirror', builtIn: false, site: 'source.example', kind: 'arw' }), settings)).toBe('Brought by source.example')
@@ -108,7 +110,7 @@ describe('which steps are loaders, which answers first, and the count', () => {
     { id: 'owner', mode: 'on' },
     { id: 'ipfs-node', mode: 'off' },
     { id: 'gap:arw', mode: 'off', gap: 'arw' },
-    { id: 'swarm-node', mode: 'ask' },
+    { id: SWARM_ROW, mode: 'ask' },
     { id: 'ethfs', mode: 'on' }
   ] as const
 
@@ -117,7 +119,7 @@ describe('which steps are loaders, which answers first, and the count', () => {
   })
 
   it('names the first loader that is on or asks first, and none when every loader is off', () => {
-    expect(leadOf(rows)).toBe('swarm-node')
+    expect(leadOf(rows)).toBe(SWARM_ROW)
     expect(leadOf(rows.map((each) => ({ ...each, mode: 'off' as const })))).toBeUndefined()
   })
 

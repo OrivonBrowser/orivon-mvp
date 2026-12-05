@@ -9,6 +9,7 @@ import { loadFactsOf } from '../../../integrations/load-rows.js'
 import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { serverUnread } from '../unread-server.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, loadEntryId, loadTableOf, rowNameOf, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import type { InstalledRow, InstalledRows, LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
@@ -86,6 +87,8 @@ export function installedRowsOf (entries: readonly IntegrationEntry[]): Installe
     const pageOnly = declaration?.type === 'data-gathering' && declaration.endpoint === undefined && effectiveHosting(declaration) === 'page'
     if (pageOnly && gatherRecordOf(source.key) === undefined) continue
     if (source.builtIn || !(RECORD_TYPES as readonly string[]).includes(source.key)) continue
+    // A server named for a record type whose reader reads this computer alone is read by no reader of this build (install refuses it): one already installed lists no row, and says why in its health.
+    if (serverUnread(declaration, entries)) continue
     const facts = loadFactsOf(source)
     const reader = declaration?.type === 'protocol' ? declaration.name : undefined
     const site = offeringSite(source)
@@ -105,14 +108,14 @@ export function isLoadableRow<T extends TableSource> (entries: readonly T[], rev
 }
 
 /**
- * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers IPFS or Swarm content. The host builds one
+ * The installed rows that load by asking a server: a declaration with an `endpoint` that gathers IPFS content. The host builds one
  * verifying gatherer for each. A row in any mode is listed, so one set Off or Ask is already in place when the person turns it On.
  */
 export function endpointSourcesOf (entries: readonly IntegrationEntry[]): EndpointSource[] {
   return loadTableOf(entries).flatMap(({ row, source }) => {
     const declaration = source.declaration
     if (source.builtIn || declaration?.type !== 'data-gathering' || declaration.endpoint === undefined) return []
-    return source.key === 'ipfs' || source.key === 'bzz' ? [{ row: row.id, record: source.key, endpoint: declaration.endpoint, name: source.name }] : []
+    return source.key === 'ipfs' ? [{ row: row.id, record: source.key, endpoint: declaration.endpoint, name: source.name }] : []
   })
 }
 

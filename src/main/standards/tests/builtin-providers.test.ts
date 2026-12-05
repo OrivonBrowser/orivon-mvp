@@ -9,7 +9,6 @@ import { createEthNetProvider, ETH_NET_PROVIDER_ID } from '../builtin-providers/
 import { createGnosisNetProvider, GNOSIS_NET_PROVIDER_ID } from '../builtin-providers/gnosis-net.js'
 import { createEnsNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
-import { createSwarmProvider, SWARM_PROVIDER_ID } from '../builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import { createConnectionLevels } from '../connection-levels.js'
 import { NOT_YET_WORDS, SEND_REFUSAL_WORDS } from '../page-words.js'
@@ -31,7 +30,7 @@ function verifierOf (overrides: Partial<BuiltinVerifier> = {}): { [K in keyof Bu
   const unused = (): never => { throw new Error('unexpected request') }
   return {
     verifierEthRpc: vi.fn(unused), verifierIpfsGet: vi.fn(unused), verifierIpfsStat: vi.fn(unused), verifierIpfsAdd: vi.fn(unused), verifierIpfsImport: vi.fn(unused), verifierIpfsPin: vi.fn(unused),
-    verifierIpfsPins: vi.fn(unused), verifierSwarmGet: vi.fn(unused), verifierNameRecords: vi.fn(unused), ...overrides
+    verifierIpfsPins: vi.fn(unused), verifierNameRecords: vi.fn(unused), ...overrides
   } as never
 }
 
@@ -255,35 +254,20 @@ describe('ETH_NET_0_1 over the light client', () => {
   })
 })
 
-describe('SWARM_0_1 over the built-in node', () => {
-  it('reads a file in the partition of the caller', async () => {
-    const reference = 'ab'.repeat(32)
-    const verifier = verifierOf({ verifierSwarmGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([7]) })) })
-    const provider = createSwarmProvider(verifier, env)
-    expect(await provider.call('SWARM_0_1', 'get', [reference, 'index.html'], ctx)).toEqual(new Uint8Array([7]))
-    expect(verifier.verifierSwarmGet).toHaveBeenCalledWith(SITE, reference, 'index.html', 4 * 1024 * 1024, 20_000, SITE, ctx.signal, undefined)
-  })
-
-  it('answers unavailable for a function it does not have', async () => {
-    expect(await failure(createSwarmProvider(verifierOf(), env).call('SWARM_0_1', 'put', [], ctx))).toBe('unavailable')
-  })
-})
 
 describe('an installed app on a tunnel', () => {
   const APP = 'https://app.example'
   const appCtx: ProviderContext = { depth: 1, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
   const routedEnv = (routed: (origin: string) => boolean): BuiltinEnvironment => ({ now: () => NOW, partiesOf: (context) => context === appCtx ? { caller: APP } : undefined, routedApp: routed })
-  const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
-  it('has no Ethereum, name or Swarm call answered from this computer\'s address, because the host carries no app\'s route', async () => {
+  it('has no Ethereum or name call answered from this computer\'s address, because the host carries no app\'s route', async () => {
     const verifier = verifierOf()
     const routed = routedEnv((origin) => origin === APP)
     const calls: Array<[string, Promise<unknown>]> = [
       ['getBalance', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'getBalance', [ADDRESS], appCtx)],
       ['call', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'call', [{ to: ADDRESS }], appCtx)],
       ['sendRawTransaction', createEthNetProvider(verifier, routed).call('ETH_NET_0_1', 'sendRawTransaction', [new Uint8Array([2])], appCtx)],
-      ['resolve', createEnsNamesProvider(verifier, routed).call('NAMES_0_1', 'resolve', ['bisq.eth'], appCtx)],
-      ['swarm get', createSwarmProvider(verifier, routed).call('SWARM_0_1', 'get', ['ab'.repeat(32)], appCtx)]
+      ['resolve', createEnsNamesProvider(verifier, routed).call('NAMES_0_1', 'resolve', ['bisq.eth'], appCtx)]
     ]
     for (const [name, pending] of calls) expect(await failure(pending), name).toBe('unavailable')
     for (const request of Object.values(verifier)) expect(request).not.toHaveBeenCalled()
@@ -349,14 +333,13 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
 })
 
 describe('the connection levels Orivon gives what it ships', () => {
-  it('rates Helios and the ENS resolver that reads through it 2, the Swarm node 3, by Orivon', () => {
+  it('rates Helios, the Gnosis light client and the ENS resolver that reads through Helios 2, by Orivon', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
     expect(levels.levelOf(ETH_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
     expect(levels.levelOf(ENS_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
-    expect(levels.levelOf(SWARM_PROVIDER_ID)).toEqual({ level: 3, by: 'Orivon' })
     expect(levels.levelOf(GNOSIS_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
-    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ETH_NET_PROVIDER_ID, ENS_PROVIDER_ID, GNOSIS_NET_PROVIDER_ID, SWARM_PROVIDER_ID].sort())
+    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ETH_NET_PROVIDER_ID, ENS_PROVIDER_ID, GNOSIS_NET_PROVIDER_ID].sort())
   })
 
   it('says it as the person reads it, and says "not rated" for a provider nobody rated', () => {
@@ -372,13 +355,10 @@ describe('a call nobody waits for any more', () => {
 
   it('hands the signal of its context to every host request, so the host can stop the work', async () => {
     const verifier = verifierOf({
-      verifierEthRpc: vi.fn(async () => ok('0x1')),
-      verifierSwarmGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) }))
+      verifierEthRpc: vi.fn(async () => ok('0x1'))
     })
     const eth = createEthNetProvider(verifier, env)
     await eth.call('ETH_NET_0_1', 'chainId', [], ctx)
     expect(signalOf(verifier.verifierEthRpc)).toBe(ctx.signal)
-    await createSwarmProvider(verifier, env).call('SWARM_0_1', 'get', ['ab'.repeat(32)], ctx)
-    expect(signalOf(verifier.verifierSwarmGet)).toBe(ctx.signal)
   })
 })

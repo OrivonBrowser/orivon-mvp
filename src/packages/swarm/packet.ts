@@ -1,9 +1,9 @@
-// The Swarm package as the build reads it, to make the site the browser pre-installs: the node's hidden page and its script (bundled from `integration/host.ts`), the files of the node
+// The Swarm package as the build reads it, to make the site the browser pre-installs: the node's hidden page and its script (bundled from `integration/host.ts`), the reader's page and script (`reader/host.ts`), the files of the node
 // as the build pins them (`resources/swarm-node/`, fetched by `scripts/build/fetch-local-nodes.mjs`), and the manifest that declares the node. Plain TypeScript: the build runs it without Electron.
 import type { PacketContent } from '../../main/shipped-bundle/packet.js'
 import nodeManifest from '../../../resources/swarm-node/swarm-node.json'
-import { SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, swarmManifest } from './integration/declaration.js'
-import { SWARM_NODE_PAGE } from './integration/pages.js'
+import { SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, SWARM_READER_ENTRY, SWARM_READER_SCRIPT_PATH, swarmManifest } from './integration/declaration.js'
+import { SWARM_NODE_PAGE, SWARM_READER_PAGE } from './integration/pages.js'
 
 /** The pinned files of the node, by canonical path, read when the build asks for them. A build that fetched none says so. */
 function nodeFiles (): Record<string, Uint8Array> {
@@ -18,7 +18,7 @@ function nodeFiles (): Record<string, Uint8Array> {
 }
 
 export const packet: PacketContent = {
-  get pages () { return { [`/${SWARM_NODE_ENTRY}`]: SWARM_NODE_PAGE, ...nodeFiles() } },
-  scripts: { [SWARM_NODE_SCRIPT_PATH]: 'src/packages/swarm/integration/host.ts' },
+  get pages () { return { [`/${SWARM_NODE_ENTRY}`]: SWARM_NODE_PAGE, [`/${SWARM_READER_ENTRY}`]: SWARM_READER_PAGE, ...nodeFiles() } },
+  scripts: { [SWARM_NODE_SCRIPT_PATH]: 'src/packages/swarm/integration/host.ts', [SWARM_READER_SCRIPT_PATH]: 'src/packages/swarm/reader/host.ts' },
   manifest: swarmManifest
 }

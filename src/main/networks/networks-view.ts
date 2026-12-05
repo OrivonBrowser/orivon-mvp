@@ -131,10 +131,14 @@ export interface NetworkFacts {
 const ASLEEP = 'Asleep: it starts when a page needs it.'
 
 /** The built-in row each node card stands for, which gives the card its mark. */
-const ROW_OF_CARD: Readonly<Record<NetworkId, string>> = { 'light-client': 'builtin:helios', ipfs: 'builtin:load-ipfs-node', swarm: 'builtin:load-swarm-node', nym: 'builtin:nym' }
+const ROW_OF_CARD: Readonly<Partial<Record<NetworkId, string>>> = { 'light-client': 'builtin:helios', ipfs: 'builtin:load-ipfs-node', nym: 'builtin:nym' }
+
+/** The mark of a card whose node is a package's, not a built-in row's. */
+const MARK_OF_CARD: Readonly<Partial<Record<NetworkId, string>>> = { swarm: 'swarm' }
 
 function withMark (card: NetworkCard): NetworkCard {
-  const icon = markOf(ROW_OF_CARD[card.id])
+  const row = ROW_OF_CARD[card.id]
+  const icon = (row === undefined ? undefined : markOf(row)) ?? MARK_OF_CARD[card.id]
   return icon === undefined ? card : { ...card, icon }
 }
 

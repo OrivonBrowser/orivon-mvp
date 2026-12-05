@@ -19,6 +19,9 @@ beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
 
 const SITE = 'https://pick.eth'
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+/** The default order, with the Swarm package's row where its node's row stood: after the IPFS node's. */
+const ORDER = DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'ipfs-node' ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
 
 const loader = { pinFor: async () => null, ddocFor: async () => undefined } as unknown as Loader
 const ctx = { broker: createBroker(baseDeps()), loader } as unknown as SubsystemContext
@@ -32,14 +35,14 @@ function sources (store: LoadChoicesStore, evidence: NameEvidence | undefined): 
     deliveryOverrideFor: () => undefined,
     localDdocHashFor: async () => undefined,
     providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true),
-    loadChoices: { get: (origin) => store.get(origin), setFrom: (origin, row) => store.setFrom(origin, row), setCrossCheck: (origin, on) => store.setCrossCheck(origin, on), order: () => DEFAULT_LOAD_ORDER }
+    loadChoices: { get: (origin) => store.get(origin), setFrom: (origin, row) => store.setFrom(origin, row), setCrossCheck: (origin, on) => store.setCrossCheck(origin, on), order: () => ORDER }
   }
 }
 
 const TWO_RECORDS: NameEvidence = {
   content: { source: 'live', cid: 'bafy', pointersVerified: true },
   loadedFrom: undefined,
-  candidates: [{ row: 'ipfs-node', record: 'ipfs' }, { row: 'swarm-node', record: 'bzz' }],
+  candidates: [{ row: 'ipfs-node', record: 'ipfs' }, { row: SWARM_ROW, record: 'bzz' }],
   nameProven: true,
   line: 'n',
   rows: []
@@ -59,7 +62,7 @@ describe('the site-info controller and a choice the store refused', () => {
     const told = { ...ctx, showNotice: (notice: { title: string, message: string }) => { notices.push(notice) } } as unknown as SubsystemContext
     const controller = createSiteInfoController(told, { ...sources(store, TWO_RECORDS), loadChoices: { ...sources(store, TWO_RECORDS).loadChoices!, refusalOf: (origin) => store.refusalOf(origin) } })
     expect(controller.setCrossCheck(SITE, true)).toBe(false)
-    expect(controller.setLoadFrom(SITE, 'swarm-node')).toBe(false)
+    expect(controller.setLoadFrom(SITE, SWARM_ROW)).toBe(false)
     expect(notices.map((each) => each.title)).toEqual(['Choice not kept', 'Choice not kept'])
     expect(notices[0]?.message).toContain('cannot be changed safely')
     expect(controller.setLoadFrom('https://example.com', 'https')).toBe(false)
@@ -74,14 +77,14 @@ describe('the site-info controller and where a site loads from', () => {
   it("stores the choice and the cross-check for a site the verifier serves, and the page's trust then carries them with the candidates", async () => {
     const store = new LoadChoicesStore(null)
     const controller = createSiteInfoController(ctx, sources(store, TWO_RECORDS))
-    expect(controller.setLoadFrom(SITE, 'swarm-node')).toBe(true)
+    expect(controller.setLoadFrom(SITE, SWARM_ROW)).toBe(true)
     expect(controller.setCrossCheck(SITE, true)).toBe(true)
-    expect(store.get(SITE)).toEqual({ from: 'swarm-node', crossCheck: true })
+    expect(store.get(SITE)).toEqual({ from: SWARM_ROW, crossCheck: true })
     const trust = await controller.siteTrustFor(`${SITE}/`)
     expect(trust?.loading).toEqual({
-      choice: 'swarm-node',
+      choice: SWARM_ROW,
       crossCheck: true,
-      candidates: [{ row: 'ipfs-node', record: 'ipfs', checks: 'verified', off: false }, { row: 'swarm-node', record: 'bzz', checks: 'verified', off: false }, { row: 'ipfs-gateways', record: 'ipfs', checks: 'verified', off: false }]
+      candidates: [{ row: 'ipfs-node', record: 'ipfs', checks: 'verified', off: false }, { row: SWARM_ROW, record: 'bzz', checks: 'verified', off: false }, { row: 'ipfs-gateways', record: 'ipfs', checks: 'verified', off: false }]
     })
     expect(controller.setLoadFrom(SITE, null)).toBe(true)
     expect((await controller.siteTrustFor(SITE))?.loading?.choice).toBeNull()

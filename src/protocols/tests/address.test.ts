@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PLAIN_ORIGIN, ProtocolAddresses, isShownScheme, labelFor } from '../address.js'
 import { ENS } from '../ens/descriptor.js'
-import { SWARM } from '../swarm/descriptor.js'
+import { SWARM } from '../../packages/swarm/reader/tests/swarm-protocol.test-helpers.js'
 import { IPFS } from '../../packages/ipfs/reader/tests/ipfs-protocol.test-helpers.js'
 import { NameRouter } from '../name-router.js'
 import type { NameGroup } from '../name-router.js'

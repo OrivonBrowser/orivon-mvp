@@ -140,7 +140,7 @@ describe('the IPFS rows', () => {
     if (control.type !== 'action') return
     expect(control.label).toBe('Change in Integrations')
     expect(control.wrap).toBe(true)
-    expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server")
+    expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then IPFS Public gateways (asks first), then HTTPS The site's server")
     const state = withSource('node')
     const showSection = vi.spyOn(state, 'showSection').mockReturnValue()
     await control.run(state)
@@ -149,13 +149,15 @@ describe('the IPFS rows', () => {
 
   it('leaves out of the line a source that is Off, and says which ones ask first', () => {
     const state = withOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'owner', 'off'), 'https', 'ask'))
-    expect(loadOrderSummary(state.web3.loadOrder)).toBe("Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then HTTPS The site's server (asks first)")
+    expect(loadOrderSummary(state.web3.loadOrder)).toBe("Orivon's IPFS node, then IPFS Public gateways (asks first), then HTTPS The site's server (asks first)")
   })
 
   it('names a row an integration declared by the words its declaration gave it, where it stands among the rows', () => {
     const declared = 'https://reader.example#reader@web3'
-    const words = { [declared]: { type: 'web3', name: 'Reader', source: 'Sites on Ethereum' } } as const
-    const order: readonly LoadRow[] = [...DEFAULT_LOAD_ORDER.slice(0, 4), { id: declared, mode: 'on' }, ...DEFAULT_LOAD_ORDER.slice(4)]
+    // The Swarm reader is the row of the Swarm package, so it is named by its declaration's words too, and stands where the order puts it.
+    const swarm = 'https://swarm.orivon.eth#swarm@bzz'
+    const words = { [declared]: { type: 'web3', name: 'Reader', source: 'Sites on Ethereum' }, [swarm]: { type: 'bzz', name: 'Swarm node', source: "Orivon's Swarm node" } } as const
+    const order: readonly LoadRow[] = [...DEFAULT_LOAD_ORDER.slice(0, 2), { id: swarm, mode: 'on' }, DEFAULT_LOAD_ORDER[2] as LoadRow, { id: declared, mode: 'on' }, ...DEFAULT_LOAD_ORDER.slice(3)]
     const state = withOrder(order)
     state.web3.loadOrder = order.map((each) => ({ ...each, name: rowNameOf(each.id, words) }))
     expect(loadOrderSummary(state.web3.loadOrder)).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server")

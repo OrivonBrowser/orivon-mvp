@@ -51,7 +51,7 @@ describe('expectedKeys', () => {
   })
 
   it('lists the record types a site can be loaded from for the sources of the load order', () => {
-    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http'])
+    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'arw', 'magnet', 'https', 'http'])
   })
 })
 
@@ -110,7 +110,7 @@ describe('pageList', () => {
   it('lists a record type no source gathers as an empty group of the load order, and one a source gathers as held', () => {
     const gathering = seeded(
       builtIn('load-ipfs-node', 'data-gathering', 'ipfs'),
-      builtIn('load-swarm-node', 'data-gathering', 'bzz'),
+      installed({ type: 'data-gathering', id: 'swarm-reader', name: 'Swarm', records: ['bzz'], entry: 'reader.html' }, 'bzz', 'https://swarm.orivon.eth'),
       builtIn('load-https', 'data-gathering', 'https'),
       builtIn('load-http', 'data-gathering', 'http')
     )

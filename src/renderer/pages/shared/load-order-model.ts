@@ -62,12 +62,10 @@ export function loadOrderRowsOf<T extends LoadOrderSource> (sources: readonly T[
 const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
   owner: "The record the name's owner set as its content, loaded through the rows of its type below",
   'ipfs-node': ipfsNodeNote(true),
-  'swarm-node': 'Verified. Runs on this computer',
   'ipfs-gateways': 'Verified. The gateways see which sites you open',
   https: 'Checked file by file when the name has a DDOC record; otherwise the server is trusted and the page is marked Web2',
   http: 'Anyone on the network can change what it sends'
 }
-const SWARM_OFF_NOTE = 'The Swarm node is switched off below, so this row loads nothing'
 
 /**
  * What the table says of a row that comes from an installed source: it was brought by a site, and the site's own words name it. A row that asks a
@@ -88,13 +86,11 @@ export function ipfsNodeNote (lookupOn: boolean): string {
 
 /** The two settings a note depends on, which the page follows from main. */
 export interface NoteSettings {
-  readonly swarmOff: boolean
   readonly lookupOn: boolean
 }
 
-/** The note under a row: a built-in's own words (the Swarm node's and the IPFS node's follow their settings), or what an installed row's site says. */
+/** The note under a row: a built-in's own words (the IPFS node's follows its setting), or what an installed row's site says. */
 export function noteOf (row: LoadOrderRow, settings: NoteSettings): string {
-  if (row.id === 'swarm-node') return settings.swarmOff ? SWARM_OFF_NOTE : NOTES['swarm-node']
   if (row.id === 'ipfs-node') return ipfsNodeNote(settings.lookupOn)
   return rowWordsOf(row.id) === undefined ? installedNote(row) : NOTES[row.id as typeof BUILTIN_ROW_IDS[number]]
 }

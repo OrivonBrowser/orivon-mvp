@@ -20,6 +20,7 @@ import type { NameResolvers } from './name-resolvers.js'
 import { nameGroupsOf } from './name-router-feed.js'
 import type { NameRouterSource } from './name-router-feed.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
+import { retiredSpaces } from './retired-spaces.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
@@ -111,7 +112,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       return await service.router.callInternal(principal, code, fn, args, options)
     },
     providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope),
-    rowOf: (handle, scheme) => protocolRowOf(handle, scheme)
+    rowOf: (handle, scheme) => protocolRowOf(handle, scheme),
+    handed: (provider, space) => { retiredSpaces.hand(provider, space) }
   })
   return {
     ethereumNodes,

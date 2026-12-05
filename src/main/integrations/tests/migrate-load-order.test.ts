@@ -46,7 +46,7 @@ describe('the load order the settings file held', () => {
 
   it('keeps the result across a restart, and a later start with the key gone changes nothing', () => {
     const dir = profile()
-    const wanted = withIpfsSource(moveRow(DEFAULT_LOAD_ORDER, 'swarm-node', 0), 'gateways')
+    const wanted = withIpfsSource(moveRow(DEFAULT_LOAD_ORDER, 'https', 0), 'gateways')
     migrate(start(dir), settingsHolding(encodeLoadOrder(wanted)))
     const again = start(dir)
     expect(loadOrderOf(again.entries())).toEqual(wanted)
@@ -72,10 +72,10 @@ describe('the load order the settings file held', () => {
     const service = start(profile())
     expect(service.install(installed(MINE, 'ipfs')).ok).toBe(true)
     const before = loadOrderOf(service.entries())
-    expect(before.map((row) => row.id)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'https://site.example#mine', 'https', 'http'])
-    const wanted = moveRow(DEFAULT_LOAD_ORDER, 'owner', 5)
+    expect(before.map((row) => row.id)).toEqual(['owner', 'ipfs-node', 'ipfs-gateways', 'https://site.example#mine', 'https', 'http'])
+    const wanted = moveRow(DEFAULT_LOAD_ORDER, 'owner', 4)
     expect(migrate(service, settingsHolding(encodeLoadOrder(wanted)))).toBe('migrated')
-    expect(loadOrderOf(service.entries()).map((row) => row.id)).toEqual(['ipfs-node', 'swarm-node', 'ipfs-gateways', 'https', 'https://site.example#mine', 'http', 'owner'])
+    expect(loadOrderOf(service.entries()).map((row) => row.id)).toEqual(['ipfs-node', 'ipfs-gateways', 'https', 'https://site.example#mine', 'http', 'owner'])
   })
 
   it('drops a value that is not an order and leaves the order the registry holds', () => {

@@ -28,11 +28,11 @@ import { savedGrants } from '../web3/first-visit-support.js'
 import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, startReaskRig } from '../web3/reask-support.js'
 import { openLoadedFrom } from '../support/site-info-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { ETHFS_ROW, showRows, WEB3_ROW } from '../support/load-order-support.js'
+import { ETHFS_ROW, showRows, SWARM_ROW, WEB3_ROW } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
-import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 
 /** Settings > Web3's line saying how old the light client's shipped checkpoint is: it reads a day more each day. */
 const CHECKPOINT_AGE: Rect = { x: 700, y: 645, width: 440, height: 30 }
@@ -104,9 +104,9 @@ for (const scheme of SCHEMES) {
         })
 
         await showTable(settings)
-        check('the HTTPS row and the Swarm row stand in the window together', await showRows(settings, ['https', 'swarm-node']))
+        check('the HTTPS row and the Swarm row stand in the window together', await showRows(settings, ['https', SWARM_ROW]))
         const grip = await settings.locator(`${ROWS}[data-id="https"] .drag-grip`).boundingBox()
-        const above = await settings.locator(`${ROWS}[data-id="swarm-node"]`).boundingBox()
+        const above = await settings.locator(`${ROWS}[data-id="${SWARM_ROW}"]`).boundingBox()
         if (grip === null || above === null) throw new Error('the table is not drawn')
         await settings.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
         await settings.mouse.down()
@@ -160,7 +160,7 @@ for (const scheme of SCHEMES) {
           action: 'Pressed the grip of the Arweave No source yet row, moved it up to the top edge of the Web3 row and held the button.'
         })
         await page.mouse.up()
-        check('the Arweave row sits between the gateways and Web3', await waitFor(async () => (await page.locator('.load-order .lo-list > li').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id'] ?? ''))).join() === `owner,ipfs-node,swarm-node,${ETHFS_ROW},ipfs-gateways,builtin:no-source-arw,${WEB3_ROW},builtin:no-source-magnet,https,http`))
+        check('the Arweave row sits between the gateways and Web3', await waitFor(async () => (await page.locator('.load-order .lo-list > li').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id'] ?? ''))).join() === `owner,ipfs-node,${SWARM_ROW},${ETHFS_ROW},ipfs-gateways,builtin:no-source-arw,${WEB3_ROW},builtin:no-source-magnet,https,http`))
         await showTable(page, 'foot')
         await state(check, app, `integrations-loading-gap-moved-${scheme}`, {
           expected: 'The ladder after the drop, scrolled so the foot of its card stands above the window foot, in the order: "Public gateways" (5), then the quieter "Arweave" step (6) with a dashed number, its tile, "No source yet", "Holds the place of Arweave records" and a small "Find one" button at the right edge, then "Sites on Ethereum" (7), then the "Torrent" "No source yet" step (8) with its "Find one" button, then "The site\'s server" with the chip "HTTPS" (9), and last the dimmed "The site\'s server" with the chip "HTTP" (10): its switch is off and a red "Unprotected" badge stands before its note. Under the steps a dashed rule and the two grey foot paragraphs, with room under the card. Nothing is lifted, no drop line is drawn, no step is hovered, no red line is shown, and "Restore the recommended order" is not shown since the eight sources are in their recommended sequence.',
@@ -275,7 +275,8 @@ for (const scheme of SCHEMES) {
     const sites = { pick: { 'index.html': page('pick ipfs') } }
     const node = await startNamedGateway(sites)
     const publicGateway = await startNamedGateway(sites)
-    const swarm = await startSwarmFixture()
+    const swarm = await startSwarmNode()
+    const swarmListing = await listSwarmNode()
     const pickSwarm = swarm.addSite({ 'index.html': page('pick swarm') })
     const brokenSwarm = swarm.addSite({ 'index.html': page('broken swarm') })
     const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))
@@ -290,7 +291,7 @@ for (const scheme of SCHEMES) {
         ...ipfsGatewayEnv(publicGateway),
         ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
         ORIVON_TEST_IPFS_NODE: node.url,
-        ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+        ...swarmListing.env
       }
     })
     try {
@@ -327,6 +328,7 @@ for (const scheme of SCHEMES) {
       await node.close()
       await publicGateway.close()
       await swarm.close()
+      swarmListing.dispose()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }
@@ -352,7 +354,8 @@ async function openWhenCompared (app: ElectronApplication, chrome: Page): Promis
 for (const scheme of SCHEMES) {
   it(`the site info popover names the source that sent different bytes when the cross-check is on (${scheme})`, async () => {
     const node = await startNamedGateway({ twin: { 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin ipfs'" } })
-    const swarm = await startSwarmFixture()
+    const swarm = await startSwarmNode()
+    const swarmListing = await listSwarmNode()
     const twinSwarm = swarm.addSite({ 'index.html': twinPage('twin'), 'app.js': "document.title = 'twin swarm'" })
     const order = encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off'))
     const { app, chrome } = await launchShell({
@@ -361,7 +364,7 @@ for (const scheme of SCHEMES) {
       env: {
         ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'twin.eth': { contenthash: `ipfs://${node.roots['twin']!}`, 'content.bzz': `bzz://${twinSwarm}` } }),
         ORIVON_TEST_IPFS_NODE: node.url,
-        ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+        ...swarmListing.env
       }
     })
     try {
@@ -383,6 +386,7 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
       await node.close()
       await swarm.close()
+      swarmListing.dispose()
     }
   }, QA_TEST_TIMEOUT_MS * 3)
 }

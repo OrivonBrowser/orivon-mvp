@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MAX_FORGET_PARTITIONS } from '../../../integrations/host-protocol.js'
+import { fileLedger } from '../forget-ledger.js'
 import { createForgetSender } from '../forget-sender.js'
 import { createRetiredSpaces } from '../../verifier/retired-spaces.js'
 import type { Principal } from '../../../broker/policy/principal.js'
@@ -94,10 +95,10 @@ describe('what the browser tells an integration of the spaces it retired', () =>
 
     it('still sends a space that was handed before the restart, when it is retired after it', () => {
       const path = file()
-      const before = createForgetSender({ path })
+      const before = createForgetSender(fileLedger(path))
       before.handed(IPFS, ONE)
       before.handed(IPFS, TWO)
-      const after = createForgetSender({ path })
+      const after = createForgetSender(fileLedger(path))
       const ipfs = heard()
       after.attach(IPFS, ipfs.send)
       after.retired([ONE])
@@ -108,14 +109,14 @@ describe('what the browser tells an integration of the spaces it retired', () =>
 
     it('keeps what a sleeping host missed, until it hears it', () => {
       const path = file()
-      const before = createForgetSender({ path })
+      const before = createForgetSender(fileLedger(path))
       before.handed(IPFS, ONE)
       before.retired([ONE])
-      const after = createForgetSender({ path })
+      const after = createForgetSender(fileLedger(path))
       const woken = heard()
       after.attach(IPFS, woken.send)
       expect(woken.sent).toEqual([[ONE]])
-      const next = createForgetSender({ path })
+      const next = createForgetSender(fileLedger(path))
       const again = heard()
       next.attach(IPFS, again.send)
       expect(again.sent).toEqual([])
@@ -123,10 +124,10 @@ describe('what the browser tells an integration of the spaces it retired', () =>
 
     it('does not forget a space after a restart that it already told, and tells no integration a space it was not handed', () => {
       const path = file()
-      const before = createForgetSender({ path })
+      const before = createForgetSender(fileLedger(path))
       before.handed(IPFS, ONE)
       before.handed(SWARM, TWO)
-      const after = createForgetSender({ path })
+      const after = createForgetSender(fileLedger(path))
       const ipfs = heard()
       const swarm = heard()
       after.attach(IPFS, ipfs.send)
@@ -134,7 +135,7 @@ describe('what the browser tells an integration of the spaces it retired', () =>
       after.retired([ONE, TWO])
       expect(ipfs.sent).toEqual([[ONE]])
       expect(swarm.sent).toEqual([[TWO]])
-      const third = createForgetSender({ path })
+      const third = createForgetSender(fileLedger(path))
       const late = heard()
       third.attach(IPFS, late.send)
       third.retired([ONE])
@@ -145,7 +146,7 @@ describe('what the browser tells an integration of the spaces it retired', () =>
       for (const content of [undefined, '{ not json', '[]', JSON.stringify({ version: 99, handed: { [IPFS]: [ONE] } }), JSON.stringify({ version: 1, handed: { [IPFS]: ['not a stamp', 7, ONE] }, owed: 'no' })]) {
         const path = file()
         if (content !== undefined) writeFileSync(path, content)
-        const sender = createForgetSender({ path })
+        const sender = createForgetSender(fileLedger(path))
         const ipfs = heard()
         sender.attach(IPFS, ipfs.send)
         sender.handed(IPFS, TWO)
@@ -157,7 +158,7 @@ describe('what the browser tells an integration of the spaces it retired', () =>
 
     it('writes nothing for a call of a space it already holds, and names no site in the file', () => {
       const path = file()
-      const sender = createForgetSender({ path })
+      const sender = createForgetSender(fileLedger(path))
       sender.handed(IPFS, ONE)
       const written = readFileSync(path, 'utf8')
       writeFileSync(path, 'changed under it')

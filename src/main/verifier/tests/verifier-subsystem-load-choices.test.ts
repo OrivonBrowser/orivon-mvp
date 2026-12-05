@@ -8,6 +8,8 @@ import { DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-
 import { FRESH_MS } from '../site-data-hold.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+
 /** Puts `.eth` on the integration path of the router the subsystem imported next reads: a reset registry holds a router of its own. */
 const routeEth = async (): Promise<void> => { (await import('../../../protocols/tests/name-router.test-helpers.js')).routeDomains('eth') }
 
@@ -78,13 +80,13 @@ describe("the verifier subsystem and the person's choice of where each site load
     announceWebsiteSession({} as never, 'nym')
     expect(stamps.run).toHaveLength(2)
     await decidedContent('pick.eth', 'plain.eth')
-    loadChoices().setFrom('https://pick.eth', 'swarm-node')
+    loadChoices().setFrom('https://pick.eth', SWARM_ROW)
     loadChoices().setCrossCheck('https://pick.eth', true)
     const forged = { 'X-Orivon-Load-From': 'http', 'X-Orivon-Cross-Check': '0', accept: '*/*' }
     const stamped = async (url: string, frame?: unknown): Promise<Array<Record<string, string>>> => await Promise.all(stamps.run.map(async (stamp) => (await stamp({ url, resourceType: 'subFrame', frame }, { requestHeaders: forged })).requestHeaders))
-    for (const headers of await stamped('https://pick.eth/app.js')) expect(headers).toMatchObject({ 'x-orivon-load-from': 'swarm-node', 'x-orivon-cross-check': '1' })
+    for (const headers of await stamped('https://pick.eth/app.js')) expect(headers).toMatchObject({ 'x-orivon-load-from': SWARM_ROW, 'x-orivon-cross-check': '1' })
     // A page of the site itself, and a frame in it, are in its own partition.
-    for (const headers of await stamped('https://pick.eth/frame.html', { top: { url: 'https://pick.eth/' } })) expect(headers).toMatchObject({ 'x-orivon-load-from': 'swarm-node', 'x-orivon-cross-check': '1' })
+    for (const headers of await stamped('https://pick.eth/frame.html', { top: { url: 'https://pick.eth/' } })) expect(headers).toMatchObject({ 'x-orivon-load-from': SWARM_ROW, 'x-orivon-cross-check': '1' })
     // A frame of another site's page follows the person's order, so that page learns nothing of what the person chose for this site.
     for (const headers of await stamped('https://pick.eth/frame.html', { top: { url: 'https://other.example/' } })) {
       expect(Object.keys(headers).filter((name) => /load-from|cross-check/i.test(name))).toEqual([])
@@ -147,7 +149,7 @@ describe("the verifier subsystem and the person's choice of where each site load
   it('takes the site\'s service workers and their caches off at every stored change, and lets a caller wait for that', async () => {
     const { loadChoices, siteWorkersDropped } = await launch()
     await siteWorkersDropped('https://pick.eth')
-    loadChoices().setFrom('https://pick.eth', 'swarm-node')
+    loadChoices().setFrom('https://pick.eth', SWARM_ROW)
     expect(workers.cleared).toEqual([{ origin: 'https://pick.eth', storages: ['serviceworkers', 'cachestorage'] }])
     let settled = false
     const waiting = siteWorkersDropped('https://pick.eth').then(() => { settled = true })
@@ -159,7 +161,7 @@ describe("the verifier subsystem and the person's choice of where each site load
     workers.release?.()
     expect(workers.cleared).toHaveLength(2)
     // Nothing changed, so nothing is taken off; and a reset of every choice names no site to clear.
-    loadChoices().setFrom('https://pick.eth', 'swarm-node')
+    loadChoices().setFrom('https://pick.eth', SWARM_ROW)
     loadChoices().forgetAll()
     expect(workers.cleared).toHaveLength(2)
   })
@@ -168,19 +170,19 @@ describe("the verifier subsystem and the person's choice of where each site load
     const { loadChoices, siteWorkersDropped } = await launch()
     const { guardWorkerScripts } = await import('../../sessions/app-workers.js')
     guardWorkerScripts('https://app.eth')
-    loadChoices().setFrom('https://app.eth', 'swarm-node')
+    loadChoices().setFrom('https://app.eth', SWARM_ROW)
     await siteWorkersDropped('https://app.eth')
     expect(workers.cleared).toEqual([])
-    loadChoices().setFrom('https://site.eth', 'swarm-node')
+    loadChoices().setFrom('https://site.eth', SWARM_ROW)
     expect(workers.cleared).toEqual([{ origin: 'https://site.eth', storages: ['serviceworkers', 'cachestorage'] }])
   })
 
   it('keeps no file in a private session, and keeps the choice in memory', async () => {
     const { loadChoices } = await launch({ privateSession: true })
-    loadChoices().setFrom('https://pick.eth', 'swarm-node')
+    loadChoices().setFrom('https://pick.eth', SWARM_ROW)
     await loadChoices().flush()
     expect(loadChoices().persistent).toBe(false)
-    expect(loadChoices().get('https://pick.eth').from).toBe('swarm-node')
+    expect(loadChoices().get('https://pick.eth').from).toBe(SWARM_ROW)
   })
 
   it('keeps the choice in the profile otherwise, and refuses to hand out the store before the shell is ready', async () => {

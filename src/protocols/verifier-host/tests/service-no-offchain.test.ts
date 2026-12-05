@@ -75,7 +75,7 @@ afterEach(() => {
   for (const pump of pumps.splice(0)) clearInterval(pump)
 })
 
-const config = (overrides: Partial<HostConfig> = {}): HostConfig => ({ port: 0, lightClient: CONFIG, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: true, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides })
+const config = (overrides: Partial<HostConfig> = {}): HostConfig => ({ port: 0, lightClient: CONFIG, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: true, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, ...overrides })
 
 function depsOver (dialled: Dialled, lightClient: LightClient, posted: FromHost[]): HostDeps {
   const dialledBy = (_label: string) => async (url: string): Promise<never> => {

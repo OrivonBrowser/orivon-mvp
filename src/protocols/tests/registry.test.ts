@@ -166,15 +166,17 @@ describe('ProtocolRegistry, for an address scheme', () => {
 
 describe('ProtocolRegistry.shownSchemeOfRow', () => {
   const gatherer = { id: 'g', supports: () => true, mount: async () => { throw new Error('not used') } }
+  /** The row of the Swarm package: an installed-style row, named by the registry's id for it. */
+  const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
   const registry = new ProtocolRegistry([
     defineProtocol({ id: 'ipfs', schemes: ['ipfs'], topLevelDomains: [] }, { sources: [{ row: 'ipfs-node', gatherer }] }),
     defineProtocol({ id: 'web', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: 'https', gatherer }, { row: 'http', gatherer }] }),
-    defineProtocol({ id: 'rows', schemes: ['bzz'], topLevelDomains: [] }, { sources: [{ row: 'swarm-node', gatherer, scheme: 'bzzx' }] })
+    defineProtocol({ id: 'rows', schemes: ['bzz'], topLevelDomains: [] }, { sources: [{ row: SWARM_ROW, gatherer, scheme: 'bzzx', installed: { type: 'bzz', name: 'Swarm node' } }] })
   ])
 
   it('is the scheme the source of the row names, whatever the row is called', () => {
     expect(registry.shownSchemeOfRow('ipfs-node')).toBe('ipfs')
-    expect(registry.shownSchemeOfRow('swarm-node')).toBe('bzzx')
+    expect(registry.shownSchemeOfRow(SWARM_ROW)).toBe('bzzx')
   })
 
   it('is the plain origin for a source that names none', () => {

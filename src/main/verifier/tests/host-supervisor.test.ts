@@ -4,7 +4,7 @@ import type { HostConfig } from '../../../protocols/verifier-host/protocol.js'
 import { HostSupervisor } from '../host-supervisor.js'
 import type { HostProcess, SupervisorEvents } from '../host-supervisor.js'
 
-const CONFIG: HostConfig = { port: 1, lightClient: undefined, gateways: ['https://g.example'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {} }
+const CONFIG: HostConfig = { port: 1, lightClient: undefined, gateways: ['https://g.example'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {} }
 
 class FakeHost extends EventEmitter implements HostProcess {
   readonly sent: unknown[] = []
@@ -27,7 +27,6 @@ function harness (): { supervisor: HostSupervisor, hosts: FakeHost[], timers: Ar
     status: (s) => log.push(`status ${s.state}`),
     checkpoint: (r, t) => log.push(`checkpoint ${r} ${String(t)}`),
     ipnsSequence: (k, s) => log.push(`ipns ${k} ${s}`),
-    swarmFeedIndex: (f, i) => log.push(`swarm ${f} ${i}`),
     nameScheme: (h, s) => log.push(`scheme ${h} ${s}`),
     idle: () => log.push('idle'),
     starting: () => { startings.count += 1 }
@@ -58,7 +57,7 @@ describe('HostSupervisor', () => {
     const supervisor = new HostSupervisor({
       fork: () => { log.push('fork'); const h = new FakeHost(); hosts.push(h); return h },
       config: () => CONFIG,
-      events: { starting: () => log.push('starting'), listening: () => {}, down: () => log.push('down'), status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {} },
+      events: { starting: () => log.push('starting'), listening: () => {}, down: () => log.push('down'), status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {} },
       setTimer: (run) => { timers.push(run) }
     })
     supervisor.start()
@@ -75,7 +74,6 @@ describe('HostSupervisor', () => {
     const root = `0x${'ab'.repeat(32)}`
     hosts[0]?.answer({ type: 'checkpoint', root, timestamp: 5 })
     hosts[0]?.answer({ type: 'ipns-sequence', key: 'k51', sequence: '7' })
-    hosts[0]?.answer({ type: 'swarm-feed-index', feed: 'owner/topic', index: '91' })
     hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: 'bzz' })
     hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: 'web3' }) // a scheme an integration serves
     hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: 'https' }) // a source with no scheme: the name is its own https URL
@@ -83,7 +81,7 @@ describe('HostSupervisor', () => {
     hosts[0]?.answer({ type: 'name-scheme', host: 'swarm.eth', scheme: 'gopher' }) // the browser keeps it
     hosts[0]?.answer({ type: 'name-scheme', host: 'example.com', scheme: 'bzz' }) // not a .eth name
     hosts[0]?.answer({ type: 'failed', stage: 'listen', message: 'EADDRINUSE' })
-    expect(log).toEqual(['listening sha256/x', 'status syncing', `checkpoint ${root} 5`, 'ipns k51 7', 'swarm owner/topic 91', 'scheme swarm.eth bzz', 'scheme swarm.eth web3', 'scheme swarm.eth https', 'scheme swarm.eth ', 'down the verifier host could not listen on its port: EADDRINUSE'])
+    expect(log).toEqual(['listening sha256/x', 'status syncing', `checkpoint ${root} 5`, 'ipns k51 7', 'scheme swarm.eth bzz', 'scheme swarm.eth web3', 'scheme swarm.eth https', 'scheme swarm.eth ', 'down the verifier host could not listen on its port: EADDRINUSE'])
   })
 
   it('tells the events when a resolution starts and stops waiting on a code, and drops a wait on another code', () => {
@@ -92,7 +90,7 @@ describe('HostSupervisor', () => {
     const supervisor = new HostSupervisor({
       fork: () => { const h = new FakeHost(); hosts.push(h); return h },
       config: () => CONFIG,
-      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, codeWait: (w) => waits.push(`${w.state} ${String(w.id)} ${w.code} ${w.onBehalfOf}`) }
+      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, codeWait: (w) => waits.push(`${w.state} ${String(w.id)} ${w.code} ${w.onBehalfOf}`) }
     })
     supervisor.start()
     hosts[0]?.answer({ type: 'code-wait', id: 1, code: 'ETH_NET_0_1_READONLY', onBehalfOf: 'load of bisq.eth', state: 'start' })
@@ -107,7 +105,7 @@ describe('HostSupervisor', () => {
     const supervisor = new HostSupervisor({
       fork: () => { const h = new FakeHost(); hosts.push(h); return h },
       config: () => CONFIG,
-      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, checkpointWanted: (m) => wanted.push(`${String(m.id)} ${m.network}`) }
+      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, checkpointWanted: (m) => wanted.push(`${String(m.id)} ${m.network}`) }
     })
     supervisor.start()
     hosts[0]?.answer({ type: 'checkpoint-wanted', id: 1, network: 'sepolia' })
@@ -124,7 +122,7 @@ describe('HostSupervisor', () => {
     const supervisor = new HostSupervisor({
       fork: () => { const h = new FakeHost(); hosts.push(h); return h },
       config: () => CONFIG,
-      events: { listening: () => {}, down: () => {}, status: (s) => heard.push(`ethereum ${s.state}`), gnosisStatus: (s) => heard.push(`gnosis ${s.state}`), checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, checkpointWanted: (m) => heard.push(`wanted ${m.network}`) }
+      events: { listening: () => {}, down: () => {}, status: (s) => heard.push(`ethereum ${s.state}`), gnosisStatus: (s) => heard.push(`gnosis ${s.state}`), checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, checkpointWanted: (m) => heard.push(`wanted ${m.network}`) }
     })
     supervisor.start()
     hosts[0]?.answer({ type: 'status', status: { state: 'syncing', since: 1 } })
@@ -140,7 +138,7 @@ describe('HostSupervisor', () => {
     const supervisor = new HostSupervisor({
       fork: () => { const h = new FakeHost(); hosts.push(h); return h },
       config: () => CONFIG,
-      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, nodeWanted: (node) => wanted.push(node) }
+      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, nodeWanted: (node) => wanted.push(node) }
     })
     expect(supervisor.send({ type: 'node', node: 'ipfs-node', state: 'ready' })).toBe(false)
     supervisor.start()
@@ -178,7 +176,7 @@ describe('HostSupervisor', () => {
     const supervisor = new HostSupervisor({
       fork: () => { const h = new FakeHost(); hosts.push(h); return h },
       config: () => CONFIG,
-      events: { starting: () => {}, listening: () => {}, down: () => {}, status: () => {}, idle: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, checkpoint: () => { throw new Error('ENOSPC') } },
+      events: { starting: () => {}, listening: () => {}, down: () => {}, status: () => {}, idle: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, checkpoint: () => { throw new Error('ENOSPC') } },
       setTimer: () => {},
       now: () => 0
     })
@@ -364,7 +362,7 @@ describe('HostSupervisor', () => {
     const supervisor = new HostSupervisor({
       fork: () => { const h = new FakeHost(); hosts.push(h); return h },
       config: async () => await new Promise<HostConfig>((resolve) => { resolveConfig = resolve }),
-      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {} }
+      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {} }
     })
     supervisor.start()
     expect(hosts[0]?.sent).toEqual([]) // nothing posted yet -- the config hasn't resolved
@@ -393,7 +391,7 @@ describe('HostSupervisor', () => {
         rejectOnce = false
         throw new Error('the verifier store is corrupt')
       },
-      events: { listening: () => {}, down: (r) => log.push(r), status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {} },
+      events: { listening: () => {}, down: (r) => log.push(r), status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {} },
       setTimer: (run, ms) => { timers.push({ run, ms }) }
     })
     supervisor.start()
@@ -506,7 +504,7 @@ describe('HostSupervisor', () => {
       const supervisor = new HostSupervisor({
         fork: () => { const h = new FakeHost(); hosts.push(h); return h },
         config: async () => await new Promise<HostConfig>((resolve) => { resolveConfig = resolve }),
-        events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {} }
+        events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {} }
       })
       supervisor.start()
       supervisor.idle()
@@ -527,7 +525,7 @@ describe('HostSupervisor, for the requests the host hands the shell', () => {
     const supervisor = new HostSupervisor({
       fork: () => { const h = new FakeHost(); hosts.push(h); return h },
       config: () => CONFIG,
-      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, relay: (message) => heard.push(message), abandoned: () => { abandoned.count += 1 } }
+      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, relay: (message) => heard.push(message), abandoned: () => { abandoned.count += 1 } }
     })
     return { supervisor, hosts, heard, abandoned }
   }
@@ -571,7 +569,7 @@ describe('HostSupervisor, for the questions the host asks about the addresses of
     const supervisor = new HostSupervisor({
       fork: () => { const h = new FakeHost(); hosts.push(h); return h },
       config: () => CONFIG,
-      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, addressLookup: (id, host) => heard.push([id, host]) }
+      events: { listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, nameScheme: () => {}, addressLookup: (id, host) => heard.push([id, host]) }
     })
     supervisor.start()
     hosts[0]?.answer({ type: 'address-lookup', id: 1, host: 'gateway.example' })

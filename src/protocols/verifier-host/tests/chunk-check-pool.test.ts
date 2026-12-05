@@ -1,11 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { Worker } from 'node:worker_threads'
 import { bytesToHex } from 'viem'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildFile } from '../../../../test/apps/swarm-gateway/encode.mjs'
+import { BlockCache } from '../../gateways/cache.js'
+import type { BlockMemory, SharedFetch, StartFetch } from '../../gateways/cache.js'
 import { GatewayPool } from '../../gateways/gateways.js'
 import { cacAddress } from '../../swarm/chunk.js'
 import { ChunkSource } from '../../swarm/chunk-fetch.js'
@@ -13,11 +11,8 @@ import type { SubtreeLeaf } from '../../swarm/chunk-fetch.js'
 import { DEFAULT_LIMITS } from '../../swarm/limits.js'
 import { A, fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
 import { SWARM_ETH } from '../../swarm/tests/live-vectors.js'
-import type { CheckedOn } from '../../swarm/chunk-check.js'
+import type { CheckedOn, ChunkChecker } from '../../swarm/chunk-check.js'
 import { ChunkCheckPool, defaultPoolSize } from '../chunk-check-pool.js'
-import { SwarmChunkDatabase } from '../swarm-chunk-database.js'
-import { swarmChunkFile } from '../swarm-chunk-files.js'
-import { KeptChunkMemory } from '../swarm-chunk-memory.js'
 import type { ChunkCheckPoolOptions } from '../chunk-check-pool.js'
 import { builtChunkCheckWorker } from './chunk-check-worker.test-helpers.js'
 
@@ -282,72 +277,72 @@ describe('a chunk check pool whose thread fails', () => {
   })
 })
 
+/**
+ * A memory with a store behind its cache, as a gatherer that keeps chunks between runs has one: a row it holds is hashed against its address by
+ * `checker` before it is used, and a row that fails the check is dropped, so the chunk is fetched again.
+ */
+class RowsMemory implements BlockMemory {
+  refused = 0
+  fromRows = 0
+  private readonly cache = new BlockCache()
+
+  constructor (private readonly checker: ChunkChecker, readonly rows = new Map<string, Uint8Array>()) {}
+
+  remember (partition: string, key: string, block: Uint8Array): void {
+    this.cache.remember(partition, key, block)
+    this.rows.set(key, block)
+  }
+
+  recall (partition: string, key: string): Uint8Array | undefined {
+    return this.cache.recall(partition, key)
+  }
+
+  share (partition: string, key: string, start: StartFetch): SharedFetch {
+    return this.cache.share(partition, key, start)
+  }
+
+  async recallKept (partition: string, key: string, ran?: (on: CheckedOn) => void): Promise<Uint8Array | undefined> {
+    const row = this.rows.get(key)
+    if (row === undefined) return undefined
+    if (!await this.checker.verify(key, row, ran)) {
+      this.rows.delete(key)
+      this.refused++
+      return undefined
+    }
+    this.fromRows++
+    this.cache.remember(partition, key, row)
+    return row
+  }
+}
+
 describe('a Swarm file read back through the pool, with real threads', () => {
-  const SALT = 'cd'.repeat(32)
   const SITE = 'https://one.example'
   const signal = new AbortController().signal
 
-  it('refuses the rows altered on disk, deletes them, and fetches those leaves again, while the others are checked on threads', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orivon-chunk-check-'))
-    const databases: SwarmChunkDatabase[] = []
-    const database = (): SwarmChunkDatabase => {
-      const made = new SwarmChunkDatabase({ dir, salt: SALT })
-      databases.push(made)
-      return made
+  it('refuses the rows altered in the store, drops them, and fetches those leaves again, while the others are checked on threads', async () => {
+    const store = new Map<string, Uint8Array>()
+    const content = Uint8Array.from({ length: 12 * 4096 }, (_, i) => Math.imul(i ^ (i >>> 5), 2_246_822_519) >>> 24)
+    const parent = buildFile(content, store).ref
+    const refs = store.get(parent)!.subarray(8)
+    const leaves: SubtreeLeaf[] = Array.from({ length: 12 }, (_, i) => ({ address: bytesToHex(refs.subarray(i * 32, (i + 1) * 32)).slice(2), size: 4096, offset: i * 4096 }))
+    const pool = poolOf(real)
+    const sourceOver = (memory: RowsMemory) => {
+      const swarm = fakeSwarm(store)
+      const deps = { fetch: swarm.fetch, pool: new GatewayPool([A], 6), limits: DEFAULT_LIMITS, checker: pool }
+      return { source: new ChunkSource(deps, memory, SITE), requests: swarm.requests }
     }
-    try {
-      const store = new Map<string, Uint8Array>()
-      const content = Uint8Array.from({ length: 12 * 4096 }, (_, i) => Math.imul(i ^ (i >>> 5), 2_246_822_519) >>> 24)
-      const parent = buildFile(content, store).ref
-      const refs = store.get(parent)!.subarray(8)
-      const leaves: SubtreeLeaf[] = Array.from({ length: 12 }, (_, i) => ({ address: bytesToHex(refs.subarray(i * 32, (i + 1) * 32)).slice(2), size: 4096, offset: i * 4096 }))
-      const pool = poolOf(real)
-      const sourceOver = (disk: SwarmChunkDatabase) => {
-        const swarm = fakeSwarm(store)
-        const deps = { fetch: swarm.fetch, pool: new GatewayPool([A], 6), limits: DEFAULT_LIMITS, checker: pool }
-        return { source: new ChunkSource(deps, new KeptChunkMemory(disk, '', pool), SITE), requests: swarm.requests }
-      }
-      const first = database()
-      await Promise.all(sourceOver(first).source.leaves(parent, leaves, signal, () => {}))
-      first.close()
-      const raw = new DatabaseSync(join(dir, swarmChunkFile(SALT)))
-      for (const at of [2, 7]) raw.prepare('UPDATE chunk SET bytes = zeroblob(length(bytes)) WHERE address = ?').run(Buffer.from(leaves[at]!.address, 'hex'))
-      raw.close()
+    const first = new RowsMemory(pool)
+    await Promise.all(sourceOver(first).source.leaves(parent, leaves, signal, () => {}))
+    expect(first.rows.size).toBeGreaterThanOrEqual(leaves.length)
+    const kept = new Map(first.rows)
+    for (const at of [2, 7]) kept.set(leaves[at]!.address, new Uint8Array(kept.get(leaves[at]!.address)!.length))
 
-      const second = database()
-      const { source, requests } = sourceOver(second)
-      expect(await Promise.all(source.leaves(parent, leaves, signal, () => {}))).toEqual(leaves.map((leaf) => store.get(leaf.address)))
-      expect(requests).toEqual([`${A}/bytes/${parent}`])
-      expect(second.refused).toBe(2)
-      expect(second.fromDisk).toBe(10)
-      expect(pool.threads).toBeGreaterThan(0)
-    } finally {
-      for (const database of databases) database.close()
-      rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('drops a refused row only while it still holds the bytes refused, so a late refusal leaves the chunk fetched again', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orivon-chunk-check-'))
-    const disk = new SwarmChunkDatabase({ dir, salt: SALT })
-    try {
-      disk.put(SITE, FIRST.address, FIRST.chunk)
-      disk.flush()
-      const raw = new DatabaseSync(join(dir, swarmChunkFile(SALT)))
-      raw.prepare('UPDATE chunk SET bytes = zeroblob(length(bytes)) WHERE address = ?').run(Buffer.from(FIRST.address, 'hex'))
-      raw.close()
-      // Two reads of the altered row, whose checks settle one after the other with the chunk fetched again between them.
-      const early = disk.read(SITE, FIRST.address)!
-      const late = disk.read(SITE, FIRST.address)!
-      expect(disk.settle(early, false)).toBeUndefined()
-      disk.put(SITE, FIRST.address, FIRST.chunk)
-      disk.flush()
-      expect(disk.settle(late, false)).toBeUndefined()
-      expect(disk.get(SITE, FIRST.address)).toEqual(FIRST.chunk)
-      expect(disk.refused).toBe(1)
-    } finally {
-      disk.close()
-      rmSync(dir, { recursive: true, force: true })
-    }
+    const second = new RowsMemory(pool, kept)
+    const { source, requests } = sourceOver(second)
+    expect(await Promise.all(source.leaves(parent, leaves, signal, () => {}))).toEqual(leaves.map((leaf) => store.get(leaf.address)))
+    expect(requests).toEqual([`${A}/bytes/${parent}`])
+    expect(second.refused).toBe(2)
+    expect(second.fromRows).toBe(10)
+    expect(pool.threads).toBeGreaterThan(0)
   })
 })

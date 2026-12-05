@@ -63,7 +63,7 @@ async function started (options: { features?: string, config?: Partial<HostConfi
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  const base: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...(options.noNode === true ? {} : { ...reader.config, protocolPartitionSalt: SALT, ipfsNode: { endpoint: node.url, partitionSalt: SALT, lookupService: false } }), ...options.config }
+  const base: HostConfig = { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...(options.noNode === true ? {} : { ...reader.config, protocolPartitionSalt: SALT, ipfsNode: { endpoint: node.url, partitionSalt: SALT, lookupService: false } }), ...options.config }
   const host = await startHost(base, deps)
   reader.attach(host)
   running.push(host)
