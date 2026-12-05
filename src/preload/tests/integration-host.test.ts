@@ -93,7 +93,7 @@ describe('the integration host preload checks the document before it exposes any
     expect(second.close).toHaveBeenCalledOnce()
     // The main world is handed closures over the isolated world's state, never the port.
     const [bridge] = electron.installed[2]?.args as [Record<string, unknown>]
-    expect(Object.keys(bridge).sort()).toEqual(['callCode', 'callStream', 'condition', 'progress', 'provide', 'use'])
+    expect(Object.keys(bridge).sort()).toEqual(['callCode', 'callStream', 'condition', 'onForget', 'progress', 'provide', 'use'])
     expect(Object.values(bridge).every((member) => typeof member === 'function')).toBe(true)
   })
 })
@@ -118,7 +118,7 @@ describe('the host of an AI agent', () => {
   it('is handed the plan and mode members in its bridge, and a host that was not launched as an agent\'s is not', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared, agent: true })
     const [agentBridge] = electron.installed[2]?.args as [Record<string, unknown>]
-    expect(Object.keys(agentBridge).sort()).toEqual(['callCode', 'callStream', 'condition', 'mode', 'plan', 'progress', 'provide', 'use'])
+    expect(Object.keys(agentBridge).sort()).toEqual(['callCode', 'callStream', 'condition', 'mode', 'onForget', 'plan', 'progress', 'provide', 'use'])
     electron.installed.length = 0
     await load({ href: ENTRY, mainFrame: true, argument: declared })
     const [plain] = electron.installed[2]?.args as [Record<string, unknown>]
