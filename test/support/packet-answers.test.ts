@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { answerPacketProviders, packetProviders } from './packet-answers.mjs'
+import { findEvaluation } from '../../src/trust/score-provider.js'
+import { answerPacketProviders, emptyProviderFiles, packetProviders } from './packet-answers.mjs'
 
 const folders: string[] = []
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }) })
@@ -64,5 +65,17 @@ describe('the answer a test launch gives the provider a built packet names', () 
     const bare: Record<string, string | undefined> = {}
     expect(await answerPacketProviders(bare, appWith())).toBeUndefined()
     expect(bare).toEqual({})
+  })
+
+  it('serves the description and, for every integration bucket, a file that holds no evaluation, so a lookup the provider judged nothing about is settled as none', () => {
+    const files = emptyProviderFiles('score', 'Scores')
+    expect(JSON.parse(files['score/provider.json'] ?? 'null')).toEqual({ standard: 'orivon-web3-score/1', name: 'Scores', bucketHexChars: 2 })
+    const buckets = Object.keys(files).filter((path) => path.startsWith('score/integration/'))
+    expect(buckets).toHaveLength(256)
+    for (const path of ['score/integration/00.json', 'score/integration/7f.json', 'score/integration/ff.json']) {
+      const bucket = path.slice('score/integration/'.length, -'.json'.length)
+      expect(findEvaluation(JSON.parse(files[path] ?? 'null'), 'integration', bucket, 'any:id'), path).toEqual({ kind: 'none' })
+    }
+    expect(Object.keys(emptyProviderFiles('', 'Scores')).slice(0, 2)).toEqual(['provider.json', 'integration/00.json'])
   })
 })

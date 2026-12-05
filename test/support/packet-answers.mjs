@@ -2,7 +2,8 @@
 // browser adds it, and a test launch turns the light client off, so a `.eth` address would never answer and the packet would be refused on every start. The address is
 // read from the manifests the build wrote into its packet store, so the one place that says which provider a packet names is the packet, and a packet added to the build
 // is answered with no change here. The answer is the fixture seam's own: the name is mapped to a site served from a loopback gateway this launch started, and the site
-// holds the provider's description alone (a bucket the provider holds nothing in may be absent). A launch that gives its own fixture names is left alone.
+// holds the provider's description and an empty bucket file for every integration bucket, so a lookup of an integration the provider judged nothing about is answered
+// "no evaluation" at once, as a provider that holds nothing about it answers, instead of staying asked for ever. A launch that gives its own fixture names is left alone.
 import { readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
@@ -10,6 +11,8 @@ import { join, resolve } from 'node:path'
 const PACKETS = join('out', 'main', 'packets')
 const MANIFEST = join('.well-known', 'orivon.json')
 const SCORE_STANDARD = 'orivon-web3-score/1'
+/** The hex characters of an id's hash a bucket file is named by, which the description states and the lookups read. */
+const BUCKET_HEX_CHARS = 2
 
 /**
  * @param {string} appPath Directory of the app a launch runs.
@@ -35,6 +38,23 @@ export async function packetProviders (appPath) {
 }
 
 /**
+ * The files a provider that judged nothing serves: its description, and for every bucket an integration lookup may name a file that lists no evaluation.
+ * @param {string} folder The folder of the provider's files under its name, with no slashes at either end.
+ * @param {string} name The name the provider calls itself.
+ * @returns {Record<string, string>} The files, by path under the provider's name.
+ */
+export function emptyProviderFiles (folder, name) {
+  const prefix = folder === '' ? '' : `${folder}/`
+  /** @type {Record<string, string>} */
+  const files = { [`${prefix}provider.json`]: JSON.stringify({ standard: SCORE_STANDARD, name, bucketHexChars: BUCKET_HEX_CHARS }) }
+  for (let index = 0; index < 16 ** BUCKET_HEX_CHARS; index++) {
+    const bucket = index.toString(16).padStart(BUCKET_HEX_CHARS, '0')
+    files[`${prefix}integration/${bucket}.json`] = JSON.stringify({ standard: SCORE_STANDARD, subject: 'integration', bucket, entries: [] })
+  }
+  return files
+}
+
+/**
  * Gives a launch that names no fixture names of its own an answer for the providers its built packets declare: serves each from a gateway on this computer and sets
  * `ORIVON_TEST_ETH_FIXTURES` and `ORIVON_TEST_IPFS_GATEWAYS` in `env`. Does nothing when the launch already names fixtures or the build holds no such packet.
  * @param {Record<string, string | undefined>} env The environment the launch starts with; changed in place.
@@ -48,7 +68,7 @@ export async function answerPacketProviders (env, appPath) {
   /** @type {Record<string, Record<string, string>>} */
   const sites = {}
   for (const { host, folder, name } of providers) {
-    sites[host] = { ...sites[host], [`${folder === '' ? '' : `${folder}/`}provider.json`]: JSON.stringify({ standard: SCORE_STANDARD, name, bucketHexChars: 2 }) }
+    sites[host] = { ...sites[host], ...emptyProviderFiles(folder, name) }
   }
   const { startFixtureGateway } = await import('../apps/ipfs-gateway/gateway.mjs')
   const gateway = await startFixtureGateway(sites, {})
