@@ -13,7 +13,7 @@ const WORDS: Readonly<Record<ConnectDenialReason, string>> = {
   'empty-resolution': 'the name answered no address',
   'too-many-answers': 'the name answered more addresses than a check will read',
   'bad-answer': 'the name answered something that is no address in canonical form',
-  'no-pattern-match': 'the name answered an address its grant does not reach (a private, reserved or unlisted one); a pattern that names a host never reaches a private address',
+  'no-pattern-match': 'an address it asked for, or one its name answered, is one its grant does not reach (a private, reserved or unlisted one); a pattern that names a host never reaches a private address',
   'reserved-port': 'the port is one no wildcard grant reaches',
   'own-address': 'the name answered an address of a fake-IP proxy that this computer itself holds, which reaches this computer and no proxy'
 }

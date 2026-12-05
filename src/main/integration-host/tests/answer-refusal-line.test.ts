@@ -46,6 +46,19 @@ describe('the line a refused answer leaves in the report', () => {
     expect(lines).toHaveLength(2)
   })
 
+  it('says of a refused address that it may be the one the host asked for, and not only one a name answered: a literal address is checked on a route too', () => {
+    const lines: string[] = []
+    createAnswerRefusalLine((message) => { lines.push(message) })('no-pattern-match')
+    expect(lines[0]).toContain('asked for')
+    expect(lines[0]).toContain('answered')
+  })
+
+  it('says of an own address of a fake-IP proxy that this computer holds it', () => {
+    const lines: string[] = []
+    createAnswerRefusalLine((message) => { lines.push(message) })('own-address')
+    expect(lines[0]).toContain('this computer itself holds')
+  })
+
   it('words every reason the broker gives, each without a host or an address', () => {
     for (const reason of ['not-declared', 'too-many-patterns', 'bad-port', 'bad-host', 'non-canonical-host', 'no-pattern-possible', 'empty-resolution', 'too-many-answers', 'bad-answer', 'no-pattern-match', 'reserved-port', 'own-address'] as const) {
       const lines: string[] = []
