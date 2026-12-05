@@ -309,13 +309,14 @@ describe('the page a protocol row is asked to mount', () => {
 
   function asking (partitionSalt: (() => string) | undefined) {
     const stamped: string[] = []
+    const given: unknown[][] = []
     const asks = createHostAsks({ mountSpace: (origin) => { stamped.push(origin); return `stamp(${origin})` }, inFlight: () => true, ...(partitionSalt === undefined ? {} : { partitionSalt }) })
-    asks.standardsFrom(() => ({ router: { callInternal: async () => ({ mountId: 'm1' }) } }) as unknown as StandardsService)
+    asks.standardsFrom(() => ({ router: { callInternal: async (_principal: string, _code: string, _fn: string, args: readonly unknown[]) => { given.push([...args]); return { mountId: 'm1' } } } }) as unknown as StandardsService)
     asks.protocolRowsFrom((handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? ROW_PRINCIPAL : undefined)
     asks.hostStarting()
     const replies: ToHost[] = []
     const events = asks.events((reply) => { replies.push(reply) })
-    return { events, replies, stamped }
+    return { events, replies, stamped, given }
   }
 
   it('is stamped when the key of the call is the one the host\'s salt makes of the origin, and denied, stamping nothing, when it is another\'s', async () => {
@@ -330,11 +331,15 @@ describe('the page a protocol row is asked to mount', () => {
     expect(stamped).toEqual([PAGE])
   })
 
-  it('is never stamped when main has no salt to make the key with: the row is handed the host\'s own key', async () => {
-    const { events, replies, stamped } = asking(undefined)
-    events.protocolCall(call(partitionStoreKey(SALT, partitionOnRoute('direct', PAGE)), PAGE))
+  it('is never stamped when main has no salt to make the key with: the row is handed a key main made for the load, never the host\'s own', async () => {
+    const { events, replies, stamped, given } = asking(undefined)
+    const hostKey = partitionStoreKey(SALT, partitionOnRoute('direct', PAGE))
+    events.protocolCall(call(hostKey, PAGE))
     await vi.waitFor(() => { expect(replies).toHaveLength(1) })
     expect(replies[0]).toMatchObject({ type: 'protocol-reply', id: 5, ok: true })
     expect(stamped).toEqual([])
+    expect(given).toHaveLength(1)
+    expect(given[0]?.[2]).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(given[0]?.[2]).not.toBe(hostKey)
   })
 })

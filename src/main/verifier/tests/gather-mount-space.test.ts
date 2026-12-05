@@ -133,7 +133,7 @@ describe('a gather mount that names a page\'s origin', () => {
     expect(told).toEqual([])
   })
 
-  it('hands no sender a space for a load with no profile space: the source is asked under the host\'s key, which is new for that load alone, and many such loads leave the sender untouched', async () => {
+  it('hands no sender a space for a load with no profile space: the source is asked under a key main makes for that load alone, never the host\'s, and many such loads leave the sender untouched', async () => {
     const told: string[] = []
     const { answerer, args } = answering(() => { throw new Error('never asked') }, (_provider, space) => { told.push(space) })
     const { origin: _origin, ...plain } = mount()
@@ -144,6 +144,22 @@ describe('a gather mount that names a page\'s origin', () => {
       answerer.forget()
     }
     expect(args).toHaveLength(50)
+    const handed = args.map((given) => given[2])
+    expect(handed.every((space) => typeof space === 'string' && /^[A-Za-z0-9_-]{43}$/.test(space))).toBe(true)
+    expect(handed.some((space, at) => space === `${String(at).padStart(2, '0')}`.repeat(21).concat('k'))).toBe(false)
+    expect(new Set(handed).size).toBe(50)
+    expect(told).toEqual([])
+  })
+
+  it('hands a key main made, and no sender a space, to a mount that is marked as having no profile space and carries another site\'s real stamp', async () => {
+    const told: string[] = []
+    const { answerer, args } = answering(() => { throw new Error('never asked') }, (_provider, space) => { told.push(space) })
+    const victimStamp = 'v'.repeat(43)
+    const { origin: _origin, ...plain } = mount({ partition: victimStamp, call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: victimStamp } })
+    expect(await answerer.answer({ ...plain, unspaced: true }, 1)).toMatchObject({ ok: true })
+    expect(args).toHaveLength(1)
+    expect(args[0]?.[2]).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(args[0]?.[2]).not.toBe(victimStamp)
     expect(told).toEqual([])
   })
 

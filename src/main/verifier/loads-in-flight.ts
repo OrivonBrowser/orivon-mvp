@@ -1,7 +1,8 @@
 // The page loads main has in flight: the requests it stamped for a page's origin on a route (`partition-stamp.ts`), and the mounts it asked the verifier host for itself (`verifier-requests.ts`), each
 // until it ends. The host asks main to stamp a mount for the origin of the page being loaded (`mount-check.ts`), and holds the salt that makes the key a mount carries, so the key alone does not prove
-// that origin is loading: main stamps a mount only for an origin it has a load in flight for, on the route that load travels. A host that names an origin nobody is loading is denied.
-// The window left: the host answers the requests main stamps, so it can hold one open and spend that open site's share, and no other's. Durable: no Electron.
+// that origin is loading: main stamps a mount that names an origin only for one it has a load in flight for, on the route that load travels. A host that names an origin nobody is loading is denied.
+// What is left: the host answers the requests main stamps, so it can hold one open and spend that open site's share through a mount that names that origin. A mount that names no origin is a code read's, is not asked
+// about here, and is handed the partition it carries, which the host can make as a stamp of any principal's space (`mount-check.ts`). Durable: no Electron.
 
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 

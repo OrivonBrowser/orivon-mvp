@@ -2,6 +2,9 @@
 // A mount that names the page's origin is stamped only when the key the call carries is the key the host holds that origin's mounts to on the call's route, so a call that names one site's
 // origin under another key is denied and nothing is stamped or handed. The host holds the salt that key is made with, so this holds a call to an origin and a key that agree with each other,
 // and does not prove the person is loading that origin: that is what a load main has in flight proves (`loads-in-flight.ts`), checked next.
+// The host's own value is the space of one kind of mount alone: a mount that names no origin is a code read's, and its partition is the stamp of the code's space that main gave the host. A host that holds the
+// salt can make such a stamp for any principal, so a row can be handed another principal's space through it, and nothing here can tell: that is an accepted residual, not a check. Every mount of a page's load is
+// handed a stamp main made, or a key main made for that load alone.
 
 import { randomBytes } from 'node:crypto'
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
@@ -11,7 +14,7 @@ export interface MountCheckDeps {
   /**
    * The stamp of the space the browser keeps for the page at `origin` on `route`, with the top-level site it counts for, made as a code stamp is (the partition's name and the generation a Delete of the site
    * raised): what a source or a row is handed, never the host's key, so a Delete retires it and the next load is handed another. Throws `CodeStorageStopped` or `PartitionUnnamed` when none can be named
-   * (code storage is stopped); any other throw is `unavailable`. Without it a mount is handed the host's key.
+   * (code storage is stopped); any other throw is `unavailable`. Without it a mount that names an origin is handed a key main makes for the load alone.
    */
   readonly spaceOf?: (origin: string, route: FetchRoute) => { readonly space: string, readonly site?: string }
   /**
@@ -31,15 +34,15 @@ export interface MountCheckDeps {
 export interface MountCall {
   readonly origin?: string
   readonly route?: FetchRoute
-  /** The load has no profile space, so `partition` is a key made for the load alone: nothing is stamped, and the sender is told of nothing. */
+  /** The load has no profile space: nothing is stamped, the sender is told of nothing, and the row is asked under a key main makes for the load alone, never the host's `partition`. */
   readonly unspaced?: boolean
   readonly partition: string
 }
 
 export type MountSpace =
   /**
-   * `space` is what the mount is handed: the stamp when `stamped`, the host's key when the call names no origin or no stamp is made, and a key made for this load alone when code storage is stopped.
-   * `keeps` is false when the sender is to be told of nothing: a load with no profile space, and a load served while code storage is stopped.
+   * `space` is what the mount is handed: the stamp when `stamped`, the host's partition when the call names no origin (a code read's), and a key main made for this load alone when nothing can be stamped (a load with
+   * no profile space, code storage stopped, or no way to make a stamp). `keeps` is false when the sender is to be told of nothing: for each of those loads.
    */
   | { readonly ok: true, readonly space: string, readonly site?: string, readonly stamped: boolean, readonly keeps: boolean }
   | { readonly ok: false, readonly code: 'denied' | 'unavailable' }
@@ -61,9 +64,14 @@ export function createMountCheck ({ spaceOf, keyOf, inFlight, log }: MountCheckD
     log?.(`[verifier] the browser cannot name the space of a page load (${why}): loads of ${served} are served with nothing kept for their site until it can, 1 so far`)
   }
 
+  /** A key main makes for one load: nothing is kept under it that a Delete can name, only a Clear reaches it, and no sender is told of it. */
+  const alone = (): MountSpace => ({ ok: true, space: randomBytes(32).toString('base64url'), stamped: false, keeps: false })
+
   return (call) => {
-    if (call.unspaced === true) return { ok: true, space: call.partition, stamped: false, keeps: false }
-    if (call.origin === undefined || spaceOf === undefined) return { ok: true, space: call.partition, stamped: false, keeps: true }
+    if (call.unspaced === true) return alone()
+    // A mount that names no origin is a code read's, whose partition is a stamp of the code's space (see the head of this file).
+    if (call.origin === undefined) return { ok: true, space: call.partition, stamped: false, keeps: true }
+    if (spaceOf === undefined) return alone()
     const route = call.route ?? 'direct'
     let key: string | undefined
     try { key = keyOf?.(call.origin, route) } catch { return { ok: false, code: 'unavailable' } }
@@ -84,7 +92,7 @@ export function createMountCheck ({ spaceOf, keyOf, inFlight, log }: MountCheckD
       // Only a stopped store is served: a refusal for another reason (a list that is full) fails the load, and is not counted as a stopped one. The row may keep under the key made for this load; only a Clear reaches it.
       if (!(error instanceof CodeStorageStopped || error instanceof PartitionUnnamed)) return { ok: false, code: 'unavailable' }
       unnamed(error)
-      return { ok: true, space: randomBytes(32).toString('base64url'), stamped: false, keeps: false }
+      return alone()
     }
   }
 }
