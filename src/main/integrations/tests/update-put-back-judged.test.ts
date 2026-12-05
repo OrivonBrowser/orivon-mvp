@@ -16,6 +16,7 @@ import type { UpdatePlan } from '../update-plan.js'
 import { ORIGIN, createRig, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { MODULES } from './plan-support.js'
+import { updatesRig } from './updates-rig.js'
 
 const rigs: Rig[] = []
 afterEach(() => {
@@ -115,6 +116,7 @@ describe('an update that fails and whose rows cannot be put back', () => {
     }
     expect(result).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
     expect(result.ok ? '' : result.refusal.words).toContain('The earlier rows could not be put back')
+    expect(result.ok ? '' : result.refusal.words).toContain('Remove them and add them again')
     expect(written.some((line) => line.includes('were not put back, so they still show the update that was undone: not-saved'))).toBe(true)
     expect(noted).toHaveLength(1)
     expect(noted[0]).toMatchObject({ area: 'integration', code: 'update-rows-not-put-back' })
@@ -146,5 +148,48 @@ describe('an update that fails and whose rows cannot be put back', () => {
     const { update, deps } = await setUp()
     const result = await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)
     expect(result.ok ? '' : result.refusal.words).not.toContain('could not be put back')
+  })
+})
+
+/** The update is applied and fails at the ledger, and the change that puts the earlier rows back is refused: the rows keep the update's declaration, and the record goes back stopped. */
+async function undoneWithRows () {
+  const set = await setUp()
+  const { made, update, deps } = set
+  const earlier = made.integrations.entries()
+  const real = made.integrations.change.bind(made.integrations)
+  let changes = 0
+  made.integrations.change = (edit) => { changes += 1; return changes === 1 ? real(edit) : { ok: false, reason: 'not-saved' } }
+  expect(await applyUpdate({ ...deps, use: failingOnce(deps.use) }, update, yes(update), ORIGIN)).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
+  made.integrations.change = real
+  return { ...set, earlier, real }
+}
+
+const idOf = (made: Rig): string => made.integrations.entries().find((entry) => entry.principal === principal)?.id ?? ''
+
+describe('the stop an undone update leaves, and who can lift it', () => {
+  it('stays after Accept: it asks no question about a publisher, tells the person to add the integration again, and starts no host', async () => {
+    const { made } = await undoneWithRows()
+    const up = updatesRig(made)
+    made.asked.length = 0
+    made.script.press = 1
+    expect(await up.updates.review(idOf(made))).toEqual({ outcome: 'kept-off' })
+    expect(made.asked.map((question) => question.title)).toEqual(['Trade, renamed stays off'])
+    expect(made.asked[0]?.message).toContain('Remove it and add it again')
+    expect(made.integrations.grants.get(principal)?.stopped).toMatchObject({ reason: 'update-undone' })
+    expect(made.integrations.grants.stopped().has(principal)).toBe(true)
+    expect(row(made)?.state).toBe('off')
+    expect(up.relaunch).not.toHaveBeenCalled()
+  })
+
+  it('is lifted with no publisher question once the rows and the record hold the same declaration again', async () => {
+    const { made, earlier, real } = await undoneWithRows()
+    expect(real(() => ({ ok: true, entries: earlier })).ok).toBe(true)
+    const up = updatesRig(made)
+    made.asked.length = 0
+    expect(await up.updates.review(idOf(made))).toEqual({ outcome: 'accepted' })
+    expect(made.asked).toEqual([])
+    expect(made.integrations.grants.get(principal)?.stopped).toBeUndefined()
+    expect(row(made)?.state).not.toBe('off')
+    expect(up.relaunch).toHaveBeenCalledTimes(1)
   })
 })

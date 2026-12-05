@@ -8,6 +8,7 @@ import { judgePublisher, publisherWords } from '../../integrations/publisher.js'
 import { BoundedNotes, noteProblem } from '../diagnostics/problem-hook.js'
 import type { Publisher, StopReason } from '../../integrations/publisher.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { ApplyDeps } from './update-apply.js'
@@ -101,6 +102,9 @@ const ROUNDS = 2
 
 /** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
 const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when Helios, the Ethereum light client, has synced.'
+
+/** What the person is told when they review an integration whose list and record disagree because an update could not be taken back completely: nothing says which files its declaration belongs to. */
+const UPDATE_UNDONE = 'An update of this integration could not be taken back completely, so what is listed no longer matches what you accepted for it. It stays off. Remove it and add it again.'
 
 /** What a reload answers when the files are the ones already running. */
 const UNCHANGED = 'Nothing changed since the last load'
@@ -387,11 +391,37 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     }
   }
 
+  /** Whether a row of the record's principal holds another declaration than the record: an update that was undone left the rows, or the records, as it wrote them, so the files the record names are not the ones the row's declaration was made for. */
+  const rowsMixed = (grant: IntegrationGrant): boolean => deps.integrations.entries().some((entry) => !entry.builtIn && entry.principal === grant.principal && entry.declarationHash !== grant.declarationHash)
+
+  /**
+   * Lifts the stop of `principal` inside the install turn, against the record as it is now: an integration removed meanwhile stays removed, and no stop is lifted while the rows and the record say different things.
+   * `publisher` is recorded when the stop was a publisher's, and left out for an undone update's, which has nothing to say of who publishes.
+   */
+  async function lift (id: string, principal: Principal, publisher: Publisher | undefined): Promise<ReviewOutcome> {
+    return await turns(async () => {
+      const fresh = deps.integrations.grants.get(principal)
+      if (fresh === undefined || !deps.integrations.grants.stopped().has(fresh.principal) || !deps.integrations.entries().some((entry) => entry.id === id && entry.principal === fresh.principal)) return { outcome: 'unknown' } as const
+      if (rowsMixed(fresh)) return { outcome: 'kept-off' } as const
+      const { stopped: _stopped, ...rest } = fresh
+      deps.integrations.grants.put({ ...rest, ...(publisher === undefined ? {} : { publisher }) })
+      deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
+      return { outcome: 'accepted' } as const
+    })
+  }
+
   async function review (id: string, caller?: DialogCaller, signal?: AbortSignal): Promise<ReviewOutcome> {
     const row = deps.integrations.entries().find((entry) => entry.id === id && !entry.builtIn)
     const grant = row?.principal === undefined ? undefined : deps.integrations.grants.get(row.principal)
     if (row?.origin === undefined || grant === undefined || row.principal === undefined || !deps.integrations.grants.stopped().has(row.principal)) return { outcome: 'unknown' }
     const { origin, principal } = row
+    // Nothing lifts a stop while the row holds a declaration the record does not: the host would run it over the files the record names, and Accept would be a press on a question that does not name the problem.
+    if (rowsMixed(grant)) {
+      await deps.ask(callerOf(origin, caller), notice(`${row.name} stays off`, UPDATE_UNDONE), signal).catch(() => undefined)
+      return { outcome: 'kept-off' }
+    }
+    // An undone update's stop is about the files, not about who publishes: no publisher is asked about.
+    if (grant.stopped?.reason === 'update-undone') return await lift(id, principal, undefined)
     const read = await deps.publisher(origin, signal)
     if (!read.ok) {
       await deps.ask(callerOf(origin, caller), notice('Cannot tell who publishes it', `${row.name} stays off: ${read.reason}`), signal).catch(() => undefined)
@@ -416,15 +446,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     const again = await deps.publisher(origin, signal)
     if (!again.ok) return { outcome: 'unproven', reason: again.reason }
     if (judgePublisher(read.publisher, again) !== 'same') return { outcome: 'changed' }
-    // The press is settled inside the install turn, against the record as it is now: an integration removed meanwhile stays removed.
-    return await turns(async () => {
-      const fresh = deps.integrations.grants.get(principal)
-      if (fresh === undefined || !deps.integrations.grants.stopped().has(fresh.principal) || !deps.integrations.entries().some((entry) => entry.id === id && entry.principal === fresh.principal)) return { outcome: 'unknown' } as const
-      const { stopped: _stopped, ...rest } = fresh
-      deps.integrations.grants.put({ ...rest, publisher: again.publisher })
-      deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
-      return { outcome: 'accepted' } as const
-    })
+    return await lift(id, principal, again.publisher)
   }
 
   return {

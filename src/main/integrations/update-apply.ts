@@ -421,7 +421,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       return rowsStayed === undefined || !moved.has(record.principal) ? back : { ...back, stopped: { reason: 'update-undone' as const, at: stoppedAt } }
     }))
     if (refusedLeft.size > 0) console.warn(refusedLeftWords(refusedLeft))
-    const left = `${leftOutWords(notPutBack)}${rowsStayed === undefined ? '' : ' The earlier rows could not be put back, so the list may show the version that was not installed, and these integrations stay off until you accept them.'}`
+    const left = `${leftOutWords(notPutBack)}${rowsStayed === undefined ? '' : ' The earlier rows could not be put back, so the list may show the version that was not installed, and these integrations stay off. Remove them and add them again.'}`
     return refused === undefined ? failed(`Orivon could not save the change, so the integrations were not updated.${left}`) : { ok: false, refusal: { ...refused.refusal, words: `${refused.refusal.words}${left}` } }
   }
   // No record names the files that were replaced now.

@@ -47,7 +47,7 @@ An install starts a principal from nothing (`broker.forgetOrigin`), registers it
 
 ## Removal
 
-**An update that is undone and whose rows cannot be put back stops what the rows moved.** The rows keep the update's declaration while the records, the ledger and the standards go back, and a host started from that declaration would run the earlier files under it. The records go back marked `update-undone`, which the rows read as off, so no host starts until the person accepts the integration; the refusal, the log and the report say so.
+**An update that is undone and whose rows cannot be put back stops what the rows moved.** The rows keep the update's declaration while the records, the ledger and the standards go back, and a host started from that declaration would run the earlier files under it. The records go back marked `update-undone`, which the rows read as off, so no host starts; the refusal, the log and the report say so. Review lifts no stop while a row and the record hold different declarations, which rows left as the update wrote them never match, and asks no question about a publisher for this stop: the person removes the integration and adds it again.
 
 **Removal is fail-closed in its order.** The host ends and is waited for, the principal's code grants go, and only then the rows and the record, so a
 failure part-way leaves an integration that is still listed and still ended, never one that is gone with its grants kept. What the principal's code kept in the
