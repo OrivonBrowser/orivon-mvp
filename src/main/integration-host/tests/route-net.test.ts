@@ -26,6 +26,7 @@ function broker () {
   return { net, opened, sockets }
 }
 
+const ORIGIN = 'integration:https://offer.example#node'
 const refused = async (run: () => Promise<unknown>): Promise<boolean> => await run().then(() => false, (error: { code?: string }) => error.code === 'denied')
 
 describe('the sockets of a host on a tunnel the nodes do not run through', () => {
@@ -33,11 +34,11 @@ describe('the sockets of a host on a tunnel the nodes do not run through', () =>
     const { net, opened } = broker()
     const rule = createLoopbackRule(() => false)
     const sockets = routeNet(() => net, 'socks5', rule)
-    expect(await refused(async () => await sockets.udpBind({ port: 6881 } as never))).toBe(true)
-    expect(await refused(async () => await sockets.listen({ port: 4001 } as never))).toBe(true)
-    expect(await refused(async () => await sockets.listenSecure({ port: 4002 } as never))).toBe(true)
+    expect(await refused(async () => await sockets.udpBind(ORIGIN, { port: 6881 } as never))).toBe(true)
+    expect(await refused(async () => await sockets.listen(ORIGIN, { port: 4001 } as never))).toBe(true)
+    expect(await refused(async () => await sockets.listenSecure(ORIGIN, { port: 4002 } as never))).toBe(true)
     expect(opened).toEqual([])
-    await sockets.connect({ host: 'example.com', port: 443 } as never)
+    await sockets.connect(ORIGIN, { host: 'example.com', port: 443 } as never)
     expect(opened).toEqual(['connect'])
   })
 
@@ -45,9 +46,9 @@ describe('the sockets of a host on a tunnel the nodes do not run through', () =>
     const { net, opened } = broker()
     let serving = false
     const sockets = routeNet(() => net, 'socks5', createLoopbackRule(() => serving))
-    expect(await refused(async () => await sockets.udpBind({ port: 6881 } as never))).toBe(true)
+    expect(await refused(async () => await sockets.udpBind(ORIGIN, { port: 6881 } as never))).toBe(true)
     serving = true
-    await sockets.udpBind({ port: 6881 } as never)
+    await sockets.udpBind(ORIGIN, { port: 6881 } as never)
     expect(opened).toEqual(['udpBind'])
   })
 })
@@ -58,9 +59,9 @@ describe('the sockets of a host on a route the nodes may serve, and of the own h
       const { net, opened, sockets: made } = broker()
       const rule = createLoopbackRule(() => true)
       const sockets = routeNet(() => net, label, rule)
-      await sockets.udpBind({ port: 6881 } as never)
-      await sockets.listen({ port: 4001 } as never)
-      await sockets.listenSecure({ port: 4002 } as never)
+      await sockets.udpBind(ORIGIN, { port: 6881 } as never)
+      await sockets.listen(ORIGIN, { port: 4001 } as never)
+      await sockets.listenSecure(ORIGIN, { port: 4002 } as never)
       expect(opened).toEqual(['udpBind', 'listen', 'listenSecure'])
       const other = label === 'own' ? 'nym' : 'own'
       for (const port of [6881, 4001, 4002]) expect(rule.gateFor(other)(port), `${other} reaches ${String(port)} held by ${label}`).toBe(false)
