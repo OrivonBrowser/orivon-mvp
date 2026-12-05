@@ -9,7 +9,7 @@ const NODE = 'http://localhost:24451'
 const dag = await buildDag({ 'index.html': '<h1>site</h1>', 'app.js': 'run()' })
 const CID = dag.root.toString()
 
-const context = (own?: string): IntegrationCallContext => ({ depth: 1, deadlineAt: Infinity, signal: new AbortController().signal, use: (async () => { throw new Error('no use') }) as never, progress: () => {}, ...(own === undefined ? {} : { row: { id: 'r1', own } }) })
+const context = (own?: string): IntegrationCallContext => ({ depth: 1, deadlineAt: Infinity, signal: new AbortController().signal, use: (async () => { throw new Error('no use') }) as never, progress: () => {}, ...(own === undefined ? {} : { row: { id: 'r1', own } }) }) as never
 
 /** A row over gateways whose first request waits until `release` is called. */
 function gatedRow () {

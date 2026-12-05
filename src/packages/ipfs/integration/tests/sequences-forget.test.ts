@@ -6,9 +6,9 @@ import { fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.
 import { createIpfsRow } from '../row.js'
 import { storedSequences } from '../sequences.js'
 
-function storage (initial: Record<string, string> = {}): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { held: Map<string, string> } {
+function storage (initial: Record<string, string> = {}): Pick<Storage, 'getItem' | 'setItem'> & { held: Map<string, string> } {
   const held = new Map(Object.entries(initial))
-  return { held, getItem: (key) => held.get(key) ?? null, setItem: (key, value) => { held.set(key, value) }, removeItem: (key) => { held.delete(key) } }
+  return { held, getItem: (key) => held.get(key) ?? null, setItem: (key, value) => { held.set(key, value) } }
 }
 
 describe('the IPNS sequences the page keeps', () => {
@@ -20,20 +20,18 @@ describe('the IPNS sequences the page keeps', () => {
     expect(kept.held.get('ipns-sequences')).toContain('k51a')
     sequences.clear?.()
     expect(sequences.highest('k51a')).toBeUndefined()
-    expect(kept.held.has('ipns-sequences')).toBe(false)
+    expect(kept.held.get('ipns-sequences')).toBe('{}')
     expect(storedSequences(kept).highest('k51b')).toBeUndefined()
     sequences.record('k51c', 1n)
     expect(sequences.highest('k51c')).toBe(1n)
   })
 
-  it('are overwritten when storage refuses the removal, and a refused write keeps nothing in memory', () => {
+  it('are dropped from memory when storage refuses the write, which is all a refusing storage allows', () => {
     const kept = storage({ 'ipns-sequences': '{"k51a":"7"}' })
-    kept.removeItem = () => { throw new Error('refused') }
-    const sequences = storedSequences(kept)
+    const sequences = storedSequences({ getItem: kept.getItem, setItem: () => { throw new Error('refused') } })
     expect(sequences.highest('k51a')).toBe(7n)
-    sequences.clear?.()
+    expect(() => { sequences.clear?.() }).not.toThrow()
     expect(sequences.highest('k51a')).toBeUndefined()
-    expect(storedSequences(kept).highest('k51a')).toBeUndefined()
   })
 
   it('are dropped when the browser says the person cleared cached data, and kept when it retires some spaces', () => {

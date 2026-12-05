@@ -7,7 +7,7 @@ const KEY = 'ipns-sequences'
 const MAX_KEYS = 4096
 
 /** A store over `storage` (a page's `localStorage`): a value that is not a sequence is ignored, and a failed write is not an error. */
-export function storedSequences (storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>): SequenceStore {
+export function storedSequences (storage: Pick<Storage, 'getItem' | 'setItem'>): SequenceStore {
   const highest = new Map<string, bigint>()
   try {
     const parsed: unknown = JSON.parse(storage.getItem(KEY) ?? '{}')
@@ -34,10 +34,9 @@ export function storedSequences (storage: Pick<Storage, 'getItem' | 'setItem' | 
     clear: () => {
       highest.clear()
       try {
-        storage.removeItem(KEY)
+        storage.setItem(KEY, '{}')
       } catch {
-        // Storage that refuses the removal is overwritten by the next record.
-        try { storage.setItem(KEY, '{}') } catch { /* nothing more can be done */ }
+        // Storage that refuses the write keeps what it held, which the next start reads: nothing more can be done from here.
       }
     }
   }
