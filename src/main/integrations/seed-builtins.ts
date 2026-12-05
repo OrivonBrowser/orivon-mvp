@@ -1,7 +1,7 @@
 // Registers the built-ins at each start, and keeps the rows that mirror something else level with it: the tunnel is chosen in
 // Settings, and the registry only reads it. The default search engine is chosen in either place: Settings, which the registry
-// follows, or the registry, which writes Settings. Gnosis Chain's light client is switched in either place too, with no Settings control
-// left: its row is the switch a person has, and the setting every reader of the client follows is written from it.
+// follows, or the registry, which writes Settings. The light client is switched in either place too, with no Settings control left:
+// its row is the switch a person has, and the setting every reader of the client follows is written from it.
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { isEngineRow } from '../../integrations/registry-model.js'
@@ -9,7 +9,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { describeBuiltins } from './builtins/index.js'
 import type { BuiltinEnv } from './builtins/index.js'
 import { chosenInRegistry, defaultRowId, followSearch, migratedEngineChoices, settingsFor } from './builtins/search.js'
-import { followLightClient, lightClientRowOn } from './builtins/network-nodes.js'
+import { NODE_SWITCH_SETTING, followNodeSwitch, nodeRowsOn } from './builtins/network-nodes.js'
 import { followTunnel } from './builtins/tunnels.js'
 import type { IntegrationsService } from './integrations-service.js'
 import type { PreinstalledAdd } from './preinstalled-adds.js'
@@ -25,7 +25,7 @@ export interface MirrorSources {
     readonly set?: (key: SearchKey, value: string) => void
     readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void
   }
-  /** Gnosis Chain's light client: the setting every reader of the client follows. Absent, its row is left as it is. */
+  /** The light client: the setting every reader of the client follows. Absent, its row is left as it is. */
   readonly lightClient?: {
     readonly on: () => boolean
     /** Writes the setting from a change the person made to the row. */
@@ -61,7 +61,7 @@ function follow (service: IntegrationsService, change: (entries: readonly Integr
   if (!result.ok) log(`[integrations] a built-in could not follow its setting: ${result.reason}`)
 }
 
-const lightRowOn = (service: IntegrationsService): boolean | undefined => lightClientRowOn(service.entries())
+const lightRowOn = (service: IntegrationsService): boolean | undefined => nodeRowsOn(service.entries())
 
 /** Puts the mirrored rows where their sources say now, and again at each change of a source. Returns the removal. */
 export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSources, log: (message: string) => void = console.warn): () => void {
@@ -107,7 +107,7 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
   let seenLight: boolean | undefined
   let writingLight = false
   /**
-   * The row of Gnosis Chain's light client and its setting are one switch. At a start the one that is off wins, so a row the person turned off, or a setting they switched off, is never
+   * The row of the light client and its setting are one switch. At a start the one that is off wins, so a row the person turned off, or a setting they switched off, is never
    * turned on by a start. After that a move of the row is the person's, written to the setting, and a move of the setting is followed by the row.
    */
   const syncLightClient = (): void => {
@@ -136,7 +136,7 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
     if (row !== agreed) {
       writingLight = true
       try {
-        follow(service, followLightClient(agreed), log)
+        follow(service, followNodeSwitch(agreed), log)
       } finally {
         writingLight = false
       }
@@ -151,7 +151,7 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
   migrateChoices()
   sync()
   const stops = [
-    sources.settings.onChange(({ key }) => { if (key === 'network.route.kind' || key === 'web3.lightClient' || SEARCH_KEYS.has(key)) sync() }),
+    sources.settings.onChange(({ key }) => { if (key === 'network.route.kind' || key === NODE_SWITCH_SETTING || SEARCH_KEYS.has(key)) sync() }),
     // A row the registry itself changed (an uninstalled tunnel hands the active place on) is put back where its setting says.
     service.onChange(sync)
   ]

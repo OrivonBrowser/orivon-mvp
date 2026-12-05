@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { GNOSIS_LIGHT_CLIENT_ID, lightClientSwitch } from '../builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, nodeSwitchSetting } from '../builtins/network-nodes.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
@@ -24,7 +24,7 @@ function settingsOf (held: { lightClient: boolean, carried?: boolean }) {
   const write = (key: 'web3.lightClient' | 'web3.lightClientCarried', value: boolean): void => { values[key] = value; for (const listener of [...listeners]) listener({ key }) }
   const sources: MirrorSources = {
     settings: { get: (key) => key === 'network.route.kind' ? 'nym' : undefined, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } },
-    lightClient: { on: () => values['web3.lightClient'], set: lightClientSwitch({ set: write }) }
+    lightClient: { on: () => values['web3.lightClient'], set: nodeSwitchSetting({ set: write }) }
   }
   return { values, sources, write }
 }
