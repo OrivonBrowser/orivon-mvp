@@ -540,6 +540,16 @@ describe('noting what failed', () => {
     for (const id of ['tor', '', 5, undefined, null, { id: 'ipfs' }, '0000000000000001']) expect(source.reportPath(id)).toBeUndefined()
   })
 
+  it('reads Gnosis Chain\'s light client as off while an earlier "off" is not carried, though the mirror of its row never ran and its own setting says on', () => {
+    const r = rig()
+    r.values['web3.lightClient'] = false
+    const gnosis = (): unknown => createNetworksSource(r.env).states().find((card) => card.id === 'gnosis')
+    expect(r.values['web3.nodeLightClient']).toBe(true)
+    expect(gnosis()).toEqual({ id: 'gnosis', status: 'Off', tone: 'idle', on: false })
+    r.values['web3.nodeLightClientCarried'] = true
+    expect(gnosis()).toEqual({ id: 'gnosis', status: 'Asleep', tone: 'idle', on: true })
+  })
+
   it('is read as plain words and flags by a bug report: each card\'s id, status, tone and switch, and nothing else', () => {
     const r = rig()
     r.ipfsState = { state: 'failed', reason: 'it stopped' }

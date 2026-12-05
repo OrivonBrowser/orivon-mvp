@@ -237,6 +237,18 @@ describe('the health of Gnosis Chain\'s light client', () => {
   })
 })
 
+describe('the health of Gnosis Chain\'s light client when the mirror of its row never ran', () => {
+  it('says it is turned off while the earlier "off" is not carried, and works once the row took it and the person turned it on', () => {
+    const w = world()
+    const of = healthOver(w)
+    w.settings['web3.lightClient'] = false
+    expect(w.settings['web3.nodeLightClient']).toBe(true)
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
+    w.settings['web3.nodeLightClientCarried'] = true
+    expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'working' })
+  })
+})
+
 describe('the health of the tunnels', () => {
   it('reads the Nym switch and the tunnel, and the address of the own tunnel when it is the one in use', () => {
     const w = world()

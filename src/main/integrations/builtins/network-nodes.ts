@@ -59,11 +59,21 @@ export interface NodeSwitch {
   readonly carried: () => void
 }
 
+const earlierOffIn = (settings: Pick<NodeSwitchSettings, 'get'>): boolean => settings.get(EARLIER_SWITCH_SETTING) === false && settings.get(NODE_CARRIED_SETTING) !== true
+
 export function nodeSwitchOf (settings: NodeSwitchSettings): NodeSwitch {
   return {
     on: () => settings.get(NODE_SWITCH_SETTING) === true,
     set: (on) => { settings.set(NODE_SWITCH_SETTING, on) },
-    earlierOff: () => settings.get(EARLIER_SWITCH_SETTING) === false && settings.get(NODE_CARRIED_SETTING) !== true,
+    earlierOff: () => earlierOffIn(settings),
     carried: () => { settings.set(NODE_CARRIED_SETTING, true) }
   }
+}
+
+/**
+ * Whether the nodes this file lists may run: their setting is on and no earlier "off" waits for the row to take it. Whatever starts a client, or says whether it runs, reads this and not the
+ * setting alone, so an earlier "off" holds at a start where the mirror of the rows never ran (the setting then still holds its default, on).
+ */
+export function nodeSwitchRuns (settings: Pick<NodeSwitchSettings, 'get'>): boolean {
+  return settings.get(NODE_SWITCH_SETTING) === true && !earlierOffIn(settings)
 }

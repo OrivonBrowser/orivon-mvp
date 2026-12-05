@@ -80,6 +80,7 @@ import { resumePayments } from './payments/payments-subsystem.js'
 import { installWalletPayments } from './payments/install-wallet-payments.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
+import { nodeSwitchRuns } from './integrations/builtins/network-nodes.js'
 import { migrateLoadOrder } from './integrations/migrate-load-order.js'
 import { isListedOrigin } from './integrations/listed-origins.js'
 import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
@@ -346,7 +347,7 @@ export function boot (runtime: Runtime): void {
     const { ethServers, gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
-      lightClientEnabled: () => shell.settings.get('web3.nodeLightClient'),
+      lightClientEnabled: () => nodeSwitchRuns(shell.settings),
       windows: () => shell.windows.all(),
       servedFromCache: needsNoVerifierHost,
       siteKeepsData,

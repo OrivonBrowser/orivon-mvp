@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { GNOSIS_LIGHT_CLIENT_ID, nodeSwitchOf } from '../builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, nodeSwitchOf, nodeSwitchRuns } from '../builtins/network-nodes.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
@@ -175,6 +175,37 @@ describe('Gnosis Chain\'s light client row and its setting', () => {
       announce('network.route.kind')
       expect(row(service)?.state).toBe('off')
       expect(values).toEqual({ [EARLIER]: false, 'web3.lightClientCarried': false, [NODE]: false, 'web3.nodeLightClientCarried': true })
+    })
+  })
+
+  describe('whether the client may run, read by what starts it and what shows it', () => {
+    /** What the verifier host's gate, the health line and the Networks page read: the settings alone, so it holds whether or not the mirror ran. */
+    const runs = (values: Record<Key, boolean>): boolean => nodeSwitchRuns({ get: (key) => values[key] })
+
+    it('stays off with the earlier "off" and no mirror run: the setting alone says on', () => {
+      const { values } = started({ earlier: false })
+      expect(values[NODE]).toBe(true)
+      expect(runs(values)).toBe(false)
+    })
+
+    it('stays off through a mirror that ran, and is on only when the person turns the row on', () => {
+      const { service, values, start } = started({ earlier: false })
+      start()
+      expect(runs(values)).toBe(false)
+      person(service, 'on')
+      expect(runs(values)).toBe(true)
+      person(service, 'off')
+      expect(runs(values)).toBe(false)
+    })
+
+    it('runs when the earlier switch is on or its "off" was carried, and the row\'s setting is on', () => {
+      expect(runs(started({ earlier: true }).values)).toBe(true)
+      expect(runs(started({ earlier: false, rowCarried: true }).values)).toBe(true)
+    })
+
+    it('does not run while the row\'s setting is off, whatever the earlier switch says', () => {
+      expect(runs(started({ earlier: true, row: false }).values)).toBe(false)
+      expect(runs(started({ earlier: false, row: false, rowCarried: true }).values)).toBe(false)
     })
   })
 
