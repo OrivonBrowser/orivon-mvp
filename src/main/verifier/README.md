@@ -285,14 +285,14 @@ imports `electron`), waits at most twenty seconds for the node to be ready (the 
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
 minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
 `hold(true)` (the IPFS node, while it keeps a published root or name; [`../announce/`](../announce/README.md)) keeps it running through both, starts nothing,
-and gives it the ten minutes again when released. A held node is still stopped by `forget`, by quitting, by `reconsider` when it must not run and by
-`restart`, and by `recycle`, which `ipfsSettingsChanged` and `tunnelDefaultChanged` call so that a node whose arguments or route changed never keeps the old ones:
+and gives it the ten minutes again when released. A held node is stopped by `forget`, by quitting, by `reconsider` when it must not run and by
+`restart`, and by `recycle`, which `ipfsSettingsChanged` and `tunnelDefaultChanged` call so that a node never keeps old arguments or route:
 it stops, and while held it is started again. It does
-not start when a proxy the system itself sets is configured (the node's sockets would go around it, T20); with the whole
-browser on the tunnel AND either "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) on or a proxy of the system's own applying
-(a node that followed no tunnel would have no way out) it starts through the tunnel instead (`NodeRoute`: the controller asks the tunnel for the node's address before it forks, hands it
-over on the node's `route-ask`, and tells the node when the address stops being right), is switched to the other path by
-`tunnelDefaultChanged` the moment either setting flips or the answer about the proxy moves (`onSystemProxyAppliesChanged`), and is off with the tunnel's reason when the
+not start when a proxy the system itself sets is configured (its sockets would go around it, T20); with the whole
+browser on the tunnel AND either "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) is on or a proxy of the system applies
+it starts through the tunnel instead (`NodeRoute`: the controller asks the tunnel for the node's address before it forks, hands it
+over on the node's `route-ask`, and tells it when the address stops being right), is switched to the other path by
+`tunnelDefaultChanged` when a setting or the proxy answer flips, and is off with the tunnel's reason when the
 tunnel cannot carry it
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
@@ -333,10 +333,10 @@ only the approval and the creation of a purchase the person confirmed, signed by
 (the wallet read by [`swarm-storage-chain.ts`](swarm-storage-chain.ts), the node's quote, the question, the gate's window, the node's
 purchase and the batch it follows), and the Swarm package's `swarm-storage-domain.ts` is what its page asks of it, with the
 question drawn by the browser.
-With the setting off a node runs direct beside the whole-browser tunnel, unless a proxy of the system's own applies, and the proxy question goes to the session that follows the system
-alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
+With the setting off a node runs direct beside the whole-browser tunnel unless a proxy of the system applies; the proxy question goes to the session that follows the system
+alone (`systemProxyFor`), since the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
-`tunnelSitesReadNodes` and `nodesRouted` from them, and logs the route the nodes get (`logRoutes`). A website on a tunnel of its own reads a node only while the setting puts it on that tunnel, never because a proxy does (the answer is read when the config is built, a node fixes its route when it starts, and the proxy may move between the two). A node does not start when its files are
+`tunnelSitesReadNodes` and `nodesRouted` from them, and logs the route the nodes get (`logRoutes`). A node does not start when its files are
 missing or are not the ones the build pins ([`local-node-artifact.ts`](local-node-artifact.ts), checked once for
 each start, a restart included, with the proxy looked at first so nothing is read while one is set; the process
 then hashes the bytes it runs itself), or in a build that serves its content from its own endpoints. Both processes are
