@@ -68,8 +68,7 @@ export function askRouteOfIdentity (identity: string): FrontAskRoute | undefined
  */
 export function answeredRouteOf (identity: string): AnsweredRoute | undefined {
   if (identity === SHARED_ORIGIN) return 'browser'
-  const asks = identity === NYM_PROFILE_ORIGIN || identity === PROXY_PROFILE_ORIGIN || identity === THIRD_PARTY_PROFILE_ORIGIN ? askRouteOfIdentity(identity) : undefined
-  return asks?.route
+  return PROFILE_ORIGIN_SET.has(identity) ? askRouteOfIdentity(identity)?.route : undefined
 }
 
 /** The identity a profile's session is prepared under. */
