@@ -2,6 +2,7 @@
 // has settled, the principals the start left unstarted stay as they were, and no principal is newly refused a start.
 import { afterEach, describe, expect, it } from 'vitest'
 import { createUseCapability } from '../../../broker/capabilities/use.js'
+import { NO_DAILY_LIMIT, budgetOfGrant } from '../../../broker/grants/code-grant-storage.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
@@ -23,7 +24,7 @@ const LIST = 'LIST_0_1@bisq.eth'
 const BISQ = { official: false, host: 'https://bisq.eth' } as const
 
 /** A node that answers prices and holds, from before its code had a definition, a grant of a code a third party defines: an Address list the rules refuse it. */
-function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { failing?: boolean, unreadable?: string } = {}) {
+function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { failing?: boolean, unreadable?: string, budgetUnreadable?: boolean } = {}) {
   const made = createRig()
   rigs.push(made)
   const declaration = { ...withUses(nodeDeclaration('price', provides), { code: LIST, optional: true }), capabilities: {} }
@@ -40,7 +41,9 @@ function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { fail
   // The declaration of the principal named in `unreadable` cannot be read, which only its own judgment finds out.
   const rows = (): ReturnType<typeof made.integrations.entries> => made.integrations.entries().map((row) => row.principal === reading.unreadable ? { ...row, declaration: { ...row.declaration, get codes (): never { throw new Error('the declaration could not be read') } } as never } : row)
   const integrations = { entries: () => { if (reading.failing === true) throw new Error('the registry could not be read'); return rows() }, grants: made.integrations.grants, change: made.integrations.change, privateSession: false }
-  recheckWhenStandardsChange({ integrations, standards: { view: live.view }, use: made.use, refuseStarts: (principal, why) => { refused.push(principal); reasons.push(why) }, endHost: (principal) => { ended.push(principal) }, notRegistered, onChange: live.onChange, later: (run) => waiting.push(run), log: (message) => logged.push(message) })
+  // The broker cannot say what budget a row holds, so no row it takes can be put back as it was.
+  const use = reading.budgetUnreadable === true ? { ...made.use, grantedPrincipal: (): never => { throw new Error('the grants could not be read') } } : made.use
+  recheckWhenStandardsChange({ integrations, standards: { view: live.view }, use, refuseStarts: (principal, why) => { refused.push(principal); reasons.push(why) }, endHost: (principal) => { ended.push(principal) }, notRegistered, onChange: live.onChange, later: (run) => waiting.push(run), log: (message) => logged.push(message) })
   const settle = (): void => { for (const run of waiting.splice(0)) run() }
   /** The broker's check of a call, over the registry the standards are installed in and the ledger the integration's grants are in. */
   const calling = createUseCapability({ ledger: made.ledger, standards: live.view, now: () => 1000, canonical: (origin) => origin })
@@ -203,5 +206,59 @@ describe('a standard installed while Orivon runs', () => {
     settle()
     expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
     expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: [] }])
+  })
+  describe('gives back a group it took at once with the daily limit the person set on it', () => {
+    /** The budget the day's calls are counted against: the figure the row holds, else the default of an integration, which is no limit. */
+    const budgetOf = (made: ReturnType<typeof world>['made']): unknown => { const row = made.ledger.get(PRINCIPAL, LIST, 'main'); return row === undefined ? undefined : budgetOfGrant(row) }
+
+    it.each([[100, 100], [NO_DAILY_LIMIT, NO_DAILY_LIMIT]])('a limit of %j the person set comes back as %j, so it does not read as looser', (chosen, expected) => {
+      const { made, live, settle } = world()
+      expect(made.ledger.setDailyBudget(PRINCIPAL, LIST, 'main', chosen)).toBe(true)
+      expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+      expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+      expect(live.uninstall(LIST, BISQ)).toBe(true)
+      settle()
+      expect(budgetOf(made)).toBe(expected)
+      expect(made.ledger.get(PRINCIPAL, LIST, 'main')?.dailyBudget).toBe(chosen)
+    })
+
+    it('a group that held no figure comes back holding none, so it reads as the default of an integration and no figure is written', () => {
+      const { made, live, settle } = world()
+      expect(made.ledger.get(PRINCIPAL, LIST, 'main')?.dailyBudget).toBeUndefined()
+      expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+      expect(live.uninstall(LIST, BISQ)).toBe(true)
+      settle()
+      expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(true)
+      expect(made.ledger.get(PRINCIPAL, LIST, 'main')?.dailyBudget).toBeUndefined()
+      expect(budgetOf(made)).toBe(NO_DAILY_LIMIT)
+    })
+
+    it('does not give back a group whose budget could not be read, and says so in the log and the report, so it never comes back looser', () => {
+      const { made, live, settle, logged } = world(['ETH_PRICE_0_1'], { budgetUnreadable: true })
+      const noted: NewProblem[] = []
+      setProblemNoter((problem) => { noted.push(problem); return undefined })
+      expect(made.ledger.setDailyBudget(PRINCIPAL, LIST, 'main', 100)).toBe(true)
+      expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+      expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+      expect(live.uninstall(LIST, BISQ)).toBe(true)
+      settle()
+      expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+      expect(logged.join('\n')).toContain(`the group main of ${LIST} was not given back to ${PRINCIPAL}`)
+      const left = noted.filter((problem) => problem.code === 'give-back-budget-unknown')
+      expect(left).toHaveLength(1)
+      expect(left[0]?.detail).toContain(PRINCIPAL)
+      expect(left[0]?.detail).toContain(LIST)
+    })
+
+    it('keeps the figure of a grant given again between the passes, when the settled verdict no longer refuses the group', () => {
+      const { made, live, settle } = world()
+      expect(made.ledger.setDailyBudget(PRINCIPAL, LIST, 'main', 100)).toBe(true)
+      expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+      expect(live.uninstall(LIST, BISQ)).toBe(true)
+      // The person set a tighter figure when they gave the group again, before the change settled.
+      made.ledger.grant(PRINCIPAL, LIST, ['main'], { duration: 'remembered', askedAtInstall: true, budgets: { main: 10 } })
+      settle()
+      expect(budgetOf(made)).toBe(10)
+    })
   })
 })

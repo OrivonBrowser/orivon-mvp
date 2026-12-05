@@ -386,11 +386,11 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     grant: (origin, plan, answer, context = {}) => { record(canonical(origin), plan, answer, context) },
 
     grantPrincipal: (principal, plan, answer, context = {}) => { record(integrationOnly(principal), plan, answer, context) },
-
     forgetPrincipal: (principal) => { ledger.forgetPrincipal(integrationOrExtension(principal)) },
     revokePrincipal: (principal, code, group) => ledger.revoke(integrationOnly(principal), code, group),
-    restorePrincipal: (principal, code, groups) => { ledger.grant(integrationOnly(principal), code, groups, { duration: 'remembered', askedAtInstall: true }) },
-
+    grantedPrincipal: (principal) => ledger.granted(integrationOnly(principal)),
+    // A group the ledger holds again keeps its own figure, whatever the take had read: the person may have set a tighter one since.
+    restorePrincipal: (principal, code, groups, budgets) => { ledger.grant(integrationOnly(principal), code, groups, { duration: 'remembered', askedAtInstall: true, budgets: Object.fromEntries(Object.entries(budgets).filter(([group]) => !ledger.has(principal, code, group))) }) },
     endIntegrationVisit: (principal) => { ledger.dropPrincipal(integrationOnly(principal)) },
 
     forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },

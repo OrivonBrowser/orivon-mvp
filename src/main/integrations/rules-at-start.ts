@@ -6,6 +6,7 @@
 // registering a principal restores only its capability kinds, so a grant revoked here stays gone for the run whether or not the record could be written.
 // A declaration that provides a code the browser holds no definition of this run is judged by nothing here, is not registered and is not started: it cannot serve that code,
 // no host of it starts and no call reaches it, and its grants, record and rows stay as they are until a start that holds the definition.
+import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
@@ -23,7 +24,7 @@ import { withUseGroups } from './use-groups.js'
 export interface RulesAtStart {
   readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'change' | 'privateSession'>
   readonly standards: StandardsRead
-  readonly use: Pick<BrokerUseMethods, 'revokePrincipal' | 'restorePrincipal'>
+  readonly use: Pick<BrokerUseMethods, 'revokePrincipal' | 'restorePrincipal' | 'grantedPrincipal'>
   /** Nothing starts the host of this principal, or the server of its tunnel, for the rest of the run: given for each principal left unregistered, with the words its row and its report say. */
   readonly refuseStarts: (principal: string, why: string) => void
   /**
@@ -41,18 +42,26 @@ export interface RulesAtStart {
    * so a call that comes before the pass that follows is not allowed a grant the rules refuse. A principal that provides a code with no definition is judged without that code, which nobody can call.
    */
   readonly ledgerOnly?: true
-  /** What the ledger-only pass took, by principal, code and group: the pass that follows reports it, takes each group it refuses again, and puts back each group it no longer refuses. */
+  /** What the ledger-only pass took, by principal, code and group, with the daily budget each row held: the pass that follows reports it, takes each group it refuses again, and puts back each group it no longer refuses, with that budget. */
   readonly atOnce?: Map<string, TakenAtOnce>
   readonly log?: (message: string) => void
 }
 
-/** A group the ledger-only pass took, and whether the broker's save of it threw. */
+/** A group the ledger-only pass took, whether the broker's save of it threw, and the daily budget the row held, which taking it took too. */
 export interface TakenAtOnce {
   readonly principal: string
   readonly code: StandardCode
   readonly group: string
   readonly how: 'revoked' | 'unrevoked'
+  readonly budget: TakenBudget
 }
+
+/**
+ * What the pass at once read of a row's daily budget before it took the row: `chosen` is the figure the person set, a number or no limit, and absent where the row held none, which
+ * reads as the default of an integration, no limit. An integration's row never holds its default, so every figure it holds is the person's. A row that could not be read has no
+ * budget that can be put back, and is not given back.
+ */
+export type TakenBudget = { readonly known: true, readonly chosen: DailyBudget | undefined } | { readonly known: false }
 
 /** One use a rule of this version refused to an installed integration, and what was done about it. */
 export interface RuleRefusal {
@@ -89,17 +98,26 @@ export interface RuleRecheck {
 
 const keyOf = (principal: string, code: string, group: string): string => `${principal} ${code} ${group}`
 
-/** Takes from the ledger the groups of the refused uses and nothing else, and puts what it took in `atOnce` for the pass that judges the record, the rows and the holds. */
+/** Takes from the ledger the groups of the refused uses and nothing else, and puts what it took, with the budget each row held, in `atOnce` for the pass that judges the record, the rows and the holds. */
 function takeAtOnce (principal: string, refused: ReadonlyMap<StandardCode, PlannedUse>, held: readonly GrantedUse[], use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], log: (message: string) => void): void {
+  // The rows are read before any is taken, because a row that is gone cannot say what budget it held, and the give-back needs it to put the row back as it was.
+  let rows: ReturnType<RulesAtStart['use']['grantedPrincipal']> | undefined
+  try {
+    rows = use.grantedPrincipal(principal)
+  } catch (error) {
+    log(`[integrations] the budgets of the groups of ${principal} could not be read, so a group taken from it at once is not given back: ${String(error)}`)
+  }
   for (const [code, planOf] of refused) {
     for (const group of groupsOf(planOf, held.find((each) => each.code === code)?.groups ?? [])) {
+      const row = rows?.find((each) => each.code === code && each.group === group)
+      const budget: TakenBudget = row === undefined ? { known: false } : { known: true, chosen: row.dailyBudget }
       try {
         if (use.revokePrincipal(principal, code, group)) {
-          atOnce?.set(keyOf(principal, code, group), { principal, code, group, how: 'revoked' })
+          atOnce?.set(keyOf(principal, code, group), { principal, code, group, how: 'revoked', budget })
           log(`[integrations] the group ${group} of ${code} was taken from ${principal} at once: a rule of this version refuses it now that a standard changed`)
         }
       } catch (error) {
-        atOnce?.set(keyOf(principal, code, group), { principal, code, group, how: 'unrevoked' })
+        atOnce?.set(keyOf(principal, code, group), { principal, code, group, how: 'unrevoked', budget })
         log(`[integrations] the group ${group} of ${code} was taken from ${principal} for this run but not saved: ${String(error)}`)
       }
     }
@@ -117,18 +135,29 @@ function withoutCodes (declaration: Integration, gone: readonly StandardCode[]):
 /**
  * Puts back each group the pass at once took that the judgment of the settled change no longer refuses and the record still lists: the change passed through a state that refused it, and
  * taking it for good would leave the record listing what the ledger lacks, for every start after this one. A code the browser holds no definition of is not judged, so its groups come back too.
- * A group the person's record does not list was not the integration's to keep.
+ * A group the person's record does not list was not the integration's to keep. Each comes back with the daily budget its row held, so a limit the person set does not read as none; a group whose budget
+ * could not be read stays taken, and the log and the report say so, because a limit looser than the person's is worse than a permission that has to be given again.
  */
-function giveBack (principal: string, record: IntegrationGrant, refused: ReadonlyMap<StandardCode, PlannedUse>, use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], log: (message: string) => void): void {
+function giveBack (principal: string, type: Integration['type'], record: IntegrationGrant, refused: ReadonlyMap<StandardCode, PlannedUse>, use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], log: (message: string) => void): void {
   if (atOnce === undefined) return
-  const back = new Map<StandardCode, string[]>()
+  const back = new Map<StandardCode, { readonly groups: string[], readonly budgets: Record<string, DailyBudget> }>()
+  const kept: string[] = []
   for (const taken of atOnce.values()) {
     if (taken.principal !== principal || refused.has(taken.code) || record.uses.find((each) => each.code === taken.code)?.groups.includes(taken.group) !== true) continue
-    back.set(taken.code, [...(back.get(taken.code) ?? []), taken.group])
+    if (!taken.budget.known) {
+      kept.push(`${taken.code} ${taken.group}`)
+      log(`[integrations] the group ${taken.group} of ${taken.code} was not given back to ${principal}, whose record still lists it: the daily limit its row held could not be read, and it would come back with none`)
+      continue
+    }
+    const entry = back.get(taken.code) ?? { groups: [], budgets: {} }
+    entry.groups.push(taken.group)
+    if (taken.budget.chosen !== undefined) entry.budgets[taken.group] = taken.budget.chosen
+    back.set(taken.code, entry)
   }
-  for (const [code, groups] of back) {
+  if (kept.length > 0) noteProblem({ area: 'integration', summary: `A permission an integration you installed (${typeWords(type)}) held was not given back after a standard changed: its daily limit could not be read.`, code: 'give-back-budget-unknown', detail: [`principal ${principal}`, ...kept].join('\n') })
+  for (const [code, { groups, budgets }] of back) {
     try {
-      use.restorePrincipal(principal, code, groups)
+      use.restorePrincipal(principal, code, groups, budgets)
       for (const group of groups) log(`[integrations] the group ${group} of ${code} was given back to ${principal}: no rule of this version refuses it once the standards settled`)
     } catch (error) {
       log(`[integrations] the groups ${groups.join(', ')} of ${code} could not be given back to ${principal}, whose record still lists them: ${String(error)}`)
@@ -183,7 +212,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         takeAtOnce(principal, refused, record.uses, use, atOnce, log)
         continue
       }
-      giveBack(principal, record, refused, use, atOnce, log)
+      giveBack(principal, declaration.type, record, refused, use, atOnce, log)
       let uses = record.uses
       let needed = false
       let unremoved = false

@@ -90,6 +90,18 @@ describe('turning a group off', () => {
     use.authorizePrincipal(AGENT, CODE, 'models', []).release()
   })
 
+  it('is put back with the budget it held, so a limit the person set is not loosened by taking it for a moment, and with no limit only where it held none', () => {
+    const { use } = holding()
+    const held = use.grantedPrincipal(AGENT).find((row) => row.group === 'spend')?.dailyBudget
+    expect(held).toBe(5000)
+    expect(use.revokePrincipal(AGENT, CODE, 'spend')).toBe(true)
+    use.restorePrincipal(AGENT, CODE, ['spend'], held === undefined ? {} : { spend: held })
+    expect(use.budgets.holdings(AGENT).map((row) => row.budget)).toEqual([5000])
+    use.revokePrincipal(AGENT, CODE, 'spend')
+    use.restorePrincipal(AGENT, CODE, ['spend'], {})
+    expect(use.budgets.holdings(AGENT).map((row) => row.budget)).toEqual([NO_DAILY_LIMIT])
+  })
+
   it('leaves another integration\'s grant of the same group and its site\'s own', () => {
     const { use, ledger } = holding()
     use.grantPrincipal(OTHER, use.plan(SITE, [CODE]), allow(['publish']), { askedAtInstall: true })
