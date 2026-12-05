@@ -10,10 +10,11 @@ const BLOG = 'https://blog.example'
 type Tunnel = 'nym' | 'socks5' | 'integration'
 
 /** An integration whose own host leaves by `own`, websites `on` a tunnel of their own, and the apps the person `routed`. */
-const deps = (own: Tunnel | undefined, on: Readonly<Record<string, Tunnel>> = {}, routed: readonly string[] = []): ServeCheckDeps => ({
+const deps = (own: Tunnel | undefined, on: Readonly<Record<string, Tunnel>> = {}, routed: readonly string[] = [], gated?: readonly Tunnel[]): ServeCheckDeps => ({
   routedApp: (origin) => routed.includes(origin),
   siteTunnel: (origin) => on[origin],
-  ownTunnel: () => own
+  ownTunnel: () => own,
+  ...(gated === undefined ? {} : { mustBeGated: (tunnel: Tunnel) => gated.includes(tunnel) })
 })
 
 const refused = (run: () => unknown): boolean => {
@@ -70,5 +71,20 @@ describe('serveRoute, for the browser\'s own payments made for a site or an app'
 
   it('looks at no one when the call names no site', () => {
     expect(refused(() => serveRoute(deps(undefined, {}, [SHOP]), { caller: 'internal:payments' }))).toBe(false)
+  })
+})
+
+describe('serveRoute, for a declaration whose own host may not answer a tunnel it leaves by', () => {
+  it('names the tunnel\'s instance even though the own host leaves by it, for a website on that tunnel, a tab\'s choice or a name walked in its profile alike', () => {
+    expect(serveRoute(deps('nym', { [SHOP]: 'nym' }, [], ['nym']), { caller: SHOP })).toBe('nym')
+    expect(serveRoute(deps('nym', { [SHOP]: 'nym' }, [], ['nym']), { caller: 'internal:verifier', onBehalfOf: SHOP })).toBe('nym')
+    expect(serveRoute(deps('nym', {}, [], ['nym']), { caller: 'internal:verifier', onBehalfOf: 'load of shop.sol', tunnel: 'nym' })).toBe('nym')
+  })
+
+  it('leaves the own host to answer a tunnel the rule does not name, a route it does not leave by (an instance, as ever) and a website on no tunnel', () => {
+    expect(serveRoute(deps('nym', { [SHOP]: 'nym' }, [], ['socks5']), { caller: SHOP })).toBeUndefined()
+    expect(serveRoute(deps('nym', { [SHOP]: 'nym' }, [], []), { caller: SHOP })).toBeUndefined()
+    expect(serveRoute(deps('socks5', { [SHOP]: 'nym' }, [], ['nym']), { caller: SHOP })).toBe('nym')
+    expect(serveRoute(deps('nym', {}, [], ['nym']), { caller: SHOP })).toBeUndefined()
   })
 })

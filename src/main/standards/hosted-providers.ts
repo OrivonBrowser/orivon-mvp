@@ -15,9 +15,10 @@ import type { HostLogSink } from '../integration-host/channel.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
-import { declaresListener } from '../integrations/declared-sockets.js'
+import { declaresListener, reachesNode } from '../integrations/declared-sockets.js'
 import { REACH_CLASS_BY_TYPE, opensConnection } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
+import { nodesMayServeTunnelSites } from '../verifier/node-route.js'
 import { accountDoor } from '../wallet/account-door-seat.js'
 import { createAgentCounts } from '../agent-floor/counts.js'
 import { createAgentGate } from '../agent-floor/gate.js'
@@ -80,7 +81,10 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
   if (REACH_CLASS_BY_TYPE[entry.type] !== 'egress' && usesOf(declaration).length === 0) return {}
   const base: ServeCheckDeps = {
     ...servedByRoutes(ctx),
-    ownTunnel: () => entry.principal === undefined ? undefined : ctx.routes?.hub.hostKindOf(entry.principal)
+    ownTunnel: () => entry.principal === undefined ? undefined : ctx.routes?.hub.hostKindOf(entry.principal),
+    // The own host connects to a local port that no route holds; an instance does not, on a tunnel the nodes do not serve. A declaration that reaches a program on this computer
+    // is answered by the instance for a website of such a tunnel even when its own host leaves by that tunnel (the whole browser's, or its offering site's), or refused where it has no instance (a node).
+    mustBeGated: (tunnel) => reachesNode(declaration) && !nodesMayServeTunnelSites(tunnel)
   }
   // A tab with a tunnel choice sends the website through it, whatever entry the website has of its own, so the check follows the tab the call serves.
   // A node (a page that declares a port to listen on) has one route and no instance on another: a call that needs one is refused here, before the node is asked.
