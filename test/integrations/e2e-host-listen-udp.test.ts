@@ -30,7 +30,9 @@ const hostCall = async <T>(app: ElectronApplication, principal: string, name: st
 
 it('[app:integration-host-listen-and-udp-need-a-grant] a page host that holds no listen or datagram grant is refused every listener and datagram socket at both scopes, as a site is, and its sibling that holds no network cannot ask', async () => {
   await runPhase('host-listen-udp-refused', async (check) => {
-    const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: 'http://127.0.0.1:9' })) }, {})
+    // A host is given `net` when its declaration declares a socket kind; this one declares a connection and no listener or datagram socket, so it holds neither grant.
+    const capabilities = { net: { tcp: { connect: ['127.0.0.1:9'] } } }
+    const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: 'http://127.0.0.1:9', capabilities })) }, {})
     try {
       const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       try {
