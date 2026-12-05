@@ -3,12 +3,14 @@
 // from the moment it is made, and stops being owed only when each host that runs says its page's handler received it (the send returns true or settles true): a host that is starting, that
 // was asleep, that exits first or whose page registers no handler hears it at its next start. What a host does with the stamps is its own: it is never told which site a stamp was. When a
 // ledger is given, what was handed and what is owed is kept between runs, so a space handed in an earlier run is told of when it is retired later and Clearing cached data reaches every
-// space ever handed. A space an integration may hold data under (a keep) is counted for the top-level site it was handed for and is never let go of to make room: past a site's share, or
-// the integration's, a new keep is refused before the integration sees the space. No Electron.
+// space ever handed. A space an integration may hold data under (a keep) is counted for the top-level site it was handed for and is never let go of to make room: past a site's share, the
+// integration's (a byte budget over what a kept stamp holds), or the browser's (a larger one over every integration's), a new keep is refused before the integration sees the space, and each refusal
+// is noted once for the integration and the cap, with counts only. No Electron.
 import { createHash, randomBytes } from 'node:crypto'
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_FORGET_PARTITIONS } from '../../integrations/host-protocol.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 
 /**
  * The most spaces remembered as handed to one integration for a call that only read: the oldest are let go, so a space handed that long ago is not told of, and what it left is a cache for
@@ -20,10 +22,24 @@ export const MAX_HANDED = 4096
  * nothing is let go of, so no site's activity makes the sender forget a space another site kept data under.
  */
 export const MAX_KEPT = 4096
+/**
+ * What one kept stamp holds, in bytes: 200.5 of heap in the sender (measured with `node --expose-gc`: 60,000 stamps of 43 characters, each handed with its site, the heap after a full collection less the
+ * heap before, over the 60,000), 163 of ledger text when the state is written whole and 114 as the line appended for it, and the entry it takes in the set of what is owed when it is retired (about 30), rounded up.
+ */
+export const KEPT_ENTRY_BYTES = 256
+/** What one integration's keeps may hold in all: provisional, to be settled by the owner. */
+export const MAX_KEPT_BYTES = 16 * 1024 * 1024
 /** The most spaces one integration may hold data under for every site together: past it a new keep is refused, whichever site asks. */
-export const MAX_KEPT_TOTAL = 65_536
+export const MAX_KEPT_TOTAL = MAX_KEPT_BYTES / KEPT_ENTRY_BYTES
+/** What the keeps of every integration together may hold in all, so the sender and its file stay within it whatever the number of integrations: provisional, to be settled by the owner. */
+export const MAX_LEDGER_BYTES = 64 * 1024 * 1024
+/** The most spaces every integration together may hold data under: past it a new keep is refused, whichever integration and site ask, and nothing is let go of. */
+export const MAX_LEDGER_KEPT = MAX_LEDGER_BYTES / KEPT_ENTRY_BYTES
 /** The most spaces held for one integration whose host has not heard them: room for everything it may be handed, so retiring all of it at once loses none. */
 export const MAX_OWED = MAX_HANDED + MAX_KEPT_TOTAL
+
+/** The most refusals noted in one run: one per integration and cap, and none past this. */
+const MAX_NOTED_REFUSALS = 4 * 1024
 
 /** The most integrations whose handed spaces are kept. An integration that may hold data under a space is never let go of: past it, the one that only read and was handed to least recently is, and when none is, a new integration's keep is refused. */
 export const MAX_LEDGER_PRINCIPALS = 1024
@@ -77,7 +93,8 @@ export interface ForgetSender {
   /**
    * `space` was handed to `principal` in a call's context: a space not handed to it before is written down in the ledger before this returns, so before the integration can see it. A space the
    * integration may hold data under is never let go of for a call that only read, nor for another site's. Throws `unavailable`, with nothing recorded, for a new keep that `site` has no share left
-   * for, or the integration none (`MAX_KEPT`, `MAX_KEPT_TOTAL`, `MAX_LEDGER_PRINCIPALS`): no keep starts that a Delete could not find.
+   * for, or the integration none, or the browser none (`MAX_KEPT`, `MAX_KEPT_TOTAL`, `MAX_LEDGER_KEPT`, `MAX_LEDGER_PRINCIPALS`): no keep starts that a Delete could not find. Each of those refusals
+   * is noted once for the integration and the cap, with counts only.
    */
   readonly handed: (principal: Principal, space: string, handedFor?: HandedFor) => void
   /** A host of `principal` is live: it is sent what it missed, then every retirement. Returns the call that ends it, for the host that exits. */
@@ -153,6 +170,19 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   const salt = loaded?.salt ?? randomBytes(16).toString('hex')
   let saltWritten = loaded?.salt !== undefined
   const tagOf = (site: string): string => createHash('sha256').update(salt).update('\0').update(site).digest('base64url').slice(0, 22)
+
+  /** The refusals already noted in this run, by integration and cap: a line each, so an integration that keeps asking cannot fill the notes. */
+  const refused = new Set<string>()
+
+  /** Refuses a keep, with `unavailable` and the words, after noting it once for this integration and cap: the number held and the most it may, and no site and no stamp. */
+  function refuse (principal: Principal, cap: 'site' | 'integration' | 'browser' | 'integrations', held: number, most: number, words: string): never {
+    const key = `${principal}\0${cap}`
+    if (!refused.has(key) && refused.size < MAX_NOTED_REFUSALS) {
+      refused.add(key)
+      noteProblem({ area: 'forget-sender', summary: `A keep through an integration was refused: ${words} (${String(held)} of at most ${String(most)}, cap: ${cap}).`, code: `keep-refused-${cap}`, detail: principal })
+    }
+    throw fail('unavailable', words)
+  }
 
   /** Writes what is held down whole; a ledger that cannot be written leaves the sender as it was, which still tells every host it has. */
   function write (): void {
@@ -254,14 +284,19 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
       const tag = site === undefined ? NO_SITE : tagOf(site)
       // Everything that can refuse is asked before anything is recorded: a refused keep leaves the sender as it was.
       if (keeping && !wasKept) {
-        if ((existing?.perSite.get(tag) ?? 0) >= MAX_KEPT) throw fail('unavailable', 'the integration holds as much for this site as it may')
-        if ((existing?.keeps.size ?? 0) >= MAX_KEPT_TOTAL) throw fail('unavailable', 'the integration holds as much as it may')
+        const ofSite = existing?.perSite.get(tag) ?? 0
+        if (ofSite >= MAX_KEPT) refuse(principal, 'site', ofSite, MAX_KEPT, 'the integration holds as much for this site as it may')
+        const ofIntegration = existing?.keeps.size ?? 0
+        if (ofIntegration >= MAX_KEPT_TOTAL) refuse(principal, 'integration', ofIntegration, MAX_KEPT_TOTAL, 'the integration holds as much as it may')
+        let everywhere = 0
+        for (const spacesOf of handedTo.values()) everywhere += spacesOf.keeps.size
+        if (everywhere >= MAX_LEDGER_KEPT) refuse(principal, 'browser', everywhere, MAX_LEDGER_KEPT, 'the browser holds as much for integrations as it may')
       }
       if (existing === undefined && handedTo.size >= MAX_LEDGER_PRINCIPALS) {
         // An integration that holds no keep is let go of, the one handed to least recently first: what it only read is a cache its store ages out. One that holds a keep never is.
         const idle = [...handedTo].find(([, spacesOf]) => spacesOf.keeps.size === 0)?.[0]
         if (idle !== undefined) handedTo.delete(idle)
-        else if (keeping) throw fail('unavailable', 'the browser holds as many integrations as it may')
+        else if (keeping) refuse(principal, 'integrations', handedTo.size, MAX_LEDGER_PRINCIPALS, 'the browser holds as many integrations as it may')
         else return
       }
       const spacesOf = existing ?? { reads: new Set<string>(), keeps: new Map<string, string>(), perSite: new Map<string, number>() }
