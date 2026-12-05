@@ -45,9 +45,9 @@ describe('what the browser drops of a name once a call that changes it was signe
     clearInterval(loads)
     expect(state.ended).toEqual([true])
     const last = state.forgotten[state.forgotten.length - 1] ?? 0
-    // The change was mined at 180 s: the last drop is the one that follows the read that showed it, a minute at most after, and nothing is dropped after it.
+    // The change was mined at 180 s: the read that showed it is a minute at most after, the last drop is one step after that read, and nothing is dropped after it.
     expect(last).toBeGreaterThan(3 * MINUTE)
-    expect(last).toBeLessThanOrEqual(4 * MINUTE)
+    expect(last).toBeLessThanOrEqual(5 * MINUTE)
     const after = served.filter((load) => load.at - started > last)
     expect(after.length).toBeGreaterThan(100)
     expect(after.every((load) => load.record === 'new')).toBe(true)
@@ -66,6 +66,23 @@ describe('what the browser drops of a name once a call that changes it was signe
     expect(state.ended).toEqual([true])
     expect(state.cached).toBeUndefined()
     expect(read()).toBe('new')
+  })
+
+  it('drops once more one step after the read that showed the change, for a walk through another node that kept the old record after it', async () => {
+    const { chain, state, told, read, asked } = world()
+    chain.record = 'new'
+    told(['site.eth'], asked)
+    await vi.advanceTimersByTimeAsync(NAME_CHANGE_FIRST_MS)
+    expect(state.ended).toEqual([true])
+    expect(state.forgotten).toEqual([0, NAME_CHANGE_FIRST_MS])
+    // A walk that read an older block than the landing read caches the old record after the drop that followed it.
+    state.cached = 'old'
+    await vi.advanceTimersByTimeAsync(2 * NAME_CHANGE_FIRST_MS)
+    expect(state.forgotten, 'one step after: the wait that would have come next').toEqual([0, NAME_CHANGE_FIRST_MS, 3 * NAME_CHANGE_FIRST_MS])
+    expect(read()).toBe('new')
+    await vi.advanceTimersByTimeAsync(NAME_CHANGE_CAP_MS)
+    expect(state.forgotten, 'and no more').toHaveLength(3)
+    expect(asked).toHaveBeenCalledTimes(1)
   })
 
   it('keeps dropping on a back-off that doubles and stops at the cap, leaving the name uncached and saying the change was not seen yet', async () => {

@@ -1,7 +1,8 @@
 // What the browser drops of a name once a call that changes it was signed: the verifier host's cached walk of the name and the mount of its site, so the next load reads the new record.
 // A load between the signature and the block that mines the change reads the chain as it still is and keeps that answer, and a change can be mined minutes after it was signed, so the names are dropped
-// at once and then on a back-off, each time after reading what the declared `now` answers, until it answers what the call sets. The drop that follows that read is the last: a load before it kept the
-// old record, and none after it can. A call whose result the browser cannot spell is dropped on the same back-off with nothing to read. Electron-free.
+// at once and then on a back-off, each time after reading what the declared `now` answers, until it answers what the call sets. The drop that follows that read drops what a load before it kept; one more
+// follows a step later, for a walk that read through another node than the landing read did (an integration may name the node for its own calls) and so kept the old record after it. A call whose
+// result the browser cannot spell is dropped on the same back-off with nothing to read. Electron-free.
 import { originOf } from './asking-place.js'
 import { NAME_CALL_SHEET_MS } from './name-call-context.js'
 import type { NameCallCandidate, NameCallLanding, NameCallStart } from './name-call-context.js'
@@ -67,6 +68,7 @@ export function nameChangeForgetter (forgetting: NameForgetting): (names: readon
           const total = waited + wait
           if (found === 'landed') {
             forgetting.ended?.(true)
+            later(drop, Math.min(wait * 2, NAME_CHANGE_STEP_MAX_MS))
           } else if (total >= NAME_CHANGE_CAP_MS) {
             if (landing !== undefined) forgetting.ended?.(false)
           } else {
