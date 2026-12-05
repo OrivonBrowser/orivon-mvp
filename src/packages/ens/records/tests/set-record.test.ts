@@ -3,7 +3,7 @@ import type { Address, Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { setContenthashCall } from '../manager.js'
-import { setRecord } from '../set-record.js'
+import { KEYS_GROUPS, SEND_GROUPS, setRecord } from '../set-record.js'
 import type { SetRecordDeps } from '../set-record.js'
 import { LEGACY, ME, MIRROR, OTHER, chainRead, ethEntries, labelOf } from '../../integration/tests/ens-chain-model.test-helpers.js'
 import type { World } from '../../integration/tests/ens-chain-model.test-helpers.js'
@@ -77,8 +77,15 @@ describe('the ENS record page changing where a name points', () => {
     const wanted = setContenthashCall(NAME, NEW_HASH, 'node')
     expect(seen.signed).toEqual([{ from: ME, to: LEGACY, data: wanted.data, chainId: 1 }])
     // Said with the call, and as the word the resolver gives for a name that holds records of its own.
-    expect(seen.uses).toContainEqual(['ETH_0_1', { otherRecords: 'set' }])
+    expect(seen.uses).toContainEqual(['ETH_0_1', { groups: ['addresses', 'sign'], otherRecords: 'set' }])
     expect(seen.sent).toHaveLength(1)
+  })
+
+  it('asks for the addresses and the signature of the keys code and for the broadcast of the sending one, and for no other group', async () => {
+    const { context, deps, seen } = rig()
+    await setRecord(context, deps, NAME, NEW_HASH, NEW_ADDRESS)
+    expect(seen.uses.map(([code, options]) => [code, (options as { groups?: readonly string[] } | undefined)?.groups])).toEqual([['ETH_0_1', KEYS_GROUPS], ['ETH_0_1', KEYS_GROUPS], ['ETH_NET_0_1', SEND_GROUPS]])
+    expect([KEYS_GROUPS, SEND_GROUPS]).toEqual([['addresses', 'sign'], ['broadcast']])
   })
 
   it('signs and sends nothing for a name the account does not manage', async () => {

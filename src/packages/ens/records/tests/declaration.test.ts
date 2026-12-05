@@ -10,9 +10,11 @@ import type { StandardsRead } from '../../../../main/integrations/planned-uses.j
 import { REACH_CLASS_BY_TYPE } from '../../../../main/integrations/reach-tables.js'
 import { standardsWith } from '../../../../main/integrations/tests/plan-support.js'
 import { sourcesUnder, ROOT } from '../../../tests/privilege-scan.js'
+import { createOfficialRegistry } from '../../../../standards/official/index.js'
 import { ENS_DECLARATION } from '../../integration/declaration.js'
 import { ensManifest } from '../../manifest.js'
 import { ENS_RECORDS_DECLARATION, ENS_RECORDS_ENTRY, ENS_RECORDS_ID } from '../declaration.js'
+import { KEYS_GROUPS, SEND_GROUPS } from '../set-record.js'
 
 const ORIGIN = 'https://ens.orivon.eth'
 const standards: StandardsRead = standardsWith([])
@@ -38,6 +40,23 @@ describe('the record page', () => {
     const manifest = JSON.parse(ensManifest(['ens.html', 'icon.svg'])) as { integrations: Array<{ id: string, uses: Array<{ code: string }> }> }
     expect(manifest.integrations.map((each) => each.id)).toEqual([ENS_DECLARATION.id, ENS_RECORDS_ID])
     expect(manifest.integrations[0]?.uses.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY'])
+  })
+})
+
+describe('the groups the record page asks for', () => {
+  const registry = createOfficialRegistry()
+
+  it('are groups its two optional codes define, and leave out the series, the plan and the batch of the keys code and what only reads the chain', () => {
+    expect(ENS_RECORDS_DECLARATION.uses?.filter((use) => use.optional === true).map((use) => use.code)).toEqual(['ETH_0_1', 'ETH_NET_0_1'])
+    for (const group of KEYS_GROUPS) expect(registry.groupsFor('ETH_0_1'), group).toContain(group)
+    for (const group of SEND_GROUPS) expect(registry.groupsFor('ETH_NET_0_1'), group).toContain(group)
+    const keys = [...registry.functionsFor('ETH_0_1', KEYS_GROUPS)]
+    expect(keys).toEqual(expect.arrayContaining(['getAddresses', 'signTransaction']))
+    expect(keys).not.toEqual(expect.arrayContaining(['sendSeries']))
+    expect([...registry.functionsFor('ETH_NET_0_1', SEND_GROUPS)]).toEqual(['sendRawTransaction'])
+    // The narrowing is real: the codes define groups the page never asks for.
+    expect(registry.groupsFor('ETH_0_1').filter((group) => !KEYS_GROUPS.includes(group)).length).toBeGreaterThan(0)
+    expect(registry.groupsFor('ETH_NET_0_1').filter((group) => !SEND_GROUPS.includes(group)).length).toBeGreaterThan(0)
   })
 })
 
