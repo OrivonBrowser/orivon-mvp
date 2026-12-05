@@ -15,8 +15,7 @@ execution) and when it is let go (ten idle minutes).
 | `host-view.ts` | `openHostView`: the offscreen `WebContentsView`, never attached to a window, locked against navigation and popups, told at launch what the browser gave this host from its own record (its entry, what it may provide, the network), loaded once the session is confirmed confined; `isIntegrationHost`, the record of every host's web contents; `openedHostOf`, the view as the process adapter sees it |
 | `host-console.ts` | `relayedLevel` and `createHostConsoleLimit`: what of a hosted page's console reaches main's log, at the level it was written, and how much (the browser's own warnings are no line of the page; twenty lines a minute, each cut at 500 characters, one line saying the rest are left out; the SDK's drop summary always passes). |
 | `host-process.ts` | `createHostProcess`: the adapter that gives a host the few members of `HostProcess` the supervisor uses; `HostSupervisor`, the supervisor over it. |
-| `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, `checkMemory`, `reading`, the private-window rule and the end of a host; the host of a site's own integration (`kind: 'on-the-fly'`) is started from the source `onTheFlyFrom` was given once its files and declaration were checked. |
-| `host-label.ts` | `hostLabel`: how a log line names a host's principal; in a private session its kind and a hash of the run, never the site that offered it. No Electron |
+| `host-pool.ts`, `host-label.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, `checkMemory`, `reading`, the private-window rule and the end of a host; a site's own integration (`kind: 'on-the-fly'`) starts from the checked source `onTheFlyFrom` was given. `hostLabel`: a log line's name for a host, in a private session its kind and a hash of the run. |
 | `memory-pressure.ts` | `readMemory`, `isLow`: the machine's free memory, by system, against a line of a tenth of it. No Electron |
 | `channel-failure-log.ts` | `createFailureLog`: one log line for each failed call of an installed integration and each `use` that comes back null, in a budget of its own (the lines: Reading why a call failed). |
 | `channel-types.ts` | The shapes of a host's channel (`ChannelDoors`, `ChannelAccountDoor`, `ChannelDeps`, `InboundCall`, `IntegrationChannel`), which `channel.ts` re-exports. Types only, no Electron |
@@ -100,7 +99,7 @@ comes: the view's renderer died or its contents were destroyed, `kill` closed th
 (which the supervisor then restarts on its backoff like any crash). The view is closed once however many of those meet.
 
 **`host-pool.ts` keys a host by declaration, and no limit applies to how many run.** Two declarations of one origin are two
-hosts in two sessions (a resolver and a node of one site share no storage, `BroadcastChannel` or renderer process). A start is never refused for room; while the machine is short of memory the pool puts one on-demand host to sleep per check ([`DESIGN.md`](DESIGN.md)). One acquire, sleep or check runs after another, and the spec is read when its turn comes, so what starts is
+hosts in two sessions. A start is never refused for room; while the machine is short of memory the pool puts one on-demand host to sleep per check ([`DESIGN.md`](DESIGN.md)). One acquire, sleep or check runs after another, and the spec is read when its turn comes, so what starts is
 what the registry says then.
 
 **Ending a host runs in one order: stop, await the exit, clear, forget.** `supervisor.stop()` first, because a bare kill makes
