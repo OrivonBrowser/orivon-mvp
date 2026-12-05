@@ -4,6 +4,8 @@
 // its own; the subsystem passes in what it owns.
 
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { loadOrderOf } from '../integrations/builtins/loading.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { EthProviderEntry, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
@@ -19,6 +21,7 @@ import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort, routePort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
+import { rowSourcesOf } from './scheme-claims.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
 import { hostShell } from './shell-serves.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
@@ -111,6 +114,16 @@ export function ipfsNodeRowUsed (rows: readonly LoadRow[], sources: readonly Row
 export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly RowFacts[]): boolean {
   const networkRows = new Set(sources.filter((source) => source.record === 'ipfs' && readsOwnScheme(source) && source.reachesNode !== true && source.endpoint !== true).map((source) => source.row))
   return rows.some((row) => networkRows.has(row.id) && row.mode === 'on')
+}
+
+/**
+ * What the node's card of Available networks reads of the load order: the same two answers the host is configured by, over the rows the registry's integrations declare, so the card says
+ * what the host does. `node`: a row that reads through the node on this computer is read and not Off. `gateways`: a row that reads over the network only is On.
+ */
+export function nodeCardSourcesOf (registry: Pick<IntegrationsService, 'entries' | 'revocationOf' | 'onChange'>): { readonly node: boolean, readonly gateways: boolean } {
+  const order = loadOrderOf(registry.entries())
+  const sources = rowSourcesOf(registry)
+  return { node: ipfsNodeRowUsed(order, sources), gateways: ipfsGatewaysOn(order, sources) }
 }
 
 export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {

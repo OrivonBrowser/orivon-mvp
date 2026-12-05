@@ -6,6 +6,7 @@ import { app } from 'electron'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import { asEarlierRows, loadOrderOf, useIpfsSource } from '../integrations/builtins/loading.js'
 import { setNetworkReader } from '../diagnostics/network-hook.js'
+import { nodeCardSourcesOf } from '../verifier/host-config.js'
 import { ipfsNode } from '../verifier/ipfs-node.js'
 import { swarmNode, swarmPlainKeyLeft } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierProcessInfo, verifierView } from '../verifier/verifier-subsystem.js'
@@ -14,7 +15,6 @@ import type { SubsystemContext } from '../registry.js'
 import { typeWords } from '../integrations/install-refusals.js'
 import { GRANTS_FILE } from '../integrations/stored-file.js'
 import { nymSourceFor, tunnelSourceFor } from './nym-watch.js'
-import { ipfsSourcesOf } from './ipfs-sources.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
 
@@ -36,7 +36,7 @@ function readMetrics (): readonly ProcessMetric[] {
 export function createNetworks (settings: SettingsStore, ctx: SubsystemContext): NetworksSource {
   const source = createNetworksSource({
     loadOrder: {
-      ipfsSources: () => ctx.integrations === undefined ? { node: false, gateways: false } : ipfsSourcesOf(ctx.integrations),
+      nodeSources: () => ctx.integrations === undefined ? { node: false, gateways: false } : nodeCardSourcesOf(ctx.integrations),
       rows: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : asEarlierRows(loadOrderOf(ctx.integrations.entries()), ctx.integrationInstall?.rowCarries ?? []),
       useIpfsSource: (source) => ctx.integrations?.change(useIpfsSource(source, ctx.integrationInstall?.rowCarries ?? [])).ok ?? false,
       // The switch moves rows of the built-in choices and of the installed list; the record of what was allowed is not written by it.

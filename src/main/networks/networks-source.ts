@@ -38,8 +38,8 @@ export interface NetworksEnv {
   /** The load order, which the registry of integrations holds: its rows, what the IPFS card reads of them, the way to give the IPFS rows the one-choice IPFS source, and when it changes. */
   readonly loadOrder: {
     readonly rows: () => readonly LoadRow[]
-    /** Whether the IPFS node is the source IPFS is read from and whether public gateways are On, as the rows the integrations declare say it (`ipfs-sources.ts`). */
-    readonly ipfsSources: () => { readonly node: boolean, readonly gateways: boolean }
+    /** Whether the node is the source its network is read from and whether the network-only rows (gateways) are On, as the rows the integrations declare say it: the host's own answers. */
+    readonly nodeSources: () => { readonly node: boolean, readonly gateways: boolean }
     /** Moves the two IPFS rows and leaves every other row and the order as they are. False when the registry refused. */
     readonly useIpfsSource: (source: 'node' | 'gateways') => boolean
     /** Whether a file of the registry cannot be used, so the change above would be refused: the IPFS card holds its switch and says why. */
@@ -175,14 +175,14 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       const process = processFactsOf(source.processInfo(), serviceName, metrics)
       return { state: source.state(), traffic: env.traffic(traffic), ...(through === undefined ? {} : { through }), ...(process === undefined ? {} : { process }) }
     }
-    const ipfsSources = env.loadOrder.ipfsSources()
+    const sources = env.loadOrder.nodeSources()
     const lightProcess = processFactsOf(env.lightClient.process(), SERVICE_NAMES.verifier, metrics)
     const nymProcess = processFactsOf(env.nym.processInfo(), SERVICE_NAMES.nym, metrics)
     return {
       now: now(),
       integrations: env.integrations?.list() ?? [],
       lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff(), ...(lightProcess === undefined ? {} : { process: lightProcess }) },
-      ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: ipfsSources.node, gatewaysOn: ipfsSources.gateways, ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
+      ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: sources.node, gatewaysOn: sources.gateways, ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
       swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true, ...(env.swarmPlainKeyLeft?.() === true ? { plainKeyLeft: true } : {}) },
       nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
     }

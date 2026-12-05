@@ -9,7 +9,7 @@ import { IPFS_GATEWAYS_ROW, IPFS_NODE_ROW, IPFS_PACKET_ORIGIN, installIpfsPacket
 import { profile } from '../../integrations/tests/support.js'
 import { createNetworksSource } from '../networks-source.js'
 import type { NetworksEnv } from '../networks-source.js'
-import { ipfsSourcesOf } from '../ipfs-sources.js'
+import { nodeCardSourcesOf } from '../../verifier/host-config.js'
 
 function registry (): IntegrationsService {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
@@ -24,32 +24,32 @@ const GATEWAYS = { id: IPFS_GATEWAYS_ROW, key: 'ipfs' }
 describe('the IPFS sources the Networks card reads', () => {
   it('say the node is the source while its row is On or Ask, and that it is not while the person\'s row is Off', () => {
     const service = registry()
-    expect(ipfsSourcesOf(service), 'the package declares the node row On and the gateways row Ask').toEqual({ node: true, gateways: false })
+    expect(nodeCardSourcesOf(service), 'the package declares the node row On and the gateways row Ask').toEqual({ node: true, gateways: false })
     set(service, NODE, 'ask')
-    expect(ipfsSourcesOf(service).node).toBe(true)
+    expect(nodeCardSourcesOf(service).node).toBe(true)
     set(service, NODE, 'off')
-    expect(ipfsSourcesOf(service)).toEqual({ node: false, gateways: false })
+    expect(nodeCardSourcesOf(service)).toEqual({ node: false, gateways: false })
   })
 
   it('say the gateways are On only while the network-only row is On, whatever the node row does', () => {
     const service = registry()
     set(service, NODE, 'off')
     set(service, GATEWAYS, 'on')
-    expect(ipfsSourcesOf(service)).toEqual({ node: false, gateways: true })
+    expect(nodeCardSourcesOf(service)).toEqual({ node: false, gateways: true })
     set(service, NODE, 'on')
-    expect(ipfsSourcesOf(service)).toEqual({ node: true, gateways: true })
+    expect(nodeCardSourcesOf(service)).toEqual({ node: true, gateways: true })
     set(service, GATEWAYS, 'ask')
-    expect(ipfsSourcesOf(service).gateways).toBe(false)
+    expect(nodeCardSourcesOf(service).gateways).toBe(false)
   })
 
   it('say the node is not the source when nothing reads its row: the package\'s ipfs row is off, or no package is installed', () => {
     const service = registry()
     const reader = service.entries().find((entry) => entry.type === 'protocol' && entry.key === 'ipfs' && entry.origin === IPFS_PACKET_ORIGIN)!
     set(service, reader, 'off')
-    expect(ipfsSourcesOf(service)).toEqual({ node: false, gateways: false })
+    expect(nodeCardSourcesOf(service)).toEqual({ node: false, gateways: false })
     const none = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
     seedBuiltins(none, builtinEnv())
-    expect(ipfsSourcesOf(none), 'a registry with no IPFS package reads no IPFS from anywhere').toEqual({ node: false, gateways: false })
+    expect(nodeCardSourcesOf(none), 'a registry with no IPFS package reads no IPFS from anywhere').toEqual({ node: false, gateways: false })
   })
 })
 
@@ -59,7 +59,7 @@ describe('the IPFS card, over a registry that holds the package', () => {
     const quiet = (): (() => void) => () => {}
     return {
       now: () => 5_000_000,
-      loadOrder: { rows: () => [], ipfsSources: () => ipfsSourcesOf(service), useIpfsSource: () => true, onChange: (listener) => service.onChange(listener) },
+      loadOrder: { rows: () => [], nodeSources: () => nodeCardSourcesOf(service), useIpfsSource: () => true, onChange: (listener) => service.onChange(listener) },
       settings: { get: () => true as never, set: () => ({ ok: true }), onChange: quiet },
       lightClient: { view: () => ({ state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] }), forcedOff: () => false, process: () => undefined, onChange: quiet },
       ipfs: { state: () => ({ state: 'off' }), processInfo: () => undefined, onChange: quiet },

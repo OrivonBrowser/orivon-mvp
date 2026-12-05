@@ -175,7 +175,7 @@
     "src/main/networks/builtins-runner.ts": 8,
     "src/main/networks/networks-problems.ts": 14,
     "src/main/networks/networks-runner.ts": 20,
-    "src/main/networks/networks-source.ts": 90,
+    "src/main/networks/networks-source.ts": 89,
     "src/main/networks/networks-view.ts": 84,
     "src/main/networks/nym-watch.ts": 13,
     "src/main/newtab/featured-state.ts": 3,

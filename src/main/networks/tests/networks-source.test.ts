@@ -41,7 +41,7 @@ function rig (): Rig {
     loadOrder: {
       rows: () => r.order,
       // The rig's registry is its `order`, which holds the two IPFS rows under the ids an earlier build gave them: its answers are theirs.
-      ipfsSources: () => ({ node: r.order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gateways: r.order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') }),
+      nodeSources: () => ({ node: r.order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gateways: r.order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') }),
       useIpfsSource: (source) => { r.ipfsAsked.push(source); r.order = withIpfsSource(r.order, source); for (const listener of orderListeners) listener(); return true },
       onChange: (listener) => { orderListeners.add(listener); return () => { orderListeners.delete(listener) } }
     },
