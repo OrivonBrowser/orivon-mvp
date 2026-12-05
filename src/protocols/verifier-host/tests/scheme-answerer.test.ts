@@ -160,7 +160,7 @@ describe('mount', () => {
   it('hands the calls that serve a site\'s content to the carrier, a mount as one that proves nothing came back and a read as one that does when it returned bytes, and the spelling of a name to none', async () => {
     const { answerer } = harness(canonicalThen((ask) => ask.call.fn === 'mount'
       ? MOUNTED
-      : ask.call.path === '/empty' ? { status: 200, headers: [], size: 0, bytes: new Uint8Array(), end: true } : ask.call.path === '/bad' ? { status: 'ok' } : { status: 200, headers: [], size: 3, bytes: new Uint8Array([1, 2, 3]), end: true }))
+      : ask.call.fn === 'read' && ask.call.path === '/empty' ? { status: 200, headers: [], size: 0, bytes: new Uint8Array(), end: true } : ask.call.fn === 'read' && ask.call.path === '/bad' ? { status: 'ok' } : { status: 200, headers: [], size: 3, bytes: new Uint8Array([1, 2, 3]), end: true }))
     // What each call handed to the carrier says its answer proves, in the order the calls were made.
     const proved: boolean[] = []
     const carrier: CallCarrier = async (call, proves) => {
