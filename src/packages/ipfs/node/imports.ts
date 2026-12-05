@@ -34,8 +34,11 @@ export type ImportOutcome =
 export interface ImportBookOptions {
   /** Where a line for the report goes. */
   readonly log: (line: string) => void
-  /** The error a refused step throws: the page's `refusal` for a call that cannot be taken (`invalid`) and `unavailable` words for a bound that is reached (`limit`), since an integration's function can decline in no other way. */
-  readonly error: (code: 'invalid' | 'limit', reason: string) => Error
+  /**
+   * The error a refused step throws: the page's `refusal` for a call that cannot be taken (`invalid`), `limit` for a bound a site holds for itself, and `unavailable` for a bound every
+   * site shares, whose `reason` is empty: a site that is told it reached a computer-wide bound learns that others hold imports open.
+   */
+  readonly error: (code: 'invalid' | 'limit' | 'unavailable', reason: string) => Error
   readonly idleMs?: number
 }
 
@@ -60,20 +63,20 @@ export class ImportBook {
     return { begun: this.#begun, finished: this.#finished, dropped: this.#dropped, refused: this.#refused, open: this.#open.size }
   }
 
-  /** Opens an import of `declared` bytes for `caller` under `id`; throws `invalid` for an id that is no good or already open, and `limit` for one more than the bounds allow. */
+  /** Opens an import of `declared` bytes for `caller` under `id`; throws `invalid` for an id that is no good or already open, `limit` for one more than the caller may hold, and `unavailable` for one more than the computer holds for every site together. */
   begin (caller: string, id: string, declared: number): void {
-    const refuse = (code: 'invalid' | 'limit', reason: string): never => {
+    const refuse = (code: 'invalid' | 'limit' | 'unavailable', reason: string): never => {
       this.#refused += 1
       this.#log(`[ipfs-import] refused at the start: ${reason} (${String(declared)} bytes declared)`)
-      throw this.#error(code, reason)
+      throw this.#error(code, code === 'unavailable' ? '' : reason)
     }
     if (!IMPORT_ID.test(id)) return refuse('invalid', 'the id is not 1 to 64 letters, digits, hyphens or underscores')
     if (!Number.isSafeInteger(declared) || declared < 1 || declared > MAX_IMPORT_BYTES) return refuse('invalid', 'the size is not between 1 byte and the most an import takes')
     if (this.#open.has(keyOf(caller, id))) return refuse('invalid', 'an import with that id is open')
     const own = [...this.#open.keys()].filter((key) => key.startsWith(`${caller}\n`)).length
     if (own >= MAX_OPEN_PER_CALLER) return refuse('limit', `a site holds at most ${String(MAX_OPEN_PER_CALLER)} imports open`)
-    if (this.#open.size >= MAX_OPEN_IMPORTS) return refuse('limit', 'too many imports are open on this computer')
-    if (this.#heldBytes() + declared > MAX_OPEN_IMPORT_BYTES) return refuse('limit', 'the open imports already hold the most this computer keeps for them')
+    if (this.#open.size >= MAX_OPEN_IMPORTS) return refuse('unavailable', 'too many imports are open on this computer')
+    if (this.#heldBytes() + declared > MAX_OPEN_IMPORT_BYTES) return refuse('unavailable', 'the open imports already hold the most this computer keeps for them')
     const entry: OpenImport = { declared, buffer: undefined, received: 0, chunks: 0, ending: false, idle: undefined }
     this.#open.set(keyOf(caller, id), entry)
     this.#watch(keyOf(caller, id), entry)
