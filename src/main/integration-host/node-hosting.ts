@@ -37,9 +37,10 @@ export function createNodeHosting (deps: NodeHostingDeps): NodeHosting {
   return {
     async start ({ origin, declaration, bundleHash, registry = deps.registry, libraries = [], underTest = false }) {
       const host = deps.host()
+      // Before the hub is read: the hub attaches the pool's hooks when it is first made, so one made with no pool would hold none for the session.
+      if (host === undefined) return { ok: false, reason: 'the pool of hosts is not up' }
       const hub = deps.hub()
       const spec = checkedHostSpec(origin, declaration, deps.storage(origin), bundleHash, functionsAnsweredBy(registry), libraryLinks(origin, [...libraries, ...deps.libraries?.(origin) ?? []]), underTest)
-      if (host === undefined) return { ok: false, reason: 'the pool of hosts is not up' }
       if (hub === undefined) return { ok: false, reason: 'the channels of the hosts are not up' }
       if (spec === null) return { ok: false, reason: 'its declaration gives no page or component to start' }
       const { principal } = spec

@@ -1,0 +1,162 @@
+// What a start does about a rule this version holds that the version an integration was installed under did not. Each installed integration is held to the
+// reach checks an install makes, over the declaration its row pins and the standards the browser holds now: a use a rule refuses is taken away (its groups are
+// revoked in the broker and in the record of what was accepted), and the integration is turned off when it cannot do without the use. The row, its record and
+// its data stay, so a version that allows the use again, or the person's own removal, decides what becomes of them. Run after the standards are put back and before
+// any principal is registered. The broker keeps an integration's code grants in its own ledger, read from its own file the first time the principal is touched, and
+// registering a principal restores only its capability kinds, so a grant revoked here stays gone for the run whether or not the record could be written.
+// A declaration that provides a code the browser holds no definition of this run is judged by nothing here, is not registered and is not started: it cannot serve that code,
+// no host of it starts and no call reaches it, and its grants, record and rows stay as they are until a start that holds the definition.
+import type { BrokerUseMethods } from '../../broker/use-contracts.js'
+import type { Integration, StandardCode } from '../../contracts/index.js'
+import { providesOf } from '../../integrations/dependency-graph.js'
+import { turnOffWhere } from '../../integrations/revoked-rows.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
+import { ruleOfThisVersion, typeWords } from './install-refusals.js'
+import type { IntegrationsService } from './integrations-service.js'
+import { plannedUses } from './planned-uses.js'
+import type { PlannedUse, StandardsRead } from './planned-uses.js'
+import { installReachVerdicts } from './reach-checks.js'
+import { withUseGroups } from './use-groups.js'
+
+/** What a start reads and may change. */
+export interface RulesAtStart {
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'change' | 'privateSession'>
+  readonly standards: StandardsRead
+  readonly use: Pick<BrokerUseMethods, 'revokePrincipal'>
+  /** Nothing starts the host of this principal, or the server of its tunnel, for the rest of the run: given for each principal left unregistered. */
+  readonly refuseStarts: (principal: string) => void
+  /**
+   * Given when a standard was installed or removed during the run: the principals the start left unstarted, which stay as they were until a start that holds the definition.
+   * Every other installed integration is judged again; one that provides a code with no definition is left alone, as a start leaves it, and none is newly refused a start.
+   */
+  readonly leftAlone?: ReadonlySet<string>
+  readonly log?: (message: string) => void
+}
+
+/** One use a rule of this version refused to an installed integration, and what was done about it. */
+export interface RuleRefusal {
+  readonly principal: string
+  readonly code: StandardCode
+  /** The reason, in the words `revocationOf` gives a row Orivon turned off. */
+  readonly words: string
+  /** The groups the record of what was accepted listed for the code. */
+  readonly held: readonly string[]
+  /** The groups taken away from the broker's ledger. */
+  readonly revoked: readonly string[]
+  /** The groups the broker could not take away: the use is not known to be gone, so its rows are off whether or not the integration could do without it. */
+  readonly unrevoked: readonly string[]
+  /** The integration cannot do without the use, or a group of it was not taken away, so its rows are off. */
+  readonly turnedOff: boolean
+}
+
+/** The groups of `use` that `declaration` may have been given: those the browser lists now and any the record kept. */
+const groupsOf = (use: PlannedUse, kept: readonly string[]): readonly string[] => [...new Set([...use.groups.map((group) => group.id), ...kept])]
+
+/** What a start did: the uses it took away, and the principals it leaves unregistered and unstarted for the run. */
+export interface RuleRecheck {
+  readonly refusals: readonly RuleRefusal[]
+  readonly notRegistered: ReadonlySet<string>
+}
+
+function note (principal: string, type: Integration['type'], refusal: RuleRefusal): void {
+  const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`the broker did not take ${refusal.unrevoked.join(', ')}`]), refusal.turnedOff ? 'turned off' : 'kept on']
+  noteProblem({ area: 'integration', summary: `A rule of this version took a permission from an integration you installed (${typeWords(type)}).`, code: 'rule-recheck', detail: lines.join('\n') })
+}
+
+/**
+ * Holds every installed integration to the reach checks again and acts on what a rule refuses now. A use of a code the browser holds no definition of is skipped
+ * for the run and never revoked. A declaration that provides such a code is not judged, is left unregistered and its starts are refused (`refuseStarts`) for the run: it
+ * cannot serve the code and what it reaches is not known, so no host of it runs to answer a site with what it holds; its grants, record and rows stay as they are for a
+ * start that holds the definition.
+ * Nothing is judged in a private session, which writes neither the record nor the broker's grants.
+ */
+export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, leftAlone, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
+  const found: RuleRefusal[] = []
+  const notRegistered = new Set<string>()
+  if (integrations.privateSession) return { refusals: found, notRegistered }
+  const seen = new Set<string>()
+  for (const row of integrations.entries()) {
+    const { principal, declaration } = row
+    if (row.builtIn || principal === undefined || declaration === undefined || seen.has(principal) || leftAlone?.has(principal) === true) continue
+    seen.add(principal)
+    const record = integrations.grants.get(principal)
+    if (record === undefined) continue
+    const undefinedCodes = providesOf(declaration).filter((code) => standards.view.lookup(code) === null)
+    if (undefinedCodes.length > 0) {
+      if (leftAlone !== undefined) continue
+      notRegistered.add(principal)
+      refuseStarts(principal)
+      log(`[integrations] ${principal} is not registered and its host is not started in this run: a code it provides is not defined (${undefinedCodes.join(', ')})`)
+      noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: a code it provides is not defined.`, code: 'provided-code-undefined', detail: `principal ${principal}\n${undefinedCodes.join(', ')}` })
+      continue
+    }
+    const planned = plannedUses(declaration, standards)
+    const refused = new Map<StandardCode, PlannedUse>()
+    for (const { code } of installReachVerdicts(declaration, planned, standards.view)) {
+      const planOf = planned.find((each) => each.code === code)
+      if (planOf?.defined === true) refused.set(code, planOf)
+    }
+    let uses = record.uses
+    let needed = false
+    let unremoved = false
+    for (const [code, planOf] of refused) {
+      const kept = record.uses.find((each) => each.code === code)?.groups ?? []
+      const revoked: string[] = []
+      const unrevoked: string[] = []
+      for (const group of groupsOf(planOf, kept)) {
+        try {
+          if (use.revokePrincipal(principal, code, group)) revoked.push(group)
+        } catch (error) {
+          unrevoked.push(group)
+          log(`[integrations] the group ${group} of ${code} was not taken from ${principal}, so its rows are turned off: ${String(error)}`)
+        }
+      }
+      // A group the broker still holds is not known to be gone: the record keeps listing it, so the next start takes it away again, and the integration is off for the run.
+      if (kept.length > 0 && unrevoked.length === 0) uses = withUseGroups(uses, planOf, [])
+      const stops = !planOf.optional || unrevoked.length > 0
+      needed = needed || stops
+      unremoved = unremoved || unrevoked.length > 0
+      const refusal: RuleRefusal = { principal, code, words: ruleOfThisVersion(declaration.type, code), held: kept, revoked, unrevoked, turnedOff: stops }
+      log(`[integrations] ${principal}: ${refusal.words}${refusal.turnedOff ? ' It is turned off, with its data kept.' : ''}`)
+      note(principal, declaration.type, refusal)
+      found.push(refusal)
+    }
+    if (uses !== record.uses) {
+      try {
+        integrations.grants.put({ ...record, uses })
+      } catch (error) {
+        log(`[integrations] the record of ${principal} was not changed, so the next start takes the groups away again: ${String(error)}`)
+      }
+    }
+    if (needed) {
+      const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal) }))
+      if (!off.ok) {
+        log(`[integrations] ${principal} was not turned off: ${off.reason}`)
+        // A group the broker still holds and a row that stays on leave only the host to stop.
+        if (unremoved) {
+          notRegistered.add(principal)
+          refuseStarts(principal)
+        }
+      }
+    }
+  }
+  return { refusals: found, notRegistered }
+}
+
+/**
+ * Holds installed integrations to the rules again after every installation or removal of a standard during the run, once the change has settled: a code a use names that became defined
+ * has its old grant judged, and a provided code that is now callable by others is judged as one that answers them. `notRegistered` is what the start left unstarted.
+ * Returns the removal.
+ */
+export function recheckWhenStandardsChange (deps: Omit<RulesAtStart, 'leftAlone'> & { readonly notRegistered: ReadonlySet<string>, readonly onChange: (listener: () => void) => () => void, readonly later?: (run: () => void) => void }): () => void {
+  const { notRegistered, onChange, later = (run) => { setImmediate(run) }, ...rules } = deps
+  let waiting = false
+  return onChange(() => {
+    if (waiting) return
+    waiting = true
+    later(() => {
+      waiting = false
+      recheckInstalledRules({ ...rules, leftAlone: notRegistered })
+    })
+  })
+}

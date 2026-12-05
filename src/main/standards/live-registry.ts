@@ -32,6 +32,8 @@ export interface LiveRegistry {
   install (module: StandardModule, installer: CodeInstaller, options?: InstallOptions): LiveInstall
   /** Removes the module defining exactly `code`; false for an official code, one the installer may not define, or one that is not held. */
   uninstall (code: string, installer: CodeInstaller): boolean
+  /** Called after each install or removal that changed what the registry holds, so what was judged under the old definitions can be judged again. Returns the removal. */
+  onChange (listener: () => void): () => void
 }
 
 /** The codes of `modules` whose canonical JSON does not hash to its pinned value (or has none). */
@@ -55,8 +57,14 @@ export function createLiveRegistry (
   if (changed.length > 0) throw new Error(`official modules differ from their pinned hashes: ${changed.join(', ')}`)
   const officialCodes = new Set(official.map((module) => module.code))
   const registry: StandardRegistry = createStandardRegistry(official)
+  const listeners = new Set<() => void>()
+  const announce = (): void => { for (const listener of [...listeners]) listener() }
   return {
     view: registry.asView(),
+    onChange (listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
     install (module, installer, options = {}) {
       // Checks and store read the same copy: a getter on the caller's object could answer differently each time.
       let copy: StandardModule
@@ -74,10 +82,13 @@ export function createLiveRegistry (
         return { ok: false, errors: [`code: ${code} is defined already, and a changed definition needs a new MINOR or MAJOR code`] }
       }
       const installed = registry.install(copy)
+      if (installed.ok) announce()
       return installed.ok ? { ...installed, redefined: held === undefined ? [] : redefinedGroups(held, installed.module) } : installed
     },
     uninstall (code, installer) {
-      return !officialCodes.has(code) && mayDefine(code, installer) && registry.uninstall(code)
+      const removed = !officialCodes.has(code) && mayDefine(code, installer) && registry.uninstall(code)
+      if (removed) announce()
+      return removed
     }
   }
 }
