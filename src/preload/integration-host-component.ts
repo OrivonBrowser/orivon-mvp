@@ -54,7 +54,7 @@ export function provideComponent (runtime: Pick<HostRuntime, 'bridge' | 'backgro
   const surface = held.orivonIntegration as { provide: (code: string, implementation: object) => void, use: unknown, unavailable: (words: unknown) => Error, onForget: (handler: (partitions: readonly string[], cleared: boolean) => Promise<void>) => void }
   const use = surface.use as OrivonUse
   const host = createComponentHost({ createWorker, start: { glue: launch.glue, base: launch.base, ...(launch.libraries === undefined ? {} : { libraries: launch.libraries }) }, use, ...(launch.offline === true ? { offline: true } : {}), ...(network === undefined ? {} : { egress: network.holds, net: () => createNetSession(network.bridge) }) })
-  const forgetting = createComponentForgetting(host, (id, words) => { runtime.bridge.condition(id, words) })
+  const forgetting = createComponentForgetting(host, (line) => { console.warn(line) })
   surface.onForget(forgetting.hear)
   const implementations = new Map<string, Record<string, ProvidedFunction>>()
   for (const [code, names] of Object.entries(launch.codes)) {

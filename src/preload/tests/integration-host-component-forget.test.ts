@@ -1,11 +1,10 @@
 // What a component's host document does when the browser retires a site's space or every space: it tells the component's Worker, and the browser is told it was handled only
 // once the component's export has returned. A failure acknowledges nothing, so the browser keeps owing the stamps.
-import { describe, expect, it } from 'vitest'
-import { isConditionWords } from '../../integrations/condition-report.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentLaunch } from '../../main/integration-host/component-launch.js'
 import type { ComponentWorker } from '@orivon/shim/worker/integration-component-host.js'
 import type { ComponentErasure, FromComponent, ToComponent } from '@orivon/shim/worker/integration-component-protocol.js'
-import { CLEAR_UNSUPPORTED_ID, CLEAR_UNSUPPORTED_WORDS, MAX_HANDED_STAMPS } from '../component-forgetting.js'
+import { MAX_HANDED_STAMPS, clearUnsupportedLine, forgetUnsupportedLine } from '../component-forgetting.js'
 import { provideComponent } from '../integration-host-component.js'
 import { createHostRuntime } from '../integration-host-surface.js'
 import type { ChannelEnd, HostBridge, HostDispatch } from '../integration-host-surface.js'
@@ -64,6 +63,14 @@ const settle = async (): Promise<void> => { for (let turn = 0; turn < 30; turn +
 const forgot = (port: FakeEnd): number[] => port.sent.filter((message) => (message as { type?: string }).type === 'forgot').map((message) => (message as { id: number }).id)
 const conditions = (port: FakeEnd): unknown[] => port.sent.filter((message) => (message as { type?: string }).type === 'condition')
 
+/** The lines the host document wrote of what the component could not be told, which the browser relays to its log for the report; the component host's own lines about a failed export are not among them. */
+let lines: string[] = []
+beforeEach(() => {
+  lines = []
+  vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { if (String(line).startsWith('[orivon] the component has no ')) lines.push(String(line)) })
+})
+afterEach(() => { vi.restoreAllMocks() })
+
 /** A component's host document on a fake channel: the browser's side sends `forget` messages, and the dispatchers are what a call reaches a function through. */
 function document (worker: ErasingWorker): { port: FakeEnd, dispatch: HostDispatch, retire: (id: number, ...stamps: string[]) => void, clear: (id: number) => void, handed: (stamp: string) => Promise<unknown> } {
   const runtime = createHostRuntime(LAUNCH.codes)
@@ -107,13 +114,26 @@ describe('a Delete that reaches a component\'s host', () => {
     expect(forgot(port)).toEqual([])
   })
 
-  it('acknowledges a component that does not export forgetting: it can be told nothing more', async () => {
+  it('acknowledges a component that does not export forgetting: it can be told nothing more, and one line of counts says what stays', async () => {
     const worker = new ErasingWorker({ forgetting: false, clearing: false }, false)
+    const { port, retire, handed } = document(worker)
+    await handed('stamp-a')
+    await handed('stamp-b')
+    retire(1, 'stamp-a', 'stamp-b')
+    await settle()
+    expect(forgot(port)).toEqual([1])
+    expect(lines).toEqual([forgetUnsupportedLine(2)])
+    expect(conditions(port)).toEqual([])
+  })
+
+  it('says nothing of a Delete the component heard', async () => {
+    const worker = new ErasingWorker({ forgetting: true, clearing: true }, false)
     const { port, retire, handed } = document(worker)
     await handed('stamp-a')
     retire(1, 'stamp-a')
     await settle()
     expect(forgot(port)).toEqual([1])
+    expect(lines).toEqual([])
   })
 
   it('tells each batch in the order the browser sent it, one at a time', async () => {
@@ -159,7 +179,7 @@ describe('a Clear that reaches a component\'s host', () => {
     expect(worker.erasures.filter((erasure) => erasure.type === 'component-clear')).toHaveLength(2)
   })
 
-  it('tells a component with no clear export every stamp it was handed, and says so in its row once it has returned', async () => {
+  it('tells a component with no clear export every stamp it was handed, and says so in one line of counts once it has returned, never as a note on its row', async () => {
     const worker = new ErasingWorker({ forgetting: true, clearing: false })
     const { port, clear, handed } = document(worker)
     await handed('stamp-a')
@@ -172,17 +192,43 @@ describe('a Clear that reaches a component\'s host', () => {
     await settle()
     expect(worker.erasures[1]).toMatchObject({ type: 'component-forget', partitions: ['stamp-b', 'stamp-a'] })
     expect(forgot(port)).toEqual([])
-    expect(conditions(port)).toEqual([])
+    expect(lines).toEqual([])
     worker.release()
     await settle()
     expect(forgot(port)).toEqual([4])
-    expect(conditions(port)).toEqual([{ type: 'condition', id: CLEAR_UNSUPPORTED_ID, words: CLEAR_UNSUPPORTED_WORDS }])
+    expect(lines).toEqual([clearUnsupportedLine(2, 2)])
+    expect(conditions(port)).toEqual([])
   })
 
-  it('says so in words a row shows whole, under an id the browser accepts', () => {
-    expect(isConditionWords(CLEAR_UNSUPPORTED_WORDS)).toBe(true)
-    expect(CLEAR_UNSUPPORTED_ID).toMatch(/^[a-z][a-z0-9-]{0,31}$/)
-    expect(CLEAR_UNSUPPORTED_WORDS).toContain('cannot clear its own data')
+  it('says it was told nothing when the host was handed no stamp since it started, which is what a host that slept through more than the browser keeps owed hears', async () => {
+    const worker = new ErasingWorker({ forgetting: true, clearing: false }, false)
+    const { port, clear } = document(worker)
+    clear(1)
+    await settle()
+    expect(forgot(port)).toEqual([1])
+    expect(worker.erasures.map((erasure) => erasure.type)).toEqual(['component-clear'])
+    expect(lines).toEqual([clearUnsupportedLine(0, 0)])
+    expect(conditions(port)).toEqual([])
+  })
+
+  it('says it told nothing of the stamps handed when the component has neither export, and still acknowledges', async () => {
+    const worker = new ErasingWorker({ forgetting: false, clearing: false }, false)
+    const { port, clear, handed } = document(worker)
+    await handed('stamp-a')
+    await handed('stamp-b')
+    await handed('stamp-c')
+    clear(1)
+    await settle()
+    expect(forgot(port)).toEqual([1])
+    expect(lines).toEqual([clearUnsupportedLine(3, 0)])
+  })
+
+  it('words each case so a person reads what stays: the counts are in the line and no stamp is', () => {
+    expect(forgetUnsupportedLine(5)).toContain('5 stamps')
+    expect(clearUnsupportedLine(0, 0)).toContain('no stamp')
+    expect(clearUnsupportedLine(7, 3)).toContain('3 stamps')
+    expect(clearUnsupportedLine(7, 0)).toContain('7 stamps')
+    for (const line of [forgetUnsupportedLine(5), clearUnsupportedLine(0, 0), clearUnsupportedLine(7, 3), clearUnsupportedLine(7, 0)]) expect(line.startsWith('[orivon] ')).toBe(true)
   })
 
   it('tells the stamps 64 at a time, and acknowledges only after the last batch', async () => {
@@ -194,9 +240,10 @@ describe('a Clear that reaches a component\'s host', () => {
     const batches = worker.erasures.filter((erasure) => erasure.type === 'component-forget').map((erasure) => (erasure as Extract<Erase, { type: 'component-forget' }>).partitions.length)
     expect(batches).toEqual([64, 64, 2])
     expect(forgot(port)).toEqual([9])
+    expect(lines).toEqual([clearUnsupportedLine(130, 130)])
   })
 
-  it('acknowledges nothing, and leaves no note, when a batch of the stamps failed', async () => {
+  it('acknowledges nothing, and says nothing, when a batch of the stamps failed', async () => {
     const worker = new ErasingWorker({ forgetting: true, clearing: false }, false)
     worker.script = ['unsupported', 'failed']
     const { port, clear, handed } = document(worker)
@@ -205,7 +252,7 @@ describe('a Clear that reaches a component\'s host', () => {
     await settle()
     expect(worker.erasures.map((erasure) => erasure.type)).toEqual(['component-clear', 'component-forget'])
     expect(forgot(port)).toEqual([])
-    expect(conditions(port)).toEqual([])
+    expect(lines).toEqual([])
   })
 
   it('forgets a stamp that was told, so a later Clear does not tell it again', async () => {
@@ -225,16 +272,17 @@ describe('a Clear that reaches a component\'s host', () => {
     expect(forgot(port)).toEqual([1, 2, 3])
   })
 
-  it('takes the note away when a later Clear is heard by the component\'s own export', async () => {
+  it('says nothing when a Clear is heard by the component\'s own export, whatever an earlier one left', async () => {
     const worker = new ErasingWorker({ forgetting: true, clearing: true }, false)
     worker.script = ['unsupported', 'done']
     const { port, clear } = document(worker)
     clear(1)
     await settle()
-    expect(conditions(port)).toEqual([{ type: 'condition', id: CLEAR_UNSUPPORTED_ID, words: CLEAR_UNSUPPORTED_WORDS }])
+    expect(lines).toEqual([clearUnsupportedLine(0, 0)])
     clear(2)
     await settle()
-    expect(conditions(port)).toEqual([{ type: 'condition', id: CLEAR_UNSUPPORTED_ID, words: CLEAR_UNSUPPORTED_WORDS }, { type: 'condition', id: CLEAR_UNSUPPORTED_ID }])
+    expect(lines).toEqual([clearUnsupportedLine(0, 0)])
+    expect(conditions(port)).toEqual([])
     expect(forgot(port)).toEqual([1, 2])
   })
 
