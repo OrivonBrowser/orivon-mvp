@@ -35,7 +35,7 @@ const FORGED = new Set(['SignatureVerificationError', 'InvalidEmbeddedPublicKeyE
 export interface SequenceStore {
   highest: (key: string) => bigint | undefined
   record: (key: string, sequence: bigint) => void
-  /** Drops every sequence remembered: the names a person read are not kept past a Clear. A store of one run only has nothing to drop. */
+  /** Drops every sequence remembered: the names a person read are not kept past a Clear. A store of one run only has nothing to drop. Throws when it could not drop what it kept in storage, which the next start reads again. */
   clear?: () => void
 }
 
