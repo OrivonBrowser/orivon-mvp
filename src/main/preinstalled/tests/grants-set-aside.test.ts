@@ -5,12 +5,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
 import { engineRowOf } from '../../../integrations/engine-order.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { RegistryStore } from '../../integrations/registry-store.js'
 import { setAsideList } from '../../integrations/set-aside-list.js'
-import { installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
+import { installed, seeded } from '../../integrations/tests/support.js'
 import { createRegistryProviders } from '../../standards/registry-providers.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import { nameGroupsOf } from '../../verifier/name-router-feed.js'
@@ -28,6 +29,7 @@ const AT = Date.UTC(2026, 11, 5, 8, 0, 0)
 const packet: ListedSite = { site: { address: 'packet.example', folder: 'ens', ids: ['ens'], bundleHash: `sha256:${'a'.repeat(64)}`, publisher: { kind: 'fixed' } }, read: undefined, namespaces: ['.eth'] }
 const CODE = 'NAMES_0_2'
 const GRANTS = 'grants.json'
+const RESOLVER: Integration = { type: 'name-resolution', id: 'names', name: 'NAMES', namespaces: ['.eth'], codes: [CODE] }
 
 let userData = ''
 beforeEach(() => {
@@ -36,7 +38,7 @@ beforeEach(() => {
   const record = createPreinstallRecord({ userData, log: () => {} })
   record.start(ORIGIN)
   record.finish(ORIGIN, 'installed', true)
-  new RegistryStore(userData, { writable: true, log: () => {} }).save([], seeded(installed({ ...resolverDeclaration('names', ['.eth']), codes: [CODE] }, '.eth', ORIGIN)))
+  new RegistryStore(userData, { writable: true, log: () => {} }).save([], seeded(installed(RESOLVER, '.eth', ORIGIN)))
   writeFileSync(join(userData, 'integrations', GRANTS), '{"version":2,"grants":[]}')
 })
 afterEach(() => {
@@ -86,6 +88,6 @@ describe('a new list of accepted declarations', () => {
     standards.providers.govern(createRegistryProviders({ integrations: restarted, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) }))
     const row = restarted.entries().find((entry) => !entry.builtIn)
     expect(row?.principal, 'the packet\'s row is installed').toBeDefined()
-    await expect(standards.router.callInternal('internal:verifier', CODE, 'resolve', ['shop.eth'], { onBehalfOf: 'load of shop.eth', provider: row?.principal })).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(standards.router.callInternal('internal:verifier', CODE, 'resolve', ['shop.eth'], { onBehalfOf: 'load of shop.eth', provider: row?.principal as string })).rejects.toMatchObject({ code: 'unavailable' })
   })
 })
