@@ -1,12 +1,10 @@
 // A request the shell marked as a tunnel-profile website's is served from protocols that reach the network through the
-// routed fetch and nothing else: the choice per route, the Swarm refusal, the light client of its own, and CCIP-Read.
+// routed fetch and nothing else: the choice per route, the IPFS reader's rows, the light client of its own, and CCIP-Read.
 
 import { request } from 'node:https'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import { GATEWAYS_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
-import { referenceCid } from '../../swarm/reference.js'
-import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
 import { EgressRefused, guardedCcipRequest } from '../egress.js'
 import type { ClientLane } from '../light-client/light-client.js'
 import type { FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
