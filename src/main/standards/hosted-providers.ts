@@ -97,8 +97,8 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
   }
 }
 
-/** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
-export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf']): HostedProviders {
+/** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. `handedSpacesFile` is where the spaces each integration was handed are kept across restarts (none for a private session or a profile with no folder). */
+export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: HostLogSink = (message, level) => { if (level === 'log') console.log(message); else console.warn(message) }, partitionOf?: IntegrationProviderOptions['partitionOf'], handedSpacesFile?: string): HostedProviders {
   const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => entry.principal === principal)
   // What an integration did that the standard does not allow counts against it; the hosts' lifetime is published after the standards, so it is read here.
   const strike = (principal: string, reason: string): void => {
@@ -119,7 +119,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     modes: { modeOf, switchTo: (principal, mode) => setMode(principal, mode, 'plan-card').ok }
   })
   seatAgentFloors({ gate, counts })
-  const forgets = createForgetSender()
+  const forgets = createForgetSender(handedSpacesFile === undefined ? {} : { path: handedSpacesFile })
   retiredSpaces.listen((spaces) => { forgets.retired(spaces) })
   const hub = createChannelHub({
     forgets,

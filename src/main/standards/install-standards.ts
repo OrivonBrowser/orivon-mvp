@@ -2,6 +2,7 @@
 // order, and makes `orivon.trust.websiteScore` one of their callers. Called once, from the main process, after the Web3
 // Score lookup exists.
 
+import { join } from 'node:path'
 import type { WebsiteScore } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { topLevel } from '../../standards/call-context.js'
@@ -185,7 +186,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
-    const hosted = createHostedProviders(ctx, standards, undefined, (parties) => parties.caller.startsWith('internal:') || parties.caller.startsWith('integration:') ? undefined : verifier.verifierCodePartition(parties.caller, routeOriginOf(parties), parties.sender))
+    const hosted = createHostedProviders(ctx, standards, undefined, (parties) => parties.caller.startsWith('internal:') || parties.caller.startsWith('integration:') ? undefined : verifier.verifierCodePartition(parties.caller, routeOriginOf(parties), parties.sender), profileFolder === undefined || ctx.privateSession ? undefined : join(profileFolder, 'handed-spaces.json'))
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
