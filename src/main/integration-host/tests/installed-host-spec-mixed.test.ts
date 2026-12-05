@@ -7,7 +7,7 @@ import type { LoaderStorage } from '../../../loader/index.js'
 import { GrantStore } from '../../integrations/grant-store.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
 import { ORIGIN, grantFor, installed, profile, seeded } from '../../integrations/tests/support.js'
-import { installedHostSpec, sayHostsSplitOnce, whyHostsSplit } from '../installed-host-spec.js'
+import { installedHostSpec, readInstalledHostSpec, sayHostsSplitOnce, whyHostsSplit } from '../installed-host-spec.js'
 
 const HASH = 'b'.repeat(64)
 const BUNDLES = {} as unknown as LoaderStorage
@@ -41,6 +41,16 @@ describe('installedHostSpec over a row and a record that hold different declarat
     grants.put(grantFor(update, ORIGIN, { bundleHash: HASH, grantedAt: 4 }))
     expect(grants.stopped().has(principal)).toBe(false)
     expect(spec()).toBeNull()
+  })
+
+  it('gives the split as the reason a read of the spec has none, and tells the integration only when asked to', () => {
+    const { grants } = mixed()
+    const told: string[] = []
+    const view = { entries: () => seeded(installed(earlier, 'BTC_NET_0_1')), grants } as unknown as Pick<IntegrationsService, 'entries' | 'grants'>
+    const quiet = readInstalledHostSpec(view, BUNDLES, principal, () => [], true)
+    expect(quiet).toEqual({ none: whyHostsSplit(view, principal) })
+    expect(readInstalledHostSpec(view, BUNDLES, principal, () => [], true, (who) => { told.push(who) })).toEqual(quiet)
+    expect(told).toEqual([principal])
   })
 
   it('has a host when the row and the record hold the same declaration', () => {

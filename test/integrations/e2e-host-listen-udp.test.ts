@@ -10,7 +10,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { btcNodeSiteFiles } from '../apps/integrations/node-pages/btc-site.mjs'
 import { seam } from './channel-support.js'
@@ -30,9 +30,11 @@ const hostCall = async <T>(app: ElectronApplication, principal: string, name: st
 
 it('[app:integration-host-listen-and-udp-need-a-grant] a page host that holds no listen or datagram grant is refused every listener and datagram socket at both scopes, as a site is, and its sibling that holds no network cannot ask', async () => {
   await runPhase('host-listen-udp-refused', async (check) => {
-    const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: 'http://127.0.0.1:9' })) }, {})
+    // A host is given `net` when its declaration declares a socket kind; this one declares a connection and no listener or datagram socket, so it holds neither grant.
+    const capabilities = { net: { tcp: { connect: ['127.0.0.1:9'] } } }
+    const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: 'http://127.0.0.1:9', capabilities })) }, {})
     try {
-      const app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       try {
         await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.listen', 'Bitcoin node site')))
         const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node', 'resolver'])
@@ -68,7 +70,7 @@ it('[host-listen-and-udp-served-with-a-grant] a page host listens and binds insi
     const capabilities = { net: { tcp: { listen: { local: ['18080-18090'] } }, udp: { bind: { local: ['18080-18090'] } } } }
     const rig = await startRig({ v1: await withDeclaredTree(btcNodeSiteFiles({ esplora: 'http://127.0.0.1:9', capabilities })) }, {})
     try {
-      const app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      const app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       try {
         await devGrant(app, grantRequest(ORIGIN, manifestOf('app.orivon.integrations.listen', 'Bitcoin node site')))
         const installed = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['node'])

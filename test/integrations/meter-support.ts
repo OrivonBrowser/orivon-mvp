@@ -10,7 +10,7 @@ import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { METER_CODE, METER_SITE, RELAY_CODE, meterSiteBundle } from '../apps/integrations/meter-site/site.mjs'
 import { openSite } from './code-support.js'
@@ -45,7 +45,7 @@ export async function launchMeter ({ relay = false }: { readonly relay?: boolean
   const rig = await startRig({ v1: await withDeclaredTree(meterSiteBundle()) }, {})
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: { [METER_SITE]: 'v1' } })
+    app = await launchPhase(rig, { names: { [METER_SITE]: 'v1' }, owners: ownedByPublisher(METER_SITE) })
     // A network node may use only a code whose definition the browser holds, so the standard goes in before the page that answers it.
     const standard = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['meter-standard'])
     const node = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['meter'])

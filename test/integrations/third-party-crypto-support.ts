@@ -6,7 +6,7 @@ import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { testAccountSiteFiles } from '../apps/integrations/test-account/site.mjs'
@@ -59,6 +59,7 @@ export async function startCryptoSites (): Promise<Rig> {
 export async function launchCryptoApp (rig: Rig, options: { readonly scheme?: 'light' | 'dark', readonly reuse?: string, readonly args?: readonly string[] } = {}): Promise<ElectronApplication> {
   const app = await launchPhase(rig, {
     names: { [NOSTR_SITE]: 'nostr', [BAD_SITE]: 'bad', [LISTS_SITE]: 'lists', [KEYS_SITE]: 'keys' },
+    owners: ownedByPublisher(NOSTR_SITE, BAD_SITE, LISTS_SITE, KEYS_SITE),
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
     ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
     ...(options.args === undefined ? {} : { args: [...options.args] }),

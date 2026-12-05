@@ -19,7 +19,7 @@ import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-he
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
 import { selfSigned } from '../support/self-signed.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startRecordServer } from '../web3/record-server-support.js'
 import { gnomeProxy, launchWithoutDesktop, startLoggingProxy, visitReporting } from '../web3/system-proxy-support.js'
@@ -85,6 +85,7 @@ it.skipIf(process.platform !== 'linux')('holds every session and the requests wi
       const desktop = gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port)
       const base = {
         names: { [SITE]: 'resolver' },
+        owners: ownedByPublisher(SITE),
         args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
         env: { ...desktop.env, ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: new URL(server.url).port }
       }

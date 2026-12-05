@@ -13,7 +13,7 @@ import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { namesUnder, openIntegrations, rowWhoseNameIs } from '../support/integrations-page-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 
@@ -95,7 +95,7 @@ it('[app:integration-engine-move-confirmation] a resolver for .com or for every 
     const own = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.own.example', title: 'Own names' }))
     const rig = await startRig({ com, star, own }, {})
     try {
-      const app = await launchPhase(rig, { names: { 'fixturens-com.eth': 'com', 'fixturens-star.eth': 'star', 'fixturens-own.eth': 'own' } })
+      const app = await launchPhase(rig, { names: { 'fixturens-com.eth': 'com', 'fixturens-star.eth': 'star', 'fixturens-own.eth': 'own' }, owners: ownedByPublisher('fixturens-com.eth', 'fixturens-star.eth', 'fixturens-own.eth') })
       await stubNativeDialogs(app)
       const profile = profileOf(app)
       await install(app, 'fixturens-com.eth', 1)
