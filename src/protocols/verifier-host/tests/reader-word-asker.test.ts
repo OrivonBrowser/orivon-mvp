@@ -180,6 +180,37 @@ describe('the host keeping main\'s answer for a row, so a page of many files cos
     expect(sent).toHaveLength(2)
   })
 
+  it('keeps the highest ask number it has seen, so a no from an older ask never lets a yes from an ask between them replace it', async () => {
+    const { countsNow, counts, sent, answer } = keeping()
+    const first = countsNow(ROW)
+    const second = countsNow(ROW)
+    const third = countsNow(ROW)
+    expect(sent).toHaveLength(3)
+    answer(3, ROW, true)
+    expect(await third).toBe(true)
+    answer(1, ROW, false)
+    expect(await first).toBe(false)
+    answer(2, ROW, true)
+    expect(await second).toBe(true)
+    expect(await counts(ROW), 'the kept no stands: the yes of ask 2 is older than the ask 3 whose number the no kept').toBe(false)
+    expect(sent).toHaveLength(3)
+  })
+
+  it('keeps a no of the latest ask when an older ask is answered yes afterwards', async () => {
+    const { countsNow, counts, sent, answer } = keeping()
+    const first = countsNow(ROW)
+    const second = countsNow(ROW)
+    const third = countsNow(ROW)
+    answer(3, ROW, false)
+    expect(await third).toBe(false)
+    answer(2, ROW, true)
+    expect(await second).toBe(true)
+    answer(1, ROW, true)
+    expect(await first).toBe(true)
+    expect(await counts(ROW)).toBe(false)
+    expect(sent).toHaveLength(3)
+  })
+
   it('keeps the later ask\'s answer when the earlier one is answered first, as it was before', async () => {
     const { counts, countsNow, sent, answer } = keeping()
     const earlier = counts(ROW)

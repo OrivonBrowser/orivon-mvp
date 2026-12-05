@@ -66,13 +66,15 @@ export function createReaderWordAsker (deps: ReaderWordAskerDeps): ReaderWordAsk
   /**
    * Keeps main's answer for `row`, which was asked in `epoch`. An answer a `forget` overtook is for the rows and readers as they were, so it is given to those who asked and kept for none. A yes of an ask made before the
    * ask whose answer is kept (it was answered later) may be older than that rating, so it is dropped: a yes is kept only as the latest ask's. A no is kept whichever ask it came from, since main reads the rating after it has
-   * waited for the providers, so an earlier ask's no can be the fresher word, and a no that outlasts a rating that rose costs only a question again once it has been kept as long as it may be.
+   * waited for the providers, so an earlier ask's no can be the fresher word, and a no that outlasts a rating that rose costs only a question again once it has been kept as long as it may be. What is kept always carries the highest ask number
+   * seen for the row, a no from an older ask included, so a yes from an ask between the two never replaces it.
    */
   const keep = (row: string, result: Asked, epochAsked: number): void => {
     if (!result.answered || epochAsked !== epoch) return
     if ((kept.get(row)?.seq ?? 0) > result.seq && result.counts) return
+    const seq = Math.max(result.seq, kept.get(row)?.seq ?? 0)
     if (kept.size >= MAX_KEPT_READERS) kept.clear()
-    kept.set(row, { counts: result.counts, until: now() + (deps.keepMs ?? READER_ANSWER_KEEP_MS), seq: result.seq })
+    kept.set(row, { counts: result.counts, until: now() + (deps.keepMs ?? READER_ANSWER_KEEP_MS), seq })
   }
   return {
     countsNow: async (row) => {
