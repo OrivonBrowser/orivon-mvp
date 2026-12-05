@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../../contracts/index.js'
 import { BUILTIN_MARK_FILES } from '../builtins/mark-digests.js'
 import { MARK_IDS } from '../builtins/marks.js'
-import { MAX_FRAGMENT_REFERENCES, builtInNamesOf, digestOf, takesBuiltInPlace, vetIcon } from '../icon-vetting.js'
+import { MAX_FRAGMENT_REFERENCES, builtInNamesOf, digestOf, shippedMarkWords, takesBuiltInPlace, vetIcon } from '../icon-vetting.js'
 import { icoOf, pngOf, svgOf, text, webpOf } from './icon-fixtures.js'
 
 const refusal = (bytes: Uint8Array): string | undefined => {
@@ -332,5 +332,26 @@ describe('takesBuiltInPlace against the packages the build ships', () => {
     const none = builtInNamesOf([], MARK_IDS)
     expect(takesBuiltInPlace('Ledg\u0435r', own, none)).toBe(false)
     expect(takesBuiltInPlace('Acme feed', marked, none)).toBe(false)
+  })
+})
+
+describe('shippedMarkWords', () => {
+  const names = ['Orivon Wallet', 'Orivon Bitcoin', 'Ledger Live path', 'Nostr (NIP-06)', 'ENS', 'Helios', 'Lens', 'Default search']
+
+  it('is the stem of each bundled mark that a name the build ships holds as a word, and nothing for a service no name holds', () => {
+    expect(shippedMarkWords(names).sort()).toEqual(['bitcoin', 'ens', 'ledger', 'nostr', 'orivon'])
+    expect(shippedMarkWords(['Default search'])).toEqual([])
+    expect(shippedMarkWords([])).toEqual([])
+  })
+
+  it('reads a name by the words it draws: lookalike letters, a cut by case or a mark, and no word that only holds a stem', () => {
+    expect(shippedMarkWords(['L\u0435dger Live', 'BitcoinPay', 'Nostr\u2122'])).toEqual(['bitcoin', 'ledger', 'nostr'])
+    expect(shippedMarkWords(['Bitcoins', 'Ledgerlike', 'Lens'])).toEqual([])
+  })
+
+  it('has no word for a service with no bundled mark, and gives each stem of the bundled list when the build names them all', () => {
+    expect(shippedMarkWords(['Helios'])).toEqual([])
+    const stems = Object.keys(BUILTIN_MARK_FILES).map((file) => file.replace(/\.[^.]+$/, '')).sort()
+    expect(shippedMarkWords(stems.map((stem) => `${stem.toUpperCase()} service`)).sort()).toEqual(stems)
   })
 })

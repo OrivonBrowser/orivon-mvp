@@ -251,7 +251,7 @@ describe('an icon against the packages the build ships', () => {
   /** A package's own mark, which no core file holds, and the same file one byte longer. */
   const MARK = pngOf(24, 24, [200, 40, 40])
   const CHANGED = new Uint8Array([...MARK, 0])
-  const shipped = async (): Promise<{ readonly names: readonly string[], readonly marks: readonly string[] }> => ({ names: ['Bitcoin', 'Ledger', 'Nostr'], marks: [digestOf(MARK)] })
+  const shipped = async (): Promise<{ readonly names: readonly string[], readonly marks: readonly string[] }> => ({ names: ['Bitcoin', 'Ledger', 'Nostr', 'Wallet account'], marks: [digestOf(MARK)] })
   const names: Pick<PackageNames, 'of' | 'paired'> = {
     of: (origin) => origin === LISTED ? { origin, name: NAME, title: 'Wallet' } : undefined,
     paired: (name, origin) => name === NAME && origin === LISTED
@@ -269,11 +269,11 @@ describe('an icon against the packages the build ships', () => {
     expect((await icons.picturesFor([{ origin: ORIGIN, title: 'Ledg\u0435r', path: 'icon.png' }], entries)).size).toBe(0)
   })
 
-  it('draws the icon of a name that only holds a shipped package\'s, and its own icon beside any other name', async () => {
+  it('draws the icon of a name that only holds a shipped package\'s name when no bundled mark stands for it, and its own icon beside any other name', async () => {
     const icons = createInstalledIcons(bundlesOver(files), names, shipped)
-    for (const name of ['Bitcoin Price Feed', 'Nostr Relay Picker', 'Ledger Connect', 'Acme feed']) expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(1)
-    expect(await icons.fromFetched(fetched, withIcon('a', 'Bitcoin Price Feed', 'icon.png'), entries)).toMatch(/^data:image\/png;base64,/)
-    expect((await icons.picturesFor([{ origin: ORIGIN, title: 'Bitcoin Price Feed', path: 'icon.png' }], entries)).size).toBe(1)
+    for (const name of ['Wallet Account Picker', 'Acme feed']) expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(1)
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Wallet Account Picker', 'icon.png'), entries)).toMatch(/^data:image\/png;base64,/)
+    expect((await icons.picturesFor([{ origin: ORIGIN, title: 'Wallet Account Picker', path: 'icon.png' }], entries)).size).toBe(1)
   })
 
   it('keeps every package the build lists, whatever name and mark it carries, and refuses the same row from an origin the list does not pair', async () => {
@@ -293,5 +293,42 @@ describe('an icon against the packages the build ships', () => {
     const icons = createInstalledIcons(bundlesOver(files), names, shipped)
     const urls = await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', LISTED), installed(withIcon('a', 'Bitcoin', 'mark.png'), 'search', OTHER_ORIGIN)))
     expect([...urls.keys()]).toEqual([`${LISTED}#a`])
+  })
+})
+
+describe('an icon against the services the bundled marks stand for', () => {
+  /** What the packages the build lists name, as their manifests do: the services a mark stands for are in these names, and no mark is bundled for Helios. */
+  const BUILD = ['Orivon Wallet', 'Orivon Bitcoin', 'Orivon Nostr', 'Ledger Live path', 'Nostr (NIP-06)', 'ENS', 'Orivon\'s ENS resolver', 'Helios', 'THORChain', 'Default search', 'Explore']
+  const shipped = async (): Promise<{ readonly names: readonly string[], readonly marks: readonly string[] }> => ({ names: BUILD, marks: [] })
+  const folder = new URL('../../../renderer/assets/integrations/', import.meta.url)
+  const bundled = (name: string): Uint8Array => readFileSync(new URL(name, folder))
+  /** A bundled mark and the same file one byte longer, which is no mark the build bundles. */
+  const files = { 'ledger.png': new Uint8Array([...bundled('ledger.png'), 0]), 'icon.png': GOOD }
+  const entries = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'))
+  const rows = (...declarations: Integration[]) => seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), ...declarations.map((declaration) => installed(declaration, 'search')))
+
+  it('draws no icon beside a name that is, or holds as a word, a service the build ships a mark for, in the letters it is written in or in lookalikes of them', async () => {
+    const icons = createInstalledIcons(bundlesOver(files), undefined, shipped)
+    const taken = ['L\u0435dger', 'L\u0435dger Connect', 'Ledger Connect', 'LEDGER', 'LedgerConnect', 'Bitcoin Price Feed', 'B\u0456tcoin Price Feed', 'Nostr Relay Picker', 'ENS Tools']
+    for (const icon of ['ledger.png', 'icon.png']) {
+      for (const name of taken) expect((await icons.urlsFor(rows(withIcon('a', name, icon)))).size, `${name} with ${icon}`).toBe(0)
+    }
+    for (const name of taken) {
+      expect(await icons.fromFetched(fetched, withIcon('a', name, 'icon.png'), entries), name).toBeUndefined()
+      expect((await icons.picturesFor([{ origin: ORIGIN, title: name, path: 'icon.png' }], entries)).size, name).toBe(0)
+    }
+  })
+
+  it('draws the icon of a name that only starts like such a service, and of one that is another word', async () => {
+    const icons = createInstalledIcons(bundlesOver(files), undefined, shipped)
+    for (const name of ['Ledgerlike feed', 'Bitcoins', 'Lens', 'Acme']) expect((await icons.urlsFor(rows(withIcon('a', name, 'ledger.png')))).size, name).toBe(1)
+    expect(await icons.fromFetched(fetched, withIcon('a', 'Acme', 'ledger.png'), entries)).toMatch(/^data:image\/png;base64,/)
+  })
+
+  it('keeps the own icon of an integration of a service the build bundles a mark for but ships none of', async () => {
+    const icons = createInstalledIcons(bundlesOver(files), undefined, shipped)
+    for (const name of ['OpenAI-compatible provider', 'Ollama models', 'SQLite Viewer', 'Arweave gateway', 'BitTorrent tracker list', 'Claude tools', 'Gemini notes', 'Anthropic proxy', 'xAI Grok', 'OpenRouter models']) {
+      expect((await icons.urlsFor(rows(withIcon('a', name, 'icon.png')))).size, name).toBe(1)
+    }
   })
 })

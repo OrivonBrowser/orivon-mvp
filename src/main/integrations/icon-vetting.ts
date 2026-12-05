@@ -8,7 +8,7 @@ import { skeletonOf } from '../../protocols/resolution/confusables.js'
 import { asciiLookalikeFold } from '../../protocols/resolution/lookalike.js'
 import { sniffImageType, toDataUrl } from '../browsing/favicon-format.js'
 import type { SniffedImageType } from '../browsing/favicon-format.js'
-import { BUILTIN_MARK_DIGESTS } from './builtins/mark-digests.js'
+import { BUILTIN_MARK_DIGESTS, BUILTIN_MARK_FILES } from './builtins/mark-digests.js'
 
 /** The formats the contract names; the sniffer knows more (JPEG, GIF, BMP, AVIF), which an icon may not be. */
 const DRAWN: ReadonlySet<SniffedImageType> = new Set(['image/png', 'image/webp', 'image/x-icon', 'image/svg+xml'])
@@ -227,6 +227,19 @@ export interface BuiltInNames {
   readonly whole: ReadonlySet<string>
   readonly words: ReadonlySet<string>
   readonly marks: ReadonlySet<string>
+}
+
+/** The stem of each mark file the build bundles: the name of the service the mark stands for. */
+const MARK_STEMS: readonly string[] = Object.keys(BUILTIN_MARK_FILES).map((file) => file.replace(/\.[^.]+$/, ''))
+
+/**
+ * The services a bundled mark stands for that the build itself ships: the stem of each bundled mark's file (`ledger` of `ledger.png`) that a name of `shippedNames` holds as a word
+ * ("Ledger Live path"), whichever letters draw it. They are read as the marks core draws beside its own rows are (`builtInNamesOf`'s `markIds`): a name that holds one as a word does
+ * not draw its own icon. A bundled mark that no name the build ships holds ("openai") stands for nothing the build ships, so an integration of that service keeps its own icon.
+ */
+export function shippedMarkWords (shippedNames: readonly string[]): string[] {
+  const held = new Set(shippedNames.flatMap((name) => readingsOf(name).flat()).map(asciiLookalikeFold))
+  return MARK_STEMS.filter((stem) => held.has(asciiLookalikeFold(stem)))
 }
 
 const keysOf = (names: Iterable<string>): string[] => [...names].flatMap((name) => readingsOf(name).map((words) => asciiLookalikeFold(words.join('')))).filter((key) => key !== '')

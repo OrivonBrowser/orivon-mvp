@@ -6,7 +6,7 @@ import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { MARK_IDS } from './builtins/marks.js'
-import { type BuiltInNames, builtInNamesOf, takesBuiltInPlace, vetIcon } from './icon-vetting.js'
+import { type BuiltInNames, builtInNamesOf, shippedMarkWords, takesBuiltInPlace, vetIcon } from './icon-vetting.js'
 import type { IconVerdict, ShippedLook } from './icon-vetting.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 import type { PackageNames } from './package-names.js'
@@ -39,7 +39,7 @@ export interface InstalledIcons {
 /**
  * `names` is how the build's list is read: a package it pairs with its origin keeps the icon it carries, and every other icon is vetted against the built-ins' marks and names.
  * `shipped` is what the packages the build lists look like (their names and marks, read from the files the build carries): those are vetted against too, so a package that left core
- * is protected as the built-in it was. It never rejects.
+ * is protected as the built-in it was, and a service the build ships a bundled mark for is a word no installed integration's name may hold beside an icon of its own. It never rejects.
  */
 export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedHash' | 'readFile' | 'readFetched'>, names?: Pick<PackageNames, 'of' | 'paired'>, shipped?: () => Promise<ShippedLook>): InstalledIcons {
   const verdicts = new Map<string, Promise<IconVerdict | undefined>>()
@@ -59,7 +59,10 @@ export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedH
     return verdict
   }
 
-  const namesOf = async (entries: readonly IntegrationEntry[]): Promise<BuiltInNames> => builtInNamesOf(entries.filter((entry) => entry.builtIn), MARK_IDS, await shipped?.())
+  const namesOf = async (entries: readonly IntegrationEntry[]): Promise<BuiltInNames> => {
+    const look = await shipped?.()
+    return builtInNamesOf(entries.filter((entry) => entry.builtIn), [...MARK_IDS, ...shippedMarkWords(look?.names ?? [])], look)
+  }
   const listed = (origin: string, packageName: string | undefined): boolean => packageName !== undefined && names?.paired(packageName, origin) === true
   const drawn = (verdict: IconVerdict | undefined, name: string, builtIns: BuiltInNames, kept: boolean): string | undefined =>
     verdict?.ok === true && (kept || !takesBuiltInPlace(name, verdict.digest, builtIns)) ? verdict.url : undefined
