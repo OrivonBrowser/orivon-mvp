@@ -9,10 +9,10 @@ import type { Publisher } from '../../integrations/publisher.js'
 export interface RowCarry {
   /** The id the earlier build's row had in the load order. */
   readonly from: string
-  /** The declaration of this packet that declares the row that took over, the record type it loads, and its id in `loadRows`. */
+  /** The declaration of this packet that declares the row that took over, the record type it loads, and its id in `loadRows` (left out for a row the declaration lists with no id of its own). */
   readonly declaration: string
   readonly record: string
-  readonly row: string
+  readonly row?: string
 }
 
 /** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */

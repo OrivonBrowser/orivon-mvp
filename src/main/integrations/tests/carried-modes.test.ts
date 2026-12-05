@@ -135,11 +135,11 @@ describe('the settings file\'s order, which an earlier build wrote with the earl
   const TEXT = 'owner:on ipfs-node:off swarm-node:on ipfs-gateways:on https:on http:off'
   it('reads a word of an earlier row as the row that took over from it, in the place and mode the text gives it', () => {
     const rows = parseLoadOrder(TEXT, new Map(CARRIES.map((carry) => [carry.from, carry.to])))?.map((row) => `${row.id}:${row.mode}`)
-    expect(rows).toEqual(['owner:on', `${NODE}:off`, 'swarm-node:on', `${GATEWAYS}:on`, 'https:on', 'http:off'])
+    expect(rows, 'a word of a row no packet here took over is left out').toEqual(['owner:on', `${NODE}:off`, `${GATEWAYS}:on`, 'https:on', 'http:off'])
   })
 
   it('leaves such a word out when no row took over from it, as it always did', () => {
-    expect(parseLoadOrder(TEXT)?.map((row) => row.id)).toEqual(['owner', 'swarm-node', 'https', 'http'])
+    expect(parseLoadOrder(TEXT)?.map((row) => row.id)).toEqual(['owner', 'https', 'http'])
   })
 })
 
