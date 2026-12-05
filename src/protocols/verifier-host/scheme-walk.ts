@@ -76,7 +76,9 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
       const address = `${scheme}://${name.slice(0, 80)}`
       // The address as a record of the claim's type, which only plans the walk: the integration is asked about the name it was typed with.
       const typed: NameRecord = { type: claim.identity as RecordType, pointer: { kind: 'link', url: address }, provenance: { via: 'address' } }
-      const options = { gathered: new Set(sources.keys()), installed, ...(walk.prefer !== undefined && { prefer: walk.prefer }) }
+      // A site's own choice puts a row first as On even when the person has it Off, which a name's Site info lists the rows for. A typed address shows no list to see or clear a choice by, so a row the person switched Off is never read for it, whatever the site once picked.
+      const prefer = walk.prefer !== undefined && walk.order.some((row) => row.id === walk.prefer && row.mode !== 'off') ? walk.prefer : undefined
+      const options = { gathered: new Set(sources.keys()), installed, ...(prefer !== undefined && { prefer }) }
       let plan = planWalk([typed], walk.order, options)
       const consented = new Set<string>()
       const stop = plan.steps.at(-1)

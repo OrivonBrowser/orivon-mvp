@@ -5,8 +5,8 @@
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
-import { LOADED_UNDER_HEADER } from '../../../loader/fetch/content-root.js'
-import { GATEWAYS_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { LOADED_UNDER_HEADER, LOAD_FROM_HEADER } from '../../../loader/fetch/content-root.js'
+import { GATEWAYS_ROW_ID, NODE_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { moveRow } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
 import type { FromHost, HostConfig, TunnelRoute } from '../protocol.js'
@@ -148,6 +148,29 @@ describe('what a typed address read through the person\'s rows says of its bytes
   it('is checked when the reader, which hashes every block against the address, served it', async () => {
     const { host } = await started(ipfsOrder('off', 'on'))
     expect(await loadedUnder(host)).toBe('checked')
+  })
+})
+
+describe('a site\'s own choice of a row, for a typed address', () => {
+  it('reads a row it picks that the person has On first, as it does for a name', async () => {
+    const { host, reader } = await started(ipfsOrder('on', 'on'))
+    await loadedUnder(host, { ...DOCUMENT, [LOAD_FROM_HEADER]: GATEWAYS_ROW_ID })
+    expect(reader.calls.filter((call) => call.endsWith(':mount')).map((call) => call.split(':')[0])).toEqual(['gateways'])
+  })
+
+  it('never reads a row the person switched Off, whatever the site once picked', async () => {
+    const { host, reader, gw } = await started(ipfsOrder('off', 'on'))
+    expect(await get(host, undefined, { ...DOCUMENT, [LOAD_FROM_HEADER]: NODE_ROW_ID })).toEqual(SERVED)
+    expect(asked(reader)).toEqual(new Set(['gateways']))
+    expect(toNode(gw)).toEqual([])
+  })
+
+  it('reads nothing when the only row it picks is Off and none is On', async () => {
+    const { host, reader, gw } = await started(ipfsOrder('off', 'off'))
+    const answer = await get(host, undefined, { ...DOCUMENT, [LOAD_FROM_HEADER]: NODE_ROW_ID })
+    expect(answer.status).toBe(502)
+    expect(reader.calls).toEqual([])
+    expect(gw.requests).toEqual([])
   })
 })
 
