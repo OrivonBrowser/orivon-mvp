@@ -2,7 +2,6 @@
 // checked, whatever the row that would serve it: the node chose the content, so nothing a source checks says anything about the name.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_WITH_IPFS } from '../resolution/load-order.js'
 import { SourceHeld } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType } from '../resolution/records.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
