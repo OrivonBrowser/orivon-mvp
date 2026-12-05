@@ -114,6 +114,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
   const unwritten = new Map<string, number>()
   let writes = 0
   let saidBound = false
+  let saidLost = false
   /** What went wrong at least once in this run, each said once, in words alone. */
   const troubles = new Set<keyof typeof TROUBLE>()
   let opened: Promise<IDBDatabase | undefined> | undefined
@@ -230,6 +231,8 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       if (row !== undefined) takeIn(floors, row.feeds)
       return { floors, row: row?.feeds }
     }
+    // Taken before anything is awaited, so a clearing of every space that arrives while floors are written again, or while the row is read, is seen.
+    const born = generation
     if (unwritten.size >= MAX_UNWRITTEN_SPACES) {
       await writeAgain(found)
       if (unwritten.size >= MAX_UNWRITTEN_SPACES) {
@@ -237,7 +240,6 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
         throw new Error('the floors raised in the spaces held are not written')
       }
     }
-    const born = generation
     const row = (await rowNow(space, found))?.feeds
     const read = new Map(row)
     // Every space was cleared, or this one retired, while the row was read: what it held is not held open.
@@ -328,7 +330,13 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
   const keepUnread = (space: string, dead: () => boolean, feed: string, index: bigint): void => {
     if (dead()) return
     const held = open.get(space)
-    if (held === undefined && unwritten.size >= MAX_UNWRITTEN_SPACES) return
+    if (held === undefined && unwritten.size >= MAX_UNWRITTEN_SPACES) {
+      if (!saidLost) {
+        saidLost = true
+        options.log?.(`swarm feed floors: a floor raised in a space not held open was let go of, because the floors raised in ${String(unwritten.size)} spaces, as many as are held, are not written yet; a feed that was followed in such a space can be read from an older update than it was`)
+      }
+      return
+    }
     raise(space, held ?? new Map(), feed, index)
   }
 
