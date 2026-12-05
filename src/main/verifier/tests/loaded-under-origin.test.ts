@@ -15,10 +15,10 @@ vi.mock('electron', () => ({ webContents: { fromId: (id: number) => live.get(id)
 const provenance = vi.fn<(origin: string) => Promise<SiteProvenance | null>>()
 const readerWord = vi.fn<(row: string) => Promise<boolean>>()
 vi.mock('../verifier-subsystem.js', () => ({ siteProvenance: (origin: string) => provenance(origin), uncheckedSourceNow: () => undefined }))
-vi.mock('../reader-word.js', () => ({ readerWordNow: (row: string) => readerWord(row) }))
 
 const { loadedUnderOrigin, onPlainHttp } = await import('../loaded-under-origin.js')
 const { documentLoads, uncheckedHttpsIn } = await import('../document-loads-store.js')
+const { useReaderWordRule } = await import('../reader-word.js')
 
 const CHECKED = { pointers: [], servedFrom: { source: 'ipfs', checks: 'verified' } } as unknown as SiteProvenance
 const PLAIN_HTTP = { pointers: [], servedFrom: { source: 'http', checks: 'unprotected' } } as unknown as SiteProvenance
@@ -35,7 +35,7 @@ function open (url: string, word: 'checked' | 'unchecked-https' | 'unchecked-htt
   return page
 }
 
-beforeEach(() => { provenance.mockReset(); readerWord.mockReset() })
+beforeEach(() => { provenance.mockReset(); readerWord.mockReset(); useReaderWordRule((row) => readerWord(row)) })
 afterEach(() => {
   for (const page of live.values()) page.emit('destroyed')
   live.clear()
