@@ -166,7 +166,7 @@ function declaredRow (sources: readonly ClaimSource[], handle: string, scheme: s
  * the way to that server (`CallRow.endpoint`) as `endpointOf` makes it for this call's route, under that integration; with no `endpointOf`, or when it gives none, the call is told of
  * no way to the server and the reader reads nothing for the row. Undefined for a handle that is not a row a protocol brought, which no call serves a row for.
  */
-export function protocolRowOf (sources: readonly ClaimSource[], handle: string, scheme: string, endpointOf?: (endpoint: { readonly name: string, readonly origin: string }) => CallRow['endpoint']): CallRow | undefined {
+export function protocolRowOf (sources: readonly ClaimSource[], handle: string, scheme: string, endpointOf?: (endpoint: NonNullable<ClaimedRow['endpoint']>) => CallRow['endpoint']): CallRow | undefined {
   const found = declaredRow(sources, handle, scheme)
   if (found === undefined) return undefined
   const endpoint = found.endpoint === undefined ? undefined : endpointOf?.(found.endpoint)

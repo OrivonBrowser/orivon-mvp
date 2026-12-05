@@ -271,6 +271,8 @@ export interface InstalledRow {
   readonly integration?: string
   /** The host of the site that offered the integration; absent for one the browser's own files hold. A surface that words the row says it with the name, so the words are never taken for the browser's. */
   readonly site?: string
+  /** Whether the integration is one the build comes with and adds itself, as against one the person added: a surface that words the row says which, so it never calls a package of the build the person's own. */
+  readonly preinstalled?: true
 }
 
 /** The rows installed integrations brought, by the row id the table spells (`<origin>#<declarationId>`). */

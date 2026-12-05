@@ -42,6 +42,27 @@ function bodyOf (page, query, offset, length) {
   return bytesOfText(page.echo === true ? query : page.body, offset, length)
 }
 
+const outcomeOf = async (run) => {
+  try { return `ok:${await (await run()).text()}` } catch (error) { return `refused:${error.code ?? 'error'}` }
+}
+
+/**
+ * A mount for a row another integration brought with a server: the page reads that server through the row's `endpoint.fetch` (a path it serves, an address of another origin, a path that
+ * redirects) and shows what each read came to, so a spec can tell what the browser let through. The names of the table play no part.
+ */
+async function mountProbe (endpoint, name, partition) {
+  const results = [
+    ['served', await outcomeOf(async () => await endpoint.fetch('/data'))],
+    ['other', await outcomeOf(async () => await endpoint.fetch(`${config.endpointProbe.otherOrigin}/other`))],
+    ['moved', await outcomeOf(async () => await endpoint.fetch('/moved'))]
+  ]
+  minted++
+  const mountId = `m${String(minted)}`
+  const body = `<!doctype html><meta charset="utf-8"><title>endpoint probes</title><p>${results.map(([key, value]) => `${key}=${value}`).join(' ')}</p>`
+  mounts.set(mountId, { name, partition, pages: { index: { status: 200, type: 'text/html; charset=utf-8', body } } })
+  return { mountId, identity: `${config.identity ?? config.scheme}:${name.replace(/^0x/, '')}`, problem: null, detail: null }
+}
+
 window.orivonIntegration.provide('PROTOCOL_0_1', {
   canonical: async (_context, scheme, name) => {
     served(scheme)
@@ -52,6 +73,7 @@ window.orivonIntegration.provide('PROTOCOL_0_1', {
   },
   mount: async (context, scheme, name, partition) => {
     if (!config.lax) served(scheme)
+    if (config.endpointProbe !== undefined && context.row?.endpoint !== undefined) return await mountProbe(context.row.endpoint, name, partition)
     const problem = PROBLEMS[name]
     if (problem !== undefined) return { mountId: null, identity: null, problem: problem[0], detail: problem[1] }
     if (name === 'slow') {

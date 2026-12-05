@@ -132,7 +132,7 @@ function createView (): LoadOrderView {
   }
 
   function paint (rows: readonly LoadOrderRow[]): void {
-    const settings = { swarmOff: state?.value('web3.swarmNode') === false, lookupOn: state?.value('web3.ipfsLookupService') !== false }
+    const settings = { swarmOff: state?.value('web3.swarmNode') === false }
     const focused = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null
     const drawn = list.querySelectorAll(PLACES)
     const wanted = rows.map((row) => {

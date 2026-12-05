@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { badgeOf, installedNote, ipfsNodeInUse, isLoader, leadOf, loadOrderRowsOf, loaderCount, noteOf, originOf, servesOf, sourceNameOf } from '../shared/load-order-model.js'
+import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import type { SummaryRow } from '../shared/load-order-model.js'
 import type { LoadOrderRow } from '../shared/load-order-model.js'
 
@@ -76,6 +77,13 @@ describe('loadOrderRowsOf', () => {
     const source = { id: 'https://source.example#mirror', key: 'ipfs', type: 'data-gathering', state: 'on', order: 4, builtIn: false, name: 'Example mirror', site: 'source.example', endpoint: 'https://gateway.example' }
     expect(loadOrderRowsOf([source])).toEqual([{ id: source.id, mode: 'on', name: 'Example mirror', builtIn: false, kind: 'ipfs', site: 'source.example', endpoint: 'https://gateway.example' }])
   })
+
+  it('carries the words the integration\'s declaration gave an installed row, as the row\'s note', () => {
+    const source = { id: 'https://ipfs.orivon.eth#ipfs@ipfs.node', key: 'ipfs', type: 'data-gathering', state: 'on', order: 4, builtIn: false, name: 'IPFS', site: 'ipfs.orivon.eth', rowNote: 'verified; peers see it' }
+    expect(loadOrderRowsOf([source])[0]?.note).toBe('verified; peers see it')
+    const { id, key, type, state, order, builtIn, name, site } = source
+    expect('note' in (loadOrderRowsOf([{ id, key, type, state, order, builtIn, name, site }])[0] ?? {})).toBe(false)
+  })
 })
 
 describe('loadOrderRowsOf with a health', () => {
@@ -100,7 +108,7 @@ describe('what a step of the ladder says', () => {
   const row = (over: Partial<LoadOrderRow>): LoadOrderRow => ({ id: 'swarm-node', mode: 'on', name: 'Orivon Swarm', builtIn: true, ...over })
   /** A row of the IPFS package, which is an installed row like any other. */
   const packageRow = (over: Partial<LoadOrderRow> = {}): LoadOrderRow => row({ id: 'https://ipfs.orivon.eth#ipfs@ipfs.node', name: 'IPFS', builtIn: false, kind: 'ipfs', site: 'ipfs.orivon.eth', ...over })
-  const settings = { swarmOff: false, lookupOn: true }
+  const settings = { swarmOff: false }
 
   it('names the source as the built-in words do, and an installed row by the name the registry gave it', () => {
     expect(sourceNameOf(row({}))).toBe("Orivon's Swarm node")
@@ -117,9 +125,22 @@ describe('what a step of the ladder says', () => {
     expect(badgeOf(row({ id: 'owner' }))).toBeNull()
   })
 
-  // What the IPFS node's row said under it while it was built in (the peers and the lookup services see which content is opened, the gateways see which sites are) is the declared
-  // `note` of the package's rows now, which this page does not carry yet; `ipfsNodeNote` keeps the words and web3-section.test.ts holds them.
-  it.todo('says under the IPFS package\'s node row that the IPFS peers and the lookup services see which content is opened, and under its gateways row that the gateways see which sites are')
+  // The words under the IPFS package's rows are the package's own, as its declaration gives them: the page quotes them and names who brought the row, and writes no word of IPFS itself.
+  it('says under the IPFS package\'s node row that the IPFS peers and the lookup services see which content is opened, and under its gateways row that the gateways see which sites are', () => {
+    const declared = (id: string): string => IPFS_DECLARATION.loadRows?.find((each) => each.id === id)?.note ?? ''
+    const node = noteOf(packageRow({ note: declared('node') }), settings)
+    expect(node).toMatch(/^Brought by ipfs\.orivon\.eth, which says: "verified; /)
+    expect(node).toMatch(/IPFS peers/)
+    expect(node).toMatch(/lookup services/)
+    const gateways = noteOf(packageRow({ id: 'https://ipfs.orivon.eth#ipfs@ipfs.gateways', note: declared('gateways') }), settings)
+    expect(gateways).toMatch(/gateways see which sites you open/)
+    expect(gateways).toMatch(/^Brought by ipfs\.orivon\.eth/)
+  })
+
+  it('quotes a row\'s own words as the integration\'s, so a row never reads as one of the browser\'s own, and says nothing more when it gave none', () => {
+    expect(noteOf(row({ id: 'https://source.example#mirror', builtIn: false, site: 'source.example', kind: 'arw', note: 'verified' }), settings)).toBe('Brought by source.example, which says: "verified"')
+    expect(noteOf(row({ id: 'https://source.example#mirror', builtIn: false, site: 'source.example', kind: 'arw' }), settings)).toBe('Brought by source.example')
+  })
 
   it('says where it came from: Orivon, or the site that brought it', () => {
     expect(originOf(row({}))).toBe('Built in')

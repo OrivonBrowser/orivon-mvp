@@ -26,8 +26,8 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 
 `provide(cid)` does these, in this order, and the call ends at the first that says no:
 
-1. The text is a base32 CIDv1, there is a way to be reached and the person keeps published sites announced (`web3.ipfsKeepAnnounced`). A way is the
-   router's port (`web3.ipfsOpenPort`, on by default) or a relay the person named (`web3.ipfsPublishRelay`, no default). With neither the call is
+1. The text is a base32 CIDv1, there is a way to be reached and the person keeps published sites announced (its announce switch). A way is the
+   router's port (`web3.ipfsOpenPort`, on by default) or a relay the person named (its relay, no default). With neither the call is
    `unavailable` and nothing is asked, counted as `no-way` in the report; with announcing switched off it is `unavailable` too, counted as `paused`
    instead, and announcing is checked first.
 2. The content id is a root the caller keeps in its own space. One it never imported, one another site keeps and text that is no content id

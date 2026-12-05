@@ -15,6 +15,9 @@ import { stillHeldWords } from './pinning/pinning-service.js'
 import { installedPinningSlot, publishInstalledPinning } from './pinning-slot.js'
 import { lendPreviousNode } from './move/install-move.js'
 import { fileOwnedOffs, followNodeRow, memoryOwnedOffs } from './node-follows-row.js'
+import { installNodeSettings } from './node-settings/install-node-settings.js'
+import { nodeSettingsDomain } from './node-settings/node-settings-domain.js'
+import { installedNodeSettingsSlot, publishInstalledNodeSettings } from './node-settings/node-settings-slot.js'
 
 export { IPFS_PACKET }
 
@@ -31,6 +34,8 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: PinningInputs
   lendPreviousNode({ folder: inputs.folder, isPrivate: inputs.isPrivate, origin: originOf(IPFS_PACKET), broker: () => ctx.broker })
   // The node's page starts with the browser once its rows are not Off, so its rows follow the person's node row: no node listens for a person who chose public gateways.
   if (!ctx.privateSession && ctx.integrations !== undefined) followNodeRow(ctx.integrations, originOf(IPFS_PACKET), inputs.folder === undefined ? memoryOwnedOffs() : fileOwnedOffs(inputs.folder))
+  // The node's own settings are the package's: core reads them through the hook this fills.
+  publishInstalledNodeSettings(ctx, installNodeSettings({ folder: inputs.folder, isPrivate: inputs.isPrivate }))
   return pinning
 }
 
@@ -40,6 +45,9 @@ export interface IpfsPackageDeps {
 }
 
 /** The internal domains the package answers, by the name the page asks them under. */
-export function ipfsPackageDomains (ctx: SubsystemContext, { publish }: IpfsPackageDeps): { readonly pinning: InternalDomain } {
-  return { pinning: pinningDomain({ setup: () => installedPinningSlot.get(ctx)?.setup, changed: (view) => { publish('pinning.changed', view, PAGES) } }) }
+export function ipfsPackageDomains (ctx: SubsystemContext, { publish }: IpfsPackageDeps): { readonly pinning: InternalDomain, readonly nodeSettings: InternalDomain } {
+  return {
+    pinning: pinningDomain({ setup: () => installedPinningSlot.get(ctx)?.setup, changed: (view) => { publish('pinning.changed', view, PAGES) } }),
+    nodeSettings: nodeSettingsDomain({ settings: () => installedNodeSettingsSlot.get(ctx), changed: (view) => { publish('nodeSettings.changed', view, PAGES) } })
+  }
 }

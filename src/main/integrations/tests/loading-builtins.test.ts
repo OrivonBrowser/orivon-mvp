@@ -176,6 +176,16 @@ describe('the sources that load by asking a server', () => {
     expect(installedRowsOf(made.entries())).toEqual({ [MIRROR_ID]: { type: 'ipfs', name: 'Example mirror', site: 'source.example' }, [MINE_ID]: { type: 'arw', name: 'Mine', site: 'source.example' } })
     expect(installedRowsOf(service().entries())).toEqual({})
   })
+
+  it('says a row came with the build only when the build lists the origin its integration was added from, and never for one the person added', () => {
+    const made = service()
+    made.install(installed(MIRROR, 'ipfs', 'https://source.example'))
+    made.install(installed(MINE, 'arw', 'https://mine.example'))
+    const rows = installedRowsOf(made.entries(), (origin) => origin === 'https://source.example')
+    expect(rows[MIRROR_ID]).toMatchObject({ preinstalled: true })
+    expect(Object.values(rows).filter((row) => row.preinstalled === true)).toHaveLength(1)
+    expect(Object.values(installedRowsOf(made.entries())).some((row) => row.preinstalled === true)).toBe(false)
+  })
 })
 
 const PAGE: Integration = { type: 'data-gathering', id: 'page', name: 'Page source', records: ['arw'], entry: 'source.html' }

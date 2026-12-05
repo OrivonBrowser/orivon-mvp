@@ -8,6 +8,7 @@ import type { CallRow } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
+import type { RowCall } from './row-endpoints.js'
 
 /** The most mounts remembered for one provider, as for a source that runs as a page: a row that mints more than that is read only from the ones it minted last or the host read last, and never costs another row a mount. */
 export const MAX_BOUND_PROTOCOL_MOUNTS = 2048
@@ -33,7 +34,7 @@ export interface ProtocolAnswererDeps {
    */
   readonly providerOf: (handle: string, scheme: string, scope: string | undefined) => string | undefined
   /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
-  readonly rowOf?: (handle: string, scheme: string) => CallRow | undefined
+  readonly rowOf?: (handle: string, scheme: string, call: RowCall) => CallRow | undefined
 }
 
 export interface ProtocolAnswerer {
@@ -121,10 +122,6 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf }: ProtocolAns
         touch(provider, asked.mountId, held)
         args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length]
       }
-      // Only the two calls that name an address serve a row; a read serves the mount a call of one made.
-      // The channel carries data to a document: what a call is told of its row is the id and the integration's own word, and the fetch an endpoint row holds stays in main.
-      const found = asked.fn === 'read' ? undefined : rowOf?.(message.row, scheme)
-      const row = found === undefined ? undefined : { id: found.id, ...(found.own === undefined ? {} : { own: found.own }) }
       const space = `${provider}\n${message.partition}`
       const busy = counted.get(space) ?? 0
       if (busy >= MAX_PARTITION_PROTOCOL_CALLS) return { ok: false, code: 'limit' }
@@ -137,6 +134,9 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf }: ProtocolAns
         ? (detail: string, fraction?: number): void => { if (open.get(message.id) === controller) line({ type: 'call-progress', kind: 'protocol', id: message.id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
         : undefined
       try {
+        // Only the two calls that name an address serve a row; a read serves the mount a call of one made. A row another integration brought is told its server's way for this call's route (`CallRow.endpoint`):
+        // it stays in this process, and the integration's channel carries the document only the server's name and origin.
+        const row = asked.fn === 'read' ? undefined : rowOf?.(message.row, scheme, { ...(message.route === undefined ? {} : { route: message.route }), signal: controller.signal })
         const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }), ...(message.route === undefined ? {} : { tunnel: message.route }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined

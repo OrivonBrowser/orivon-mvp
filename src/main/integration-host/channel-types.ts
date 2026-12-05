@@ -96,8 +96,11 @@ export interface InboundCall {
   readonly lane?: CallLane
   /** What the caller asked of the proof of the answer, when it asked: sent to the integration as `IntegrationCallContext.proof`, and with it only. */
   readonly proof?: ProofAsk
-  /** The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one: sent to the integration as `IntegrationCallContext.row`, and with it only. */
-  readonly row?: Pick<CallRow, 'id' | 'own'>
+  /**
+   * The "Load sites from" row the call serves, when it is a `canonical` or `mount` for one: sent to the integration as `IntegrationCallContext.row`, and with it only. What crosses to the document is data
+   * (`rowAskOf`); the `fetch` of an endpoint row stays here and answers the document's `row-fetch` while the call is in flight.
+   */
+  readonly row?: CallRow
   /**
    * Called with the block the integration named, or undefined, when its reply says the answer is proven, just before the call resolves with the value. Never called for a call that has
    * ended or for a function that streams its result, and nothing of it is sent: the integration's own `prove` travels on its reply.

@@ -65,8 +65,13 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** The settings of the node's package, which the spec names as the browser once did: the relay and whether published sites stay announced. */
+const NODE_SETTING: Readonly<Record<string, string>> = { 'web3.ipfsPublishRelay': 'relay', 'web3.ipfsKeepAnnounced': 'announce' }
+
 const setSetting = async (key: string, value: unknown): Promise<void> => {
-  await app.evaluate((_electron, [k, v]) => { (globalThis as unknown as { __orivonDevSidePanel: { setSetting: (k: string, v: unknown) => void } }).__orivonDevSidePanel.setSetting(k as string, v) }, [key, value])
+  const setting = NODE_SETTING[key]
+  if (setting === undefined) throw new Error(`no node setting ${key}`)
+  await app.evaluate((_electron, [name, v]) => { (globalThis as unknown as { __orivonDevAnnouncer: { setNodeSetting: (name: string, v: unknown) => boolean } }).__orivonDevAnnouncer.setNodeSetting(name as string, v) }, [setting, value])
 }
 
 async function reading (): Promise<AnnouncingReading> {

@@ -39,7 +39,7 @@ pin and answers `unavailable` when the running node does not advertise it ([`../
 **Publishing is a feature of the build and needs a way to be reached.** There are three, and the person needs none of them set up first. The first is a port:
 `web3.ipfsOpenPort` is on by default, and once the person has said yes to publishing, main hands the kind the option `publishPort` (a whole number from 1024
 to 65535, chosen once per profile) and asks the router to forward it ([`../../main/network/`](../../main/network/README.md)). The second is
-`web3.ipfsPublishRelay`, one libp2p address, `/ip4|ip6|dns4|dns6/<host>/tcp/<port>/p2p/<relay id>`, with no default: Orivon names none, so a relay is
+the package's relay, one libp2p address, `/ip4|ip6|dns4|dns6/<host>/tcp/<port>/p2p/<relay id>`, with no default: Orivon names none, so a relay is
 a way in only if the person chose it. The third is a hole punched in the router, for a router that maps no port: the node dials from one port the host chose (`punchPort`) and listens nowhere, and finds the introducers it needs among the public relays it
 meets, so the person names and pays nobody; it sends the agent string it always has. The order is the router's mapping, then punching, then listening: a node that says punching cannot work
 (`symmetric-nat` or `no-public-relay`) is started again to listen on `publishPort` with no `publishPunch`, as a build that cannot punch is, so a port forwarded by hand still serves ([`../../main/verifier/README.md`](../../main/verifier/README.md)). With no way at all, nothing is announced and a site that asks is told `unavailable`.
@@ -73,7 +73,7 @@ that no page can skip, so the routes are reached only through [`src/main/announc
 **A node that publishes is held running, and the person's switch for it is an option.** Records the node announced are held by other peers for 48 hours at most,
 so the node renews them only while it runs: a root is announced again every 12 hours and a name's record every 4. The main process holds the node running for as long as
 the node says it keeps a published root or name ([`../../main/announce/`](../../main/announce/README.md), `publishing-hold.ts`), which costs about 180 MiB received a day for one
-published site, nearly all of it the hourly refresh of the routing table. `web3.ipfsKeepAnnounced` reaches the kind as the option `keepAnnounced` (`keepAnnouncedOptions` in
+published site, nearly all of it the hourly refresh of the routing table. Announcing reaches the kind as the option `keepAnnounced` (`keepAnnouncedOptions` in
 [`relay.ts`](relay.ts)), present as `0` only when the person turned it off: `publishPlanOf` then answers no plan, so the node is started without `--publish`, `--p2p-port`, `--relay` and a key
 argument, and main does not ask the secret store. Nothing is deleted by it: `keys.db`, the pins and the announce records stay, and the next start with the option absent
 announces and renews them again.
@@ -91,7 +91,7 @@ or holds a block that is neither raw nor dag-pb; it counts what the import adds 
 in the site's partition. A node built without the import does not advertise `car`, and the host answers `unavailable` without sending it the CAR.
 Main keeps a line of the report for an import that began, finished, was dropped or was refused, with sizes and reasons and never a content id, a path or the id the page chose.
 
-**The person's choice is an argument.** `web3.ipfsLookupService` decides the routing mode, which main hands
+**The person's choice is an argument.** The lookup service setting decides the routing mode, which main hands
 the kind in the config's `options` (`routingOptions`). `auto` asks two delegated lookup services
 (`DELEGATED_ROUTERS` in [`config.ts`](../../packages/ipfs/node/config.ts), one comma list the node races and fails over across) and the
 IPFS network at the same time and uses the first answer, so the services learn which content is looked up; the
