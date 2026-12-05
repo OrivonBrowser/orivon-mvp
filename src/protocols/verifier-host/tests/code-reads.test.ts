@@ -15,8 +15,9 @@ import type { CodeReply, FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import { partitionStoreKey } from '../partition-key.js'
 import type { HostDeps, RunningHost } from '../service.js'
-import { canonicalCid, ipfsGet, ipfsStat, pathRefusal } from '../code-reads.js'
+import { canonicalCid, ipfsFolder, ipfsGet, ipfsStat, pathRefusal } from '../code-reads.js'
 import { moveRow, withIpfsSource } from '../../resolution/load-order.js'
+import { ResolutionError } from '../../resolution/records.js'
 
 const GATEWAY = 'https://a.gateway'
 const NODE = 'http://127.0.0.1:20123'
@@ -285,6 +286,28 @@ describe('a file a protocol\'s page answers with a status of its own', () => {
   it('is unavailable for any other status but 200, a redirect and a failure alike', async () => {
     for (const status of [301, 403, 500, 503]) expect(await ipfsGet(request, answering(status))).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining(String(status)) })
     expect((await ipfsGet(request, answering(200))).ok).toBe(true)
+  })
+})
+
+describe('a source that says it cannot list a folder or say what a path is', () => {
+  const body = new TextEncoder().encode('seven b')
+  const open = async (path: string) => ({ servedPath: path, size: body.length, body: (async function * () { yield body })() })
+  const cannot = async (): Promise<never> => { throw new ResolutionError('unsupported', 'this source cannot say what a path is, or list a folder') }
+  const sites = { get: async () => ({ site: { open, folder: cannot, stat: cannot } }) } as unknown as SiteSource
+
+  it('is told as the content that cannot be listed as a folder, and no source fault', async () => {
+    expect(await ipfsFolder({ kind: 'ipfs-folder', cid: folder.root.toString(), partition: PARTITION }, sites)).toEqual({ ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' })
+  })
+
+  it('measures a file by reading it, as a mount with no stat is, and refuses nothing it can read', async () => {
+    expect(await ipfsStat({ kind: 'ipfs-stat', cid: folder.root.toString(), path: 'docs/b.txt', partition: PARTITION }, sites)).toEqual({ ok: true, kind: 'file', size: 7 })
+  })
+
+  it('says a stat that finds a lie is the source lying, not that it cannot say', async () => {
+    const lying = async (): Promise<never> => { throw new ResolutionError('unverifiable', 'a block does not hash', true) }
+    const lied = { get: async () => ({ site: { open, stat: lying, folder: lying } }) } as unknown as SiteSource
+    expect(await ipfsStat({ kind: 'ipfs-stat', cid: folder.root.toString(), partition: PARTITION }, lied)).toMatchObject({ ok: false, failure: 'unverifiable' })
+    expect(await ipfsFolder({ kind: 'ipfs-folder', cid: folder.root.toString(), partition: PARTITION }, lied)).toMatchObject({ ok: false, failure: 'unverifiable' })
   })
 })
 
