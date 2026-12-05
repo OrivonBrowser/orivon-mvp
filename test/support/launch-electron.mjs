@@ -266,9 +266,8 @@ export async function launchElectron ({
   // fixture-nodes-env.mjs and nowhere in the core. A suite that sets ORIVON_TEST_NODE_RPC itself is left alone.
   const nodes = env['ORIVON_TEST_NODE_RPC'] ?? fixtureNodesOf(env)
   if (nodes !== undefined) env['ORIVON_TEST_NODE_RPC'] = nodes
-  // And the welcome screen: off unless a test asks for it. Every launch here
-  // has a fresh profile, so the default would put it over every page a test
-  // drives, and the window count tests wait for would include its view.
+  // And the welcome screen: off unless a test asks for it. Every launch here has a fresh profile, so the default would
+  // put it over every page a test drives, and the window count tests wait for would include its view.
   if (env['ORIVON_INTRO'] === undefined) env['ORIVON_INTRO'] = 'off'
   // And the default profile: off unless a spec asks for it, so a launch starts with no bookmarks and no
   // extension, as every spec written before it assumes (src/main/default-profile/).
@@ -316,8 +315,7 @@ export async function launchElectron ({
   let app
   let stopAnswers
   try {
-    // Inside the same try as the launch, so a throwing seed is cleaned up by
-    // the same catch rather than leaking the directory it was given.
+    // Inside the same try as the launch, so a throwing seed is cleaned up by the same catch rather than leaking the directory.
     if (seedProfile !== undefined) await seedProfile(userDataDir)
     stopAnswers = await answerPacketProviders(env, appPath)
     if (reuseProfile === undefined) await seedNoScoreProvider(userDataDir)
@@ -337,10 +335,8 @@ export async function launchElectron ({
       ...(scheme === undefined ? {} : { colorScheme: null })
     })
   } catch (error) {
-    // electron.launch() itself threw -- a missing out/ build, a bad
-    // argument, a missing binary. Nothing has been registered for teardown
-    // yet at this point, so this is the only place responsible for the
-    // directory created above (C-12: found via one leftover
+    // electron.launch() itself threw -- a missing out/ build, a bad argument, a missing binary. Nothing has been registered for
+    // teardown yet, so this is the only place responsible for the directory created above (C-12: found via one leftover
     // /tmp/orivon-test-* whose timestamp matched a launch that had failed).
     if (reuseProfile === undefined) await rmUserDataDir(userDataDir, 'launchElectron')
     await stopAnswers?.()

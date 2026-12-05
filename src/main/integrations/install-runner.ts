@@ -272,15 +272,10 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   if (restoreNames === undefined) return refused(notSaved())
   undo.push(restoreNames)
   // The rules once more over every item, nothing awaited before the row's write: a standard that arrived during the waits above may refuse a use that was judged before, and would be live until the next change.
-  for (const item of items) {
-    const refusals = refusedNow(item.declaration, deps.standards)
-    if (refusals.length > 0) return refused(...refusals)
-  }
-  // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they
-  // kept. It comes off the list before the rows are written, so a crash between the two leaves no library beside an entry; the entry is
-  // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
-  // library a listed site holds, so a row added beside the entry would be read as a leftover for as long as the entry stays. Only a site that
-  // is on the list is refused (`add` says when an entry was not saved).
+  const stale = items.map((item) => refusedNow(item.declaration, deps.standards)).find((refusals) => refusals.length > 0)
+  if (stale !== undefined) return refused(...stale)
+  // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they kept: the site comes off the list before the rows are written
+  // (a crash between leaves no library beside an entry) and goes back if they are not. One that cannot come off the list refuses the install: a start releases every library a listed site holds (`add` says when an entry was not saved).
   const wasOwed = deps.owed?.holds(plan.origin) === true
   const dropped = wasOwed && deps.owed?.drop(plan.origin) === true
   if (wasOwed && !dropped) return refused(notSaved())

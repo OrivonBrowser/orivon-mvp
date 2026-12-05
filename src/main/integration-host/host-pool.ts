@@ -11,6 +11,7 @@ import type { HostSource } from './host-handler.js'
 import { HostSupervisor } from './host-process.js'
 import type { HostMessage, HostPort, HostProcessAdapter } from './host-process.js'
 import { hostLabel } from './host-label.js'
+import { createRefusalLog } from './host-refusal-log.js'
 import { MEMORY_CHECK_MS, isLow } from './memory-pressure.js'
 import type { MemoryReading } from './memory-pressure.js'
 
@@ -21,8 +22,7 @@ export type HostKind = 'page' | 'component'
 export const hostKindOf = (spec: Pick<HostSpec, 'component'>): HostKind => spec.component === undefined ? 'page' : 'component'
 /** How long an exit is waited for, when a host is put to sleep or ended, before the wait is given up. */
 export const EXIT_WAIT_MS = 10_000
-/** The refusals of one kind to one host after which the log says how many there have been and writes no more of them, for the run. */
-export const REFUSAL_LINES_UP_TO = 10
+export { REFUSAL_LINES_UP_TO } from './host-refusal-log.js'
 
 /** The key the pool files a host under: the declaration's own host is its principal, an instance on a tunnel's route the principal and that route. */
 export const hostIdOf = (principal: Principal, route?: TunnelKind): string => route === undefined ? principal : `${principal} via ${route}`
@@ -67,7 +67,7 @@ export type HostEvent =
   | { readonly kind: 'down', readonly reason: string, readonly restarting: boolean }
   | { readonly kind: 'exit' }
 
-type Refusal = 'unknown' | 'private-window' | 'ending' | 'restarting' | 'closed'
+export type Refusal = 'unknown' | 'private-window' | 'ending' | 'restarting' | 'closed'
 
 export type AcquireResult =
   | { readonly ok: true, readonly adapter: HostProcessAdapter }
@@ -245,34 +245,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
   const named = (principal: Principal): string => hostLabel(principal, deps.privateSession)
   /** What a line of the log calls a host: its principal as `named` writes it, and the route when it is an instance on one. */
   const nameOf = (entry: Entry): string => entry.spec.route === undefined ? named(entry.spec.principal) : `${named(entry.spec.principal)} on ${entry.spec.route}`
-  /** How many starts of each host the pool has refused for each reason, by principal and reason, for the run. */
-  const refusals = new Map<string, number>()
-  /**
-   * A start the pool refuses leaves its cause in the log: the caller is told the reason alone, and a caller that drops it would leave no trace of why no host runs. The first refusal of a host
-   * for a reason is one line with its cause; the line at the `REFUSAL_LINES_UP_TO`th says how many there have been and that no more are written, because a page that asks again and again of a
-   * host that stays refused would otherwise write a line for each call, with no bound.
-   */
-  const tellNotStarted = (principal: Principal, reason: Refusal | 'failed', cause: string): void => {
-    const key = `${principal}\n${reason}`
-    const count = (refusals.get(key) ?? 0) + 1
-    refusals.set(key, count)
-    if (count === 1) deps.log?.(`[integration-host] ${named(principal)}: its host was not started (${reason}): ${cause}`)
-    else if (count === REFUSAL_LINES_UP_TO) deps.log?.(`[integration-host] ${named(principal)}: its host was not started (${reason}) ${String(count)} times in this run; no more lines of it are written`)
-  }
-  const refuse = (principal: Principal, reason: Refusal, cause: string): AcquireResult => {
-    tellNotStarted(principal, reason, cause)
-    return { ok: false, reason }
-  }
-  /** The cause of a spec that read as none: the check that gave no answer, and why when the caller says. */
-  const noSpec = (when: string, whyNone: (() => string | undefined) | undefined): string => {
-    let why: string | undefined
-    try {
-      why = whyNone?.()
-    } catch {
-      why = undefined
-    }
-    return `the check that reads the spec it starts from (an installed row, a site's own copy or an install's test) gave none ${when}${why === undefined ? '' : `: ${why}`}`
-  }
+  const { refuse, tellNotStarted, noSpec } = createRefusalLog(deps.log, named)
 
   const holdsView = (entry: Entry): boolean => entry.adapter !== undefined && !entry.adapter.exited
   const wantsToRun = (entry: Entry): boolean => entry.supervisor.processInfo() !== undefined || entry.supervisor.restarting
