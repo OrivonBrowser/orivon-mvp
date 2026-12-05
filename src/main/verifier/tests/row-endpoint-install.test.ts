@@ -2,13 +2,14 @@
 // Electron's `net`, the route's own requests, the resolver and the proxy question are stood in for; the registry, the meter, `integrationRuns` and the fence are the real ones. A read of a
 // server another integration brought is made as that integration's: on the call's route, counted to it and to nobody else, and stopped when it is off; the reader's own principal is
 // never the sender and never the meter's key.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { declaredRowsOf } from '../../../integrations/load-rows.js'
 import { add } from '../../../integrations/registry-edit.js'
 import type { NewInstalled } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { accepted, installed, seeded } from '../../../integrations/tests/fixtures.js'
+import { createControlLimiter } from '../../../broker/transport/control-limiter.js'
 import { installRowEndpoints } from '../row-endpoint-install.js'
 import { protocolRowOf, rowSourcesOf } from '../scheme-claims.js'
 
@@ -68,6 +69,8 @@ beforeEach(() => {
   seen.consumed = 0
 })
 
+afterEach(() => { vi.useRealTimers() })
+
 describe("a reader's read of the server another integration brought, as the browser wires it", () => {
   it("is sent on the call's route as the server's own request and counted to the server's integration alone, never the reader", async () => {
     const entries = registry()
@@ -119,5 +122,38 @@ describe("a reader's read of the server another integration brought, as the brow
     expect(seen.metered).toEqual([])
     await expect(endpoint?.fetch('/moved')).rejects.toBeDefined()
     expect(seen.netUrls).toEqual(['https://gateway.example/moved'])
+  })
+})
+
+describe("the bucket a server's reads are counted in, beside the control calls of the integration's own host", () => {
+  /** Takes every token of a host's bucket, the way the integration's own calls would. */
+  const drain = (limiter: ReturnType<typeof createControlLimiter>, key: string): number => {
+    let taken = 0
+    while (limiter.tryConsume(key) && taken < 10_000) taken += 1
+    return taken
+  }
+
+  it("is its own: a host that drained its control calls leaves the reads admitted, and reads that drained it leave the host's calls admitted", async () => {
+    // The clock is held, so nothing refills while the buckets are drained.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const entries = registry()
+    const serverPrincipal = principalOf(entries, 'gw')
+    const endpoint = callOn(() => entries)
+
+    const busyHost = createControlLimiter(() => Date.now())
+    expect(drain(busyHost, serverPrincipal)).toBeGreaterThan(0)
+    expect(busyHost.tryConsume(serverPrincipal)).toBe(false)
+    await expect(endpoint?.fetch('/first')).resolves.toBeDefined()
+
+    const host = createControlLimiter(() => Date.now())
+    for (let call = 0; call < 100; call += 1) expect(host.tryConsume(serverPrincipal)).toBe(true)
+    let reads = 1
+    for (; reads < 10_000; reads += 1) {
+      const admitted = await endpoint?.fetch(`/read${String(reads)}`).then(() => true, (error: { code?: string }) => { if (error.code !== 'limit') throw error; return false })
+      if (admitted !== true) break
+    }
+    expect(reads).toBeLessThan(10_000)
+    await expect(endpoint?.fetch('/after')).rejects.toMatchObject({ code: 'limit' })
+    expect(drain(host, serverPrincipal)).toBe(100)
   })
 })

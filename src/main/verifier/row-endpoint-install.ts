@@ -20,10 +20,11 @@ import type { CallRow } from '../../contracts/index.js'
 const PROXY_READ_MS = 30_000
 
 /**
- * The `endpointOf` for `protocolRowOf`, made over the registry's rows: a request to a row's server is the declaring integration's, counted in a bucket of its own at the rate a host's control calls are, and
- * answered `unavailable` once the integration is off or removed.
+ * The `endpointOf` for `protocolRowOf`, made over the registry's rows: a request to a row's server is the declaring integration's, counted to the declaring integration in a bucket of its own, filled at the rate a host's control calls are and never the host's bucket (a reader's reads would otherwise spend the control calls of the integration that
+ * declared the server), and answered `unavailable` once the integration is off or removed.
  */
 export function installRowEndpoints (entries: () => readonly IntegrationEntry[]): (call: RowCall) => (declared: NonNullable<ClaimedRow['endpoint']>) => CallRow['endpoint'] {
+  // Not the host subsystem's limiter: that one meters every control call of an integration's host, which a reader of its rows must not be able to drain.
   const meter = createControlLimiter(() => Date.now())
   const directFetch = createDirectFetch()
   // Whether a proxy applies is asked of the system, which costs a probe: it is read again after a while, not for every block a reader asks. A check that cannot answer says a proxy applies.
