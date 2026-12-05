@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
 import { SPACE_FULL_WORDS } from '../../../../protocols/verifier-host/keep-words.js'
+import { IPFS_NODE_DECLARATION } from '../declaration.js'
 import { ImportBook } from '../imports.js'
 import type { Keeps } from '../keep.js'
 import { createProvided } from '../provided.js'
@@ -23,9 +24,16 @@ function provided (reply: CodeReply<never>) {
   const imports = new ImportBook({ log: () => {}, error: (code, reason) => made(code)(reason) })
   return createProvided({ reads, keeps, imports, refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') }).IPFS_0_2
 }
+/** The codes the page provides, which are the ones its declaration lists: a code the page leaves out would make the install refuse the node, and one it adds would be answered by a page that never declared it. */
+const providedCodes = (): string[] => Object.keys(createProvided({ reads: {} as Reads, keeps: {} as Keeps, imports: new ImportBook({ log: () => {}, error: made('error') }), refusal: made('refusal'), limit: made('limit'), unavailable: made('unavailable') })).sort()
+
 const outcome = async (run: () => unknown): Promise<{ made?: string, message: string }> => await Promise.resolve().then(run).then(() => ({ message: 'answered' }), (error: Error & { made?: string }) => ({ ...(error.made === undefined ? {} : { made: error.made }), message: error.message }))
 
 describe('what the node page tells the asker of a call that failed', () => {
+  it('provides exactly the codes its declaration lists', () => {
+    expect(providedCodes()).toEqual([...IPFS_NODE_DECLARATION.codes].sort())
+  })
+
   it('says limit, with the reason for the log, for a file past the read limit, a pin turn taken and a site at its own cap', async () => {
     const page = provided(failed('limit', 'the file is 5000000 bytes, over the limit of 4194304'))
     expect(await outcome(() => page.get!(context(), CID, 'big.bin'))).toEqual({ made: 'limit', message: 'the file is 5000000 bytes, over the limit of 4194304' })
