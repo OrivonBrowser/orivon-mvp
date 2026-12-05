@@ -21,6 +21,8 @@ import type { SchemeRowSource } from './scheme-row-source.js'
 
 /** What a row asks, which the host binds once the scheme's answerer exists: the answerer's two calls, each told whom to ask (`via`) in place of the scheme's own claim. */
 export interface SchemeReads {
+  /** Throws the refusal when the integration that reads `via` may not be asked at all for this load: the first thing a row does, so a refused read looks nothing up and wakes nothing. */
+  readonly admit?: (via: SchemeClaim) => void
   readonly canonical: (scheme: string, written: string, signal: AbortSignal | undefined, scope: undefined, partition: string | undefined, via: SchemeClaim) => Promise<string>
   readonly mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: undefined, scope: undefined, via: SchemeClaim) => Promise<MountedSite>
 }
@@ -74,15 +76,17 @@ async function addressOfNamed (named: Addressed, dns: DnsValueOf, signal: AbortS
 }
 
 export function createSchemeGatherer (source: SchemeRowSource, reads: () => SchemeReads, dns: DnsValueOf = NO_DNS): DataGatherer {
-  const via: SchemeClaim = { scheme: source.scheme, followsNames: false, by: { row: source.handle, name: source.name, ...(source.site === undefined ? {} : { site: source.site }) } }
+  const via: SchemeClaim = { scheme: source.scheme, followsNames: false, ...(source.reachesNode === true ? { reachesNode: true as const } : {}), by: { row: source.handle, name: source.name, ...(source.site === undefined ? {} : { site: source.site }) } }
   return {
     id: source.row,
     supports: (records) => addressedBy(records, source.record) !== undefined,
     async mount (name, records, signal, partition, hints): Promise<MountedSite> {
       const named = addressedBy(records, source.record)
       if (named === undefined) throw new ResolutionError('unsupported', `no record of ${name} names an address of ${source.scheme}://`)
-      const { record, address } = await addressOfNamed(named, dns, signal, hints?.report)
+      // Before the name's DNS value is looked up: a load this integration may not serve reads nothing.
       const asked = reads()
+      asked.admit?.(via)
+      const { record, address } = await addressOfNamed(named, dns, signal, hints?.report)
       const label = integrationLabel(via.by)
       hints?.report?.(`Asking ${label} to read the ${address.noun}`)
       // The address goes as the record wrote it: the integration says which it reads, and its refusal is what the person is told, under its name.

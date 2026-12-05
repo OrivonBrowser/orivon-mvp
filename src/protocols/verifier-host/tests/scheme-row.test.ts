@@ -227,6 +227,19 @@ describe('a row that serves content by id', () => {
     expect(loaded.root).toEqual({ identity: `cid:${CID}` })
   })
 
+  it('is refused before the DNS name is looked up, and the row is asked nothing, when the host refuses the integration for this load', async () => {
+    const asked: string[] = []
+    const dns = async (name: string): Promise<string> => { asked.push(name); return `/ipfs/${CID}` }
+    const refusal = new ResolutionError('unavailable', 'not through this tunnel')
+    const refused = readsOf(`cid:${CID}`)
+    const made: SchemeReads = { ...refused, admit: (via) => { if (via.reachesNode === true) throw refusal } }
+    await expect(createSchemeGatherer({ ...IPFS_SOURCE, reachesNode: true }, () => made, dns).mount('example.org', [named], undefined, 'https://example.org')).rejects.toBe(refusal)
+    expect(asked).toEqual([])
+    expect(seen.canonical).toEqual([])
+    await expect(createSchemeGatherer(IPFS_SOURCE, () => made, dns).mount('example.org', [named], undefined, 'https://example.org')).resolves.toBeDefined()
+    expect(asked).toEqual(['example.org'])
+  })
+
   it('does not load a DNS name where the host reads none, and asks the row nothing', async () => {
     await expect(mountOf(readsOf(`cid:${CID}`), [named], IPFS_SOURCE)).rejects.toBeInstanceOf(ResolutionError)
     expect(seen.canonical).toEqual([])
