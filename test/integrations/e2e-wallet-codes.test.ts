@@ -22,7 +22,7 @@ import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { bucketOf, listen, operationBucketFile } from '../web3/score-provider-support.js'
 import { askUseTracked, bytesOf, hexOf, openSite, runCode, verifierListening } from './code-support.js'
-import { asked } from './wallet-package-support.js'
+import { asked as accountAsked } from './wallet-package-support.js'
 import type { AppServer, CodeRun, CodeStep } from './code-support.js'
 import { leaveBitcoinUnprovided, registerBareSite, startAppServer } from './use-support.js'
 
@@ -247,7 +247,7 @@ async function askWalletCodesWithNoAccount (launch: Parameters<typeof launchShel
   try {
     let listed: unknown
     const none = await waitFor(async () => {
-      listed = await asked(app, 'accountList')
+      listed = await accountAsked(app, 'accountList')
       return !Array.isArray(listed) || listed.length === 0
     })
     expect(none, `the browser holds no account (accountList answered ${JSON.stringify(listed)})`).toBe(true)
