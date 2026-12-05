@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { childGoneLine, childProcessName, isOrdinaryEnd, preloadLine, processName, rendererGoneLine, rendererLine, shellPageName } from '../shell-console.js'
+import { childGoneLine, childProcessName, isOrdinaryEnd, preloadLine, processName, rendererEnd, rendererGoneLine, rendererLine, shellPageName } from '../shell-console.js'
 
 describe('shellPageName', () => {
   it('names an orivon:// page, an entry of the built shell and the dev server\'s entries', () => {
@@ -40,6 +40,10 @@ describe('processName', () => {
     expect(processName({ ...base, url: 'https://abc.eth/.well-known/orivon/child-host' })).toBe('app-host')
     expect(processName({ ...base, url: 'orivon-shell://renderer/overlay/index.html' })).toBe('shell')
     expect(processName({ ...base, url: 'https://elsewhere.org/' })).toBe('tab')
+  })
+
+  it('names the hidden page an integration runs in by what it is, whatever its address', () => {
+    expect(processName({ ...base, isHost: true, url: 'https://site.example/node.html' })).toBe('integration-host')
   })
 })
 
@@ -116,5 +120,29 @@ describe('preloadLine', () => {
 
   it('takes the message of a thrown value that is not an error', () => {
     expect(preloadLine('x', '/p/q.js', 'plain text')).toBe('[renderer:x] its preload threw (p/q.js): plain text')
+  })
+})
+
+describe('rendererEnd', () => {
+  const base = { internalPage: undefined, isTab: false, devOrigin: undefined }
+  const host = { ...base, isHost: true, url: 'https://site.example/node.html' }
+
+  it('tells a crashed host page by its name alone: no address in the line, none in the record, in a session of either kind', () => {
+    for (const privateSession of [false, true]) {
+      const end = rendererEnd(host, 'crashed', 5, privateSession)
+      expect(end.name).toBe('integration-host')
+      expect(end.line).toBe('[orivon][renderer] the integration-host process ended: crashed (exit code 5)')
+      expect(end.page).toBeUndefined()
+    }
+  })
+
+  it('keeps a tab\'s origin in the line and its address in the record, except in a private session, where its log and its record name none', () => {
+    const tab = { ...base, isTab: true, url: 'https://example.org/inbox' }
+    expect(rendererEnd(tab, 'crashed', 11, false)).toEqual({ name: 'tab', line: '[orivon][renderer] the tab process ended: crashed (exit code 11) on https://example.org', page: 'https://example.org/inbox' })
+    expect(rendererEnd(tab, 'crashed', 11, true)).toEqual({ name: 'tab', line: '[orivon][renderer] the tab process ended: crashed (exit code 11)', page: undefined })
+  })
+
+  it('keeps no address for the shell\'s own pages', () => {
+    expect(rendererEnd({ ...base, url: 'orivon-shell://renderer/index.html' }, 'crashed', 1, false).page).toBeUndefined()
   })
 })
