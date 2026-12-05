@@ -23,7 +23,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { runCommand } from '../support/auth-support.js'
 import { SWARM_WORDS } from '../support/load-order-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { SWARM_ROW } from '../support/load-order-support.js'
 
 const LOAD_TIMEOUT_MS = 45_000
@@ -79,7 +79,8 @@ it('[site-info-load-from] the main page names the source that loaded the page an
     const sites = { pick: { 'index.html': page('pick ipfs') } }
     const node = await startFixtureGateway(sites)
     const publicGateway = await startFixtureGateway(sites)
-    const swarm = await startSwarmFixture()
+    const swarm = await startSwarmNode()
+    const swarmListing = await listSwarmNode()
     const pickSwarm = swarm.addSite({ 'index.html': page('pick swarm') })
     const soloSwarm = swarm.addSite({ 'index.html': page('solo swarm') })
     const brokenSwarm = swarm.addSite({ 'index.html': page('broken swarm') })
@@ -99,7 +100,7 @@ it('[site-info-load-from] the main page names the source that loaded the page an
           ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
           ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
           ORIVON_TEST_IPFS_NODE: node.url,
-            ORIVON_TEST_SWARM_ENDPOINTS: swarm.url
+          ...swarmListing.env
         }
       })
       const running = app
@@ -198,6 +199,7 @@ it('[site-info-load-from] the main page names the source that loaded the page an
       await node.close()
       await publicGateway.close()
       await swarm.close()
+      swarmListing.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)
