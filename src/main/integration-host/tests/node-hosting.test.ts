@@ -184,6 +184,13 @@ describe('a page node started for the tests of an install', () => {
     const noHub = createNodeHosting({ host: () => ({ startUnderTest: async () => ({ ok: true }) as never, end: async () => undefined }), hub: () => undefined, storage: () => STORAGE, registry })
     expect(await noHub.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toEqual({ ok: false, reason: 'the channels of the hosts are not up' })
   })
+
+  it('makes no hub before the pool of hosts exists, so the hub is first made with the pool up', async () => {
+    let made = 0
+    const none = createNodeHosting({ host: () => undefined, hub: () => { made += 1; return undefined }, storage: () => STORAGE, registry })
+    expect(await none.start({ origin: ORIGIN, declaration, bundleHash: HASH })).toEqual({ ok: false, reason: 'the pool of hosts is not up' })
+    expect(made).toBe(0)
+  })
 })
 
 describe('a data source that runs as a page, started for the tests of an install', () => {
