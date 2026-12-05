@@ -50,6 +50,7 @@ import { keptInRecord } from './planned-grants.js'
 import { declaresCapabilities } from './principal-manifest.js'
 import { acceptedKinds, grantAtInstall } from './principal-grants.js'
 import type { PrincipalBroker } from './principal-grants.js'
+import { refusedNow } from './rules-at-write.js'
 import { createTurns } from './turns.js'
 import { usesBesideStandards } from './uses-beside.js'
 import type { Turns } from './turns.js'
@@ -230,6 +231,9 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   for (const item of items) {
     const given = item.asksNothing ? { id: item.id, grants: [], uses: [] } satisfies ItemAnswer : answers.get(item.id)
     if (given === undefined || item.principal === null) return refused(notSaved())
+    // The rules as they stand now, not as the plan read them: a standard that arrived while the person was asked may refuse a use the plan allowed, and nothing judges what is written after it.
+    const refusals = refusedNow(item.declaration, deps.standards)
+    if (refusals.length > 0) return refused(...refusals)
     const principal = item.principal
     deps.use.grantPrincipal(principal, offered(item.uses, plan.origin), answerOf(given), { askedAtInstall: true })
     undo.push(() => { deps.use.forgetPrincipal(principal) })

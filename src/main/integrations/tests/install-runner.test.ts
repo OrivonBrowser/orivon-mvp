@@ -12,9 +12,10 @@ import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { CANCEL } from '../install-prompt.js'
 import { createInstallRunner } from '../install-runner.js'
 import { createTurns } from '../turns.js'
-import type { InstallRunResult } from '../install-runner.js'
+import type { InstallRunDeps, InstallRunResult } from '../install-runner.js'
 import { ORIGIN, SCORE_BASE, TRADE, createRig, pressed, refusingNodes, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
+import { MODULES } from './plan-support.js'
 
 const rigs: Rig[] = []
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
@@ -439,5 +440,34 @@ describe('the question about replacing the AI agent', () => {
     const refused = rig({ site: { integrations: [{ ...agent, hosting: 'data' }], files } })
     await createInstallRunner({ ...refused.deps, replaceOffer: none }).install({ hintedUrl: ORIGIN })
     expect(none).not.toHaveBeenCalled()
+  })
+})
+
+describe('the rules as they stand when the answers are written', () => {
+  // The plan allows both uses: PAY_0_1@bisq.eth is no code the browser holds, so it reaches no keys beside IPFS_0_1. A standard that defines it, arriving while the
+  // question is open, makes it one that reaches payments, and the rules refuse a code that can send data out beside it.
+  const uses = [{ code: 'PAY_0_1@bisq.eth', why: 'To pay.' }, { code: 'IPFS_0_1', why: 'To keep.' }]
+  const file = tradeFile()
+  const site = { integrations: [standardDeclaration(file, { uses })], files: { 'trade.json': file } }
+  const arrives = (made: Rig): InstallRunDeps['ask'] => async (caller, spec, signal) => {
+    expect(made.registry.install(MODULES.payments, { official: false, host: 'https://bisq.eth' }).ok).toBe(true)
+    return await made.deps.ask(caller, spec, signal)
+  }
+
+  it('writes both uses when no standard arrives while the question is open', async () => {
+    const made = rig({ site })
+    expect(await made.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(made.ledger.granted(principalOf('trade')).some((row) => row.code === 'IPFS_0_1')).toBe(true)
+  })
+
+  it('refuses an install whose answers the rules of that moment refuse, in the refusal\'s words, and writes no group of it', async () => {
+    const made = rig({ site })
+    const result = await createInstallRunner({ ...made.deps, ask: arrives(made) }).install({ hintedUrl: ORIGIN })
+    expect(refusalCodes(result)).toEqual(['sends-out', 'sends-out'])
+    expect(result).toMatchObject({ outcome: 'refused', refusals: [{ words: expect.stringContaining('cannot use IPFS_0_1') }, { words: expect.stringContaining('(PAY_0_1@bisq.eth)') }] })
+    expect(made.ledger.granted(principalOf('trade'))).toEqual([])
+    expect(made.integrations.grants.get(principalOf('trade'))).toBeUndefined()
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.registry.view.lookup(TRADE)).toBeNull()
   })
 })
