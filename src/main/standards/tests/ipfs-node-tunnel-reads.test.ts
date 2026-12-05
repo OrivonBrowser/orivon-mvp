@@ -13,7 +13,10 @@ import type { SubsystemContext } from '../../registry.js'
 import { createRouteHub } from '../../route/route-hub.js'
 import type { RouteHub } from '../../route/route-hub.js'
 import { RouteStore } from '../../route/route-store.js'
+import { setOwnRequests } from '../../route/own-requests.js'
+import type { OwnRequests } from '../../route/own-requests.js'
 import type { TunnelKind } from '../../route/route-state.js'
+import { configureNodeRoute } from '../../verifier/node-route.js'
 import { createHostedProviders } from '../hosted-providers.js'
 import { createStandardsService } from '../standards-service.js'
 
@@ -25,7 +28,11 @@ const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const never = new AbortController().signal
 
 const hubs: RouteHub[] = []
-afterEach(async () => { for (const hub of hubs.splice(0)) await hub.dispose() })
+afterEach(async () => {
+  for (const hub of hubs.splice(0)) await hub.dispose()
+  setOwnRequests(undefined)
+  configureNodeRoute({ followTunnel: () => false })
+})
 
 interface Settings {
   /** Whether the whole browser is on a tunnel. */
@@ -36,6 +43,9 @@ interface Settings {
 
 /** The router's walk over the node page's provider, with the real route hub deciding where the node's host leaves: what the page is told, and whether the host was asked or started. */
 async function read (settings: Settings, caller: string, onBehalfOf?: string, asked: { readonly fn: string, readonly args: unknown[] } = { fn: 'get', args: [CID] }) {
+  // Whether the nodes serve a tunnel's website is one rule (`nodesMayServeTunnelSites`): they run through the tunnel the whole browser is on when the person asked them to follow it.
+  setOwnRequests({ everywhere: () => settings.everywhere, isRouted: () => true, tunnel: async () => new Response(), direct: async () => new Response(), directSession: () => ({}) } satisfies OwnRequests)
+  configureNodeRoute({ followTunnel: () => settings.nodesFollow, nodesTunnel: () => 'nym' })
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   expect(service.install(installed(IPFS_NODE_DECLARATION, 'IPFS_0_2', NODE_ORIGIN)).ok).toBe(true)
   const standards = createStandardsService({ now: Date.now })

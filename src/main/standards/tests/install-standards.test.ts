@@ -476,7 +476,7 @@ describe('installing the standards', () => {
     it('asks about nothing for a node that is not installed and for a built-in, whose level is the curated one', async () => {
       const { standards, judged } = withNode(PINNED)
       expect(await standards.connectionLevels.refresh('https://nowhere.example#bitcoin')).toBe('not rated')
-      expect(await standards.connectionLevels.refresh('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
+      expect(await standards.connectionLevels.refresh('builtin-ens')).toEqual({ level: 2, by: 'Orivon' })
       expect(judged.asked).toEqual([])
     })
   })

@@ -63,7 +63,6 @@ import { nodeSettings, watchNodeSettings } from './announce/node-settings-hook.j
 import { configureVerifier, verifierCodePartition, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsFolder, verifierIpfsGet, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
-import { readerCountsOf, useReaderWordRule } from './verifier/reader-word.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
 import { chainServers } from './verifier/chain-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
@@ -347,8 +346,6 @@ export function boot (runtime: Runtime): void {
     installCookieMirror({ settings: shell.settings, isPrivate: runtime.isPrivate, userData: app.getPath('userData') })
     // Ethereum's and Gnosis Chain's servers as the person chose them. Their addresses may hold a key: each is noted for the log and report scrub before anything is printed.
     const { ethServers, gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
-    // How the person's providers rate a reader: the host's reads of a principal's code and the record of a grant are held to it, as a page's `fetch` is.
-    useReaderWordRule(readerCountsOf(ctx, shell.scoreProvider))
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     const rowEndpoints = installRowEndpoints(() => ctx.integrations?.entries() ?? [])
     const fromTheBuild = preinstalledOrigins()

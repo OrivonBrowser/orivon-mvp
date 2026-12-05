@@ -146,7 +146,7 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
 })
 
 describe('the IPFS row asked for a folder and a path, and for bytes that fail their check', () => {
-  const mountOf = async (row: ReturnType<typeof rowOver>['row'], root: string): Promise<string> => ((await row.mount(contextOf(), 'ipfs', root, '')) as { mountId: string }).mountId
+  const mountOf = async (row: ReturnType<typeof rowOver>['row'], root: string): Promise<string> => ((await row.mount(contextOf(AS_NODE), 'ipfs', root, '')) as { mountId: string }).mountId
 
   type Answer = { status: number, headers: unknown[], size: number | null, bytes: Uint8Array, end: boolean, entry?: { kind: string, size?: number, entries?: Array<{ name: string, kind: string, size: number }>, more?: boolean }, listing?: true, problem?: string, detail?: string }
 

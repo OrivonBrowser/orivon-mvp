@@ -1,5 +1,5 @@
-// What `window.orivonIntegration` is made of, with no Electron in it: which document the preload is declared to run in, and the
-// isolated-world half of the host's channel. Everything the page can call is a closure over state that stays in the isolated
+// What `window.orivonIntegration` is made of, with no Electron in it: the isolated-world half of the host's channel (which document the
+// preload is declared to run in is `integration-host-launch.ts`). Everything the page can call is a closure over state that stays in the isolated
 // world (T17); nothing here keeps a reference the page could reach. The page-facing half is integration-host-world.ts.
 import { AGENT_MODES, AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.js'
 import type { AgentMode, AgentPlanStep } from '../contracts/index.js'
@@ -12,6 +12,7 @@ import { MAX_STEP_DETAIL, fractionOf, lineOf } from '../protocols/resolution/pro
 import { toOrivonError } from './orivon-error.js'
 import type { HostTunnel, HostTunnelBridge } from './integration-host-tunnel.js'
 import type { StreamSource } from './surface/main-world-code-stream.js'
+import type { HostProvides } from './integration-host-launch.js'
 
 /** The slice of a `MessagePort` the host keeps. */
 export interface ChannelEnd {
@@ -30,42 +31,6 @@ const MAX_QUEUED = 64
 export const REQUEST_TIMEOUT_MS = USE_LIMITS.maxCallMs + 5_000
 /** A read of a stream the browser never answers ends after the longest it waits for an item, and a margin. */
 export const STREAM_READ_TIMEOUT_MS = USE_LIMITS.streamIdleMs + 5_000
-
-/** The address the launch argument names, or undefined when there is none. */
-export function declaredEntry (argv: readonly string[], prefix: string): string | undefined {
-  const argument = argv.find((candidate) => candidate.startsWith(prefix))
-  return argument === undefined ? undefined : argument.slice(prefix.length)
-}
-
-/** Whether this document is exactly the entry the host was declared to run; anything else gets no surface. */
-export function isDeclaredEntry (href: string, entry: string | undefined): boolean {
-  if (entry === undefined || entry === '') return false
-  try {
-    return new URL(entry).href === href
-  } catch {
-    return false
-  }
-}
-
-/** What the host may provide: each code its declaration provides, with the functions the official module defines for the groups the page answers (never a group the browser answers itself). */
-export type HostProvides = Readonly<Record<string, readonly string[]>>
-
-/** The provides the launch argument names; anything unreadable is nothing, so the host provides nothing. */
-export function declaredProvides (argv: readonly string[], prefix: string): HostProvides {
-  const text = declaredEntry(argv, prefix)
-  if (text === undefined) return {}
-  try {
-    const parsed: unknown = JSON.parse(text)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
-    const read: Record<string, readonly string[]> = Object.create(null) as Record<string, readonly string[]>
-    for (const [code, names] of Object.entries(parsed)) {
-      if (Array.isArray(names) && names.every((name) => typeof name === 'string')) read[code] = Object.freeze([...names as string[]])
-    }
-    return read
-  } catch {
-    return {}
-  }
-}
 
 const refusal = (code: OrivonErrorCode, message: string, platformCode?: string): ReturnType<typeof toOrivonError> => toOrivonError(code, platformCode === undefined ? { message } : { message, platformCode })
 

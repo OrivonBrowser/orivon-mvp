@@ -58,7 +58,7 @@ import type { ModelInputs } from './install-models.js'
 import { createRegistryProviders } from './registry-providers.js'
 import { firstAnswering } from './followed-code.js'
 import { protocolRowsOfContext } from '../verifier/protocol-trust.js'
-import { readerWordCounts } from '../verifier/reader-word.js'
+import { readerWordCounts, useReaderWordRule } from '../verifier/reader-word.js'
 import { sourceLevelOf } from '../verifier/source-level.js'
 import type { StandardsService } from './standards-service.js'
 
@@ -170,8 +170,11 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
       return pick?.kind === 'integration' && pick.origin === origin && typeof session === 'object' && session !== null && isDashboardSessionFor(session, origin)
     }
   }), { core: true })
+  // How the person's providers rate a reader: a page's `fetch`, the host's reads of a principal's code and the record of a grant are held to the one rule.
+  const readerCounts = readerCountsOf(ctx, integrationScores)
+  useReaderWordRule(readerCounts)
   // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
-  standards.providers.add(createDataFetchProvider(verifier, env, readerCountsOf(ctx, integrationScores)), { core: true })
+  standards.providers.add(createDataFetchProvider(verifier, env, readerCounts), { core: true })
   // The preview of a folder a site keeps is the browser's alone: a tab of its own, read from that site's space, never asked of an integration that declares IPFS_0_2.
   standards.providers.add(createIpfsPreviewProvider(env), { core: true })
   // Announcing a folder and naming it are the browser's alone too: the check before publishing and the person's yes come first, and no provider an integration adds can skip them.

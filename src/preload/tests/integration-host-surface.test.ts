@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createHostRuntime, declaredEntry, declaredProvides, isDeclaredEntry, REQUEST_TIMEOUT_MS } from '../integration-host-surface.js'
+import { declaredEntry, declaredProvides, isDeclaredEntry } from '../integration-host-launch.js'
+import { createHostRuntime, REQUEST_TIMEOUT_MS } from '../integration-host-surface.js'
 import type { ChannelEnd, HostBridge } from '../integration-host-surface.js'
 import { MAX_FAILURE_DETAIL } from '../../integrations/host-protocol.js'
 import type { FromIntegration } from '../../integrations/host-protocol.js'

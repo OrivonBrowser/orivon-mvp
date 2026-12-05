@@ -666,9 +666,9 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
   })
 
   it('marks a Swarm address, which cannot go through a tunnel, and no other Web3 name or address', async () => {
-    expect((await controllerWith(routesFor()).siteInfoFor('https://abc.bzz.orivon')).tunnel?.swarm).toBe(true)
-    expect((await controllerWith(routesFor()).siteInfoFor('https://vitalik.eth')).tunnel?.swarm).toBe(false)
-    expect((await controllerWith(routesFor()).siteInfoFor('https://abc.ipfs.orivon')).tunnel?.swarm).toBe(false)
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'bzz', followsNames: true, by: { row: 'p0123456789ab', name: 'Reader' } }]) // as the shell claims it once the protocol that reads it is installed
+    const marks = await Promise.all(['https://abc.bzz.orivon', 'https://vitalik.eth', 'https://abc.ipfs.orivon'].map(async (site) => (await controllerWith(routesFor()).siteInfoFor(site)).tunnel?.swarm)).finally(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+    expect(marks).toEqual([true, false, false])
   })
 
   it('has no switch for this computer, a local file or when routes are not running', async () => {

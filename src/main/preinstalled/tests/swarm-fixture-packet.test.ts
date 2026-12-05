@@ -3,7 +3,7 @@
 import { readFileSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { listSwarmNode } from '../../../../test/support/swarm-fixture.js'
+import { listSwarmNode } from '../../../../test/support/swarm-fixture.ts'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
 import { SWARM_API_PORT, SWARM_NODE_ID, SWARM_READER_ID } from '../../../packages/swarm/integration/declaration.js'
 import { SWARM_PACKET } from '../../../packages/swarm/listing.js'

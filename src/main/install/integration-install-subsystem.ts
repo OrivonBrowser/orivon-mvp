@@ -196,7 +196,7 @@ export const integrationInstallSubsystem: Subsystem = {
     })
     if (!await settledWithin(packets, PACKETS_LAUNCH_WAIT_MS)) console.warn('[preinstalled] the packages this browser carries are still being added: the start does not wait for them')
     await marked
-    void packets.then(markPending)
+    void packets.then(markPending).catch((error: unknown) => { console.error('[preinstalled] the namespaces still to add were not read:', error) })
     markStartup('packetsAdded')
     publishIntegrationInstall(ctx, { ...install, listedDeclarations: await listedDeclarations(listed.packets), rowCarries: rowCarriesOf() })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)

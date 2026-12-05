@@ -3,13 +3,14 @@
 // one that cannot be written leaves the sender as it was. No Electron.
 import { readFileSync } from 'node:fs'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { isPartition } from '../../integrations/host-protocol.js'
 import { MAX_HANDED, MAX_LEDGER_PRINCIPALS, MAX_OWED } from './forget-sender.js'
 import type { ForgetLedger, LedgerState } from './forget-sender.js'
 
 const VERSION = 1
 /** The longest principal a record may name: the one the host admits (`code-partitions.ts`). */
 const MAX_PRINCIPAL = 200
+/** A space as the browser stamps it (`verifierCodePartition`): the base64url of a SHA-256. Anything else in the file is not one, and is left out. */
+const STAMP = /^[A-Za-z0-9_-]{43}$/
 
 function recordsOf (value: unknown, limit: number): Record<string, string[]> {
   const records: Record<string, string[]> = {}
@@ -17,7 +18,7 @@ function recordsOf (value: unknown, limit: number): Record<string, string[]> {
   for (const [principal, spaces] of Object.entries(value)) {
     if (Object.keys(records).length >= MAX_LEDGER_PRINCIPALS) break
     if (principal.length === 0 || principal.length > MAX_PRINCIPAL || !Array.isArray(spaces)) continue
-    records[principal] = (spaces as unknown[]).filter(isPartition).slice(-limit)
+    records[principal] = (spaces as unknown[]).filter((space): space is string => typeof space === 'string' && STAMP.test(space)).slice(-limit)
   }
   return records
 }

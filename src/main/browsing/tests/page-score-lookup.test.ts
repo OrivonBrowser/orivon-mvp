@@ -8,12 +8,13 @@ import { bucketOf } from '../score-provider-client.js'
 import type { FetchedJson } from '../score-provider-client.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
+import { SWARM_PROTOCOL_DECLARATION } from '../../../packages/swarm/integration/declaration.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 
 const BASE = 'http://127.0.0.1:7860/score'
-// The package that serves ipfs:// has its rows in the registry, as in a running browser.
+// The packages that serve ipfs:// and bzz:// have their rows in the registry, as in a running browser.
 let release: (() => void) | undefined
-beforeEach(() => { release = claimPackageSchemes(IPFS_DECLARATION) })
+beforeEach(() => { release = claimPackageSchemes(IPFS_DECLARATION, SWARM_PROTOCOL_DECLARATION) })
 afterEach(() => { release?.() })
 
 const CID = 'bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q'
