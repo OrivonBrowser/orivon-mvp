@@ -80,7 +80,7 @@ describe('adding an integration that declares ports its page listens on', () => 
     for (const range of ['9099', '9111', '9000-9099', '9111-9200', '24451']) {
       const { made, run } = install([listening('demo', 'Demo listener', range)], [first])
       expect(await run(), range).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#demo`] })
-      expect(heldOnly(made).sort()).toEqual([`${OTHER_ORIGIN}#first`, `${ORIGIN}#demo`].sort())
+      expect([...heldOnly(made)].sort()).toEqual([`${OTHER_ORIGIN}#first`, `${ORIGIN}#demo`].sort())
     }
     const none = install([{ type: 'name-resolution', id: 'demo', name: 'Demo', namespaces: ['.sol'], entry: 'resolver.html' } as Integration], [first])
     expect(await none.run()).toMatchObject({ outcome: 'installed' })
