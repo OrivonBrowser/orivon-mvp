@@ -61,7 +61,9 @@ export function answersOthers (declaration: Integration, view: Pick<StandardRegi
  * party defines, any group of the `account` section (what a signature or a decryption reveals, such as the address, reaches every site the integration answers later, and
  * the sheet names the integration or the one site that called, never those), and a code the browser holds no definition of. The `payments` section stays allowed, each
  * payment confirmed on a sheet, and so does a group the browser answers itself that pays from the calling site's address (the plan of storage transactions, which the browser
- * pays only for a call a site started). A declaration that declares a network is refused every code that reaches keys instead.
+ * pays only for a call a site started). A group of the `write` section that signs from the caller's own address (`ETH_0_1`'s `series`) passes this verdict with no site rule: no profile
+ * of the code lists it alone, so a profile of its own for it must also give its call the site rule (`SessionOptions.forSite`). A declaration that declares a network is refused every
+ * code that reaches keys instead.
  */
 function standingKnowledge (type: Integration['type'], uses: readonly PlannedUse[], view: Pick<StandardRegistryView, 'lookup'>): readonly UseRefusal[] {
   return uses.flatMap((use): UseRefusal[] => {
