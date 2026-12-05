@@ -91,7 +91,7 @@ function reachVerdicts (declaration: Integration, uses: readonly PlannedUse[], v
   const tab = reachesTab(declaration, view)
   const keyUses = (): readonly UseRefusal[] => uses.filter((use) => use.reachesKeys || !use.defined).map((use) => ({ code: use.code, refusal: use.defined ? egressKeys(type, use.code) : unknownReach(type, use.code) }))
   if (!SECRET_HOLDERS.has(type)) {
-    const network = declared || tab ? keyUses() : answersOthers(declaration, view) ? standingKnowledge(type, uses, view) : []
+    const network = declared ? keyUses() : tab || answersOthers(declaration, view) ? standingKnowledge(type, uses, view) : []
     return [...network, ...(declared || REACH_CLASS_BY_TYPE[type] === 'open' ? [] : keysBesideDataOut(type, uses))]
   }
   return [...(declared || tab ? keyUses() : []), ...uses.flatMap((use): UseRefusal[] => {

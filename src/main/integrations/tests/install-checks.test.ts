@@ -404,15 +404,16 @@ describe('an integration whose output a tab loads', () => {
   const CONFIRMED_CODES = ['ETH_0_1_PLAN', 'SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth']
   const KEY_CODES = [...ADDRESS_CODES, ...CONFIRMED_CODES]
 
-  it('refuses a protocol that declares no network every code that reaches keys or payments, in the words of the type', () => {
-    for (const code of KEY_CODES) expect(refusedFor(protocol(code)), code).toEqual(['egress-keys'])
+  it('refuses a protocol that declares no network every code that gives it standing knowledge of an address, in the words of the type', () => {
+    for (const code of ADDRESS_CODES) expect(refusedFor(protocol(code)), code).toEqual(['egress-keys'])
+    for (const code of CONFIRMED_CODES) expect(refusedFor(protocol(code)), code).toEqual([])
     expect(checkDeclaration(protocol('ETH_0_1'), CTX).find((refusal) => refusal.code === 'egress-keys')?.words).toBe('A protocol cannot use your keys or payments (ETH_0_1).')
     expect(refusedFor(protocol('ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1'))).toEqual([])
   })
 
   it('refuses the same to a name resolver, and to a node that answers reads of IPFS, Swarm or EthFS, whose answers decide what a tab loads', () => {
     const resolvers = [resolverDeclaration('r', ['fix']), { ...resolverDeclaration('r', ['fix']), codes: ['NAMES_0_3'] } as Integration]
-    for (const resolver of resolvers) for (const code of KEY_CODES) expect(refusedFor(withUses(resolver, code)), code).toEqual(['egress-keys'])
+    for (const resolver of resolvers) for (const code of ADDRESS_CODES) expect(refusedFor(withUses(resolver, code)), code).toEqual(['egress-keys'])
     for (const provided of ['IPFS_0_1', 'IPFS_0_2', 'SWARM_0_1', 'SWARM_0_2', 'ETHFS_0_1']) {
       for (const code of ['ETH_0_1', 'NOSTR_0_1']) expect(refusedFor(withUses(nodeDeclaration('n', [provided]), code)), `${provided} ${code}`).toEqual(['egress-keys'])
     }
@@ -425,6 +426,12 @@ describe('an integration whose output a tab loads', () => {
 
   it('lets a tunnel, which provides nothing, use the wallet\'s codes', () => {
     for (const code of KEY_CODES) expect(refusedFor(withUses<Integration>({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] }, code)), code).toEqual([])
+  })
+
+  it('lets the storage node the browser pairs with the wallet pay for its writes from the calling site\'s address, and refuses it the address itself', () => {
+    const writer = (...uses: string[]): Integration => withUses(nodeDeclaration('n', ['ETHFS_0_1']), ...uses)
+    expect(refusedFor(writer('ETH_NET_0_1_READONLY', 'ETH_0_1_PLAN'))).toEqual([])
+    expect(refusedFor(writer('ETH_NET_0_1_READONLY', 'ETH_0_1'))).toEqual(['egress-keys'])
   })
 
   it('lets one that reads through the codes that reach no key use them, whatever it provides', () => {
