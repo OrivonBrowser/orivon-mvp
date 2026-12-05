@@ -3,7 +3,7 @@
 // feeds a person followed is browsing history, and no retirement reaches an entry that belongs to no space. The page sees only opaque stamps, so it cannot count spaces for each site: a space the browser never
 // retires (its stamp was handed past what the sender remembers) ages out, the row written longest ago first, once the rows are past a bound that is far past what one person's sites come to, and the floors in all the rows
 // are bounded too, the fullest row losing its oldest floors first, so a site that follows few feeds keeps all of them until every site's row is as full. The bound on rows is the order of the keeps the browser holds for one
-// integration (65,536 stamps), and the floors it allows are what 16 MiB of rows hold at 128 bytes each. A party whose calls carry that many spaces (a call carries the space of the page that makes it, a tab load the space of its site) can still push the oldest rows out: the first line of the log says so, once for each run, in counts.
+// integration (65,536 stamps), and the floors it allows are what 16 MiB of rows hold at 128 bytes each. A party whose calls carry that many spaces (a call carries the space of the page that makes it, a tab load the space of its origin) can still push the oldest rows out: the first line of the log says so, once for each run, in counts.
 // A feed is never read without its floor: a floor that cannot be read (the database does not open, a row does not read) makes `highest` reject as unavailable, nothing is remembered of the failure, and the next read tries again.
 // The node's page shares the database: every answer for a space is the higher of the floors this page holds and the row read at that moment (unavailable when the row cannot be read), the floors the other page saved are taken into the
 // ones this page holds when this page raises one, and a space whose raised floors no write has committed is never let go of from memory.
@@ -36,7 +36,7 @@ export const MAX_INDEXED_FLOORS = 131_072
 const TROUBLE = {
   opened: 'the database could not be opened, so a feed whose floor is not held in memory is not read (unavailable) until it can be',
   read: 'a row could not be read, so a feed of that space is not read (unavailable) until it can be',
-  written: 'a row could not be written, so the floors raised since are held in memory for the run only',
+  written: 'a row could not be written, so the floors raised for it are kept in memory, its space is held open, and they are written again with the next floor raised for the space',
   removed: 'a delete of rows did not commit, so the rows stay until a later delete reaches them',
   unwritten: 'the floors raised in as many spaces as are held could not be written, so a space that is not held open is not read (unavailable) until they are'
 } as const
@@ -63,7 +63,7 @@ export function memoryFeedIndexes (): FeedIndexStore {
 export interface PartitionedFeedIndexes {
   /**
    * The store of `space`: its indexes alone, and none of another's. `highest` answers with a promise for the higher of the floor this page holds and the one the row of the space holds now, so it is never below a floor the
-   * other page committed, and the promise rejects as `unavailable` when the row cannot be read: a feed is not read from zero. A `record` that cannot be written leaves the floors held in memory raised for the run.
+   * other page committed, and the promise rejects as `unavailable` when the row cannot be read: a feed is not read from zero. A `record` that cannot be written leaves the floor in memory, and its space held open, until a write of it commits.
    */
   readonly of: (space: string) => FeedIndexStore
   /**
@@ -95,7 +95,7 @@ export interface FloorOptions {
 /**
  * The indexes of each space as a row of the database `options.name`, at most `bounds.spaces` rows and `bounds.floors` floors in them, taking in what the old store kept in `legacy` (the page's `localStorage`)
  * once. A retired space's store keeps nothing from then on: the browser never names a retired space again. A row written past the bound takes the place of the one written longest ago: what the browser never retires ages out here.
- * A store that cannot be opened or written keeps its floors for the run only, as far as the spaces held open reach; one that cannot be read answers no floor at all, never an empty one.
+ * A floor that cannot be written is kept in memory, its space held open, until a write of it commits; a store that cannot be read answers no floor at all, never an empty one.
  */
 export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOptions = {}): PartitionedFeedIndexes {
   const bounds = { spaces: options.bounds?.spaces ?? MAX_INDEXED_SPACES, floors: options.bounds?.floors ?? MAX_INDEXED_FLOORS }
@@ -244,7 +244,7 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       })
   }
 
-  /** Takes the floors `row` holds into the floors held open, each at the higher index, so a floor another page of the origin saved is never missed by this page's answers. */
+  /** Takes the floors `row` holds into `floors`, each at the higher index: what a read answers is then never below the row as it was read, and a floor this page raised is never lowered by an older row. */
   const takeIn = (floors: Map<string, bigint>, row: ReadonlyMap<string, bigint>): void => {
     for (const [feed, index] of row) {
       const current = floors.get(feed)

@@ -448,7 +448,7 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
       writing.mockRestore()
     }
     expect(lines).toHaveLength(1)
-    expect(lines[0]).toMatch(/a row could not be written/)
+    expect(lines[0]).toMatch(/a row could not be written, so the floors raised for it are kept in memory, its space is held open/)
     expect(await store.highest(OWNER, TOPIC)).toBe(6n)
   })
 
