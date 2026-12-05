@@ -191,7 +191,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         groups: groupsProvided(provided, standards.view),
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
-        ...(partitionOf === undefined ? {} : { partitionOf: unowedPartitionOf(partitionOf, forgets.owes, (line) => { log(line, 'warn') }), handed: (who: Principal, space: string, call: { readonly code: string, readonly writes: boolean }) => { forgets.handed(who, space, keepsThrough(call)) } }),
+        ...(partitionOf === undefined ? {} : { partitionOf: unowedPartitionOf(partitionOf, forgets.owes, (line) => { log(line) }), handed: (who: Principal, space: string, call: { readonly code: string, readonly writes: boolean }) => { forgets.handed(who, space, keepsThrough(call)) } }),
         ...checkFor(ctx, entry, declaration),
         registry: standards.view,
         strike: (who, reason) => { strike(who, reason) }

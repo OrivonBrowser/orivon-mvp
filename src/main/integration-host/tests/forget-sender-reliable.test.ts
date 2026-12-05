@@ -149,7 +149,7 @@ describe('writing the stamps down', () => {
     const path = fresh()
     const inner = fileLedger(path)
     let wholes = 0
-    const sender = createForgetSender({ load: inner.load, save: (state) => { wholes++; inner.save(state) }, note: inner.note })
+    const sender = createForgetSender({ load: inner.load, save: (state) => { wholes++; inner.save(state) }, ...(inner.note === undefined ? {} : { note: inner.note }) })
     for (let at = 0; at <= COMPACT_AFTER; at++) sender.handed(IPFS, stamp(at))
     expect(wholes).toBe(1)
     expect(readFileSync(path, 'utf8').split('\n').filter((line) => line.length > 0).length).toBeLessThan(COMPACT_AFTER)

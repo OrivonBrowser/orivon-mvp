@@ -26,8 +26,7 @@ const MAX_FUNCTIONS = 64
 const MAX_CODE_LENGTH = 128
 /** Messages held for a port that has not arrived yet; past this a request is refused. */
 const MAX_QUEUED = 64
-/** The most partitions of `forget` messages held until the page registers `onForget`. */
-const MAX_HELD_FORGET_PARTITIONS = 4096
+const MAX_HELD_FORGET_PARTITIONS = 4096 // partitions of `forget` messages held until the page registers `onForget`
 /** A request the browser never answers (a lost message) ends after the longest call it may take, and a margin. */
 export const REQUEST_TIMEOUT_MS = USE_LIMITS.maxCallMs + 5_000
 /** A read of a stream the browser never answers ends after the longest it waits for an item, and a margin. */
@@ -369,8 +368,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       while (heldForgets.reduce((sum, held) => sum + held.partitions.length, 0) > MAX_HELD_FORGET_PARTITIONS) heldForgets.shift()
       return
     }
-    // The browser is told the handler received them, which is all it can be told: what the handler then does is the page's own.
-    try { forgetting(Object.freeze([...message.partitions])) } catch { /* a handler that throws is not the browser's to hear of */ }
+    try { forgetting(Object.freeze([...message.partitions])) } catch { /* the page's own: the browser is told only that the handler received them */ }
     try { post({ type: 'forgot', id: message.id }) } catch { /* the port is gone */ }
   }
   const bridge: HostBridge = {
