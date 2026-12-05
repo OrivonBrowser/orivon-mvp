@@ -12,6 +12,8 @@
 When an installed protocol declares a record type as its `identity` (the IPFS or Swarm content ids its addresses stand for), the identity its rows report for content of that type counts as the check of the bytes,
 as the identity a row reports for Arweave, torrent or EthFS content already does. It counts as that integration's word and no more: the walk names the row on the answer (`ServedFrom.checkedBy`), and a page's
 trust is held to the lowest of that row's rating and the other limits the page has. A reader nobody has rated lends Level 2, one rated Level 1 lends Level 1, one rated Level 4 lends its whole level.
+The same holds for a typed address (`ipfs://<cid>`): the walk of the person's rows names the row, and only when the identity it reported is the one the address itself names (the address is the value of an identifier form the
+record type fixes by the record, `checkAddressReport`). A row that reported none, or another identity, leaves the page not checked.
 
 ## Context
 
