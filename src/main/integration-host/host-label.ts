@@ -1,6 +1,6 @@
 // How a log line names the principal of a host. A principal of an integration holds the origin of the site that offered it (`integration:<origin>#<id>`), and in a private session the
-// origin is a site the person visited, which no line of that session's log may carry: there a host is its kind and a short hash that holds for this run, so two lines about one host
-// still say they are about one, and nothing says whose it is. Elsewhere the principal is the line's own, as the row the person sees is found by it. No Electron.
+// origin is a site the person visited, which no line of that session's log may carry in a principal: there a host is its kind and a short hash that holds for this run, so two lines about one host
+// still say they are about one, and nothing says whose it is. `hideSite` also removes the exact origin from a text, and leaves any other address a text quotes. Elsewhere the principal is the line's own, as the row the person sees is found by it. No Electron.
 import { createHash, randomBytes } from 'node:crypto'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
