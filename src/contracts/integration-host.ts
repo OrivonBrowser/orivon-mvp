@@ -322,7 +322,7 @@ export interface OrivonIntegrationHost {
    * `cleared` is true, and `partitions` is empty, when the person cleared the data the browser keeps about the sites they visited: the browser replaced what every stamp is made with, so every
    * stamp it ever gave is retired, the ones it still names and the ones it does not. Drop everything kept per site, whatever its stamp, and keep what the integration holds on its own account.
    * It is told to every host the browser holds a record of: an integration it still holds a stamp of, a host that runs, a host owed something, and an integration's instances on a tunnel's route. An
-   * integration the browser holds no record of (every stamp it was handed was retired, it has had no instance on a tunnel's route and its host does not run) is not told. A host that sleeps hears it
+   * integration the browser holds no record of (every stamp it was handed was retired, it has had no instance on a tunnel's route and its host does not run) is not told, and neither is an integration the browser evicted from its record (past 1,024 of them), one whose record it failed to write down, or one whose oldest stamps it trimmed and whose remaining ones were all retired: each may hold data under stamps the browser let go of. A host that sleeps hears it
    * when it next starts, before any call. The stamps the browser holds a record of reach the handler in the calls before the clear, but a host that slept through more of them than the browser keeps for
    * one host is told the clear alone, which names none: a handler that ignores `cleared` can miss stamps.
    *

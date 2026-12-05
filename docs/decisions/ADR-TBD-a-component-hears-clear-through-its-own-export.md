@@ -1,6 +1,6 @@
 # ADR-TBD: A component hears Clear through an export of its own
 
-- **Status:** proposed (provisional: the owner's call is open in `docs/open-questions.md` as Q-COMPONENT-CLEAR; the host side lands with the shim change it needs)
+- **Status:** proposed (provisional: the owner settles it; a new export keeps what is built working, and wiping a component's storage at Clear is the alternative the owner may choose)
 - **Date:** 2026-12-05
 - **Type:** architecture (contracts)
 - **Decided by:** AI recommendation, taken as provisional until the owner answers
@@ -14,9 +14,10 @@ component built against it keeps working.
 
 A component that exports `clearing` is called at Clear, once, with no arguments, before any call it serves afterwards, and
 again at its next start if it did not return. It drops everything it kept for any site, whatever the stamp, and keeps what
-it holds on its own account. A component that does not export it is told every stamp the browser holds a record of, one
-batch at a time, through `forgetting`, as a Delete tells them, and it cannot be told the stamps the browser lost or trimmed.
-The browser says so on the integration's row.
+it holds on its own account. A component that does not export it is told every stamp it was handed that the browser still holds a record of, and every
+one its host document was handed since it started, 64 at a time, through `forgetting`, as a Delete tells them. It cannot be
+told a stamp the browser lost or trimmed, and a host that sleeps through a Clear with more stamps than the browser keeps
+owed for one host is told the clear alone. The integration's row says so.
 
 The browser never wipes a component's own files at Clear.
 
@@ -46,11 +47,15 @@ exporting it. The component is the only party that knows which of its data is pe
 ## Consequences
 
 - A public contract grows: SDK copies of the WIT (`@orivon/integration`) take the new interface at the next sync.
-- A component that wants a complete Clear must be rebuilt against `integration-with-clearing`.
-- The host side belongs to the component host of `@orivon/shim` (its Worker calls the export) and to
-  `src/preload/integration-host-component.ts` (it registers `onForget` and settles the browser's ack on the call's return).
-  Until both land, no component hears either.
-- The row's note that stamps the browser lost are not told to a component without the export is owed, with the host side.
+- A component that wants a complete Clear must be rebuilt against `integration-with-clearing`, with its `forget` and `clear`
+  functions transpiled as asynchronous (`--async-exports`), since the Worker calls them as it calls `provider.call`.
+- The host side is the component host of `@orivon/shim` (its Worker calls the export, one entry at a time, and a running
+  background instance is stopped for the erasure and started again after it) and `src/preload/component-forgetting.ts` (it
+  registers `onForget` and settles the browser's ack on the call's return). A failure acknowledges nothing, so the stamps stay owed.
+- The package stays `orivon:integration@0.1.0`: a component's imports and exports are matched by their versioned name, so a
+  new interface in the same version is read by name where it exists and never reached where it does not, while a new
+  package version would stop every built component matching.
+- A component is handed no stamp unless the host passes `call-context.partition` to it, which the shim's Worker does not do in this build.
 
 ## Reversibility
 
