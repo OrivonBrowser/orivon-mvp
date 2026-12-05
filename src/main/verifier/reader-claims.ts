@@ -1,42 +1,65 @@
-// What main believes of the providers the verifier host says a name was proved through. The host is a process main treats as one that may lie, and `provedBy` on a record or
-// an address answer is its word of which providers a name resolver's own reads went through: it is the one place those providers' ratings reach a page's level. Main
-// holds the word it gave the host itself, at each reply to a resolver's call (`createRepliedReaders`), and a `provedBy` that names a provider main gave no reply for, on the name it
-// was asked about, is held as the provider nobody can name (`UNNAMED_READER`), which is rated as no provider is. A host that names its resolver's real readers loses nothing.
+// What main believes of the providers the verifier host says a name was proved through, and of the row that gave the name's records. The host is a process main treats as one that may lie, and
+// `provedBy` on a record or an address answer is its word of which providers a name resolver's own reads went through: it is how those providers' ratings reach a page's level (a chain step's
+// `answeredBy` is the host's word of a node it read itself, and is checked for form only). Main holds the word it gave the host itself, at each reply to a resolver's call
+// (`createRepliedReaders`), per name and per row of the person's order that answered it. A `provedBy` that names a provider main gave no reply for, on the name it was asked about, is held as the
+// provider nobody can name (`UNNAMED_READER`), which is rated as no provider is; so is the `provedBy` of a record whose mount names no row, or a row main gave no reply for on that name, since the
+// row alone says whose rating the page is held to. A host that names the real row and readers of its resolver loses nothing while main keeps its name; past `MAX_REPLIED_NAMES` names the
+// oldest is forgotten and its page is held lower, never higher.
 
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import { UNNAMED_READER } from '../../protocols/verifier-host/protocol.js'
 import type { HostRequest, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
-/** The most names whose readers are kept: a name past it is read as one main replied nothing for, which holds its page lower and never higher. */
-const MAX_NAMES = 1024
+/** The most names whose replies are kept: a name past it is read as one main replied nothing for, which holds its page lower and never higher. */
+export const MAX_REPLIED_NAMES = 1024
 
-/** The handles main replied with to the calls to name resolvers about a name, since the host was started. */
+/** What main replied to the calls to name resolvers, since the host was started. */
 export interface RepliedReaders {
-  /** Notes the handles of the reply to a call about `name`; a reply that named none notes nothing. */
-  readonly note: (name: string, handles: readonly string[]) => void
-  /** The handles main replied with for `name`; undefined when it replied with none. */
-  readonly of: (name: string) => ReadonlySet<string> | undefined
+  /** Notes that the row of the person's order that `row` is the handle of answered a call about `name`, with the handles of the providers the reply named (none when it named none). */
+  readonly note: (name: string, row: string, handles: readonly string[]) => void
+  /**
+   * The handles main replied with for `name` over the row `row`, empty when the reply named none; undefined when main gave that row no reply for the name. With no `row`, the handles of
+   * every row that answered the name (an address outcome carries no row), undefined when none did.
+   */
+  readonly of: (name: string, row?: string) => ReadonlySet<string> | undefined
+  /** Whether a name has left for the bound since the host started: a name main has no reply for may be one of them. */
+  readonly bounded: () => boolean
   /** The host is gone: nothing a later one says is judged by what main said to this one. */
   readonly clear: () => void
 }
 
+/** What a host's reply is held to: `of` and `bounded` of `RepliedReaders`. */
+export type RepliedClaims = Pick<RepliedReaders, 'of' | 'bounded'>
+
+/** Nothing: every claim of the host is held. */
+export const NO_REPLIES: RepliedClaims = { of: () => undefined, bounded: () => false }
+
 export function createRepliedReaders (): RepliedReaders {
-  const byName = new Map<string, Set<string>>()
+  const byName = new Map<string, Map<string, Set<string>>>()
+  let reachedBound = false
   return {
-    note (name, handles) {
-      if (handles.length === 0) return
-      const held = byName.get(name) ?? new Set<string>()
+    note (name, row, handles) {
+      const rows = byName.get(name) ?? new Map<string, Set<string>>()
+      const held = rows.get(row) ?? new Set<string>()
+      for (const handle of handles) held.add(handle)
+      rows.set(row, held)
       // Deleted and set again, so that the name asked about last is the last to leave.
       byName.delete(name)
-      for (const handle of handles) held.add(handle)
-      byName.set(name, held)
-      if (byName.size > MAX_NAMES) {
+      byName.set(name, rows)
+      if (byName.size > MAX_REPLIED_NAMES) {
         const oldest = byName.keys().next()
         if (oldest.done !== true) byName.delete(oldest.value)
+        reachedBound = true
       }
     },
-    of: (name) => byName.get(name),
-    clear: () => { byName.clear() }
+    of (name, row) {
+      const rows = byName.get(name)
+      if (rows === undefined) return undefined
+      if (row !== undefined) return rows.get(row)
+      return new Set([...rows.values()].flatMap((handles) => [...handles]))
+    },
+    bounded: () => reachedBound,
+    clear: () => { byName.clear(); reachedBound = false }
   }
 }
 
@@ -48,15 +71,18 @@ export function nameAskedOf (request: HostRequest): string | undefined {
 /** The form of a handle and no more of it: its first letter and as many placeholders as it has other characters, for a log line that names no provider. */
 export const handleForm = (handle: string): string => `${handle.slice(0, 1)}${'x'.repeat(handle.length - 1)}`
 
-/** What a request that names its reader is answered with: the handles the host named that main gave no reply for. */
-export type UnrepliedSaid = (handle: string) => void
+/** Why a claim of the host was held: a handle main gave no reply for, or a record credited to no row main replied for. `bounded`: main keeps no reply for the name because it forgot names, so the host may be truthful. */
+export type Unreplied = { readonly kind: 'handle', readonly handle: string, readonly bounded: boolean } | { readonly kind: 'row', readonly bounded: boolean }
+
+/** Told each claim of the host that was held, so main can log it once. */
+export type UnrepliedSaid = (what: Unreplied) => void
 
 /** `handles` with each one main gave no reply for, on this name, replaced by the provider nobody can name, and none listed twice. */
-function held (handles: readonly string[], replied: ReadonlySet<string> | undefined, said: UnrepliedSaid): readonly string[] {
+function held (handles: readonly string[], replied: ReadonlySet<string> | undefined, bounded: boolean, said: UnrepliedSaid): readonly string[] {
   const kept = new Set<string>()
   for (const handle of handles) {
     if (replied?.has(handle) === true) { kept.add(handle); continue }
-    said(handle)
+    said({ kind: 'handle', handle, bounded: bounded && replied === undefined })
     kept.add(UNNAMED_READER)
   }
   return [...kept]
@@ -64,13 +90,26 @@ function held (handles: readonly string[], replied: ReadonlySet<string> | undefi
 
 const sameList = (one: readonly string[], other: readonly string[]): boolean => one.length === other.length && one.every((handle, at) => handle === other[at])
 
-/** The mount with the `provedBy` of each record a name resolver gave held to what main replied with; the same object when none changes. */
-function mountHeld (mount: SiteProvenance, replied: ReadonlySet<string> | undefined, said: UnrepliedSaid): SiteProvenance {
+/**
+ * The mount with the `provedBy` of each record a name resolver gave held to what main replied with; the same object when none changes. A record of a mount that names no row, or a row main gave
+ * no reply for on this name, is held to the provider nobody can name whether or not it names a provider: the row is what a page's rating is borrowed from.
+ */
+function mountHeld (mount: SiteProvenance, name: string, claims: RepliedClaims, said: UnrepliedSaid): SiteProvenance {
+  const replied = mount.nameRow === undefined ? undefined : claims.of(name, mount.nameRow)
+  const bounded = claims.bounded()
   let changed = false
   const pointers = mount.pointers.map((step) => {
-    if (step.step !== 'contenthash' || step.provenance.via !== 'integration' || step.provenance.provedBy === undefined) return step
-    const provedBy = held(step.provenance.provedBy, replied, said)
-    if (sameList(provedBy, step.provenance.provedBy)) return step
+    if (step.step !== 'contenthash' || step.provenance.via !== 'integration') return step
+    const given = step.provenance.provedBy
+    if (replied === undefined) {
+      if (given !== undefined && sameList(given, [UNNAMED_READER])) return step
+      said({ kind: 'row', bounded: bounded && mount.nameRow !== undefined })
+      changed = true
+      return { ...step, provenance: { ...step.provenance, provedBy: [UNNAMED_READER] } }
+    }
+    if (given === undefined) return step
+    const provedBy = held(given, replied, bounded, said)
+    if (sameList(provedBy, given)) return step
     changed = true
     return { ...step, provenance: { ...step.provenance, provedBy } }
   })
@@ -78,18 +117,17 @@ function mountHeld (mount: SiteProvenance, replied: ReadonlySet<string> | undefi
 }
 
 /**
- * The reply of the host to `request`, with the `provedBy` it names held to the readers main replied with for the name the request asks about (`nameAskedOf`). The reply of any
- * other kind, and a reply that names none, are returned as they are. `said` is told each handle that was held, so main can log it once.
+ * The reply of the host to `request`, with the `provedBy` it names held to what main replied with for the name the request asks about (`nameAskedOf`), and for the row the mount names. The reply
+ * of any other kind, and an address outcome that names none, are returned as they are. An outcome carries no row, so it is held to the readers of every row that answered the name.
  */
-export function heldToReplied<T> (request: HostRequest, value: T, repliedOf: (name: string) => ReadonlySet<string> | undefined, said: UnrepliedSaid): T {
+export function heldToReplied<T> (request: HostRequest, value: T, claims: RepliedClaims, said: UnrepliedSaid): T {
   const name = nameAskedOf(request)
   if (name === undefined || typeof value !== 'object' || value === null) return value
-  const replied = repliedOf(name)
   if (request.kind === 'name-outcome') {
     const outcome = value as unknown as NameOutcome
     if (outcome.kind !== 'address' || outcome.provedBy === undefined) return value
-    const provedBy = held(outcome.provedBy, replied, said)
+    const provedBy = held(outcome.provedBy, claims.of(name), claims.bounded(), said)
     return (sameList(provedBy, outcome.provedBy) ? value : { ...outcome, provedBy }) as unknown as T
   }
-  return mountHeld(value as unknown as SiteProvenance, replied, said) as unknown as T
+  return mountHeld(value as unknown as SiteProvenance, name, claims, said) as unknown as T
 }

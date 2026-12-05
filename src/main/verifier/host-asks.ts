@@ -21,6 +21,7 @@ import { nameGroupsOf } from './name-router-feed.js'
 import type { NameRouterSource } from './name-router-feed.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
 import { createRepliedReaders } from './reader-claims.js'
+import type { RepliedClaims } from './reader-claims.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
@@ -41,7 +42,7 @@ export interface HostAsks {
   /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered through `reply` unless the host that asked has been replaced meanwhile), a call to an Ethereum node or an installed name resolver, a test network's light client's ask for a checkpoint, the host no longer waits for a call; and the names a record may be credited to. */
   events: (reply: (message: ToHost) => void) => {
     integrationNames: () => ReadonlySet<string>
-    repliedReaders: (name: string) => ReadonlySet<string> | undefined
+    repliedReaders: RepliedClaims
     codeWait: (wait: CodeWait) => void
     codeCall: (call: CodeCall) => void
     codeCancel: (id: number) => void
@@ -122,7 +123,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     nameResolvers,
     events: (reply) => ({
       integrationNames: nameResolvers.names,
-      repliedReaders: readers.of,
+      repliedReaders: { of: readers.of, bounded: readers.bounded },
       codeWait: (wait) => { waits.note(wait) },
       codeCall: (call) => { calls.answer(call) },
       codeCancel: (id) => { calls.cancel(id) },

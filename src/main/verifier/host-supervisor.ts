@@ -6,7 +6,8 @@ import type { FetchRoute, FromHost, HostConfig, HostReplies, HostRequest, LightC
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
 import { copyOfLoadSteps } from './load-steps-check.js'
-import { handleForm, heldToReplied } from './reader-claims.js'
+import { MAX_REPLIED_NAMES, NO_REPLIES, handleForm, heldToReplied } from './reader-claims.js'
+import type { RepliedClaims, Unreplied } from './reader-claims.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { HostProcess, ProcessDeps, ProcessEvents } from './process-supervisor.js'
 
@@ -47,8 +48,8 @@ export interface SupervisorEvents extends ProcessEvents {
   checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
   /** The names main last gave the host's name resolvers: a record is credited only to one of them. Absent: none, so none is. */
   integrationNames?: () => ReadonlySet<string>
-  /** The handles main replied with to the calls to name resolvers about a name, since the host started: a `provedBy` of the host's naming another is held as the provider nobody rated. Absent: none, so none is. */
-  repliedReaders?: (name: string) => ReadonlySet<string> | undefined
+  /** What main replied to the calls to name resolvers, per name and row, since the host started: a `provedBy` of the host's naming a provider it did not reply with, and a record it credits to a row main did not reply for, are held as the provider nobody rated. Absent: none, so none is. */
+  repliedReaders?: RepliedClaims
   /** The host hands the shell a request for a host the shell serves, or says it wrote some of the answer, or that the client left. */
   relay?: (message: RelayFromHost) => void
   /** The host asks for the addresses of a name as the name relay finds them, and waits for `address-answer`. */
@@ -93,18 +94,28 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
     console.error('[verifier] dropped a malformed load-progress message from the verifier host; the ones after it are dropped without a line')
   }
 
-  /** Whether a provider main gave no reply for was said in the log since the host started. */
-  private unrepliedSaid = false
+  /** Which kinds of held claim were said in the log since the host started: one line of each, so a host that gets it wrong fills no log. */
+  private readonly unrepliedSaid = new Set<'handle' | 'row' | 'bounded'>()
 
-  /** Says once for each host that it named a provider main gave no reply for: the principal main answered as and the form of the handle, never a name or a site. */
-  private readonly saidUnreplied = (handle: string): void => {
-    if (this.unrepliedSaid) return
-    this.unrepliedSaid = true
-    console.error(`[verifier] the host named a provider that no reply of main to internal:verifier named, a handle of the form ${handleForm(handle)}; the page is held as proved by a provider nobody rated`)
+  /**
+   * Says once for each host, and for each kind, that a claim of it was held: the principal main answered as and the form of a handle, never a name or a site. A claim held because main keeps the replies of
+   * a bounded number of names only is said as that and never as the host's lie: the host may be truthful.
+   */
+  private readonly saidUnreplied = (what: Unreplied): void => {
+    const kind = what.bounded ? 'bounded' : what.kind
+    if (this.unrepliedSaid.has(kind)) return
+    this.unrepliedSaid.add(kind)
+    if (what.bounded) {
+      console.error(`[verifier] main keeps what it replied to internal:verifier for the last ${String(MAX_REPLIED_NAMES)} names only, and the host asked about more since it started, so a page the host says was proved through providers is held as proved by a provider nobody rated; this does not say the host lied`)
+    } else if (what.kind === 'row') {
+      console.error('[verifier] the host credited a record to no name resolver row, or to one that no reply of main to internal:verifier answered for that name; the page is held as proved by a provider nobody rated')
+    } else {
+      console.error(`[verifier] the host named a provider that no reply of main to internal:verifier named, a handle of the form ${handleForm(what.handle)}; the page is held as proved by a provider nobody rated`)
+    }
   }
 
   protected override abandon (reason: string): void {
-    this.unrepliedSaid = false
+    this.unrepliedSaid.clear()
     this.deps.events.abandoned?.()
     for (const [id, pending] of this.pending) {
       this.pending.delete(id)
@@ -208,7 +219,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
           pending.reject(new Error(`the verifier host answered ${pending.kind} with a record from a resolver that is not installed`))
           break
         }
-        pending.resolve(heldToReplied(pending.request, message.value, events.repliedReaders ?? (() => undefined), this.saidUnreplied))
+        pending.resolve(heldToReplied(pending.request, message.value, events.repliedReaders ?? NO_REPLIES, this.saidUnreplied))
       }
     }
   }
