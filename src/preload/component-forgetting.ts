@@ -1,6 +1,7 @@
 // What a component's host document does with the stamps the browser retired (`onForget`): it tells the component's Worker through the component host, and the browser stops owing them only
 // when the promise this returns fulfils, which is once the component's export has returned. A failure rejects, so the stamps stay owed and are told again. When the component cannot be told
-// all of them (it has no `forgetting` or `clearing` export), one line of counts says so, for the report a person sends; the row of an integration that works shows no note of it. No Electron.
+// all of them (it has no `forgetting` or `clearing` export), one line of counts says so, for the report a person sends, however many retirements the browser sent together: a Clear is up to 64
+// messages and the clear, and writes one line. The row of an integration that works shows no note of it. No Electron.
 import type { ComponentHost } from '@orivon/shim/worker/integration-component-host.js'
 
 /** The most stamps remembered as handed to the component: the oldest is let go of past it, and one let go of is not told to a component with no `clearing` export. */
@@ -31,11 +32,27 @@ export const clearUnsupportedLine = (handed: number, told: number): string => {
 
 /**
  * `say` writes one line to the document's console, which the browser relays to its log. A stamp is told by batches of 64, one after the other, so a call or an erasure is never in the
- * component at the same time as another.
+ * component at the same time as another. The retirements that are being told at once (a Clear sends up to 64 messages and then the clear) are one stretch: their counts are summed while
+ * any is pending, and one line is written when none is.
  */
 export function createComponentForgetting (host: Pick<ComponentHost, 'forget' | 'clear'>, say: (line: string) => void): ComponentForgetting {
   /** Insertion order is the order stamps were last handed, the oldest first. */
   const stamps = new Set<string>()
+  /** The retirements being told now, the stamps of the Deletes among them that the component could not be told, and the line of the Clear among them when its component has no `clearing` export. */
+  let pending = 0
+  let unheard = 0
+  let clearing = false
+  let clearLine: string | undefined
+
+  /** Writes the one line of the stretch that just ended: a Clear says what it told, which covers the Deletes told with it (a component with its own `clearing` export was wiped whole and needs none); Deletes alone say how many stamps were not told. */
+  const settleLine = (): void => {
+    if (pending > 0) return
+    const line = clearing ? clearLine : unheard > 0 ? forgetUnsupportedLine(unheard) : undefined
+    unheard = 0
+    clearing = false
+    clearLine = undefined
+    if (line !== undefined) say(line)
+  }
 
   /**
    * Tells `partitions` in batches and returns how many the component could not be told (it has no `forgetting` export). Every batch is asked before any is waited for, so the host queues them
@@ -65,16 +82,23 @@ export function createComponentForgetting (host: Pick<ComponentHost, 'forget' | 
       while (stamps.size > MAX_HANDED_STAMPS) stamps.delete(stamps.values().next().value as string)
     },
     hear: async (partitions, cleared) => {
-      if (!cleared) {
-        const unsupported = await forget(partitions)
-        if (unsupported > 0) say(forgetUnsupportedLine(unsupported))
-        return
-      }
-      // The stamps handed while the component is cleared are not the ones it was told, and stay.
-      const before = [...stamps]
-      if (await host.clear() === 'unsupported') {
-        const unsupported = await forget(before)
-        say(clearUnsupportedLine(before.length, before.length - unsupported))
+      pending += 1
+      try {
+        if (!cleared) {
+          const unsupported = await forget(partitions)
+          unheard += unsupported
+          return
+        }
+        clearing = true
+        // The stamps handed while the component is cleared are not the ones it was told, and stay.
+        const before = [...stamps]
+        if (await host.clear() === 'unsupported') {
+          const unsupported = await forget(before)
+          clearLine = clearUnsupportedLine(before.length, before.length - unsupported)
+        }
+      } finally {
+        pending -= 1
+        settleLine()
       }
     }
   }

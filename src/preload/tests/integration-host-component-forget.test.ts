@@ -298,3 +298,60 @@ describe('a Clear that reaches a component\'s host', () => {
     expect(told.at(-1)).toBe(`s${String(MAX_HANDED_STAMPS + 2)}`)
   })
 })
+
+describe('the lines the document writes while several retirements are being told together', () => {
+  const retireEach = (host: ReturnType<typeof document>, count: number): void => { for (let at = 1; at <= count; at += 1) host.retire(at, `stamp-${String(at)}`) }
+
+  it('is one line of counts for a Clear of 64 messages and the clear, which names the Clear, never a line for each message', async () => {
+    const worker = new ErasingWorker({ forgetting: false, clearing: false }, false)
+    const host = document(worker)
+    for (let at = 1; at <= 64; at += 1) await host.handed(`stamp-${String(at)}`)
+    retireEach(host, 64)
+    host.clear(65)
+    // Each of the 65 erasures takes its turns in the component, one after the other.
+    for (let turn = 0; turn < 40 && forgot(host.port).length < 65; turn += 1) await settle()
+    expect(forgot(host.port)).toHaveLength(65)
+    expect(lines).toEqual([clearUnsupportedLine(64, 0)])
+    expect(lines[0]).toContain('Clear')
+  })
+
+  it('is one line that sums the stamps of the Deletes told together, and a line of its own for a Delete told after they were settled', async () => {
+    const worker = new ErasingWorker({ forgetting: false, clearing: false }, false)
+    const host = document(worker)
+    for (let at = 1; at <= 4; at += 1) await host.handed(`stamp-${String(at)}`)
+    host.retire(1, 'stamp-1')
+    host.retire(2, 'stamp-2', 'stamp-3')
+    await settle()
+    expect(lines).toEqual([forgetUnsupportedLine(3)])
+    host.retire(3, 'stamp-4')
+    await settle()
+    expect(lines).toEqual([forgetUnsupportedLine(3), forgetUnsupportedLine(1)])
+  })
+
+  it('is no line when the Clear was heard by the component\'s own export, though the Deletes before it could not be told', async () => {
+    const worker = new ErasingWorker({ forgetting: false, clearing: true }, false)
+    const host = document(worker)
+    for (let at = 1; at <= 3; at += 1) await host.handed(`stamp-${String(at)}`)
+    retireEach(host, 3)
+    host.clear(4)
+    await settle()
+    expect(forgot(host.port)).toEqual([1, 2, 3, 4])
+    expect(lines).toEqual([])
+  })
+
+  it('writes the line once the last of the retirements it covers has settled, and not before', async () => {
+    const worker = new ErasingWorker({ forgetting: false, clearing: false })
+    const host = document(worker)
+    await host.handed('stamp-1')
+    await host.handed('stamp-2')
+    host.retire(1, 'stamp-1')
+    host.retire(2, 'stamp-2')
+    await settle()
+    worker.release()
+    await settle()
+    expect(lines).toEqual([])
+    worker.release()
+    await settle()
+    expect(lines).toEqual([forgetUnsupportedLine(2)])
+  })
+})
