@@ -45,10 +45,11 @@ function provider (id: string, answer: (fn: string, args: readonly unknown[], ct
   }
 }
 
-function table (ordered: Record<string, CodeProvider[]>, core: Record<string, CodeProvider[]> = {}): ProviderTable {
+function table (ordered: Record<string, CodeProvider[]>, core: Record<string, CodeProvider[]> = {}, ahead?: Record<string, CodeProvider[]>): ProviderTable {
   return {
     providersFor: (code) => ordered[code] ?? [],
-    coreFor: (code) => core[code] ?? []
+    coreFor: (code) => core[code] ?? [],
+    ...(ahead === undefined ? {} : { aheadFor: (code: string) => ahead[code] ?? [] })
   }
 }
 
@@ -346,6 +347,22 @@ describe('core-answered and browser-only', () => {
     const signed = new Uint8Array([1])
     await expect(router.call(useCall(NET, 'broadcastTransaction', [signed]), never)).resolves.toBe('core')
     await expect(router.call(useCall(NET, 'getBlockHeight', []), never)).resolves.toBe(1)
+  })
+
+  it('counts no stand-in for a coreAnswered code, since the router asks it of none', async () => {
+    const standIn = provider('stand-in', () => ['BTC_NET_0_1'], { codes: [ACCESS] })
+    const { router } = build(table({}, {}, { [ACCESS]: [standIn] }))
+    expect(await code(router.call(useCall(ACCESS, 'supported', []), never))).toBe('unavailable')
+    expect(router.hasProvider(ACCESS, SITE)).toBe(false)
+    expect(standIn.calls).toHaveLength(0)
+  })
+
+  it('counts a stand-in for the groups the router asks it of, though a coreAnswered group of the code is answered by the core alone', async () => {
+    const standIn = provider('stand-in', () => 1)
+    const { router } = build(table({}, {}, { [NET]: [standIn] }), [netWithCoreGroup()])
+    expect(router.hasProvider(NET, SITE)).toBe(true)
+    await expect(router.call(useCall(NET, 'getBlockHeight', []), never)).resolves.toBe(1)
+    expect(await code(router.call(useCall(NET, 'broadcastTransaction', [new Uint8Array([1])]), never))).toBe('unavailable')
   })
 
   it('refuses a browser-only function to every caller of call, even one named like an internal principal', async () => {

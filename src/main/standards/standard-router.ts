@@ -110,9 +110,14 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return spec === undefined ? null : { moduleCode: module.code, group: spec.group, keyed: module.keyedBy !== undefined && spec.args.some((arg) => arg.name === module.keyedBy?.arg), deadlineMs: spec.deadlineMs, spec, streams: isStreamResult(spec.result) }
   }
 
+  /** The providers a call of `group` of `code` walks, in the order to ask them: the core's own for a coreAnswered group, else the test build's stand-ins and then the person's rows. A call and the question whether anything answers it read this one list. */
+  function tableFor (code: string, moduleCode: string, group: string, caller: Principal | undefined): readonly CodeProvider[] {
+    return registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : [...providers.aheadFor?.(moduleCode) ?? [], ...providers.providersFor(moduleCode, caller)]
+  }
+
   /** The providers that may answer this call, in the order to ask them. */
   function candidates (caller: Principal, code: string, fn: string, args: readonly unknown[], moduleCode: string, group: string, keyed: boolean, only: string | undefined): readonly CodeProvider[] {
-    const table = registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : [...providers.aheadFor?.(moduleCode) ?? [], ...providers.providersFor(moduleCode, caller)]
+    const table = tableFor(code, moduleCode, group, caller)
     let key: string | null = null
     let byNamespace = false
     if (keyed) {
@@ -422,7 +427,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (module === null) return false
     return registry.groupsFor(code).some((group) => {
       if (!internal && registry.isBrowserOnly(code, group)) return false
-      const table = registry.isCoreAnswered(code, group) ? providers.coreFor(module.code) : providers.providersFor(module.code, internal ? undefined : caller)
+      const table = tableFor(code, module.code, group, internal ? undefined : caller)
       return table.some((provider) => provider.codes.includes(module.code) && answersGroup(provider, module.code, group))
     })
   }

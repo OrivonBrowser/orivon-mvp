@@ -31,3 +31,33 @@ describe('the providers a test build puts ahead of every row', () => {
     expect(service.providers.aheadFor(CODE)).toEqual([])
   })
 })
+
+describe('whether anything answers a code, as the router asks it', () => {
+  const SITE = 'https://site.example'
+  const BROWSER = 'internal:wallet'
+
+  it('counts a stand-in with no row, for a page and for the browser alike, and the call is answered', async () => {
+    const service = createStandardsService({ now: Date.now })
+    expect(service.useRouter.hasProvider(CODE, SITE)).toBe(false)
+    expect(service.router.hasProvider(CODE, BROWSER)).toBe(false)
+    service.providers.add(provider('stand-in'), { ahead: true })
+    expect(service.useRouter.hasProvider(CODE, SITE)).toBe(true)
+    expect(service.router.hasProvider(CODE, BROWSER)).toBe(true)
+    await expect(service.router.callInternal(BROWSER, CODE, 'blockNumber', [], {})).resolves.toBe(7)
+  })
+
+  it('counts a stand-in for the codes it lists and no other', () => {
+    const service = createStandardsService({ now: Date.now })
+    service.providers.add(provider('stand-in'), { ahead: true })
+    expect(service.useRouter.hasProvider('BTC_NET_0_1', SITE)).toBe(false)
+  })
+
+  it('answers as it did when there is no stand-in: the rows alone decide', () => {
+    const service = createStandardsService({ now: Date.now })
+    expect(service.useRouter.hasProvider(CODE, SITE)).toBe(false)
+    service.providers.add(provider('row'))
+    expect(service.useRouter.hasProvider(CODE, SITE)).toBe(true)
+    expect(service.providers.remove('row')).toBe(true)
+    expect(service.useRouter.hasProvider(CODE, SITE)).toBe(false)
+  })
+})

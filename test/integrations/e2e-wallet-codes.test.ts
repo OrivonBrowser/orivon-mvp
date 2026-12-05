@@ -21,8 +21,8 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { bucketOf, listen, operationBucketFile } from '../web3/score-provider-support.js'
-import { askUseTracked, bytesOf, hexOf, openSite, runCode, verifierListening } from './code-support.js'
-import { accountsOf } from './wallet-package-support.js'
+import { askUseTracked, bytesOf, hexOf, openSite, runCode, useAnswers, verifierListening } from './code-support.js'
+import { asked as accountAsked } from './wallet-package-support.js'
 import type { AppServer, CodeRun, CodeStep } from './code-support.js'
 import { leaveBitcoinUnprovided, registerBareSite, startAppServer } from './use-support.js'
 
@@ -76,10 +76,17 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** A site holding `groups` of `code`, which asks for exactly those: asking for a group it was not given would draw the question. */
+/** How long a site waits for the wallet to answer a code it asks for in the first moments of a launch, while the Account's lists are read. */
+const ANSWERING_MS = 60_000
+
+/**
+ * A site holding `groups` of `code`, which asks for exactly those: asking for a group it was not given would draw the question. It is opened once the wallet answers the code
+ * (`useAnswers`), so what a spec asks of it is read from the browser's Account and not from a start that has not reached it.
+ */
 async function site (id: string, code: string, groups: readonly string[]): Promise<{ origin: string, server: AppServer, view: Page, groups: readonly string[] }> {
   const opened = await openSite(app, chrome, id, [{ code, groups }])
   servers.push(opened.site)
+  expect(await useAnswers(opened.site, opened.view, code, groups, ANSWERING_MS), `the wallet answers ${code}`).toBe(true)
   return { origin: opened.site.origin, server: opened.site, view: opened.view, groups }
 }
 
@@ -235,8 +242,9 @@ it('[app:nostr-0-1-encrypts-with-nip44] encrypts and decrypts only after Confirm
 }, QA_TEST_TIMEOUT_MS)
 
 /**
- * Launches a browser that holds no Account, as `launch` says (the wallet package's Account is listed and has nothing to seal a phrase under), checks that it holds nothing, and asks for
- * the three wallet codes: each is answered `null` once the person allows them, and nothing is drawn to sign.
+ * Launches a browser that holds no Account, as `launch` says (the wallet package's Account is listed and has nothing to seal a phrase under: a launch that gave it a phrase, or a keyring to seal
+ * one under, would have its first run make an account), checks that it holds nothing, and asks for the three wallet codes: each is answered `null` once the person allows them, and nothing is
+ * drawn to sign.
  */
 async function askWalletCodesWithNoAccount (launch: Parameters<typeof launchShell>[0], id: string): Promise<void> {
   await closeElectron(app).catch(() => {})
@@ -244,7 +252,12 @@ async function askWalletCodesWithNoAccount (launch: Parameters<typeof launchShel
   app = bare.app
   chrome = bare.chrome
   try {
-    expect(await waitFor(async () => (await accountsOf(app)).length === 0), 'the browser holds no account').toBe(true)
+    let listed: unknown
+    const none = await waitFor(async () => {
+      listed = await accountAsked(app, 'accountList')
+      return !Array.isArray(listed) || listed.length === 0
+    })
+    expect(none, `the browser holds no account (accountList answered ${JSON.stringify(listed)})`).toBe(true)
     await stubNativeDialogs(app)
     const server = await startAppServer()
     servers.push(server)
@@ -262,5 +275,5 @@ async function askWalletCodesWithNoAccount (launch: Parameters<typeof launchShel
 }
 
 it('[app:wallet-code-null-without-an-account] a browser with no Account answers null for the wallet codes after Allow, and asks nothing to sign', async () => {
-  await askWalletCodesWithNoAccount({ env: { ORIVON_TEST_WALLET_MNEMONIC: '', ORIVON_TEST_PASSWORD_KEYRING: '1' }}, 'wallet-null')
+  await askWalletCodesWithNoAccount({ env: { ORIVON_TEST_WALLET_MNEMONIC: '' }}, 'wallet-null')
 }, QA_TEST_TIMEOUT_MS * 2)

@@ -80,6 +80,12 @@ const CONFORMANCE_LISTS = [
   { id: 'list-taproot', label: 'Taproot', format: 'p2tr', isDefault: false }
 ] as const
 
+/** The network of the run: it holds no transaction, so a funding transaction is read as not found, and it refuses every other read. */
+export const conformanceNet = async (fn: string): Promise<unknown> => {
+  if (fn === 'getTransaction') return null
+  throw Object.assign(new Error(`the conformance network does not answer ${fn}`), { code: 'unavailable' })
+}
+
 /** The calls of BTC_0_1 on `crypto`, answered over the key of the published phrase and a network that holds no transaction. */
 export function btcConformanceFor (crypto: Pick<CoreCrypto, 'addressFromKey' | 'prepare' | 'finish'>): ConformanceInvoke {
   const seed = seedFromPhrase(CONFORMANCE_PHRASE)?.seed
