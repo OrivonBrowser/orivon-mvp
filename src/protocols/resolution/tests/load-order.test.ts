@@ -3,16 +3,28 @@ import {
   BUILTIN_ROW_IDS, BUILTIN_ROWS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, ROW_WORDS, badgeOfType, encodeLoadOrder, installedRowName, isLoadOrderText, isRowId, listIndexFor, loadEntryId, loadSlotsOf, loadTableOf, rowNameOf,
   rowTypeOf, moveRow, nudgeRow, parseLoadOrder, setMode
 } from '../load-order.js'
-import type { InstalledRows, TableSource } from '../load-order.js'
+import type { InstalledRows, LoadRow, TableSource } from '../load-order.js'
+import { GATEWAYS_ROW, IPFS_DECLARATION_ID, IPFS_RECORD, NODE_ROW } from '../../../packages/ipfs/integration/declaration.js'
 
 const DEFAULT_TEXT = 'owner:on swarm-node:on https:on http:off'
 /** An order a build wrote while the EthFS and Web3 rows were rows the build held itself: the integrations that serve eth:// and web3:// addresses declare them now. */
 const WITH_RETIRED_ROWS = 'owner:on swarm-node:on ethfs:on web3:on https:on http:off'
+/** The rows the IPFS package declares, under the ids the registry gives them (`<origin>#<declaration>@<record>.<row>`): the node and gateway rows are the load order's like any installed row. */
+const PACKAGE_ORIGIN = 'https://ipfs.orivon.eth'
+const PACKAGE_NODE = `${PACKAGE_ORIGIN}#${IPFS_DECLARATION_ID}@${IPFS_RECORD}.${NODE_ROW}`
+const PACKAGE_GATEWAYS = `${PACKAGE_ORIGIN}#${IPFS_DECLARATION_ID}@${IPFS_RECORD}.${GATEWAYS_ROW}`
 
-describe('an order kept from a build that ran the IPFS node as its own process', () => {
+describe('an order kept with the rows of the IPFS package', () => {
   it('reads back as it was written: the node and gateway rows are still the load order\'s, each with the mode and the place the person gave it', () => {
-    const arranged = 'owner:on swarm-node:on ethfs:on web3:on https:on http:off'
+    const arranged = `owner:on ${PACKAGE_GATEWAYS}:on swarm-node:on ${PACKAGE_NODE}:off https:on http:off`
+    expect(parseLoadOrder(arranged)?.map((row) => row.id)).toEqual(['owner', PACKAGE_GATEWAYS, 'swarm-node', PACKAGE_NODE, 'https', 'http'])
     expect(encodeLoadOrder(parseLoadOrder(arranged) ?? [])).toBe(arranged)
+  })
+
+  it('reads an earlier build\'s words for the two rows as no row, unless the build names the row that took over', () => {
+    const earlier = 'owner:on ipfs-node:off swarm-node:on ipfs-gateways:on https:on http:off'
+    expect(parseLoadOrder(earlier)?.map((row) => row.id)).toEqual(['owner', 'swarm-node', 'https', 'http'])
+    expect(parseLoadOrder(earlier, new Map([['ipfs-node', PACKAGE_NODE], ['ipfs-gateways', PACKAGE_GATEWAYS]]))?.map((row) => `${row.id}:${row.mode}`)).toEqual(['owner:on', `${PACKAGE_NODE}:off`, 'swarm-node:on', `${PACKAGE_GATEWAYS}:on`, 'https:on', 'http:off'])
   })
 })
 
@@ -89,10 +101,19 @@ describe('editing the order', () => {
   })
 
   it('nudges a row one place, and not past either end', () => {
-    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', -1))).toEqual(['owner', 'swarm-node', 'https', 'http'])
-    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', 1))).toEqual(['owner', 'swarm-node', 'https', 'http'])
+    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', -1))).toEqual(['swarm-node', 'owner', 'https', 'http'])
+    expect(ids(nudgeRow(DEFAULT_LOAD_ORDER, 'swarm-node', 1))).toEqual(['owner', 'https', 'swarm-node', 'http'])
     expect(nudgeRow(DEFAULT_LOAD_ORDER, 'owner', -1)).toBe(DEFAULT_LOAD_ORDER)
     expect(nudgeRow(DEFAULT_LOAD_ORDER, 'http', 1)).toBe(DEFAULT_LOAD_ORDER)
+  })
+
+  it('nudges a row past the rows of the IPFS package as past any row, one place at a time', () => {
+    const order: LoadRow[] = [{ id: 'owner', mode: 'on' }, { id: PACKAGE_NODE, mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: PACKAGE_GATEWAYS, mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }]
+    expect(ids(nudgeRow(order, 'swarm-node', -1))).toEqual(['owner', 'swarm-node', PACKAGE_NODE, PACKAGE_GATEWAYS, 'https', 'http'])
+    expect(ids(nudgeRow(order, 'swarm-node', 1))).toEqual(['owner', PACKAGE_NODE, PACKAGE_GATEWAYS, 'swarm-node', 'https', 'http'])
+    expect(nudgeRow(order, 'owner', -1), 'not past the start').toBe(order)
+    expect(nudgeRow(order, 'http', 1), 'not past the end').toBe(order)
+    expect(nudgeRow(order, PACKAGE_NODE, -1).map((row) => row.mode), 'a row keeps its mode where it goes').toEqual(['on', 'on', 'on', 'ask', 'on', 'off'])
   })
 
   it('sets a mode, and refuses one the row does not allow', () => {
@@ -229,6 +250,8 @@ describe('the places of the table', () => {
     row(loadEntryId('owner'), 'contenthash', 'on', 0), gap('arw', 2), row(loadEntryId('swarm-node'), 'bzz', 'on', 3),
     gap('magnet', 5), row(loadEntryId('https'), 'https', 'on', 6), row(loadEntryId('http'), 'http', 'off', 7)
   ]
+  /** The two rows the IPFS package brings stand in the registry between them: the node early, the gateways late. */
+  const packageRows = [row(PACKAGE_NODE, 'ipfs', 'on', 1, { builtIn: false }), row(PACKAGE_GATEWAYS, 'ipfs', 'ask', 4, { builtIn: false })]
   const ids = (list: ReadonlyArray<{ readonly source: { readonly id: string } }>): string[] => list.map((each) => each.source.id.replace('builtin:', ''))
 
   it('has no row for a placeholder in the table the walk follows, whatever its state', () => {
@@ -253,7 +276,7 @@ describe('the places of the table', () => {
   })
 
   it('counts a place for the registry without the placeholders that are not drawn', () => {
-    const hidden = [...sources, row('https://arweave.example#gather', 'arw', 'on', 3, { builtIn: false })].map((each) => each.order >= 3 && each.id !== 'https://arweave.example#gather' ? { ...each, order: each.order + 1 } : each)
+    const hidden = [...sources, ...packageRows, row('https://arweave.example#gather', 'arw', 'on', 3, { builtIn: false })].map((each) => each.order >= 3 && each.id !== 'https://arweave.example#gather' ? { ...each, order: each.order + 1 } : each)
     const source = hidden.find((each) => each.id === 'https://arweave.example#gather') as TableSource & { name: string }
     const rest = hidden.filter((each) => each !== source).sort((a, b) => a.order - b.order)
     const placed = (toIndex: number): string[] => {
@@ -262,7 +285,7 @@ describe('the places of the table', () => {
     }
     // The drawn rows without the source: owner, node, swarm, gateways, magnet, https, http; the hidden arw placeholder sits after the node.
     expect(placed(0)[0]).toBe('ARW')
-    expect(placed(2)).toEqual(['load-owner', 'no-source-arw', 'ARW', 'load-swarm-node', 'no-source-magnet', 'load-https', 'load-http'])
+    expect(placed(2)).toEqual(['load-owner', PACKAGE_NODE, 'no-source-arw', 'ARW', 'load-swarm-node', PACKAGE_GATEWAYS, 'no-source-magnet', 'load-https', 'load-http'])
     expect(placed(99).at(-1)).toBe('ARW')
     expect(placed(-3)[0]).toBe('ARW')
   })
