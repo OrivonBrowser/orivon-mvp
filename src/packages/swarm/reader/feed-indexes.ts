@@ -147,13 +147,20 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     announce(done.dropped, done.held)
   }
 
-  /** The database, opened at the first use with the old store taken in; undefined when the page has none that works now. A failure is not kept: the next operation opens it again. */
+  /**
+   * The database, opened at the first use with the old store taken in; undefined when the page has none that works now. A failure is not kept: the next operation opens it again. A connection the browser closed,
+   * or that another page of the origin asked to let go of so it could delete the database, is no longer kept either: the next operation opens the database again, and answers as unavailable when it cannot.
+   */
   const database = (): Promise<IDBDatabase | undefined> => {
-    const attempt = (opened ??= (async () => {
+    const attempt: Promise<IDBDatabase | undefined> = (opened ??= (async () => {
       let found: IDBDatabase | undefined
       try {
         found = await connect(options.factory ?? indexedDB, name)
         if (found === undefined) return undefined
+        const connection = found
+        const lost = (): void => { if (opened === attempt) opened = undefined }
+        connection.onclose = lost
+        connection.onversionchange = () => { connection.close(); lost() }
         await adopt(found)
         return found
       } catch {

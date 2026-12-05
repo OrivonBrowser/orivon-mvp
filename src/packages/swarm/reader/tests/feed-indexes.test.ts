@@ -323,6 +323,53 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect([...page.items.keys()]).toEqual([])
   })
 
+  it('opens the database again at the next use when its connection was closed, and answers unavailable while it cannot be opened', async () => {
+    const name = freshName()
+    const connections: IDBDatabase[] = []
+    let refusing = false
+    const factory = {
+      open: (target: string, version?: number) => {
+        if (refusing) throw new Error('the storage is gone')
+        const opening = indexedDB.open(target, version)
+        opening.addEventListener('success', () => { connections.push(opening.result) })
+        return opening
+      },
+      deleteDatabase: (target: string) => indexedDB.deleteDatabase(target)
+    } as unknown as IDBFactory
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { factory, name, log: (line) => { lines.push(line) } })
+    indexes.of('space-1').record(OWNER, TOPIC, 7n)
+    await indexes.settled()
+    expect(connections).toHaveLength(1)
+    // The browser closes the connection of a page whose storage it cleared or lost.
+    const [closed] = connections
+    closed!.close()
+    closed!.onclose?.call(closed!, new Event('close'))
+    refusing = true
+    await expect(indexes.of('space-2').highest(OWNER, TOPIC)).rejects.toMatchObject({ name: 'ResolutionError', failure: 'unavailable' })
+    expect(lines.filter((line) => line.includes('could not be opened'))).toHaveLength(1)
+    refusing = false
+    expect(await indexes.of('space-1').highest(OWNER, TOPIC)).toBe(7n)
+    expect(connections).toHaveLength(2)
+  })
+
+  it('lets go of its connection when another page deletes the database, so the delete is not held up, and makes the database again at the next use', async () => {
+    const name = freshName()
+    const indexes = partitionedFeedIndexes(pageStorage(), { name })
+    indexes.of('space-1').record(OWNER, TOPIC, 7n)
+    await indexes.settled()
+    await new Promise<void>((resolve, reject) => {
+      const deleting = indexedDB.deleteDatabase(name)
+      deleting.onsuccess = () => { resolve() }
+      deleting.onerror = () => { reject(new Error('the delete failed')) }
+      deleting.onblocked = () => { reject(new Error('the delete was held up by a connection that stayed open')) }
+    })
+    expect(await indexes.of('space-1').highest(OWNER, TOPIC)).toBeUndefined()
+    indexes.of('space-1').record(OWNER, TOPIC, 2n)
+    await indexes.settled()
+    expect(await spacesIn(name)).toEqual(['space-1'])
+  })
+
   it('answers unavailable when a row cannot be read, caches no empty floors for it, and reads the row at the next read', async () => {
     const name = freshName()
     const first = partitionedFeedIndexes(pageStorage(), { name })
