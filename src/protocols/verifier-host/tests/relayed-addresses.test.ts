@@ -17,7 +17,7 @@ function rig (options: { timeoutMs?: number } = {}) {
   return { relayed, own, asks }
 }
 
-type Body = AddressAnswer extends infer Each ? (Each extends AddressAnswer ? Omit<Each, 'type' | 'id'> : never) : never
+type Body = AddressAnswer extends infer Each ? (Each extends AddressAnswer ? Omit<Each, 'type' | 'id' | 'host'> : never) : never
 const answer = (id: number, host: string, rest: Body): AddressAnswer => ({ type: 'address-answer', id, host, ...rest } as AddressAnswer)
 
 describe('a name the check asks about', () => {
