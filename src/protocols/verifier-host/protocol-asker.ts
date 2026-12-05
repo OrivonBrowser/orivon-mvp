@@ -4,7 +4,7 @@
 
 import type { StepReport } from '../resolution/progress.js'
 import { GATHER_FAILURES, MAX_GATHER_MS } from './protocol.js'
-import type { FromHost, GatherFailure, ProtocolCall, ToHost } from './protocol.js'
+import type { FromHost, GatherFailure, ProtocolCall, ToHost, TunnelRoute } from './protocol.js'
 
 /** How long past its own deadline a call waits for main's answer before it counts as lost. */
 const REPLY_GRACE_MS = 2_000
@@ -28,6 +28,8 @@ export interface ProtocolAsk {
   /** The opaque key of the profile space the load is made for, with every call, so main can hold a mount to the space it was made in. */
   readonly partition: string
   readonly deadlineMs: number
+  /** The tunnel the load is made in, with every call of it: main asks the row's instance on that tunnel. Absent for a load on the direct route. */
+  readonly route?: TunnelRoute
   /** The scope of the load, as the shell stamped it on the request: main takes a call to a row a site serves for its own pages only with the live token of that site's scope. */
   readonly scope?: string
   /** The step the load lists for this call: the row's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
@@ -77,7 +79,7 @@ export function createProtocolAsker (post: (message: FromHost) => void): Protoco
           settle(() => { reject(new ProtocolCallFailed('timeout', 'the integration did not answer in time')) })
         }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })
-        post({ type: 'protocol-call', id, row: ask.row, scheme: ask.scheme, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.scope === undefined ? {} : { scope: ask.scope }), ...(ask.report === undefined ? {} : { progress: true as const }) })
+        post({ type: 'protocol-call', id, row: ask.row, scheme: ask.scheme, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.route === undefined ? {} : { route: ask.route }), ...(ask.scope === undefined ? {} : { scope: ask.scope }), ...(ask.report === undefined ? {} : { progress: true as const }) })
       })
     },
     progress (message) {
