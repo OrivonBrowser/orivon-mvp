@@ -71,6 +71,11 @@ describe('a name\'s owner for the shell', () => {
     expect(reply).toEqual({ ok: true, owner: ALICE, wrapped: false, ipnsKey: 'k51fixture', registry: 'v1', entry: 'fixture.eth', provenance: { by: 'fixture', proven: true } })
   })
 
+  it('names a fixture name\'s entry in lower case, as a chain\'s entry is, whatever case the name was asked in', async () => {
+    const reply = await nameOwner(request('Fixture.ETH'), sources([], { ethNet: () => [], fixture: () => fixtureOwnerOf({ contenthash: 'ipns://k51fixture', owner: ALICE }) }))
+    expect(reply).toMatchObject({ ok: true, owner: ALICE, entry: 'fixture.eth' })
+  })
+
   it('gives a fixture name with no owner the same default owner every time', async () => {
     expect(fixtureOwnerOf('ipfs://bafy')).toEqual(fixtureOwnerOf({ contenthash: 'ipfs://bafy' }))
     expect(fixtureOwnerOf('ipfs://bafy').owner).toMatch(/^0x[0-9a-f]{40}$/)
