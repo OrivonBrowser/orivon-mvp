@@ -22,3 +22,7 @@ the origin that offers the integration, so one offered from a loopback or plain-
 does not list it: `registeredOrigins` and `persistedApps` name sites, because the Settings list and the route and permission readers take each name for a site,
 and a listener of `onGrantsChanged` is told the site that offers the integration, never the principal string. `forgetOrigin` takes a principal's records and
 handles away under its own key and leaves its site's and its siblings'; its code grants are the code ledger's own (`forgetPrincipal`).
+
+## A group main takes for a moment comes back through its own door
+
+While a standard is installed or removed, main's pass takes from the ledger (`revokePrincipal`) each group of an integration that the rules refuse in the state the change has reached, so no call that comes first is allowed it. The state the change settles in may not refuse it: a standard installed and removed in one burst, or a definition that goes before the rules are judged again. That group was taken only for a moment, and the integration's record still lists it. `restorePrincipal` puts it back as the remembered grant, asked at install, that it was. It does not go through `grantPrincipal`, because that door records only groups a defined code lists, and a use of a code nothing defines is never judged, so such a group is not one a rule refuses. A budget the person set on a metered group goes with the row that was taken and is not brought back.
