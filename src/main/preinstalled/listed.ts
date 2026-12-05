@@ -9,14 +9,14 @@ import { join } from 'node:path'
 import type { Integration } from '../../contracts/index.js'
 import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
-import { entryCanonicalPath } from '../../loader/fetch/asset.js'
 import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
-import { digestOf, ownMarkWords } from '../integrations/icon-vetting.js'
 import type { ShippedLook } from '../integrations/icon-vetting.js'
 import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
 import { embeddedPackets } from './embedded.js'
+import { NO_LOOK, lookOf } from './look.js'
+import type { PacketLook } from './look.js'
 import { PREINSTALLED_SITES } from './sites.js'
 import type { PreinstalledSite } from './sites.js'
 import { checkSnapshot, originOf } from './snapshot.js'
@@ -33,6 +33,8 @@ export interface ListedSite {
   readonly read: (() => Promise<ReadonlyMap<string, Uint8Array>>) | undefined
   /** The namespaces the site's name-resolution integrations declare, as the build embedded them. Absent only for a site a test hands in by folder, whose checked files are read for them. */
   readonly namespaces?: readonly string[]
+  /** How the site looks to the icon vetting (its names, the digests of its marks), as the build embedded it, so the look holds the site whatever its files are at run time. Absent only for a site a test hands in by folder, whose checked files are read for it. */
+  readonly look?: PacketLook
 }
 
 export interface Listed {
@@ -46,7 +48,7 @@ export interface Listed {
 export function listSites (packets: readonly PacketListing[], sites: readonly PreinstalledSite[], carried: readonly EmbeddedPacket[], storeDir: string): Listed {
   const from = (store: string, site: PreinstalledSite): ListedSite => {
     const found = carried.find((packet) => packet.store === store)
-    return found === undefined ? { site, read: undefined, namespaces: [] } : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces }
+    return found === undefined ? { site, read: undefined, namespaces: [], look: NO_LOOK } : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces, look: found.look }
   }
   return {
     packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.starts === undefined ? {} : { starts: packet.starts }), bundleHash: '', publisher: packet.publisher })),
@@ -82,41 +84,38 @@ export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAd
   })
 }
 
-/** What the packets the build lists say of themselves, read from their files. */
+/** What the packets the build lists say of themselves: their declarations, read from their files, and their look, as the build embedded it. */
 export interface ListedReading {
   /** The declarations of the integrations the listings name by id. */
   readonly declarations: readonly Integration[]
-  /** The names, marks and own-mark words of every integration and package the files declare, the ones a listing leaves for the person to add as well. */
+  /** The names, marks and own-mark words of every integration and package the manifests declare, the ones a listing leaves for the person to add as well. */
   readonly look: ShippedLook
 }
 
-const NOTHING: ListedReading = { declarations: [], look: { names: [], marks: [], words: [] } }
-
-/** What one packet says of itself, or nothing when its files differ from the hash the build embedded, are missing or cannot be read. */
-async function readPacket ({ site, read }: ListedSite): Promise<ListedReading> {
-  if (read === undefined) return NOTHING
+/**
+ * What one packet says of itself. Its declarations are read from its files once they are checked against the hash the build embedded, and are none when the files differ, are missing or
+ * cannot be read. Its look is the one the build embedded, so a packet whose files are damaged keeps its place in the look; a packet handed in with no look (a test's folder) is read from its
+ * checked files and has none when they fail.
+ */
+async function readPacket ({ site, read, look }: ListedSite): Promise<ListedReading> {
+  const without: ListedReading = { declarations: [], look: look ?? NO_LOOK }
+  if (read === undefined) return without
   try {
     const files = await checkSnapshot(site, await read())
     const origin = originOf(site)
     const found = await listedFiles(origin, files)
-    if (!found.ok) return NOTHING
+    if (!found.ok) return without
     const { manifest, listed } = found
-    const integrations = manifest.integrations ?? []
-    const paths = [...integrations.map((declaration) => declaration.icon), manifest.package?.picture]
-    const marks = paths.flatMap((path) => {
-      const canonical = path === undefined ? null : entryCanonicalPath(origin, path)
-      const bytes = canonical === null ? undefined : listed.get(canonical)
-      return bytes === undefined ? [] : [digestOf(bytes)]
-    })
-    return { declarations: integrations.filter((declaration) => site.ids.includes(declaration.id)), look: { names: [manifest.name, ...integrations.map((declaration) => declaration.name)], marks, words: ownMarkWords(manifest.name, paths) } }
+    return { declarations: (manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)), look: look ?? lookOf(origin, manifest, listed) }
   } catch {
-    return NOTHING
+    return without
   }
 }
 
 /**
- * What the packets declare of the integrations their listings name by id, and how they look (every name and mark they ship), read from their files after the files are checked
- * against the hash the build embedded. A packet whose files are missing or differ says nothing here: the run refuses it where it is tried. Never rejects.
+ * What the packets declare of the integrations their listings name by id, and how they look (every name and mark they ship). The declarations are read from their files after the files
+ * are checked against the hash the build embedded: a packet whose files are missing or differ declares nothing here, and the run refuses it where it is tried. The look is the build's, whatever
+ * the files are. Never rejects.
  */
 export async function readListed (packets: readonly ListedSite[]): Promise<ListedReading> {
   const each = await Promise.all(packets.map(readPacket))

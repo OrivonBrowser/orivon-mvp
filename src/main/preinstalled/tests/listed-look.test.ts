@@ -1,7 +1,8 @@
 // test:changed reads src/packages/ scripts/build/ src/main/shipped-bundle/ src/main/preinstalled/ src/main/integrations/
-// What the build's own look holds: every package it lists, made as the build makes it and read as `readListed` reads it, so a package that goes missing from the look is a red test and never a name left unvetted.
+// What the build's own look holds: every package it lists, made as the build makes it, embedded as the build embeds it and read as `readListed` reads it from that payload alone, so a package that goes missing from the look is a red test and never a name left unvetted, and one whose files fail at run time keeps its place.
+import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { builtPackets } from '../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import { builtPackets, carriedPackets } from '../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import type { BuiltPacket } from '../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import type { Integration } from '../../../contracts/index.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
@@ -13,7 +14,7 @@ import { builtIn, installed, seeded, ORIGIN } from '../../integrations/tests/sup
 import { pngOf } from '../../integrations/tests/icon-fixtures.js'
 import { manifestOf } from '../../shipped-bundle/listed-files.js'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
-import { readListed } from '../listed.js'
+import { listSites, readListed } from '../listed.js'
 import type { ListedSite } from '../listed.js'
 
 /** Making every package takes a bundler run each, which takes a minute on a machine under load. */
@@ -31,7 +32,12 @@ let made: readonly Made[] = []
 let unmade: readonly string[] = []
 let look: ShippedLook = { names: [], marks: [] }
 
+/** A package as a test hands it in: its files, and no look, so its look is read from them. */
 const listedOf = ({ built }: Made): ListedSite => ({ site: built.site, read: async () => built.files })
+
+/** The packages as a run lists them from what the build embedded, with `files` standing for the packet store: the look is the payload's whatever `files` give. */
+const listedFromPayload = (some: readonly Made[], files: string): readonly ListedSite[] =>
+  listSites(some.map((each) => each.listing), [], carriedPackets(some.map((each) => each.built)), files).packets
 
 beforeAll(async () => {
   const kept: Made[] = []
@@ -47,7 +53,7 @@ beforeAll(async () => {
   }
   made = kept
   unmade = left
-  look = (await readListed(kept.map(listedOf))).look
+  look = (await readListed(listedFromPayload(kept, '/nowhere'))).look
 }, BUILD_TIMEOUT_MS)
 
 /** The names a package's manifest gives itself: the package's and each integration's. */
@@ -75,11 +81,27 @@ describe('the look of the packages the build lists', () => {
     expect(look.marks.length).toBe(lengths.reduce((all, one) => all + one, 0))
   }, BUILD_TIMEOUT_MS)
 
-  it('lacks the names of a listed package whose files are not there, which is what the check above would find', async () => {
-    const [first] = made
-    expect(first).toBeDefined()
-    const without = (await readListed(made.map((each) => each === first ? { site: each.built.site, read: undefined } : listedOf(each)))).look.names
-    for (const name of namesOf(first as Made)) if (!made.some((each) => each !== first && namesOf(each).includes(name))) expect(without).not.toContain(name)
+  it('is the look the files of each package give: what the build embedded is what a run would read from the checked files', async () => {
+    for (const each of made) {
+      const [embedded] = listedFromPayload([each], '/nowhere')
+      const own = (await readListed([listedOf(each)])).look
+      expect((await readListed([embedded as ListedSite])).look, each.listing.name).toEqual(own)
+    }
+  }, BUILD_TIMEOUT_MS)
+
+  it('keeps the place of a package whose files are missing, differ from their hash or cannot be read, so it is never left out of the look', async () => {
+    for (const each of made) {
+      const [embedded] = listedFromPayload([each], '/nowhere')
+      const own = (await readListed([listedOf(each)])).look
+      const broken: ListedSite[] = [
+        embedded as ListedSite,
+        { ...embedded as ListedSite, read: undefined },
+        { ...embedded as ListedSite, read: async () => new Map() },
+        { ...embedded as ListedSite, read: async () => { throw new Error('unreadable') } },
+        { ...embedded as ListedSite, site: { ...each.built.site, bundleHash: `sha256:${'0'.repeat(64)}` }, read: async () => each.built.files }
+      ]
+      for (const one of broken) expect((await readListed([one])).look, each.listing.name).toEqual(own)
+    }
   }, BUILD_TIMEOUT_MS)
 })
 
@@ -112,6 +134,17 @@ describe('an icon against the real look of the build', () => {
     }, undefined, async () => look)
     return (await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed(declaration(name), 'search', ORIGIN)))).size === 1
   }
+
+  it('draws no icon beside "Ledger Live" or a name that holds it when the wallet package\'s files are missing, even for a near-copy of the Ledger mark', async () => {
+    expect(made.some((each) => namesOf(each).includes('Ledger Live path')), 'the wallet package lists the "Ledger Live path" list').toBe(true)
+    const damaged = (await readListed(listSites(made.map((each) => each.listing), [], carriedPackets(made.map((each) => each.built)), '/nowhere/packet-store').packets)).look
+    expect(damaged.names).toContain('Ledger Live path')
+    const copy = new Uint8Array([...readFileSync(new URL('../../../renderer/assets/integrations/ledger.png', import.meta.url)), 0])
+    const icons = createInstalledIcons({ pinnedHash: async () => 'tree-1', readFile: async () => copy, readFetched: async () => copy }, undefined, async () => damaged)
+    for (const name of ['Ledger Live', 'Ledger Live Pro', 'L\u0435dger Live']) {
+      expect((await icons.urlsFor(seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'), installed({ type: 'search', id: 'a', name, url: 'https://search.example/?q=%s', icon: 'icon.png' }, 'search', ORIGIN)))).size, name).toBe(0)
+    }
+  }, BUILD_TIMEOUT_MS)
 
   it('draws no icon beside the whole of a listed name, or a name that holds the service a bundled mark stands for that the build ships, in lookalike letters or not', async () => {
     for (const name of ['Lеdger', 'Ledger Connect', 'Ledger', 'Helios Connect', 'Hеlios Connect', 'Bitcoin Price Feed', 'Bіtcoin', 'Nostr Relay Picker', 'ENS Tools', 'Ethereum Gateway', 'IPFS Pin Manager', 'Swarm Feed', 'THORChain Swaps', 'Boltz Client', 'Uniswap Pools', 'Gnosis Chain Explorer', 'Nym Mixer', 'Orivon Notes', 'Helios']) {

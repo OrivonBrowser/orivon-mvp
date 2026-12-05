@@ -19,7 +19,6 @@ import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sess
 import { guardsWorkerScripts } from '../sessions/app-workers.js'
 import { noteUncheckedAnswer, takeUncheckedAnswer } from '../../loader/electron/unchecked-answers.js'
 import { createVerifierRequests } from './verifier-requests.js'
-import { PENDING_RESOLVERS } from './pending-resolvers.js'
 import { createKeptInTheNode } from './kept-in-the-node.js'
 import { releaseAtService } from '../announce/release-hook.js'
 import { hostFieldsOf, LoadChoicesStore, rowKnownIn } from './load-choices.js'
@@ -58,6 +57,7 @@ import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
 import { createHostAsks, type ProtocolProviderOf, type ProtocolRowOf, type SourceOf } from './host-asks.js'
+import { PENDING_RESOLVERS } from './pending-resolvers.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
 import type { HostConfigInputs } from './host-config.js'
@@ -116,10 +116,8 @@ const { followFound, ...addressInputs } = followAddressFeeds((message) => { supe
 /** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
 export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
 
-/** The person's integrations changed (a name resolver added, moved, turned off or removed): the host is told the resolvers its names are asked of, if they changed. */
-export const nameResolversChanged = hostAsks.nameResolvers.changed
-// The namespaces a resolver not added closes, and why, are the host's to know as well: its table follows the list of those resolvers as it follows the registry.
-PENDING_RESOLVERS.onChange(nameResolversChanged)
+/** The host is told the resolvers its names are asked of, and the namespaces closed to it, whenever the person's integrations change (a name resolver added, moved, turned off or removed) or the list of resolvers the build lists that are not added does. */
+export const followNameResolvers = (integrations: { readonly onChange: (listener: () => void) => unknown } | undefined): void => { integrations?.onChange(hostAsks.nameResolvers.changed); PENDING_RESOLVERS.onChange(hostAsks.nameResolvers.changed) }
 
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
