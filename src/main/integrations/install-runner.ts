@@ -71,7 +71,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** The tests of one declaration beyond its code's own: those of the schemes a protocol serves that Orivon defines. Absent, a code is held to its module's vectors alone. */
   readonly extraConformance?: ConformanceDeps['extraConformance']
   /** The ranges the packets this build ships declare to listen on. Absent, only the registry's claims count. */
-  readonly shippedListens?: CheckDeps['shippedListens']
+  readonly shippedListens?: NonNullable<CheckDeps['shippedListens']>
   /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked. */
   readonly chain?: ConformanceDeps['chain']
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
