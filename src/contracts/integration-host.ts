@@ -90,11 +90,13 @@ export interface IntegrationCallContext {
    * The opaque stamp of the space the browser keeps for a call, for an integration that keeps something for each space (a cache, a key, a folder): what it keeps under the stamp is that
    * space's alone. The rules bind every browser that hands out a context, and an integration may rely on each:
    * - Present on a call that serves a site's own request (the site's own space); on a nested call made through `IntegrationCallContext.use` for it (a space of its own for the
-   *   pair of that site and the integration that made the nested call, never the site's own space and never another integration's); and on a call of an integration's own
-   *   (`OrivonIntegrationHost.use`, the integration's own space). Left out on a call the browser made for itself and where no space can be named.
+   *   pair of the principal at the root of the chain, a site or an integration acting for itself, and the integration that made the nested call: never the root's own space and never
+   *   another integration's); and on a call of an integration's own (`OrivonIntegrationHost.use`, the integration's own space). Left out on a call the browser made for itself. A call whose
+   *   space the browser cannot name (a root that runs for no origin, code storage stopped) is refused `unavailable` and never reaches the integration.
    * - A stamp is opaque: a name that cannot be turned back into an origin, never the same for two spaces, and the same for one space until its data is cleared (`OrivonIntegrationHost.onForget`).
    * - It is the stamp of the space on the route the call travels, so a site on a tunnel and the same site off it are two spaces.
-   * - A site's Delete retires the site's own space and every space made for a pair that has the site.
+   * - A Delete of a site retires the site's own space and every pair space made with the site at the root of its chain, whether the integration kept something in it or only read, and tells
+   *   `onForget` each stamp; the removal of the integration that made the nested calls names each pair it holds anew, so a reinstalled integration is handed a new stamp for each.
    */
   readonly partition?: string
 }
