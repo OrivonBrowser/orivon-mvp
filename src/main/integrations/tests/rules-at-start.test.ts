@@ -113,10 +113,11 @@ describe('an installed integration held to the rules of this version at start', 
     expect(rig(priceNode('ETH_0_1'), [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }]).runUnchangeable()).toEqual([])
   })
 
-  it('ends the host of an integration the rules took a needed use from during the run when its row could not be turned off, once, and not when it was', () => {
+  it('ends the host of an integration during the run only when a group of it could not be saved as taken and its row could not be turned off: the hold of the start keeps it from starting again', () => {
     const groups = [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }]
     expect(rig(priceNode('ETH_0_1'), groups, 'throws').runMidRun('unsaved')).toEqual([PRINCIPAL])
-    expect(rig(priceNode('ETH_0_1'), groups).runMidRun('unsaved')).toEqual([PRINCIPAL])
+    // Every group was taken, so nothing holds the integration back from starting again without the use, as a start allows: its host is not ended.
+    expect(rig(priceNode('ETH_0_1'), groups).runMidRun('unsaved')).toEqual([])
     expect(rig(priceNode('ETH_0_1'), groups, 'throws').runMidRun('saved')).toEqual([])
     // An optional use that is taken leaves the integration running without it.
     expect(rig(priceNode({ code: 'ETH_0_1', optional: true }), groups).runMidRun('unsaved')).toEqual([])

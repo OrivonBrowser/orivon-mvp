@@ -27,8 +27,8 @@ export interface RulesAtStart {
   /** Nothing starts the host of this principal, or the server of its tunnel, for the rest of the run: given for each principal left unregistered, with the words its row and its report say. */
   readonly refuseStarts: (principal: string, why: string) => void
   /**
-   * Ends the host of this principal, which runs: given for a pass during the run, when an integration that cannot do without a use the rules took away could not be turned off,
-   * and when judging it threw, so nothing keeps running on a grant that is in doubt. A start has no host to end.
+   * Ends the host of this principal, which runs: given for a pass during the run, when a group of a use the rules took away was not saved as taken and the row could not be turned off,
+   * and when judging it threw, so nothing keeps running on a grant that is in doubt; `refuseStarts` has held it first, so it does not start again. A start has no host to end.
    */
   readonly endHost?: (principal: string) => void
   /**
@@ -223,7 +223,8 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       if (needed) {
         const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal) }))
         result = off.ok ? { turnedOff: true } : { turnedOff: false, turnOffFailed: off.reason }
-        if (leftAlone !== undefined && !off.ok) endHost?.(principal)
+        // Only where `NOT_TAKEN` holds: a group that was not saved as taken, so the hold keeps the host from starting again. When every group was taken, a start allows the integration to run without the use.
+        if (leftAlone !== undefined && unremoved && !off.ok) endHost?.(principal)
       }
       // The log and the report come after the change and say what came of it. A refusal a pass took before, which has nothing left to take and no row to turn off, is found again and is not told again.
       for (const each of taken) {
