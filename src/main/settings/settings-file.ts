@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isLoadOrderText } from '../../protocols/resolution/load-order.js'
+import { carriedSettingsOf } from '../preinstalled/carried-settings.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
@@ -35,12 +36,14 @@ const RETIRED_KEYS: ReadonlySet<string> = new Set(['web3.ipfsSource'])
  * Settings the registry of integrations has taken over. They are no longer settings, but the file keeps them verbatim
  * until the owner of what replaced them has acted on them and says so (`SettingsStore.dropRetired`): a value the
  * registry could not keep for good (a provider on this computer, which lives until the browser quits) must be read again at
- * the next start. Unlike `RETIRED_KEYS`, which is read once and never written, these are read and written back.
+ * the next start. Unlike `RETIRED_KEYS`, which is read once and never written, these are read and written back. The settings a package's row took over
+ * (`RowCarry.setting`) are kept the same way, until the row's mode has been carried. The list is read at each call, not when the module loads: the build's list of
+ * packets is a module this one must not wait for.
  */
-export const KEPT_RETIRED_KEYS = ['web3.scoreProvider', 'web3.loadOrder'] as const
-export type KeptRetiredKey = (typeof KEPT_RETIRED_KEYS)[number]
+export const keptRetiredKeys = (): readonly string[] => ['web3.scoreProvider', 'web3.loadOrder', ...carriedSettingsOf()]
+export type KeptRetiredKey = string
 
-const isKeptRetiredKey = (key: string): key is KeptRetiredKey => (KEPT_RETIRED_KEYS as readonly string[]).includes(key)
+const isKeptRetiredKey = (key: string): boolean => keptRetiredKeys().includes(key)
 
 /** Whether `parsed` is the content of a settings file of a version this build reads. */
 export function isSettingsFile (parsed: unknown): boolean {
@@ -67,8 +70,8 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
   return { overrides, dropped }
 }
 
-/** The order, in the words an earlier build spelled it in, that the choice of the public gateways over the node meant: the packet's rows take the words over (`parseLoadOrder`'s second argument). */
-const GATEWAYS_CHOSEN_ORDER = 'owner:on ipfs-node:off swarm-node:on ipfs-gateways:on https:on http:off'
+/** The order, in the words an earlier build spelled it in, that the choice of the public gateways over the node meant, with no word for a row the choice said nothing about (a word for the Swarm node row would give that row a mode the person never chose): the packet's rows take the words over (`parseLoadOrder`'s second argument). */
+const GATEWAYS_CHOSEN_ORDER = 'owner:on ipfs-node:off ipfs-gateways:on https:on http:off'
 
 /**
  * The retired keys a settings file holds that stay in it, with the values as the file gave them; nothing for text that is not a settings file of a version this build reads.

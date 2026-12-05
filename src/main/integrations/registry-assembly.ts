@@ -43,6 +43,8 @@ function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly New
 export interface CarriedRow {
   readonly from: string
   readonly to: string
+  /** The retired setting that switched the row's service on or off, when the earlier build had one (`RowCarry.setting`). */
+  readonly setting?: string
 }
 
 /**

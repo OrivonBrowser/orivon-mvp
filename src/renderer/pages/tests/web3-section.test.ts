@@ -283,7 +283,8 @@ describe('the IPFS rows', () => {
   it('comes after the node\'s state and before the Swarm rows', () => {
     const ids = web3.rows.map((each) => each.id)
     expect(ids.indexOf('web3-ipfs-relay')).toBe(ids.indexOf('web3-ipfs-node') + 1)
-    expect(ids.indexOf('web3-ipfs-relay')).toBeLessThan(ids.indexOf('web3-swarm-enabled'))
+    expect(ids.indexOf('web3-ipfs-relay')).toBeLessThan(ids.indexOf('web3-swarm-node'))
+    expect(ids, 'the Swarm node is switched in the load order and the toolbar, so Settings holds no switch for it').not.toContain('web3-swarm-enabled')
   })
 })
 

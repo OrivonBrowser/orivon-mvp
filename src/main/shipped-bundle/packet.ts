@@ -13,6 +13,11 @@ export interface RowCarry {
   readonly declaration: string
   readonly record: string
   readonly row?: string
+  /**
+   * The boolean setting an earlier build kept the switch of this row's service in, when it had one. While the settings file still holds it as `false` the row starts Off, once,
+   * and the setting leaves the file; held as `true`, it only leaves the file. The setting is no setting of this build: nothing shows or reads it but this carry.
+   */
+  readonly setting?: string
 }
 
 /** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../../protocols/resolution/load-order.js'
-import { SETTINGS } from '../schema.js'
+import { SETTINGS, isSettingKey } from '../schema.js'
 import { everywhereBeforeReady, readSettingBeforeReady, retiredFromFile, settingsFileProblem, settingsFromFile } from '../settings-file.js'
 import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
@@ -42,7 +42,7 @@ describe('settingsFromFile', () => {
   })
 
   describe('the retired load order and IPFS source', () => {
-    const gatewaysOrder = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    const gatewaysOrder = 'owner:on ipfs-node:off ipfs-gateways:on https:on http:off'
     const read = (values: Record<string, unknown>) => settingsFromFile({ version: 2, values })
     const retired = (values: Record<string, unknown>) => retiredFromFile({ version: 2, values })
 
@@ -83,6 +83,19 @@ describe('settingsFromFile', () => {
       expect(read({ 'web3.ipfsSource': 'pigeons' })).toEqual({ overrides: new Map(), dropped: 0 })
       expect(retired({ 'web3.ipfsSource': 'pigeons' })).toEqual(new Map())
       expect(retired({ 'web3.ipfsSource': 'gateways' }).has('web3.ipfsSource' as never)).toBe(false)
+    })
+  })
+
+  describe('a switch a package\'s row took over', () => {
+    const parsed = { version: 2, values: { 'web3.swarmNode': false, 'appearance.theme': 'dark' } }
+
+    it('is kept verbatim apart from the settings until the row has been given its mode, and never counted as refused', () => {
+      expect(settingsFromFile(parsed)).toEqual({ overrides: new Map([['appearance.theme', 'dark']]), dropped: 0 })
+      expect(retiredFromFile(parsed)).toEqual(new Map([['web3.swarmNode', false]]))
+    })
+
+    it('is no setting of this build: the schema does not list it, so nothing can set it again', () => {
+      expect(isSettingKey('web3.swarmNode')).toBe(false)
     })
   })
 

@@ -77,6 +77,7 @@ import { resumePayments } from './payments/payments-subsystem.js'
 import { installWalletPayments } from './payments/install-wallet-payments.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, modeOfEarlier, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
+import { migrateCarriedSettings } from './integrations/migrate-carried-settings.js'
 import { migrateLoadOrder } from './integrations/migrate-load-order.js'
 import { isListedOrigin } from './integrations/listed-origins.js'
 import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
@@ -331,7 +332,8 @@ export function boot (runtime: Runtime): void {
       // What the person kept for an earlier build's built-in rows goes to the rows of the packets that took them over; the settings file's order, if it still holds one, is read after and overrides, as it always did.
       const carries = ctx.integrationInstall?.rowCarries ?? []
       ctx.integrations.carryModes(carries)
-      migrateLoadOrder({ service: ctx.integrations, settings: shell.settings, carries })
+      // The order the file held is read first; the switches an earlier build kept in settings (a service the person had turned off) then give their rows Off, which the order must not undo.
+      if (migrateLoadOrder({ service: ctx.integrations, settings: shell.settings, carries }) !== 'refused') migrateCarriedSettings({ service: ctx.integrations, settings: shell.settings, carries })
     }
     // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
     startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })

@@ -58,7 +58,7 @@ describe('SettingsStore', () => {
     await writeFile(file, JSON.stringify({ version: 2, values: { 'web3.ipfsSource': 'gateways' } }))
     const store = new SettingsStore(file)
     await store.load()
-    const gateways = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
+    const gateways = 'owner:on ipfs-node:off ipfs-gateways:on https:on http:off'
     expect(store.retiredValue('web3.loadOrder')).toBe(gateways)
     expect(store.set('web3.loadOrder', gateways)).toEqual({ ok: false, reason: 'unknown-key' })
     expect(store.set('appearance.theme', 'dark')).toEqual({ ok: true })
