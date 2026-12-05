@@ -215,7 +215,7 @@ export const forgetFoundWords = (row: Pick<IntegrationRow, 'key'>, carrier: Foun
 /** The line under a name resolver the build lists that is not added: where it stands and why, and that names under its namespace open nowhere meanwhile. */
 export function pendingResolverWords (pending: Extract<RowPending, { kind: 'resolver' }>, key: string): string {
   const lead = pending.state === 'installing' ? 'Being added now' : `Not added: ${pending.reason}`
-  const later = pending.state === 'private' ? 'A normal window adds it.' : pending.state === 'installing' ? '' : 'Orivon tries again each time it starts.'
+  const later = pending.state === 'private' ? 'A normal window adds it.' : pending.state === 'installing' ? '' : pending.state === 'unreadable' ? 'It counts as added again once that list can be used.' : 'Orivon tries again each time it starts.'
   return [lead + '.', later, `Names under ${key} open nowhere meanwhile.`].filter((part) => part !== '').join(' ')
 }
 

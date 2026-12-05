@@ -4,8 +4,9 @@
 // Only an added packet opens its namespace, and the person's removal of it then hands the namespace to the engine row of `*`: the record keeps saying added, so a removal stays removed.
 // A packet given up is tried again at the next start (`reopen`) and the report names it; each is told to the page with its state and its reason (`pending`), and the person may place the engine row
 // above it in Name resolution (`place`), the one way to open the namespace before the packet is added. A private session adds nothing and reads no record of the profile, so it cannot tell a packet
-// the person removed from one not added: it keeps every namespace closed, and the namespaces the registry names open as it says. What a packet declares is read once, from its checked
-// files, and a packet whose files cannot be read declares nothing.
+// the person removed from one not added: it keeps every namespace closed, and the namespaces the registry names open as it says. A registry file that cannot be used makes the registry look empty, so
+// the person's removal cannot be told from it either: while one is blocked no packet counts as added and every listed namespace stays closed. What a packet declares is what the build embedded for it
+// (`listed.ts`), read from its checked manifest when the build made it, so a packet whose files fail their check at run time still closes its namespaces and says why.
 import { join } from 'node:path'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { INTEGRATIONS_DIR } from '../integrations/stored-file.js'
@@ -15,6 +16,7 @@ import type { ListedSite } from './listed.js'
 import { createPreinstallRecord } from './record.js'
 import { checkSnapshot, originOf } from './snapshot.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
+import { declaredNamespaces } from './namespaces.js'
 
 /** A packet the record gives up: not added, and no try left. `outcome` is how its last try ended (`unreadable` when the record cannot be read), and `reason` says it in words. */
 export interface GivenUp {
@@ -30,6 +32,9 @@ const PLACED_WORDS = { store: 'engine-placed-namespaces', what: 'The namespaces 
 
 /** A code the record holds for a refusal, as the browser wrote it: letters, digits and a few separators, so a file edited by hand never puts other text on a page. */
 const CODE = /^[a-z0-9:_.-]{1,64}$/
+
+/** What a packet the record says was added stands as while a file of the registry cannot be used. */
+const UNREADABLE_WORDS = 'the list of integrations this profile added cannot be used'
 
 /** How a packet that is not added stands, from the record's last outcome (`undefined` when none can be read), in the words that follow "not added (". Never more than a code the browser wrote. */
 export function reasonOf (outcome: string | undefined): string {
@@ -60,20 +65,29 @@ export interface ResolverPackets {
   readonly reopen: (only?: string) => Promise<readonly string[]>
 }
 
-/** The namespaces `site` declares for the integrations its listing names, `*` left out: it is the group of every other name, which the engine row always holds. */
-async function namespacesOf ({ site, read }: ListedSite): Promise<readonly string[]> {
+/** What the pre-install reads of the registry of integrations. */
+export interface PacketsRegistry {
+  /** Whether a file of the registry cannot be used: the registry then lists no row of any packet, whoever removed it, and no packet counts as added. */
+  readonly blocked: () => boolean
+}
+
+/**
+ * The namespaces `listed` declares for the integrations its listing names, `*` left out: it is the group of every other name, which the engine row always holds. The build's own list stands
+ * for a packet; only a site a test hands in by folder, which carries none, is read from its checked files.
+ */
+async function namespacesOf ({ site, read, namespaces }: ListedSite): Promise<readonly string[]> {
+  if (namespaces !== undefined) return namespaces
   if (read === undefined) return []
   try {
     const found = await listedFiles(originOf(site), await checkSnapshot(site, await read()))
-    if (!found.ok) return []
-    return (found.manifest.integrations ?? []).flatMap((declaration) => declaration.type === 'name-resolution' && site.ids.includes(declaration.id) ? declaration.namespaces.filter((namespace) => namespace !== '*') : [])
+    return found.ok ? declaredNamespaces(found.manifest.integrations ?? [], site.ids) : []
   } catch {
     return []
   }
 }
 
-/** Reads what `packets` declare, then answers, each time it is asked, from the profile's record: a private session reads none and writes none. */
-export function resolverPacketsOf (packets: readonly ListedSite[], userData: string, privateSession: boolean): ResolverPackets {
+/** Reads what `packets` declare, then answers, each time it is asked, from the profile's record and the registry's state: a private session reads none and writes none. */
+export function resolverPacketsOf (packets: readonly ListedSite[], userData: string, privateSession: boolean, registry?: PacketsRegistry): ResolverPackets {
   const declared = Promise.all(packets.map(async (packet) => {
     try {
       return [{ origin: originOf(packet.site), namespaces: await namespacesOf(packet) }]
@@ -84,20 +98,23 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
   }))
   const standing = async () => (await declared).flat().filter(({ namespaces }) => namespaces.length > 0)
   const recordNow = () => createPreinstallRecord({ userData, log: () => {} })
+  // Whether the packet counts as added: the record says it was, and the registry can be read, so the absence of its row is the person's removal and not a file this build could not use.
+  const addedIn = (record: ReturnType<typeof recordNow>, origin: string): boolean => record.added(origin) && registry?.blocked() !== true
   // A private session keeps the list in memory and never places: it reads no profile file, so the namespace stays closed there.
   const placed = createOwedList(privateSession ? undefined : join(userData, INTEGRATIONS_DIR, ENGINE_PLACED_FILE), PLACED_WORDS, () => {})
   return {
     closed: async () => {
       if (privateSession) return (await standing()).flatMap(({ namespaces }) => namespaces)
       const record = recordNow()
-      return (await standing()).filter(({ origin }) => !record.added(origin)).flatMap(({ namespaces }) => namespaces)
+      return (await standing()).filter(({ origin }) => !addedIn(record, origin)).flatMap(({ namespaces }) => namespaces)
     },
     pending: async () => {
       const packets = await standing()
       if (privateSession) return packets.flatMap(({ origin, namespaces }) => namespaces.map((namespace): PendingPacket => ({ namespace, origin, state: 'private', reason: 'a private window adds nothing' })))
       const record = recordNow()
       const first = new Set(placed.list())
-      return packets.filter(({ origin }) => !record.added(origin)).flatMap(({ origin, namespaces }) => {
+      return packets.filter(({ origin }) => !addedIn(record, origin)).flatMap(({ origin, namespaces }) => {
+        if (record.added(origin)) return namespaces.map((namespace): PendingPacket => ({ namespace, origin, state: 'unreadable', reason: UNREADABLE_WORDS, ...first.has(namespace) ? { engineFirst: true as const } : {} }))
         const outcome = record.outcomeOf(origin)
         const state: PendingState = !record.mayTry(origin) ? 'given-up' : outcome?.startsWith('refused-') === true ? 'refused' : 'installing'
         const cutShort = outcome !== undefined && /^started-\d/.test(outcome)
@@ -137,7 +154,8 @@ export function resolverPacketsOf (packets: readonly ListedSite[], userData: str
 const STANDING: Readonly<Record<Exclude<PendingState, 'private'>, { readonly words: string, readonly next: string }>> = {
   installing: { words: 'being added', next: 'It is added once its install ends; a start the browser stopped is counted, and tried again at the next start.' },
   refused: { words: 'refused', next: 'A name resolver the browser carries is tried again, with every check, until its tries are spent, and each time it starts after that.' },
-  'given-up': { words: 'given up', next: 'A name resolver the browser carries is tried again each time it starts, whatever an earlier report says of its tries.' }
+  'given-up': { words: 'given up', next: 'A name resolver the browser carries is tried again each time it starts, whatever an earlier report says of its tries.' },
+  unreadable: { words: 'not counted as added', next: 'It counts as added again once the list of integrations this profile added can be used; the files that cannot are named in Integrations.' }
 }
 
 /** Notes in a report, once for each packet, state and reason in `told`, that the names under a packet's namespaces cannot be opened until the packet is added, in the words the page of such a name and its row say. A private window notes nothing: it adds no packet. */

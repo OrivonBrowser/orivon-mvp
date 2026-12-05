@@ -35,7 +35,7 @@ export interface PendingCommands {
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
 
 /** The short word of a resolver's state, in the status column; the reason is the line under its name. */
-const STATE_LABEL: Readonly<Record<PendingPacket['state'], string>> = { installing: 'Being added', refused: 'Refused', 'given-up': 'Given up', private: 'Not added' }
+const STATE_LABEL: Readonly<Record<PendingPacket['state'], string>> = { installing: 'Being added', refused: 'Refused', 'given-up': 'Given up', private: 'Not added', unreadable: 'Not counted' }
 
 const hostOf = (origin: string): string => {
   try {

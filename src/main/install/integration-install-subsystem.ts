@@ -28,6 +28,7 @@ import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../prein
 import { createHolds } from '../preinstalled/holds.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
 import { noteClosed, resolverPacketsOf } from '../preinstalled/pending.js'
+import { registryOf } from '../preinstalled/pending-seed.js'
 import { createTryAgain } from '../preinstalled/try-again.js'
 import type { ResolverRows } from '../integrations/pending-rows.js'
 import { retryPreinstalls, startPreinstalls } from '../preinstalled/start.js'
@@ -178,7 +179,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry,
     // but not past PACKETS_LAUNCH_WAIT_MS, so a host that never answers does not hold the launch; the pass then goes on in the background.
     // One that is not added is noted and tried again at the next start (and, for a refusal that comes and goes, in the background below); the start goes on without it.
-    const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession)
+    const resolverPackets = resolverPacketsOf(listed.packets, ctx.app.getPath('userData'), ctx.privateSession, registryOf(integrations))
     // The sites each pass has in hand, so the person's Try again on one waits for the pass that lists it (`../preinstalled/holds.ts`).
     const holds = createHolds()
     const preinstallOf = (sites: typeof listed.packets): StartPreinstallsDeps => ({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites, quit: preinstallQuit, retriedAtStart: resolverPackets.retriedAtStart, holds })

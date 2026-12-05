@@ -5,8 +5,11 @@
 // told with its state and its reason, which the page of a name under the namespace and the row in Name resolution say. Written by the install subsystem as the pre-install passes end,
 // read by the router's feed and by the Integrations page. No Electron.
 
-/** Where a listed name resolver stands: being added, refused (tried again), given up (tried again at each start), or not tried in a private window, which adds nothing. */
-export type PendingState = 'installing' | 'refused' | 'given-up' | 'private'
+/**
+ * Where a listed name resolver stands: being added, refused (tried again), given up (tried again at each start), not tried in a private window, which adds nothing, or said to be added by a
+ * record while a file of the registry cannot be used (`unreadable`: nothing to try, it counts as added again once the file can).
+ */
+export type PendingState = 'installing' | 'refused' | 'given-up' | 'private' | 'unreadable'
 
 /** One listed name resolver that is not added, for one namespace it declares. */
 export interface PendingPacket {

@@ -6,10 +6,14 @@ import { join, relative, sep } from 'node:path'
 /** The folder of the packet store, relative to the main build's output. */
 export const PACKETS_DIR = 'packets'
 
-/** What the build leaves in the browser's own code for one site: its folder in the packet store, and the bundle hash its files must have. */
+/**
+ * What the build leaves in the browser's own code for one site: its folder in the packet store, the bundle hash its files must have, and the namespaces its name-resolution integrations declare
+ * (`namespaces.ts`), read from the checked manifest when the build made the folder: a namespace stays closed whatever a run finds in the files.
+ */
 export interface EmbeddedPacket {
   readonly store: string
   readonly bundleHash: string
+  readonly namespaces: readonly string[]
 }
 
 /** The folder of the packet store that holds a vendored site (`resources/preinstalled-sites/<folder>/`), apart from every package's. */

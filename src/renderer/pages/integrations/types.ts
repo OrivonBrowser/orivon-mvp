@@ -45,7 +45,7 @@ export interface RowUse {
 
 /** What the page says of a row of a closed namespace's group; a copy of `PagePending` in `src/main/integrations/page-rows.ts`. */
 export type RowPending =
-  | { readonly kind: 'resolver', readonly state: 'installing' | 'refused' | 'given-up' | 'private', readonly reason: string, readonly canTryAgain: boolean }
+  | { readonly kind: 'resolver', readonly state: 'installing' | 'refused' | 'given-up' | 'private' | 'unreadable', readonly reason: string, readonly canTryAgain: boolean }
   | { readonly kind: 'engine', readonly first: boolean, readonly canPlace: boolean, readonly held?: true }
 
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */

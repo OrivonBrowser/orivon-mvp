@@ -76,6 +76,49 @@ describe('the namespaces of the name resolvers a build lists', () => {
     }
   })
 
+  it('are the ones the build embedded, so a packet whose files fail their check, or that has none, closes them all the same and says why', async () => {
+    const userData = profile()
+    const good = await listedResolver(['.eth'])
+    const embedded = ['.eth', '.og']
+    const damaged = { ...good, namespaces: embedded, site: { ...good.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
+    const missing = { site: good.site, read: undefined, namespaces: embedded }
+    const record = createPreinstallRecord({ userData, log: () => {} })
+    record.start(ORIGIN)
+    record.finish(ORIGIN, 'refused-other-files', true)
+    for (const [what, listed] of [['files that differ from the hash', damaged], ['no files', missing], ['files that cannot be read', { ...good, namespaces: embedded, read: async () => { throw new Error('unreadable') } }]] as const) {
+      const packets = resolverPacketsOf([listed], userData, false)
+      expect([...await packets.closed()].sort(), what).toEqual(['.eth', '.og'])
+      expect((await packets.pending()).map(({ namespace, origin, state, reason }) => [namespace, origin, state, reason]), what).toEqual([
+        ['.eth', ORIGIN, 'refused', 'its files are not the ones this build lists'],
+        ['.og', ORIGIN, 'refused', 'its files are not the ones this build lists']
+      ])
+    }
+  })
+
+  it('are read from the build\'s list and never from the files when the build gave one: what the files declare changes nothing', async () => {
+    const userData = profile()
+    const listed = { ...await listedResolver(['.eth']), namespaces: ['.og'] }
+    expect(await resolverPacketsOf([listed], userData, false).closed()).toEqual(['.og'])
+    expect(await resolverPacketsOf([{ ...listed, namespaces: [] }], userData, false).closed(), 'a packet the build gave no namespace declares none').toEqual([])
+  })
+
+  it('stay closed while a file of the registry cannot be used, whatever the record says: the registry then lists no row of the packet', async () => {
+    const userData = profile()
+    const record = createPreinstallRecord({ userData, log: () => {} })
+    record.start(ORIGIN)
+    record.finish(ORIGIN, 'installed', true)
+    let blocked = false
+    const packets = resolverPacketsOf([await listedResolver(['.eth'])], userData, false, { blocked: () => blocked })
+    expect(await packets.closed(), 'added, and the registry is read').toEqual([])
+    blocked = true
+    expect(await packets.closed(), 'added in the record, installed.json blocked').toEqual(['.eth'])
+    expect(await packets.pending()).toEqual([{ namespace: '.eth', origin: ORIGIN, state: 'unreadable', reason: 'the list of integrations this profile added cannot be used' }])
+    expect(await packets.givenUp(), 'nothing was refused: there is no try to give up').toEqual([])
+    expect(await packets.canTryAgain(ORIGIN), 'nor to press').toBe(false)
+    blocked = false
+    expect(await packets.closed(), 'the person\'s removal is told apart again once the file can be read').toEqual([])
+  })
+
   it('never count a quit as a give-up: a try the browser ended is put back as it stood, however many there are', async () => {
     const userData = profile()
     const packets = resolverPacketsOf([await listedResolver(['.eth'])], userData, false)
