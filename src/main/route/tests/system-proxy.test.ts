@@ -241,6 +241,33 @@ describe('a change of the last answer to whether a proxy applies', () => {
     expect(heard, 'a listener that was removed').toHaveBeenCalledTimes(2)
   })
 
+  it('tells the first answer to a listener only while the route it decides is decided by the answer, and each later change whatever it says', async () => {
+    let clock = 1_000
+    let answer = 'DIRECT'
+    let decides = false
+    setSystemProxyProbe(async () => answer)
+    const heard = vi.fn()
+    const noDecision = vi.fn()
+    stops.push(onSystemProxyAppliesChanged(heard, () => decides), onSystemProxyAppliesChanged(noDecision))
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'the first answer decides nothing for this listener').not.toHaveBeenCalled()
+    expect(noDecision, 'a listener that says nothing about what it decides is told').toHaveBeenCalledTimes(1)
+    answer = 'PROXY corp.example:3128'
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'a later change acts').toHaveBeenCalledTimes(1)
+
+    decides = true
+    setSystemProxyProbe(async () => 'DIRECT')
+    heard.mockClear()
+    clock += 6_000
+    systemProxyAppliesNow(() => clock)
+    await later()
+    expect(heard, 'the first answer after the next start decides the route now').toHaveBeenCalledTimes(1)
+  })
+
   it('is told when the question starts failing and when it recovers, as a proxy that came and went', async () => {
     let clock = 1_000
     let failing = false

@@ -34,15 +34,19 @@ let snapshot: Snapshot = UNKNOWN
 let asking = false
 /** The settings changed while a question was on its way: it may have been asked of the old ones, so another follows it. */
 let askAgain = false
-const moved = new Set<() => void>()
+/** Who is told of a change, and for the first answer after the unknown one, whether the route it decides is decided by the answer at all (`onSystemProxyAppliesChanged`). */
+const moved = new Map<() => void, (() => boolean) | undefined>()
 
 /** Keeps `next` as the answer, and tells the listeners when what it says is not what the last one said: every route that read the old answer has moved. */
 function keep (next: Snapshot): void {
   const changed = next.applies !== snapshot.applies
+  const first = snapshot === UNKNOWN
   snapshot = next
   if (!changed) return
-  for (const listener of [...moved]) {
+  for (const [listener, decides] of [...moved]) {
     try {
+      // The unknown answer only said a proxy applies, to fail closed: a route that no answer decides was never on it, so the first real one moves nothing.
+      if (first && decides?.() === false) continue
       listener()
     } catch (error) {
       console.error('[route] a listener of the system proxy answer failed:', error instanceof Error ? error.message : 'unexpected error')
@@ -51,11 +55,11 @@ function keep (next: Snapshot): void {
 }
 
 /**
- * Called whenever the answer `systemProxyAppliesNow` gives changes, the first answer after the unknown one included: a route that was decided by it (a network node's host, a local node's start) is
- * on the old answer until it is moved. Returns the unsubscribe.
+ * Called whenever the answer `systemProxyAppliesNow` gives changes: a route that was decided by it (a network node's host, a local node's start) is on the old answer until it is moved. The first answer after
+ * the unknown one is told only when `decides` is not given or says the answer decides that route now: a start with no proxy and the whole browser off moves nothing. Returns the unsubscribe.
  */
-export function onSystemProxyAppliesChanged (listener: () => void): () => void {
-  moved.add(listener)
+export function onSystemProxyAppliesChanged (listener: () => void, decides?: () => boolean): () => void {
+  moved.set(listener, decides)
   return () => { moved.delete(listener) }
 }
 

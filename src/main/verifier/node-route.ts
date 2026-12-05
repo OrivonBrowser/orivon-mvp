@@ -29,6 +29,11 @@ export function nodesFollowTunnel (): boolean {
   return followTunnel()
 }
 
+/** Whether the answer about a proxy of the system decides the nodes' route now: the whole browser is on the tunnel and the nodes were not asked to follow it, so only a proxy puts them on it. */
+export function nodeRouteDecidedBySystem (): boolean {
+  return ownRequestsTunnelled() && !followTunnel()
+}
+
 /** Whether the person's setting alone puts the nodes on the tunnel: the whole browser is on it and the nodes were asked to follow it. A proxy of the system does not count here. */
 function nodesFollowBySetting (): boolean {
   return ownRequestsTunnelled() && followTunnel()

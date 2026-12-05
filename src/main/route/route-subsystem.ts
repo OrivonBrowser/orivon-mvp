@@ -77,6 +77,7 @@ import { createRouteService } from './route-service.js'
 import { SHARED_ORIGIN } from './route-hub.js'
 import type { TunnelKind } from './route-state.js'
 import { forgetKeptFilesInProfile, tunnelDefaultChanged } from '../verifier/verifier-subsystem.js'
+import { nodeRouteDecidedBySystem } from '../verifier/node-route.js'
 import { RouteStore } from './route-store.js'
 import { profileIsolationSecret } from './isolation-secret.js'
 import { startDeadEnd } from './dead-end.js'
@@ -189,7 +190,7 @@ export const routeSubsystem: Subsystem = {
       // A network node is what the registry says an integration is (its declared type); the person's setting for nodes decides the route of its host.
       nodeHost: (principal) => ctx.integrations?.entries().some((entry) => entry.principal === principal && entry.type === 'network-node') === true,
       systemProxyApplies: () => systemProxyAppliesNow(),
-      onSystemProxyChange: onSystemProxyAppliesChanged,
+      onSystemProxyChange: (listener) => onSystemProxyAppliesChanged(listener, nodeRouteDecidedBySystem),
       electron: {
         // An allowed Web3 site that runs where websites run is a website here: its tunnel, its session and its identity are a website's.
         isApp: hasOwnPartition,
