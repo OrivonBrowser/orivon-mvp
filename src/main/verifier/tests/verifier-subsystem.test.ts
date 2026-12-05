@@ -246,6 +246,19 @@ describe('the verifier subsystem', () => {
       expect(slept).not.toHaveBeenCalled()
     })
 
+    it('tells those who hold what was opened while the nodes served a tunnel, when either tunnel setting flips', async () => {
+      const launched = await launchWith(() => 'node')
+      const { onNodeServingChanged } = await import('../node-route.js')
+      const heard = vi.fn()
+      const stop = onNodeServingChanged(heard)
+      try {
+        launched.tunnelDefaultChanged()
+        expect(heard).toHaveBeenCalledTimes(1)
+      } finally {
+        stop()
+      }
+    })
+
     it('stops only the IPFS node when the lookup service changes, tells the running host, and leaves it and the light client running', async () => {
       let allowed = true
       const launched = await launchWith(() => 'node')

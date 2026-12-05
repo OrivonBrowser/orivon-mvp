@@ -16,7 +16,9 @@ computer. `true` is the only accepted value.
 The browser decides whether a row reaches a program on this computer from the declaration and the row, never from an id, a scheme or a package: a row of a declaration that
 connects to a loopback address reaches it unless the row says `networkOnly`. A website on a tunnel of its own is read through a row that reaches it only while the nodes run
 through that tunnel; a `networkOnly` row is read for it whatever the nodes do. On that route the declaration's instance is refused every loopback connection and every
-listener, so a row that says it reads only the network and does not still cannot reach a node, and a node is never started for it.
+listener (a datagram bind that receives is one), so a row that says it reads only the network and does not still cannot reach a node, and a node is never started for it. The same holds for a declaration that reaches
+a program on this computer when its own host leaves by the website's tunnel: the call is answered by the instance, whose loopback is gated, and never by the own host's, which is not. Every instance is put to sleep when whether
+the nodes serve a tunnel's websites changes, so nothing it opened under the old answer stays open.
 
 ## Why no existing field was enough
 

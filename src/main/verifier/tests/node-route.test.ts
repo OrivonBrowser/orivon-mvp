@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setOwnRequests } from '../../route/own-requests.js'
 import type { OwnRequests } from '../../route/own-requests.js'
-import { configureNodeRoute, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from '../node-route.js'
+import { configureNodeRoute, integrationsMayServeTunnelSites, nodeServingChanged, nodesMayServeTunnelSites, nodesRunThroughTunnel, onNodeServingChanged } from '../node-route.js'
 
 function routes (everywhere: boolean): OwnRequests {
   return { everywhere: () => everywhere, isRouted: () => everywhere, tunnel: async () => new Response(), direct: async () => new Response(), directSession: () => ({}) }
@@ -85,5 +85,19 @@ describe('where a source that runs as a page may serve', () => {
     expect(integrationsMayServeTunnelSites('socks5')).toBe(true)
     expect(integrationsMayServeTunnelSites('nym')).toBe(false)
     expect(nodesMayServeTunnelSites('nym'), 'a node left direct serves no tunnelled website').toBe(false)
+  })
+})
+
+describe('hearing that whether the nodes serve a tunnel\'s websites may have changed', () => {
+  it('tells each listener once per change, and nothing to one that stopped hearing', () => {
+    const heard: string[] = []
+    const stopFirst = onNodeServingChanged(() => { heard.push('first') })
+    const stopSecond = onNodeServingChanged(() => { heard.push('second') })
+    nodeServingChanged()
+    stopFirst()
+    nodeServingChanged()
+    stopSecond()
+    nodeServingChanged()
+    expect(heard).toEqual(['first', 'second', 'second'])
   })
 })
