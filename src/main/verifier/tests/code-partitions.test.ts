@@ -489,10 +489,12 @@ describe('forgetting what a principal kept inside one profile', () => {
     expect(parts.generationOf(SITE)).toBe(0)
   })
 
-  it('does not rename the partition of a principal that kept nothing', async () => {
+  it('renames the partition of a principal that kept nothing, asking the node for no pin: what an integration kept under its stamp is the integration\'s to drop', async () => {
     const { parts } = fresh()
-    await createProfileFilesForgetter({ partitions: () => parts, pins: vi.fn(), unpin: vi.fn() })(SITE, 'nym')
-    expect(parts.generationOf(SITE, 'nym')).toBe(0)
+    const pins = vi.fn()
+    await createProfileFilesForgetter({ partitions: () => parts, pins, unpin: vi.fn() })(SITE, 'nym')
+    expect(parts.generationOf(SITE, 'nym')).toBe(1)
+    expect(pins).not.toHaveBeenCalled()
   })
 })
 

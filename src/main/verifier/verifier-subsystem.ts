@@ -326,7 +326,6 @@ const { requestHost, verifierCodePartition, verifierContentAddress, verifierEthC
   partitionSalt: () => verifierStore().partitionSalt(),
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
-  noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) },
   noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
   noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) }
 })
