@@ -41,6 +41,8 @@ export interface HostAsksOptions {
   readonly mountSpace?: (origin: string, route: FetchRoute) => string
   /** The partition salt the host was given, which a mount's key is made with: a mount that names an origin is stamped only when its key is the one this salt makes of that origin and route (`keyOf` of `protocol-answerer.ts`). Without it no page load is stamped. */
   readonly partitionSalt?: () => string
+  /** Whether main has a load in flight for the page at `origin` on `route`: a mount that names an origin is stamped only for one (`mount-check.ts`). Without it no page load is stamped. */
+  readonly inFlight?: (origin: string, route: FetchRoute) => boolean
 }
 
 export interface HostAsks {
@@ -77,7 +79,7 @@ export interface HostAsks {
 
 export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   const send = options.send ?? (() => undefined)
-  const { mountSpace, partitionSalt } = options
+  const { mountSpace, partitionSalt, inFlight } = options
   const checkpoints = options.checkpoints ?? { fresh: async () => undefined }
   let standards: () => StandardsService | undefined = () => undefined
   let sourceOf: SourceOf = () => undefined
@@ -108,7 +110,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   const handing = {
     ...(mountSpace === undefined || partitionSalt === undefined ? {} : {
       spaceOf: (origin: string, route: FetchRoute) => ({ space: mountSpace(origin, route), site: mirrorSiteOf(origin) ?? origin }),
-      keyOf: (origin: string, route: FetchRoute) => partitionStoreKey(partitionSalt(), partitionOnRoute(route, origin))
+      keyOf: (origin: string, route: FetchRoute) => partitionStoreKey(partitionSalt(), partitionOnRoute(route, origin)),
+      ...(inFlight === undefined ? {} : { inFlight })
     }),
     handed: (provider: string, space: string, site?: string) => retiredSpaces.hand(provider, space, site)
   }

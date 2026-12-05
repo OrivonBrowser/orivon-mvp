@@ -68,8 +68,8 @@ const codeOf = (error: unknown): GatherFailure => {
   return GATHER_FAILURES.find((known) => known === code) ?? 'unavailable'
 }
 
-export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyOf, handed, log }: ProtocolAnswererDeps): ProtocolAnswerer {
-  const checkMount = createMountCheck({ ...(spaceOf === undefined ? {} : { spaceOf }), ...(keyOf === undefined ? {} : { keyOf }), ...(log === undefined ? {} : { log }) }, 'an address scheme')
+export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyOf, inFlight, handed, log }: ProtocolAnswererDeps): ProtocolAnswerer {
+  const checkMount = createMountCheck({ ...(spaceOf === undefined ? {} : { spaceOf }), ...(keyOf === undefined ? {} : { keyOf }), ...(inFlight === undefined ? {} : { inFlight }), ...(log === undefined ? {} : { log }) }, 'an address scheme')
   const open = new Map<number, AbortController>()
   /** The mounts of each provider, by id, the one read or minted least recently first; a provider's table is the one its own mounts fill. */
   const bound = new Map<string, Map<string, Bound>>()

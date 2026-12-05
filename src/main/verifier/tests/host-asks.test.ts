@@ -309,7 +309,7 @@ describe('the page a protocol row is asked to mount', () => {
 
   function asking (partitionSalt: (() => string) | undefined) {
     const stamped: string[] = []
-    const asks = createHostAsks({ mountSpace: (origin) => { stamped.push(origin); return `stamp(${origin})` }, ...(partitionSalt === undefined ? {} : { partitionSalt }) })
+    const asks = createHostAsks({ mountSpace: (origin) => { stamped.push(origin); return `stamp(${origin})` }, inFlight: () => true, ...(partitionSalt === undefined ? {} : { partitionSalt }) })
     asks.standardsFrom(() => ({ router: { callInternal: async () => ({ mountId: 'm1' }) } }) as unknown as StandardsService)
     asks.protocolRowsFrom((handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? ROW_PRINCIPAL : undefined)
     asks.hostStarting()

@@ -1,0 +1,93 @@
+// The page loads main has in flight: noted from the request main stamps (or the mount it asks the host for) to its end, bounded, and expiring when no end is ever reported. A mount that names a page is stamped only for one.
+import { describe, expect, it, vi } from 'vitest'
+import { LOAD_TTL_MS, MAX_LOAD_PAGES, MAX_LOAD_REQUESTS, createLoadsInFlight } from '../loads-in-flight.js'
+import { createVerifierRequests } from '../verifier-requests.js'
+import type { HostSupervisor } from '../host-supervisor.js'
+import { ListeningGate } from '../listening-gate.js'
+
+const PAGE = 'https://hash.bzz.orivon'
+
+describe('the loads in flight', () => {
+  it('holds a page from its first request to the end of its last, on the route of the request alone', () => {
+    const loads = createLoadsInFlight()
+    expect(loads.has(PAGE, 'direct')).toBe(false)
+    loads.begin('a', PAGE, 'direct')
+    loads.begin('b', PAGE, 'direct')
+    loads.begin('c', PAGE, 'nym')
+    expect([loads.has(PAGE, 'direct'), loads.has(PAGE, 'nym'), loads.has(PAGE, 'socks5'), loads.has('https://other.bzz.orivon', 'direct')]).toEqual([true, true, false, false])
+    loads.end('a')
+    expect(loads.has(PAGE, 'direct')).toBe(true)
+    loads.end('b')
+    loads.end('b')
+    expect(loads.has(PAGE, 'direct')).toBe(false)
+    expect(loads.has(PAGE, 'nym')).toBe(true)
+    loads.end('never began')
+    expect(loads.reading()).toEqual({ pages: 1, requests: 1, refused: 0 })
+  })
+
+  it('counts a request once, whatever number of times it is noted', () => {
+    const loads = createLoadsInFlight()
+    loads.begin('a', PAGE, 'direct')
+    loads.begin('a', PAGE, 'direct')
+    loads.end('a')
+    expect(loads.has(PAGE, 'direct')).toBe(false)
+  })
+
+  it('lets a page go when no end was ever reported, after the time a count may outlive its request', () => {
+    let now = 1_000
+    const loads = createLoadsInFlight(() => now)
+    loads.begin('a', PAGE, 'direct')
+    now += LOAD_TTL_MS - 1
+    expect(loads.has(PAGE, 'direct')).toBe(true)
+    loads.begin('b', PAGE, 'direct')
+    now += LOAD_TTL_MS - 1
+    expect(loads.has(PAGE, 'direct')).toBe(true)
+    now += 2
+    expect(loads.has(PAGE, 'direct')).toBe(false)
+  })
+
+  it('notes no page past what it holds, says so once with counts, and takes none out to make room', () => {
+    const lines: string[] = []
+    const loads = createLoadsInFlight(() => 5, (line) => { lines.push(line) })
+    for (let at = 0; at < MAX_LOAD_PAGES; at++) loads.begin(`r${String(at)}`, `https://p${String(at)}.bzz.orivon`, 'direct')
+    loads.begin('late', 'https://late.bzz.orivon', 'direct')
+    loads.begin('later', 'https://later.bzz.orivon', 'direct')
+    expect(loads.has('https://late.bzz.orivon', 'direct')).toBe(false)
+    expect(loads.has('https://p0.bzz.orivon', 'direct')).toBe(true)
+    expect(loads.reading().refused).toBe(2)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).not.toContain('late')
+    loads.end('r0')
+    loads.begin('now there is room', 'https://late.bzz.orivon', 'direct')
+    expect(loads.has('https://late.bzz.orivon', 'direct')).toBe(true)
+  })
+
+  it('ends the oldest request past what it holds, which only takes a permission away', () => {
+    const loads = createLoadsInFlight()
+    for (let at = 0; at <= MAX_LOAD_REQUESTS; at++) loads.begin(`r${String(at)}`, at === 0 ? PAGE : 'https://other.bzz.orivon', 'direct')
+    expect(loads.reading().requests).toBe(MAX_LOAD_REQUESTS)
+    expect(loads.has(PAGE, 'direct')).toBe(false)
+    expect(loads.has('https://other.bzz.orivon', 'direct')).toBe(true)
+  })
+})
+
+describe('a mount main asks the host for', () => {
+  const SALT = 'ab'.repeat(32)
+  function requestsOver (loads: ReturnType<typeof createLoadsInFlight>, during: () => void) {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => { during(); return { ok: false, reason: 'not-found' } })
+    return createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {}, partitionSalt: () => SALT, loads })
+  }
+
+  it('is a load in flight from the ask to the reply, for the origin it names or the partition it is made for, and ends when the host fails', async () => {
+    const loads = createLoadsInFlight()
+    const seen: boolean[] = []
+    const requests = requestsOver(loads, () => { seen.push(loads.has('https://hash.bzz.orivon', 'direct'), loads.has('https://caller.example', 'direct')) })
+    await requests.verifierContentAddress('https://hash.bzz.orivon').catch(() => undefined)
+    await requests.verifierContentAddress('https://hash.bzz.orivon', 'https://caller.example').catch(() => undefined)
+    expect(seen).toEqual([true, false, false, true])
+    expect(loads.reading().requests).toBe(0)
+  })
+})

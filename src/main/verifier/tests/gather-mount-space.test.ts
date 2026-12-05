@@ -29,12 +29,12 @@ const mount = (over: Partial<Message> = {}): Message => ({
   ...over
 })
 
-function answering (spaceOf: ((origin: string, route: string) => { space: string, site?: string }) | undefined, handed: (provider: string, space: string, site?: string) => void, keyOf: (origin: string, route: string) => string = () => HOST_KEY) {
+function answering (spaceOf: ((origin: string, route: string) => { space: string, site?: string }) | undefined, handed: (provider: string, space: string, site?: string) => void, keyOf: (origin: string, route: string) => string = () => HOST_KEY, inFlight: ((origin: string, route: string) => boolean) | null = () => true) {
   const args: unknown[][] = []
   const answerer = createGatherAnswerer({
     call: async (_principal, _code, _fn, given) => { args.push([...given]); return { mountId: 'm1' } },
     sourceOf: (row) => row === ROW ? SOURCE : undefined,
-    ...(spaceOf === undefined ? {} : { spaceOf: (origin: string, route: string) => spaceOf(origin, route), keyOf }),
+    ...(spaceOf === undefined ? {} : { spaceOf: (origin: string, route: string) => spaceOf(origin, route), keyOf, ...(inFlight === null ? {} : { inFlight }) }),
     handed
   })
   return { answerer, args }
@@ -65,6 +65,29 @@ describe('a gather mount that names a page\'s origin', () => {
     expect(args).toEqual([])
   })
 
+  it('is stamped only while main has a load in flight for the page on the call\'s route: with none it is denied and nothing is stamped or handed, and once the load ends it is denied again', async () => {
+    const loading = new Set<string>()
+    const told: string[] = []
+    const { answerer, args } = answering((origin) => ({ space: `stamp(${origin})` }), (_provider, space) => { told.push(space) }, () => HOST_KEY, (origin, route) => loading.has(`${route}\n${origin}`))
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'denied' })
+    loading.add(`direct\n${PAGE}`)
+    expect(await answerer.answer(mount({ id: 2 }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(mount({ id: 3, route: 'nym' }), 1)).toEqual({ ok: false, code: 'denied' })
+    loading.clear()
+    answerer.forget()
+    expect(await answerer.answer(mount({ id: 4 }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(told).toEqual([`stamp(${PAGE})`])
+    expect(args).toHaveLength(1)
+  })
+
+  it('is denied, whatever its key, when nothing says which loads are in flight', async () => {
+    const told: string[] = []
+    const { answerer, args } = answering((origin) => ({ space: `stamp(${origin})` }), (_provider, space) => { told.push(space) }, () => HOST_KEY, null)
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(told).toEqual([])
+    expect(args).toEqual([])
+  })
+
   it('is denied, and stamps nothing, when nothing says what key the origin has, and `unavailable` when the key of the origin cannot be made', async () => {
     const told: string[] = []
     const sourceOnly = createGatherAnswerer({ call: async () => ({ mountId: 'm1' }), sourceOf: (row) => row === ROW ? SOURCE : undefined, spaceOf: (origin) => ({ space: `stamp(${origin})` }), handed: (_provider, space) => { told.push(space) } })
@@ -91,6 +114,7 @@ describe('a gather mount that names a page\'s origin', () => {
       sourceOf: (row) => row === ROW ? SOURCE : undefined,
       spaceOf: () => { throw failure },
       keyOf: () => HOST_KEY,
+      inFlight: () => true,
       log: (line) => { lines.push(line) },
       handed: (_provider, space) => { told.push(space) }
     })

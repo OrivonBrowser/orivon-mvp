@@ -16,7 +16,7 @@ const KEY = partitionStoreKey(SALT, partitionOnRoute('direct', PAGE))
 afterEach(() => { retiredSpaces.listenHanded(undefined) })
 
 function asking () {
-  const asks = createHostAsks({ mountSpace: (origin) => `stamp(${origin})`, partitionSalt: () => SALT })
+  const asks = createHostAsks({ mountSpace: (origin) => `stamp(${origin})`, partitionSalt: () => SALT, inFlight: () => true })
   const calls: string[] = []
   asks.standardsFrom(() => ({ router: { callInternal: async (_principal: string, _code: string, fn: string) => { calls.push(fn); return { mountId: 'm1' } } } }) as unknown as StandardsService)
   asks.protocolRowsFrom((handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? 'integration:https://reader.example#reader' : undefined)

@@ -56,6 +56,7 @@ import { documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
+import { loadsInFlight } from './loads-in-flight.js'
 import { createHostAsks, type ProtocolProviderOf, type ProtocolRowOf, type SourceOf } from './host-asks.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { createTestnetCheckpoints } from './testnet-checkpoints.js'
@@ -111,6 +112,7 @@ const hostAsks = createHostAsks({
   send: (message) => { supervisor?.send(message) },
   mountSpace: (origin, route) => verifierMountSpace(origin, route),
   partitionSalt: () => verifierStore().partitionSalt(),
+  inFlight: (origin, route) => loadsInFlight.has(origin, route),
   checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : await testnetCheckpoints.fresh(network) }
 })
 
@@ -326,7 +328,8 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) },
   noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
-  noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) }
+  noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) },
+  loads: loadsInFlight
 })
 export { requestHost, verifierCodePartition, verifierMountSpace, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierRecordFetch, verifierNameForget, askOutcome }
 

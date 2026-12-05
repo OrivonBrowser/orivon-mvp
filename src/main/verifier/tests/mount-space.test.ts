@@ -100,13 +100,14 @@ const mount = (over: Partial<Message> = {}): Message => {
 }
 
 describe('a mount that names a page\'s origin', () => {
-  function answering (spaceOf: (origin: string, route: string) => { space: string, site?: string }, handed: (provider: string, space: string, site?: string) => void, keyOf: ((origin: string, route: string) => string) | null = keyFor, log?: (line: string) => void) {
+  function answering (spaceOf: (origin: string, route: string) => { space: string, site?: string }, handed: (provider: string, space: string, site?: string) => void, keyOf: ((origin: string, route: string) => string) | null = keyFor, log?: (line: string) => void, inFlight: ((origin: string, route: string) => boolean) | null = () => true) {
     const args: unknown[][] = []
     const answerer = createProtocolAnswerer({
       call: async (_principal, _code, _fn, given) => { args.push([...given]); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
       providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
       spaceOf: (origin, route) => spaceOf(origin, route),
       ...(keyOf === null ? {} : { keyOf }),
+      ...(inFlight === null ? {} : { inFlight }),
       ...(log === undefined ? {} : { log }),
       handed
     })
@@ -123,6 +124,38 @@ describe('a mount that names a page\'s origin', () => {
     // A route the key was not made on.
     expect(await answerer.answer(mount({ route: 'nym', partition: keyFor(PAGE, 'direct'), call: { fn: 'mount', name: 'hello', partition: keyFor(PAGE, 'direct') } }), 1)).toEqual({ ok: false, code: 'denied' })
     expect(stamped).toEqual([])
+    expect(told).toEqual([])
+    expect(args).toEqual([])
+  })
+
+  it('is stamped only while main has a load in flight for the page on the call\'s route: with none it is denied and nothing is stamped or handed, and once the load ends it is denied again', async () => {
+    const loading = new Set<string>()
+    const told: string[] = []
+    const lines: string[] = []
+    const { answerer, args } = answering((origin) => ({ space: `stamp(${origin})`, site: 'bzz.orivon' }), (_provider, space) => { told.push(space) }, keyFor, (line) => { lines.push(line) }, (origin, route) => loading.has(`${route}\n${origin}`))
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(told).toEqual([])
+    expect(args).toEqual([])
+    loading.add(`direct\n${PAGE}`)
+    expect(await answerer.answer(mount({ id: 2 }), 1)).toMatchObject({ ok: true })
+    expect(told).toEqual([`stamp(${PAGE})`])
+    // The page loads on one route: a mount for it on another is a load main has none for.
+    expect(await answerer.answer(mount({ id: 3, route: 'nym' }), 1)).toEqual({ ok: false, code: 'denied' })
+    loading.clear()
+    answerer.forget()
+    expect(await answerer.answer(mount({ id: 4 }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(told).toHaveLength(1)
+    expect(args).toHaveLength(1)
+    // Said once per power of ten, with the count and no page.
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('1 so far')
+    expect(lines[0]).not.toContain('bzz.orivon')
+  })
+
+  it('is denied, whatever its key, when nothing says which loads are in flight', async () => {
+    const told: string[] = []
+    const { answerer, args } = answering((origin) => ({ space: `stamp(${origin})` }), (_provider, space) => { told.push(space) }, keyFor, undefined, null)
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'denied' })
     expect(told).toEqual([])
     expect(args).toEqual([])
   })

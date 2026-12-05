@@ -8,13 +8,14 @@ import type { RecordType } from '../../protocols/resolution/records.js'
 import { ETH_TEST_NETWORKS, fetchPartyOf, TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
 import type { EthRpcReply, EthTestNetwork, FetchRoute, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { INTERNAL_PARTITION } from '../../protocols/verifier-host/keep-protocol.js'
+import type { LoadsInFlight } from './loads-in-flight.js'
 import type { IpfsForgetOp, IpfsPageOp, IpfsPublishing } from '../../protocols/verifier-host/keep-protocol.js'
 import type { LightClientNetwork } from '../../protocols/verifier-host/chain-params.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import type { Profile } from '../route/site-partition.js'
 import { codePartition } from './code-partitions.js'
 import { randomBytes } from 'node:crypto'
-import { partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
+import { pageOriginOf, partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -56,6 +57,8 @@ export interface VerifierRequestInputs {
   readonly throughTunnel: () => boolean
   /** Whether the groups main sent the host allow what it said becomes of `host`: a host that lies is not believed when it sends a name to DNS or to an address of its choosing. Absent: only content and a stop are believed. */
   readonly outcomeAdmitted?: (host: string, outcome: NameOutcome) => boolean
+  /** The loads main has in flight (`loads-in-flight.ts`): a mount main asks the host for is noted from its ask to its reply, so the host's own ask to main for the stamp of that page is one of a load in flight. Absent: none is noted. */
+  readonly loads?: Pick<LoadsInFlight, 'begin' | 'end'>
   /** The profile's partition salt, with which the stamp an integration is told of a site's space is made; absent: one for this run, so no stamp outlives it. */
   readonly partitionSalt?: () => string
   /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
@@ -140,6 +143,8 @@ export interface VerifierRequests {
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
+  /** The mounts main asked the host for itself, counted so each is noted under a request of its own. */
+  let mountsAsked = 0
   const runSalt = randomBytes(32).toString('hex')
   const stampOf = (partition: string): string => partitionStoreKey(inputs.partitionSalt?.() ?? runSalt, partition)
   /** The host's supervisor, starting the host if it is not running and waiting until it listens; throws when it never started. */
@@ -178,7 +183,14 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     const routed = routeForProfile(inputs.profileOf(origin))
     const only = partition === undefined ? await inputs.pinnedRecordOf?.(origin) : undefined
     const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
-    return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: partition ?? new URL(origin).origin, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs))
+    const mounting = partition ?? new URL(origin).origin
+    const noted = pageOriginOf(mounting) === undefined || inputs.loads === undefined ? undefined : `main:${String(++mountsAsked)}`
+    if (noted !== undefined) inputs.loads?.begin(noted, mounting, routed.route ?? 'direct')
+    try {
+      return contentAddressOf(await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: mounting, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, ceilingMs))
+    } finally {
+      if (noted !== undefined) inputs.loads?.end(noted)
+    }
   }
 
   /** The content CID a `.eth` host names, proven now in `partition`; undefined when it does not resolve. Never throws. */
