@@ -14,9 +14,10 @@ import { providesOf } from '../../integrations/dependency-graph.js'
 import type { GrantedUse, IntegrationGrant } from '../../integrations/grant-record.js'
 import { turnOffWhere } from '../../integrations/revoked-rows.js'
 import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
-import { hostLabel } from '../integration-host/host-label.js'
+import { codeHostsIn, hostLabel } from '../integration-host/host-label.js'
 import { ruleOfThisVersion, typeWords } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { hiddenIn } from './on-the-fly-sinks.js'
 import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
 import { installReachVerdicts } from './reach-checks.js'
@@ -98,6 +99,9 @@ export interface RuleRecheck {
   readonly notRegistered: ReadonlySet<string>
 }
 
+/** `write` as a start says its lines: in a private session each is cut the way the sites' own integrations' lines are (principals labelled, standard hosts masked, addresses cut), whoever built its words. */
+const linesOf = (write: (message: string) => void, privateSession: boolean): ((message: string) => void) => privateSession ? (message) => { write(hiddenIn(message)) } : write
+
 const keyOf = (principal: string, code: string, group: string): string => `${principal} ${code} ${group}`
 
 /** Takes from the ledger the groups of the refused uses and nothing else, and puts what it took, with the budget each row held, in `atOnce` for the pass that judges the record, the rows and the holds. */
@@ -141,7 +145,7 @@ function withoutCodes (declaration: Integration, gone: readonly StandardCode[]):
  * could not be read stays taken, and the log and the report say so, because a limit looser than the person's is worse than a permission that has to be given again. It is returned, by code, for the caller
  * to take out of the record too: the entry reads the record, so a group the ledger lacks that the record lists would show on, and a host that needs it would run without it.
  */
-function giveBack (principal: string, type: Integration['type'], record: IntegrationGrant, refused: ReadonlyMap<StandardCode, PlannedUse>, use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], log: (message: string) => void): ReadonlyMap<StandardCode, readonly string[]> {
+function giveBack (principal: string, label: string, type: Integration['type'], record: IntegrationGrant, refused: ReadonlyMap<StandardCode, PlannedUse>, use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], log: (message: string) => void): ReadonlyMap<StandardCode, readonly string[]> {
   const notGivenBack = new Map<StandardCode, string[]>()
   if (atOnce === undefined) return notGivenBack
   const back = new Map<StandardCode, { readonly groups: string[], readonly budgets: Record<string, DailyBudget> }>()
@@ -159,7 +163,7 @@ function giveBack (principal: string, type: Integration['type'], record: Integra
     if (taken.budget.chosen !== undefined) entry.budgets[taken.group] = taken.budget.chosen
     back.set(taken.code, entry)
   }
-  if (kept.length > 0) noteProblem({ area: 'integration', summary: `A permission an integration you installed (${typeWords(type)}) held was not given back after a standard changed: its daily limit could not be read, so it is switched off and has to be given again.`, code: 'give-back-budget-unknown', detail: [`principal ${principal}`, ...kept].join('\n') })
+  if (kept.length > 0) noteProblem({ area: 'integration', summary: `A permission an integration you installed (${typeWords(type)}) held was not given back after a standard changed: its daily limit could not be read, so it is switched off and has to be given again.`, code: 'give-back-budget-unknown', detail: [`principal ${label}`, ...kept].join('\n') })
   for (const [code, { groups, budgets }] of back) {
     try {
       use.restorePrincipal(principal, code, groups, budgets)
@@ -176,11 +180,13 @@ function giveBack (principal: string, type: Integration['type'], record: Integra
  * inside the hold on the registry, which keeps the pass that gives back what a taken-back change took from running): a call of it is refused as not granted while the entry shows it on. The ledger
  * lost the daily limit the person set with it, and a group that comes back with none is worse than one that has to be given again, so the caller takes each out of the record, which the entry reads.
  */
-function notInLedger (principal: string, uses: readonly GrantedUse[], use: RulesAtStart['use'], privateSession: boolean, log: (message: string) => void): ReadonlyMap<string, readonly string[]> {
+function notInLedger (principal: string, uses: readonly GrantedUse[], refused: ReadonlyMap<StandardCode, PlannedUse>, use: RulesAtStart['use'], privateSession: boolean, log: (message: string) => void): ReadonlyMap<string, readonly string[]> {
   const lacking = new Map<string, readonly string[]>()
   try {
     const rows = use.grantedPrincipal(principal)
     for (const each of uses) {
+      // A refused code is the one the rules take: a group of it whose revoke threw has no row in memory and a record that lists it so the next start takes it away again, and is not one to give again.
+      if (refused.has(each.code)) continue
       const missing = each.groups.filter((group) => !rows.some((row) => row.code === each.code && row.group === group))
       if (missing.length > 0) lacking.set(each.code, missing)
     }
@@ -190,9 +196,9 @@ function notInLedger (principal: string, uses: readonly GrantedUse[], use: Rules
   return lacking
 }
 
-function note (principal: string, type: Integration['type'], refusal: RuleRefusal): void {
+function note (label: string, type: Integration['type'], refusal: RuleRefusal): void {
   const result = refusal.turnedOff ? 'turned off' : refusal.turnOffFailed === undefined ? 'kept on' : `could not be turned off: ${refusal.turnOffFailed}`
-  const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`taken for this run but not saved: ${refusal.unrevoked.join(', ')}`]), result]
+  const lines = [`principal ${label}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`taken for this run but not saved: ${refusal.unrevoked.join(', ')}`]), result]
   noteProblem({ area: 'integration', summary: `A rule of this version took a permission from an integration you installed (${typeWords(type)}).`, code: 'rule-recheck', detail: lines.join('\n') })
 }
 
@@ -205,7 +211,8 @@ function note (principal: string, type: Integration['type'], refusal: RuleRefusa
  * the window, and no start is allowed of an integration that cannot do without a refused use there whatever its row says; one whose refused use is optional starts without the use, as in a normal window.
  * During the run a throw while one integration is judged holds that integration for the run and the rest are judged; a throw in `entries()` ends the pass.
  */
-export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, endHost, leftAlone, ledgerOnly, atOnce, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
+export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, endHost, leftAlone, ledgerOnly, atOnce, log: write = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
+  const log = linesOf(write, integrations.privateSession)
   const found: RuleRefusal[] = []
   const notRegistered = new Set<string>()
   const seen = new Set<string>()
@@ -215,6 +222,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
     const { principal, declaration } = row
     if (row.builtIn || principal === undefined || declaration === undefined || seen.has(principal) || leftAlone?.has(principal) === true) continue
     seen.add(principal)
+    const label = hostLabel(principal as Principal, integrations.privateSession)
     try {
       const record = integrations.grants.get(principal)
       if (record === undefined) continue
@@ -224,7 +232,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         notRegistered.add(principal)
         refuseStarts(principal, NOT_DEFINED)
         log(`[integrations] ${principal} is not registered and its host is not started in this run: a code it provides is not defined (${undefinedCodes.join(', ')})`)
-        noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: a code it provides is not defined.`, code: 'provided-code-undefined', detail: `principal ${principal}\n${undefinedCodes.join(', ')}` })
+        noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is not started in this run: a code it provides is not defined.`, code: 'provided-code-undefined', detail: `principal ${label}\n${undefinedCodes.map((code) => codeHostsIn(code, integrations.privateSession)).join(', ')}` })
         continue
       }
       // The pass at once judges a provider of a code with no definition without that code: nobody can call it, but any other code the declaration provides may answer others, and the settled pass judges it whole.
@@ -241,7 +249,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       }
       // A group the give-back cannot restore as it was is taken out of the record, so the entry never shows it on.
       let uses = record.uses
-      for (const [code, groups] of giveBack(principal, declaration.type, record, refused, use, atOnce, log)) {
+      for (const [code, groups] of giveBack(principal, label, declaration.type, record, refused, use, atOnce, log)) {
         uses = uses.map((each) => each.code === code ? { ...each, groups: each.groups.filter((group) => !groups.includes(group)) } : each)
       }
       let needed = false
@@ -270,7 +278,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         taken.push({ principal, code, words: ruleOfThisVersion(declaration.type, code), held: kept, revoked, unrevoked })
       }
       // At a start a group the record lists and the ledger lacks is taken out of the record too, so that the entry shows it off and never on with the limit the person set gone.
-      const lost = leftAlone === undefined ? notInLedger(principal, uses, use, integrations.privateSession, log) : new Map<string, readonly string[]>()
+      const lost = leftAlone === undefined ? notInLedger(principal, uses, refused, use, integrations.privateSession, log) : new Map<string, readonly string[]>()
       if (lost.size > 0) uses = uses.map((each) => lost.has(each.code) ? { ...each, groups: each.groups.filter((group) => lost.get(each.code)?.includes(group) !== true) } : each)
       let saved = true
       if (uses !== record.uses) {
@@ -306,7 +314,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         found.push(refusal)
         if (each.revoked.length === 0 && each.unrevoked.length === 0 && !wasOn) continue
         log(`[integrations] ${principal}: ${refusal.words}${refusal.turnedOff ? ' It is turned off, with its data kept.' : refusal.turnOffFailed === undefined ? '' : ` It could not be turned off: ${refusal.turnOffFailed}.`}`)
-        note(principal, declaration.type, refusal)
+        note(label, declaration.type, refusal)
       }
     } catch (error) {
       // At a start a throw ends the start. During the run the principal that threw is held and the rest are judged: a ledger-only pass leaves it to the pass that follows, which fails closed.
@@ -316,7 +324,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
         refuseStarts(principal, NOT_JUDGED)
         endHost?.(principal)
         log(`[integrations] ${principal} is held back for the run, because it was not held to the rules again after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
-        noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is stopped for this run: it was not checked again after a standard changed.`, code: 'rule-recheck-failed', detail: `principal ${principal}\n${failureDetail(error) ?? 'unknown failure'}` })
+        noteProblem({ area: 'integration', summary: `An integration you installed (${typeWords(declaration.type)}) is stopped for this run: it was not checked again after a standard changed.`, code: 'rule-recheck-failed', detail: `principal ${label}\n${failureDetail(error) ?? 'unknown failure'}` })
       }
     }
   }
@@ -337,7 +345,7 @@ interface Lacking {
 function tellLacking (lacking: ReadonlyMap<string, Lacking>, privateSession: boolean, log: (message: string) => void): void {
   const lines = { off: [] as string[], listed: [] as string[] }
   for (const [principal, { codes, saved }] of lacking) {
-    const said = [...codes].map(([code, count]) => `${code} (${String(count)})`).join(', ')
+    const said = [...codes].map(([code, count]) => `${codeHostsIn(code, privateSession)} (${String(count)})`).join(', ')
     const label = hostLabel(principal as Principal, privateSession)
     if (saved) log(`[integrations] ${label}: its record listed groups the browser does not hold, and the daily limit set for each is gone, so each is now switched off and has to be switched on again: ${said}`)
     else log(`[integrations] ${label}: its record lists groups the browser does not hold and could not be changed, so a call needing one is refused as not granted until it is given again: ${said}`)
@@ -355,7 +363,7 @@ function tellLacking (lacking: ReadonlyMap<string, Lacking>, privateSession: boo
  */
 export function recheckWhenStandardsChange (deps: Omit<RulesAtStart, 'leftAlone' | 'ledgerOnly' | 'atOnce'> & { readonly notRegistered: ReadonlySet<string>, readonly onChange: (listener: () => void) => () => void, readonly later?: (run: () => void) => void, readonly whenFree?: (run: () => void) => void }): () => void {
   const { notRegistered, onChange, later = (run) => { setImmediate(run) }, whenFree = (run) => { run() }, ...rules } = deps
-  const log = rules.log ?? ((message: string) => { console.warn(message) })
+  const log = linesOf(rules.log ?? ((message: string) => { console.warn(message) }), rules.integrations.privateSession)
   let waiting = false
   const atOnce = new Map<string, TakenAtOnce>()
   return onChange(() => {

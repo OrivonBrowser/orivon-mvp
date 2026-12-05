@@ -58,7 +58,8 @@ describe('a private window holds an installed integration to the rules of this v
     expect(made.integrations.entries().find((entry) => entry.principal === PRINCIPAL)?.state).toBe('off')
     // Nothing of it starts in the window, whatever the row says, and the log says so.
     expect(refused).toEqual([PRINCIPAL])
-    expect(logged.join('\n')).toContain(`${PRINCIPAL} is not started in this private window`)
+    expect(logged.join('\n')).toMatch(/\[integrations\] integration [0-9a-f]{8} is not started in this private window/)
+    expect(logged.join('\n')).not.toContain('site.example')
   })
 
   it('lists the integration it does not start to a dashboard in words that do not name the window\'s mode', () => {

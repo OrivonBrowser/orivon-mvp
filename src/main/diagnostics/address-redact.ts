@@ -74,15 +74,19 @@ function keptEntry (scheme: string, authority: string, rest: string): string {
   return scheme.toLowerCase() === 'https' && ENTRY.test(rest) && isUnpackedHost(hostAndPort(authority).host) ? rest : ''
 }
 
+/** The host a system error names after its code, written without a scheme: `getaddrinfo ENOTFOUND bank.example`, `connect ECONNREFUSED 203.0.113.9:443`. The next word must read as a host or an address (a dot, a colon or a bracket in it), so `read ECONNRESET at` loses nothing. */
+const SYSTEM_ERROR_HOST = /\b(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH)(\s+)((?=[^\s'"<>`,;]*[.:[])[^\s'"<>`,;]+)/g
+
 /**
  * `text` with every `scheme://` address cut to its scheme and the kind of its site: `https://example.org/a?b=1` is
  * `https://••••.org/••••`, an address under a domain found for a proxy is `http://••••.tunnelled/••••`, and a file address, which has no site, is
  * `file:///••••`. Credentials, port, path, query and fragment are gone, except a loopback address's host and port. An address
  * with nothing after its site is cut the same way, and one already cut is left as it is, so a second pass changes nothing. A
- * name or path that is not written as an address is not found.
+ * name or path that is not written as an address is not found, but for the host a system error names after its code (`getaddrinfo ENOTFOUND bank.example`), which is cut as an address's is: a bare host
+ * anywhere else in a line cannot be told from a file name.
  */
 export function redactAddresses (text: string, isFoundHost: (host: string) => boolean = () => false): string {
-  return text.replace(ADDRESS, (_whole: string, scheme: string, body: string) => {
+  return cutErrorHosts(text.replace(ADDRESS, (_whole: string, scheme: string, body: string) => {
     const tail = trailing(body)
     const address = body.slice(0, body.length - tail.length)
     const end = address.search(/[/?#]/)
@@ -91,5 +95,13 @@ export function redactAddresses (text: string, isFoundHost: (host: string) => bo
     const site = shownSite(scheme, authority, isFoundHost)
     const entry = keptEntry(scheme, authority, rest)
     return `${scheme}://${site}${entry !== '' ? entry : rest === '' || rest === '/' ? rest : `/${MASK}`}${tail}`
+  }), isFoundHost)
+}
+
+/** `text` with the host a system error names after its code cut as an address's is: the kind of site, or nothing for an address, and this computer's own host kept with its port. */
+function cutErrorHosts (text: string, isFoundHost: (host: string) => boolean): string {
+  return text.replace(SYSTEM_ERROR_HOST, (_whole: string, code: string, space: string, body: string) => {
+    const tail = trailing(body)
+    return `${code}${space}${shownSite('net', body.slice(0, body.length - tail.length), isFoundHost)}${tail}`
   })
 }

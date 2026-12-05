@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import { MASK } from '../../protocols/servers/endpoint-mask.js'
 
 /** Mixed into every hash, made once for the process: the same principal reads the same until the browser quits, and never the same in another run. */
 const RUN = randomBytes(8)
@@ -49,4 +50,15 @@ export function hideSite (text: string, principal: Principal, origin: string, pr
  */
 export function labelledSink<Rest extends unknown[]> (write: (message: string, ...rest: Rest) => void, privateSession: boolean): (message: string, ...rest: Rest) => void {
   return privateSession ? (message, ...rest) => { write(hostLabelsIn(message, true), ...rest) } : write
+}
+
+/** A standard code that names the host which defines it (`LIST_0_1@bisq.eth`, `ETH_NET_0_1_READONLY@node.example`): the name, its two numbers, an optional profile, and the host. */
+const CODE_WITH_HOST = /\b([A-Z][A-Z0-9]*(?:_[A-Z][A-Z0-9]*)*_\d{1,3}_\d{1,3}(?:_[A-Z][A-Z0-9]*)?)@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?/g
+
+/**
+ * `text` with the host of every standard code in it written as a mask, in a private session; the text of any other session as it is. A code's host is the site that defined the standard, which a person
+ * may have visited, so a line of a private session says the code and not the host.
+ */
+export function codeHostsIn (text: string, privateSession: boolean): string {
+  return privateSession ? text.replace(CODE_WITH_HOST, (_found, code: string) => `${code}@${MASK}`) : text
 }

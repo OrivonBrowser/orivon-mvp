@@ -80,6 +80,9 @@ describe('a quit inside the hold on the registry', () => {
     recheckInstalledRules({ ...rules, integrations: { ...rules.integrations, privateSession: true }, log: (line) => { lines.push(line) } })
     expect(lines.filter((line) => line.includes('its record listed groups'))).toHaveLength(1)
     expect(JSON.stringify([lines, noted])).not.toContain('site.example')
+    // The code's own host is a site's name too: it is written as a mask.
+    expect(JSON.stringify([lines, noted])).not.toContain('bisq.eth')
+    expect(lines.join('\n')).toContain('LIST_0_1@')
     expect(noted[0]?.detail).toMatch(/^principal integration [0-9a-f]{8}\n/)
   })
 

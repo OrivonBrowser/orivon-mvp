@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { createStrikes } from '../../../integrations/strikes.js'
-import { hideSite, hostLabel, hostLabelsIn, labelledSink } from '../host-label.js'
+import { codeHostsIn, hideSite, hostLabel, hostLabelsIn, labelledSink } from '../host-label.js'
 import { createHostProcess } from '../host-process.js'
 import { createLifetimeManager } from '../lifetime-manager.js'
 import { fakePort } from './host-fakes.js'
@@ -11,6 +11,18 @@ import { fakePort } from './host-fakes.js'
 const ORIGIN = 'https://private-site.example'
 const principal = integrationPrincipal(ORIGIN, 'node') ?? ''
 const label = hostLabel(principal, true)
+
+describe('a standard code inside a line of text', () => {
+  it('has the host that defines it written as a mask in a private session, with the code and the sentence left as they were', () => {
+    expect(codeHostsIn('the group of LIST_0_1@bisq.eth. And ETH_NET_0_1_READONLY@node.bisq.eth (2), ETH_0_1 alone', true)).toBe('the group of LIST_0_1@••••. And ETH_NET_0_1_READONLY@•••• (2), ETH_0_1 alone')
+  })
+
+  it('is left as it is in any other session, and when it has no host, and a second pass changes nothing', () => {
+    expect(codeHostsIn('LIST_0_1@bisq.eth', false)).toBe('LIST_0_1@bisq.eth')
+    expect(codeHostsIn('ETH_0_1 and someone@mail.example', true)).toBe('ETH_0_1 and someone@mail.example')
+    expect(codeHostsIn(codeHostsIn('LIST_0_1@bisq.eth', true), true)).toBe('LIST_0_1@••••')
+  })
+})
 
 describe('a principal inside a line of text', () => {
   it('is written as its label in a private session, with the sentence it ends left as it was', () => {
