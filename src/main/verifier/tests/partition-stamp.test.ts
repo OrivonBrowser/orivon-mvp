@@ -8,7 +8,7 @@ afterEach(() => { routeNothing() })
 type Handler = (details: { id?: number, url: string, resourceType: string, webContentsId?: number, frame?: { top: { url: string } } }, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string>, cancel?: boolean }>
 interface Started { id?: number, resourceType: string, url: string, webContents?: object, fromCache?: boolean, responseHeaders?: Record<string, string[]>, initiatorOrigin?: string }
 type Received = (details: Started, current: { responseHeaders: Record<string, string[]>, cancel?: boolean }) => { responseHeaders: Record<string, string[]>, cancel?: boolean }
-const { captured } = vi.hoisted(() => ({ captured: { completed: undefined as ((details: { id: number }) => void) | undefined, errored: undefined as ((details: { id: number }) => void) | undefined, handler: undefined as Handler | undefined, started: undefined as ((details: Started) => void) | undefined, received: undefined as Received | undefined, receivedMatches: undefined as ((url: string) => boolean) | undefined, startedMatches: undefined as ((url: string) => boolean) | undefined } }))
+const { captured } = vi.hoisted(() => ({ captured: { completed: undefined as ((details: { id: number }) => void) | undefined, errored: undefined as ((details: { id: number }) => void) | undefined, redirected: undefined as ((details: { id: number, redirectURL: string }) => void) | undefined, handler: undefined as Handler | undefined, started: undefined as ((details: Started) => void) | undefined, received: undefined as Received | undefined, receivedMatches: undefined as ((url: string) => boolean) | undefined, startedMatches: undefined as ((url: string) => boolean) | undefined } }))
 vi.mock('electron', () => ({ webContents: { fromId: () => undefined } }))
 vi.mock('../../sessions/web-request-owner.js', () => ({
   RUN_LAST: 0,
@@ -17,6 +17,7 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
     onHeadersReceived: (_order: number, _filter: unknown, matches: (url: string) => boolean, handler: Received) => { captured.received = handler; captured.receivedMatches = matches },
     onCompleted: (_filter: unknown, _matches: unknown, handler: (details: { id: number }) => void) => { captured.completed = handler },
     onErrorOccurred: (_filter: unknown, _matches: unknown, handler: (details: { id: number }) => void) => { captured.errored = handler },
+    onBeforeRedirect: (_filter: unknown, _matches: unknown, handler: (details: { id: number, redirectURL: string }) => void) => { captured.redirected = handler },
     onResponseStarted: (_filter: unknown, matches: (url: string) => boolean, handler: (details: Started) => void) => { captured.started = handler; captured.startedMatches = matches }
   })
 }))
@@ -108,6 +109,18 @@ describe('the loads main has in flight', () => {
     captured.completed?.({ id: 41 })
     expect(loadsInFlight.has('https://inflight.fixproto.orivon', 'direct')).toBe(true)
     captured.errored?.({ id: 42 })
+    expect(loadsInFlight.has('https://inflight.fixproto.orivon', 'direct')).toBe(false)
+  })
+
+  it('ends a request that is redirected off the integration path, whose completion no handler of the integration path sees, and keeps one redirected to another host of it', async () => {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
+    await stampedRequest(51, `${page}a.js`, page)
+    captured.redirected?.({ id: 51, redirectURL: 'https://other.fixproto.orivon/a.js' })
+    expect(loadsInFlight.has('https://inflight.fixproto.orivon', 'direct')).toBe(true)
+    captured.redirected?.({ id: 51, redirectURL: 'https://elsewhere.example/a.js' })
+    expect(loadsInFlight.has('https://inflight.fixproto.orivon', 'direct')).toBe(false)
+    await stampedRequest(52, `${page}b.js`, page)
+    captured.redirected?.({ id: 52, redirectURL: 'http://inflight.fixproto.orivon/b.js' })
     expect(loadsInFlight.has('https://inflight.fixproto.orivon', 'direct')).toBe(false)
   })
 

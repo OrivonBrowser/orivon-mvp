@@ -47,6 +47,7 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
     onCompleted: () => ({ remove }),
     onHeadersReceived: () => ({ remove }),
     onResponseStarted: () => ({ remove }),
+    onBeforeRedirect: () => ({ remove }),
     onErrorOccurred: () => ({ remove })
   })
 }))

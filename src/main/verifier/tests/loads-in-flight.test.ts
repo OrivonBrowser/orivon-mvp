@@ -1,6 +1,6 @@
 // The page loads main has in flight: noted from the request main stamps (or the mount it asks the host for) to its end, bounded, and expiring when no end is ever reported. A mount that names a page is stamped only for one.
 import { describe, expect, it, vi } from 'vitest'
-import { LOAD_TTL_MS, MAX_LOAD_PAGES, MAX_LOAD_REQUESTS, createLoadsInFlight } from '../loads-in-flight.js'
+import { LOAD_TTL_MS, MAX_LOAD_PAGES, MAX_LOAD_REQUESTS, MAX_PAGE_REQUESTS, createLoadsInFlight } from '../loads-in-flight.js'
 import { createVerifierRequests } from '../verifier-requests.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import { ListeningGate } from '../listening-gate.js'
@@ -64,10 +64,47 @@ describe('the loads in flight', () => {
 
   it('ends the oldest request past what it holds, which only takes a permission away', () => {
     const loads = createLoadsInFlight()
-    for (let at = 0; at <= MAX_LOAD_REQUESTS; at++) loads.begin(`r${String(at)}`, at === 0 ? PAGE : 'https://other.bzz.orivon', 'direct')
+    // The requests are spread over pages, so none holds more than a page may and the oldest of all is the one that goes.
+    for (let at = 0; at <= MAX_LOAD_REQUESTS; at++) loads.begin(`r${String(at)}`, at === 0 ? PAGE : `https://other${String(at % 64)}.bzz.orivon`, 'direct')
     expect(loads.reading().requests).toBe(MAX_LOAD_REQUESTS)
     expect(loads.has(PAGE, 'direct')).toBe(false)
-    expect(loads.has('https://other.bzz.orivon', 'direct')).toBe(true)
+    expect(loads.has('https://other1.bzz.orivon', 'direct')).toBe(true)
+  })
+
+  it('never ends another page\'s request to make room for one page\'s: past its own room a page lets its oldest go', () => {
+    const loads = createLoadsInFlight()
+    loads.begin('victim', PAGE, 'direct')
+    const busy = 'https://busy.bzz.orivon'
+    for (let at = 0; at <= MAX_LOAD_REQUESTS; at++) loads.begin(`busy${String(at)}`, busy, 'direct')
+    expect(loads.has(PAGE, 'direct')).toBe(true)
+    expect(loads.reading().requests).toBe(MAX_PAGE_REQUESTS + 1)
+    // The newest requests of the busy page are the ones held: the first of them ended with no effect, and the last still holds the page.
+    loads.end('busy0')
+    expect(loads.has(busy, 'direct')).toBe(true)
+    loads.end(`busy${String(MAX_LOAD_REQUESTS)}`)
+    expect(loads.reading().requests).toBe(MAX_PAGE_REQUESTS)
+    for (let at = MAX_LOAD_REQUESTS - MAX_PAGE_REQUESTS + 1; at < MAX_LOAD_REQUESTS; at++) loads.end(`busy${String(at)}`)
+    expect(loads.has(busy, 'direct')).toBe(false)
+    expect(loads.has(PAGE, 'direct')).toBe(true)
+  })
+
+  it('does not take the end of a request that outlived its page to be the end of a newer request of the page held under the same key', () => {
+    let now = 1_000
+    const loads = createLoadsInFlight(() => now)
+    loads.begin('old', PAGE, 'direct')
+    now += LOAD_TTL_MS + 1
+    // The page expired with no end reported, and is let go on being asked about, or on the next request for it.
+    expect(loads.has(PAGE, 'direct')).toBe(false)
+    loads.begin('new', PAGE, 'direct')
+    loads.end('old')
+    expect(loads.has(PAGE, 'direct')).toBe(true)
+    now += LOAD_TTL_MS + 1
+    loads.begin('newer', PAGE, 'direct')
+    loads.end('new')
+    expect(loads.has(PAGE, 'direct')).toBe(true)
+    loads.end('newer')
+    expect(loads.has(PAGE, 'direct')).toBe(false)
+    expect(loads.reading()).toEqual({ pages: 0, requests: 0, refused: 0 })
   })
 })
 
