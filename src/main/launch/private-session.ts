@@ -78,7 +78,8 @@ export const isPrivateDirName = (name: string): boolean => NAME.test(name)
 
 /**
  * The path of the private session's directory that `path` names, or undefined when it names none. A directory made here sits directly in the temp folder `tmp`, is named as mkdtemp names it, and is, at that very
- * place, a directory on disk: not a link, a file or nothing, and, where the system has owners (not Windows), owned by this user. A name alone is no proof, as one can be given to any folder, and a text can say one
+ * place, a directory on disk: not a link, a file or nothing, and, where Node reports an owner (not Windows), owned by this user. On Windows nothing here stands in for that check: the access list of the per-user temp
+ * folder is what keeps another user from making a directory there, and a temp folder shared with other users has no stand-in. A name alone is no proof, as one can be given to any folder, and a text can say one
  * place and be followed to another: a `.` or `..` segment is refused, since the text drops what the system follows (`<dir>/x/..` with a link `x` leaves the directory). What this tells is how the path looks on disk
  * now and whose it is, not who made it. The caller uses the path returned from there on, never the text it asked about.
  */
