@@ -441,7 +441,10 @@ export class Sites {
         const held = schemeHold(claimed, choice.holdUnchecked)
         if (held !== undefined) throw held
         stage = 'loading its content'
-        return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope), claimed, this.now(), progress)
+        // A typed address names no row: where the mounter reads it through the person's rows it does so in this table's order, as a name's record is.
+        const rows = { order, deadlineAt, consent: (row: string) => partition !== undefined && this.takeConsent(partition, row), ...(choice.from !== undefined && { prefer: choice.from }) }
+        const mounted = this.schemes.through === undefined ? await this.schemes.mount(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope) : await this.schemes.through(claimed.scheme, claimed.name, partition, stopped, progress, choice.scope, rows)
+        return schemeRecord(mounted, claimed, this.now(), progress)
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)

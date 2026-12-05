@@ -83,8 +83,8 @@ function serverOf (records: readonly NameRecord[]): string | undefined {
 /** What the step list says of a load held for a source nothing can check, and of a plain http server a site that keeps data is offered. */
 const HELD_WORDS = 'a source Orivon cannot check, held until you answer'
 const DATA_WORDS = 'plain HTTP cannot be checked, and this site keeps data here'
-const WAITING_WORDS = 'waiting for your answer'
-const LOADING_LABEL = 'Loading the content'
+export const WAITING_WORDS = 'waiting for your answer'
+export const LOADING_LABEL = 'Loading the content'
 
 /** The name resolver or Ethereum node `unproven`, in words, that said where `step`'s record points without proving it. */
 const unprovenWho = (step: Extract<WalkStep, { kind: 'try' }>, unproven: string): string =>

@@ -77,6 +77,7 @@ import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
 import type { SchemeAnswerer } from './scheme-answerer.js'
 import { viaOfRow } from './scheme-row.js'
+import { rowsOfClaim, throughRows } from './scheme-walk.js'
 import type { SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
@@ -256,7 +257,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const byRows = (base: SchemeMounter, tunnel: TunnelRoute | undefined, walked: () => readonly LoadRow[]): SchemeMounter => ({
     mount: async (scheme, name, partition, signal, progress, scope) => {
       const claim = schemeRows.claimOf(scheme)
-      const ofClaim = claim?.identity === undefined ? [] : acceptedRowSources(config.protocolRows).filter((source) => source.record === claim.identity && source.name === claim.by.name && source.site === claim.by.site)
+      const ofClaim = rowsOfClaim(config.protocolRows, claim)
       if (ofClaim.length === 0) return await base.mount(scheme, name, partition, signal, progress, scope)
       const source = walked().filter((step) => step.mode === 'on').map((step) => ofClaim.find((each) => each.row === step.id)).find((found) => found !== undefined)
       if (source === undefined) throw new ResolutionError('unavailable', `no source you have turned on loads ${scheme}://${name.slice(0, 80)} for a page's code`)
@@ -295,7 +296,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     // host the read mounts is built here from a content id the host parsed itself, so the principal's code names neither a host nor a scheme, and the row asked is the scheme's
     // own claim, never one it names. In which partition: only its own, `code:<principal>` (`codeReadRefusal`), whose hash is the key the row is told; a partition a website could
     // be in is refused before any mount, and this table's mounts and slots are its own, so a read warms no name for a page and takes no page's slot.
-    code && schemes !== undefined ? byRows(schemes, travels === 'direct' ? undefined : travels, () => codeOrderOf(order, of.installedRows())) : schemes,
+    schemes === undefined ? undefined : code ? byRows(schemes, travels === 'direct' ? undefined : travels, () => codeOrderOf(order, of.installedRows())) : throughRows({ config, claimOf: schemeRows.claimOf, answerer: schemeAnswerer }, schemes, travels === 'direct' ? undefined : travels),
     code ? MAX_CONCURRENT_CODE_MOUNTS : undefined)
     everySites.push({ sites: made, code, registry: of })
     return made
