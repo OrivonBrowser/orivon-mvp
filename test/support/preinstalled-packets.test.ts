@@ -27,9 +27,15 @@ describe('what a spec reads of the packets a profile starts with', () => {
     for (const packet of PREINSTALLED_PACKETS) for (const id of packet.ids) expect(isPacketRow({ id: `${originOf(packet)}#${id}` }), `${packet.name} ${id}`).toBe(true)
   })
 
+  it('takes the row a packet\'s declaration brings under an id of its own, which names its record after an @', () => {
+    for (const packet of PREINSTALLED_PACKETS) for (const id of packet.ids) expect(isPacketRow({ id: `${originOf(packet)}#${id}@${packet.name}` }), `${packet.name} ${id}`).toBe(true)
+  })
+
   it('does not take a row a spec installed for a packet\'s, not even at a packet\'s origin when the id is not one the packet lists', () => {
     expect(isPacketRow({ id: 'https://site.example#node' })).toBe(false)
     expect(isPacketRow({ id: `${PACKET_ORIGINS[0] as string}#not-listed` })).toBe(false)
+    expect(isPacketRow({ id: `${PACKET_ORIGINS[0] as string}#not-listed@record` })).toBe(false)
+    expect(isPacketRow({ id: 'https://site.example#node@record' })).toBe(false)
   })
 
   it('tells an extension a packet carries by the site it came from', () => {

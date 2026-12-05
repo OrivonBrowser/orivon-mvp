@@ -24,8 +24,11 @@ export const PACKET_ORIGINS: readonly string[] = PREINSTALLED_PACKETS.map((packe
 /** The id of every row a packet adds at a profile's first start: `<origin>#<declaration id>`, for each id its listing names. */
 const PACKET_ROW_IDS: ReadonlySet<string> = new Set(PREINSTALLED_PACKETS.flatMap((packet) => packet.ids.map((id) => `${originOf(packet)}#${id}`)))
 
-/** Whether the row is one a packet of this build added at the profile's first start, and no spec's. */
-export const isPacketRow = (entry: Pick<IntegrationEntry, 'id'>): boolean => PACKET_ROW_IDS.has(entry.id)
+/**
+ * Whether the row is one a packet of this build added at the profile's first start, and no spec's. A row a declaration brings under an id of its own (a protocol's) is
+ * `<origin>#<declaration id>@<record>`, and belongs to the declaration the packet lists (`declarationIdOf`).
+ */
+export const isPacketRow = (entry: Pick<IntegrationEntry, 'id'>): boolean => [...PACKET_ROW_IDS].some((id) => entry.id === id || entry.id.startsWith(`${id}@`))
 
 /** The rows of `installed.json` a spec's installs added: every installed row but the packets'. */
 export const installedRows = (userData: string): readonly IntegrationEntry[] => readInstalledEntries(userData).filter((entry) => !isPacketRow(entry))
