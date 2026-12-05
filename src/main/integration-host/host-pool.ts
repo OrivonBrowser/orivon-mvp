@@ -112,10 +112,12 @@ export interface HostPoolDeps {
 export interface HostPool {
   /**
    * Makes sure the host of `principal` runs. A start is never refused for room, whatever the number of hosts that run. `resolve` runs
-   * once the pool's turn comes, so it reads what is true then and never what was true when the call was made; null answers `unknown`.
+   * once the pool's turn comes, so it reads what is true then and never what was true when the call was made; null answers `unknown`, and
+   * `whyNone` says why it read none when the caller knows (a start the browser holds back, a removal under way). Every refusal is one line in
+   * the log, with the principal and the cause the pool decided on, whoever asked.
    * Resolves when the document is up and holds its channel.
    */
-  acquire: (principal: Principal, resolve: () => HostSpec | null) => Promise<AcquireResult>
+  acquire: (principal: Principal, resolve: () => HostSpec | null, whyNone?: () => string | undefined) => Promise<AcquireResult>
   /** Marks the host as just used, for the order hosts are put to sleep in. */
   touch: (principal: Principal) => void
   /**
@@ -165,8 +167,6 @@ interface Entry {
   readonly exitWaiters: Array<() => void>
 }
 
-const refused = (reason: Refusal): AcquireResult => ({ ok: false, reason })
-
 const realRepeat = (run: () => void, ms: number): (() => void) => {
   const timer = setInterval(run, ms)
   timer.unref()
@@ -204,6 +204,22 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
   }
 
   let lastSlept: SleepNote | undefined
+
+  /** A start the pool refuses is one line in the log with its cause: the caller is told the reason alone, and a caller that drops it would leave no trace of why no host runs. */
+  const refuse = (principal: Principal, reason: Refusal, cause: string): AcquireResult => {
+    deps.log?.(`[integration-host] ${principal}: its host was not started (${reason}): ${cause}`)
+    return { ok: false, reason }
+  }
+  /** The cause of a spec that read as none: the check that gave no answer, and why when the caller says. */
+  const noSpec = (when: string, whyNone: (() => string | undefined) | undefined): string => {
+    let why: string | undefined
+    try {
+      why = whyNone?.()
+    } catch {
+      why = undefined
+    }
+    return `the check that reads the spec it starts from (an installed row, a site's own copy or an install's test) gave none ${when}${why === undefined ? '' : `: ${why}`}`
+  }
 
   const holdsView = (entry: Entry): boolean => entry.adapter !== undefined && !entry.adapter.exited
   const wantsToRun = (entry: Entry): boolean => entry.supervisor.processInfo() !== undefined || entry.supervisor.restarting
@@ -299,15 +315,15 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     return await inTurn(async () => await sleepOne(memory))
   }
 
-  const acquireNow = async (principal: Principal, resolve: () => HostSpec | null): Promise<AcquireResult> => {
-    if (closed) return refused('closed')
+  const acquireNow = async (principal: Principal, resolve: () => HostSpec | null, whyNone: (() => string | undefined) | undefined): Promise<AcquireResult> => {
+    if (closed) return refuse(principal, 'closed', 'the pool of hosts is shut: the browser is quitting')
     await endings.get(principal)
     const spec = resolve()
-    if (spec === null) return refused('unknown')
+    if (spec === null) return refuse(principal, 'unknown', noSpec('when its turn came', whyNone))
     if (spec.principal !== principal) throw new Error('a host was resolved for another principal than the one asked for')
-    if (deps.privateSession && spec.kind === 'installed' && !spec.allowedInPrivate) return refused('private-window')
+    if (deps.privateSession && spec.kind === 'installed' && !spec.allowedInPrivate) return refuse(principal, 'private-window', 'this is a private window and its row is not allowed there')
     let entry = entries.get(principal)
-    if (entry?.stopping === true) return refused('ending')
+    if (entry?.stopping === true) return refuse(principal, 'ending', 'its host is being ended')
     // A host of the other kind (the site's own copy, once the integration is installed) leaves, its session cleared, before this one starts.
     if (entry !== undefined && entry.spec.kind !== spec.kind) {
       await end(principal)
@@ -325,14 +341,14 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
         await exited(entry)
         // A wait can outlast a switch-off: what is true after it decides, not what was true when the turn began.
         current = resolve()
-        if (current === null) return refused('unknown')
+        if (current === null) return refuse(principal, 'unknown', noSpec('after the host that was leaving had gone', whyNone))
       }
       entry.spec = current
       entry.fresh = current
       entry.supervisor.start()
     }
     const adapter = entry.adapter
-    if (adapter === undefined) return refused('restarting')
+    if (adapter === undefined) return refuse(principal, 'restarting', 'its host process is gone and the supervisor is starting it again')
     const opened = await adapter.opened
     if (opened.ok) return { ok: true, adapter }
     // A host that could not open is not restarted on its backoff unless someone asks for it again.
@@ -377,7 +393,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
   }, MEMORY_CHECK_MS)
 
   return {
-    acquire: async (principal, resolve) => await inTurn(async () => await acquireNow(principal, resolve)),
+    acquire: async (principal, resolve, whyNone) => await inTurn(async () => await acquireNow(principal, resolve, whyNone)),
     touch: (principal) => {
       const entry = entries.get(principal)
       if (entry !== undefined) entry.lastUsed = now()

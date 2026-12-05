@@ -124,7 +124,12 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   })
   seatAgentFloors({ gate, counts })
   const hub = createChannelHub({
-    start: async (principal) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal),
+    start: async (principal) => {
+      if (ctx.integrationHost !== undefined) return await ctx.integrationHost.start(principal)
+      // No pool to decide and log: the refusal is told here.
+      log(`[integration-host] ${principal}: its host was not started (unknown): the pool of hosts is not published yet`)
+      return { ok: false, reason: 'unknown' }
+    },
     principalOfPort: (port) => ctx.integrationHost?.principalOfPort(port),
     broker: () => ctx.broker?.use,
     router: () => standards.useRouter,
