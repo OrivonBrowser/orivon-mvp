@@ -136,6 +136,8 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
   // A page load through a reader keeps what it reads under the space, so a space it hands is one the reader may hold data under.
   retiredSpaces.listenHanded((principal, space, route) => { forgets.handed(principal as Principal, space, true, route) })
   // Clearing cached data replaces the salt every stamp is made with: every space ever handed is retired, so what a host kept under one is dropped and none is left under a stamp nothing asks again.
+  // The clear is marked when it begins, before the salt is replaced: a quit between that and the end still owes every host the clear at the next start.
+  forgetEvents.onClearing(() => { forgets.markClear() })
   forgetEvents.onCleared(() => { forgets.retiredAll() })
   const hub = createChannelHub({
     forgets,

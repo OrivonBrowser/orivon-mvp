@@ -96,6 +96,11 @@ export interface ForgetSender {
    * That is owed to each of them, asleep or not running, until its host's page received it.
    */
   readonly retiredAll: () => void
+  /**
+   * The browser is about to clear what it kept about the sites visited, before anything is deleted or the salt replaced: a mark is written down, apart from the whole state, so a start after a quit in the
+   * middle owes every host the clear. `retiredAll` follows when the clear is over.
+   */
+  readonly markClear: () => void
   /** Whether some integration has still to be told `space` is retired: a space that is, is not handed to a site again. */
   readonly owes: (space: string) => boolean
   /**
@@ -256,6 +261,10 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     write()
   }
 
+  function markClear (): void {
+    try { ledger?.markClear?.() } catch { /* the whole write that follows is the record when it can be made */ }
+  }
+
   // A start after a clear whose whole write failed: the state read is from before it, and every host it holds is owed the clear, which is written down now.
   if (loaded?.clearMarked === true) {
     for (const host of everyHost()) oweClear(host)
@@ -313,9 +322,10 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     retired (spaces) {
       retire(spaces)
     },
+    markClear,
     retiredAll () {
       // Every host of whoever was handed a stamp, whose host runs or who is still owed one, is owed the clear; it is written down with the stamps `retire` owes, before anything is sent.
-      try { ledger?.markClear?.() } catch { /* the whole write below is the record when it can be made */ }
+      markClear()
       for (const host of everyHost()) oweClear(host)
       retire([...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps]))])
       for (const host of [...owedAll]) tell(host, live.get(host) ?? [], [], true)

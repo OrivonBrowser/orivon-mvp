@@ -5,6 +5,8 @@
 export const HOST_EXIT_WAIT_MS = 10_000
 
 export interface ForgetDeps {
+  /** Called first, before anything is deleted or the salt is replaced: writes down that the clear is owed to every integration host, so a quit before `cleared` still finishes it at the next start. */
+  readonly clearing?: () => void
   /** Stops the IPFS node and deletes its store. */
   readonly forgetIpfsNode: () => Promise<void>
   /** Replaces the partition salt. */
@@ -24,9 +26,14 @@ export interface ForgetDeps {
 export async function forgetNodeData (deps: ForgetDeps): Promise<void> {
   let failure: unknown
   try {
-    await deps.forgetIpfsNode()
+    deps.clearing?.()
   } catch (error) {
     failure = error
+  }
+  try {
+    await deps.forgetIpfsNode()
+  } catch (error) {
+    failure ??= error
   }
   try {
     deps.replaceSalt()

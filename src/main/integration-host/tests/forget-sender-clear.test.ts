@@ -225,6 +225,23 @@ describe('a clear whose whole write of the ledger failed', () => {
     expect(swarm.told).toEqual(['all'])
   })
 
+  it('is owed to every host at the next start when the browser quit after the clear began and before it ended, though no clear was ever told to the sender', () => {
+    const path = fresh()
+    const sender = createForgetSender(fileLedger(path))
+    sender.handed(IPFS, stamp(1), true)
+    sender.handed(SWARM, stamp(2), true)
+    // The salt was replaced, and the browser quit before the clear reached the sender: `retiredAll` never ran.
+    sender.markClear()
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    const restarted = createForgetSender(fileLedger(path))
+    const ipfs = host()
+    const swarm = host()
+    restarted.attach(IPFS, ipfs.send)
+    restarted.attach(SWARM, swarm.send)
+    expect(ipfs.told).toEqual(['all'])
+    expect(swarm.told).toEqual(['all'])
+  })
+
   it('writes no mark for a clear whose whole write was made, and none stays after one', () => {
     const path = fresh()
     const sender = createForgetSender(fileLedger(path))

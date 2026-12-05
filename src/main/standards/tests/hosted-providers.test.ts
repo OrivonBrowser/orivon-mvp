@@ -1,11 +1,13 @@
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import type { Principal } from '../../../broker/policy/principal.js'
+import { clearMarkOf } from '../../integration-host/forget-ledger.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { forgetEvents } from '../../verifier/forget-events.js'
 import { ORIGIN, builtIn, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 
 /** A node that declares a socket kind, so it opens connections of its own and its answers are checked against the website's tunnel. */
@@ -58,7 +60,7 @@ interface Routes {
   readonly kinds?: Readonly<Record<string, string>>
 }
 
-function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true } = {}) {
+function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true, spacesFile?: string } = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
   service.install(installed(options.listens === true ? withListen(withNet(nodeDeclaration('mine', [READ]))) : withNet(nodeDeclaration('mine', [READ])), READ))
@@ -99,7 +101,7 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes,
       routeOfPort: () => routeStarted
     }
   } as unknown as SubsystemContext
-  const hosted = createHostedProviders(ctx, standards, (message, level) => { log.push(message); levels.push(level ?? 'warn') })
+  const hosted = createHostedProviders(ctx, standards, (message, level) => { log.push(message); levels.push(level ?? 'warn') }, undefined, options.spacesFile)
   const row = (id: string) => service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
   return { hosted, standards, doc, observers, started, startedRoutes, lacks, log, levels, row, service }
 }
@@ -148,6 +150,16 @@ describe('the sender of what the browser retired', () => {
     const { standards } = setup()
     expect(hostedForgetsOf(standards)?.released).toBeTypeOf('function')
     expect(hostedForgetsOf(createStandardsService({ now: Date.now }))).toBeUndefined()
+  })
+})
+
+describe('a clear of cached data that has begun', () => {
+  it('is marked on the sender\'s ledger when it is announced, before the salt is replaced, and not only when it ends', () => {
+    const spacesFile = join(mkdtempSync(join(tmpdir(), 'orivon-hosted-clear-')), 'handed-spaces.json')
+    setup({ spacesFile })
+    expect(existsSync(clearMarkOf(spacesFile))).toBe(false)
+    forgetEvents.clearing()
+    expect(existsSync(clearMarkOf(spacesFile))).toBe(true)
   })
 })
 

@@ -28,6 +28,19 @@ describe('forgetting what the nodes and the host kept', () => {
     expect(over).toBe(true)
   })
 
+  it('says the clear has begun before it deletes anything or replaces the salt, so a quit between the two still owes the hosts the clear', async () => {
+    const events: string[] = []
+    await forgetNodeData({ ...deps(events), clearing: () => { events.push('clear begun') }, cleared: () => { events.push('cleared') } })
+    expect(events).toEqual(['clear begun', 'ipfs node forgotten', 'salt replaced', 'host asleep', 'host exited', 'cleared'])
+  })
+
+  it('goes on with every step when saying the clear has begun failed, and then reports it', async () => {
+    const events: string[] = []
+    const failing = { ...deps(events), clearing: () => { throw new Error('the mark could not be written') } }
+    await expect(forgetNodeData(failing)).rejects.toThrow('the mark could not be written')
+    expect(events).toEqual(['ipfs node forgotten', 'salt replaced', 'host asleep', 'host exited'])
+  })
+
   it('does not wait for ever on a host that does not exit', async () => {
     vi.useFakeTimers()
     let over = false
