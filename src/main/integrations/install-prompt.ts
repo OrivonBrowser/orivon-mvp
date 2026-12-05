@@ -50,10 +50,15 @@ export interface PromptItem {
   readonly namespaces?: readonly string[]
   /** An optional group starts switched on only when it only reads (`onlyReads`); each that writes, spends or publishes starts off and the person turns it on. Absent: every optional row starts on. */
   readonly readsStartOn?: true
+  /** The groups of each code that start on, by code: an optional group of a listed code that is not named starts off. A code not listed starts as it does without this. Absent: no code is narrowed. */
+  readonly takes?: Readonly<Record<string, readonly string[]>>
 }
 
 /** How an integration of `type` starts its optional rows: an AI agent with only the groups that read on, any other type with every one on. */
 export const readsStartOnOf = (type: IntegrationType): Pick<PromptItem, 'readsStartOn'> => type === 'ai-agent' ? { readsStartOn: true } : {}
+
+/** The groups a build's listing starts switched on for an integration, as the field of its item: none when the listing names none. */
+export const takesOf = (takes: PromptItem['takes']): Pick<PromptItem, 'takes'> => takes === undefined ? {} : { takes }
 
 /**
  * What the questions of an AI agent say when its rows start with only the reads on: which rows start off, and where a row left off is
@@ -206,7 +211,8 @@ function useRows (item: PromptItem, index: number, use: PlannedUse, softening: S
   const required = !use.optional
   const markOf = (group: PlannedGroup | undefined): Pick<QuestionChoice, 'fixed' | 'on' | 'tag'> => {
     if (required) return { fixed: true, tag: REQUIRED }
-    const on = item.readsStartOn !== true || (group !== undefined && onlyReads(group))
+    const taken = group === undefined || (item.takes?.[use.code]?.includes(group.id) ?? true)
+    const on = taken && (item.readsStartOn !== true || (group !== undefined && onlyReads(group)))
     return { ...(on ? { on: true as const } : {}), ...(use.code.length <= TAG_FITS ? { tag: use.code } : {}) }
   }
   const codeLine = required || use.code.length > TAG_FITS ? `${use.code}\n` : ''

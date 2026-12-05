@@ -12,8 +12,8 @@ export const ENS_RECORDS_SCRIPT_PATH = '/records.js'
 
 /**
  * The Ethereum read code it judges a change with, and the two that make it: `ETH_0_1` signs the one transaction the person confirms on the sheet (the groups `addresses` and `sign`), and
- * `ETH_NET_0_1` sends the signed bytes. The series and the plan of `ETH_0_1` are not used: a record change is one transaction, signed and then sent as two confirmed steps, so no group that signs
- * and sends in one step is needed.
+ * `ETH_NET_0_1` sends the signed bytes (the group `broadcast`). The series and the plan of `ETH_0_1` are not used: a record change is one transaction, signed and then sent as two confirmed steps,
+ * so no group that signs and sends in one step is needed. A declaration names codes, not groups, so the packet's first start grants only the groups the page asks for (`groups.ts`, `ENS_RECORDS_TAKES`).
  */
 export const ENS_RECORDS_DECLARATION: DashboardIntegration = {
   type: 'dashboard',

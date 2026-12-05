@@ -6,6 +6,7 @@
 |---|---|
 | `declaration.ts` | The `dashboard` declaration: its page and what it uses (`ETH_NET_0_1_READONLY` to read; `ETH_0_1`, the groups `addresses` and `sign`, and `ETH_NET_0_1`, the group `broadcast`, each optional) |
 | `pages.ts`, `page.ts` | The form and its script, which reads the form and shows the words a change ends in |
+| `groups.ts` | The groups of `ETH_0_1` and `ETH_NET_0_1` the page asks for, and the table the packet's first start grants it by (`PacketRowStart.takes`): the page holds those groups and no other of the two codes |
 | `change.ts` | What Change does: the address checked as a contenthash, the nodes of a site taken as not proven, the change made by `set-record.ts`, what happened said in words |
 | `set-record.ts`, `manager.ts`, `manager-words.ts`, `use-chain-read.ts` | Judging whether the person's account may change the name (the resolver's own `isAuthorised`), the transaction, its signing and sending, and the wait to see it |
 

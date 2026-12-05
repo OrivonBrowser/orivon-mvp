@@ -4,6 +4,12 @@ import type { Publisher } from '../../integrations/publisher.js'
 
 /** How the row of a declaration starts once the build has added it, when it is not how any added row starts: the person's own switches decide afterwards, and a profile that already holds the row keeps them. */
 export interface PacketRowStart {
+  /**
+   * The groups of each code the declaration uses that the build grants it, by code. The install question is answered as it is drawn, and the packet draws an optional group of a listed code
+   * switched off unless it is named here: a page that asks for two groups of a code holds those two, never the rest of the code's groups, nor one the standard defines later. A code that is not listed is drawn as any is.
+   * It narrows what the first start grants; the person's own switches decide afterwards.
+   */
+  readonly takes?: Readonly<Record<string, readonly string[]>>
   /** Added switched off: the person turns it on. */
   readonly off?: true
   /**
