@@ -19,6 +19,7 @@ import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOfAll, unhel
 import type { SiteTrust, SourceLevelFor } from '../browsing/site-trust.js'
 import type { SofteningFor } from '../consent/score-softening.js'
 import type { EvidenceRow, NameEvidence } from '../verifier/name-evidence.js'
+import { UNNAMED_NODES, UNNAMED_NODES_ROW } from './address-answerers.js'
 import type { UnprovenAnswer } from './address-answerers.js'
 import type { LoadChoiceAccess } from './load-choice-access.js'
 
@@ -72,6 +73,11 @@ export interface SiteTrustSources {
    * person's integrations take. The page is then held to the cap of a source nobody has rated, `undecided` only while the verifier knows nothing of what the origin serves. Without it no page is.
    */
   readonly unprovenAnswerFor?: (origin: string, webContentsId?: number) => UnprovenAnswer | undefined
+  /**
+   * Whether the registry row declares a code of a node (`readsThroughNodeFor`). A page loaded from a record that the name resolver of that row chose and that names no provider the resolver's
+   * reads went through is held as one no node proved when it does; without it no row does.
+   */
+  readonly readsThroughNode?: (row: string) => boolean
   /**
    * Whether the document the tab `webContentsId` shows at `origin`, or the document of another tab of its session at that origin, was served by a plain HTTP mount nothing
    * checked, as the verifier said on its answers (`../verifier/document-loads.ts`). Without it no document is known to have been.
@@ -182,7 +188,9 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const loadedFrom = name?.loadedFrom
       const bytesFrom = loadedFrom?.via
       const loadRow = loadedFrom !== undefined && (answerers.length === 0 || bytesFrom !== undefined) ? [loadedFrom] : []
-      const capping = [...answerers, ...addressProvedBy, ...(resolver === undefined ? [] : [resolver]), ...(name?.provedBy ?? []), ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom])]
+      // A record a resolver that reads through nodes gave, and that names none, is the resolver's own cache: no node it read through is known, so it is held as a page no node proved.
+      const unnamedReaders = resolver !== undefined && name?.readersUnnamed === true && trustSources.readsThroughNode?.(resolver.row) === true ? [{ row: UNNAMED_NODES_ROW, name: UNNAMED_NODES }] : []
+      const capping = [...answerers, ...addressProvedBy, ...(resolver === undefined ? [] : [resolver]), ...(name?.provedBy ?? []), ...unnamedReaders, ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom])]
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),

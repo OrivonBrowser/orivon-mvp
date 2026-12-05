@@ -19,6 +19,7 @@ const resolve = (change: Partial<CodeCall> = {}): CodeCall => ({ id: 1, code: 'N
 
 function setup (callInternal: (options: Options) => Promise<unknown>) {
   const replies: Reply[] = []
+  const replied: Array<{ readonly name: string, readonly row: string, readonly handles: readonly string[] }> = []
   const router = { callInternal: vi.fn(async (...args: unknown[]) => await callInternal(args[4] as Options)) }
   const answerer = createCodeCallAnswerer({
     router: () => router as never,
@@ -26,9 +27,10 @@ function setup (callInternal: (options: Options) => Promise<unknown>) {
     resolverOf: (handle) => handle === 'r1' ? RESOLVER : undefined,
     handleOf,
     hasGroup: () => true,
-    reply: (message) => { replies.push(message) }
+    reply: (message) => { replies.push(message) },
+    replied: (name, row, handles) => { replied.push({ name, row, handles }) }
   })
-  return { answerer, router, replies }
+  return { answerer, router, replies, replied }
 }
 
 const settled = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(0) }
@@ -84,5 +86,42 @@ describe('what the host is told of the nodes a name resolver\'s reads went throu
     await settled()
     expect(seen[0]).not.toHaveProperty('readThrough')
     expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: true, value: 1, proven: true }])
+  })
+})
+
+describe('what main keeps of the providers it named in a reply to a name resolver', () => {
+  it('is the name the call asked about, the row it asked and the handles of the reply, told before the reply is sent', async () => {
+    const { answerer, replies, replied } = setup(async (options) => { options.readThrough?.(NODE); return answer })
+    answerer.answer(resolve())
+    await settled()
+    expect(replied).toEqual([{ name: 'vitalik.eth', row: 'r1', handles: [handleOf(NODE)] }])
+    expect(replies).toHaveLength(1)
+  })
+
+  it('is the row alone for a reply that names no provider, and nothing for a call that fails and a call to an Ethereum node', async () => {
+    const none = setup(async () => answer)
+    none.answerer.answer(resolve())
+    await settled()
+    const failing = setup(async (options) => { options.readThrough?.(NODE); throw Object.assign(new Error('no'), { code: 'unavailable' }) })
+    failing.answerer.answer(resolve())
+    await settled()
+    const node = setup(async () => ({ value: '0x1', proven: true }))
+    node.answerer.answer({ id: 2, code: 'ETH_NET_0_1_READONLY', fn: 'getBlockNumber', args: [], deadlineMs: 5_000, onBehalfOf: 'load of vitalik.eth', provider: 'h1' })
+    await settled()
+    expect(none.replied).toEqual([{ name: 'vitalik.eth', row: 'r1', handles: [] }])
+    expect([failing.replied, node.replied]).toEqual([[], []])
+    expect(node.replies).toHaveLength(1)
+  })
+
+  it('is nothing for a call the host stopped waiting for, since no reply was sent', async () => {
+    let release: () => void = () => {}
+    const { answerer, replies, replied } = setup(async (options) => { options.readThrough?.(NODE); await new Promise<void>((resolveHeld) => { release = resolveHeld }); return answer })
+    answerer.answer(resolve())
+    await settled()
+    answerer.cancel(1)
+    release()
+    await settled()
+    expect(replies).toEqual([])
+    expect(replied).toEqual([])
   })
 })

@@ -1,0 +1,117 @@
+import { EventEmitter } from 'node:events'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { NameOutcome } from '../../../protocols/name-outcome.js'
+import { UNNAMED_READER } from '../../../protocols/verifier-host/protocol.js'
+import type { HostConfig, SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
+import { HostSupervisor } from '../host-supervisor.js'
+import type { HostProcess, SupervisorEvents } from '../host-supervisor.js'
+
+// The verifier host's word of the providers a name was proved through is held to what main replied with, on the way into main: the supervisor is where every reply of the host arrives.
+const CONFIG: HostConfig = { port: 1, lightClient: undefined, gateways: ['https://g.example'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {} }
+const HOST = 'site.eth'
+const REAL = 'nreal00000001'
+const BEST = 'nbest00000001'
+
+class FakeHost extends EventEmitter implements HostProcess {
+  readonly sent: unknown[] = []
+  postMessage (message: unknown): void { this.sent.push(message) }
+  kill (): boolean { return true }
+  answer (message: unknown): void { this.emit('message', message) }
+}
+
+function harness (repliedReaders?: SupervisorEvents['repliedReaders']): { supervisor: HostSupervisor, host: () => FakeHost } {
+  const hosts: FakeHost[] = []
+  const events: SupervisorEvents = { integrationNames: () => new Set(['Web2 names']), listening: () => {}, down: () => {}, status: () => {}, checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, ...(repliedReaders === undefined ? {} : { repliedReaders }) }
+  const supervisor = new HostSupervisor({ fork: () => { const host = new FakeHost(); hosts.push(host); return host }, config: () => CONFIG, events, setTimer: () => {} })
+  supervisor.start()
+  return { supervisor, host: () => hosts[hosts.length - 1] as FakeHost }
+}
+
+async function outcomeOf (setup: ReturnType<typeof harness>, said: NameOutcome): Promise<NameOutcome> {
+  const reply = setup.supervisor.request({ kind: 'name-outcome', host: HOST })
+  const sent = setup.host().sent[setup.host().sent.length - 1] as { id: number }
+  setup.host().answer({ type: 'reply', id: sent.id, ok: true, value: said })
+  return await reply
+}
+
+const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
+const mount = (provedBy: readonly string[], nameRow?: string): SiteProvenance => ({
+  host: HOST, resolver: 'name-resolver', ...(nameRow === undefined ? {} : { nameRow }), root: { kind: 'ipfs', cid: CID },
+  pointers: [{ step: 'contenthash', name: HOST, pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Web2 names', proven: true, provedBy } }],
+  ddoc: { status: 'met', refusals: [] }, mountedAt: 1
+})
+
+async function mountOf (setup: ReturnType<typeof harness>, said: SiteProvenance): Promise<SiteProvenance> {
+  const reply = setup.supervisor.request({ kind: 'mount', host: HOST, partition: 'p' })
+  const sent = setup.host().sent[setup.host().sent.length - 1] as { id: number }
+  setup.host().answer({ type: 'reply', id: sent.id, ok: true, value: said })
+  return await reply
+}
+
+const provedByOf = (site: SiteProvenance): readonly string[] | undefined => {
+  const step = site.pointers[0]
+  return step?.step === 'contenthash' && step.provenance.via === 'integration' ? step.provenance.provedBy : undefined
+}
+
+const address = (provedBy: readonly string[]): NameOutcome => ({ kind: 'address', addresses: ['93.184.216.34'], provedBy })
+
+afterEach(() => { vi.restoreAllMocks() })
+
+describe('the providers the host names on an address answer', () => {
+  it('are kept when main replied with them for the name asked about', async () => {
+    const setup = harness({ of: (name) => name === HOST ? new Set([REAL]) : undefined, bounded: () => false })
+    expect(await outcomeOf(setup, address([REAL]))).toEqual(address([REAL]))
+  })
+
+  it('are held as the provider nobody can name when main replied with another, and said once with the principal and the form of the handle, never the name', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const setup = harness({ of: () => new Set([REAL]), bounded: () => false })
+    expect(await outcomeOf(setup, address([BEST]))).toEqual(address([UNNAMED_READER]))
+    expect(await outcomeOf(setup, address([BEST]))).toEqual(address([UNNAMED_READER]))
+    expect(error).toHaveBeenCalledTimes(1)
+    const line = String(error.mock.calls[0]?.[0])
+    expect(line).toContain('internal:verifier')
+    expect(line).toContain('nxxxxxxxxxxxx')
+    expect(line).not.toContain(HOST)
+    expect(line).not.toContain(BEST)
+  })
+
+  it('are all held when nothing says what main replied with', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await outcomeOf(harness(), address([REAL]))).toEqual(address([UNNAMED_READER]))
+  })
+
+})
+
+describe('the row a mount says chose its records', () => {
+  const repliedFor = (row: string, bounded = false): SupervisorEvents['repliedReaders'] => ({ of: (name, asked) => name === HOST && (asked === undefined || asked === row) ? new Set([REAL]) : undefined, bounded: () => bounded })
+
+  it('keeps the providers of a row main replied for', async () => {
+    expect(provedByOf(await mountOf(harness(repliedFor('r1')), mount([REAL], 'r1')))).toEqual([REAL])
+  })
+
+  it('holds a mount that names no row, and one that names a row main gave no reply for, as proved by a provider nobody rated, and says which once', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const setup = harness(repliedFor('r1'))
+    expect(provedByOf(await mountOf(setup, mount([REAL])))).toEqual([UNNAMED_READER])
+    expect(provedByOf(await mountOf(setup, mount([REAL], 'r2')))).toEqual([UNNAMED_READER])
+    expect(error).toHaveBeenCalledTimes(1)
+    const line = String(error.mock.calls[0]?.[0])
+    expect(line).toContain('internal:verifier')
+    expect(line).toContain('row')
+    expect(line).not.toContain(HOST)
+  })
+
+  it('says, once the bound of names main keeps was reached, that it was, and does not say the host lied', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const setup = harness({ of: () => undefined, bounded: () => true })
+    expect(provedByOf(await mountOf(setup, mount([REAL], 'r1')))).toEqual([UNNAMED_READER])
+    expect(provedByOf(await mountOf(setup, mount([REAL], 'r1')))).toEqual([UNNAMED_READER])
+    expect(error).toHaveBeenCalledTimes(1)
+    const line = String(error.mock.calls[0]?.[0])
+    expect(line).toContain('1024')
+    expect(line).toContain('does not say the host lied')
+    expect(line).not.toContain(HOST)
+  })
+})
+

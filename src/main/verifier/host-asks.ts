@@ -22,6 +22,8 @@ import { PENDING_RESOLVERS } from './pending-resolvers.js'
 import type { PendingPacket } from './pending-resolvers.js'
 import type { NameRouterSource } from './name-router-feed.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
+import { createRepliedReaders } from './reader-claims.js'
+import type { RepliedClaims } from './reader-claims.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
@@ -44,6 +46,7 @@ export interface HostAsks {
   /** The supervisor's handlers: a wait on a code began or ended, a call to a source (answered through `reply` unless the host that asked has been replaced meanwhile), a call to an Ethereum node or an installed name resolver, a test network's light client's ask for a checkpoint, the host no longer waits for a call; and the names a record may be credited to. */
   events: (reply: (message: ToHost) => void) => {
     integrationNames: () => ReadonlySet<string>
+    repliedReaders: RepliedClaims
     codeWait: (wait: CodeWait) => void
     codeCall: (call: CodeCall) => void
     codeCancel: (id: number) => void
@@ -98,7 +101,9 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     // A question the fronts ask after the host is told the list never joins a walk begun before it.
     send: (resolvers) => { send({ type: 'name-resolvers', resolvers }); nameResolversMoved() }
   })
-  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, handleOf: ethereumNodes.handleOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send })
+  // What main named to the host as the providers a resolver's reads went through: the host's later word of them is held to it.
+  const readers = createRepliedReaders()
+  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, handleOf: ethereumNodes.handleOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send, replied: readers.note })
   let generation = 0
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {
@@ -122,6 +127,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     nameResolvers,
     events: (reply) => ({
       integrationNames: nameResolvers.names,
+      repliedReaders: { of: readers.of, bounded: readers.bounded },
       codeWait: (wait) => { waits.note(wait) },
       codeCall: (call) => { calls.answer(call) },
       codeCancel: (id) => { calls.cancel(id) },
@@ -155,12 +161,14 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     protocolRowsFrom: (found, rowOf) => { protocolProviderOf = found; protocolRowOf = rowOf ?? (() => undefined) },
     hostStarting () {
       generation++
+      readers.clear()
       gathers.forget()
       protocols.forget()
     },
     hostGone () {
       waits.clear()
       calls.hostGone()
+      readers.clear()
       gathers.forget()
       protocols.forget()
     }

@@ -95,3 +95,16 @@ describe('the Ethereum node rows a resolver\'s record names', () => {
     expect(liveNameEvidence(throughResolver(resolverStep([])), NOW, {}, false, {}, undefined, nodeRowOf)).not.toHaveProperty('provedBy')
   })
 })
+
+describe('a record a name resolver gave that names no provider its reads went through', () => {
+  it('is marked, for a record with no provedBy and for one with an empty list', () => {
+    for (const provedBy of [undefined, []] as const) {
+      expect(liveNameEvidence(throughResolver(resolverStep(provedBy)), NOW, {}, false, {}, undefined, nodeRowOf).readersUnnamed).toBe(true)
+    }
+  })
+
+  it('is not marked when the record names a provider, nor for a record no resolver gave', () => {
+    expect(liveNameEvidence(throughResolver(resolverStep([HANDLE])), NOW, {}, false, {}, undefined, nodeRowOf)).not.toHaveProperty('readersUnnamed')
+    expect(liveNameEvidence(provenance([{ id: HANDLE, provider: 'Added node' }]), NOW, {}, false, {}, undefined, nodeRowOf)).not.toHaveProperty('readersUnnamed')
+  })
+})
