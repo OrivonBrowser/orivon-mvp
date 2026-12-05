@@ -1,5 +1,5 @@
-// A network node's host that answers a call goes on with the route its next connection reads. When the route the hosts leave by moves (the nodes setting, the whole browser's tunnel,
-// the answer about a proxy of the system's own), the hosts are ended, and the hub refuses what they open until they have left.
+// A host that answers a call goes on with the route its next connection reads. When the route the hosts leave by moves (an entry, the nodes setting, the whole browser's tunnel,
+// the answer about a proxy of the system's own), the hosts that hold a call for a tunnel are ended, and the hub refuses what those hosts open until they have left.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRouteService } from '../route-service.js'
@@ -42,14 +42,14 @@ function world () {
   const tell = (key: string): void => { for (const listener of [...settings]) listener({ key }) }
   return {
     routes, store, told, leave,
-    hostsListen: (): void => { routes.onNodeHostsMoved(async (match) => { told.push(match); await new Promise<void>((resolve) => { leave.push(resolve) }) }) },
+    hostsListen: (): void => { routes.onHostsMoved(async (match) => { told.push(match); await new Promise<void>((resolve) => { leave.push(resolve) }) }) },
     setNodes: (next: boolean) => { nodes = next; tell('network.tunnel.nodes') },
     setEverywhere: (next: boolean) => { everywhere = next; tell('network.tunnel.everywhere') },
     flip: () => { for (const listener of [...proxy]) listener() }
   }
 }
 
-describe('the hosts of the network nodes end when the route they leave by moves', () => {
+describe('the hosts end when the route they leave by moves', () => {
   it('is told when the nodes setting moves, and the hub refuses every connection of a node\'s host, and of no other host, until the hosts have left', async () => {
     const { routes, told, leave, hostsListen, setNodes } = world()
     hostsListen()
@@ -87,11 +87,12 @@ describe('the hosts of the network nodes end when the route they leave by moves'
     expect(routes.hub.routeFor(NODE_HOST)).toBeUndefined()
   })
 
-  it('is not told of a move that is no node host\'s: a website\'s own entry', () => {
+  it('is told of a website\'s own entry for the hosts of the integrations it offers, and not for a network node\'s, whose route is the setting\'s', () => {
     const { store, told, hostsListen } = world()
     hostsListen()
     store.setEntry(SITE, 'nym')
-    expect(told).toEqual([])
+    expect(told).toHaveLength(1)
+    expect([NODE_HOST, NOT_A_NODE, SITE, 'internal:browser'].filter((principal) => told[0]?.(principal) === true)).toEqual([NOT_A_NODE])
   })
 
   it('releases the hold when a listener fails, and holds nothing when none listens', async () => {
@@ -101,7 +102,7 @@ describe('the hosts of the network nodes end when the route they leave by moves'
     expect(routes.hub.routeFor(NODE_HOST), 'no host listens, so there is nothing to wait for').toBeUndefined()
     setNodes(true)
 
-    routes.onNodeHostsMoved(async () => { throw new Error('a host did not leave') })
+    routes.onHostsMoved(async () => { throw new Error('a host did not leave') })
     setNodes(false)
     await later()
     expect(routes.hub.routeFor(NODE_HOST)).toBeUndefined()
@@ -110,7 +111,7 @@ describe('the hosts of the network nodes end when the route they leave by moves'
 
   it('stops telling a listener that was removed', () => {
     const { routes, told, setNodes } = world()
-    const remove = routes.onNodeHostsMoved(async (match) => { told.push(match) })
+    const remove = routes.onHostsMoved(async (match) => { told.push(match) })
     remove()
     setNodes(false)
     expect(told).toEqual([])
@@ -130,7 +131,7 @@ describe('a proxy set on the computer while a network node\'s host holds sockets
       electron: { broker: () => undefined, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} }
     })
     const hosts: Array<(principal: string) => boolean> = []
-    routes.onNodeHostsMoved(async (match) => { hosts.push(match) })
+    routes.onHostsMoved(async (match) => { hosts.push(match) })
     let answer = 'DIRECT'
     setSystemProxyProbe(async () => answer)
     systemProxyAppliesNow()

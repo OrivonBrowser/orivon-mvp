@@ -344,8 +344,8 @@ describe('a call the tunnel of its party cannot carry', () => {
   })
 
   /** A hosted row of a type that is no node and no resolver, asked one call that serves the load of a website: the route of the host it went to, and whether any host was asked. */
-  async function askedRow (declaration: Integration, call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }, tunnel: TunnelKind | undefined): Promise<{ readonly route: TunnelKind | undefined, readonly reached: boolean }> {
-    const made = setup({ routes: {}, ownerOfPort: integrationPrincipal(ORIGIN, declaration.id) ?? '' })
+  async function askedRow (declaration: Integration, call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }, tunnel: TunnelKind | undefined, routes: Routes = {}): Promise<{ readonly route: TunnelKind | undefined, readonly reached: boolean }> {
+    const made = setup({ routes, ownerOfPort: integrationPrincipal(ORIGIN, declaration.id) ?? '' })
     const installedRow = made.service.install(installed(declaration, declaration.type === 'protocol' ? 'x' : declaration.type))
     expect(installedRow.ok, JSON.stringify(installedRow)).toBe(true)
     const entry = made.service.entries().find((each) => each.id === `${ORIGIN}#${declaration.id}`)
@@ -380,6 +380,12 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(await askedRow(withNet(scheme), PROTOCOL, 'nym')).toEqual({ route: 'nym', reached: true })
   })
 
+  it('counts the own host of a row that opens a socket as on a tunnel only while its setting and its site\'s own entry agree: a host on nym because the whole browser is, its site having no entry, does not answer a call in nym', async () => {
+    expect(await askedRow(scorer, SCORE, 'nym', { kinds: { [ORIGIN]: 'nym' } }), 'a request it makes on its own behalf is routed by its site\'s entry, which says none').toEqual({ route: 'nym', reached: true })
+    expect(await askedRow(scorer, SCORE, 'nym', { kinds: { [ORIGIN]: 'nym' }, profiles: { [ORIGIN]: 'nym' } }), 'its site\'s own entry is nym too: unchanged').toEqual({ route: undefined, reached: true })
+    expect(await askedRow(scorer, SCORE, 'nym', { kinds: { [ORIGIN]: 'nym' }, profiles: { [ORIGIN]: 'socks5' } }), 'its site\'s entry names another tunnel').toEqual({ route: 'nym', reached: true })
+  })
+
   /** A site's own resolver (`onTheFly`) asked the name `shop.sol` by a call of a page: whether its host was asked, on which route, and what the router heard. */
   async function askedSiteOwn (hostLeavesBy: TunnelKind | undefined, routes: Routes, who: { readonly sender?: number }) {
     const made = setup({ routes })
@@ -391,7 +397,7 @@ describe('a call the tunnel of its party cannot carry', () => {
       principal, name: 'OWN', where: 'a hidden page of shop.example', codes: ['NAMES_0_1'], keys: ['.sol'],
       channelFor: async (_principal, route) => { reached.push(route); return channel },
       partiesOf: (context) => made.standards.router.partiesOf(context), registry: made.standards.view, strike: () => {},
-      serves: ownRouteOnly(ctx, principal, (line) => { made.log.push(line) })
+      ...ownRouteOnly(ctx, principal, (line) => { made.log.push(line) })
     })
     made.standards.providers.add(provider)
     const outcome = await made.standards.router.callInternal('internal:verifier', 'NAMES_0_1', 'resolve', ['shop.sol'], { onBehalfOf: SHOP, ...(who.sender === undefined ? {} : { sender: who.sender }) }).then(() => 'answered', (error: { code?: string }) => error.code ?? 'failed')
@@ -406,7 +412,8 @@ describe('a call the tunnel of its party cannot carry', () => {
       expect(refused.reached, 'its host is not started for a call it may not answer').toEqual([])
       expect(refused.log).toContain('it runs for its site alone, so it has no instance on that tunnel')
       expect(await askedSiteOwn('socks5', {}, { sender: 7 }), 'a host on another tunnel is no better').toMatchObject({ outcome: 'unavailable', reached: [] })
-      expect(await askedSiteOwn('nym', {}, { sender: 7 }), 'its host leaves by the tab\'s tunnel: it answers').toMatchObject({ outcome: 'answered', reached: [undefined] })
+      expect(await askedSiteOwn('nym', { profiles: { [SHOP]: 'nym' } }, { sender: 7 }), 'its host leaves by the tab\'s tunnel and its site\'s own entry says so too: it answers').toMatchObject({ outcome: 'answered', reached: [undefined] })
+      expect(await askedSiteOwn('nym', {}, { sender: 7 }), 'its host leaves by the tab\'s tunnel only because the whole browser is on it, and a request it makes on its own behalf is routed by its site\'s own entry, which says none: nothing may leave from this computer').toMatchObject({ outcome: 'unavailable', reached: [] })
       expect(await askedSiteOwn(undefined, {}, { sender: 8 }), 'a tab with no choice').toMatchObject({ outcome: 'answered', reached: [undefined] })
       expect(await askedSiteOwn(undefined, {}, {}), 'a call no tab made').toMatchObject({ outcome: 'answered', reached: [undefined] })
     } finally {
