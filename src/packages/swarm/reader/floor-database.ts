@@ -72,9 +72,10 @@ function shaped (database: IDBDatabase): boolean | undefined {
 
 /**
  * The database, made as this store shapes it: one that exists without its stores or indexes (made by anything else) is deleted and made again, and only one that is found so. A database that could not be looked at,
- * opened, or deleted is left as it is and none is returned, so a failure of the browser never costs the floors in it.
+ * opened, or deleted is left as it is and none is returned, so a failure of the browser never costs the floors in it. One at a higher version than this store reads (a newer build made it, and this one runs after a
+ * downgrade) is left as it is, with its floors, never deleted to make room for this build's: `newer` is called once, and none is returned, so every feed read ends as unavailable until a build that reads it runs.
  */
-export function connect (factory: IDBFactory, name: string, remake = true): Promise<IDBDatabase | undefined> {
+export function connect (factory: IDBFactory, name: string, remake = true, newer: () => void = () => undefined): Promise<IDBDatabase | undefined> {
   return new Promise<IDBDatabase | undefined>((resolve) => {
     try {
       const opening = factory.open(name, 1)
@@ -91,11 +92,14 @@ export function connect (factory: IDBFactory, name: string, remake = true): Prom
         database.close()
         if (found === undefined || !remake) { resolve(undefined); return }
         const deleting = factory.deleteDatabase(name)
-        deleting.onsuccess = () => { void connect(factory, name, false).then(resolve) }
+        deleting.onsuccess = () => { void connect(factory, name, false, newer).then(resolve) }
         deleting.onerror = () => { resolve(undefined) }
         deleting.onblocked = () => { resolve(undefined) }
       }
-      opening.onerror = () => { resolve(undefined) }
+      opening.onerror = () => {
+        if (opening.error?.name === 'VersionError') newer()
+        resolve(undefined)
+      }
       opening.onblocked = () => { resolve(undefined) }
     } catch {
       resolve(undefined)
