@@ -1,6 +1,6 @@
 // What the lists of who kept, announced or read hold for each top-level site: a site's principals count against its own share, past which its next one is refused, and none is ever dropped to make room, so no
 // site's activity makes a Delete of another site miss the principals that site recorded.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -34,9 +34,43 @@ const note = (parts: CodePartitions, list: typeof LISTS[number], principal: stri
   else if (list === 'read') parts.noteRead(principal)
   else parts.noteAnnounced(principal)
 }
+const unwritten = (parts: CodePartitions): CodePartitions => { vi.spyOn(parts as unknown as { save: () => void }, 'save').mockImplementation(() => undefined); return parts }
 const has = (parts: CodePartitions, list: typeof LISTS[number], principal: string): boolean => list === 'kept' ? parts.hasKept(principal) : list === 'read' ? parts.hasRead(principal) : parts.hasAnnounced(principal)
 
 describe.each(LISTS)('the list of principals that %s', (list) => {
+  /** A record made for a page of the top-level site `site`; the file is not written for each, which is no part of what is counted. */
+  const noteFor = (parts: CodePartitions, principal: string, site?: string): void => {
+    if (list === 'kept') parts.noteKept(principal, site)
+    else if (list === 'read') parts.noteRead(principal, site)
+    else parts.noteAnnounced(principal, site)
+  }
+
+  it('gives one page whose frames are each their own site one share, so its 8,193 frames leave another site\'s records and next record served', () => {
+    const parts = unwritten(opened(fresh()))
+    // Content origins are each their own site, so by their own origin they would be 8,193 sites and never meet a share.
+    const frames = Array.from({ length: MAX_KEEPING_PER_SITE + 1 }, (_, at) => `integration:https://h${String(at)}.bzz.orivon#nested`)
+    noteFor(parts, VICTIM_READER)
+    let refused = 0
+    for (const frame of frames) {
+      try { noteFor(parts, frame, 'busy.example') } catch (error) { if (error instanceof KeepingFull) refused += 1; else throw error }
+    }
+    expect(refused).toBe(1)
+    expect(has(parts, list, VICTIM_READER)).toBe(true)
+    // The list holds room for every other site: its next record is made, and its own share is its own.
+    expect(() => { noteFor(parts, 'https://second.example', 'second.example') }).not.toThrow()
+    expect(() => { noteFor(parts, 'https://third.example') }).not.toThrow()
+    expect(() => { noteFor(parts, 'https://h-extra.bzz.orivon', 'busy.example') }).toThrow(KeepingFull)
+  })
+
+  it('gives a retired principal\'s place back to the share it was counted in', () => {
+    const parts = unwritten(opened(fresh()))
+    const frames = Array.from({ length: MAX_KEEPING_PER_SITE }, (_, at) => `https://h${String(at)}.bzz.orivon`)
+    for (const frame of frames) noteFor(parts, frame, 'busy.example')
+    expect(() => { noteFor(parts, 'https://more.bzz.orivon', 'busy.example') }).toThrow(KeepingFull)
+    parts.retire(frames[0] ?? '')
+    expect(() => { noteFor(parts, 'https://more.bzz.orivon', 'busy.example') }).not.toThrow()
+  })
+
   it('refuses the 4,097th principal of a page that frames its own subdomains, and the site that recorded first still has its record', () => {
     const dir = fresh()
     // The victim recorded first, as the oldest member: the principal an oldest-first drop would let go of.

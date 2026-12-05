@@ -326,7 +326,7 @@ const { requestHost, verifierCodePartition, verifierMountSpace, verifierContentA
   partitionSalt: () => verifierStore().partitionSalt(),
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
-  noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) },
+  noteRead: (principal, site) => { verifierStore().codePartitions.noteRead(principal, site) },
   noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
   noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) },
   loads: loadsInFlight

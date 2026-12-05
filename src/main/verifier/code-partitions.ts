@@ -160,6 +160,8 @@ export class CodePartitions {
   private salted: string | undefined
   private readonly path: string
   private debts: ReleasesOwed | undefined
+  /** The top-level site each record of a list was made for, by list and principal, when the record named one: held in memory for this run, so a record read from the file counts for its own origin's site. Bounded by the lists. */
+  private readonly shares = new Map<string, string>()
   /** The refusals already noted in this run, by list and cap: one note each, so a site that keeps asking cannot fill the notes. */
   private readonly refusals = new Set<string>()
 
@@ -194,29 +196,29 @@ export class CodePartitions {
    * Records that the principal asked the node to keep something, before the ask is sent: an ask that times out can still land
    * in the node. Throws when the record cannot be written or has no room (`KeepingFull`), so a keep that Delete could not find again is never started.
    */
-  noteKept (principal: string): void {
+  noteKept (principal: string, site?: string): void {
     if (!isKeeper(principal)) return
     const { kept } = this.loaded()
     if (kept.has(principal)) return
-    this.admit('kept', kept, principal)
+    this.admit('kept', kept, principal, site)
     this.save()
   }
 
   /** Records that the principal's code is about to read Swarm content, so that Delete retires its partitions. Throws when it cannot be recorded or has no room (`KeepingFull`). */
-  noteRead (principal: string): void {
+  noteRead (principal: string, site?: string): void {
     if (!isKeeper(principal)) return
     const { read } = this.loaded()
     if (read.has(principal)) return
-    this.admit('read', read, principal)
+    this.admit('read', read, principal, site)
     this.save()
   }
 
   /** Records that the principal is about to ask the node to announce a root, before the ask is sent: one that times out can still land in the node. Throws when it cannot be recorded or has no room (`KeepingFull`). */
-  noteAnnounced (principal: string): void {
+  noteAnnounced (principal: string, site?: string): void {
     if (!isKeeper(principal)) return
     const { announced } = this.loaded()
     if (announced.has(principal)) return
-    this.admit('announced', announced, principal)
+    this.admit('announced', announced, principal, site)
     this.save()
   }
 
@@ -300,6 +302,7 @@ export class CodePartitions {
       kept.delete(principal)
       announced.delete(principal)
       read.delete(principal)
+      for (const container of ['kept', 'announced', 'read'] as const) this.shares.delete(`${container}\n${principal}`)
       const { layouts } = this.unread
       this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), announced: withoutNamed(layouts.announced, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
     }
@@ -311,6 +314,7 @@ export class CodePartitions {
    * made with is replaced with it, the node's database is gone, and so is everything these name. It is also what ends a stop of code storage.
    */
   clear (): void {
+    this.shares.clear()
     this.state = emptyState()
     this.unread = EMPTY_UNREAD
     this.blocked = false
@@ -324,10 +328,11 @@ export class CodePartitions {
    * Adds `principal` to `items`, or throws `KeepingFull` and adds nothing: a site holds at most `MAX_KEEPING_PER_SITE` of them and every site together `MAX_KEEPING_TOTAL`. Each refusal is noted once
    * for the list and the cap it met, with counts only, so a report can say why a site's page or keep was refused.
    */
-  private admit (container: 'kept' | 'announced' | 'read', items: Set<string>, principal: string): void {
-    const site = siteOfKeeper(principal)
+  private admit (container: 'kept' | 'announced' | 'read', items: Set<string>, principal: string, topSite?: string): void {
+    // A record counts for the top-level site of the page whose load made it when it names one, never for the frame's own origin: a page that frames thousands of content origins, each its own site, spends one share.
+    const site = topSite ?? siteOfKeeper(principal)
     let own = 0
-    for (const each of items) if (siteOfKeeper(each) === site) own += 1
+    for (const each of items) if ((this.shares.get(`${container}\n${each}`) ?? siteOfKeeper(each)) === site) own += 1
     const cap = items.size >= MAX_KEEPING_TOTAL ? 'total' : own >= MAX_KEEPING_PER_SITE ? 'site' : undefined
     if (cap !== undefined) {
       const words = cap === 'site' ? `${String(own)} for the site (at most ${String(MAX_KEEPING_PER_SITE)})` : `${String(items.size)} for every site (at most ${String(MAX_KEEPING_TOTAL)})`
@@ -338,6 +343,7 @@ export class CodePartitions {
       throw new KeepingFull(`code storage holds ${words} principals of the list of those that ${container}`)
     }
     items.add(principal)
+    if (topSite !== undefined) this.shares.set(`${container}\n${principal}`, topSite)
   }
 
   /** Drops the oldest of `items` past `max`, and with each the items of the file that name it, so that none comes back as a live one at the next start. */
