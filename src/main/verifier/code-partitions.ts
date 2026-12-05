@@ -26,14 +26,24 @@ import { createOwedList } from '../integrations/releases-owed.js'
 import type { ReleasesOwed } from '../integrations/releases-owed.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import { mirrorSiteOf } from '../route/cookie-mirror/mirror-site.js'
 import { TUNNEL_KINDS } from '../route/route-state.js'
 import { PROFILES } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
 
 /** Generations kept at once, the oldest raised dropped first: what a dropped one gives back is blocks the node cached, never a pin, which Delete lets go of first. */
 export const MAX_RETIRED_PARTITIONS = 4096
-/** Principals recorded as having asked the node to keep something. Each needed a store grant from the person; the oldest is dropped past this. */
-export const MAX_KEEPING_PRINCIPALS = 4096
+/**
+ * Principals each of the lists of who kept, announced or read may hold for one top-level site (its origins and the integrations of them). Past it the site's next principal is refused (`KeepingFull`) and nothing is
+ * dropped: a principal that is let go of is one a Delete of its site can no longer find, so no site's activity may push out a record another site made.
+ */
+export const MAX_KEEPING_PER_SITE = 4096
+/**
+ * Principals each of those lists may hold for every site together; past it a new principal is refused whichever site asks. It is a bound on the file, which stops code storage past `MAX_FILE_BYTES` (8 MiB):
+ * three lists of this many principals of the longest length a principal may have (200 characters and the two quotes and a comma around it) come to 5.1 MB, and the generations (`MAX_RETIRED_PARTITIONS`, 82 bytes
+ * a member) to 0.34 MB, which leaves what the file holds that this build cannot read its room.
+ */
+export const MAX_KEEPING_TOTAL = 8192
 /** The longest principal the host admits after `code:` (200 characters). One longer than 200 - 1 - digits(generation) is refused once Delete has named its partition anew, which refuses a keep and never mixes two names up. */
 const MAX_PRINCIPAL = 200
 const KEY = /^[0-9a-f]{64}$/
@@ -88,9 +98,9 @@ const textsShape = (fits: (value: string) => boolean, max: number): KeptShape<st
 })
 
 const SHAPES = {
-  kept: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS),
-  announced: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS),
-  read: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS)
+  kept: textsShape(isKeeper, MAX_KEEPING_TOTAL),
+  announced: textsShape(isKeeper, MAX_KEEPING_TOTAL),
+  read: textsShape(isKeeper, MAX_KEEPING_TOTAL)
 } as const
 
 /**
@@ -119,6 +129,23 @@ export function originOfKeeper (principal: string): string | undefined {
   return parsed === null || parsed.kind === 'internal' || parsed.kind === 'extension' ? undefined : parsed.origin
 }
 
+/** The sites of the principals counted lately: a count reads every principal of a list, and a site is not worked out from its address each time. */
+const SITES = new Map<string, string>()
+
+/** The top-level site a principal's record counts for: the registrable domain of the origin it runs for, or the principal itself when it runs for no origin (an extension). */
+function siteOfKeeper (principal: string): string {
+  const known = SITES.get(principal)
+  if (known !== undefined) return known
+  const origin = originOfKeeper(principal)
+  const site = origin === undefined ? principal : mirrorSiteOf(origin) ?? origin
+  if (SITES.size >= 4 * MAX_KEEPING_TOTAL) SITES.clear()
+  SITES.set(principal, site)
+  return site
+}
+
+/** Thrown, with nothing recorded, when a list holds as many principals as it may: for the principal's site, or for every site together. Its words hold counts only, never a site. */
+export class KeepingFull extends Error {}
+
 /** Thrown when the file as a whole cannot name a partition: a Delete whose forget ends with it has not made the partition unreachable, and is owed. */
 export class CodeStorageStopped extends Error {}
 
@@ -133,6 +160,8 @@ export class CodePartitions {
   private salted: string | undefined
   private readonly path: string
   private debts: ReleasesOwed | undefined
+  /** The refusals already noted in this run, by list and cap: one note each, so a site that keeps asking cannot fill the notes. */
+  private readonly refusals = new Set<string>()
 
   /** @param salt the partition salt (`VerifierStore.partitionSalt`); the generations are keyed by a hash made with it, so the file is not a list of the sites deleted */
   private readonly log: Log
@@ -163,34 +192,31 @@ export class CodePartitions {
 
   /**
    * Records that the principal asked the node to keep something, before the ask is sent: an ask that times out can still land
-   * in the node. Throws when the record cannot be written, so a keep that Delete could not find again is never started.
+   * in the node. Throws when the record cannot be written or has no room (`KeepingFull`), so a keep that Delete could not find again is never started.
    */
   noteKept (principal: string): void {
     if (!isKeeper(principal)) return
     const { kept } = this.loaded()
     if (kept.has(principal)) return
-    kept.add(principal)
-    this.trimTo('kept', kept, MAX_KEEPING_PRINCIPALS)
+    this.admit('kept', kept, principal)
     this.save()
   }
 
-  /** Records that the principal's code is about to read Swarm content, so that Delete retires its partitions. Throws when it cannot be recorded. */
+  /** Records that the principal's code is about to read Swarm content, so that Delete retires its partitions. Throws when it cannot be recorded or has no room (`KeepingFull`). */
   noteRead (principal: string): void {
     if (!isKeeper(principal)) return
     const { read } = this.loaded()
     if (read.has(principal)) return
-    read.add(principal)
-    this.trimTo('read', read, MAX_KEEPING_PRINCIPALS)
+    this.admit('read', read, principal)
     this.save()
   }
 
-  /** Records that the principal is about to ask the node to announce a root, before the ask is sent: one that times out can still land in the node. Throws when it cannot be recorded. */
+  /** Records that the principal is about to ask the node to announce a root, before the ask is sent: one that times out can still land in the node. Throws when it cannot be recorded or has no room (`KeepingFull`). */
   noteAnnounced (principal: string): void {
     if (!isKeeper(principal)) return
     const { announced } = this.loaded()
     if (announced.has(principal)) return
-    announced.add(principal)
-    this.trimTo('announced', announced, MAX_KEEPING_PRINCIPALS)
+    this.admit('announced', announced, principal)
     this.save()
   }
 
@@ -292,6 +318,26 @@ export class CodePartitions {
     this.debts = undefined
     rmSync(this.path, { force: true })
     rmSync(join(this.dir, CODE_FORGETS_OWED_FILE), { force: true })
+  }
+
+  /**
+   * Adds `principal` to `items`, or throws `KeepingFull` and adds nothing: a site holds at most `MAX_KEEPING_PER_SITE` of them and every site together `MAX_KEEPING_TOTAL`. Each refusal is noted once
+   * for the list and the cap it met, with counts only, so a report can say why a site's page or keep was refused.
+   */
+  private admit (container: 'kept' | 'announced' | 'read', items: Set<string>, principal: string): void {
+    const site = siteOfKeeper(principal)
+    let own = 0
+    for (const each of items) if (siteOfKeeper(each) === site) own += 1
+    const cap = items.size >= MAX_KEEPING_TOTAL ? 'total' : own >= MAX_KEEPING_PER_SITE ? 'site' : undefined
+    if (cap !== undefined) {
+      const words = cap === 'site' ? `${String(own)} for the site (at most ${String(MAX_KEEPING_PER_SITE)})` : `${String(items.size)} for every site (at most ${String(MAX_KEEPING_TOTAL)})`
+      if (!this.refusals.has(`${container}:${cap}`)) {
+        this.refusals.add(`${container}:${cap}`)
+        noteProblem({ area: STORE, summary: `Code storage has no room to record another principal in its list of those that ${container === 'kept' ? 'kept something' : container === 'read' ? 'read Swarm content' : 'announced a root'}: it holds ${words}.`, code: `keeping-full-${cap}`, detail: container })
+      }
+      throw new KeepingFull(`code storage holds ${words} principals of the list of those that ${container}`)
+    }
+    items.add(principal)
   }
 
   /** Drops the oldest of `items` past `max`, and with each the items of the file that name it, so that none comes back as a live one at the next start. */
