@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
-import { CodePartitions, KeepingFull, MAX_KEEPING_TOTAL, MAX_READ_PER_SITE } from '../code-partitions.js'
+import { CodePartitions, KeepingFull, MAX_KEEPING_TOTAL, MAX_READ_PER_SITE, RETIRED_SHARE } from '../code-partitions.js'
 import { createMountCheck } from '../mount-check.js'
 
 const dirs: string[] = []
@@ -88,7 +88,7 @@ describe('the digest a record carries', () => {
     expect(typeof before === 'object' && typeof after === 'object' && before.site !== after.site).toBe(true)
   })
 
-  it('is not in the file once the site is deleted: the records that carried it stay, as the principals of the origins that made them, and the other site\'s digest stays on its own', () => {
+  it('is not in the file once the site is deleted: the records that carried it stay, each marked in its place, and the other site\'s digest stays on its own', () => {
     const dir = fresh()
     const parts = new CodePartitions(dir, () => SALT)
     for (const frame of framesOf('d', 3)) parts.noteRead(frame, 'https://page.example')
@@ -97,7 +97,7 @@ describe('the digest a record carries', () => {
     expect(new Set(before.flatMap((record) => typeof record === 'object' ? [record.site] : [])).size).toBe(2)
     const other = before.find((record) => typeof record === 'object' && record.principal === 'https://frame.bzz.orivon')
     for (const principal of parts.principalsOf('https://page.example')) parts.retire(principal)
-    expect(stored(dir)).toEqual([...framesOf('d', 3), other])
+    expect(stored(dir)).toEqual([...framesOf('d', 3).map((principal) => ({ principal, site: RETIRED_SHARE })), other])
     // What the file holds after a restart is the same: every frame is still recorded, none under the deleted site's digest.
     const again = new CodePartitions(dir, () => SALT)
     expect([...framesOf('d', 3), 'https://frame.bzz.orivon'].every((frame) => again.hasRead(frame))).toBe(true)
@@ -192,5 +192,70 @@ describe('a page of a site, while the list of who read has no room for another s
       const check = createMountCheck({ spaceOf: () => { throw refusal }, keyOf: () => KEY, inFlight: () => true }, 'an address scheme')
       expect(check({ origin: 'https://new.bzz.orivon', partition: KEY })).toEqual({ ok: false, code: 'unavailable' })
     }
+  })
+})
+
+describe('a Delete of a site whose pages framed the origins of other sites', () => {
+  const A = 'https://a.example'
+  /** Origins of the site b.example: each is a principal that counts in b.example's share. */
+  const ofB = (tag: string, count: number): string[] => Array.from({ length: count }, (_, at) => `https://${tag}${String(at)}.b.example`)
+  const refusal = (parts: CodePartitions, principal: string, top?: string): unknown => {
+    try {
+      parts.noteRead(principal, top)
+    } catch (error) {
+      return error
+    }
+    return undefined
+  }
+  const marked = (dir: string): number => (JSON.parse(readFileSync(join(dir, 'code-partitions.json'), 'utf8')) as { read: unknown[] }).read.filter((record) => typeof record === 'object' && (record as { site: string }).site === RETIRED_SHARE).length
+
+  it('moves none of its spending onto the sites it framed: their own share counts what it did before the Delete', () => {
+    const parts = unwritten(new CodePartitions(fresh(), () => SALT))
+    for (const frame of ofB('f', MAX_READ_PER_SITE)) parts.noteRead(frame, A)
+    parts.retire(A)
+    for (const own of ofB('own', MAX_READ_PER_SITE)) expect(refusal(parts, own)).toBeUndefined()
+    expect(refusal(parts, 'https://past.b.example')).toMatchObject({ list: 'read', cap: 'site' })
+  }, 60_000)
+
+  it('gives it one share and the records it left marked, however often it is Deleted, never a fresh share beside the old', () => {
+    const dir = fresh()
+    const parts = new CodePartitions(dir, () => SALT)
+    const save = vi.spyOn(parts as unknown as { save: () => void }, 'save').mockImplementation(() => undefined)
+    for (const round of ['r1', 'r2', 'r3']) {
+      for (const frame of framesOf(round, MAX_READ_PER_SITE)) parts.noteRead(frame, A)
+      expect(refusal(parts, `https://extra-${round}.bzz.orivon`, A)).toMatchObject({ list: 'read', cap: 'site' })
+      parts.retire(A)
+    }
+    save.mockRestore()
+    parts.retire('https://nothing.example')
+    expect(marked(dir)).toBe(3 * MAX_READ_PER_SITE)
+  }, 60_000)
+
+  it('leaves its records marked in the total of the list, which only the framed origins\' own Delete or a Clear gives back: a site that fills it across several Deletes is refused a new site\'s pair for the total', () => {
+    const parts = unwritten(new CodePartitions(fresh(), () => SALT))
+    const frames = Array.from({ length: SITES }, (_, at) => framesOf(`m${String(at)}`, MAX_READ_PER_SITE))
+    for (const own of frames) {
+      for (const frame of own) parts.noteRead(frame, A)
+      parts.retire(A)
+    }
+    expect(refusal(parts, 'https://new.bzz.orivon', 'https://new.example')).toMatchObject({ list: 'read', cap: 'total' })
+    parts.retire(frames[0]?.[0] ?? '')
+    expect(refusal(parts, 'https://new.bzz.orivon', 'https://new.example')).toBeUndefined()
+  }, 60_000)
+
+  it('is written as one mark in place of the digest, which a restart reads and a Clear removes', () => {
+    const dir = fresh()
+    const parts = new CodePartitions(dir, () => SALT)
+    for (const frame of framesOf('k', 2)) parts.noteRead(frame, A)
+    parts.retire(A)
+    expect(marked(dir)).toBe(2)
+    expect(RETIRED_SHARE).not.toMatch(/^[A-Za-z0-9_-]{16}$/)
+    const lines: string[] = []
+    const again = new CodePartitions(dir, () => SALT, (line) => { lines.push(line) })
+    expect(framesOf('k', 2).every((frame) => again.hasRead(frame))).toBe(true)
+    // Both records were read, none kept as the file has it for being unreadable.
+    expect(lines.filter((line) => line.includes('cannot be read'))).toEqual([])
+    again.clear()
+    expect(() => readFileSync(join(dir, 'code-partitions.json'), 'utf8')).toThrow()
   })
 })

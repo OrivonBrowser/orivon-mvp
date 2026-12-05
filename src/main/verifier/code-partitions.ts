@@ -98,16 +98,17 @@ const generationShape: KeptShape<Generation> = {
 /**
  * A principal of the lists of who kept, announced or read. `site` is the digest of the top-level site of the page whose load made the record, set when that is not the site of the principal's own origin: the shares are counted
  * from it after a restart. The digest is made with the partition salt, so a reader of the file who lacks the salt cannot test a candidate site against it, and a Clear, which replaces the salt, leaves none that names the same site.
- * It is as long for a long site as for a short one, so the size of the file stays bounded by its records. A Delete of the site takes its digest from every record that carries it and retires none of them: a record is the
- * principal of the origin that made it (a frame's own origin), which only that origin's Delete retires, so a record stays, and counts for its own origin's site, until then or a Clear.
+ * It is as long for a long site as for a short one, so the size of the file stays bounded by its records. A Delete of the site puts `RETIRED_SHARE` in its place in every record that carries it and retires none of them: a record is the
+ * principal of the origin that made it (a frame's own origin), which only that origin's Delete retires, so a record stays, in its list's total and in no site's share, until then or a Clear.
  */
 interface Keeper {
   readonly principal: string
   readonly site?: string
 }
 
-/** What `site` of a record is in the file: 16 characters of a digest. */
-const DIGEST = /^[A-Za-z0-9_-]{16}$/
+/** The `site` of a record whose site was Deleted. A record's `site` in the file is 16 characters of a digest or this, which no digest is (they are base64url): no site's share counts it, and the total of its list does. */
+export const RETIRED_SHARE = '*'
+const SHARE = /^(?:[A-Za-z0-9_-]{16}|\*)$/
 
 /** A list of principals this build holds as a set: a principal is a text, or an object that holds it and a site digest; any other entry is kept as written. */
 const keepersShape = (max: number): KeptShape<Keeper> => ({
@@ -115,7 +116,7 @@ const keepersShape = (max: number): KeptShape<Keeper> => ({
     if (typeof value === 'string') return isKeeper(value) ? { principal: value } : undefined
     if (!isRecord(value)) return undefined
     const { principal, site } = value
-    return typeof principal === 'string' && isKeeper(principal) && typeof site === 'string' && DIGEST.test(site) ? { principal, site } : undefined
+    return typeof principal === 'string' && isKeeper(principal) && typeof site === 'string' && SHARE.test(site) ? { principal, site } : undefined
   },
   keyOf: (keeper) => keeper.principal,
   nameOf: (value) => typeof value === 'string' ? value : isRecord(value) && typeof value['principal'] === 'string' ? value['principal'] : undefined,
@@ -319,7 +320,7 @@ export class CodePartitions {
 
   /**
    * Names the principal's partition in `profile` (undefined: the shared one) anew, so what the node cached under the old name is out of
-   * reach. Retiring the shared partition also forgets that the principal kept anything, so a forget of every partition retires the shared one last. Retiring a site's own origin's principal (a Delete of the site) takes the site's digest from every record that carries it: each stays, the principal of the origin that made it, counted for that origin's own site.
+   * reach. Retiring the shared partition also forgets that the principal kept anything, so a forget of every partition retires the shared one last. Retiring a site's own origin's principal (a Delete of the site) puts `RETIRED_SHARE` in place of the site's digest in every record that carries it: each stays, counted in its list's total and in no site's share.
    * Throws when that cannot be written.
    */
   retire (principal: string, profile?: Profile): void {
@@ -340,7 +341,7 @@ export class CodePartitions {
       const site = originOfKeeper(principal) === principal ? this.shareOf(principal) : undefined
       for (const container of ['kept', 'announced', 'read'] as const) {
         this.shares[container].delete(principal)
-        for (const [each, tag] of this.shares[container]) if (tag === site) this.shares[container].delete(each)
+        for (const [each, tag] of this.shares[container]) if (tag === site) this.shares[container].set(each, RETIRED_SHARE)
       }
       const { layouts } = this.unread
       this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), announced: withoutNamed(layouts.announced, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
@@ -369,8 +370,7 @@ export class CodePartitions {
    * for the list and the cap it met, with counts only, so a report can say why a site's page or keep was refused.
    */
   private admit (container: 'kept' | 'announced' | 'read', items: Set<string>, principal: string, topOrigin?: string): void {
-    // A record counts for the top-level site of the page whose load made it when it names that page's origin, never for the frame's own origin: a page that frames thousands of content origins, each its own site, spends one share.
-    // The site is derived here as `retire` derives it, so a Delete finds the record whatever origin of the site was given; a text that is no origin a principal runs for names none.
+    // A record counts for the top-level site of the page whose load made it when it names that page's origin (derived as `retire` derives it, so a Delete finds the record; a text that is no origin names none), never for the frame's own origin: a page that frames thousands of content origins, each its own site, spends one share.
     const share = this.shareOf(topOrigin !== undefined && originOfKeeper(topOrigin) === topOrigin ? topOrigin : principal)
     let own = 0
     const shares = this.shares[container]
