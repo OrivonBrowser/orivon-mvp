@@ -22,7 +22,7 @@ import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQ
 import { startArwStore } from '../support/arw-store-fixture.js'
 import type { StoredSite } from '../support/arw-store-fixture.js'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { arwSourceSiteFiles } from '../apps/integrations/arw-like-source/site.mjs'
 import { seam } from './channel-support.js'
@@ -122,7 +122,7 @@ it('[app:eth-name-loads-from-installed-page-source] a name whose record is an Ar
     const storeAddress = `http://127.0.0.1:${String(store.port)}`
     const rig = await startRig({ v1: await withDeclaredTree(arwSourceSiteFiles({ store: storeAddress })) }, {})
     try {
-      let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' } })
+      let app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1' }, owners: ownedByPublisher(SOURCE_SITE) })
       await stubNativeDialogs(app)
       await devGrant(app, grantRequest(SOURCE_ORIGIN, manifestOf('app.orivon.integrations.arw', 'Arweave source site')))
       const { asked, hostsBeforeAnswer, rowsBeforeAnswer, result } = await addFromSite(app, `${SOURCE_ORIGIN}/`)
@@ -138,6 +138,7 @@ it('[app:eth-name-loads-from-installed-page-source] a name whose record is an Ar
 
       app = await launchPhase(rig, {
         names: { [SOURCE_SITE]: 'v1', [BIG_SITE]: { 'content.arw': `ar://${BIG_ID}` }, [SMALL_SITE]: { 'content.arw': `ar://${SMALL_ID}` } },
+        owners: ownedByPublisher(SOURCE_SITE),
         reuse: profile
       })
       const started = [await seam<{ ok: boolean }>(app, 'start', LIAR), await seam<{ ok: boolean }>(app, 'start', SOURCE)]

@@ -8,7 +8,7 @@ import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { PIPE_CODE, STREAM_CODE, STREAM_SITE, streamSiteBundle } from '../apps/integrations/stream-site/site.mjs'
@@ -43,7 +43,7 @@ export async function launchStreams (): Promise<StreamRun> {
   const rig = await startRig({ v1: await withDeclaredTree(streamSiteBundle()) }, {})
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: { [STREAM_SITE]: 'v1' } })
+    app = await launchPhase(rig, { names: { [STREAM_SITE]: 'v1' }, owners: ownedByPublisher(STREAM_SITE) })
     // A network node may use only a code whose definition the browser holds, so the standards go in before the pages that answer them.
     const standards = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['stream-standard', 'pipe-standard'])
     const nodes = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['a', 'b', 'pipe'])

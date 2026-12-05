@@ -19,7 +19,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { btcNodeSiteFiles } from '../apps/integrations/node-pages/btc-site.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam } from './channel-support.js'
 
@@ -67,7 +67,7 @@ it('[install-asks-each-declared-capability] a node that declares tcp.connect, se
     const rig = await startRig({ v1: first, v2: second }, {})
     let app: ElectronApplication | undefined
     try {
-      app = await launchPhase(rig, { names: { [SITE]: 'v1' } })
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: ownedByPublisher(SITE) })
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 
@@ -99,7 +99,7 @@ it('[install-asks-each-declared-capability] a node that declares tcp.connect, se
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      app = await launchPhase(rig, { names: { [SITE]: 'v2' }, reuse: userData })
+      app = await launchPhase(rig, { names: { [SITE]: 'v2' }, owners: ownedByPublisher(SITE), reuse: userData })
       await stubNativeDialogs(app)
       const held = await seam<{ ok: boolean }>(app, 'start', NODE)
       if (!held.ok) throw new Error(`the host did not start after the restart: ${JSON.stringify(held)}`)
