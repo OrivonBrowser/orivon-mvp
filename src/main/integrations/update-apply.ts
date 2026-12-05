@@ -36,6 +36,7 @@ import { GATEWAYS_GRANT_ID } from './gateway-words.js'
 import { keptInRecord } from './planned-grants.js'
 import { acceptedKinds, moveAtUpdate } from './principal-grants.js'
 import type { PrincipalBroker } from './principal-grants.js'
+import { leftOutWords, putBackAnswer, readHeldBudgets } from './update-put-back.js'
 import { filesNeededBy } from './update-plan.js'
 import type { UpdateItem, UpdatePlan } from './update-plan.js'
 
@@ -43,7 +44,7 @@ export interface ApplyDeps extends CheckDeps {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
-  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere' | 'budgets'>
   /** The grant ledger the capability kinds of an integration are held in, under its principal. */
   readonly broker: PrincipalBroker
   readonly now: () => number
@@ -267,6 +268,8 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
 async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], keepBefore: (records: readonly IntegrationGrant[]) => void): Promise<ApplyResult> {
   const { origin, items } = update
   const installer = { official: false, host: origin }
+  // The daily limits the ledger holds, read before anything is changed (a standard put in its place changes what is metered): a put-back gives each metered group the figure its row held.
+  const limits = new Map(items.map((item) => [item.principal, readHeldBudgets(deps.use, item.principal)] as const))
   // Read before anything is changed: the system may take a moment to say, and the registry's change must not wait for it.
   const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => {
     const declaration = item.next?.declaration
@@ -359,16 +362,22 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       const earlier = rowsBefore
       deps.integrations.change(() => ({ ok: true, entries: earlier }))
     }
+    const notPutBack: string[] = []
     for (const item of written) {
       const record = before.find((candidate) => candidate.principal === item.principal)
       try {
         deps.use.forgetPrincipal(item.principal)
-        if (record !== undefined && record.uses.length > 0) deps.use.grantPrincipal(item.principal, offered(plannedUses(item.installed, deps.standards), origin), { decision: 'remembered', groups: record.uses.map((use) => ({ code: use.code, groups: [...use.groups] })) }, { askedAtInstall: true })
+        if (record !== undefined && record.uses.length > 0) {
+          const back = putBackAnswer(record.uses, limits.get(item.principal), deps.standards)
+          notPutBack.push(...back.left)
+          deps.use.grantPrincipal(item.principal, offered(plannedUses(item.installed, deps.standards), origin), back.answer, { askedAtInstall: true })
+        }
       } catch (restoring) {
         console.warn(`[integrations] the code grants of ${item.principal} were not put back: ${String(restoring)}`)
       }
     }
-    return refused === undefined ? failed('Orivon could not save the change, so the integrations were not updated.') : { ok: false, refusal: refused.refusal }
+    const left = leftOutWords(notPutBack)
+    return refused === undefined ? failed(`Orivon could not save the change, so the integrations were not updated.${left}`) : { ok: false, refusal: { ...refused.refusal, words: `${refused.refusal.words}${left}` } }
   }
   // No record names the files that were replaced now.
   await deps.bundles.prune(origin).catch((error: unknown) => { console.warn(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
