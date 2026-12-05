@@ -23,7 +23,7 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CONTENT_ROOT_HEADER, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, errorPageHeaders, renderErrorPage } from './error-pages.js'
@@ -149,8 +149,8 @@ function pageFetcher (claim: SchemeClaim | undefined, source: string | undefined
   return source === undefined ? 'Orivon' : rowNameOf(source, installed)
 }
 
-/** `servedRoot` is the root the name resolved to, when the failure was reached after it (`errorPageHeaders` says what a page does with it). */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by'], installed?: InstalledRows): void {
+/** `servedRoot` is the root the name resolved to, when the failure was reached after it, and `checkedBy` the row of the reader whose word checked it (`errorPageHeaders` says what a page does with them). */
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by'], installed?: InstalledRows, checkedBy?: string): void {
   if (error instanceof OpensOnlyFrom) {
     const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
     res.writeHead(status, errorPageHeaders('opens-only')).end(html)
@@ -165,7 +165,7 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   if (said !== undefined && says === undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
   const page: ErrorPage = error instanceof NoIntegrationNow ? 'no-integration' : error instanceof SourceHeld ? (error.node === undefined ? 'held' : error.resolver === true ? 'held-resolver' : 'held-node') : failure
   const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed)
-  res.writeHead(status, errorPageHeaders(page, { sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot }) })).end(html)
+  res.writeHead(status, errorPageHeaders(page, { sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot }), ...(checkedBy === undefined ? {} : { checkedBy }) })).end(html)
 }
 
 /**
@@ -301,6 +301,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   res.once('close', () => { left.abort(new Error('the client went away')) })
   let file: GatheredFile
   let root: string | undefined
+  /** The row of the installed reader whose word is the only check of the site's bytes. */
+  let checkedBy: string | undefined
   /** The row the person's order asks about after the one that served this site, for the content it served: offered when the page cannot be read. */
   let askAfter: string | undefined
   let loading: LoadProgress | undefined
@@ -334,9 +336,10 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one.
     if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : rootId(site.root)
+    checkedBy = site.servedFrom?.checkedBy?.id
     // On every answer that serves a file, so the shell can tell how the document it shows was served after the site's mount has been made again, and learn
     // when a file of that document came from a mount nothing checked.
-    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderOf(site) }
+    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderOf(site), ...(checkedBy === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(checkedBy) }) }
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one. No page an integration serves for a scheme registers one: it would outlive the mount it was read under.
     const checks = site.servedFrom?.checks
     if (req.headers[SERVICE_WORKER_HEADER] === 'script' && (integration !== undefined || checks === 'unchecked' || checks === 'unprotected')) {
@@ -454,7 +457,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows())
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), checkedBy)
     }
   } finally {
     const unsent = failed || res.statusCode >= 400
