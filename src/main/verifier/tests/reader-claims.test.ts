@@ -201,7 +201,7 @@ describe('the row a record says chose it', () => {
       expect(providedBy(held)).toEqual([UNNAMED_READER])
     }
     const { nameRow: _row, ...unnamed } = mount([REAL])
-    expect(heldToReplied(mountRequest, unnamed, flooded(), () => {}).nameRow).toBe(UNREPLIED_ROW)
+    expect(heldToReplied<SiteProvenance>(mountRequest, unnamed, flooded(), () => {}).nameRow).toBe(UNREPLIED_ROW)
   })
 
   it('keeps the row of a mount held while main has forgotten no name, of one main replied for, and of a record no integration gave', () => {
