@@ -142,7 +142,7 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') }
   }
-  host = await startHost(config({ ...(reader === undefined ? {} : { ...reader.config, protocolRows: reader.config.protocolRows?.map(nodeFlagged) }), ...(reader === undefined ? {} : { protocolPartitionSalt: NODE_SALT }), ...over }), deps)
+  host = await startHost(config({ ...(reader === undefined ? {} : { ...reader.config, ...(reader.config.protocolRows !== undefined && { protocolRows: reader.config.protocolRows.map(nodeFlagged) }) }), ...(reader === undefined ? {} : { protocolPartitionSalt: NODE_SALT }), ...over }), deps)
   reader?.attach(host)
   running.push(host)
   return { host, calls, posted, gw, chunks, reached, requests, ...(reader === undefined ? {} : { reader }) }
