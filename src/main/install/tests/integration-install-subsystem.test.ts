@@ -35,6 +35,7 @@ vi.mock('../../preinstalled/listed.js', () => ({
   listedSites: () => built.listed,
   addsOf: (packets: typeof built.listed.packets) => packets.map((each) => ({ origin: `https://${each.site.folder}.orivon.eth`, ids: [`${each.site.folder}-id`] })),
   listedDeclarations: async () => [],
+  shippedListensOf: () => async () => ({ origins: new Set<string>(), claims: [] }),
   pairedNamesOf: (packets: typeof built.listed.packets) => (name: string, origin: string) => packets.some((each) => name === `orivon.${each.site.folder}` && origin === `https://${each.site.folder}.orivon.eth`)
 }))
 vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []), retryPreinstalls: vi.fn(async () => []) }))

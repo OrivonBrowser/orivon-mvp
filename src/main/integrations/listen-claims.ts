@@ -30,6 +30,8 @@ export function listenClaimsOf (declaration: Integration, origin: string): reado
 export interface ShippedListens {
   readonly origins: ReadonlySet<string>
   readonly claims: readonly ClaimedListen[]
+  /** How many packets with files could not be read when this was read, so their ranges are not among the claims; absent when every one was read. */
+  readonly unread?: number
 }
 
 /** What every integration the registry holds claims, the ones the browser ships and the installed ones alike, once each. */

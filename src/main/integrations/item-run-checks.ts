@@ -19,7 +19,7 @@ import { gatewayClaimsOf, gatewayRefusalOf, installedGatewayClaims } from './gat
 import { installedListenClaims, listenClaimsOf, listenRefusalOf } from './listen-claims.js'
 import type { ShippedListens } from './listen-claims.js'
 import { claimsOf, installedClaims } from './name-call-claims.js'
-import { accountTransportKind } from './run-refusals.js'
+import { accountTransportKind, listenRangesUnread } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import type { StandardsRead } from './planned-uses.js'
 
@@ -38,8 +38,8 @@ export interface CheckDeps {
   /** The installed integrations, whose declared contracts a new declaration may not repeat. */
   readonly integrations?: Pick<IntegrationsService, 'entries'>
   /**
-   * What the packets this build ships declare to listen on, read when a declaration lists a range to listen on and not before. A shipped range is claimed before its packet is added, and a packet this build ships
-   * is held only to the ranges the build's own packets claim. Absent, only the registry's claims count.
+   * What the packets this build ships declare to listen on, read when a declaration lists a range to listen on and not before. A shipped range is claimed before its packet is added, and a declaration from an origin
+   * this build ships is held only to the ranges the build's own origins claim. A read that rejects refuses the declaration, as one that can be tried again. Absent, only the registry's claims count.
    */
   readonly shippedListens?: () => Promise<ShippedListens>
 }
@@ -111,7 +111,11 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     gatewayClaims.push(...gatewayClaimsOf(item.declaration))
     const listens = listenClaimsOf(item.declaration, plan.origin)
     if (listens.length > 0 && shippedListens === undefined && deps.shippedListens !== undefined) {
-      shippedListens = await deps.shippedListens()
+      try {
+        shippedListens = await deps.shippedListens()
+      } catch {
+        return { refusal: listenRangesUnread(item.declaration.name) }
+      }
       listenClaims.unshift(...shippedListens.claims)
     }
     // A declaration from an origin this build ships (a packet it carries, or an update of one from the same origin) is held to the ranges of the build's own origins alone: a range that a declaration from outside the build holds never refuses it.

@@ -5,6 +5,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { add } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createInstallRunner } from '../install-runner.js'
+import { isPassingRefusal } from '../run-refusals.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { installedListenClaims, listenClaimsOf, listenRefusalOf } from '../listen-claims.js'
 import type { ShippedListens } from '../listen-claims.js'
@@ -95,6 +96,24 @@ describe('the ranges the packets this build ships declare', () => {
     const shipped: ShippedListens = { origins: new Set([ORIGIN, SHIPPED_ORIGIN]), claims: [claim(1633, 1633)] }
     const { run } = install([listening('a', { local: ['1633'] })], [], shipped)
     expect(refusalOf(await run())).toMatchObject({ code: 'listen-declaration' })
+  })
+
+  it('refuse a declaration that lists a range while they cannot be read, as one a later try may add, and add it at the next install once they can', async () => {
+    let failing = true
+    const made = createRig({ site: { integrations: [listening('a', { local: ['1633'] })], files: FILES } })
+    rigs.push(made)
+    const runner = createInstallRunner({ ...made.deps, nodes, shippedListens: async () => {
+      if (failing) throw new Error('the packets cannot be read')
+      return { origins: new Set<string>(), claims: [] }
+    } })
+    const refused = await runner.install({ hintedUrl: ORIGIN })
+    expect(refusalOf(refused)?.code).toBe('listen-unread')
+    expect(refusalOf(refused)?.words).toMatch(/^Node a was not added\. Orivon could not read the ports the integrations it carries declare to listen on/)
+    expect(isPassingRefusal('listen-unread')).toBe(true)
+    expect(made.asked).toEqual([])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    failing = false
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#a`] })
   })
 
   it('are read only when a declaration lists a range to listen on', async () => {

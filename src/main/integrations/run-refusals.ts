@@ -25,6 +25,7 @@ export type RunRefusalCode =
   | 'contract-code'
   | 'gateway-declaration'
   | 'listen-declaration'
+  | 'listen-unread'
   | 'component-stream'
   | 'account-transport'
   | 'node-unchecked'
@@ -51,6 +52,7 @@ const PASSING: ReadonlySet<RunRefusalCode> = new Set<RunRefusalCode>([
   'provider-silent',
   'feed-unreadable',
   'bundle-unavailable',
+  'listen-unread',
   'not-saved'
 ])
 
@@ -123,6 +125,10 @@ export const gatewayDeclarationRefused = (name: string, subject: string, why: st
 /** `subject` is the listening range refused ("Its listening port 1633"), and `why` finishes the sentence with the range another origin's integration declares. */
 export const listenDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
   ({ ...refusal('listen-declaration', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
+
+/** The ranges the integrations this build ships declare to listen on could not be read, so a declaration that lists one cannot be checked against them: a later try reads them again. */
+export const listenRangesUnread = (name: string): RunRefusal =>
+  ({ ...refusal('listen-unread', `${name} was not added. Orivon could not read the ports the integrations it carries declare to listen on, so it cannot check the ports this one declares. Try again.`), update: `${name} was not updated, so nothing of this site was. Orivon could not read the ports the integrations it carries declare to listen on, so it cannot check the ports this one declares. Try again.` })
 
 /** The same words for a declaration the chain does not bear out: what the person's node showed of the contract is not what the integration says. */
 export const contractCodeRefused = (name: string, subject: string, why: string): RunRefusal =>

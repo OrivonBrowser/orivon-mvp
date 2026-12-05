@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
 import type { Integration } from '../../../contracts/index.js'
 import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
-import { listSites, listedDeclarations, listedListens, listedSites, pairedNamesOf } from '../listed.js'
+import { listSites, listedDeclarations, listedListens, listedSites, pairedNamesOf, shippedListensOf } from '../listed.js'
+import type { ShippedListens } from '../../integrations/listen-claims.js'
 import { PREINSTALLED_PACKETS } from '../../../packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../sites.js'
 import { checkSnapshot } from '../snapshot.js'
@@ -207,11 +208,64 @@ describe('what the packets declare', () => {
     expect(await listedListens([])).toEqual({ origins: new Set(), claims: [] })
   })
 
+  it('count a packet whose files could not be read or did not check, and keep the ranges of the packets that were read', async () => {
+    const node = { type: 'network-node', id: 'node', name: 'Listening node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html', capabilities: { net: { tcp: { listen: { local: ['1633'] } } } } } as unknown as Integration
+    const made = createRig({ site: { integrations: [node], files: { 'node.html': '<!doctype html><title>node</title>' } } })
+    rigs.push(made)
+    const listed = await listedFrom(made, ['node'])
+    const broken = { site: { ...listed.site, folder: 'broken' }, read: async () => { throw new Error('unreadable') } }
+    const changed = { ...listed, site: { ...listed.site, folder: 'changed', bundleHash: `sha256:${'0'.repeat(64)}` } }
+    const got = await listedListens([broken, listed, changed, { site: listed.site, read: undefined }])
+    expect(got.unread).toBe(2)
+    expect(got.claims).toEqual([{ lo: 1633, hi: 1633, origin: ORIGIN, by: 'Listening node' }])
+    expect('unread' in (await listedListens([listed]))).toBe(false)
+  })
+
   it('are nothing for a packet whose files differ from the hash the build embedded, or that has no files', async () => {
     const listed = await listedFrom(served(), ['score'])
     const changed = { ...listed, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }
     expect(await listedDeclarations([changed])).toEqual([])
     expect(await listedDeclarations([{ site: listed.site, read: undefined }])).toEqual([])
     expect(await listedDeclarations([{ site: listed.site, read: async () => { throw new Error('unreadable') } }])).toEqual([])
+  })
+})
+
+describe('the reader of the packets\' listening ranges an install asks', () => {
+  const whole = (): ShippedListens => ({ origins: new Set(['https://shipped.example']), claims: [{ lo: 1633, hi: 1633, origin: 'https://shipped.example', by: 'Shipped node' }] })
+
+  it('reads the packets once and keeps the answer for the run when every packet was read', async () => {
+    let reads = 0
+    const asked = shippedListensOf([], async () => { reads++; return whole() })
+    expect(await asked()).toEqual(whole())
+    expect(await asked()).toEqual(whole())
+    expect(reads).toBe(1)
+  })
+
+  it('shares one read between installs that ask while it runs', async () => {
+    let reads = 0
+    const asked = shippedListensOf([], async () => { reads++; await Promise.resolve(); return whole() })
+    await Promise.all([asked(), asked(), asked()])
+    expect(reads).toBe(1)
+  })
+
+  it('reads again at the next install when the read rejected, and keeps the answer once it is whole', async () => {
+    let reads = 0
+    const asked = shippedListensOf([], async () => {
+      if (++reads === 1) throw new Error('the files cannot be read')
+      return whole()
+    })
+    await expect(asked()).rejects.toThrow('the files cannot be read')
+    expect(await asked()).toEqual(whole())
+    expect(await asked()).toEqual(whole())
+    expect(reads).toBe(2)
+  })
+
+  it('reads again at the next install when a packet was left unread, and keeps the answer once every packet was read', async () => {
+    let reads = 0
+    const asked = shippedListensOf([], async () => (++reads === 1 ? { origins: new Set<string>(), claims: [], unread: 1 } : whole()))
+    expect(await asked()).toEqual({ origins: new Set(), claims: [], unread: 1 })
+    expect(await asked()).toEqual(whole())
+    expect(await asked()).toEqual(whole())
+    expect(reads).toBe(2)
   })
 })

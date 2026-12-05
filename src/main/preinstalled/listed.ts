@@ -80,20 +80,24 @@ export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAd
   })
 }
 
-/** What each of `packets` declares of the integrations its listing names by id, read from its files after the files are checked against the hash the build embedded, with the origin the packet is added from. */
-async function declaredByPackets (packets: readonly ListedSite[]): Promise<ReadonlyArray<{ readonly origin: string, readonly declarations: readonly Integration[] }>> {
-  const declared = await Promise.all(packets.map(async ({ site, read }) => {
+/**
+ * What each of `packets` declares of the integrations its listing names by id, read from its files after the files are checked against the hash the build embedded, with the origin the packet is added from, and how many
+ * of the packets that have files could not be read or did not check at this moment.
+ */
+async function declaredByPackets (packets: readonly ListedSite[]): Promise<{ readonly declared: ReadonlyArray<{ readonly origin: string, readonly declarations: readonly Integration[] }>, readonly unread: number }> {
+  const read = await Promise.all(packets.map(async ({ site, read }) => {
     if (read === undefined) return undefined
     try {
       const origin = originOf(site)
       const files = await checkSnapshot(site, await read())
       const found = await listedFiles(origin, files)
-      return found.ok ? { origin, declarations: (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) } : undefined
+      return found.ok ? { origin, declarations: (found.manifest.integrations ?? []).filter((declaration) => site.ids.includes(declaration.id)) } : 'unread' as const
     } catch {
-      return undefined
+      return 'unread' as const
     }
   }))
-  return declared.filter((each) => each !== undefined)
+  const declared = read.filter((each) => each !== undefined && each !== 'unread')
+  return { declared, unread: read.filter((each) => each === 'unread').length }
 }
 
 /**
@@ -101,13 +105,37 @@ async function declaredByPackets (packets: readonly ListedSite[]): Promise<Reado
  * whose files are missing or differ declares nothing here: the run refuses it where it is tried.
  */
 export async function listedDeclarations (packets: readonly ListedSite[]): Promise<readonly Integration[]> {
-  return (await declaredByPackets(packets)).flatMap(({ declarations }) => declarations)
+  return (await declaredByPackets(packets)).declared.flatMap(({ declarations }) => declarations)
 }
 
-/** The ranges the packets declare to listen on, and the origins they are added from, decided from the same declarations. */
+/** The ranges the packets declare to listen on, and the origins they are added from, decided from the same declarations; `unread` says how many packets with files could not be read now, and is absent when none. */
 export async function listedListens (packets: readonly ListedSite[]): Promise<ShippedListens> {
-  const declared = await declaredByPackets(packets)
-  return { origins: new Set(declared.map(({ origin }) => origin)), claims: declared.flatMap(({ origin, declarations }) => declarations.flatMap((declaration) => listenClaimsOf(declaration, origin))) }
+  const { declared, unread } = await declaredByPackets(packets)
+  return {
+    origins: new Set(declared.map(({ origin }) => origin)),
+    claims: declared.flatMap(({ origin, declarations }) => declarations.flatMap((declaration) => listenClaimsOf(declaration, origin))),
+    ...(unread > 0 && { unread })
+  }
+}
+
+/**
+ * The reader of the packets' listening ranges that an install asks: the packets are read at the first install that needs the ranges, and the answer is kept for the rest of the run only when it is whole. A read that
+ * rejects, or that left a packet unread, is made again at the next install, so a packet that could not be read once does not leave its ranges unclaimed, or every listening install refused, until the browser restarts.
+ */
+export function shippedListensOf (packets: readonly ListedSite[], read: typeof listedListens = listedListens): () => Promise<ShippedListens> {
+  let kept: Promise<ShippedListens> | undefined
+  return async () => {
+    const reading = kept ?? read(packets)
+    kept = reading
+    try {
+      const got = await reading
+      if (got.unread !== undefined && kept === reading) kept = undefined
+      return got
+    } catch (error) {
+      if (kept === reading) kept = undefined
+      throw error
+    }
+  }
 }
 
 function compiled (): Listed {
