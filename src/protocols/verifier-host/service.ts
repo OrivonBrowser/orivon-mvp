@@ -43,6 +43,7 @@ import { postProgress } from './serve/load-progress-post.js'
 import { postingWalks } from './walk-listing.js'
 import { DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
+import { ResolutionError } from '../resolution/records.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
 import { codeOrderOf } from './code-order.js'
@@ -75,6 +76,7 @@ import { createCheckpointAsker } from './checkpoint-asker.js'
 import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
 import type { SchemeAnswerer } from './scheme-answerer.js'
+import { viaOfRow } from './scheme-row.js'
 import type { SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
@@ -246,6 +248,24 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       mount: async (scheme, name, partition, signal, progress, scope) => { admit(scheme); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel) }
     }
   }
+  /**
+   * The mounts of a principal's code for a scheme whose protocol brings rows of the record type its addresses name: read by the first row the person has On in the order the code's table walks
+   * (`codeOrderOf`), as that row, so the integration reads what that row reads and no other, and a tunnel's site is held to that row's own reach. A typed address names no row, and an integration
+   * asked with none could read through a program on this computer whatever the person set that row to. With no such row On nothing is read; a scheme with no such rows is asked as before.
+   */
+  const byRows = (base: SchemeMounter, tunnel: TunnelRoute | undefined, walked: () => readonly LoadRow[]): SchemeMounter => ({
+    mount: async (scheme, name, partition, signal, progress, scope) => {
+      const claim = schemeRows.claimOf(scheme)
+      const ofClaim = claim?.identity === undefined ? [] : acceptedRowSources(config.protocolRows).filter((source) => source.record === claim.identity && source.name === claim.by.name)
+      if (ofClaim.length === 0) return await base.mount(scheme, name, partition, signal, progress, scope)
+      const source = walked().filter((step) => step.mode === 'on').map((step) => ofClaim.find((each) => each.row === step.id)).find((found) => found !== undefined)
+      if (source === undefined) throw new ResolutionError('unavailable', `no source you have turned on loads ${scheme}://${name.slice(0, 80)} for a page's code`)
+      const via = viaOfRow(source)
+      const refused = tunnelReadRefusal(config, tunnel, via)
+      if (refused !== undefined) throw refused
+      return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via)
+    }
+  })
   schemeRows.follow(BUILTIN_ADDRESSES)
   schemeRows.follow(registry.addresses)
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
@@ -275,7 +295,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     // host the read mounts is built here from a content id the host parsed itself, so the principal's code names neither a host nor a scheme, and the row asked is the scheme's
     // own claim, never one it names. In which partition: only its own, `code:<principal>` (`codeReadRefusal`), whose hash is the key the row is told; a partition a website could
     // be in is refused before any mount, and this table's mounts and slots are its own, so a read warms no name for a page and takes no page's slot.
-    schemes,
+    code && schemes !== undefined ? byRows(schemes, travels === 'direct' ? undefined : travels, () => codeOrderOf(order, of.installedRows())) : schemes,
     code ? MAX_CONCURRENT_CODE_MOUNTS : undefined)
     everySites.push({ sites: made, code, registry: of })
     return made

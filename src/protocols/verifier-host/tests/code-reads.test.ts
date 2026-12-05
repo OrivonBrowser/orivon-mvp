@@ -67,10 +67,10 @@ function world (extra: Partial<HostDeps> = {}) {
   return { gw, chunks, swarm, posted, signals, hanging, deps }
 }
 
-/** A host that reads a CID through the IPFS package's reader, which asks the node at `NODE` over the world's own fetch, with the person's `order` (the package's two rows in it). */
+/** A host that reads a CID through the IPFS package's reader, which asks the node at `NODE` over the world's own fetch, with the person's `order` (the package's two rows in it) and the rows marked as main marks them: the node's reaches a node, the gateways' reads the network alone. */
 async function started (overrides: Partial<HostConfig> = {}, extra: Partial<HostDeps> = {}, order = ipfsOrder()) {
   const made = world(extra)
-  const reader = ipfsWorld({ fetch: made.deps.fetch as Fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, order)
+  const reader = ipfsWorld({ fetch: made.deps.fetch as Fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, order, true)
   const host = await startHost(config({ ...reader.config, protocolPartitionSalt: SALT, ...overrides }), { ...made.deps, post: reader.post((message) => { made.posted.push(message) }) })
   reader.attach(host)
   running.push(host)
@@ -315,6 +315,22 @@ describe('an IPFS read for a principal\'s code, with the person\'s node chosen',
     expect(read.ok && text(read.bytes)).toBe('bee')
     expect(gw.requests.length).toBeGreaterThan(0)
     expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
+  })
+
+  it('reads from no source the person has not turned on: with the node Off and the gateways on Ask, neither is asked, since a code has no yes to give and a typed address names no row to hold it to', async () => {
+    const { host, gw, reader } = await started({}, {}, ipfsOrder('off', 'ask'))
+    expect(failure(await get(host, { path: 'docs/b.txt' }))).toMatchObject({ failure: 'unavailable' })
+    expect(gw.requests).toEqual([])
+    expect(reader.calls).toEqual([])
+  })
+
+  it('asks the reader as the row it reads through, so what it reads is that row\'s alone', async () => {
+    const chosen = await started({}, {}, withIpfsSource(ipfsOrder('off', 'on'), 'gateways'))
+    expect((await get(chosen.host, { path: 'docs/b.txt' })).ok).toBe(true)
+    expect(new Set(chosen.reader.calls.map((call) => call.split(':')[0]))).toEqual(new Set(['gateways']))
+    const node = await started()
+    expect((await get(node.host, { path: 'docs/b.txt' })).ok).toBe(true)
+    expect(new Set(node.reader.calls.map((call) => call.split(':')[0]))).toEqual(new Set(['node']))
   })
 })
 

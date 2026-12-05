@@ -75,8 +75,11 @@ async function addressOfNamed (named: Addressed, dns: DnsValueOf, signal: AbortS
   return { record, address }
 }
 
+/** Whom a call made for `source`'s row asks: the integration that reads it, by the handle main maps back to the row, so the call is told the row it serves. */
+export const viaOfRow = (source: SchemeRowSource): SchemeClaim => ({ scheme: source.scheme, followsNames: false, ...(source.reachesNode === true ? { reachesNode: true as const } : {}), by: { row: source.handle, name: source.name, ...(source.site === undefined ? {} : { site: source.site }) } })
+
 export function createSchemeGatherer (source: SchemeRowSource, reads: () => SchemeReads, dns: DnsValueOf = NO_DNS): DataGatherer {
-  const via: SchemeClaim = { scheme: source.scheme, followsNames: false, ...(source.reachesNode === true ? { reachesNode: true as const } : {}), by: { row: source.handle, name: source.name, ...(source.site === undefined ? {} : { site: source.site }) } }
+  const via = viaOfRow(source)
   return {
     id: source.row,
     supports: (records) => addressedBy(records, source.record) !== undefined,
