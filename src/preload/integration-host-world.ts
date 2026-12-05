@@ -219,7 +219,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       const { endpoint, ...rest } = row
       if (endpoint === undefined) return Object.freeze({ ...rest })
       const fetch = async (path: unknown, init?: { readonly method?: unknown, readonly headers?: unknown }): Promise<Response> => {
-        let got: { readonly status: number, readonly statusText: string, readonly headers: Array<[string, string]>, readonly body: Uint8Array }
+        let got: { readonly status: number, readonly statusText: string, readonly headers: Array<[string, string]>, readonly body: Uint8Array<ArrayBuffer> }
         try {
           if (typeof bridge.rowFetch !== 'function') throw revive({ code: 'denied', message: 'this document cannot read the server of a row' })
           got = await bridge.rowFetch(id, path, init) as typeof got
