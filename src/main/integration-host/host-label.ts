@@ -43,3 +43,11 @@ export function hideSite (text: string, principal: Principal, origin: string, pr
   const escaped = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return hostLabelsIn(text, true).replace(new RegExp(`${escaped}[^\\s'"<>\`]*`, 'g'), hostLabel(principal, true))
 }
+
+/**
+ * `write` that says every line with the principals in it written as `hostLabel` writes them, in a private session; any other session's `write` as it is. For a sink that many parts say their lines
+ * through, so none of them has to know the session.
+ */
+export function labelledSink<Rest extends unknown[]> (write: (message: string, ...rest: Rest) => void, privateSession: boolean): (message: string, ...rest: Rest) => void {
+  return privateSession ? (message, ...rest) => { write(hostLabelsIn(message, true), ...rest) } : write
+}

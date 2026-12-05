@@ -55,7 +55,7 @@ interface Routes {
   readonly kinds?: Readonly<Record<string, string>>
 }
 
-function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes } = {}) {
+function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, privateSession?: boolean } = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
   service.install(installed(withNet(nodeDeclaration('mine', [READ])), READ))
@@ -68,6 +68,7 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes 
   const levels: string[] = []
   const ctx = {
     integrations: service,
+    privateSession: options.privateSession === true,
     broker: { use: { handleForPrincipal: () => null, authorizePrincipal: () => { throw new Error('not reached') }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
     ...(options.routes === undefined ? {} : {
       routes: {
@@ -212,6 +213,30 @@ describe('a host the hub is asked to start before the pool of hosts is published
     expect(log).toHaveLength(1)
     expect(log[0]).toMatch(/^\[integration-host\] integration [0-9a-f]{8}: its host was not started \(unknown\): the pool of hosts is not published yet$/)
     expect(log[0]).not.toContain(ORIGIN)
+  })
+})
+
+describe('the failed calls of a host in a private session', () => {
+  const SITE_HOST = new URL(ORIGIN).host
+
+  it('are written with the host\'s kind and the hash of the run, for a host the site runs for itself as for an installed one', async () => {
+    const failing = async (privateSession: boolean) => {
+      const { hosted, doc, observers, log } = setup({ ownerOfPort: PRINCIPAL, privateSession })
+      observers[0]?.(PRINCIPAL, doc.adapter)
+      doc.deliver({ type: 'ready', provides: [READ] })
+      const asked = hosted.hub.channelFor(PRINCIPAL).then(async (channel) => await channel.call({ code: 'ETH_NET_0_1', fn: 'chainId', args: [], depth: 1, deadlineAt: Date.now() + 1_000, signal: new AbortController().signal, serves: { caller: 'https://asker.test', depth: 1, deadlineAt: Date.now() + 1_000 } }))
+      asked.catch(() => {})
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      const call = doc.sent.find((message) => (message as { type?: unknown }).type === 'call') as { id: number } | undefined
+      doc.deliver({ type: 'reply', id: call?.id ?? 0, ok: false, code: 'invalid' })
+      await expect(asked).rejects.toMatchObject({ code: 'invalid' })
+      return log.filter((line) => line.includes('failed'))
+    }
+    const hidden = await failing(true)
+    expect(hidden).toHaveLength(1)
+    expect(hidden[0]).toMatch(/^\[integration-host\] integration [0-9a-f]{8} ETH_NET_0_1_READONLY\.chainId failed \(invalid\)$/)
+    expect(hidden[0]).not.toContain(SITE_HOST)
+    expect((await failing(false))[0]).toContain(PRINCIPAL)
   })
 })
 

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { createStrikes } from '../../../integrations/strikes.js'
-import { hideSite, hostLabel, hostLabelsIn } from '../host-label.js'
+import { hideSite, hostLabel, hostLabelsIn, labelledSink } from '../host-label.js'
 import { createHostProcess } from '../host-process.js'
 import { createLifetimeManager } from '../lifetime-manager.js'
 import { fakePort } from './host-fakes.js'
@@ -27,6 +27,21 @@ describe('a principal inside a line of text', () => {
     const hidden = hideSite(said, principal, ORIGIN, true)
     expect(hidden).toBe(`ERR_CONNECTION_REFUSED (-102) loading '${label}' for ${label}`)
     expect(hideSite(said, principal, ORIGIN, false)).toBe(said)
+  })
+})
+
+describe('a sink that many parts say their lines through', () => {
+  it('writes every line with the principals in it as their labels in a private session, and keeps what else the sink is given', () => {
+    const lines: Array<[string, ...unknown[]]> = []
+    const sink = labelledSink((message: string, level?: 'log') => { lines.push([message, level]) }, true)
+    sink(`[integration-host] ${principal} failed`)
+    sink(`[integration-host] ${principal} refused`, 'log')
+    expect(lines).toEqual([[`[integration-host] ${label} failed`, undefined], [`[integration-host] ${label} refused`, 'log']])
+  })
+
+  it('is the sink itself in any other session', () => {
+    const write = (): void => {}
+    expect(labelledSink(write, false)).toBe(write)
   })
 })
 

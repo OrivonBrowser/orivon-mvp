@@ -148,6 +148,35 @@ describe('the host as the process adapter sees it', () => {
   })
 })
 
+describe('the console of a host page', () => {
+  const relay = async (hide?: (text: string) => string) => {
+    const written: string[] = []
+    const spies = (['warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation((line: string) => { written.push(line) }))
+    try {
+      await openHostView({ ...spec, ...(hide === undefined ? {} : { hide }) })
+      const heard = { level: 'error', message: `Uncaught TypeError: x is not a function at ${ORIGIN}/host.js:3:9`, sourceId: `${ORIGIN}/host.js` }
+      lastContents().listeners.get('console-message')?.forEach((listener) => { listener(heard) })
+      lastContents().listeners.get('render-process-gone')?.forEach((listener) => { listener({}, { reason: `crashed at ${ORIGIN}/host.html`, exitCode: 5 }) })
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+    return written
+  }
+
+  it('is relayed as the page wrote it, where the log is the person\'s own', async () => {
+    const written = await relay()
+    expect(written).toHaveLength(2)
+    expect(written[0]).toContain(`${ORIGIN}/host.js:3:9`)
+  })
+
+  it('is relayed with no address of the site it came from when the host is told to hide them, the renderer\'s own words included', async () => {
+    const written = await relay((text) => text.split(ORIGIN).join('the site'))
+    expect(written).toHaveLength(2)
+    expect(written[0]).toBe('[orivon][integration-host host] Uncaught TypeError: x is not a function at the site/host.js:3:9')
+    for (const line of written) expect(line).not.toContain(ORIGIN)
+  })
+})
+
 describe('what a site\'s busy check does with a host', () => {
   const idle = { sleepingTabUrls: () => [] as string[], runningWorkers: async () => ({}), storageDocumentOpen: () => false }
   const hostView = (): WebContents => {
