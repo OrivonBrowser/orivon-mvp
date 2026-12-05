@@ -16,7 +16,7 @@ import { hostCodesOf, providesOf } from '../../integrations/dependency-graph.js'
 import { pageTracker } from '../children/children-subsystem.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
-import { hostLabel, hostLabelsIn, labelledSink } from '../integration-host/host-label.js'
+import { hostLabel } from '../integration-host/host-label.js'
 import { functionsAnsweredBy, hostProvides } from '../integration-host/installed-host-spec.js'
 import { onTheFlySkipsHostingCheck } from '../dev/dev-on-the-fly.js'
 import { publishOnTheFly } from '../registry.js'
@@ -28,6 +28,7 @@ import { Ordinals, numbered } from './kept-words.js'
 import { createIntegrationBundles } from './integration-bundles.js'
 import { createOnTheFly, declarationCheck } from './on-the-fly.js'
 import { createOnTheFlyChoices } from './on-the-fly-choices.js'
+import { onTheFlySinks } from './on-the-fly-sinks.js'
 import { installProtocolScopes } from './protocol-scope-wiring.js'
 import { withProtocolScopes } from './protocol-on-the-fly.js'
 import { protocolScopes } from '../verifier/protocol-scopes-store.js'
@@ -51,17 +52,13 @@ export const onTheFlySubsystem: Subsystem = {
     }
     const userData = ctx.app.getPath('userData')
     const root = join(userData, INTEGRATIONS_DIR, BUNDLES_DIR)
-    // Every line this part says goes through these two sinks: a site's own integration is run for a site the person visited, so a private session's lines name it by its kind and the hash of the run.
-    const warn = labelledSink((message: string) => { console.warn(message) }, ctx.privateSession)
-    const failed = (message: string, error: unknown): void => {
-      if (ctx.privateSession) console.error(hostLabelsIn(`${message} ${error instanceof Error ? error.stack ?? error.message : String(error)}`, true))
-      else console.error(message, error)
-    }
+    // Every line this part says goes through these two sinks (the bundles' included): a private session's lines name no site.
+    const { warn, failed } = onTheFlySinks(ctx.privateSession)
     // What a run that did not end left behind is files of a site nobody chose to keep.
     await rm(root, { recursive: true, force: true })
     leave = async () => { await rm(root, { recursive: true, force: true }) }
     // No record names a bundle here, so a newer pin replaces the tree it finds.
-    const bundles = createIntegrationBundles({ userData, root, fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => new Set() })
+    const bundles = createIntegrationBundles({ userData, root, fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => new Set(), log: warn })
     // Nothing is written to the profile from a private window: its choices end with it.
     // A forget owed while the file could not be read is made once it can, and the grants of the integrations it takes out go with it.
     const released = (origin: string, declarationIds: readonly string[]): void => {

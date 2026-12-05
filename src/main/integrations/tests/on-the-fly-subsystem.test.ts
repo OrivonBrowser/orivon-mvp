@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { App } from 'electron'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { createLiveRegistry } from '../../standards/live-registry.js'
 import { pageTracker } from '../../children/children-subsystem.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
@@ -22,6 +24,19 @@ import { ORIGIN, installed, nodeDeclaration, profile } from './support.js'
 const wallet = vi.hoisted(() => ({ services: undefined as { accountSpecific: unknown } | undefined }))
 vi.mock('electron', () => ({ app: { on: vi.fn() }, ipcMain: { on: vi.fn() } }))
 vi.mock('../../wallet/wallet-subsystem.js', () => ({ walletServices: () => wallet.services }))
+// The bundles are the real ones, but for what staging a site's files answers while a test sets a reason, and the options the subsystem made them with.
+const staging = vi.hoisted(() => ({ reason: undefined as string | undefined, options: undefined as { readonly log?: (message: string) => void } | undefined }))
+vi.mock('../integration-bundles.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../integration-bundles.js')>()
+  return {
+    ...real,
+    createIntegrationBundles: (options: Parameters<typeof real.createIntegrationBundles>[0]) => {
+      staging.options = options
+      const bundles = real.createIntegrationBundles(options)
+      return { ...bundles, stage: async (...args: Parameters<typeof bundles.stage>) => staging.reason === undefined ? await bundles.stage(...args) : { ok: false as const, reason: staging.reason } }
+    }
+  }
+})
 
 const { onTheFlySubsystem } = await import('../on-the-fly-subsystem.js')
 
@@ -49,10 +64,10 @@ interface Started {
   readonly accounts: AccountSpecificGrants
 }
 
-async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], privateSession = false): Promise<Started> {
+async function started (records: readonly string[], chosen: readonly string[], withInstalled: readonly string[] = [], declared: readonly Integration[] = [], privateSession = false, standards: unknown = {}): Promise<Started> {
   const userData = profile()
   mkdirSync(join(userData, 'integrations'), { recursive: true })
-  writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map(choice) } }))
+  writeFileSync(join(userData, 'integrations', 'on-the-fly.json'), JSON.stringify({ version: 1, sites: { [ORIGIN]: chosen.map((id) => choice(id)) } }))
   const before = createIntegrationsService({ userData, privateSession: false, log: quiet })
   for (const id of withInstalled) expect(before.install(installed(nodeDeclaration(id, ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1')).ok).toBe(true)
   const accepted = existsSync(join(userData, 'integrations', 'grants.json')) ? (JSON.parse(readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8')) as { grants: unknown[] }).grants.map((record) => JSON.stringify(record)) : []
@@ -64,7 +79,7 @@ async function started (records: readonly string[], chosen: readonly string[], w
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, privateSession)
   publishIntegrations(ctx, integrations)
   publishLoader(ctx, { pinFor: async () => undefined, readManifest: async () => declared.length === 0 ? { kind: 'none' } : { kind: 'app', canonicalOrigin: ORIGIN, manifest: { integrations: declared }, bytes: new Uint8Array([1]), content: { cid: 'bafyroot', via: 'ipfs', pointersVerified: true } } } as never)
-  publishStandards(ctx, {} as never)
+  publishStandards(ctx, standards as never)
   publishBroker(ctx, only('broker', { use: only('broker.use', { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, endIntegrationVisit: quiet }) }) as never)
   await onTheFlySubsystem.afterReady?.(ctx)
   return { ctx, forgotten, accounts }
@@ -209,6 +224,51 @@ describe('a site\'s own integration that fails in a private session', () => {
     expect(privately.join('\n')).not.toContain('site.example')
     expect(privately.join('\n')).toMatch(/\[on-the-fly\] integration [0-9a-f]{8} did not start/)
     expect((await saidWhile(false, didNotStart)).join('\n')).toContain(PRICE)
+  })
+})
+
+describe('a site\'s own integration whose files cannot be staged, in a private session', () => {
+  const NODE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
+  afterEach(() => {
+    staging.reason = undefined
+    staging.options = undefined
+    pageTracker.recordPageClosed(ORIGIN)
+  })
+
+  /** The lines the console takes while the host the person chose for the site's integration fails to start for `reason`, and the bundles' own sink says one more. */
+  async function saidAfterStaging (privateSession: boolean): Promise<string> {
+    const said: string[] = []
+    const write = (...line: unknown[]): void => { said.push(line.map(String).join(' ')) }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(write)
+    const error = vi.spyOn(console, 'error').mockImplementation(write)
+    try {
+      staging.reason = `${ORIGIN}'s manifest changed`
+      pageTracker.recordPageOpened(ORIGIN)
+      const standards = { view: createLiveRegistry().view, providers: {} }
+      const { ctx } = await started([], [], [], [NODE], privateSession, standards)
+      // A private session keeps its choices in memory only: the person's choice is made in the session.
+      expect(ctx.onTheFly?.choose(ORIGIN, { declarationId: 'price', declarationHash: declarationHashOf(NODE), name: 'Price node', codes: ['BTC_PRICE_0_1'] } as never)).toBe(true)
+      ctx.onTheFly?.startChosen(ORIGIN, 'price')
+      await vi.waitFor(() => { expect(said.some((line) => line.includes('did not start when it was chosen'))).toBe(true) })
+      staging.options?.log?.(`[integrations] the earlier files of ${ORIGIN} were not cleared: gone`)
+    } finally {
+      warn.mockRestore()
+      error.mockRestore()
+    }
+    return said.join('\n')
+  }
+
+  it('writes no origin for a stage reason that quotes it, nor for the line the bundles say', async () => {
+    const privately = await saidAfterStaging(true)
+    expect(privately).not.toContain('site.example')
+    expect(privately).toContain('manifest changed')
+    expect(privately).toContain('were not cleared')
+  })
+
+  it('writes the origin outside a private session, as before', async () => {
+    const line = await saidAfterStaging(false)
+    expect(line).toContain(`${ORIGIN}'s manifest changed`)
+    expect(line).toContain(`the earlier files of ${ORIGIN} were not cleared`)
   })
 })
 
