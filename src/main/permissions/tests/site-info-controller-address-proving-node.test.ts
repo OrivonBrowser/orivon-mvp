@@ -12,6 +12,7 @@ import { outcomeOf, walkChain } from '../../../protocols/verifier-host/name-chai
 import type { NodeCall } from '../../../protocols/verifier-host/node-asker.js'
 import type { NameResolverEntry } from '../../../protocols/verifier-host/protocol.js'
 import { isNameOutcome } from '../../verifier/name-outcome-check.js'
+import { sourceLevelOf } from '../../verifier/source-level.js'
 import { addressAnswerersOf, addressProvedByOf } from '../address-answerers.js'
 import type { AddressAnswererDeps } from '../address-answerers.js'
 import { createSiteInfoController } from '../site-info-controller.js'
@@ -53,12 +54,15 @@ async function outcomeReadThrough (readThrough: readonly string[] | undefined): 
   return sent as NameOutcome
 }
 
-async function trustOf (readThrough: readonly string[] | undefined, levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>) {
-  const outcome = await outcomeReadThrough(readThrough)
-  expect(outcome.kind).toBe('address')
+/** The trust of the page once the host was answered with an address as each of `answers` says, in order: the nodes that answer's reads went through, or none. */
+async function trustAfter (answers: ReadonlyArray<readonly string[] | undefined>, levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>, sourceLevelFor: SourceLevelFor = rated(levels)) {
   const router = new NameRouter()
   router.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: RESOLVER.row, state: 'on' }] }])
-  router.record(HOST, 'address', undefined, outcome.kind === 'address' ? outcome.provedBy : undefined)
+  for (const readThrough of answers) {
+    const outcome = await outcomeReadThrough(readThrough)
+    expect(outcome.kind).toBe('address')
+    router.record(HOST, 'address', undefined, outcome.kind === 'address' ? outcome.provedBy : undefined)
+  }
   const deps: AddressAnswererDeps = {
     answerOf: (host, route) => router.answerOf(host, route),
     onIntegrationPath: () => true,
@@ -80,9 +84,13 @@ async function trustOf (readThrough: readonly string[] | undefined, levels: Read
     providerVerdictFor: async (id) => judged3(id),
     addressAnswerersFor: addressAnswerersOf(deps),
     addressProvedByFor: addressProvedByOf(deps),
-    sourceLevelFor: rated(levels)
+    sourceLevelFor
   }
   return await createSiteInfoController(ctx(), sources).siteTrustFor(ORIGIN, 7)
+}
+
+async function trustOf (readThrough: readonly string[] | undefined, levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated'>>, sourceLevelFor?: SourceLevelFor) {
+  return await trustAfter([readThrough], levels, sourceLevelFor)
 }
 
 describe('the trust of a page whose name a NAMES_0_3 resolver answered with an address, proving it through its own reads of an Ethereum node', () => {
@@ -102,5 +110,21 @@ describe('the trust of a page whose name a NAMES_0_3 resolver answered with an a
 
   it('leaves the page to the resolver\'s own row when its reads named no node', async () => {
     expect(await trustOf(undefined, { [RESOLVER.row]: 3 })).toMatchObject({ displayedLevel: 3, cappedBySource: false, sourceCap: { level: 3, source: 'Fixture names' } })
+  })
+
+  it('holds the page at Level 2 when the same name is answered again from the resolver\'s own cache, which reads through no node: the cap of the answer it repeats stands', async () => {
+    const levels = { [RESOLVER.row]: 4, [ADDED.row]: 2 }
+    expect(await trustAfter([[ADDED.handle]], levels)).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'Added node' } })
+    expect(await trustAfter([[ADDED.handle], undefined], levels)).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'Added node' } })
+    expect(await trustAfter([[ADDED.handle], undefined, undefined], levels)).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'Added node' } })
+  })
+
+  it('holds the page to a handle that names a row of the load order as to a node nobody rated: the host\'s word never takes the rating of a built-in row', async () => {
+    // The builtin `https` row is rated Level 4 by the providers, and so is the resolver; a host that names `https` as the node its reads went through must not borrow that rating.
+    const scores = { integrationFor: async () => ({}) as never, integrationKnown: () => ({ level: 4, by: 'Attila' }) as never, integrationPending: () => false }
+    const real: SourceLevelFor = async (row, waitMs) => row === RESOLVER.row ? { level: 4, by: 'Attila' } : await sourceLevelOf({ integrations: undefined }, scores)(row, waitMs)
+    for (const handle of ['https', 'http', 'owner']) {
+      expect(await trustOf([handle], {}, real)).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, rated: false } })
+    }
   })
 })
