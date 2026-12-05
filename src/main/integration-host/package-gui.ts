@@ -238,7 +238,7 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
       const page = await deps.dashboard()?.pageOf(dashboard.row)
       const found = deps.windows.findTab(owner)
       if (page === undefined || found === null) return { ok: false, reason: 'failed' }
-      const tab = found.window.tabs.openTrusted(page.url, page.partition)
+      const tab = found.window.tabs.openIntegrationPage(page)
       if (tab === undefined) return { ok: false, reason: 'failed' }
       openedIn.set(owner, tab[1])
       return { ok: false, reason: 'in-its-own-tab' }

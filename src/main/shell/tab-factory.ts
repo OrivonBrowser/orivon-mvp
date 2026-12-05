@@ -203,6 +203,19 @@ export class TabFactory {
     return { id, record, target }
   }
 
+  /**
+   * The page of an integration's dashboard as a tab of its own, which is no new tab: it runs in the session that serves the files the dashboard was installed with, under the ordinary
+   * preload, and shows its address. It keeps that session while it shows that page and no longer (`dashboardUrl`, as a dashboard tab does).
+   */
+  integrationPage (integration: IntegrationDashboard): BuiltTab {
+    const view = this.dashboardView(integration)
+    const id = makeTabId()
+    const record = this.recordFor(view, integration.partition, { dashboardUrl: integration.url })
+    wireView(id, record)
+    this.host.tabLifecycle?.tabCreated(view.webContents, this.host.window)
+    return { id, record }
+  }
+
   /** A document from this computer: the session it belongs in (`localPartitionFor`), the ordinary preload (its `orivon` is refused for lack of a grant), never the app-tab flag.
    * `url` is loaded whole; undefined when it is not a local file. */
   localFile (url: string): (BuiltTab & { readonly target: string }) | undefined {
