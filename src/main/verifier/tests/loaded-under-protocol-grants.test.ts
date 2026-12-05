@@ -178,7 +178,7 @@ describe('a claimed scheme\'s page keeps what its load recorded when the rating 
     expect(await loadedUnderOrigin(PAGE, page.id)).toBe('checked')
   })
 
-  it('asks the integration that served the document, once, when the document loads, and never again for a grant', async () => {
+  it('asks the integration that served the document once, when the document loads, and not again for a grant given while it was uncapped then', async () => {
     BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
     const { lowers } = rated(false)
     const page = opened(`${PAGE}/`, 'unchecked-https')

@@ -110,7 +110,7 @@ export const subsystems: Subsystem[] = [
   // touches session.defaultSession (extensions/README.md's Design notes).
   // Reads neither ctx.broker nor ctx.loader.
   extensionsSubsystem,
-  brokerIpcSubsystem, // build step 2: broker -> src/broker/. Writes ctx.broker -- anything reading it must be listed below this line. Reads ctx.senderAttributed -- must stay below sessionAttributionSubsystem.
+  brokerIpcSubsystem, // build step 2: broker -> src/broker/. Writes ctx.broker -- anything reading it must be listed below this line. Reads ctx.senderAttributed -- must stay below sessionAttributionSubsystem. Reads ctx.integrations once, as it builds the broker, to end a listener whose port an integration is later installed to declare -- must stay below integrationsSubsystem: built above it, the broker would never hear of a port that becomes held.
   devGrantSubsystem, // dev-only grant hook, e2e builds only -> src/main/dev/dev-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   requestGrantSubsystem, // app.requestGrant's mechanism -> src/main/consent/request-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   codeGrantSubsystem, // orivon.use's question -> src/main/consent/. Publishes ctx.askCodeGrant. Reads ctx.broker AND ctx.standards -- must stay below brokerIpcSubsystem and standardsSubsystem.

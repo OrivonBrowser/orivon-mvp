@@ -28,6 +28,11 @@ describe('the order subsystems start in', () => {
     expect(at('standardsSubsystem')).toBeLessThan(at('brokerIpcSubsystem'))
   })
 
+  it('keeps the registry of integrations above the broker, which subscribes to it once, as it is built, to end a listener on a port an installed integration comes to declare', () => {
+    expect(at('integrationsSubsystem')).toBeGreaterThan(-1)
+    expect(at('integrationsSubsystem')).toBeLessThan(at('brokerIpcSubsystem'))
+  })
+
   it('has the code-grant question below the broker and the standards it reads', () => {
     expect(at('codeGrantSubsystem')).toBeGreaterThan(-1)
     expect(at('codeGrantSubsystem')).toBeGreaterThan(at('brokerIpcSubsystem'))
