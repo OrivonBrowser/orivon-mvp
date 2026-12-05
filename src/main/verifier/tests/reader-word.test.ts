@@ -42,14 +42,14 @@ describe('whether a reader\'s word counts as the check of the bytes it served', 
 describe('the answer main gives the host when it asks whether a reader\'s word counts', () => {
   it('says what the rule says, for the id and the row asked', async () => {
     const counts = vi.fn(async (row: string) => row === ROW)
-    expect(await answerReaderWord(counts, 4, ROW)).toEqual({ type: 'reader-word-answer', id: 4, counts: true })
-    expect(await answerReaderWord(counts, 5, 'another-row')).toEqual({ type: 'reader-word-answer', id: 5, counts: false })
+    expect(await answerReaderWord(counts, 4, ROW)).toEqual({ type: 'reader-word-answer', id: 4, row: ROW, counts: true })
+    expect(await answerReaderWord(counts, 5, 'another-row')).toEqual({ type: 'reader-word-answer', id: 5, row: 'another-row', counts: false })
     expect(counts.mock.calls).toEqual([[ROW], ['another-row']])
   })
 
   it('says it does not count when no rule was given or the rule failed', async () => {
-    expect(await answerReaderWord(undefined, 1, ROW)).toEqual({ type: 'reader-word-answer', id: 1, counts: false })
-    expect(await answerReaderWord(async () => { throw new Error('the registry is gone') }, 2, ROW)).toEqual({ type: 'reader-word-answer', id: 2, counts: false })
+    expect(await answerReaderWord(undefined, 1, ROW)).toEqual({ type: 'reader-word-answer', id: 1, row: ROW, counts: false })
+    expect(await answerReaderWord(async () => { throw new Error('the registry is gone') }, 2, ROW)).toEqual({ type: 'reader-word-answer', id: 2, row: ROW, counts: false })
   })
 })
 

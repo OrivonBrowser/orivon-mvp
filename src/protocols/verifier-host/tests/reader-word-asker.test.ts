@@ -16,8 +16,8 @@ describe('the host\'s ask of main whether a reader\'s word counts', () => {
     const first = counts(ROW)
     const second = counts('another-row')
     expect(sent).toEqual([{ type: 'reader-word', id: 1, row: ROW }, { type: 'reader-word', id: 2, row: 'another-row' }])
-    receive({ type: 'reader-word-answer', id: 2, counts: false })
-    receive({ type: 'reader-word-answer', id: 1, counts: true })
+    receive({ type: 'reader-word-answer', id: 2, row: 'another-row', counts: false })
+    receive({ type: 'reader-word-answer', id: 1, row: ROW, counts: true })
     expect(await first).toBe(true)
     expect(await second).toBe(false)
   })
@@ -29,12 +29,23 @@ describe('the host\'s ask of main whether a reader\'s word counts', () => {
 
   it('drops an answer for a question that is not waiting, and an answer that comes after the time', async () => {
     const { counts, receive } = asker(10)
-    receive({ type: 'reader-word-answer', id: 99, counts: true })
+    receive({ type: 'reader-word-answer', id: 99, row: ROW, counts: true })
     expect(await counts(ROW)).toBe(false)
-    receive({ type: 'reader-word-answer', id: 1, counts: true })
+    receive({ type: 'reader-word-answer', id: 1, row: ROW, counts: true })
     const next = counts(ROW)
-    receive({ type: 'reader-word-answer', id: 1, counts: true })
+    receive({ type: 'reader-word-answer', id: 1, row: ROW, counts: true })
     expect(await next).toBe(false)
+  })
+
+  it('drops an answer that names another row than the one asked about, so the read counts nothing, and still takes the answer for its own row', async () => {
+    const { counts, receive } = asker(40)
+    const unanswered = counts(ROW)
+    receive({ type: 'reader-word-answer', id: 1, row: 'another-row', counts: true })
+    expect(await unanswered).toBe(false)
+    const answered = counts(ROW)
+    receive({ type: 'reader-word-answer', id: 2, row: 'another-row', counts: true })
+    receive({ type: 'reader-word-answer', id: 2, row: ROW, counts: true })
+    expect(await answered).toBe(true)
   })
 
   it('counts an ask that cannot be posted as a word that does not count, and asks no more than it can hold', async () => {

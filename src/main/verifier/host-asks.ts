@@ -140,7 +140,13 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       },
       protocolCancel: (id) => { protocols.cancel(id) },
       // Whether the word of the reader behind a row counts, as a page's `fetch` is held to it: a read of a principal's code goes through a row only while main says so.
-      readerWord: (id, row) => { void answerReaderWord(readerWordNow, id, row).then(reply).catch(() => { console.error('[verifier] a reader answer could not be sent to the host') }) },
+      // A host makes its asks' ids from 1, so an answer that comes after the host was replaced would settle an ask of the next one: it is dropped, as every other answer here is.
+      readerWord: (id, row) => {
+        const asked = generation
+        answerReaderWord(readerWordNow, id, row).then((answer) => {
+          if (asked === generation) reply(answer)
+        }).catch(() => { console.error('[verifier] a reader answer could not be sent to the host') })
+      },
       checkpointWanted: (message) => {
         const asked = generation
         checkpoints.fresh(message.network).then((root) => {

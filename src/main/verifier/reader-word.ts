@@ -21,13 +21,13 @@ export async function readerWordCounts (row: string, levelFor: SourceLevelFor | 
   return rating === 'not rated' || rating === 'pending' || rating.level > 1
 }
 
-/** The answer to `reader-word` `id` of the verifier host: whether the word of the reader behind `row` counts. An ask that fails is a word that does not count, so a failure never lets a read through. */
+/** The answer to `reader-word` `id` of the verifier host, naming `row`: whether the word of the reader behind `row` counts. An ask that fails is a word that does not count, so a failure never lets a read through. */
 export async function answerReaderWord (counts: ((row: string) => Promise<boolean>) | undefined, id: number, row: string): Promise<ReaderWordAnswer> {
-  if (counts === undefined) return { type: 'reader-word-answer', id, counts: false }
+  if (counts === undefined) return { type: 'reader-word-answer', id, row, counts: false }
   try {
-    return { type: 'reader-word-answer', id, counts: await counts(row) }
+    return { type: 'reader-word-answer', id, row, counts: await counts(row) }
   } catch {
-    return { type: 'reader-word-answer', id, counts: false }
+    return { type: 'reader-word-answer', id, row, counts: false }
   }
 }
 
