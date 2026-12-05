@@ -51,7 +51,7 @@ it('[app:protocol-install-tests-before-it-adds-and-lists-under-protocols] a prot
       await startInstall(app, ORIGIN_LAX)
       const lax = (await waitFor(async () => (await installedOutcomes(running)).length === 2, 90_000)) ? (await installedOutcomes(app))[1] : undefined
       check(`it is refused for failing a test (${JSON.stringify(lax)})`, lax?.outcome === 'refused' && lax.refusals?.[0]?.code === 'conformance-failed')
-      check(`the words name the code and how many tests failed (${lax?.refusals?.[0]?.words})`, lax?.refusals?.[0]?.words === `${NAME_LAX} did not pass the tests for PROTOCOL_0_1: 1 of 5 failed.`)
+      check(`the words name the code and how many tests failed (${lax?.refusals?.[0]?.words})`, lax?.refusals?.[0]?.words === `${NAME_LAX} did not pass the tests for PROTOCOL_0_1: 1 of 6 failed.`)
       check('nobody was asked, nothing was written, and no host of it is left', await questionGone(app) && rowIds(userData).length === 0 && addedGrants(userData).length === 0 && (await seam<unknown[]>(app, 'hosts')).length === 0)
 
       // ---- 3. a working protocol is tested, asked about once, and added as the one that opens its scheme ----
@@ -60,7 +60,7 @@ it('[app:protocol-install-tests-before-it-adds-and-lists-under-protocols] a prot
       await adding.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(adding)
       check(`the question names the protocol (${asked.title})`, asked.title === `Add ${NAME_A} to your browser?`)
-      check(`it says all five tests passed (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 5 tests passed'))
+      check(`it says all six tests passed (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 6 tests passed'))
       check(`and what it would be allowed to do, in the words of the grant (${JSON.stringify([asked.choices, asked.detail])})`, JSON.stringify([asked.choices, asked.message, asked.detail]).includes(GRANT_WORDS))
       check('nothing is added while the question is open, and the host that ran the tests is gone', rowIds(userData).length === 0 && (await seam<unknown[]>(app, 'hosts')).length === 0)
       await answerQuestion(app, 'Add to browser')
@@ -69,7 +69,7 @@ it('[app:protocol-install-tests-before-it-adds-and-lists-under-protocols] a prot
       check(`it is added (${JSON.stringify(first)})`, first?.outcome === 'installed' && first.ids?.length === 1)
       check(`its row is the one that opens fixproto, active (${JSON.stringify(protocolRows(userData))})`, JSON.stringify(protocolRows(userData)) === JSON.stringify([[NAME_A, 'fixproto', 'on']]))
       const record = addedGrants(userData).find((candidate) => candidate.declarationId === 'fix')
-      check(`its record holds the tests that passed (${JSON.stringify(record?.conformance)})`, record?.conformance?.passed === 5 && record.conformance.ran === 5 && record.conformance.failed.length === 0)
+      check(`its record holds the tests that passed (${JSON.stringify(record?.conformance)})`, record?.conformance?.passed === 6 && record.conformance.ran === 6 && record.conformance.failed.length === 0)
       check(`and the one grant of its type (${JSON.stringify(record?.grants)})`, record?.grants.length === 1 && record.grants[0]?.id === 'protocol' && record.grants[0].risk === 6 && record.grants[0].on)
 
       // ---- 4. the Integrations page lists it under Protocols, with the scheme it opens ----
