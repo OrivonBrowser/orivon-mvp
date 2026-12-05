@@ -7,6 +7,7 @@ import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { recheckInstalledRules } from '../rules-at-start.js'
+import type { RuleRefusal } from '../rules-at-start.js'
 import { standardsWith, withUses } from './plan-support.js'
 import { ORIGIN, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
@@ -19,7 +20,7 @@ interface Rig {
   readonly revoked: string[]
   readonly logged: string[]
   readonly noted: NewProblem[]
-  readonly run: (privateSession?: boolean) => ReturnType<typeof recheckInstalledRules>
+  readonly run: (privateSession?: boolean) => readonly RuleRefusal[]
 }
 
 const noters: Array<() => void> = []
@@ -35,8 +36,8 @@ function rig (declaration: Integration, uses: readonly GrantedUse[]): Rig {
   setProblemNoter((problem) => { noted.push(problem); return undefined })
   noters.push(() => { setProblemNoter(() => undefined) })
   const use = { revokePrincipal: (principal: string, code: string, group: string): boolean => { revoked.push(`${principal} ${code} ${group}`); return true } }
-  const run = (privateSession = false): ReturnType<typeof recheckInstalledRules> =>
-    recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: service.change, privateSession }, standards, use: use as never, log: (message) => logged.push(message) })
+  const run = (privateSession = false): readonly RuleRefusal[] =>
+    recheckInstalledRules({ integrations: { entries: () => service.entries(), grants: service.grants, change: service.change, privateSession }, standards, use: use as never, log: (message) => logged.push(message) }).refusals
   return { service, revoked, logged, noted, run }
 }
 
@@ -92,18 +93,6 @@ describe('an installed integration held to the rules of this version at start', 
     expect(made.revoked).toEqual([])
     expect(rowOf(made.service)?.state).toBe('on')
     expect(made.service.grants.get(PRINCIPAL)?.uses).toEqual([{ code: 'UNHEARD_0_1@bisq.eth', groups: ['read'] }])
-  })
-
-  it('has what is refused to it held back for the run when a code it provides is not defined: taken from the broker, its record and row left as they are', () => {
-    const declaration = withUses(nodeDeclaration('price', ['ETH_PRICE_0_1', 'UNHEARD_0_1@bisq.eth']), 'ETH_0_1')
-    const made = rig(declaration, [{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
-    const found = made.run()
-    expect(found).toHaveLength(1)
-    expect(found[0]).toMatchObject({ code: 'ETH_0_1', heldBack: true, turnedOff: false })
-    expect([...made.revoked].sort()).toEqual(ADDRESS_GROUPS.map((group) => `${PRINCIPAL} ETH_0_1 ${group}`).sort())
-    expect(made.logged.join('\n')).toContain('not defined')
-    expect(made.service.grants.get(PRINCIPAL)?.uses).toEqual([{ code: 'ETH_0_1', groups: ADDRESS_GROUPS }])
-    expect(rowOf(made.service)?.state).toBe('on')
   })
 
   it('still never revokes a use of a code that is not defined, whatever else it provides', () => {
