@@ -6,7 +6,7 @@ import type { LoadRow } from '../../resolution/load-order.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
-import { byRows } from '../code-rows.js'
+import { MAX_ASKS_PER_PRINCIPAL, byRows } from '../code-rows.js'
 import type { SchemeMounter } from '../serve/scheme-mount.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -31,7 +31,7 @@ function rig (says: (row: string) => string | undefined = () => `cid:${CID}`, co
     answerer: { mount: async (_scheme, _name, _partition, _signal, _progress, _scope, _route, via) => { const row = handles.get(via?.by.row ?? '') ?? ''; mounted.push(row); return siteOf(says(row), more) } },
     readerCounts: async (row) => { asked.push(row); return counts(row) }
   }, base, undefined, () => walked)
-  return { mounted, asked, read: async (walked: readonly LoadRow[], name = CID) => await mounter(walked).mount('ipfs', name, 'code:https://app.example', undefined, undefined) }
+  return { mounted, asked, read: async (walked: readonly LoadRow[], name = CID, signal?: AbortSignal) => await mounter(walked).mount('ipfs', name, 'code:https://app.example', signal, undefined) }
 }
 
 describe('a principal\'s code read through a row that does not check the content', () => {
@@ -107,3 +107,92 @@ describe('a principal\'s code read after the mount was made', () => {
   })
 
 })
+
+describe('a principal\'s code read whose ask of main failed or was stopped', () => {
+  const reads = {
+    open: async () => { throw new Error('the site was reached') },
+    folder: async () => ({ entries: [] }) as never,
+    stat: async () => ({ kind: 'file', size: 0 }) as never
+  }
+
+  it('says the word does not count now, never that the providers rate the reader at Level 1, when main said so at a read of the mount', async () => {
+    let rated = true
+    const { read } = rig(undefined, () => rated, reads)
+    const site = await read(order(OWN_ROW))
+    rated = false
+    const refused = await site.open('/a.js').catch((error: unknown) => error)
+    expect(refused).toMatchObject({ failure: 'unverifiable', message: expect.stringContaining('does not count now') })
+    expect((refused as Error).message).not.toContain('Level 1')
+  })
+
+  it('is unavailable, not unverifiable, when the read was stopped while main was asked: a cancelled read says it was stopped', async () => {
+    const stopping = new AbortController()
+    const { read } = rig(undefined, () => !stopping.signal.aborted, reads)
+    const site = await read(order(OWN_ROW))
+    stopping.abort()
+    await expect(site.open('/a.js', undefined, stopping.signal)).rejects.toMatchObject({ failure: 'unavailable' })
+    await expect(site.folder?.('/', stopping.signal)).rejects.toMatchObject({ failure: 'unavailable' })
+    await expect(site.stat?.('/a.js', stopping.signal)).rejects.toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('is unavailable when the read was stopped before a row was chosen, and says nothing of a rating', async () => {
+    const stopping = new AbortController()
+    stopping.abort()
+    const { read } = rig(undefined, () => false)
+    const refused = await read(order(OWN_ROW), CID, stopping.signal).catch((error: unknown) => error)
+    expect(refused).toMatchObject({ failure: 'unavailable' })
+    expect((refused as Error).message).not.toContain('Level 1')
+  })
+
+  it('says the choice of a row found no word that counts now, not that a rating is Level 1, when the ask failed or timed out', async () => {
+    const refused = await rig(undefined, () => false).read(order(OWN_ROW)).catch((error: unknown) => error)
+    expect(refused).toMatchObject({ failure: 'unverifiable', message: expect.stringContaining('counts now') })
+    expect((refused as Error).message).not.toContain('Level 1')
+  })
+})
+
+describe('the asks one principal\'s reads have waiting on main', () => {
+  const blocked: Array<() => void> = []
+  /** `byRows` whose ask of main waits until the test lets it go; `waiting` counts the asks main has not answered. */
+  function gated () {
+    const sources = [source(OWN_ROW, 'p00000000own', true)]
+    let waiting = 0
+    let holding = false
+    const readerCounts = async (): Promise<boolean> => {
+      if (!holding) return true
+      waiting++
+      await new Promise<void>((resolve) => { blocked.push(resolve) })
+      waiting--
+      return true
+    }
+    const mounter = byRows({
+      config: { protocolRows: sources },
+      claimOf: () => CLAIM,
+      answerer: { mount: async () => siteOf(`cid:${CID}`, { open: async () => { throw new Error('the site was reached') } }) },
+      readerCounts: async (row) => { void row; return await readerCounts() }
+    }, { mount: async () => { throw new Error('never') } }, undefined, () => order(OWN_ROW))
+    return { mounter, waiting: () => waiting, hold: () => { holding = true } }
+  }
+  const release = (): void => { for (const go of blocked.splice(0)) go() }
+
+  it('holds each principal to a share of the questions main is asked at once, so one principal\'s burst of reads leaves the rest to the others', async () => {
+    const { mounter, waiting, hold } = gated()
+    const sitesOf = async (partition: string) => await mounter.mount('ipfs', CID, partition, undefined, undefined)
+    const burst = await sitesOf('code:https://burst.example')
+    const other = await sitesOf('code:https://other.example')
+    hold()
+
+    const reads = Array.from({ length: MAX_ASKS_PER_PRINCIPAL + 6 }, async () => await burst.open('/a.js').catch((error: unknown) => error))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(waiting(), 'a principal\'s asks waiting on main stop at its share').toBe(MAX_ASKS_PER_PRINCIPAL)
+
+    const beside = other.open('/a.js').catch((error: unknown) => error)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(waiting(), 'another principal is asked at once').toBe(MAX_ASKS_PER_PRINCIPAL + 1)
+
+    for (let round = 0; round < 4; round++) { release(); await new Promise((resolve) => setTimeout(resolve, 5)) }
+    await Promise.all([...reads, beside])
+    expect(waiting()).toBe(0)
+  })
+})
+
