@@ -149,12 +149,26 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
       // Nothing has left yet, so a refusal is `unavailable` even for a write: `timeout` would end the router's walk before a provider that can carry the call.
       const parties = options.partiesOf(context)
       const route = parties === undefined ? undefined : options.serves?.(parties)
-      const partition = parties === undefined ? undefined : spaceOf(options, parties, { code, writes: writes(options.registry, code, fn) })
+      const space = { code, writes: writes(options.registry, code, fn) }
+      // Named before the host is started only to refuse a call whose space cannot be named, with nothing started; the stamp the host is handed is named again once it is up.
+      const named = parties === undefined ? undefined : spaceOf(options, parties, space)
+      let refused: unknown
       try {
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const serves: CallContext = { caller: parties.caller, ...(parties.root === undefined ? {} : { root: parties.root }), ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal, route)
-        if (partition !== undefined) options.handed?.(principal, partition)
+        // A Delete while the host started retired the stamp named before: what the host keeps under that one would be in a space its owner no longer has, so the stamp is named again, and that one is handed on and told to the ledger.
+        let partition: string | undefined
+        if (named !== undefined) {
+          try {
+            partition = spaceOf(options, parties, space)
+            if (partition === undefined) throw unavailable('the space of the site this call serves cannot be named')
+          } catch (error) {
+            refused = error
+            throw error
+          }
+          options.handed?.(principal, partition)
+        }
         const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(partition === undefined ? {} : { partition }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)
@@ -177,6 +191,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         }
         return value
       } catch (error) {
+        // Nothing has left yet when the stamp cannot be named again, so it is refused as it is before the host is started.
+        if (refused !== undefined && error === refused) throw error
         if (isDeclined(error)) throw declinedCall()
         if (isLimited(error)) throw limitedCall()
         // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.

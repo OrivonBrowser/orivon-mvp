@@ -93,21 +93,23 @@ describe('a stamp the browser cannot make', () => {
 
 describe('a call an integration makes inside a site\'s call', () => {
   /** A router over one hosted provider whose channel records what it is handed: the chain's first call is the site's, and the provider is asked for each call the test routes. */
-  function chain (stamp: PartitionStamp, lines: string[] = []) {
+  function chain (stamp: PartitionStamp, lines: string[] = [], whileStarting: () => void = () => {}) {
     const handed: Array<{ readonly serves?: { readonly caller: string, readonly root?: string }, readonly partition?: string }> = []
+    const ledger: string[] = []
     const started = { channels: 0 }
     const channel = { call: async (request: (typeof handed)[number]) => { handed.push(request); return 123 }, provided: () => [NET] } as unknown as IntegrationChannel
     const view = createStandardRegistry([moduleJson() as StandardModule]).asView()
     let router: StandardRouter | undefined
     const provider = createIntegrationProvider({
       principal: LEAF, name: 'Leaf', where: 'a hidden page', codes: [NET],
-      channelFor: async () => { started.channels += 1; return channel },
+      channelFor: async () => { started.channels += 1; whileStarting(); return channel },
+      handed: (_principal, partition) => { ledger.push(partition) },
       partiesOf: (context: ProviderContext) => router?.partiesOf(context),
       partitionOf: (parties, call) => hostedPartitionOf(stamp, (line) => { lines.push(line) })(parties, call.writes),
       registry: view, strike: () => {}
     })
     router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now() })
-    return { router, handed, started }
+    return { router, handed, started, ledger }
   }
   const request = (context: CallContext) => ({ ...context, code: NET, fn: 'getBlockHeight', args: [] as unknown[] })
   const second = (parent: CallContext, caller: string): CallContext => {
@@ -137,7 +139,8 @@ describe('a call an integration makes inside a site\'s call', () => {
     await router.forBroker.call(request(topLevel(MIDDLE, Date.now(), 10_000)), never)
     await router.forBroker.call(request(second(topLevel(MIDDLE, Date.now(), 10_000), OTHER_MIDDLE)), never)
     expect(handed.map((each) => each.partition)).toEqual([undefined, `space:${MIDDLE}@https://middle.example`, `space:${MIDDLE}+${OTHER_MIDDLE}@https://middle.example`])
-    expect(asked.map(([principal, through]) => [principal, through])).toEqual([[MIDDLE, undefined], [MIDDLE, OTHER_MIDDLE]])
+    // Each call is named twice: once to refuse a call whose space cannot be named before the host starts, and once for the stamp the host is handed.
+    expect(asked.map(([principal, through]) => [principal, through])).toEqual([[MIDDLE, undefined], [MIDDLE, undefined], [MIDDLE, OTHER_MIDDLE], [MIDDLE, OTHER_MIDDLE]])
   })
 
   it('is refused, with the reason in the report and before the host is started, when the browser cannot name the space of its site', async () => {
@@ -158,5 +161,23 @@ describe('a call an integration makes inside a site\'s call', () => {
     await expect(router.forBroker.call(request(second(topLevel('internal:verifier', Date.now(), 10_000, `load of ${SITE}`), MIDDLE)), never)).resolves.toBe(123)
     expect(started.channels).toBe(1)
     expect(handed.map((each) => each.partition)).toEqual([undefined])
+  })
+
+  it('hands the host the stamp named after it started, so a Delete while it started leaves no keep under the retired stamp', async () => {
+    let generation = 0
+    const lines: string[] = []
+    const { router, handed, ledger } = chain(({ principal }) => `space:${principal}#${String(generation)}`, lines, () => { generation += 1 })
+    await router.forBroker.call(request(second(topLevel(SITE, Date.now(), 10_000, undefined, 7), MIDDLE)), never)
+    expect(handed.map((each) => each.partition)).toEqual([`space:${SITE}#1`])
+    expect(ledger).toEqual([`space:${SITE}#1`])
+  })
+
+  it('refuses the call, with nothing sent, when the stamp cannot be named again once the host is up', async () => {
+    let asks = 0
+    const { router, handed, started, ledger } = chain(() => { asks += 1; if (asks > 1) throw new Error('code storage is stopped'); return 'space:first' })
+    await expect(router.forBroker.call(request(second(topLevel(SITE, Date.now(), 10_000, undefined, 7), MIDDLE)), never)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(started.channels).toBe(1)
+    expect(handed).toEqual([])
+    expect(ledger).toEqual([])
   })
 })
