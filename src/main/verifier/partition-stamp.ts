@@ -4,7 +4,7 @@
 
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
-import { FETCH_PARTITION_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
+import { FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NameDecision } from '../../protocols/name-router.js'
@@ -123,7 +123,9 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     const chosen = own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }
     if (!carries) return (chosen.holdUnchecked ?? []).length > 0 ? { ...current, cancel: true } : { ...current, requestHeaders: withoutVerifierMarks(headers) }
     const partitioned = withPartition(headers, PARTITION_HEADER, partition)
-    const stamped = forPage === undefined ? withNavigation(partitioned, NAVIGATION_HEADER, NAVIGATION_SECRET) : withHeader(partitioned, NAVIGATION_HEADER, undefined)
+    // A read made for a page is marked as one, which is how the server knows it may tell the read which reader checked the bytes; any other request has the mark removed, whatever a page set.
+    const marked = withHeader(partitioned, FETCH_READ_HEADER, forPage === undefined ? undefined : '1')
+    const stamped = forPage === undefined ? withNavigation(marked, NAVIGATION_HEADER, NAVIGATION_SECRET) : withHeader(marked, NAVIGATION_HEADER, undefined)
     // The scope is the tab's, not the site's: it is read from the tab and the host the request is for, and never from what the person chose for a site.
     const scope = protocolScopes.tokenFor({ tab: details.webContentsId, host, top: frame?.top?.url, mainFrame: details.resourceType === 'mainFrame' })
     const choice = withLoadChoice(stamped, scope === undefined ? chosen : { ...chosen, scope })

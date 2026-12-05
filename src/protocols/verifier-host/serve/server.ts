@@ -23,7 +23,7 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, errorPageHeaders, renderErrorPage } from './error-pages.js'
@@ -343,7 +343,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     checkedBy = wordCounts ? reader : undefined
     // On every answer that serves a file, so the shell can tell how the document it shows was served after the site's mount has been made again, and learn
     // when a file of that document came from a mount nothing checked.
-    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: wordCounts ? loadedUnderOf(site) : 'unchecked-https', ...(checkedBy === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(checkedBy) }) }
+    // The reader is named only to a read the main process made for a page: a page's own request, which a same-origin `fetch()` can make, is never told which reader the person installed and placed first.
+    const readerNamed = req.headers[FETCH_READ_HEADER] === '1' ? checkedBy : undefined
+    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: wordCounts ? loadedUnderOf(site) : 'unchecked-https', ...(readerNamed === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(readerNamed) }) }
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one. No page an integration serves for a scheme registers one: it would outlive the mount it was read under.
     const checks = site.servedFrom?.checks
     if (req.headers[SERVICE_WORKER_HEADER] === 'script' && (integration !== undefined || !wordCounts || checks === 'unchecked' || checks === 'unprotected')) {
@@ -461,7 +463,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), checkedBy)
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), req.headers[FETCH_READ_HEADER] === '1' ? checkedBy : undefined)
     }
   } finally {
     const unsent = failed || res.statusCode >= 400

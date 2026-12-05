@@ -7,7 +7,7 @@ import type { MountedSite, NameResolver } from '../../../resolution/providers.js
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { CHECKED_BY_HEADER, LOADED_UNDER_HEADER } from '../../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER } from '../../../../loader/fetch/content-root.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
@@ -47,9 +47,12 @@ const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: asyn
 const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [] })])
 let server: Server
 let port: number
+/** Main's answer to "does this reader's word count": every reader's does, as a reader nobody has rated lends Level 2, until a test says another reader is rated Level 1. */
+let rated: (row: string) => boolean = () => true
+afterEach(() => { rated = () => true })
 
 beforeAll(async () => {
-  server = createVerifierServer(registry, sites, createRunCertificate())
+  server = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, async (row) => rated(row))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -106,9 +109,10 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect((await get('plain.eth', file, '/app.js', 'HEAD')).headers[LOADED_UNDER_HEADER]).toBe('unchecked-http')
   })
 
-  it('names the reader whose word is the only check of the bytes, on every answer that says they were checked, and no reader when Orivon hashed them itself', async () => {
-    const file = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script' }
-    const whole = await get('reader.eth', DOCUMENT)
+  it('names the reader whose word is the only check of the bytes to a read made for a page, on every answer that says they were checked, and no reader when Orivon hashed them itself', async () => {
+    const file = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script', [FETCH_READ_HEADER]: '1' }
+    const read = { ...DOCUMENT, [FETCH_READ_HEADER]: '1' }
+    const whole = await get('reader.eth', read)
     expect(whole.headers[LOADED_UNDER_HEADER]).toBe('checked')
     expect(whole.headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
     expect((await get('reader.eth', { ...file, range: 'bytes=0-3' }, '/app.js')).headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
@@ -116,8 +120,32 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(current.status).toBe(304)
     expect(current.headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
     expect((await get('reader.eth', file, '/app.js', 'HEAD')).headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
-    expect((await get('checked.eth', DOCUMENT)).headers[CHECKED_BY_HEADER]).toBeUndefined()
-    expect((await get('plain.eth', DOCUMENT)).headers[CHECKED_BY_HEADER]).toBeUndefined()
+    expect((await get('checked.eth', read)).headers[CHECKED_BY_HEADER]).toBeUndefined()
+    expect((await get('plain.eth', read)).headers[CHECKED_BY_HEADER]).toBeUndefined()
+  })
+
+  it('never names the reader to a page\'s own request, which a same-origin fetch can make: the document, a file, a revalidation and a HEAD say how the bytes were loaded and not which reader the person installed', async () => {
+    const file = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }
+    const whole = await get('reader.eth', DOCUMENT)
+    expect(whole.headers[LOADED_UNDER_HEADER]).toBe('checked')
+    expect(whole.headers[CHECKED_BY_HEADER]).toBeUndefined()
+    expect((await get('reader.eth', file, '/app.js')).headers[CHECKED_BY_HEADER]).toBeUndefined()
+    const current = await get('reader.eth', { ...file, 'if-none-match': `"${ROOT}"` }, '/app.js')
+    expect(current.status).toBe(304)
+    expect(current.headers[CHECKED_BY_HEADER]).toBeUndefined()
+    expect((await get('reader.eth', file, '/app.js', 'HEAD')).headers[CHECKED_BY_HEADER]).toBeUndefined()
+  })
+
+  it('says a page loaded from a reader the providers rate Level 1 was not checked, and names no reader even to a read made for a page', async () => {
+    rated = (row) => row !== READER
+    const whole = await get('reader.eth', { ...DOCUMENT, [FETCH_READ_HEADER]: '1' })
+    expect(whole.headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
+    expect(whole.headers[CHECKED_BY_HEADER]).toBeUndefined()
+    const file = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script', [FETCH_READ_HEADER]: '1' }
+    const current = await get('reader.eth', { ...file, 'if-none-match': `"${ROOT}"` }, '/app.js')
+    expect(current.status).toBe(304)
+    expect(current.headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
+    expect(current.headers[CHECKED_BY_HEADER]).toBeUndefined()
   })
 
   it('takes the reader from the load and never from the request', async () => {
