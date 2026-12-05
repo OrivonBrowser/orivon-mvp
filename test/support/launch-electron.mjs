@@ -257,9 +257,8 @@ export async function launchElectron ({
   if (env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] === undefined && larger !== undefined) env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] = larger
   // The same for the Ethereum light client: off unless a caller turns it on,
   // so no test run contacts a mainnet RPC or beacon API. Every real `.eth`
-  // name then fails closed; fixture names still load in a test build. Helios is a
-  // package, so it is its row that starts off (`ORIVON_TEST_ROWS_OFF`); Gnosis
-  // Chain's client, still the browser's own, follows the variable.
+  // name then fails closed; fixture names still load in a test build. Helios is a package, so its row starts off
+  // (`ORIVON_TEST_ROWS_OFF`); Gnosis Chain's client, still the browser's own, follows the variable.
   if (env['ORIVON_ETH_LIGHT_CLIENT'] === undefined) env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
   if (env['ORIVON_TEST_ROWS_OFF'] === undefined && env['ORIVON_ETH_LIGHT_CLIENT'] !== 'on') env['ORIVON_TEST_ROWS_OFF'] = 'orivon.helios'
   // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in
@@ -292,8 +291,7 @@ export async function launchElectron ({
   // page of Health and in the networks popup. This phrase (the Hardhat default) gives every launch an account in memory
   // instead. A spec of the first start sets the variable to an empty string.
   if (env['ORIVON_TEST_WALLET_MNEMONIC'] === undefined) env['ORIVON_TEST_WALLET_MNEMONIC'] = 'test test test test test test test test test test test junk'
-  // The same phrase reaches an installed wallet through the generic seam of every integration host (`orivonIntegration.testValue`, read by package name), so no
-  // core file names the package. Values a spec hands over keep their own entry; an empty mnemonic hands none.
+  // The same phrase reaches an installed wallet through the generic seam of every integration host (`orivonIntegration.testValue`, read by package name): no core file names the package. A spec's own values keep their entry; an empty mnemonic hands none.
   env['ORIVON_TEST_INTEGRATION_VALUES'] = withWalletTestValue(env['ORIVON_TEST_INTEGRATION_VALUES'], env['ORIVON_TEST_WALLET_MNEMONIC'])
 
   // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
