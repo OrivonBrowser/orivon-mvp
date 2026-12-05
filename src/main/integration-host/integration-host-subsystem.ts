@@ -51,7 +51,7 @@ import type { HostNetDeps } from './net-bridge.js'
 import { createTunnelBridge } from './tunnel-bridge.js'
 import type { TunnelBridge } from './tunnel-bridge.js'
 import { createTunnelConditions } from './tunnel-conditions.js'
-import { createLoopbackRule, createRouteInstances } from './route-instances.js'
+import { createLoopbackRule, createRouteInstances, hostNetOptions } from './route-instances.js'
 import type { RouteInstances, RouteLabel } from './route-instances.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { TunnelConditions } from './tunnel-conditions.js'
@@ -124,7 +124,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
        */
       const netOf = (route: TunnelKind | undefined): HostNetDeps['net'] => {
         const label: RouteLabel = route ?? 'own'
-        const live = (): Broker['net'] => liveBroker().netOn({ ...(route === undefined ? {} : { routeFor: routes.hub.routeVia(route) }), loopbackGate: loopback.gateFor(label) })
+        const live = (): Broker['net'] => liveBroker().netOn(hostNetOptions(route, routes.hub.routeVia, loopback))
         const holding = <S extends { readonly localPort: number, onUnlink: (listener: () => void) => void }>(socket: S): S => {
           socket.onUnlink(loopback.hold(label, socket.localPort))
           return socket

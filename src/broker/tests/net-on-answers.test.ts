@@ -1,0 +1,139 @@
+// `netOn({ checkResolvedAnswers })`: the net of a host instance holds a name-bound `connectSecure` to what the name resolves to, so a name that only a
+// wildcard pattern covers cannot be pointed at this computer or the person's network (security-model.md T12). `localhost` and an address a pattern names are the
+// grant saying that place is meant; a pattern that names a host never vouches for a private answer, as for `connect`. The broker's own `net`, which a site's
+// sockets go through, keeps the split-horizon acceptance (A245).
+
+import { describe, expect, it, vi } from 'vitest'
+import { rejection } from '../handles/tests/handles.test-helpers.js'
+import { APP, baseDeps, manifestWith, okSecureSocket } from './index.test-helpers.js'
+import { recordedRoute } from './net-route.test-helpers.js'
+import { createBroker } from '../index.js'
+import type { CreateBrokerOptions, DialSecure, SecureDialTarget } from '../broker-contracts.js'
+
+/** What a host of a node declares: the internet over https, this computer, a named host, and one address of the person's network. */
+const GRANTED = ['*:443', 'localhost:*', 'nas.example:443', '192.168.1.10:443']
+
+async function granted (resolve: CreateBrokerOptions['resolve'], deps: Partial<CreateBrokerOptions> = {}) {
+  const dialed: SecureDialTarget[] = []
+  const dialSecure: DialSecure = async (target) => {
+    dialed.push(target)
+    return okSecureSocket()
+  }
+  const broker = createBroker(baseDeps({ dialSecure, resolve, ...deps }))
+  broker.registerApp(APP, manifestWith({ net: { https: { connect: GRANTED } } }))
+  await broker.grant(APP, 'https.connect', GRANTED)
+  return { broker, dialed, instance: broker.netOn({ checkResolvedAnswers: true }) }
+}
+
+const resolvesTo = (answers: readonly string[]): CreateBrokerOptions['resolve'] => vi.fn(async () => answers)
+
+describe('a server the person named as remote', () => {
+  it('is refused when its name answers a private address, and nothing is dialled', async () => {
+    const { instance, dialed } = await granted(resolvesTo(['192.168.1.20']))
+
+    const error = await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))
+
+    expect(error.code).toBe('denied')
+    expect(dialed).toEqual([])
+  })
+
+  it.each([['loopback', '127.0.0.1'], ['link-local', '169.254.169.254'], ['unique-local', 'fd00::5'], ['carrier-grade', '100.64.0.9']])('is refused for a %s answer', async (_kind, answer) => {
+    const { instance, dialed } = await granted(resolvesTo([answer]))
+
+    expect((await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(dialed).toEqual([])
+  })
+
+  it('is refused whole when one answer of several is private, so a name that answers both is never dialled', async () => {
+    const { instance, dialed } = await granted(resolvesTo(['93.184.216.34', '10.0.0.7']))
+
+    expect((await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(dialed).toEqual([])
+  })
+
+  it('connects when every answer is public, dialling the checked addresses under the name', async () => {
+    const resolve = resolvesTo(['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'])
+    const { instance, dialed } = await granted(resolve)
+
+    await instance.connectSecure(APP, { host: 'rpc.example', port: 443 })
+
+    expect(resolve).toHaveBeenCalledTimes(1)
+    expect(dialed).toEqual([{ host: 'rpc.example', port: 443, addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'] }])
+  })
+
+  it('is refused when the name answers nothing', async () => {
+    const { instance, dialed } = await granted(resolvesTo([]))
+
+    expect((await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(dialed).toEqual([])
+  })
+})
+
+describe('a place the grant names', () => {
+  it('connects to localhost, which a pattern names, without the name being resolved', async () => {
+    const resolve = resolvesTo(['203.0.113.9'])
+    const { instance, dialed } = await granted(resolve)
+
+    await instance.connectSecure(APP, { host: 'localhost', port: 8545 })
+
+    expect(resolve).not.toHaveBeenCalled()
+    expect(dialed).toHaveLength(1)
+    expect(dialed[0]?.addresses?.every((address) => address === '127.0.0.1' || address === '::1')).toBe(true)
+  })
+
+  it('connects to a name that answers the address a pattern names, and to that address itself', async () => {
+    const { instance, dialed } = await granted(resolvesTo(['192.168.1.10']))
+
+    await instance.connectSecure(APP, { host: 'node.example', port: 443 })
+    await instance.connectSecure(APP, { host: '192.168.1.10', port: 443 })
+
+    expect(dialed).toEqual([{ host: 'node.example', port: 443, addresses: ['192.168.1.10'] }, { host: '192.168.1.10', port: 443 }])
+  })
+
+  it('refuses a name a pattern names when it answers a private address: a host name never vouches for one', async () => {
+    const { instance, dialed } = await granted(resolvesTo(['192.168.1.20']))
+
+    expect((await rejection(instance.connectSecure(APP, { host: 'nas.example', port: 443 }))).code).toBe('denied')
+    expect(dialed).toEqual([])
+  })
+
+  it('connects to an address literal as before: a literal is its own answer', async () => {
+    const resolve = resolvesTo(['192.168.1.10'])
+    const { instance, dialed } = await granted(resolve)
+
+    await instance.connectSecure(APP, { host: '93.184.216.34', port: 443 })
+
+    expect(resolve).not.toHaveBeenCalled()
+    expect(dialed).toEqual([{ host: '93.184.216.34', port: 443 }])
+  })
+})
+
+describe('what the check does not change', () => {
+  it('leaves the broker\'s own net, which a site\'s sockets use, with the name match alone (A245)', async () => {
+    const { broker, dialed } = await granted(resolvesTo(['192.168.1.10']))
+
+    await broker.net.connectSecure(APP, { host: 'rpc.example', port: 443 })
+
+    expect(dialed).toEqual([{ host: 'rpc.example', port: 443, addresses: ['192.168.1.10'] }])
+  })
+
+  it('leaves an instance without the option with the name match alone', async () => {
+    const { broker, dialed } = await granted(resolvesTo(['192.168.1.10']))
+
+    await broker.netOn({ loopbackGate: () => true }).connectSecure(APP, { host: 'rpc.example', port: 443 })
+
+    expect(dialed).toHaveLength(1)
+  })
+
+  it('hands a name to the route unresolved when the instance has one, as a routed host does: the route\'s far end resolves it', async () => {
+    const resolve = resolvesTo(['192.168.1.10'])
+    const route = recordedRoute()
+    const { broker, dialed } = await granted(resolve)
+
+    await rejection(broker.netOn({ checkResolvedAnswers: true, routeFor: () => route.route }).connectSecure(APP, { host: 'rpc.example', port: 443 }))
+
+    expect(route.connects).toEqual([{ host: 'rpc.example', port: 443 }])
+    expect(resolve).not.toHaveBeenCalled()
+    expect(dialed).toEqual([])
+  })
+})

@@ -67,7 +67,9 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
 
   /**
    * The handshake binds the granted name, so the answers are not address-checked: the name and the certificate are the
-   * authorisation, and a public name may well resolve to a private address (split-horizon DNS). They are resolved HERE,
+   * authorisation, and a public name may well resolve to a private address (split-horizon DNS). A host instance's net
+   * (`CreateBrokerOptions.checkResolvedAnswers`) holds a name to its grant too, through `addressCheckedTarget`, so what a
+   * wildcard pattern reaches is public whatever the name says. The answers are resolved HERE,
    * by the injected resolver, and dialled as addresses under the name (`servername` and the certificate identity stay the
    * name): handing the bare name to the TLS dial would have Node's system resolver look it up instead.
    */
@@ -95,6 +97,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
       let dialed: DialedSecureSocket
       let host: string
       let bound: boolean
+      /** Whether the name and the certificate alone authorise the dial, and the answers are not checked: a name on no route, held to no more than its handshake. */
+      let nameBound: boolean
       let standIn: number | undefined
       try {
         // The grant is checked against the NAME the app asked for, always --
@@ -104,6 +108,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         if (!decision.allowed || reachesOwnLoopbackPort([decision.host], port, deps.ownLoopbackPort, key)) throw fail('denied', 'the secure connection was not authorised')
         host = decision.host
         bound = bindsGrantedName(host, options)
+        nameBound = bound && route === undefined && (deps.checkResolvedAnswers !== true || isLiteral(host))
         // Test builds only (`CreateBrokerOptions.testServer`), and only after the name's own pattern check above: a loopback port answers for the
         // granted name, which stays the handshake's (`servername` and the certificate identity). It never widens a pattern: a name no pattern names never gets here.
         standIn = deps.testServer?.(`${host}:${String(port)}`)
@@ -132,7 +137,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
             if (probeUrl === null) throw fail('denied', 'the connection was not authorised')
             if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; connectSecure refuses to bypass it')
           }
-          const target = bound && route === undefined ? await nameBoundTarget(host, port) : await addressCheckedTarget(current.patterns, host, port, route === undefined ? deps.resolve : NO_RESOLVER)
+          const target = nameBound ? await nameBoundTarget(host, port) : await addressCheckedTarget(current.patterns, host, port, route === undefined ? deps.resolve : NO_RESOLVER)
           // Without this, a grant revoked between the policy check and the
           // handshake completing would still let `deps.dialSecure` run to
           // completion for a capability the app no longer holds.
@@ -158,7 +163,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
 
       // No address was checked when the name binds the peer by itself (and no
       // route is in force), or when a route carries a name the proxy resolves.
-      const addressUnchecked = standIn !== undefined || (bound && route === undefined) || (viaRoute && (bound || !isLiteral(host)))
+      const addressUnchecked = standIn !== undefined || nameBound || (viaRoute && (bound || !isLiteral(host)))
       const { destroy, authorized, authorizationError, alpnProtocol, peerCertificate, ...socketFields } = dialed
       const entry = handleTable.acquire({
         origin: key,

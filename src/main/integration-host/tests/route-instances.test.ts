@@ -3,7 +3,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { AcquireResult, HostPool, HostSpec } from '../host-pool.js'
-import { createLoopbackRule, createRouteInstances } from '../route-instances.js'
+import { createLoopbackRule, createRouteInstances, hostNetOptions } from '../route-instances.js'
+import type { RouteFor } from '../../../broker/route/provider.js'
 import type { TunnelKind } from '../../route/route-state.js'
 
 const ORIGIN = 'https://offer.example'
@@ -217,5 +218,30 @@ describe('instances of two integrations', () => {
     await instances.start(NODE, 'nym')
     await instances.start(OTHER, 'nym')
     expect(timers).toHaveLength(2)
+  })
+})
+
+describe('the net of a host', () => {
+  const routeVia = (kind: TunnelKind): RouteFor => () => ({ provider: { connect: async () => { throw new Error(`no ${kind}`) } } })
+
+  it('holds a name to the grant on the own host and on every route, so no integration can reach this computer through a public name', () => {
+    const rule = createLoopbackRule()
+
+    expect(hostNetOptions(undefined, routeVia, rule).checkResolvedAnswers).toBe(true)
+    expect(hostNetOptions('nym', routeVia, rule).checkResolvedAnswers).toBe(true)
+    expect(hostNetOptions('socks5', routeVia, rule).checkResolvedAnswers).toBe(true)
+  })
+
+  it('gives the own host no route and a tunnel\'s instance that tunnel\'s, each behind the loopback rule of its own label', () => {
+    const rule = createLoopbackRule()
+    rule.hold('nym', 9050)
+
+    const own = hostNetOptions(undefined, routeVia, rule)
+    const onNym = hostNetOptions('nym', routeVia, rule)
+
+    expect(own.routeFor).toBeUndefined()
+    expect(onNym.routeFor).toBeDefined()
+    expect(own.loopbackGate?.(9050)).toBe(false)
+    expect(onNym.loopbackGate?.(9050)).toBe(true)
   })
 })
