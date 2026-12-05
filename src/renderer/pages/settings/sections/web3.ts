@@ -86,14 +86,6 @@ export const web3: Section = {
       control: { type: 'action', label: 'Change in Integrations', shows: (state) => loadOrderSummary(state.web3.loadOrder), wrap: true, run: async (state) => { state.showSection('integrations', '/loading') } }
     },
     {
-      id: 'web3-ipfs-lookup',
-      label: 'Use a lookup service to find IPFS sites faster',
-      help: 'Your node asks two lookup services, delegated-ipfs.dev and cid.contact, and the IPFS network at the same time, and uses whichever answers first. The services learn which sites you look up; what they find is still checked. Off, only the IPFS network is asked, which can be slower. A change applies at once.',
-      keywords: ['ipfs', 'lookup', 'routing', 'delegated', 'privacy', 'dht', 'faster'],
-      control: { type: 'toggle', key: 'web3.ipfsLookupService' },
-      visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
-    },
-    {
       id: 'web3-ipfs-node',
       label: 'Your IPFS node',
       keywords: ['ipfs', 'node', 'status'],
@@ -101,27 +93,11 @@ export const web3: Section = {
       control: { type: 'info', text: (state) => state.web3.status?.view.ipfsNode?.summary ?? '' }
     },
     {
-      id: 'web3-ipfs-relay',
-      label: 'Relay for publishing your sites',
-      help: 'A relay is optional. Visitors reach a site published here at this computer\'s own address once the router opens a port (Open a port for published sites); a relay you name is another way in, and the one way when the router cannot open a port. Visitors then see the relay\'s address instead of this computer\'s, and the relay sees this computer\'s address and every visitor\'s traffic, so it must not limit them. An address looks like /dns4/relay.example.org/tcp/443/p2p/12D3Koo..., ending in the relay\'s id. A change applies at once.',
-      keywords: ['ipfs', 'relay', 'publish', 'announce', 'site', 'libp2p', 'circuit', 'network', 'node'],
-      control: { type: 'text', key: 'web3.ipfsPublishRelay', placeholder: '/dns4/relay.example.org/tcp/443/p2p/12D3Koo...', problem: 'Write it as /dns4/<name>/tcp/<port>/p2p/<relay id>, with ip4 or ip6 and an address in place of dns4 and the name if you prefer. It must be a public address.' },
-      visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
-    },
-    {
       id: 'web3-ipfs-open-port',
       label: 'Open a port for published sites',
       help: 'Visitors fetch a site published from this computer by dialling it, so Orivon asks your router (UPnP or NAT-PMP) to forward one TCP port to this computer while a site is published. You already said yes to that when you published; this switch only lets you refuse. The port is removed from the router when publishing stops and when Orivon quits. Visitors and the network then see this computer\'s public internet address; a relay you name hides it from visitors. Off, only a relay you name can reach your sites. Nothing is asked while all of Orivon\'s traffic goes through the tunnel. A change applies at once.',
       keywords: ['ipfs', 'port', 'upnp', 'nat-pmp', 'router', 'publish', 'announce', 'site', 'forward', 'firewall', 'address', 'reach', 'visitors'],
       control: { type: 'toggle', key: 'web3.ipfsOpenPort' },
-      visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
-    },
-    {
-      id: 'web3-ipfs-keep-announced',
-      label: 'Keep published sites announced',
-      help: "Orivon keeps its IPFS node running while Orivon runs, and announces and renews the sites you published so they stay reachable. It costs about 180 MiB received a day for one published site, mostly the hourly refresh of the node's list of peers; each more site adds a few MiB a day. Off, nothing is announced or renewed: published sites become unreachable and their names lapse within about two days. Nothing is deleted, and turning it on again resumes. A site is reachable only while Orivon is running, and with no secret store on this computer, a name lasts only until Orivon quits. Every site published from this browser is announced under one node identity, so they can be linked to each other. A change applies at once.",
-      keywords: ['ipfs', 'publish', 'announce', 'renew', 'keep', 'reachable', 'background', 'bandwidth', 'data', 'cost', 'metered', 'site', 'node', 'name', 'ipns', 'relay'],
-      control: { type: 'toggle', key: 'web3.ipfsKeepAnnounced' },
       visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
     },
     {

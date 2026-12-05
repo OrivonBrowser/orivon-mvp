@@ -1,5 +1,5 @@
 // A private session's directory: made fresh, holding a copy of the preferences (settings,
-// keyboard shortcuts, search engines, the order and state of the built-in integrations) it began with and nothing else, and
+// keyboard shortcuts, search engines, the order and state of the built-in integrations, the preference files the packages name) it began with and nothing else, and
 // removed when the session is over. The extensions the opening profile allows in private windows are copied in after it is made,
 // asynchronously (./private-extensions.ts), and the integrations it allows (./private-integrations.ts), before anything starts in it. Deleting it
 // is never claimed to happen inside the dying process: Chromium writes after quit
@@ -13,6 +13,7 @@ import { tmpdir, uptime } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { BUILTINS_FILE, INTEGRATIONS_DIR } from '../integrations/stored-file.js'
 import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
+import { copyPackagePreferences } from './package-preferences.js'
 import { copyPublicSeed } from './public-seed.js'
 import type { PrivateTunnel } from './launch-context.js'
 import { bootTimeMs, isPidRecordAlive, processIsAlive } from './pid-liveness.js'
@@ -28,7 +29,8 @@ export const GRACE_MS = 10 * 60 * 1000
 /** What a private session starts with, copied from the profile that opened it: its settings,
  * keyboard shortcuts, search engines and the order and state of the built-in integrations -- all preferences -- plus the public seed (./public-seed.ts); the extensions the
  * profile allows in private windows and the new tab's picture come after, asynchronously, from ./private-extensions.ts and ./private-picture.ts, and the
- * integrations it allows from ./private-integrations.ts. Never
+ * integrations it allows from ./private-integrations.ts. The files the packages' listings name as preferences (`package-preferences/`) are copied beside these by
+ * `createPrivateDir`, within the bounds `./package-preferences.ts` holds; a private session changes only its own copy of them, and writes nothing to the profile. Never
  * history, bookmarks, grants, apps, identity, site data, or zoom.json: a list of sites visited,
  * not a preference. */
 export const SNAPSHOT_FILES = ['settings.json', 'shortcuts.json', 'search-engines.json', join(INTEGRATIONS_DIR, BUILTINS_FILE)] as const
@@ -37,8 +39,10 @@ export const SNAPSHOT_FILES = ['settings.json', 'shortcuts.json', 'search-engine
  * Makes the directory. `from` is the opening profile's directory, `home` the default profile's. With a `tunnel`, the copy of
  * the settings is written holding it before anything can read it, whatever the opening profile has chosen; when that cannot
  * be written the directory is removed and this throws, because a session held to a tunnel must not start without it.
+ * `preferenceFiles` are the files the packages' listings name as preferences (`../preinstalled/preference-files.ts`), copied from the opening profile; one that cannot be carried makes this throw, so
+ * the window is not opened. Left out, a caller that cannot load the list yet (`start-launch.ts`, which runs before the packages are loaded) carries them itself before anything reads the directory.
  */
-export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tunnel?: PrivateTunnel): string {
+export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tunnel?: PrivateTunnel, preferenceFiles?: readonly string[]): string {
   const dir = mkdtempSync(join(tmp, PRIVATE_PREFIX))
   try {
     chmodSync(dir, 0o700)
@@ -47,6 +51,8 @@ export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tu
       mkdirSync(dirname(join(dir, file)), { recursive: true, mode: 0o700 })
       cpSync(join(from, file), join(dir, file))
     }
+    // What the packages keep for the person (`./package-preferences.ts`): a private window reads the profile's choices there, as it reads the settings.
+    if (preferenceFiles !== undefined) copyPackagePreferences(from, dir, preferenceFiles)
     copyPublicSeed(home, dir)
     if (tunnel === 'nym') forceSettingsFile(join(dir, 'settings.json'), NYM_HELD_SETTINGS)
   } catch (error) {
@@ -70,12 +76,31 @@ export function markPrivate (dir: string, pid: number, now = Date.now(), uptimeS
 
 export const isPrivateDirName = (name: string): boolean => NAME.test(name)
 
-/** Removes a private directory: only one made here (named as mkdtemp names it, directly under the temp directory, no link). */
-export function removePrivateDir (dir: string, tmp = tmpdir()): boolean {
-  const target = resolve(dir)
-  if (dirname(target) !== resolve(tmp) || !isPrivateDirName(basename(target))) return false
+/**
+ * The path of the private session's directory that `path` names, or undefined when it names none. A directory made here sits directly in the temp folder `tmp`, is named as mkdtemp names it, and is, at that very
+ * place, a directory on disk: not a link, a file or nothing, and, where Node reports an owner (not Windows), owned by this user. On Windows nothing here stands in for that check: the access list of the per-user temp
+ * folder is what keeps another user from making a directory there, and a temp folder shared with other users has no stand-in. A name alone is no proof, as one can be given to any folder, and a text can say one
+ * place and be followed to another: a `.` or `..` segment is refused, since the text drops what the system follows (`<dir>/x/..` with a link `x` leaves the directory). What this tells is how the path looks on disk
+ * now and whose it is, not who made it. The caller uses the path returned from there on, never the text it asked about.
+ */
+export function privateDirAt (path: string, tmp = tmpdir()): string | undefined {
+  if (path.split(/[\\/]+/).some((segment) => segment === '.' || segment === '..')) return undefined
+  const target = resolve(path)
+  if (dirname(target) !== resolve(tmp) || !isPrivateDirName(basename(target))) return undefined
   try {
-    if (!lstatSync(target).isDirectory()) return false
+    const stat = lstatSync(target)
+    const uid = process.getuid?.()
+    return stat.isDirectory() && (uid === undefined || stat.uid === uid) ? target : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Removes a private directory: only one `privateDirAt` accepts (named as mkdtemp names it, directly under the temp directory, a directory of this user's and no link). */
+export function removePrivateDir (dir: string, tmp = tmpdir()): boolean {
+  const target = privateDirAt(dir, tmp)
+  if (target === undefined) return false
+  try {
     // Retried: on Windows a file Chromium has just closed is briefly still open.
     rmSync(target, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
     return !existsSync(target)
@@ -91,8 +116,8 @@ const CLEANER = 'n=0; while kill -0 "$1" 2>/dev/null && [ "$n" -lt 60 ]; do n=$(
  * process cannot do: Chromium writes after it. False where that cannot be done (no `sh` on Windows) or the directory is
  * not one made here; the caller then removes it itself and the sweep takes what is left. */
 export function removeAfterExit (dir: string, pid: number, tmp = tmpdir(), platform: NodeJS.Platform = process.platform, spawn: typeof nodeSpawn = nodeSpawn): boolean {
-  const target = resolve(dir)
-  if (platform === 'win32' || dirname(target) !== resolve(tmp) || !isPrivateDirName(basename(target))) return false
+  const target = privateDirAt(dir, tmp)
+  if (platform === 'win32' || target === undefined) return false
   try {
     const cleaner = spawn('/bin/sh', ['-c', CLEANER, 'orivon-private-cleanup', String(pid), target], { detached: true, stdio: 'ignore' })
     cleaner.on('error', () => {})

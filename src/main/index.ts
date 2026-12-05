@@ -47,6 +47,7 @@ import { handleOpenUrl } from './os/open-url.js'
 import { handleOpenFile } from './os/open-file.js'
 import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
 import { copyPrivateExtensions } from './launch/private-extensions.js'
+import { carryPreferencesOrExit, preinstalledOrigins } from './install/integration-install-subsystem.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { moveLongNamedPartitionFolders } from './launch/partition-folders.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
@@ -58,6 +59,7 @@ import { endStart, startTail } from './startup/window-first.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
+import { nodeSettings, watchNodeSettings } from './announce/node-settings-hook.js'
 import { configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, installedNodesChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierIpfsStat, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
@@ -247,8 +249,8 @@ export function boot (runtime: Runtime): void {
 
   void app.whenReady().then(async () => {
     markStartup('appReady')
-    // A private session this process made for itself gets its extensions now, before any subsystem reads its folder; no window exists to hold up.
-    if (runtime.extensionsFrom !== undefined) await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
+    // A private session this process made for itself gets its preference files (the process ends here when one cannot be carried) and its extensions now, before any subsystem reads its folder; no window exists to hold up.
+    if (runtime.extensionsFrom !== undefined) await Promise.all([carryPreferencesOrExit(runtime.extensionsFrom, runtime.dir, (code) => { app.exit(code) }), copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
     const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.keystore : undefined, runtime.launch.kind === 'private' ? runtime.launch.identity : undefined)
     const afterReadyFailures = await runAfterReady(subsystems, ctx, noteStartupHook)
     markStartup('afterReadyDone')
@@ -268,8 +270,7 @@ export function boot (runtime: Runtime): void {
       mark: markStartup
     })
     const shell = createShellServices(app.getPath('userData'), runtime, ctx)
-    // Wires every window's tab lifecycle into the extensions library
-    // (extensionsSubsystem.afterReady already constructed it, above) and
+    // Wires every window's tab lifecycle into the extensions library (extensionsSubsystem.afterReady already constructed it, above) and
     // hands its icon requests the chrome view's own session.
     attachExtensionShell(ctx, shell, session.fromPartition(SHELL_PARTITION))
     // Published here, not by a subsystem: every subsystem's afterReady ran
@@ -305,12 +306,12 @@ export function boot (runtime: Runtime): void {
     installSchemeRouting(ctx, shell, { paymentSheet })
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
-    // Before the first window, so it opens in the chosen theme with the chosen
-    // bookmarks bar rather than changing after it is on screen, and so a page
-    // starred in the first moments is added to the bookmarks on disk, not to an
-    // empty tree the file then replaces.
+    // Before the first window, so it opens in the chosen theme with the chosen bookmarks bar rather than changing after it is on screen, and so a page
+    // starred in the first moments is added to the bookmarks on disk, not to an empty tree the file then replaces.
     await Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
     markStartup('storesLoaded')
+    // The node's settings belong to the package that holds them: what an earlier version kept moves once the file is read (before this line every setting reads as its default), and a change applies at once.
+    watchNodeSettings(shell.settings, { publishingChanged: () => publishing?.settingsChanged(), portChanged: ipfsPublishPort.changed, nodeChanged: ipfsSettingsChanged })
     // A picture left over by a run that ended before its setting was saved goes, now that the setting is known.
     shell.newTabBackground.reconcile().catch((error: unknown) => { console.error('[orivon] the new tab picture could not be reconciled:', error) })
     const seeded = seedClosedStack(shell.closedTabs, shell.session.previous())
@@ -343,6 +344,7 @@ export function boot (runtime: Runtime): void {
     const { ethServers, gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     const rowEndpoints = installRowEndpoints(() => ctx.integrations?.entries() ?? [])
+    const fromTheBuild = preinstalledOrigins()
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
       windows: () => shell.windows.all(),
@@ -355,11 +357,11 @@ export function boot (runtime: Runtime): void {
       protocolRows: () => ctx.integrations === undefined ? [] : rowSourcesOf(ctx.integrations),
       protocolProviderOf: (handle, scheme, scope) => ctx.integrations === undefined ? undefined : protocolProviderOf([ctx.integrations], handle, scheme, scope),
       protocolRowOf: (handle, scheme, call) => ctx.integrations === undefined ? undefined : protocolRowOf([ctx.integrations], handle, scheme, call === undefined ? undefined : rowEndpoints(call)),
-      installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
+      installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries(), (origin) => fromTheBuild.has(origin)),
       integrationEntries: () => ctx.integrations === undefined ? [] : unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf),
-      ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
-      ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),
-      ipfsKeepAnnounced: () => shell.settings.get('web3.ipfsKeepAnnounced'),
+      ipfsLookupService: () => nodeSettings().lookupService(),
+      ipfsPublishRelay: () => nodeSettings().publishRelay(),
+      ipfsKeepAnnounced: () => nodeSettings().keepAnnounced(),
       ipfsOpenPort: () => shell.settings.get('web3.ipfsOpenPort'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
@@ -377,10 +379,7 @@ export function boot (runtime: Runtime): void {
     const watched = ctx.integrations
     if (watched !== undefined) watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle))
     shell.settings.onChange(({ key }) => {
-      if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
-      else if (key === 'web3.ipfsPublishRelay') { publishing?.settingsChanged(); ipfsSettingsChanged('relay') }
-      else if (key === 'web3.ipfsKeepAnnounced') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('announce') }
-      else if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
+      if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
       else if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
@@ -394,8 +393,7 @@ export function boot (runtime: Runtime): void {
     // The report counts a LanguageModel word under websites when its page is no registered Web3site: the broker exists now.
     const registeredAt = ctx.broker?.app
     if (registeredAt !== undefined) setWebsiteLookup((origin) => !registeredAt.isRegisteredSync(origin))
-    // Another profile's own process can rename, add, remove or start one --
-    // profiles-watcher.ts's own header on why this is the one store the
+    // Another profile's own process can rename, add, remove or start one -- profiles-watcher.ts's own header on why this is the one store the
     // filesystem itself has to announce.
     shell.profiles.startWatching()
     app.once('will-quit', () => { shell.profiles.stopWatching() })

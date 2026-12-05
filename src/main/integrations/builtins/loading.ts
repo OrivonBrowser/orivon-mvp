@@ -89,7 +89,7 @@ export function loadOrderFacts (entries: readonly IntegrationEntry[], revocation
 }
 
 /** What an installed row is called and loads, for every row an installed integration brought whose record type this Orivon defines. */
-export function installedRowsOf (entries: readonly IntegrationEntry[]): InstalledRows {
+export function installedRowsOf (entries: readonly IntegrationEntry[], preinstalled: (origin: string) => boolean = () => false): InstalledRows {
   const rows: Record<string, InstalledRow> = {}
   for (const { row, source } of loadTableOf(entries)) {
     const declaration = source.declaration
@@ -99,7 +99,7 @@ export function installedRowsOf (entries: readonly IntegrationEntry[]): Installe
     const facts = loadFactsOf(source)
     const reader = declaration?.type === 'protocol' ? declaration.name : undefined
     const site = offeringSite(source)
-    rows[row.id] = { type: source.key as RecordType, name: source.name, ...(site === undefined ? {} : { site }), ...(facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : {}), ...(reader === undefined ? {} : { integration: reader }) }
+    rows[row.id] = { type: source.key as RecordType, name: source.name, ...(site === undefined ? {} : { site }), ...(source.origin !== undefined && preinstalled(source.origin) ? { preinstalled: true as const } : {}), ...(facts?.worded === true ? { source: facts.source, note: facts.note, ...(facts.offer === undefined ? {} : { offer: facts.offer }), ...(facts.yes === undefined ? {} : { yes: facts.yes }) } : {}), ...(reader === undefined ? {} : { integration: reader }) }
   }
   return rows
 }

@@ -4,7 +4,8 @@
 // one never reaches DNS while its resolver is still being added. What a packet declares is read once, from its checked files, and a packet whose files cannot be read declares nothing.
 import type { ListedSite } from './listed.js'
 import { createPreinstallRecord } from './record.js'
-import { checkSnapshot, originOf } from './snapshot.js'
+import { originOf } from '../integrations/install-entry-points.js'
+import { checkSnapshot } from './snapshot.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 
 /** The namespaces `site` declares for the integrations its listing names, `*` left out: it is the group of every other name, which the engine row always holds. */

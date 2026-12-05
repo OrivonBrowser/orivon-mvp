@@ -20,7 +20,7 @@ import { ORIGIN, createRig } from '../../../../main/integrations/tests/install-r
 import type { Rig } from '../../../../main/integrations/tests/install-rig.js'
 import type { NodeHosting } from '../../../../main/integrations/node-hosting.js'
 import { pairedNamesOf, listSites } from '../../../../main/preinstalled/listed.js'
-import { originOf } from '../../../../main/preinstalled/snapshot.js'
+import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { startPreinstalls } from '../../../../main/preinstalled/start.js'
 import { PREINSTALLED_SITES } from '../../../../main/preinstalled/sites.js'
 import { PUBLISHER } from '../../../../main/preinstalled/tests/site-fixture.js'

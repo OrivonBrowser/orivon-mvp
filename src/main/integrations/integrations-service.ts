@@ -21,8 +21,8 @@ import { GrantStore } from './grant-store.js'
 import type { SetAsideCopy } from './kept-grants.js'
 import { keptMethods } from './kept-service.js'
 import type { KeptSiteAll } from './kept-rows.js'
-import { carriedModes, choiceKey, choicesToKeep, privateView, repaired, withBuiltIns, withStops } from './registry-assembly.js'
-import type { CarriedRow } from './registry-assembly.js'
+import { carriedModes, choiceKey, choicesToKeep, privateView, repaired, withBuiltIns, withEarlierModes, withStops } from './registry-assembly.js'
+import type { CarriedRow, EarlierMode } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
 import { NewListDesk } from './new-list-desk.js'
 import { netWord } from './declared-sockets.js'
@@ -167,6 +167,12 @@ export interface IntegrationsService {
    * by the `install` that brings the row.
    */
   carryModes: (carries: readonly CarriedRow[]) => number
+  /**
+   * Keeps each of `kept` as what the person chose for the earlier row its `carry` says the row `carry.to` took over from, for a row that is not in the registry yet: the row takes the mode as
+   * it arrives (`install`), or at a later start (`carryModes`), so no reader of the order sees the mode its declaration gives. A choice already kept for that earlier row is replaced. Answers
+   * whether the registry holds them now; in a private session nothing is kept.
+   */
+  keepEarlierModes: (kept: readonly EarlierMode[]) => boolean
   /** Any change that moves, switches or defaults rows. It never removes a built-in, and in a private session it adds and removes no row. */
   change: (edit: RegistryChange) => ChangeResult
   /** Refused in a private session. */
@@ -394,6 +400,15 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       const found = carriedModes(rows, remembered, carries)
       if (found.carried === 0) return 0
       return applyCarried(found).ok ? found.carried : 0
+    },
+    keepEarlierModes: (kept) => {
+      if (privateSession) return false
+      const before = { remembered, awaitedCarries }
+      remembered = withEarlierModes(remembered, kept)
+      awaitedCarries = [...awaitedCarries.filter((carry) => !kept.some((each) => each.carry.from === carry.from)), ...kept.map((each) => each.carry)]
+      const result = apply({ ok: true, entries: rows })
+      if (!result.ok) ({ remembered, awaitedCarries } = before)
+      return result.ok
     },
     change: (edit) => apply(edit(rows)),
     install: (input) => {

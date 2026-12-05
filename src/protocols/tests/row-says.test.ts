@@ -57,6 +57,6 @@ describe('the reason a load names for a row the person said yes to', () => {
     expect(declared?.yes).toBe('you loaded this page through public gateways after your node could not serve it')
     const rows: InstalledRows = { [GATEWAYS]: { type: 'ipfs', name: 'IPFS', site: 'ipfs.orivon.eth', source: declared?.source ?? '', note: declared?.note ?? '', yes: declared?.yes ?? '' } }
     expect(yesReasonOf(GATEWAYS, rows)).toBe('IPFS from ipfs.orivon.eth says: "you loaded this page through public gateways after your node could not serve it"')
-    expect(installedSaysOf(GATEWAYS, rows)).toEqual({ integration: 'IPFS from ipfs.orivon.eth', note: 'verified; gateways see what you read' })
+    expect(installedSaysOf(GATEWAYS, rows)).toEqual({ integration: 'IPFS from ipfs.orivon.eth', note: declared?.note ?? '' })
   })
 })

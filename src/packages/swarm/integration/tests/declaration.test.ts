@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { listedFiles } from '../../../../main/shipped-bundle/listed-files.js'
-import { originOf } from '../../../../main/preinstalled/snapshot.js'
+import { originOf } from '../../../../main/integrations/install-entry-points.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { packet } from '../../packet.js'
 import { SWARM_API_PORT, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, swarmManifest } from '../declaration.js'

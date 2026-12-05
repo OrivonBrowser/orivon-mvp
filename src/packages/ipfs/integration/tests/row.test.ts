@@ -5,7 +5,7 @@ import { generateKeyPair } from '@libp2p/crypto/keys'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { PARTITION_HEADER } from '../../../../protocols/ipfs-node/protocol.js'
 import { buildDag, fakeGateways } from '../../../../protocols/ipfs/tests/dag.test-helpers.js'
-import { GATEWAYS_ROW, NODE_ROW } from '../declaration.js'
+import { GATEWAYS, GATEWAYS_ROW, IPFS_DECLARATION, NAME_SERVICES, NODE_ROW } from '../declaration.js'
 import { createIpfsRow } from '../row.js'
 
 const NODE = 'http://localhost:24451'
@@ -172,5 +172,32 @@ describe('the IPFS row for a row another integration brought with a server', () 
     expect(await row.mount(contextOf({ id: 'somewhere', own: 'other' }), 'ipfs', CID, 'partition-a')).toMatchObject({ mountId: null, problem: 'unavailable' })
     expect(seen).toEqual([])
     expect(gw.requests).toEqual([])
+  })
+})
+
+describe('the servers the IPFS row reaches', () => {
+  const declared = new Set([...(IPFS_DECLARATION.capabilities?.net?.tcp?.connect ?? []), ...(IPFS_DECLARATION.capabilities?.net?.https?.connect ?? [])] as string[])
+  const hostOf = (url: string): string => { const parsed = new URL(url); return `${parsed.hostname}:${parsed.port === '' ? (parsed.protocol === 'https:' ? '443' : '80') : parsed.port}` }
+
+  it('asks no origin outside what its declaration reaches, whichever row reads and whether it finds the content or not: the node, every gateway and every name service, and nothing else', async () => {
+    const gw = fakeGateways(dag.blocks)
+    for (const origin of [NODE, ...GATEWAYS, ...NAME_SERVICES]) gw.missing.add(origin)
+    const row = createIpfsRow({ fetch: gw.fetch, limits: { blockRetry: { waitMs: 1, maxRetries: 0, startByMs: 1 }, blockTimeoutMs: 500 }, newMountId: (() => { let n = 0; return () => `m${String(++n)}` })() })
+    const pair = await generateKeyPair('Ed25519')
+    const key = Cid.createV1(0x72, pair.publicKey.toMultihash()).toString(base36)
+    for (const [own, address] of [[NODE_ROW, CID], [GATEWAYS_ROW, CID], [GATEWAYS_ROW, key], [NODE_ROW, key]] as const) await row.mount(contextOf({ id: 'r', own }), 'ipfs', address, 'partition-a').catch(() => undefined)
+    const reached = new Set(gw.requests.map(hostOf))
+    expect(reached.size).toBeGreaterThan(0)
+    for (const host of reached) expect(declared.has(host), `${host} is not a server the declaration reaches`).toBe(true)
+  })
+
+  it('reads a row another integration brought only on that row\'s own server: a path on any other origin is refused before a request is made', async () => {
+    const gw = fakeGateways(dag.blocks)
+    const row = createIpfsRow({ fetch: gw.fetch, limits: { blockRetry: { waitMs: 1, maxRetries: 0, startByMs: 1 }, blockTimeoutMs: 500 }, newMountId: () => 'm1' })
+    const reached: string[] = []
+    const endpoint = { name: 'Mirror', origin: 'https://mirror.example', principal: 'p', fetch: async (path: string) => { reached.push(path); return new Response('x', { status: 404 }) } }
+    await row.mount(contextOf({ id: 'r', own: 'mirror', endpoint } as never), 'ipfs', CID, 'partition-a').catch(() => undefined)
+    expect(gw.requests).toEqual([])
+    expect(reached.every((path) => path.startsWith('/'))).toBe(true)
   })
 })

@@ -5,6 +5,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { claimedSchemes, listedName } from '../../integrations/claimed-schemes.js'
+import { loadFactsOf } from '../../integrations/load-rows.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { isEngineFirstNamespace } from '../../integrations/reserved.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
@@ -87,6 +88,8 @@ export interface PageRow {
   readonly site?: string
   /** The server an installed row of a data-gathering declaration asks for its records, when the declaration names one. */
   readonly endpoint?: string
+  /** What the declaration of an installed row of the load order said of loading through it (`LoadRowDeclaration.note`), when it worded the row: the integration's own words, which a surface quotes. */
+  readonly rowNote?: string
   readonly state: EntryState
   /** From 0, within the rows of its group. */
   readonly order: number
@@ -392,6 +395,8 @@ export function pageList (
     const turnedOff = turnedOffOf(entry)
     const switchedOff = usesSource.browser?.switchedOff?.(entry) === true
     const note = entry.note ?? accountKeyWords(entry.declaration)
+    const facts = entry.builtIn ? undefined : loadFactsOf(entry)
+    const rowNote = facts?.worded === true ? facts.note : undefined
     const code = standardCodeOf(entry)
     const search = searchFactsOf(entry, servesScheme)
     const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
@@ -411,6 +416,7 @@ export function pageList (
       ...(entry.engine === true ? { engine: true as const } : {}),
       ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
       ...(entry.declaration?.type === 'data-gathering' && entry.declaration.endpoint !== undefined && { endpoint: entry.declaration.endpoint }),
+      ...(rowNote === undefined ? {} : { rowNote }),
       state,
       order: entry.order,
       isDefault: entry.isDefault === true,

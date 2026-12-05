@@ -56,6 +56,18 @@ describe('the error page', () => {
     expect(html).toContain('It says: <q>verified</q>')
   })
 
+  it('says an integration that came with Orivon came with it, and one the person added is theirs, whatever the words its row gave', () => {
+    const row = 'https://ipfs.orivon.eth#ipfs@ipfs.node'
+    const words = { type: 'ipfs' as const, name: 'IPFS', site: 'ipfs.orivon.eth', source: 'Orivon IPFS node', note: 'verified', offer: 'Load from the node once' }
+    const shipped = renderErrorPage('unavailable', 'x', 'd', offerOf(row), [], undefined, { [row]: { ...words, preinstalled: true as const } }).html
+    expect(shipped).toContain('An integration that came with Orivon, IPFS from ipfs.orivon.eth, can load this site instead, so Orivon asks first.')
+    expect(shipped).not.toContain('An integration you added')
+    expect(shipped).toContain('It says: <q>verified</q>')
+    const added = renderErrorPage('unavailable', 'x', 'd', offerOf(row), [], undefined, { [row]: words }).html
+    expect(added).toContain('An integration you added, IPFS from ipfs.orivon.eth, can load this site instead')
+    expect(added).not.toContain('came with Orivon')
+  })
+
   it('says the site of an integration the browser carries by its name alone, and escapes every word an integration chose', () => {
     const row = 'https://own.example#own@arw'
     const installed = { [row]: { type: 'arw' as const, name: '<b>Own</b>', note: '<script>x()</script>', offer: '"><a href="https://evil.example">x</a>' } }

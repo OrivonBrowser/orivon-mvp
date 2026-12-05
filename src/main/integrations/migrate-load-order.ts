@@ -3,9 +3,9 @@
 // text gives them, and the key leaves the file once the registry has kept the result: from then on the rows are the order, and
 // a later start must not put the file's order back over what the person changed since.
 import { parseLoadOrder } from '../../protocols/resolution/load-order.js'
-import { applyLoadOrder } from './builtins/loading.js'
+import { applyLoadOrder, loadOrderOf } from './builtins/loading.js'
 import type { IntegrationsService } from './integrations-service.js'
-import type { CarriedRow } from './registry-assembly.js'
+import type { CarriedRow, EarlierMode } from './registry-assembly.js'
 
 /** What the settings store offers for a key it no longer owns. */
 export interface RetiredLoadOrder {
@@ -22,7 +22,7 @@ export interface LoadOrderMigrationDeps {
 }
 
 /**
- * What the start did: `none` the file held nothing to bring over, `migrated` the registry now holds its order, `refused` the
+ * What the start did: `none` the file held nothing to bring over, `migrated` the registry now holds its order (a row whose packet is not added yet holds the mode the file gave it, which the row takes as it arrives), `refused` the
  * registry could not keep it (the file keeps it for the next start), `private-session` a private window keeps the registry as
  * its copy holds it and reads nothing from the file.
  */
@@ -44,6 +44,16 @@ export function migrateLoadOrder (deps: LoadOrderMigrationDeps): LoadOrderMigrat
   const result = service.change(applyLoadOrder(rows))
   if (!result.ok) {
     log(`[integrations] the load order the settings file holds could not be brought into the registry: ${result.reason}`)
+    return 'refused'
+  }
+  // A row that took over from an earlier one and whose packet is not added yet takes the mode the file gave it as it arrives: dropping the key now would let it arrive in its declared mode.
+  const held = new Set(loadOrderOf(service.entries()).map((row) => row.id))
+  const late: EarlierMode[] = (deps.carries ?? []).flatMap((carry) => {
+    const row = rows.find((each) => each.id === carry.to)
+    return row === undefined || held.has(row.id) ? [] : [{ carry, mode: row.mode }]
+  })
+  if (late.length > 0 && !service.keepEarlierModes(late)) {
+    log('[integrations] the modes the settings file holds for rows that are not in the registry yet could not be kept')
     return 'refused'
   }
   settings.dropRetired('web3.loadOrder')

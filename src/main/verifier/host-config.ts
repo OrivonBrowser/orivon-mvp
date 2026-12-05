@@ -4,6 +4,8 @@
 // its own; the subsystem passes in what it owns.
 
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { loadOrderOf } from '../integrations/builtins/loading.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { AnsweredRoute, EthProviderEntry, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
@@ -19,6 +21,7 @@ import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort, routePort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
+import { rowSourcesOf } from './scheme-claims.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
 import { hostShell } from './shell-serves.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
@@ -87,20 +90,43 @@ function keyScopeSaltOf (stored: Pick<VerifierStore, 'keyScopeSalt'>): { readonl
   }
 }
 
+type RowFacts = Pick<SchemeRowSource, 'row' | 'record' | 'scheme' | 'reachesNode' | 'endpoint'>
+
+/**
+ * Whether the row reads the record type in the scheme the record type is addressed in (the scheme of its own name). A protocol that serves another scheme and lists a row of the
+ * record type reads it for its own scheme's addresses, so what it reaches says nothing of the integration that serves the record type's own.
+ */
+const readsOwnScheme = (source: Pick<SchemeRowSource, 'record' | 'scheme'>): boolean => source.scheme === source.record
+
 /**
  * Whether IPFS may be read from the node Orivon runs: the order holds a row that reads IPFS through a node on this computer, and one of them is not Off. `sources` are
- * the rows the integrations brought that say which of them reach a node. An order with no such row reads nothing from the node: the integration that brings the row is not in
- * the registry yet (or was removed), and a person's Off for the row it replaces must not be undone by its absence.
+ * the rows the integrations brought that say which of them reach a node; only a row of the integration that serves IPFS's own scheme counts, so no other integration's row
+ * turns the node on. An order with no such row reads nothing from the node: the integration that brings the row is not in the registry yet (or was removed), and a person's
+ * Off for the row it replaces must not be undone by its absence.
  */
-export function ipfsNodeRowUsed (rows: readonly LoadRow[], sources: readonly Pick<SchemeRowSource, 'row' | 'record' | 'reachesNode'>[]): boolean {
-  const nodeRows = new Set(sources.filter((source) => source.record === 'ipfs' && source.reachesNode === true).map((source) => source.row))
+export function ipfsNodeRowUsed (rows: readonly LoadRow[], sources: readonly RowFacts[]): boolean {
+  const nodeRows = new Set(sources.filter((source) => source.record === 'ipfs' && readsOwnScheme(source) && source.reachesNode === true).map((source) => source.row))
   return rows.some((row) => nodeRows.has(row.id) && row.mode !== 'off')
 }
 
-/** Whether a row that reads IPFS only over the network (public gateways) is On: the person has said yes to reading through them. */
-export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly Pick<SchemeRowSource, 'row' | 'record' | 'reachesNode'>[]): boolean {
-  const networkRows = new Set(sources.filter((source) => source.record === 'ipfs' && source.reachesNode !== true).map((source) => source.row))
+/**
+ * Whether a row that reads IPFS only over the network (public gateways) is On: the person has said yes to reading through them. Counted as `ipfsNodeRowUsed` counts, and a row another
+ * integration brought with a server of its own is not one: it reaches that server and no gateway, so it says nothing of reading through public gateways.
+ */
+export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly RowFacts[]): boolean {
+  const networkRows = new Set(sources.filter((source) => source.record === 'ipfs' && readsOwnScheme(source) && source.reachesNode !== true && source.endpoint !== true).map((source) => source.row))
   return rows.some((row) => networkRows.has(row.id) && row.mode === 'on')
+}
+
+/**
+ * What the node's card of Available networks reads of the load order: the same two answers the host is configured by, over the rows the registry's integrations declare, so the card says
+ * what the host does. `node`: a row that reads through the node on this computer is read and not Off. `gateways`: a row that reads over the network only is On.
+ * It answers for the IPFS rows only (`ipfsNodeRowUsed` and `ipfsGatewaysOn` read the records of `record === 'ipfs'`), and the only card that reads it is the IPFS node's.
+ */
+export function nodeCardSourcesOf (registry: Pick<IntegrationsService, 'entries' | 'revocationOf' | 'onChange'>): { readonly node: boolean, readonly gateways: boolean } {
+  const order = loadOrderOf(registry.entries())
+  const sources = rowSourcesOf(registry)
+  return { node: ipfsNodeRowUsed(order, sources), gateways: ipfsGatewaysOn(order, sources) }
 }
 
 export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostConfig> {

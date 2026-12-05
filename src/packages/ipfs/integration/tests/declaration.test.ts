@@ -64,3 +64,20 @@ describe('the IPNS sequences kept in the page\'s storage', () => {
     expect(refusing.highest('k')).toBe(2n)
   })
 })
+
+describe('the servers the IPFS reader may reach over https', () => {
+  const patterns = (IPFS_DECLARATION.capabilities?.net?.https?.connect ?? []) as Pattern[]
+
+  it('reaches each gateway and name service on 443, and the gateways and name services are all the declaration says of the web', async () => {
+    for (const origin of [...GATEWAYS, ...NAME_SERVICES]) expect(await checkRoutedConnect(patterns, new URL(origin).hostname, 443)).toMatchObject({ allowed: true })
+    expect(patterns).toHaveLength(GATEWAYS.length + NAME_SERVICES.length)
+  })
+
+  it('refuses a fetch to any other origin: another host, the same host on another port, and a subdomain of a gateway', async () => {
+    const gateway = new URL(GATEWAYS[0] as string).hostname
+    expect(await checkRoutedConnect(patterns, 'example.org', 443)).toMatchObject({ allowed: false })
+    expect(await checkRoutedConnect(patterns, gateway, 8443)).toMatchObject({ allowed: false })
+    expect(await checkRoutedConnect(patterns, `evil.${gateway}`, 443)).toMatchObject({ allowed: false })
+    expect(await checkRoutedConnect(patterns, 'delegated-ipfs.dev', 443)).toMatchObject({ allowed: false })
+  })
+})

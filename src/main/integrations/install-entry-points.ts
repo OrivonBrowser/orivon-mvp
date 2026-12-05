@@ -52,6 +52,13 @@ export function installAddress (typed: unknown): InstallAddress {
   return origin === null ? notASite() : { ok: true, address: `${origin}/` }
 }
 
+/** The origin, without the slash after it, of the site a listed address names, which an install adds integrations from. Throws when the address is no site's. */
+export function originOf (site: { readonly address: string }): string {
+  const parsed = installAddress(site.address)
+  if (!parsed.ok) throw new Error(`${site.address} is not the address of a site`)
+  return parsed.address.replace(/\/$/, '')
+}
+
 /** An integration a site added: enough for a person to know what a Delete of the site takes with it. */
 export interface ProvidedIntegration {
   /** `<origin>#<declarationId>`, what the removal takes. */

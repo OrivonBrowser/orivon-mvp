@@ -27,6 +27,11 @@ export interface PacketListing {
   readonly publisher: Publisher
   /** The rows of an earlier build's load order that this packet's rows took over, each with the row that did. */
   readonly carries?: readonly RowCarry[]
+  /**
+   * The names of the files the package keeps in the profile's `package-preferences/` folder that a private session starts with a copy of (`../launch/package-preferences.ts`): plain file
+   * names, each holding only a choice the person made for the package. A file in that folder that no listing names is never carried.
+   */
+  readonly preferenceFiles?: readonly string[]
 }
 
 /** What `src/packages/<name>/packet.ts` exports, as `packet`: the files of the package's site. The build puts them together, hashes them and writes them beside the main build. */

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CheckpointRenewal } from '../checkpoint-renewal.js'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
-import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed } from '../host-config.js'
+import { buildHostConfig, effectiveLoadOrder, ipfsGatewaysOn, ipfsNodeRowUsed } from '../host-config.js'
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { swarmEndpoints } from '../node-endpoints.js'
@@ -29,7 +29,7 @@ vi.mock('../test-seam.js', async (importOriginal) => ({ ...await importOriginal<
 
 /** The rows the IPFS package declares, under the ids the registry gives them: one reads through a node on this computer, one over the network. */
 const [PACKAGE_NODE, PACKAGE_GATEWAYS] = rowCarriesOf([IPFS_PACKET]).map((carry) => carry.to) as [string, string]
-const PACKAGE_SOURCES = [{ row: PACKAGE_NODE, record: 'ipfs', reachesNode: true }, { row: PACKAGE_GATEWAYS, record: 'ipfs' }] as never as ReturnType<HostConfigInputs['installedSources']['rowsForHost']>
+const PACKAGE_SOURCES = [{ row: PACKAGE_NODE, record: 'ipfs', scheme: 'ipfs', reachesNode: true }, { row: PACKAGE_GATEWAYS, record: 'ipfs', scheme: 'ipfs' }] as never as ReturnType<HostConfigInputs['installedSources']['rowsForHost']>
 /** The order of a profile that reads IPFS from the node (the node On, the gateways asked) or from public gateways (the node Off, the gateways On). */
 const orderReading = (source: 'node' | 'gateways'): readonly LoadRow[] => [...DEFAULT_LOAD_ORDER, { id: PACKAGE_NODE, mode: source === 'node' ? 'on' : 'off' }, { id: PACKAGE_GATEWAYS, mode: source === 'node' ? 'ask' : 'on' }]
 const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, swarmEndpoints: undefined, dnsOverHttps: undefined, ...extra })
@@ -38,7 +38,7 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
   // The rows of the IPFS package as the integrations that brought them describe them: one reads through a node on this computer, one reads gateways over the network.
   const NODE = 'https://a.example#t@a.node'
   const GATEWAYS = 'https://a.example#t@a.gateways'
-  const SOURCES = [{ row: NODE, record: 'ipfs', reachesNode: true as const }, { row: GATEWAYS, record: 'ipfs' }]
+  const SOURCES = [{ row: NODE, record: 'ipfs', scheme: 'ipfs', reachesNode: true as const }, { row: GATEWAYS, record: 'ipfs', scheme: 'ipfs' }]
   const rowsOf = (node: LoadRow['mode'], gateways: LoadRow['mode']): LoadRow[] => [...DEFAULT_LOAD_ORDER, { id: NODE, mode: node }, { id: GATEWAYS, mode: gateways }]
   const used = (seamValue: EthTestSeam | undefined, rows: readonly LoadRow[]): boolean => ipfsNodeRowUsed(effectiveLoadOrder(rows, seamValue), SOURCES)
 
@@ -58,6 +58,16 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
     expect(used(undefined, DEFAULT_LOAD_ORDER), 'the package is installed and its row is not in the order').toBe(false)
     expect(used(undefined, rowsOf('off', 'on')), 'the row is there, Off').toBe(false)
     expect(used(undefined, rowsOf('on', 'ask')), 'the row is there, On').toBe(true)
+  })
+
+  it('counts only the rows of the integration that serves IPFS\'s own scheme: another protocol\'s row for the record type turns the node neither on nor into the gateways\' reading', () => {
+    const OTHER = 'https://b.example#mynet@ipfs.local'
+    const other = [{ row: OTHER, record: 'ipfs', scheme: 'mynet', reachesNode: true as const }, { row: `${OTHER}2`, record: 'ipfs', scheme: 'mynet' }]
+    const rows = [...rowsOf('off', 'ask'), { id: OTHER, mode: 'on' as const }, { id: `${OTHER}2`, mode: 'on' as const }]
+    expect(ipfsNodeRowUsed(rows, [...SOURCES, ...other]), 'the package\'s node row is Off').toBe(false)
+    expect(ipfsGatewaysOn(rows, [...SOURCES, ...other]), 'the package\'s gateways row is only asked').toBe(false)
+    expect(ipfsNodeRowUsed(rowsOf('on', 'ask'), [...SOURCES, ...other]), 'the package\'s own row still counts').toBe(true)
+    expect(ipfsNodeRowUsed(rows, other), 'no row of the package is in the registry').toBe(false)
   })
 
   it('turns on a row an integration declares for public gateways in a test build, and leaves every other declared row and an ordinary build alone', () => {
@@ -261,6 +271,16 @@ describe('buildHostConfig', () => {
     let list = [{ kind: 'helios' as const }] as ReturnType<HostConfigInputs['ethProviders']>
     vi.mocked(recordHttpDirectFor).mockImplementation(async () => { list = [{ kind: 'node' as const, handle: 'n1', name: 'dRPC' }, { kind: 'helios' as const }]; return false })
     expect((await buildHostConfig({ ...inputs('node'), ethProviders: () => list })).ethProviders).toEqual([{ kind: 'node', handle: 'n1', name: 'dRPC' }, { kind: 'helios' }])
+  })
+
+  it('gives the host no node while the package\'s node row is Off, whatever another integration\'s row that reaches a node says', async () => {
+    const other = { row: 'https://other.example#mynet@ipfs.local', record: 'ipfs', scheme: 'mynet', reachesNode: true }
+    const config = await buildHostConfig({
+      ...inputs('gateways'),
+      loadOrder: () => [...orderReading('gateways'), { id: other.row, mode: 'on' }],
+      installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => [...PACKAGE_SOURCES, other] as never as ReturnType<HostConfigInputs['installedSources']['rowsForHost']> }
+    })
+    expect(config.ipfsNode).toBeUndefined()
   })
 
   it('gives the node while its row is Ask, and none while it is Off', async () => {

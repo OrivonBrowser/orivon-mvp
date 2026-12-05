@@ -117,13 +117,13 @@ const SPECS = {
   'web3.gnosisServers': { kind: 'enum', options: ['orivon', 'custom'], default: 'orivon', labels: { orivon: "Orivon's servers", custom: 'Your own servers' } },
   'web3.gnosisRpcs': { kind: 'text', default: '', maxLength: MAX_RPCS * (MAX_ADDRESS_LENGTH + 1), check: isRpcList },
   'web3.gnosisBeacon': { kind: 'text', default: '', maxLength: MAX_ADDRESS_LENGTH, check: isEmptyOrBeaconUrl },
-  // Whether the node may ask a lookup service, as well as the IPFS network, who holds a site. Applied at once; read only while the IPFS node row is not Off.
+  // An earlier version's setting that the IPFS package holds now. Nothing reads it but the package's carry, which moves a value the person set once at the first start and puts it back to its default; it stays in the table only so that carry can read it.
   'web3.ipfsLookupService': { kind: 'bool', default: true },
-  // The circuit relay the IPFS node holds a place on to publish a site kept on this computer, so a computer nobody can dial directly is reached through it. Empty is none, and then nothing is announced. Applied at once.
+  // An earlier version's setting that the IPFS package holds now. Nothing reads it but the package's carry, which moves a value the person set once at the first start and puts it back to its default; it stays in the table only so that carry can read it.
   'web3.ipfsPublishRelay': { kind: 'text', default: '', maxLength: MAX_RELAY_ADDRESS, check: isEmptyOrRelayAddress },
   // Whether the router is asked to forward one TCP port to this computer while a site is published, so visitors can dial the IPFS node directly. On by default, because publishing is already the person's yes; off, only a relay they name can reach the site. The router's mapping is removed when publishing stops and when Orivon quits. Applied at once.
   'web3.ipfsOpenPort': { kind: 'bool', default: true },
-  // Whether the IPFS node stays running while a site is published and announces and renews it, which costs a few hundred megabytes of traffic a day. Off stops the announcing and the renewing and forgets nothing: the keys, the pins and the records stay, and on again resumes. Applied at once.
+  // An earlier version's setting that the IPFS package holds now. Nothing reads it but the package's carry, which moves a value the person set once at the first start and puts it back to its default; it stays in the table only so that carry can read it.
   'web3.ipfsKeepAnnounced': { kind: 'bool', default: true },
   // Whether the Swarm node Orivon runs on this computer may start. Off stops it and a bzz:// address says Swarm is off. Applied at once.
   'web3.swarmNode': { kind: 'bool', default: true },

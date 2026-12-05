@@ -142,7 +142,8 @@ function offerWords (offer: SourceOffer, words: RowWords | undefined): string {
  */
 function installedOffer (says: RowSays, href: string, id: string, tunnelled: boolean): string {
   const exit = tunnelled ? ' This site is in the tunnel, so a source on the network would see the tunnel\'s exit address and not this computer\'s.' : ''
-  const lead = escapeHtml(`An integration you added, ${says.integration}, can load this site instead, so Orivon asks first. Nothing has been asked of it yet.${exit}`)
+  const whose = says.preinstalled === true ? 'An integration that came with Orivon' : 'An integration you added'
+  const lead = escapeHtml(`${whose}, ${says.integration}, can load this site instead, so Orivon asks first. Nothing has been asked of it yet.${exit}`)
   const said = `<p class="says">It says: <q>${escapeHtml(says.note)}</q></p>`
   const offered = says.offer === undefined ? '' : `<p class="says">It offers: <q>${escapeHtml(says.offer)}</q></p>`
   const hint = escapeHtml(`To load this way every time, set the row of ${says.integration} to On in ${LOAD_ORDER_PLACE.words}.`)

@@ -53,6 +53,8 @@ function rig (): Rig {
     now: () => 5_000_000,
     loadOrder: {
       rows: () => r.order,
+      // The rig's registry is its `order`, which holds the two IPFS rows under the ids an earlier build gave them: its answers are theirs.
+      nodeSources: () => ({ node: r.order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gateways: r.order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') }),
       useIpfsSource: (source) => { r.ipfsAsked.push(source); r.order = withIpfsSource(r.order, source); for (const listener of orderListeners) listener(); return true },
       onChange: (listener) => { orderListeners.add(listener); return () => { orderListeners.delete(listener) } }
     },
@@ -184,7 +186,8 @@ describe('moving a card\'s switch', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
     expect(source.view().cards[1]).toMatchObject({ on: true })
-    r.order = setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask')
+    // The rig's order holds the two rows under the earlier ids only once `withIpfsSource` puts them there: `setMode` leaves an id the order does not hold alone.
+    r.order = setMode(setMode(withIpfsSource(DEFAULT_LOAD_ORDER, 'node'), 'ipfs-node', 'off'), 'ipfs-gateways', 'ask')
     expect(source.view().cards[1]).toMatchObject({ on: false, note: expect.stringContaining('next IPFS row') as string })
     r.order = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
     expect(source.view().cards[1]).toMatchObject({ on: false, note: expect.stringContaining('public gateways') as string })
@@ -193,7 +196,7 @@ describe('moving a card\'s switch', () => {
   it('counts the node as in use while its row is Ask, so the card is on', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
-    r.order = setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask')
+    r.order = setMode(withIpfsSource(DEFAULT_LOAD_ORDER, 'node'), 'ipfs-node', 'ask')
     expect(source.view().cards[1]).toMatchObject({ on: true })
   })
 

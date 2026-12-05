@@ -28,6 +28,9 @@ export const NAME_SERVICES: readonly string[] = ['https://name.web3.storage']
 
 const patternOf = (origin: string): string => `${new URL(origin).hostname}:443`
 
+/** The lookup services the node may ask for who holds a site, by host name: `DELEGATED_ROUTERS` (`../node/config.ts`) names the addresses, and a unit holds the two lists together. */
+export const LOOKUP_SERVICE_HOSTS: readonly string[] = ['delegated-ipfs.dev', 'cid.contact']
+
 export const IPFS_DECLARATION: ProtocolIntegration = {
   type: 'protocol',
   id: IPFS_DECLARATION_ID,
@@ -47,7 +50,7 @@ export const IPFS_DECLARATION: ProtocolIntegration = {
       place: 'early',
       mode: 'on',
       source: "Orivon's IPFS node",
-      note: 'verified',
+      note: `verified; the IPFS peers, and the lookup services ${LOOKUP_SERVICE_HOSTS.join(' and ')} while you allow them, see which content you open`,
       offer: "Load from Orivon's IPFS node once"
     },
     {
@@ -56,7 +59,7 @@ export const IPFS_DECLARATION: ProtocolIntegration = {
       place: 'late',
       mode: 'ask',
       source: 'Public gateways',
-      note: 'verified; gateways see what you read',
+      note: 'verified; the gateways see which sites you open',
       offer: 'Load through public gateways once',
       yes: 'you loaded this page through public gateways after your node could not serve it',
       // Its reads go to the gateways over the route of the load and never to the node, so a website on a tunnel of its own may be read through it whatever the nodes do.

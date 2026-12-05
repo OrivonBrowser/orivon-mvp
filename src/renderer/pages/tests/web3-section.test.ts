@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { web3 } from '../settings/sections/web3.js'
 import { SettingsState } from '../settings/state.js'
-import { ipfsNodeNote, ipfsNodeInUse, loadOrderSummary } from '../shared/load-order-model.js'
+import { ipfsNodeInUse, loadOrderSummary } from '../shared/load-order-model.js'
 import { rowNameOf, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { OrivonInternal } from '../shared/bridge.js'
@@ -9,7 +9,6 @@ import type { SummaryRow } from '../shared/load-order-model.js'
 import type { Row } from '../settings/model.js'
 import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, NODE_ROW_ID as IPFS_NODE, withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
-const LINKABLE = 'Every site published from this browser is announced under one node identity, so they can be linked to each other.'
 const SUMMARY = 'Switched off. No .eth or .og name can be verified, so none loads.'
 
 function stateWith (status: { forcedOff: boolean } | null, chosen = true): SettingsState {
@@ -163,9 +162,9 @@ describe('the IPFS rows', () => {
     expect(loadOrderSummary(state.web3.loadOrder)).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server")
   })
 
-  it('sits just before the lookup switch', () => {
+  it('sits just before the node\'s state', () => {
     const ids = web3.rows.map((each) => each.id)
-    expect(ids.indexOf('web3-load-order')).toBe(ids.indexOf('web3-ipfs-lookup') - 1)
+    expect(ids.indexOf('web3-load-order')).toBe(ids.indexOf('web3-ipfs-node') - 1)
   })
 
   it('reads the order main last said, and counts no node as in use while no row that reaches one has been said', () => {
@@ -173,40 +172,6 @@ describe('the IPFS rows', () => {
     expect(ipfsNodeInUse(stateWith({ forcedOff: false }).web3.loadOrder)).toBe(false)
     expect(ipfsNodeInUse(withSource('node').web3.loadOrder)).toBe(true)
     expect(ipfsNodeInUse(withSource('gateways').web3.loadOrder)).toBe(false)
-  })
-
-  it('hides the lookup switch while the node row is Off', () => {
-    const state = withOrder(setMode(setMode(DEFAULT_WITH_IPFS, IPFS_NODE, 'off'), IPFS_GATEWAYS, 'ask'))
-    expect(row('web3-ipfs-lookup').visible?.(state)).toBe(false)
-  })
-
-  it('keeps the lookup switch while the node row is Ask, since the node runs', () => {
-    expect(row('web3-ipfs-lookup').visible?.(withOrder(setMode(DEFAULT_WITH_IPFS, IPFS_NODE, 'ask')))).toBe(true)
-  })
-
-  it('shows the lookup service switch only while the source is the node', () => {
-    const candidate = row('web3-ipfs-lookup')
-    expect(candidate.label).toBe('Use a lookup service to find IPFS sites faster')
-    expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('web3.ipfsLookupService')
-    expect(candidate.visible?.(withSource('node'))).toBe(true)
-    expect(candidate.visible?.(withSource('gateways'))).toBe(false)
-  })
-
-  it('says in a sentence what the lookup service learns', () => {
-    expect(row('web3-ipfs-lookup').help).toMatch(/learn which sites you look up/)
-  })
-
-  it('never tells the person that nobody else learns which sites the node opens', () => {
-    for (const lookupOn of [true, false]) {
-      expect(ipfsNodeNote(lookupOn)).toMatch(/^Verified\. Runs on this computer/)
-      expect(ipfsNodeNote(lookupOn)).not.toMatch(/nobody/i)
-      expect(ipfsNodeNote(lookupOn)).toMatch(/IPFS peers/)
-    }
-  })
-
-  it('names the lookup services in the node\'s note while they are asked, and only the peers once they are switched off', () => {
-    expect(ipfsNodeNote(true)).toMatch(/delegated-ipfs\.dev and cid\.contact/)
-    expect(ipfsNodeNote(false)).not.toMatch(/delegated-ipfs|cid\.contact|lookup service/)
   })
 
   it('shows the node\'s state only when main reports one, in the sentence main gives', () => {
@@ -217,25 +182,6 @@ describe('the IPFS rows', () => {
     expect(candidate.control.type === 'info' && candidate.control.text(state)).toBe('Not in use: a proxy is configured.')
   })
 
-  it('is a text box for the relay setting, shown while the node is in use and hidden otherwise', () => {
-    const candidate = row('web3-ipfs-relay')
-    expect(candidate.control.type === 'text' && candidate.control.key).toBe('web3.ipfsPublishRelay')
-    expect(candidate.visible?.(withSource('node'))).toBe(true)
-    expect(candidate.visible?.(withSource('gateways'))).toBe(false)
-  })
-
-  it('says a relay is optional, that visitors reach the site at this computer\'s own address by default, and what a relay can see', () => {
-    const help = row('web3-ipfs-relay').help ?? ''
-    expect(help).toMatch(/A relay is optional/)
-    expect(help).toMatch(/Visitors reach a site published here at this computer's own address/)
-    expect(help).toMatch(/the relay sees this computer's address and every visitor's traffic/)
-    expect(help).not.toMatch(/nothing is announced/)
-  })
-
-  it('says every site published from this browser can be linked, in the rows that publish', () => {
-    for (const id of ['web3-ipfs-keep-announced']) expect(row(id).help ?? '').toContain(LINKABLE)
-  })
-
   it('is a switch for opening a port for published sites, on by default and shown while the node is in use', () => {
     const candidate = row('web3-ipfs-open-port')
     expect(candidate.label).toBe('Open a port for published sites')
@@ -243,7 +189,7 @@ describe('the IPFS rows', () => {
     expect(candidate.visible?.(withSource('node'))).toBe(true)
     expect(candidate.visible?.(withSource('gateways'))).toBe(false)
     const ids = web3.rows.map((each) => each.id)
-    expect(ids.indexOf('web3-ipfs-open-port')).toBe(ids.indexOf('web3-ipfs-relay') + 1)
+    expect(ids.indexOf('web3-ipfs-open-port')).toBe(ids.indexOf('web3-ipfs-node') + 1)
   })
 
   it('says in the port switch\'s help that publishing was already the person\'s yes, what is asked of the router, and whose address is seen', () => {
@@ -255,35 +201,10 @@ describe('the IPFS rows', () => {
     expect(help).toMatch(/Nothing is asked while all of Orivon's traffic goes through the tunnel/)
   })
 
-  it('is a switch for keeping published sites announced, right after the port switch and shown as it is', () => {
-    const candidate = row('web3-ipfs-keep-announced')
-    expect(candidate.label).toBe('Keep published sites announced')
-    expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('web3.ipfsKeepAnnounced')
-    expect(candidate.visible?.(withSource('node'))).toBe(true)
-    expect(candidate.visible?.(withSource('gateways'))).toBe(false)
-    const ids = web3.rows.map((each) => each.id)
-    expect(ids.indexOf('web3-ipfs-keep-announced')).toBe(ids.indexOf('web3-ipfs-open-port') + 1)
-  })
-
-  it('says what keeping sites announced does, what it costs, what turning it off does and when a site is reachable', () => {
-    const help = row('web3-ipfs-keep-announced').help ?? ''
-    expect(help).toMatch(/keeps its IPFS node running while Orivon runs/)
-    expect(help).toMatch(/announces and renews/)
-    expect(help).toMatch(/about 180 MiB received a day for one published site/)
-    expect(help).toMatch(/hourly refresh of the node's list of peers/)
-    expect(help).toMatch(/a few MiB/)
-    expect(help).toMatch(/Off, nothing is announced or renewed/)
-    expect(help).toMatch(/unreachable and their names lapse within about two days/)
-    expect(help).toMatch(/Nothing is deleted, and turning it on again resumes/)
-    expect(help).toMatch(/reachable only while Orivon is running/)
-    expect(help).toMatch(/no secret store on this computer, a name lasts only until Orivon quits/)
-    expect(help).toMatch(/A change applies at once/)
-  })
-
   it('comes after the node\'s state and before the Swarm rows', () => {
     const ids = web3.rows.map((each) => each.id)
-    expect(ids.indexOf('web3-ipfs-relay')).toBe(ids.indexOf('web3-ipfs-node') + 1)
-    expect(ids.indexOf('web3-ipfs-relay')).toBeLessThan(ids.indexOf('web3-swarm-enabled'))
+    expect(ids.indexOf('web3-ipfs-open-port')).toBe(ids.indexOf('web3-ipfs-node') + 1)
+    expect(ids.indexOf('web3-ipfs-open-port')).toBeLessThan(ids.indexOf('web3-swarm-enabled'))
   })
 })
 

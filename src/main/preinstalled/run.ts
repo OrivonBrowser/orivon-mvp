@@ -12,7 +12,8 @@ import type { ListedSite } from './listed.js'
 import { MAX_PREINSTALL_TRIES } from './record.js'
 import type { PreinstallOutcome, PreinstallRecord } from './record.js'
 import type { PreinstalledSite } from './sites.js'
-import { checkSnapshot, originOf } from './snapshot.js'
+import { originOf } from '../integrations/install-entry-points.js'
+import { checkSnapshot } from './snapshot.js'
 
 const AREA = 'integration'
 

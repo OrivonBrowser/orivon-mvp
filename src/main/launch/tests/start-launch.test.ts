@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PACKAGE_PROGRAM, SOURCE_PROGRAM } from '../program-names.js'
 import { everywhereBeforeReady } from '../../settings/settings-file.js'
@@ -110,6 +110,31 @@ describe('a first start of a profile', () => {
     expect(named?.dir).toBe(given)
     expect(named?.madeDir).toBeUndefined()
     expect(run(fakeApp(true).app)?.madeDir).toBeUndefined()
+  })
+
+  it('takes a private directory it was given as the one path that was judged, and refuses what only a text makes one: a path through a link and back, the folder itself, or a link in its place', () => {
+    const given = join(tmp, 'orivon-private-abc123')
+    mkdirSync(given)
+    const elsewhere = mkdtempSync(join(home, 'elsewhere-'))
+    symlinkSync(elsewhere, join(given, 'x'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const text of [`${given}${sep}x${sep}..`, `${given}${sep}.`]) {
+      const { app, exit } = fakeApp(false)
+      expect(run(app, '--orivon-private', `--orivon-private-dir=${text}`), text).toBeNull()
+      expect(exit, text).toHaveBeenCalledWith(2)
+    }
+    const linked = join(tmp, 'orivon-private-abc124')
+    symlinkSync(elsewhere, linked)
+    const { app, exit, setPath } = fakeApp(false)
+    expect(run(app, '--orivon-private', `--orivon-private-dir=${linked}`)).toBeNull()
+    expect(exit).toHaveBeenCalledWith(2)
+    expect(setPath, 'nothing was pointed at it').not.toHaveBeenCalled()
+    expect(readdirSync(elsewhere), 'nothing was written where the link leads').toEqual([])
+
+    const trailing = fakeApp(false)
+    const runtime = run(trailing.app, '--orivon-private', `--orivon-private-dir=${given}${sep}`)
+    expect(runtime?.dir, 'the directory is used as the path that was judged').toBe(given)
+    expect(runtime?.launch).toMatchObject({ kind: 'private', dir: given })
   })
 
   it('held to Nym, knows it in its runtime and reads settings that already hold the tunnel, whether it made its directory or was given one', () => {

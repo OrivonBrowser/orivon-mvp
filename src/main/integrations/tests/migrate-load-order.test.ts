@@ -8,6 +8,8 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { carryAndMigrateLoadOrder, migrateLoadOrder } from '../migrate-load-order.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
+import { ipfsNodeRowUsed } from '../../verifier/host-config.js'
+import { rowSourcesOf } from '../../verifier/scheme-claims.js'
 import { installed, profile } from './support.js'
 import { installIpfsPacket, IPFS_CARRIES, IPFS_GATEWAYS_ROW as GATEWAYS, IPFS_NODE_ROW as NODE } from './ipfs-packet.test-helpers.js'
 
@@ -113,6 +115,56 @@ describe('the load order the settings file held', () => {
     const settings = settingsHolding(encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')))
     expect(migrate(refusing, settings)).toBe('refused')
     expect(settings.dropped()).toBe(false)
+  })
+
+  describe('when the packet of the rows the file names is added after the order was brought in', () => {
+    /** What a profile that chose public gateways holds: the node Off, the gateways On. */
+    const GATEWAYS_CHOSEN = 'owner:on ipfs-node:off swarm-node:on ipfs-gateways:on https:on http:off'
+    const modeOf = (service: IntegrationsService, id: string): LoadRow['mode'] | undefined => loadOrderOf(service.entries()).find((row) => row.id === id)?.mode
+    const nodeUsed = (service: IntegrationsService): boolean => ipfsNodeRowUsed(loadOrderOf(service.entries()), rowSourcesOf(service))
+
+    it('keeps the modes the file gave and gives them to the rows as they arrive, so the node row is never On and the node never used', () => {
+      const service = start(profile())
+      expect(service.carryModes(IPFS_CARRIES), 'the packet has not been added').toBe(0)
+      const settings = settingsHolding(GATEWAYS_CHOSEN)
+      expect(migrate(service, settings)).toBe('migrated')
+      expect(settings.dropped(), 'the registry holds the choice, so the file need not').toBe(true)
+      const seen: Array<{ readonly node: string | undefined, readonly used: boolean }> = []
+      service.onChange(() => { seen.push({ node: modeOf(service, NODE), used: nodeUsed(service) }) })
+      installIpfsPacket(service)
+      expect(seen.length, 'the registry told its listeners of the packet').toBeGreaterThan(0)
+      expect(seen.filter((each) => each.node === 'on' || each.used), 'no reader saw the node row On or the node in use').toEqual([])
+      expect([modeOf(service, NODE), modeOf(service, GATEWAYS)]).toEqual(['off', 'on'])
+      expect(nodeUsed(service)).toBe(false)
+    })
+
+    it('keeps them across a start in which the packet did not arrive', () => {
+      const dir = profile()
+      const first = start(dir)
+      first.carryModes(IPFS_CARRIES)
+      expect(migrate(first, settingsHolding(GATEWAYS_CHOSEN))).toBe('migrated')
+      const next = start(dir)
+      expect(next.carryModes(IPFS_CARRIES), 'the packet has not been added at this start either').toBe(0)
+      installIpfsPacket(next)
+      expect([modeOf(next, NODE), modeOf(next, GATEWAYS)]).toEqual(['off', 'on'])
+      expect(nodeUsed(next)).toBe(false)
+    })
+
+    it('gives the file\'s mode and not the one an earlier build kept for the same row', () => {
+      const service = start(profile())
+      service.carryModes(IPFS_CARRIES)
+      expect(service.keepEarlierModes([{ carry: { from: 'ipfs-node', to: NODE }, mode: 'on' }])).toBe(true)
+      expect(migrate(service, settingsHolding(GATEWAYS_CHOSEN))).toBe('migrated')
+      installIpfsPacket(service)
+      expect(modeOf(service, NODE)).toBe('off')
+    })
+
+    it('keeps nothing in a private window, which never reads the file', () => {
+      const dir = profile()
+      const privateWindow = start(dir, true)
+      expect(privateWindow.keepEarlierModes([{ carry: { from: 'ipfs-node', to: NODE }, mode: 'off' }])).toBe(false)
+      expect(migrate(privateWindow, settingsHolding(GATEWAYS_CHOSEN))).toBe('private-session')
+    })
   })
 
   it('reads nothing in a private window, whose copy of the registry already holds the order of the profile', () => {

@@ -1,16 +1,9 @@
 // A pre-installed site's files, checked against what the build vouches for: the files are read from the packet store (`./store.ts`) and kept in the
 // browser for `filesFetch` to serve to the loader as the site would serve them (`../shipped-bundle/files-fetch.ts`).
 import { DDOC_PATH } from '../../loader/ddoc-declaration.js'
-import { installAddress } from '../integrations/install-entry-points.js'
+import { originOf } from '../integrations/install-entry-points.js'
 import { listedFiles } from '../shipped-bundle/listed-files.js'
 import type { PreinstalledSite } from './sites.js'
-
-/** The origin a listed site is added from, or why its address is none. */
-export function originOf (site: Pick<PreinstalledSite, 'address'>): string {
-  const parsed = installAddress(site.address)
-  if (!parsed.ok) throw new Error(`${site.address} is not the address of a site`)
-  return parsed.address.replace(/\/$/, '')
-}
 
 /**
  * The files of `site` the browser serves, by canonical path: the files its manifest lists, which the bundle hash covers, and the site's hash tree when it

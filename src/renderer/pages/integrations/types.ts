@@ -62,6 +62,8 @@ export interface IntegrationRow {
   readonly engine?: true
   readonly site?: string
   readonly endpoint?: string
+  /** The integration's own words for loading through the row, as its declaration gave them. */
+  readonly rowNote?: string
   readonly state: EntryState
   readonly order: number
   readonly isDefault: boolean

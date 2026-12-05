@@ -18,7 +18,8 @@ import type { PacketListing } from '../shipped-bundle/packet.js'
 import { embeddedPackets } from './embedded.js'
 import { PREINSTALLED_SITES } from './sites.js'
 import type { PreinstalledSite } from './sites.js'
-import { checkSnapshot, originOf } from './snapshot.js'
+import { originOf } from '../integrations/install-entry-points.js'
+import { checkSnapshot } from './snapshot.js'
 import { PACKETS_DIR, readPacketFolder, siteStore } from './store.js'
 import type { EmbeddedPacket } from './store.js'
 
@@ -111,6 +112,19 @@ export function rowCarriesOf (packets: readonly PacketListing[] = PREINSTALLED_P
       return []
     }
   })
+}
+
+/** The origins the build's packets are added from: an integration of one of them came with the browser, and any other the person added. */
+export function preinstalledOrigins (packets: readonly PacketListing[] = PREINSTALLED_PACKETS): ReadonlySet<string> {
+  const origins = new Set<string>()
+  for (const packet of packets) {
+    try {
+      origins.add(originOf(packet))
+    } catch {
+      // An address no site can have is refused where the packet is tried; it names no origin.
+    }
+  }
+  return origins
 }
 
 function compiled (): Listed {

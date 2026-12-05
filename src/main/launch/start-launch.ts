@@ -6,7 +6,7 @@
 // could not be moved.
 import { existsSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { join } from 'node:path'
 import type { App } from 'electron'
 import { parseLaunch, switchesOf } from './launch-context.js'
 import { SOURCE_PROGRAM } from './program-names.js'
@@ -14,7 +14,7 @@ import type { Launch } from './launch-context.js'
 import { launchData, requestFromArgv } from './launch-request.js'
 import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
 import { copyPrivateIntegrations } from './private-integrations.js'
-import { createPrivateDir, isPrivateDirName, markPrivate } from './private-session.js'
+import { createPrivateDir, markPrivate, privateDirAt } from './private-session.js'
 import { ProfileStore } from './profile-store.js'
 import type { PeerSource } from './peer-spawn.js'
 
@@ -30,7 +30,7 @@ export interface Runtime {
   readonly profileId: string
   /** The private directory this process made for itself, which nothing else will remove when it ends. Absent when another browser made it or this is a profile. */
   readonly madeDir?: string
-  /** The profile directory whose allowed extensions this private process still has to copy into its own, before its subsystems start (`copyPrivateExtensions`, which `index.ts` awaits). Absent when another browser made the directory and already copied them. */
+  /** The profile directory whose allowed extensions and package preference files this private process still has to copy into its own, before its subsystems start (`copyPrivateExtensions` and `copyPackagePreferences`, which `index.ts` runs): this file runs before the packages' listings are loaded. Absent when another browser made the directory and already copied them. */
   readonly extensionsFrom?: string
   /** The switches of this launch that a process it starts must have too, or it would look for its data somewhere else. */
   readonly inherit: readonly string[]
@@ -83,11 +83,12 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
     dir = launch.dir
     profileId = launch.id
   } else if (launch.kind === 'private') {
-    // The directory of a private session is deleted when it ends, so one named on a command line must be one this browser made.
-    if (launch.dir !== null && (dirname(resolve(launch.dir)) !== resolve(tmp) || !isPrivateDirName(basename(launch.dir)) || !existsSync(launch.dir))) {
-      return fail('that is not the directory of a private session')
-    }
-    if (launch.dir === null) {
+    // The directory of a private session is deleted when it ends, so one named on a command line must be one this browser made: judged by what is on disk at that place, and used from here on as the path that was
+    // judged, never as the text said it.
+    const given = launch.dir === null ? null : privateDirAt(launch.dir, tmp)
+    if (given === undefined) return fail('that is not the directory of a private session')
+    if (given !== null) launched = { ...launch, dir: given }
+    if (given === null) {
       try {
         madeDir = createPrivateDir(home, home, tmp, launch.tunnel)
         copyPrivateIntegrations(home, madeDir)
@@ -98,12 +99,12 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
     } else if (launch.tunnel === 'nym') {
       // The opener wrote this already; written again so that what this process reads first holds whatever the flag says.
       try {
-        forceSettingsFile(join(launch.dir, 'settings.json'), NYM_HELD_SETTINGS)
+        forceSettingsFile(join(given, 'settings.json'), NYM_HELD_SETTINGS)
       } catch (error) {
         return fail(`the private session could not be held to its tunnel: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
-    dir = launch.dir ?? madeDir ?? home
+    dir = given ?? madeDir ?? home
     profileId = 'private'
     markPrivate(dir, process.pid)
   }

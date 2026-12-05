@@ -13,6 +13,8 @@ export interface RowSays {
   readonly note: string
   /** The button the integration worded, when it did. */
   readonly offer?: string
+  /** Whether the integration is one the build comes with: a surface says so instead of calling it the person's. */
+  readonly preinstalled?: true
 }
 
 /** The words of the installed row `id`, or undefined for a built-in row, a row no integration worded and an id no integration brought. */
@@ -20,7 +22,7 @@ export function installedSaysOf (id: string, installed: InstalledRows | undefine
   if (installed === undefined || Object.hasOwn(ROW_WORDS, id) || !Object.hasOwn(installed, id)) return undefined
   const own = installed[id]
   if (own?.note === undefined) return undefined
-  return { integration: integrationLabel({ name: own.name, ...(own.site === undefined ? {} : { site: own.site }) }), note: own.note, ...(own.offer === undefined ? {} : { offer: own.offer }) }
+  return { integration: integrationLabel({ name: own.name, ...(own.site === undefined ? {} : { site: own.site }) }), note: own.note, ...(own.offer === undefined ? {} : { offer: own.offer }), ...(own.preinstalled === true ? { preinstalled: true as const } : {}) }
 }
 
 /** Why a site is loaded through row `id` after the person said yes to it for one load: a built-in row's own words, the browser's generic line, or an installed integration's words attributed to it and quoted. */

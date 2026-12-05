@@ -39,6 +39,7 @@ import { HistoryService } from '../history/history-service.js'
 import { NullHistoryStore } from '../history/history-store.js'
 import { openHistory } from '../history/open-history.js'
 import { ProfilesService } from '../launch/profiles-service.js'
+import { preferenceFilesOf } from '../install/integration-install-subsystem.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { openVault } from '../passwords/open-vault.js'
 import { createPasswordCode } from '../passwords/password-code.js'
@@ -229,7 +230,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     kiosk,
     passwords: openVault({ path: join(userDataPath, 'passwords.json'), isPrivate: runtime.isPrivate, storage: devPasswordStorage() ?? safeStorage }),
     passwordCode: createPasswordCode(() => ctx.standards?.router),
-    profiles: new ProfilesService(runtime, undefined, kiosk),
+    profiles: new ProfilesService(runtime, undefined, kiosk, preferenceFilesOf),
     searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate, seedsFile: join(currentDefaultProfileDir(), 'site-engines.json') }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,

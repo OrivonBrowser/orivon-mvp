@@ -72,17 +72,14 @@ it('lists the eight rows in the default order, each with its mode, the HTTP row 
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('tells who learns what the IPFS node fetches: the lookup services too while they are asked, the peers alone once the setting is off', async () => {
+it('tells who learns what the IPFS package\'s rows fetch, in the words the package gave them: the lookup services too under the node, the gateways under theirs', async () => {
   const { app, page } = await openTable()
   try {
-    const note = page.locator(`${ROWS}[data-id="${IPFS_NODE}"] .lo-note`)
-    const withServices = 'Verified. Runs on this computer; the IPFS peers and the lookup services delegated-ipfs.dev and cid.contact see which content you open'
-    expect(await note.locator('.lo-note-text').textContent()).toBe(withServices)
-    expect(await note.getAttribute('title')).toBe(withServices)
-    await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (d: string, c: unknown) => Promise<unknown> } }).orivonInternal.request('settings', { type: 'set', key: 'web3.ipfsLookupService', value: false }))
-    const peersOnly = 'Verified. Runs on this computer; the IPFS peers it asks see which content you open'
-    expect(await waitFor(async () => (await note.locator('.lo-note-text').textContent()) === peersOnly)).toBe(true)
-    expect(await note.getAttribute('title')).toBe(peersOnly)
+    const node = page.locator(`${ROWS}[data-id="${IPFS_NODE}"] .lo-note`)
+    const withServices = 'Brought by ipfs.orivon.eth, which says: "verified; the IPFS peers, and the lookup services delegated-ipfs.dev and cid.contact while you allow them, see which content you open"'
+    expect(await node.locator('.lo-note-text').textContent()).toBe(withServices)
+    expect(await node.getAttribute('title')).toBe(withServices)
+    expect(await page.locator(`${ROWS}[data-id="${IPFS_GATEWAYS}"] .lo-note-text`).textContent()).toBe('Brought by ipfs.orivon.eth, which says: "verified; the gateways see which sites you open"')
     expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

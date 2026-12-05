@@ -23,7 +23,7 @@ import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { PREINSTALLED_PACKETS } from '../../src/packages/preinstalled.js'
 import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
-import { originOf } from '../../src/main/preinstalled/snapshot.js'
+import { originOf } from '../../src/main/integrations/install-entry-points.js'
 import { listFixtureSite, packageNameOf, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
 
 const SITE = 'fixturens-resolver.eth'
