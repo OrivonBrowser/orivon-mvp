@@ -35,9 +35,9 @@ describe('installedHostSpec over a row and a record that hold different declarat
 
   it('has no host after a write of the record has lifted the stop that held it in memory', () => {
     const { grants, spec } = mixed()
-    grants.forceStopped(principal)
+    grants.forceStopped(principal, 'new-publisher')
     expect(grants.stopped().has(principal)).toBe(true)
-    // An entry switch writes the record again, which clears a stop held only in memory.
+    // An entry switch writes the record again, which clears a publisher's stop held only in memory.
     grants.put(grantFor(update, ORIGIN, { bundleHash: HASH, grantedAt: 4 }))
     expect(grants.stopped().has(principal)).toBe(false)
     expect(spec()).toBeNull()
