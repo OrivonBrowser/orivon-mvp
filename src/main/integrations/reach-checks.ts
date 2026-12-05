@@ -6,7 +6,7 @@
 // (the pages of a type of `TAB_PAGE_TYPES` and the answers it provides to a group for which `answerReachesTab` holds), and any principal but the browser may call
 // a group it provides (`answersOthers`), so it can put what it knows into an answer. What a code can carry out through the browser's own codes is the list of `CHANNEL_WORDS`.
 // A declaration that opens no connection of its own may use the wallet's codes, each use confirmed on a sheet as a site's is; one that passes data on is also refused the
-// uses that give it knowledge it holds with no sheet per call (`standingKnowledge`). A code the browser holds no definition of fails closed: what it reaches is not known.
+// uses that give it knowledge it holds with no sheet per call, and the signing groups (`standingKnowledge`). A code the browser holds no definition of fails closed: what it reaches is not known.
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { NETWORK_CAPABILITIES } from '../../contracts/index.js'
 import type { Integration, StandardCode } from '../../contracts/index.js'
@@ -56,17 +56,19 @@ export function answersOthers (declaration: Integration, view: Pick<StandardRegi
 }
 
 /**
- * The uses refused to a declaration that passes data on and declares no network of its own: those that give it knowledge it would hold with no sheet per call, which
- * it could put into an answer. A group of the `addresses` section of a code Orivon ships (the person's address), any group of a Crypto a third party defines, and a code
- * the browser holds no definition of. What the person confirms on every call stays allowed (the `account` and `payments` sections), and so does a group the
- * browser answers itself that pays from the calling site's address (the plan of storage transactions): the sheet names the integration, and a site
- * holds the same power. A declaration that declares a network is refused every code that reaches keys instead.
+ * The uses refused to a declaration that passes data on and declares no network of its own: those that give it knowledge it could put into an answer, or that the person
+ * could confirm only without seeing the sites an answer reaches. A group of the `addresses` section of a code Orivon ships (the person's address), any group of a Crypto a third
+ * party defines, any group of the `account` section (what a signature or a decryption reveals, such as the address, reaches every site the integration answers later, and
+ * the sheet names the integration or the one site that called, never those), and a code the browser holds no definition of. The `payments` section stays allowed, each
+ * payment confirmed on a sheet, and so does a group the browser answers itself that pays from the calling site's address (the plan of storage transactions, which the browser
+ * pays only for a call a site started). A declaration that declares a network is refused every code that reaches keys instead.
  */
 function standingKnowledge (type: Integration['type'], uses: readonly PlannedUse[], view: Pick<StandardRegistryView, 'lookup'>): readonly UseRefusal[] {
   return uses.flatMap((use): UseRefusal[] => {
     if (!use.defined) return [{ code: use.code, refusal: unknownReach(type, use.code) }]
     const holdsAddress = use.official ? use.groups.some((group) => group.section === 'addresses') : view.lookup(use.code)?.kind === 'crypto'
-    return holdsAddress ? [{ code: use.code, refusal: egressKeys(type, use.code) }] : []
+    const signs = use.groups.some((group) => group.section === 'account')
+    return holdsAddress || signs ? [{ code: use.code, refusal: egressKeys(type, use.code) }] : []
   })
 }
 

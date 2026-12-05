@@ -468,6 +468,21 @@ describe('an integration whose answers other principals may call', () => {
     expect(refusedFor(price('ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1'))).toEqual([])
   })
 
+  it('is refused a group of the account section, and keeps the plan of storage and the payments: no signing group reaches a declaration that answers others', () => {
+    expect(refusedFor(price('SIGNER_0_1@bisq.eth'))).toEqual(['egress-keys'])
+    expect(checkDeclaration(price('SIGNER_0_1@bisq.eth'), CTX).find((refusal) => refusal.code === 'egress-keys')?.words).toBe('A network node cannot use your keys or payments (SIGNER_0_1@bisq.eth).')
+    expect(refusedFor(price('ETH_0_1_PLAN'))).toEqual([])
+    expect(refusedFor(price('PAY_0_1@bisq.eth'))).toEqual([])
+  })
+
+  it('is refused a profile of the wallet\'s own code that signs, as a group of a third party\'s', () => {
+    const eth = OFFICIAL_MODULES.find((module) => module.code === 'ETH_0_1') as StandardModule
+    const signOnly = { ...eth, profiles: { ...eth.profiles, SIGN: ['sign'] } } as unknown as StandardModule
+    const context = { standards: { view: createStandardRegistry([...OFFICIAL_MODULES.filter((module) => module.code !== 'ETH_0_1'), signOnly]).asView() } }
+    expect(codesOf(price('ETH_0_1_SIGN'), context).filter((code) => code === 'egress-keys')).toEqual(['egress-keys'])
+    expect(codesOf(price('ETH_0_1_PLAN'), context)).not.toContain('egress-keys')
+  })
+
   it('is refused every key code once it also declares a network kind', () => {
     const connects = { net: { https: { connect: ['relay.example:443'] } } }
     for (const code of ['ETH_0_1_PLAN', 'SIGN_0_1@bisq.eth', 'PAY_0_1@bisq.eth']) expect(refusedFor({ ...price(code), capabilities: connects } as Integration), code).toEqual(['egress-keys'])
