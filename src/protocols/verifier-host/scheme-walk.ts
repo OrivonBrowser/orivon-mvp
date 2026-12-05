@@ -9,11 +9,13 @@ import { LOADING_LABEL, WAITING_WORDS } from '../registry.js'
 import { rowNameOf } from '../resolution/load-order.js'
 import type { InstalledRows } from '../resolution/load-order.js'
 import { openStep } from '../resolution/progress.js'
+import type { MountedSite, ServedFrom } from '../resolution/providers.js'
 import { ResolutionError, SourceOffered, mostSpecificFailure, sourceOffered } from '../resolution/records.js'
 import type { NameRecord, RecordType } from '../resolution/records.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
 import { planWalk, subDeadlineMs } from '../resolution/walk.js'
 import type { SchemeClaim } from '../scheme-claims.js'
+import { checkAddressReport } from '../../standards/record-identity.js'
 import { clipMessage } from './protocol.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
 import { NoIntegrationNow, OpensOnlyFrom } from './scheme-answerer.js'
@@ -46,6 +48,17 @@ const askedAs = (source: SchemeRowSource, claim: SchemeClaim): SchemeClaim => ({
 
 /** Whether a failure leaves the next row worth asking: only a source that could not serve, or one that sent what failed its check, as a name's walk goes on after. */
 const cured = (error: ResolutionError): boolean => error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault)
+
+/**
+ * What the walk says of the page `row` served for the typed address `name`: checked, by that row, when the row's protocol declares the record type its identity (`checksIdentity`: it hashes every
+ * block of such content itself) and the identity it reported is the one the address names. That is the row's word and no more, so it is named on the answer (`ServedFrom.checkedBy`) and what it is
+ * rated at limits what the page shows. A row that reported no identity, or another one, or is not marked as checking, leaves the page not checked: nothing here is said then.
+ */
+function checkedAs (site: MountedSite, row: string, name: string, type: RecordType, installed: InstalledRows): ServedFrom | undefined {
+  if (!Object.hasOwn(installed, row) || installed[row]?.checksIdentity !== true) return undefined
+  const report = checkAddressReport(type, name, site.root)
+  return report.ok && report.fixed ? { checks: 'verified', checkedBy: { id: row, name: rowNameOf(row, installed) } } : undefined
+}
 
 /**
  * `base`, with a website's typed address of a scheme whose protocol brought rows read through them (`through`). A scheme with no such rows is asked as before, as the scheme's own claim,
@@ -103,7 +116,11 @@ export function throughRows ({ config, claimOf, answerer }: RowMountDeps, base: 
         const budget = subDeadlineMs(walk.deadlineAt - Date.now(), left)
         const timed = deadlineSignal(signal ?? new AbortController().signal, budget)
         try {
-          return await unlessAborted(answerer.mount(scheme, name, partition, timed.signal, progress, scope, tunnel ?? 'direct', via), timed.timeout)
+          const mounted = await unlessAborted(answerer.mount(scheme, name, partition, timed.signal, progress, scope, tunnel ?? 'direct', via), timed.timeout)
+          // Never the integration's own word: whatever a mount carried is dropped, and only what the walk found is said.
+          const { servedFrom: _own, ...site } = mounted
+          const checked = checkedAs(mounted, step.row, name, claim.identity as RecordType, installed)
+          return checked === undefined ? site : { ...site, servedFrom: checked }
         } catch (error) {
           // The integration is off for the scheme, or the scheme opens only from another place: what the claim says, not what a row did, so no other row is asked and the page is the claim's own.
           if (signal?.aborted === true || error instanceof NoIntegrationNow || error instanceof OpensOnlyFrom) throw error

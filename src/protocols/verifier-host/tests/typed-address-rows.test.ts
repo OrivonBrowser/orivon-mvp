@@ -5,6 +5,7 @@
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { LOADED_UNDER_HEADER } from '../../../loader/fetch/content-root.js'
 import { GATEWAYS_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { moveRow } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
@@ -57,6 +58,16 @@ async function get (host: RunningHost, tunnel: TunnelRoute | undefined, headers:
       let body = ''
       res.on('data', (chunk: Buffer) => { body += chunk.toString() })
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
+    }).on('error', reject).end()
+  })
+}
+
+/** The word the answer to a typed page's document says its load was: `checked` only for bytes checked against hashes the address gave. */
+async function loadedUnder (host: RunningHost, headers: Record<string, string> = DOCUMENT): Promise<string | undefined> {
+  return await new Promise((resolve, reject) => {
+    request({ host: '127.0.0.1', port: host.port, path: '/', servername: TYPED, rejectUnauthorized: false, headers: { host: TYPED, 'x-orivon-partition': `https://${TYPED}`, ...headers } }, (res) => {
+      res.resume()
+      res.on('end', () => { resolve(res.headers[LOADED_UNDER_HEADER] as string | undefined) })
     }).on('error', reject).end()
   })
 }
@@ -130,6 +141,13 @@ describe('a website\'s typed address, with the person\'s rows', () => {
     expect(reader.calls).toContain('gateways:canonical')
     expect(reader.calls).toContain('gateways:read')
     expect(reader.calls.some((call) => call.startsWith('typed:'))).toBe(false)
+  })
+})
+
+describe('what a typed address read through the person\'s rows says of its bytes', () => {
+  it('is checked when the reader, which hashes every block against the address, served it', async () => {
+    const { host } = await started(ipfsOrder('off', 'on'))
+    expect(await loadedUnder(host)).toBe('checked')
   })
 })
 
