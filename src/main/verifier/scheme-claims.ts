@@ -150,12 +150,19 @@ export function protocolEntryOf (sources: readonly ClaimSource[], handle: string
   return registryRowOf(sources, handle, scheme).entry
 }
 
-/** The row a protocol brought that `handle` stands for in `scheme`, when a registry holds it and the protocol that reads it is on and not revoked. */
+/**
+ * The row a protocol brought that `handle` stands for in `scheme`, when a registry holds it, the protocol that reads it is on and not revoked, and the row itself is not Off. The handle
+ * names the row and the code that reads it and never the person's mode for it, so a host that was told of the row while it was on still holds the handle after the person switched it Off:
+ * main answers that handle for nobody, whatever the host's own walk does, so nothing the row's integration holds is asked for a row the person turned off. A row on Ask is answered:
+ * the person is asked before the walk reaches it, and a yes is a load of it.
+ */
 function declaredRow (sources: readonly ClaimSource[], handle: string, scheme: string): ClaimedRow | undefined {
   for (const source of sources) {
     const entries = source.entries()
     for (const found of claimedRows(entries, source.revocationOf)) {
-      if (found.scheme === scheme && rowHandleFor(source, entries, found) === handle) return found
+      if (found.scheme !== scheme || rowHandleFor(source, entries, found) !== handle) continue
+      if (entries.some((entry) => entry.id === found.row && entry.key === found.record && entry.state === 'off')) continue
+      return found
     }
   }
   return undefined
