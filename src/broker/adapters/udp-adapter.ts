@@ -14,7 +14,7 @@ import { LIMITS } from '../../contracts/index.js'
 import type { BoundUdpSocket, SendOutcome } from '../broker-contracts.js'
 import type { PortRange } from '../policy/bind.js'
 import { bindAddressFor } from '../policy/bind-scope.js'
-import { fail } from '../errors.js'
+import { fail, noFreePort } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { countPorts, portAt, randomStart } from './port-pick.js'
 
@@ -199,7 +199,7 @@ export async function bindUdp (
     await closeSocket(socket)
     // 'limit', not 'unreachable': every port the grant covers is taken, which
     // is a resource exhaustion the app can act on, not an unreachable peer.
-    throw fail('limit', 'no free port in the granted range', undefined, errnoCode(lastError))
+    throw noFreePort(errnoCode(lastError))
   }
 
   const address = socket.address()

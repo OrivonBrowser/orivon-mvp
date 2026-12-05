@@ -143,7 +143,7 @@ describe('the loopback rule of a host instance', () => {
     for (const instance of [broker.netOn({ loopbackGate: () => true }), broker.netOn({ routeFor: () => undefined, loopbackGate: () => true })]) {
       const socket = await instance.udpBind(APP, { port: 0, scope: 'local' })
       for (const address of hosts) expect(await socket.send({ data: new Uint8Array([1]), address, port: OWN_PORT, family: 'IPv4' }), address).toEqual({ sent: false, code: 'denied' })
-      expect((await rejection(instance.udpBind(APP, { port: OWN_PORT, scope: 'local' }))).code).toBe('denied')
+      expect((await rejection(instance.udpBind(APP, { port: OWN_PORT, scope: 'local' }))).code).toBe('limit')
     }
     expect(send).not.toHaveBeenCalled()
   })

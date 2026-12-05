@@ -16,7 +16,7 @@ import { bindAddressFor } from '../policy/bind-scope.js'
 import { countPorts, portAt, randomStart } from './port-pick.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import type { Resolver } from '../policy/connect.js'
-import { fail, isOrivonErrorLike } from '../errors.js'
+import { fail, isOrivonErrorLike, noFreePort } from '../errors.js'
 import type { BindScope, LookupAddress } from '../../contracts/index.js'
 import { socketReadable, socketWritable } from './socket-streams.js'
 import { raceAddresses } from './staggered-dial.js'
@@ -313,7 +313,7 @@ export async function bindTcpServer (
     // 'limit', not 'unreachable': every port the grant covers is taken,
     // which is a resource exhaustion the app can act on -- matching
     // bindUdp's own reasoning for the UDP sibling of this failure.
-    throw fail('limit', 'no free port in the granted range', undefined, errnoCode(lastError))
+    throw noFreePort(errnoCode(lastError))
   }
 
   const address = server.address()

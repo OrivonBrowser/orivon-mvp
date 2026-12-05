@@ -1,13 +1,18 @@
+import { createServer } from 'node:net'
+import { createSocket } from 'node:dgram'
 import { describe, expect, it, vi } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
 import { APP, baseDeps, manifestWith, okListenedSecureServer, okListenedServer } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
+import { bindTcpServer } from '../adapters/node-adapters.js'
+import { bindUdp } from '../adapters/udp-adapter.js'
 import { ownLoopbackPortCheck } from '../transport/own-loopback-ports.js'
 
 // A port an installed integration's declaration lists for its page's listeners is held for that integration, a listener as much as a connection or a
 // socket: any other principal that holds `tcp.listen` on a range with that port is refused it, so it cannot take the place of the listener main and the
-// integration's own page reach on that port. The ports around it, and the integration's own bind, are not affected.
+// integration's own page reach on that port. The ports around it, and the integration's own bind, are not affected. The refusal is the answer of a port
+// something else holds (`limit`, `EADDRINUSE`), never one that says a port is held for an integration.
 
 const NODE = 'integration:https://nodes.example#node'
 const PEER = 'integration:https://other.example#thing'
@@ -33,8 +38,8 @@ describe('a port an integration declares is listened on by that integration alon
     const broker = await holders({ listen, listenSecure })
 
     for (const scope of ['local', 'network'] as const) {
-      expect((await rejection(broker.net.listen(holder, { port: DECLARED, scope }))).code).toBe('denied')
-      expect((await rejection(broker.net.listenSecure(holder, { port: DECLARED, scope, ...TLS }))).code).toBe('denied')
+      expect((await rejection(broker.net.listen(holder, { port: DECLARED, scope }))).code).toBe('limit')
+      expect((await rejection(broker.net.listenSecure(holder, { port: DECLARED, scope, ...TLS }))).code).toBe('limit')
     }
     expect(listen).not.toHaveBeenCalled()
     expect(listenSecure).not.toHaveBeenCalled()
@@ -60,7 +65,7 @@ describe('a port an integration declares is listened on by that integration alon
 
     await broker.net.listen(PEER, { port: DECLARED, scope: 'local' })
     held.add(DECLARED)
-    expect((await rejection(broker.net.listen(PEER, { port: DECLARED, scope: 'local' }))).code).toBe('denied')
+    expect((await rejection(broker.net.listen(PEER, { port: DECLARED, scope: 'local' }))).code).toBe('limit')
     expect(listen).toHaveBeenCalledTimes(1)
   })
 })
@@ -81,8 +86,8 @@ describe('a listener that asks for any port is not left on a port an integration
       const listenSecure = vi.fn(async () => okListenedSecureServer({ localPort: DECLARED, destroy: secureDestroy }))
       const broker = await holders({ listen, listenSecure })
 
-      expect((await rejection(broker.net.listen(holder, { port: 0, scope }))).code).toBe('denied')
-      expect((await rejection(broker.net.listenSecure(holder, { port: 0, scope, ...TLS }))).code).toBe('denied')
+      expect((await rejection(broker.net.listen(holder, { port: 0, scope }))).code).toBe('limit')
+      expect((await rejection(broker.net.listenSecure(holder, { port: 0, scope, ...TLS }))).code).toBe('limit')
       expect(destroy, 'the listener the pick opened is closed').toHaveBeenCalledTimes(1)
       expect(secureDestroy).toHaveBeenCalledTimes(1)
     }
@@ -99,19 +104,39 @@ describe('a listener that asks for any port is not left on a port an integration
     const destroy = vi.fn()
     const broker = await holders({ listen: landing(destroy) })
     const host = broker.netOn({})
-    expect((await rejection(host.listen(PEER, { port: 0, scope: 'local' }))).code).toBe('denied')
+    expect((await rejection(host.listen(PEER, { port: 0, scope: 'local' }))).code).toBe('limit')
     expect(destroy).toHaveBeenCalledTimes(1)
   })
 })
 
-// A refusal because a port is held says what a refusal of a port the grant does not cover says, so a caller that holds a range cannot read from it which ports
-// installed integrations declare.
-describe('a refusal of a held port reads as any other refusal of a bind', () => {
+// A caller that holds a range can learn from a denied bind inside it only that the port is held, so a held port is answered as an operating system answers a port
+// something else listens on: the code, the words and the platform code of the real answer, which no refusal of a grant shares. A caller then cannot tell the
+// ports installed integrations declare from ports another program holds.
+describe('a refusal of a held port reads as a port in use', () => {
   const OUTSIDE = 25_000
 
-  it('has the code and the words of a port the grant does not cover, named or landed on, plain or secure', async () => {
+  /** What binding a port a real listener holds answers: the one shape a held port must have. */
+  async function realAnswer (): Promise<{ readonly port: number, readonly tcp: Error & { code?: string, platformCode?: string }, readonly udp: Error & { code?: string, platformCode?: string } }> {
+    const holder = createServer()
+    await new Promise<void>((resolve) => { holder.listen(0, '127.0.0.1', resolve) })
+    const port = (holder.address() as { port: number }).port
+    const datagrams = createSocket('udp4')
+    await new Promise<void>((resolve) => { datagrams.bind(port, '127.0.0.1', resolve) })
+    try {
+      const tcp = await bindTcpServer([{ lo: port, hi: port }], new AbortController().signal, 'local').then(() => undefined, (error: unknown) => error as Error)
+      const udp = await bindUdp([{ lo: port, hi: port }], new AbortController().signal, 'local').then(() => undefined, (error: unknown) => error as Error)
+      return { port, tcp: tcp as never, udp: udp as never }
+    } finally {
+      datagrams.close()
+      await new Promise<void>((resolve) => { holder.close(() => resolve()) })
+    }
+  }
+
+  it('has the code, the words and the platform code of the answer a real program holding the port gets, named or landed on, plain or secure', async () => {
+    const real = await realAnswer()
+    expect(real.tcp.code, 'a port a program holds is a limit').toBe('limit')
+    expect(real.tcp.platformCode).toBe('EADDRINUSE')
     const broker = await holders({ listen: landing(), listenSecure: vi.fn(async () => okListenedSecureServer({ localPort: DECLARED })) })
-    const plain = await rejection(broker.net.listen(PEER, { port: OUTSIDE, scope: 'local' }))
     const refusals = [
       await rejection(broker.net.listen(PEER, { port: DECLARED, scope: 'local' })),
       await rejection(broker.net.listen(PEER, { port: 0, scope: 'local' })),
@@ -119,9 +144,28 @@ describe('a refusal of a held port reads as any other refusal of a bind', () => 
       await rejection(broker.net.listenSecure(PEER, { port: 0, scope: 'local', ...TLS }))
     ]
     for (const refusal of refusals) {
-      expect(refusal.code).toBe(plain.code)
-      expect(refusal.message).toBe(plain.message)
+      expect(refusal.code).toBe(real.tcp.code)
+      expect(refusal.message).toBe(real.tcp.message)
+      expect(refusal.platformCode).toBe(real.tcp.platformCode)
     }
+  })
+
+  it('answers a datagram socket bind as it answers a datagram port a real program holds', async () => {
+    const real = await realAnswer()
+    const world = createBroker(baseDeps({ ownLoopbackPort: () => true, bind: vi.fn() }))
+    world.registerApp(APP, manifestWith({ net: { udp: { bind: { local: [String(real.port)] } } } }))
+    await world.grant(APP, 'udp.bind.local', [String(real.port)])
+    const refusal = await rejection(world.net.udpBind(APP, { port: real.port, scope: 'local' }))
+    expect(refusal.code).toBe(real.udp.code)
+    expect(refusal.message).toBe(real.udp.message)
+    expect(refusal.platformCode).toBe(real.udp.platformCode)
+  })
+
+  it('still refuses a port the grant does not cover as denied, with no platform code, so only a port the caller may bind can read as in use', async () => {
+    const broker = await holders({ listen: landing() })
+    const outside = await rejection(broker.net.listen(PEER, { port: OUTSIDE, scope: 'local' }))
+    expect(outside.code).toBe('denied')
+    expect(outside.platformCode).toBeUndefined()
   })
 })
 

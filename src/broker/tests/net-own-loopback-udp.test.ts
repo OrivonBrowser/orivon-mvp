@@ -62,17 +62,17 @@ describe('orivon.net.udpBind keeps apps off Orivon\'s own loopback ports', () =>
     expect((await broker.net.udpBind(APP, { port: OWN_PORT, scope: 'local' })).localPort).toEqual(expect.any(Number))
     bind.mockClear()
     const refusing = await brokerWith({ bind, ownLoopbackPort })
-    expect((await rejection(refusing.net.udpBind(APP, { port: OWN_PORT, scope: 'local' }))).code).toBe('denied')
+    expect((await rejection(refusing.net.udpBind(APP, { port: OWN_PORT, scope: 'local' }))).code).toBe('limit')
     expect(bind).not.toHaveBeenCalled()
     await refusing.net.udpBind(APP, { port: OTHER_PORT, scope: 'local' })
     expect(bind).toHaveBeenCalledTimes(1)
   })
 
-  it('refuses a held port in the words a port the grant does not cover is refused in', async () => {
+  it('refuses a held port as a port in use, with the platform code of one, and a port the grant does not cover as denied', async () => {
     const refusing = await brokerWith({ bind: async () => okUdpSocket(), ownLoopbackPort })
     const outside = await rejection(refusing.net.udpBind(APP, { port: 19_000, scope: 'local' }))
     const held = await rejection(refusing.net.udpBind(APP, { port: OWN_PORT, scope: 'local' }))
-    expect(held.code).toBe(outside.code)
-    expect(held.message).toBe(outside.message)
+    expect(outside.code).toBe('denied')
+    expect(held).toMatchObject({ code: 'limit', message: 'no free port in the granted range', platformCode: 'EADDRINUSE' })
   })
 })
