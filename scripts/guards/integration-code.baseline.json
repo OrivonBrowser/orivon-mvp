@@ -501,7 +501,7 @@
     "src/wallet/compat/sats-connect.ts": 18,
     "src/wallet/crypto.ts": 2,
     "src/wallet/policy/connect-policy.ts": 1,
-    "src/wallet/policy/sign-screening.ts": 11,
+    "src/wallet/policy/sign-screening.ts": 9,
     "src/wallet/sign-payloads/btc.ts": 2,
     "src/wallet/sign-payloads/digest.ts": 4,
     "src/wallet/sign-payloads/eth-address.ts": 2,
