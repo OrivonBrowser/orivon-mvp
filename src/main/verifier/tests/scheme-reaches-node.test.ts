@@ -8,6 +8,8 @@ import { accepted, installed, seeded } from '../../../integrations/tests/fixture
 import { ProtocolAddresses } from '../../../protocols/address.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { acceptedRowSources } from '../../../protocols/verifier-host/scheme-row-source.js'
+import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
+import { ipfsGatewaysOn, ipfsNodeRowUsed } from '../host-config.js'
 import { followSchemeClaims, rowSourcesOf } from '../scheme-claims.js'
 
 const ROW = { record: 'ipfs', id: 'main', mode: 'on', source: 'Mynet', note: 'verified' } as const
@@ -66,6 +68,14 @@ describe('the rows and claims of a protocol whose declaration reaches a node', (
     const rows = rowSourcesOf(sourceOf(entriesOf({ ...reader({ net: { https: { connect: ['gateway.example:443'] } } }), loadRows: [ROW, { record: 'ipfs', id: 'servers', note: 'verified', networkOnly: true }] } as unknown as Integration)))
     expect(rows).toHaveLength(2)
     for (const row of rows) expect(row).not.toHaveProperty('reachesNode')
+  })
+
+  it('turn the IPFS node on for no one: the row of a protocol that serves another scheme is read in that scheme, so it never counts as Orivon\'s node being used', () => {
+    const rows = rowSourcesOf(sourceOf(entriesOf(reader({ net: { tcp: { connect: ['localhost:24451'] } } }))))
+    expect(rows[0]).toMatchObject({ record: 'ipfs', scheme: 'mynet', reachesNode: true })
+    const order = [...DEFAULT_LOAD_ORDER, { id: rows[0]?.row ?? '', mode: 'on' as const }]
+    expect(ipfsNodeRowUsed(order, rows)).toBe(false)
+    expect(ipfsGatewaysOn(order, rows)).toBe(false)
   })
 
   it('drop a mark that is not exactly true when the host checks the rows again', () => {

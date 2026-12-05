@@ -85,19 +85,28 @@ function keyScopeSaltOf (stored: Pick<VerifierStore, 'keyScopeSalt'>): { readonl
   }
 }
 
+type RowFacts = Pick<SchemeRowSource, 'row' | 'record' | 'scheme' | 'reachesNode'>
+
+/**
+ * Whether the row reads the record type in the scheme the record type is addressed in (the scheme of its own name). A protocol that serves another scheme and lists a row of the
+ * record type reads it for its own scheme's addresses, so what it reaches says nothing of the integration that serves the record type's own.
+ */
+const readsOwnScheme = (source: Pick<SchemeRowSource, 'record' | 'scheme'>): boolean => source.scheme === source.record
+
 /**
  * Whether IPFS may be read from the node Orivon runs: the order holds a row that reads IPFS through a node on this computer, and one of them is not Off. `sources` are
- * the rows the integrations brought that say which of them reach a node. An order with no such row reads nothing from the node: the integration that brings the row is not in
- * the registry yet (or was removed), and a person's Off for the row it replaces must not be undone by its absence.
+ * the rows the integrations brought that say which of them reach a node; only a row of the integration that serves IPFS's own scheme counts, so no other integration's row
+ * turns the node on. An order with no such row reads nothing from the node: the integration that brings the row is not in the registry yet (or was removed), and a person's
+ * Off for the row it replaces must not be undone by its absence.
  */
-export function ipfsNodeRowUsed (rows: readonly LoadRow[], sources: readonly Pick<SchemeRowSource, 'row' | 'record' | 'reachesNode'>[]): boolean {
-  const nodeRows = new Set(sources.filter((source) => source.record === 'ipfs' && source.reachesNode === true).map((source) => source.row))
+export function ipfsNodeRowUsed (rows: readonly LoadRow[], sources: readonly RowFacts[]): boolean {
+  const nodeRows = new Set(sources.filter((source) => source.record === 'ipfs' && readsOwnScheme(source) && source.reachesNode === true).map((source) => source.row))
   return rows.some((row) => nodeRows.has(row.id) && row.mode !== 'off')
 }
 
-/** Whether a row that reads IPFS only over the network (public gateways) is On: the person has said yes to reading through them. */
-export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly Pick<SchemeRowSource, 'row' | 'record' | 'reachesNode'>[]): boolean {
-  const networkRows = new Set(sources.filter((source) => source.record === 'ipfs' && source.reachesNode !== true).map((source) => source.row))
+/** Whether a row that reads IPFS only over the network (public gateways) is On: the person has said yes to reading through them. Counted as `ipfsNodeRowUsed` counts. */
+export function ipfsGatewaysOn (rows: readonly LoadRow[], sources: readonly RowFacts[]): boolean {
+  const networkRows = new Set(sources.filter((source) => source.record === 'ipfs' && readsOwnScheme(source) && source.reachesNode !== true).map((source) => source.row))
   return rows.some((row) => networkRows.has(row.id) && row.mode === 'on')
 }
 

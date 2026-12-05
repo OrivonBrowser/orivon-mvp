@@ -32,7 +32,7 @@ export interface VerifierViewInputs {
   /** The order the host loads by (a test seam's conversion applied). */
   readonly loadOrder: () => readonly LoadRow[]
   /** The rows integrations brought, which say which of them read IPFS through a node on this computer. */
-  readonly rowSources: () => readonly Pick<SchemeRowSource, 'row' | 'record' | 'reachesNode'>[]
+  readonly rowSources: () => readonly Pick<SchemeRowSource, 'row' | 'record' | 'scheme' | 'reachesNode'>[]
   readonly ipfsLookupService: () => boolean
 }
 

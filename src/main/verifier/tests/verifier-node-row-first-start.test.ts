@@ -70,7 +70,7 @@ async function launch () {
 
 
 const NODE = 'https://ipfs.example#ipfs@ipfs.node'
-const SOURCES: readonly SchemeRowSource[] = [{ row: NODE, record: 'ipfs', reachesNode: true } as never]
+const SOURCES: readonly SchemeRowSource[] = [{ row: NODE, record: 'ipfs', scheme: 'ipfs', reachesNode: true } as never]
 /** The order an earlier build's file gave, once the node's old id is dropped: nothing in it names the node, or only the old word does. */
 const EARLIER_NODE_OFF: readonly LoadRow[] = [...DEFAULT_LOAD_ORDER, { id: 'ipfs-node', mode: 'off' }]
 const withNode = (mode: LoadRow['mode']): readonly LoadRow[] => [...DEFAULT_LOAD_ORDER, { id: NODE, mode }]
@@ -130,6 +130,14 @@ describe('the IPFS node on the first start after an update', () => {
     const launched = await launchWith(() => DEFAULT_LOAD_ORDER, () => [])
     expect(nodeOf(0)).toBeUndefined()
     expect(launched.ipfsNodeState()).toMatchObject({ state: 'off' })
+  })
+
+  it('configures no node and lets none run while the person\'s node row is Off and another integration\'s row for the same record reaches a node and is On', async () => {
+    const other = { row: 'https://other.example#mynet@ipfs.local', record: 'ipfs', scheme: 'mynet', reachesNode: true } as never as SchemeRowSource
+    const launched = await launchWith(() => [...withNode('off'), { id: other.row, mode: 'on' }], () => [...SOURCES, other])
+    expect(started(0), 'the host started').toBeDefined()
+    expect(nodeOf(0)).toBeUndefined()
+    expect(launched.ipfsNodeState()).toMatchObject({ state: 'off', reason: expect.stringContaining(LOAD_ORDER_PLACE.words) as string })
   })
 
   it('gives the host the node once a row that reaches it is in the order and is not Off', async () => {
