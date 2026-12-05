@@ -31,7 +31,7 @@ interface Options {
 async function summaryOf (fixture: WalletFixture, options: Options = {}) {
   const service = options.accounts === undefined
     ? fixture.service
-    : createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => options.accounts ?? [], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
+    : createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => options.accounts ?? [], triage: fixture.triage, kindOf: () => undefined, installed: fixture.installed, events: createWalletEvents() })
   const sources = vi.fn(async () => options.sources === undefined ? await service.sources() : options.sources(await service.sources()))
   const peeked: Array<Pick<BalanceQuery, 'accountKey' | 'network'>> = []
   const read = vi.fn(async (query: BalanceQuery) => { void query; return options.snapshot ?? PENDING })

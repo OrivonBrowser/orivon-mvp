@@ -77,7 +77,7 @@ describe('replacing the Crypto of a coin', () => {
   it('replaces on the second button, leaves the old one idle and the other coins alone', async () => {
     const bitcoin: Integration = { type: 'crypto', id: 'test-bitcoin', name: 'Test Bitcoin', codes: ['BTC_0_1'] }
     const { replace, ask, set, stateOf } = setup()
-    set(seeded(...cryptoSource(), installed(nostr, 'NOSTR_0_1'), installed(bitcoin, 'BTC_0_1')))
+    set(seeded(...cryptoSource(), OWN_NOSTR, installed(nostr, 'NOSTR_0_1'), installed(bitcoin, 'BTC_0_1')))
     const bitcoinRow = { id: `${ORIGIN}#test-bitcoin`, key: 'BTC_0_1' }
     expect(await replace.use(bitcoinRow, ask)).toEqual({ ok: true })
     expect(await replace.use(ROW, ask)).toEqual({ ok: true })

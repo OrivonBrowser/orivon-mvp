@@ -129,12 +129,14 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const triage = createTriageStore({ log: () => {} })
   const events = createWalletEvents()
   const registry = createStandardRegistry(OFFICIAL_MODULES)
+  /** The Cryptos and lists an Account is placed against, as the wallet reads them from the installed integrations. */
+  const installed = async (): Promise<{ cryptos: ReturnType<typeof ethTestCryptoOffer>[], lists: typeof TEST_LISTS }> => ({ cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer(), nostrTestCryptoOffer()], lists: TEST_LISTS })
   const service = createWalletService({
     entries: () => integrations.entries(),
     accounts: () => [{ entryId: FIXTURE_ACCOUNT_ID, provider: account }],
     triage,
     kindOf: (code) => registry.asView().lookup(code)?.kind,
-    installed: async () => ({ cryptos: [ethTestCryptoOffer(), btcTestCryptoOffer(), nostrTestCryptoOffer()], lists: TEST_LISTS }),
+    installed,
     events
   })
 
@@ -273,7 +275,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     return router.forBroker.call(routed, abandoned)
   }
 
-  return { accountId, addAccount, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, voices, codes, said, struck, log, reply, netCalls, call, flow, wallet, core, series, grant, logs }
+  return { accountId, addAccount, account, operate, cipher, signerJobs, integrations, triage, installed, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, voices, codes, said, struck, log, reply, netCalls, call, flow, wallet, core, series, grant, logs }
 }
 
 export type WalletFixture = Awaited<ReturnType<typeof walletFixture>>
