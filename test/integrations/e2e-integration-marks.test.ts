@@ -15,6 +15,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { describeBuiltIns, entryPath, openIntegrations, redraw } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { ETHFS_ROW } from '../support/load-order-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { seedFixture } from '../support/extensions-fixtures.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
@@ -128,7 +129,7 @@ it('draws on each row of the Loading table the mark its provider gave the source
     expect((await marksIn(row('http')))[0]?.name).toBe(`Integration level 1 (Web2), judged by ${PROVIDER_NAME} · Warning: malware (${PROVIDER_NAME})`)
 
     // A source nobody judged says so, as every other list does; the owner's own record is a row of the table like the rest.
-    expect((await marksIn(row('ethfs')))[0]).toMatchObject({ text: 'Web?', name: NO_JUDGEMENT, warned: false })
+    expect((await marksIn(row(ETHFS_ROW)))[0]).toMatchObject({ text: 'Web?', name: NO_JUDGEMENT, warned: false })
     expect(await wearing('owner')).toBe('Web?')
 
     // Every source wears one, the place of a record type no source gathers wears none, and a mark never covers the mode beside it.
