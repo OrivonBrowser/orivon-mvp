@@ -1,41 +1,38 @@
-// How a report reads how the changes of where a name points ended, without importing the code that makes them: src/main/names/ fills the reader once,
-// when the ENS resolver is installed. Before that, and in a unit test, nothing was changed. Counts only: a name, an address, a value or a transaction has
-// no place in a report. Beside how a change ended it reads what the judgement of the name found, in fixed words and as counts.
+// How a report reads the calls that change the names a name system holds, without importing the code that makes them: the wallet's name-call sheet (`../wallet/name-call-sheet.ts`)
+// counts each declared call it reads, once, as it reads it. Counts only: a name, an address, a value, a contract or a transaction has no place in a report. The words belong to what
+// the browser itself sees of a call (how its reading ended, what the node showed), never to a name system: the report says how many were asked and how each was judged, and the
+// answering integration's own account of what it did is its own.
 
-/** How a change ended: as the site is answered, or the stage it could not get past. */
+/** How the browser's reading of a declared name call ended. */
 export const NAME_CHANGE_OUTCOMES = [
-  'sent', 'seen', 'declined', 'not-manager', 'no-resolver', 'failed',
-  /** The site asked for something that is no name, or no value of the three kinds. */
-  'invalid',
-  /** The name's resolver or owner could not be judged, so nothing was asked of the person. */
-  'unjudged',
-  /** A read of the chain, or the broadcast, could not be made. */
-  'unreachable',
-  /** The wallet could not ask for the signature, or gave back what was not asked. */
-  'wallet',
-  /** The call ended before the person answered, or before the change was sent. */
-  'stopped'
+  /** Every provider the person uses confirmed the declaration and the code is the checked one: the sheet words the call. */
+  'read',
+  /** The contract's code is not the code the providers confirmed the declaration of: the sheet says so as a danger. */
+  'changed',
+  /** The node could not be asked for the code, so the declaration is not read. */
+  'unread',
+  /** A provider the person uses has not confirmed the declaration, or is still asked, or is silent. */
+  'dormant',
+  /** The call is refused before anyone is asked (value sent, not canonical, a name outside the namespace, an answerer elsewhere), or the reader cannot word it. */
+  'not-read'
 ] as const
 
 export type NameChangeOutcome = typeof NAME_CHANGE_OUTCOMES[number]
 
 export type NameChanges = Readonly<Record<NameChangeOutcome, number>>
 
-const NONE: NameChanges = Object.fromEntries(NAME_CHANGE_OUTCOMES.map((outcome) => [outcome, 0])) as NameChanges
+const zeroChanges = (): NameChanges => Object.fromEntries(NAME_CHANGE_OUTCOMES.map((outcome) => [outcome, 0])) as NameChanges
 
-let reader: () => NameChanges = () => NONE
+let changes: Record<NameChangeOutcome, number> = { ...zeroChanges() }
 
-export function setNameChangeReader (next: typeof reader): void {
-  reader = next
+/** Counts one call whose reading ended as `outcome`. */
+export function countNameChange (outcome: NameChangeOutcome): void {
+  changes[outcome] += 1
 }
 
-/** The changes' ends as of now, for the `browser` block of a report. It never throws: a report that cannot read them is still a report. */
+/** The endings as of now, for the `browser` block of a report: a copy, in the order above. */
 export function nameChangeReading (): NameChanges {
-  try {
-    return reader()
-  } catch {
-    return NONE
-  }
+  return { ...changes }
 }
 
 /** The reading restated outcome by outcome: a reader that knows more cannot put it in a report. */
@@ -43,20 +40,16 @@ export function nameChangesStated (reading: NameChanges): NameChanges {
   return Object.fromEntries(NAME_CHANGE_OUTCOMES.map((outcome) => [outcome, reading[outcome]])) as NameChanges
 }
 
-/** What the judgement of a name found, as fixed words in groups: the report counts each word and never a name behind it. */
+/** What the reading of a call found, as fixed words in groups: the report counts each word and never a name behind it. */
 export const NAME_JUDGEMENTS = {
-  /** Which registry named the owner. */
-  registry: ['v1', 'v2'],
-  /** Whether the owner's entry is the name's own or an ancestor's. */
-  entry: ['own', 'ancestor'],
-  /** The shape of the resolver's setter: the name written out (ENSv2 resolvers) or its node. */
-  setter: ['name', 'node'],
-  /** Whether the name's registry named the resolver or a composite resolver handed the name to it, as the ENSv1 mirror does. */
-  resolver: ['direct', 'mirrored'],
-  /** The change would end the name's other records: the resolver says it has none of its own, or does not say. */
-  records: ['inherited', 'unknown'],
-  /** Why a name was not judged. */
-  unjudged: ['owner', 'resolver-not-found', 'resolver-not-judged', 'resolver-not-read', 'v2-refuses']
+  /** How the answer to the declared read stands, for a call that was read: none declared, none made, or made and proven or not. */
+  now: ['proven', 'unproven', 'unread', 'none'],
+  /** What the answering integration said, when it made the call, of the name's other records: they are kept, the name has records of its own, or it did not say. Counted for a call that sets a record. */
+  records: ['inherited', 'set', 'unknown'],
+  /** For a signed call that sets or clears a record the browser can spell: whether the node was seen answering the new record before the browser stopped looking, or not seen yet (the names were left uncached). */
+  landed: ['seen', 'not-seen-yet'],
+  /** Why a call was not read. */
+  unread: ['unconfirmed', 'pending', 'some-silent', 'code-changed', 'implementation-changed', 'code-unread', 'value-sent', 'not-canonical', 'name-outside', 'name-unreadable', 'answerer-elsewhere']
 } as const
 
 export type NameJudgementGroup = keyof typeof NAME_JUDGEMENTS
@@ -68,19 +61,23 @@ export function noJudgements (): NameJudgements {
   return Object.fromEntries(Object.entries(NAME_JUDGEMENTS).map(([group, words]) => [group, Object.fromEntries(words.map((word) => [word, 0]))])) as unknown as NameJudgements
 }
 
-let judgementReader: () => NameJudgements = noJudgements
+let judgements: Record<string, Record<string, number>> = noJudgements() as unknown as Record<string, Record<string, number>>
 
-export function setNameJudgementReader (next: typeof judgementReader): void {
-  judgementReader = next
+/** Counts one call's finding `word` in `group`. */
+export function countNameJudgement<G extends NameJudgementGroup> (group: G, word: NameJudgementWord<G>): void {
+  const counts = judgements[group]
+  if (counts !== undefined) counts[word] = (counts[word] ?? 0) + 1
 }
 
-/** The judgements as of now, for the `browser` block of a report. It never throws. */
+/** The findings as of now, for the `browser` block of a report: a copy. */
 export function nameJudgementReading (): NameJudgements {
-  try {
-    return judgementReader()
-  } catch {
-    return noJudgements()
-  }
+  return nameJudgementsStated(judgements as unknown as NameJudgements)
+}
+
+/** Sets every count back to zero: a test starts from nothing. */
+export function resetNameCalls (): void {
+  changes = { ...zeroChanges() }
+  judgements = noJudgements() as unknown as Record<string, Record<string, number>>
 }
 
 /** The reading restated group by group and word by word: a reader that knows more cannot put it in a report. */

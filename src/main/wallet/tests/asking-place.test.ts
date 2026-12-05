@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
-import { integrationPrincipal, NAMES_PRINCIPAL, type Principal } from '../../../broker/policy/principal.js'
+import { ETHFS_PRINCIPAL, integrationPrincipal, type Principal } from '../../../broker/policy/principal.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ethOnTheIntegrationPath, noNamesOnThePath } from '../../integrations/tests/ens-row.test-helpers.js'
 import type { ServedParties } from '../../standards/standard-router.js'
 import { askingFor, isOwnSend, originOf, payerOf, placeOf, rootOf } from '../asking-place.js'
 import type { PlaceDeps } from '../asking-place.js'
@@ -110,7 +111,9 @@ describe('the spelling of the site the sheet names', () => {
   const score = async (): Promise<{ level: 3 }> => ({ level: 3 })
   const learnIpfs = (): void => { BUILTIN_ADDRESSES.learnSchemes(() => 'ipfs') }
 
-  afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined) })
+  // A `.eth` name is one the verifier serves once a resolver of `.eth` is on the integration path, as the registry puts it there in a running browser.
+  beforeEach(ethOnTheIntegrationPath)
+  afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined); noNamesOnThePath() })
 
   it('is the address the person reads in the address bar, while the place keeps the origin every grant and decision is made under', async () => {
     learnIpfs()
@@ -146,7 +149,7 @@ describe('how the sheet names the agent that comes with the browser', () => {
   it('names it by its name and that it comes with Orivon, whether it is anchored or the chain\'s root, and never by the origin it is served from', async () => {
     const anchored = await askingFor(placeOf({ caller: AGENT }, deps()), { caller: AGENT }, score)
     expect(anchored.asker).toEqual({ kind: 'internal', label: 'Orivon AI agent (comes with Orivon)' })
-    const chain = { caller: NAMES_PRINCIPAL, onBehalfOf: AGENT }
+    const chain = { caller: ETHFS_PRINCIPAL, onBehalfOf: AGENT }
     const worked = await askingFor(placeOf(chain, deps()), chain, score)
     expect(worked.asker).toEqual({ kind: 'internal', label: 'Orivon AI agent (comes with Orivon)' })
     expect(JSON.stringify([anchored, worked])).not.toContain('orivon.invalid')

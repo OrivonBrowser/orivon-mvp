@@ -4,6 +4,7 @@
 import { vi } from 'vitest'
 import { SigningLog } from '../signing-log.js'
 import { SignerService } from '../../../protocols/account-signer/service.js'
+import type { OtherRecordsWord } from '../../../contracts/index.js'
 import type { SignerJob } from '../../../protocols/account-signer/protocol.js'
 import { NOT_RATED } from '../../../trust/operation-mix.js'
 import type { ProviderFunctions } from '../../../trust/operation-explain.js'
@@ -27,7 +28,6 @@ import type { WalletProvidersDeps } from '../code-providers.js'
 import type { InstalledCryptos } from '../installed-cryptos.js'
 import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
-import type { NameChangeBook } from '../name-change-book.js'
 import type { SendBook } from '../send-book.js'
 import type { NameCalls } from '../name-call-context.js'
 import { createNetReads } from '../net-reads.js'
@@ -86,6 +86,10 @@ export interface ShownNotice {
 
 export interface CallOptions {
   readonly caller?: string
+  /** What the integration that makes the call says of a name's other records (`UseOptions.otherRecords`). */
+  readonly otherRecords?: OtherRecordsWord
+  /** The names the chain that asked carries (`UseCall.names`). */
+  readonly names?: readonly string[]
   readonly onBehalfOf?: string
   /** The tab the page that called is in; none for a call no page started. */
   readonly tab?: FakeTab | undefined
@@ -97,8 +101,6 @@ export interface CallOptions {
 export interface FixtureOptions {
   /** The door a site's transaction takes its nonce through; the build's own when left out. */
   readonly nonces?: SiteNonces
-  /** The name changes the browser is making, for the names caller's one transaction each; left out, the names caller signs nothing. */
-  readonly nameChanges?: NameChangeBook
   /** The sends the wallet's own page is making, for the one signature each asks; left out, an own send signs nothing. */
   readonly sends?: SendBook
   /** What the sheet reads of a call to a contract a name system declared; left out, such a call reads as any unknown call. */
@@ -241,7 +243,6 @@ export async function walletFixture (options: FixtureOptions = {}) {
     flow,
     log: (message) => { logs.push(message) },
     ...(options.nonces === undefined ? {} : { nonces: options.nonces }),
-    ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges }),
     ...(options.sends === undefined ? {} : { sends: options.sends }),
     ...(options.nameCalls === undefined ? {} : { nameCalls: options.nameCalls }),
     ...(options.cryptos === undefined ? {} : { cryptos: options.cryptos }),
@@ -265,6 +266,8 @@ export async function walletFixture (options: FixtureOptions = {}) {
       fn,
       args: [...args],
       ...(onBehalfOf === undefined ? {} : { onBehalfOf }),
+      ...(options.otherRecords === undefined ? {} : { otherRecords: options.otherRecords }),
+      ...(options.names === undefined ? {} : { names: options.names }),
       ...(tab === undefined ? {} : { page: { contents: () => tab, stillOn: (origin: string) => tab.alive && tab.origin === origin }, sender: tab.id }),
       ...(tab === undefined && sender !== undefined ? { sender } : {})
     }

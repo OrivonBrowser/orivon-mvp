@@ -8,7 +8,7 @@ import { usesFactsOf } from '../uses-facts.js'
 import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
 import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID } from '../builtins/network-nodes.js'
-import { ENS_ID } from '../builtins/name-resolution.js'
+import { ENS_PACKET_ROW_ID as ENS_ID, ensPacketRow } from './ens-packet-row.test-helpers.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../packages/nodes/integration/declaration.js'
@@ -71,8 +71,8 @@ function world (): World {
     nym: { state: 'idle' },
     providers: new Set(),
     account: { status: 'working' },
-    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// and eth:// integrations with the rows they declare, the THORNode node and the Boltz node).
-    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), thornodeNode(), boltzNode()),
+    // The rows a profile holds after its first start: what the browser ships, and the rows its packets add (the web3:// and eth:// integrations with the rows they declare, the `.eth` resolver, the THORNode node and the Boltz node).
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN, { row: { record: 'web3' } }), installed(ETHFS_DECLARATION, ETHFS_SCHEME, ETHFS_ORIGIN), installed(ETHFS_DECLARATION, ETHFS_RECORD, ETHFS_ORIGIN, { row: { record: ETHFS_RECORD } }), ensPacketRow(), thornodeNode(), boltzNode()),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),

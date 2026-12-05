@@ -70,7 +70,7 @@ it('one site brings a node, a source, a score provider and a name resolver; they
     const store = await startArwStore({ [STORE_ID]: { '/index.html': enc(page('journey stored page')) } })
     const targetId = await identifierOf(target)
     const secondId = await identifierOf(second)
-    const provider = providerTree(`cid:${secondId}`, 3, SECOND_NAME)
+    const provider = await providerTree(`cid:${secondId}`, 3, SECOND_NAME)
     const providerId = await identifierOf(provider)
     const journey = await withDeclaredTree(journeySiteFiles({
       store: `http://127.0.0.1:${String(store.port)}`,

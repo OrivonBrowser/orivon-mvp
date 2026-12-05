@@ -8,7 +8,7 @@ import type { SubsystemContext } from '../registry.js'
 import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { paymentsTestNetwork } from '../verifier/test-seam.js'
-import { lightClientSwitchedOff } from '../verifier/verifier-subsystem.js'
+import { lightClientSwitchedOff, verifierNameForget } from '../verifier/verifier-subsystem.js'
 import type { LinkPayer } from '../wallet/bitcoin-link-plan.js'
 import { installWalletCodes } from '../wallet/install-wallet-codes.js'
 import { shellPlaces } from '../wallet/shell-places.js'
@@ -19,6 +19,11 @@ import { createShellPaymentSheet } from './install-payment-sheet.js'
 import { createLinkPayer } from './pay-link.js'
 import { providePaymentsEnvironment } from './payments-subsystem.js'
 
+/** How long the verifier host has to drop what it kept of a name whose record was changed. */
+const NAME_FORGET_MS = 10_000
+/** Asks the verifier host to drop its cached walk and the mount of a name's site; a host that is gone has nothing kept. */
+const forgottenByTheHost = (name: string): void => { verifierNameForget(name, NAME_FORGET_MS).catch(() => undefined) }
+
 /** Installs them, and answers what opens a `bitcoin:` link (the payment sheet), or undefined while the wallet does not run. */
 export function installWalletPayments (ctx: SubsystemContext, shell: ShellServices): BuiltinLinkHandler | undefined {
   const wallet = walletServices()
@@ -26,7 +31,7 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
   let payLink: LinkPayer | undefined
   // `window.webln.sendPayment` pays through the same gate and sheet, which are made below.
   let weblnPayments: WeblnHandler | undefined
-  const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, payLink: async (from, request) => payLink === undefined ? { kind: 'refused', why: 'failed' } : await payLink(from, request), webln: async (origin, request, tools) => weblnPayments === undefined ? { ok: false, code: -32000, message: 'not supported' } : await weblnPayments(origin, request, tools), ...shellPlaces(shell.windows) })
+  const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, payLink: async (from, request) => payLink === undefined ? { kind: 'refused', why: 'failed' } : await payLink(from, request), webln: async (origin, request, tools) => weblnPayments === undefined ? { ok: false, code: -32000, message: 'not supported' } : await weblnPayments(origin, request, tools), forgetName: forgottenByTheHost, ...shellPlaces(shell.windows) })
   // A payment reads the receipt of its transaction from a node that proves its answers and offers test networks only while the person has them on.
   const paying = shellPlaces(shell.windows).places
   providePaymentsEnvironment({

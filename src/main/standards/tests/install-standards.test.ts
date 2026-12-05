@@ -13,6 +13,7 @@ import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
+import { ENS_PACKET_KEY, ENS_PACKET_PROVIDER, ENS_PACKET_ROW_ID, ensPacketRow } from '../../integrations/tests/ens-packet-row.test-helpers.js'
 import { ORIGIN, grantFor, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 import { markDashboardSession } from '../../newtab/dashboard-sessions.js'
 import type { DashboardService } from '../../newtab/dashboard-service.js'
@@ -70,8 +71,6 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),
     verifierNameForget: vi.fn(async () => ({ forgotten: 0 })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })),
-    verifierNamePayTo: vi.fn(async () => ({ ok: true as const, recipient: null, provenance: { by: 'Helios', proven: true, block: 3 } })),
-    verifierNameOwner: vi.fn(async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'no owner' })),
     verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
     verifierIpfsFolder: vi.fn(async () => unavailable),
     verifierIpfsStat: vi.fn(async () => unavailable),
@@ -92,12 +91,15 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
 const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => ({ ...topLevel(caller, Date.now(), 10_000), code, fn, args })
 
 describe('installing the standards', () => {
-  it('adds the providers of the browser, the code only the browser answers, and rates the nodes and the resolver', () => {
+  it('adds the providers of the browser, the code only the browser answers, and rates the nodes', () => {
     const { standards } = setup()
-    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'NAMES_0_1', 'IPFS_0_1', 'SWARM_0_1']) {
+    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'IPFS_0_1', 'SWARM_0_1']) {
       expect(standards.providers.providersFor(code), code).toHaveLength(1)
       expect(standards.useRouter.hasProvider(code, SITE), code).toBe(true)
     }
+    // Core ships no resolver of `.eth`: a names code has a provider once a resolver's row is added.
+    expect(standards.providers.providersFor('NAMES_0_1')).toHaveLength(0)
+    expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(false)
     expect(standards.providers.providersFor('CRYPTO_ACCESS_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('CRYPTO_ACCESS_0_1')).toHaveLength(1)
     expect(standards.useRouter.hasProvider('CRYPTO_ACCESS_0_1', SITE)).toBe(true)
@@ -110,7 +112,7 @@ describe('installing the standards', () => {
     expect(standards.providers.providersFor('WEB_FETCH_0_1')).toHaveLength(0)
     expect(standards.providers.coreFor('WEB_FETCH_0_1')).toHaveLength(1)
     expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })
-    expect(standards.connectionLevels.levelOf('builtin-ens')).toEqual({ level: 2, by: 'Orivon' })
+    expect(standards.connectionLevels.levelOf('builtin-ens')).toBe('not rated')
     expect(standards.connectionLevels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
   })
@@ -306,21 +308,23 @@ describe('installing the standards', () => {
     expect(routed.verifier.verifierRecordFetch).not.toHaveBeenCalled()
   })
 
-  it('looks a .eth name up as the site that asked, and lists no cryptocurrency code before an integration brings one', async () => {
+  it('answers no .eth lookup from core, and lists no cryptocurrency code before an integration brings one', async () => {
     const { standards, verifier } = setup()
-    expect(await standards.useRouter.call(call('NAMES_0_1', 'resolve', ['bisq.eth']), never)).toEqual({ ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })
-    expect(verifier.verifierNameRecords).toHaveBeenCalledWith(SITE, 'bisq.eth', expect.any(Number), expect.any(AbortSignal), undefined)
+    const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')
+    expect(await code(standards.useRouter.call(call('NAMES_0_1', 'resolve', ['bisq.eth']), never))).toBe('unavailable')
+    expect(verifier.verifierNameRecords).not.toHaveBeenCalled()
     expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
   })
 
-  it('looks a .eth name up for the AI agent of the registry with no offchain gateway followed, and for any other caller as before', async () => {
+  it('gives the AI agent of the registry the row of the ENS package for a .eth name as it gives any caller, and asks the verifier host for no name itself: an agent follows no offchain gateway at the Ethereum node', async () => {
     const { standards, verifier, integrations } = setup(undefined, undefined, true)
+    expect(integrations.install(ensPacketRow()).ok).toBe(true)
     const agent = integrations.entries().find((row) => row.type === 'ai-agent')?.principal
     expect(agent).toMatch(/^integration:/)
-    await standards.useRouter.call(call('NAMES_0_1', 'resolve', ['bisq.eth'], agent as string), never)
-    expect(verifier.verifierNameRecords).toHaveBeenLastCalledWith(expect.any(String), 'bisq.eth', expect.any(Number), expect.any(AbortSignal), undefined, false)
-    await standards.useRouter.call(call('NAMES_0_1', 'resolve', ['bisq.eth']), never)
-    expect(verifier.verifierNameRecords).toHaveBeenLastCalledWith(SITE, 'bisq.eth', expect.any(Number), expect.any(AbortSignal), undefined)
+    expect(standards.providers.providersFor('NAMES_0_1').map((provider) => provider.id)).toEqual([ENS_PACKET_PROVIDER])
+    expect(standards.useRouter.hasProvider('NAMES_0_1', agent as string)).toBe(true)
+    expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
+    expect(verifier.verifierNameRecords).not.toHaveBeenCalled()
   })
 
   it('tells a page that keeping files is unavailable where the node lacks it', async () => {
@@ -355,7 +359,9 @@ describe('installing the standards', () => {
 
   it('puts the registry in charge of the ENS resolver too, and lists the cryptocurrencies whose rows are on', async () => {
     const { standards, integrations } = setup(undefined, undefined, true)
-    const ens = { id: 'builtin:ens', key: '.eth' }
+    const ens = { id: ENS_PACKET_ROW_ID, key: ENS_PACKET_KEY }
+    expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(false)
+    expect(integrations.install(ensPacketRow()).ok).toBe(true)
     expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
     integrations.change((entries) => setState(entries, ens, 'off'))
     expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(false)
@@ -414,19 +420,20 @@ describe('installing the standards', () => {
 
   it('pins no resolver first in .eth: the ENS resolver answers in the order of the rows, is moved and switched like any row, and no engine row is a provider', () => {
     const { standards, integrations } = setup(undefined, undefined, true)
-    const ens = { id: 'builtin:ens', key: '.eth' }
+    const ens = { id: ENS_PACKET_ROW_ID, key: ENS_PACKET_KEY }
     const mine = { id: `${ORIGIN}#mine`, key: '.eth' }
     const hosted = `integration:${ORIGIN}#mine`
+    expect(integrations.install(ensPacketRow()).ok).toBe(true)
     expect(integrations.install(installed(resolverDeclaration('mine', ['.eth']), '.eth')).ok).toBe(true)
     const answering = (): string[] => standards.providers.providersFor('NAMES_0_1').map((provider) => provider.id)
-    expect(answering()).toEqual(['builtin-ens', hosted])
+    expect(answering()).toEqual([ENS_PACKET_PROVIDER, hosted])
     expect(integrations.change((entries) => move(entries, ens, 1)).ok).toBe(true)
-    expect(answering()).toEqual([hosted, 'builtin-ens'])
+    expect(answering()).toEqual([hosted, ENS_PACKET_PROVIDER])
     expect(integrations.change((entries) => move(entries, ens, 0)).ok).toBe(true)
     expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
 
     integrations.change((entries) => move(entries, mine, 0))
-    expect(answering()).toEqual([hosted, 'builtin-ens'])
+    expect(answering()).toEqual([hosted, ENS_PACKET_PROVIDER])
     integrations.change((entries) => setState(entries, ens, 'off'))
     expect(answering()).toEqual([hosted])
     integrations.change((entries) => setState(entries, mine, 'off'))

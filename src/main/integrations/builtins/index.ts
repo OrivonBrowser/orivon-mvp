@@ -12,7 +12,6 @@ import { engineRowsSource } from './engine.js'
 import { linkSchemesSource } from './link-schemes.js'
 import { loadingGapsSource, loadingSource } from './loading.js'
 import { withMarks } from './marks.js'
-import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
 import { passwordsSource } from './passwords.js'
 import { paymentsSource } from './payments.js'
@@ -36,7 +35,6 @@ export type BuiltinSource = (env: BuiltinEnv, described: readonly NewBuiltIn[]) 
 export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   networkNodesSource,
   networkNodeRows,
-  nameResolutionSource,
   engineRowsSource,
   tunnelsSource,
   loadingSource,

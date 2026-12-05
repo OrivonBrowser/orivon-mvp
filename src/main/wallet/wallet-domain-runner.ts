@@ -14,7 +14,6 @@ import { askQuestion } from '../shell/question/ask-question.js'
 import { forgetServed, sitesServedBy } from './account-connections.js'
 import { accountKeyPinsOf } from './account-key-pins.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
-import { sendAnswererOf } from './send-answerer.js'
 import { seatedSendBook } from './send-book-seat.js'
 import { ownSends } from './send-door.js'
 import { fromLineOf } from './send-from.js'
@@ -58,7 +57,6 @@ function sendHostFor (ctx: SubsystemContext, services: Pick<ShellServices, 'sett
       if (standards === undefined) throw fail('unavailable', 'the standards have not started')
       return await standards.router.callInternal(...call)
     },
-    answererOf: sendAnswererOf(() => ctx.standards),
     now: Date.now,
     counts: stats
   })

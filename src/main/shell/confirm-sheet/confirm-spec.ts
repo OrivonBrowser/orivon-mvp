@@ -4,8 +4,9 @@
 // Three parts: the frame (who asks, the asker's Web3 Score, the operation's score, the risk) and the facts strip are
 // the shell's; only the body between them can be an integration's, and the sheet's own buttons answer. Everything
 // here is read from what main holds, never from the page that asked or the integration that will sign.
-import { SPELLING } from '../../../standards/decoders/hidden-characters.js'
 import { cleanLine } from './clean-line.js'
+import { MAX_PROVIDER, cleanExplained, saysNothing } from './explained-clean.js'
+export { MAX_EXPLAINED_ITEMS, MAX_EXPLAINED_PARAMS } from './explained-clean.js'
 import type { ReadBy } from './read-by.js'
 import { readLook } from '../../../trust/provider-look.js'
 import type { ProviderLook } from '../../../trust/provider-look.js'
@@ -91,6 +92,8 @@ export interface ConfirmSpec {
   readonly facts: ConfirmFacts
   /** Who read `facts`, when a Crypto did; absent for facts the browser wrote of a request no Crypto read. */
   readonly readBy?: ReadBy
+  /** The installed integration whose own words the request's box holds, captioned `Said by <name>`; set by main for a line an integration said of the request. */
+  readonly saidBy?: string
   readonly operationScore: OperationScore
   readonly risk: RiskLevel
   /** The provider's explanation of a call to a contract none of the wallet's readers claimed; absent when no provider explains it. */
@@ -142,6 +145,7 @@ export interface ConfirmView {
   readonly code: string
   readonly facts: ConfirmFacts
   readonly readBy?: ReadBy
+  readonly saidBy?: string
   readonly operationScore: OperationScore
   readonly risk: RiskLevel
   readonly riskWord: string
@@ -190,7 +194,6 @@ export const MAX_CHIP = 64
 const MAX_VERB = 80
 const MAX_ORIGIN = 300
 const MAX_CODE = 64
-const MAX_PROVIDER = 60
 const MAX_BUTTON = 20
 const MAX_PATH = 300
 const MAX_FAILURE = 200
@@ -204,14 +207,6 @@ const MAX_AGENT_WORDS = 160
 const MAX_ROUTE_ID = 32
 const MAX_CHECK = 240
 const MAX_GAS = 60
-/** The parameters a provider-explained call lists (`MAX_PARAM_ROWS` in `src/wallet/eth/explained-draw.ts`, which a test holds equal), the pieces of its sentence and how long each piece or value may be. */
-export const MAX_EXPLAINED_PARAMS = 12
-export const MAX_EXPLAINED_ITEMS = 3
-const MAX_SENTENCE_PIECES = 12
-const MAX_PIECE = 100
-const MAX_EXPLAINED_SIGNATURE = 640
-const MAX_PARAM_NAME = 32
-const MAX_EXPLAINED_NOTE = 300
 
 /** The labels the shell's own rows may wear. A row of any other label is the payload's, whatever its flag says. */
 export const SHELL_LABELS: ReadonlySet<string> = new Set(['Network', 'From', 'To', 'Amount', 'Fee', 'Spender', 'Contract'])
@@ -322,50 +317,6 @@ function cleanPaymentBody (body: PaymentBody): PaymentBody {
   }
 }
 
-/** Whether a cleaned text says nothing a person can read: it is empty, or holds only the spelling of characters that draw as nothing. */
-const saysNothing = (cleaned: string): boolean => cleaned.replace(SPELLING, '').trim() === ''
-
-/** A piece of a sentence cleaned like a line, except that the space a piece starts or ends with is kept: it is what holds the words and the values apart. */
-function cleanPiece (text: unknown, max: number): string {
-  if (typeof text !== 'string') return ''
-  const body = cleanLine(text, max)
-  return `${/^\s/u.test(text) ? ' ' : ''}${body}${body !== '' && /\s$/u.test(text) ? ' ' : ''}`
-}
-
-function cleanSentence (sentence: readonly ConfirmSentencePart[]): ConfirmSentencePart[] {
-  return sentence.slice(0, MAX_SENTENCE_PIECES).map((piece): ConfirmSentencePart => 'text' in piece ? { text: cleanPiece(piece.text, MAX_PIECE) } : { value: cleanLine(piece.value, MAX_PIECE) })
-}
-
-const saysNothingAt = (sentence: readonly ConfirmSentencePart[]): boolean => sentence.every((piece) => saysNothing('text' in piece ? piece.text : piece.value))
-
-/** The sentences of the calls a call makes, cleaned; null when one says nothing, for a block that left a call unsaid would show the others as the whole. */
-function cleanItems (items: NonNullable<ConfirmExplained['items']>): NonNullable<ConfirmExplained['items']> | null {
-  const sentences = items.sentences.slice(0, MAX_EXPLAINED_ITEMS).map(cleanSentence)
-  if (sentences.some(saysNothingAt)) return null
-  return { sentences, more: Number.isSafeInteger(items.more) ? Math.max(0, Math.min(items.more, 64)) : 0 }
-}
-
-function cleanExplained (explained: ConfirmExplained): ConfirmExplained | undefined {
-  const by = cleanLine(explained.by, MAX_PROVIDER)
-  const signature = cleanLine(explained.signature, MAX_EXPLAINED_SIGNATURE)
-  const sentence = cleanSentence(explained.sentence)
-  if (saysNothing(by) || saysNothing(signature) || saysNothingAt(sentence)) return undefined
-  const items = explained.items === undefined ? undefined : cleanItems(explained.items)
-  if (items === null) return undefined
-  const note = explained.note === undefined ? '' : cleanLine(explained.note, MAX_EXPLAINED_NOTE)
-  return {
-    by,
-    signature,
-    sentence,
-    params: explained.params.slice(0, MAX_EXPLAINED_PARAMS).map((param) => ({ name: cleanLine(param.name, MAX_PARAM_NAME), value: cleanLine(param.value, MAX_PIECE) })),
-    more: Number.isSafeInteger(explained.more) ? Math.max(0, Math.min(explained.more, 64)) : 0,
-    ...(note === '' ? {} : { note }),
-    ...(items === undefined ? {} : { items }),
-    movesValue: explained.movesValue === true,
-    grantsPower: explained.grantsPower === true
-  }
-}
-
 /** One step of a series, cleaned like the facts of a single request. A step that says nothing or lists more checks than the shape allows is refused, because the sheet must show everything the browser would sign. */
 function cleanSeriesStep (step: SeriesStepView, at: number): SeriesStepView {
   const number = at + 1
@@ -430,6 +381,7 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
   const risk = body.kind === 'series' ? body.steps.reduce((worst, step) => higherRisk(worst, step.risk), cleanRisk(spec.risk)) : cleanRisk(spec.risk)
   const explained = spec.explained === undefined ? undefined : cleanExplained(spec.explained)
   const readBy = spec.readBy === undefined ? undefined : cleanReadBy(spec.readBy)
+  const saidBy = spec.saidBy === undefined ? '' : cleanLine(spec.saidBy, MAX_PROVIDER)
   const onBehalfOf = spec.onBehalfOf === undefined ? '' : cleanLine(spec.onBehalfOf, MAX_ORIGIN)
   const confirmLabel = spec.confirmLabel === undefined ? '' : cleanLine(spec.confirmLabel, MAX_BUTTON)
   const operationId = spec.operationId === undefined ? '' : cleanLine(spec.operationId, MAX_OPERATION_ID)
@@ -441,6 +393,7 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     code: cleanLine(spec.code, MAX_CODE),
     facts: { headline: cleanLine(spec.facts.headline, MAX_HEADLINE), rows: cleanRows(spec.facts.rows), chips: cleanChips(spec.facts.chips), ...(spec.facts.shellHeadline === true ? { shellHeadline: true as const } : {}) },
     ...(readBy === undefined ? {} : { readBy }),
+    ...(saidBy === '' ? {} : { saidBy }),
     operationScore: cleanOperationScore(spec.operationScore),
     risk,
     ...(explained === undefined ? {} : { explained }),
@@ -475,6 +428,7 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     code: spec.code,
     facts: spec.facts,
     ...(spec.readBy === undefined ? {} : { readBy: spec.readBy }),
+    ...(spec.saidBy === undefined ? {} : { saidBy: spec.saidBy }),
     operationScore: spec.operationScore,
     risk: spec.risk,
     riskWord: RISK_WORD[spec.risk],

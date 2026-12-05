@@ -13,7 +13,7 @@ import { namehash, packetToBytes } from 'viem/ens'
 import { afterAll, expect, it } from 'vitest'
 import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
-import { factsFromLine, withRows } from '../../src/main/wallet/confirm-facts.js'
+import { factsFromLine, withNotes, withRows } from '../../src/main/wallet/confirm-facts.js'
 import type { NameCallContract } from '../../src/contracts/index.js'
 import { createEthDecoder } from '../../src/wallet/eth/eth-decoder.js'
 import { ethPayload } from '../../src/wallet/sign-payloads/eth.js'
@@ -49,7 +49,6 @@ const NAME = 'garden.eth'
 const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const OLD = 'ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4'
 const abi = parseAbi(['function setContenthash(bytes32 node, bytes hash)'])
-const nameAbi = parseAbi(['function setContenthash(bytes dnsName, bytes hash)'])
 
 const hashOf = (address: string): Hex => {
   const encoded = encodeContenthash(address)
@@ -57,22 +56,32 @@ const hashOf = (address: string): Hex => {
   return `0x${Buffer.from(encoded.bytes).toString('hex')}`
 }
 
-/** The facts the wallet's decoder writes for the transaction that makes `garden.eth` point at the IPNS name `KEY`, as the sheet draws them. */
+/** The three ENS resolvers' declaration, as the ENS package makes it: `setContenthash` takes the name as its hash, and what the name holds is read by the browser. */
+const ENS_ENTRY: NameCallContract = {
+  chainId: 1, address: RESOLVER.toLowerCase(), codeHash: `0x${'c0'.repeat(32)}`, namespace: '.eth',
+  functions: [{ signature: 'setContenthash(bytes32,bytes)', shape: 'set-record', args: [{ role: 'name', as: 'namehash' }, { role: 'value', as: 'contenthash' }], now: { signature: 'contenthash(bytes32)', args: ['name'], returns: 'contenthash' } }]
+}
+const INHERITED = 'Its inherited address and records stop applying once sent'
+
+/**
+ * The sheet of the transaction that makes `garden.eth` point at the IPNS name `KEY`, as the generic reader of a declared contract draws it. With `otherRecords` the resolver's word on the
+ * name's other records is a line of the request's box, captioned with the resolver's name.
+ */
 function sheetFor (published: boolean, otherRecords?: 'inherited'): ConfirmSpec {
-  const hash = hashOf(`ipns://${KEY}`)
-  const data = otherRecords === undefined
-    ? encodeFunctionData({ abi, functionName: 'setContenthash', args: [namehash(NAME), hash] })
-    : encodeFunctionData({ abi: nameAbi, functionName: 'setContenthash', args: [toHex(packetToBytes(NAME)), hash] })
+  const data = encodeFunctionData({ abi, functionName: 'setContenthash', args: [namehash(NAME), hashOf(`ipns://${KEY}`)] })
   const tx = { type: 'eip1559', chainId: 1, nonce: 3, gas: 80_000n, maxFeePerGas: 20_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n, to: RESOLVER as Hex, data, value: 0n } as TransactionSerializable
   const payload = ethPayload('eth-transaction', hexToBytes(serializeTransaction(tx).slice(2)))
-  const change = { name: NAME, resolver: RESOLVER.toLowerCase(), previous: hexToBytes(hashOf(OLD).slice(2)), previousProven: true, published: published ? [`ipns://${KEY}`] : [], ...(otherRecords === undefined ? {} : { otherRecords }) }
-  const line = createEthDecoder({ nameChange: change })(payload)
+  const now = { value: hexToBytes(encodeAbiParameters([{ type: 'bytes' }], [hashOf(OLD)]).slice(2)), proven: true }
+  const nameCall = { entry: ENS_ENTRY, siblings: [], integration: "Orivon's ENS resolver", providers: ['Attila'], signer: `0x${'5e'.repeat(20)}`, code: 'proven' as const, now, names: [NAME], published: published ? [`ipns://${KEY}`] : [] }
+  const line = createEthDecoder({ nameCall })(payload)
   if (line === null) throw new Error('the decoder read nothing')
+  const facts = factsFromLine(line, 'parts')
   return {
     asker: { kind: 'site', origin: 'https://garden.example', scoreLevel: 3, provider: 'Attila' },
-    verb: 'change where one of your names points',
+    verb: 'sign a transaction',
     code: 'ETH_0_1',
-    facts: factsFromLine(line, 'parts'),
+    facts: otherRecords === undefined ? facts : withNotes(facts, [{ label: 'Other records', value: INHERITED }]),
+    ...(otherRecords === undefined ? {} : { saidBy: "Orivon's ENS resolver" }),
     operationScore: 'not rated',
     risk: 'high',
     body: { kind: 'shell' }
