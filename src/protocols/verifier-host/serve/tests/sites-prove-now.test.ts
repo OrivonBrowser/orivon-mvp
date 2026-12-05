@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { ResolutionError, rootId } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
+import { DEFAULT_LOAD_ORDER } from '../../../resolution/load-order.js'
+import type { LoadRow } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
@@ -15,6 +17,10 @@ const CID_B = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 const SWARM_B = referenceCid('ab'.repeat(32))
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
 const rowOf = (gatherer: DataGatherer, row = 'ipfs-node'): { row: string, gatherer: DataGatherer } => ({ row, gatherer })
+/** The row of the Swarm package: an installed-style row, and an order that holds it On after the IPFS node. */
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+const swarmRowOf = (gatherer: DataGatherer): { row: string, gatherer: DataGatherer, installed: { type: 'bzz', name: string } } => ({ row: SWARM_ROW, gatherer, installed: { type: 'bzz', name: 'Swarm node' } })
+const WITH_SWARM: readonly LoadRow[] = DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'ipfs-node' ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
 const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID_A }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 /** A registry whose resolve behaviour can be swapped mid-test, against the SAME name. */
@@ -164,8 +170,8 @@ describe('Sites.proveNow: a name that moves to other content', () => {
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record, swarmRecord] }
     const node: DataGatherer = { id: 'node', supports: () => true, mount: async () => { if (!mounts.node) throw new ResolutionError('unavailable', 'the node did not answer'); return site } }
     const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { kind: 'swarm', cid: SWARM_B } }) }
-    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), rowOf(swarm, 'swarm-node')] })])
-    return { clock, mounts, sites: new Sites(r, () => clock.now) }
+    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), swarmRowOf(swarm)] })])
+    return { clock, mounts, sites: new Sites(r, () => clock.now, undefined, undefined, undefined, undefined, WITH_SWARM) }
   }
 
   it('proves the name again for a check although a record is fresh, and answers the other mount while the open document goes on describing what it runs', async () => {
@@ -173,7 +179,7 @@ describe('Sites.proveNow: a name that moves to other content', () => {
     const first = await sites.get('a.eth', P, false, true)
     clock.now = 1
     mounts.node = false
-    expect((await sites.proveNow('a.eth', P)).site.servedFrom?.source).toBe('swarm-node')
+    expect((await sites.proveNow('a.eth', P)).site.servedFrom?.source).toBe(SWARM_ROW)
     expect(await sites.get('a.eth', P)).toBe(first)
     expect(await sites.current('a.eth', P)).toBe(first)
   })
@@ -183,7 +189,7 @@ describe('Sites.proveNow: a name that moves to other content', () => {
     const first = await sites.get('a.eth', P, false, true)
     clock.now = 1
     mounts.node = false
-    expect((await sites.proveNow('a.eth', P)).site.servedFrom?.source).toBe('swarm-node')
+    expect((await sites.proveNow('a.eth', P)).site.servedFrom?.source).toBe(SWARM_ROW)
     clock.now = 2
     mounts.node = true
     const back = await sites.proveNow('a.eth', P)

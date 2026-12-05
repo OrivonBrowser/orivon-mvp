@@ -18,6 +18,9 @@ interface StoredChoice { readonly id?: unknown, readonly key?: unknown, readonly
 /** The ids of the rows the packages every profile starts with declare, as the ladder and the registry hold them: a declared row is named by its integration and its record type. */
 export const ETHFS_ROW = `${ETHFS_ROW_ID}@ethfs`
 export const WEB3_ROW = `${WEB3_ROW_ID}@web3`
+/** The row the Swarm package declares, and the words its declaration gives it. */
+export const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+export const SWARM_WORDS = { badge: 'Swarm', source: "Orivon's Swarm node", name: "Orivon's Swarm node", offer: "Load from Orivon's Swarm node once" } as const
 
 /**
  * The rows a fresh profile lists, in order, with the mode each starts in: the built-in rows, and the rows the pre-installed packages declare, each in the part
@@ -26,7 +29,7 @@ export const WEB3_ROW = `${WEB3_ROW_ID}@web3`
 export const FRESH_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'owner', mode: 'on' },
   { id: IPFS_NODE, mode: 'on' },
-  { id: 'swarm-node', mode: 'on' },
+  { id: SWARM_ROW, mode: 'on' },
   { id: ETHFS_ROW, mode: 'on' },
   { id: IPFS_GATEWAYS, mode: 'ask' },
   { id: WEB3_ROW, mode: 'on' },

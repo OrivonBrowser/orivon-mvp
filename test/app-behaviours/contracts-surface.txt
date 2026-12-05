@@ -472,6 +472,7 @@ export interface IntegrationCallContext {
   readonly prove: (block?: number) => void
   readonly proof?: 'with' | 'only'
   readonly row?: CallRow
+  readonly partition?: string
 }
 export type IntegrationFunction = (
   context: IntegrationCallContext,
@@ -507,6 +508,7 @@ export interface OrivonIntegrationHost {
   condition(id: string, words?: string): void
   refusal(reason: string): Error
   unavailable(words: string): Error
+  onForget(handler: (partitions: readonly string[]) => void): void
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
   readonly secrets: OrivonSecrets
   provideTunnel?(open: TunnelOpener): void

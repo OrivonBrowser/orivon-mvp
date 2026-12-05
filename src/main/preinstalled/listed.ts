@@ -106,7 +106,7 @@ export function rowCarriesOf (packets: readonly PacketListing[] = PREINSTALLED_P
   return packets.flatMap((packet) => {
     try {
       const origin = originOf(packet)
-      return (packet.carries ?? []).map((carry) => ({ from: carry.from, to: loadRowEntryId(origin, carry.declaration, carry.record, carry.row) }))
+      return (packet.carries ?? []).map((carry) => ({ from: carry.from, to: loadRowEntryId(origin, carry.declaration, carry.record, carry.row), ...(carry.setting === undefined ? {} : { setting: carry.setting }) }))
     } catch {
       // An address no site can have is refused where the packet is tried; it carries nothing.
       return []

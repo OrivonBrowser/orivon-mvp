@@ -60,14 +60,14 @@ describe('the load order the settings file held', () => {
     const service = startWithPackage(profile())
     const settings = settingsHolding('owner:on ipfs-gateways:on swarm-node:on ipfs-node:off https:on http:off')
     expect(migrate(service, settings)).toBe('migrated')
-    expect(loadOrderOf(service.entries())).toEqual([{ id: 'owner', mode: 'on' }, { id: GATEWAYS, mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: NODE, mode: 'off' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }])
+    expect(loadOrderOf(service.entries())).toEqual([{ id: 'owner', mode: 'on' }, { id: GATEWAYS, mode: 'on' }, { id: NODE, mode: 'off' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }])
     expect(settings.dropped()).toBe(true)
   })
 
   it('keeps the result across a restart, and a later start with the key gone changes nothing', () => {
     const dir = profile()
     const first = startWithPackage(dir)
-    const wanted = withModes(moveRow(loadOrderOf(first.entries()), 'swarm-node', 0), 'off', 'on')
+    const wanted = withModes(moveRow(loadOrderOf(first.entries()), 'https', 0), 'off', 'on')
     migrate(first, settingsHolding(encodeLoadOrder(wanted)))
     const again = start(dir)
     expect(loadOrderOf(again.entries())).toEqual(wanted)
@@ -93,10 +93,10 @@ describe('the load order the settings file held', () => {
     const service = startWithPackage(profile())
     expect(service.install(installed(MINE, 'ipfs')).ok).toBe(true)
     const before = loadOrderOf(service.entries())
-    expect(before.map((row) => row.id)).toEqual(['owner', 'swarm-node', NODE, GATEWAYS, 'https://site.example#mine', 'https', 'http'])
-    const wanted = moveRow(before.filter((row) => row.id !== 'https://site.example#mine'), 'owner', 5)
+    expect(before.map((row) => row.id)).toEqual(['owner', NODE, GATEWAYS, 'https://site.example#mine', 'https', 'http'])
+    const wanted = moveRow(before.filter((row) => row.id !== 'https://site.example#mine'), 'owner', 4)
     expect(migrate(service, settingsHolding(encodeLoadOrder(wanted)))).toBe('migrated')
-    expect(loadOrderOf(service.entries()).map((row) => row.id)).toEqual(['swarm-node', NODE, GATEWAYS, 'https', 'https://site.example#mine', 'http', 'owner'])
+    expect(loadOrderOf(service.entries()).map((row) => row.id)).toEqual([NODE, GATEWAYS, 'https', 'https://site.example#mine', 'http', 'owner'])
   })
 
   it('drops a value that is not an order and leaves the order the registry holds', () => {

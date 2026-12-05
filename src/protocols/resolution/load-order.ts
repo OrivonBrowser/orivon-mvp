@@ -7,6 +7,15 @@ import type { RecordType, SourceChecks } from './records.js'
 /** How a row treats a record of its type: loads it, stops the walk to ask the person, or is skipped. */
 export type LoadMode = 'on' | 'ask' | 'off'
 
+/**
+ * The mode a row is tried in: the table's own, unless the person said so for this load, which tries it as On even when the table has it Off. What they said is their yes for this one load (which
+ * only ever names a row on Ask) or the row they chose for the site; a site's own preference is not one. The one rule the verifier host's walk reads to plan a load and main reads before it
+ * answers the host's call for an installed row, so the plan and the answer cannot disagree.
+ */
+export function modeWithSay (listed: LoadMode, said: boolean): LoadMode {
+  return said ? 'on' : listed
+}
+
 /** One source of content, in the person's order. */
 export interface LoadRow {
   readonly id: string
@@ -14,7 +23,7 @@ export interface LoadRow {
 }
 
 /** The rows every build has, in the order a new profile starts with. */
-export const BUILTIN_ROW_IDS = ['owner', 'swarm-node', 'https', 'http'] as const
+export const BUILTIN_ROW_IDS = ['owner', 'https', 'http'] as const
 
 /** What a built-in row is: the type of record it loads, and the modes a person may give it. */
 export interface BuiltinRow {
@@ -27,14 +36,12 @@ export interface BuiltinRow {
 
 export const BUILTIN_ROWS: readonly BuiltinRow[] = [
   { id: 'owner', type: 'contenthash', modes: ['on', 'off'] },
-  { id: 'swarm-node', type: 'bzz', modes: ['on', 'ask', 'off'], place: 'early' },
   { id: 'https', type: 'https', modes: ['on', 'ask', 'off'] },
   { id: 'http', type: 'http', modes: ['on', 'ask', 'off'] }
 ]
 
 export const DEFAULT_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'owner', mode: 'on' },
-  { id: 'swarm-node', mode: 'on' },
   { id: 'https', mode: 'on' },
   { id: 'http', mode: 'off' }
 ]
@@ -239,7 +246,6 @@ const rowWords = (badge: string, source: string, note: string, offer: string, ye
 
 export const ROW_WORDS: Readonly<Record<typeof BUILTIN_ROW_IDS[number], RowWords>> = {
   owner: rowWords('Site Owner Default', 'Site Owner Default', 'tried through the rows of its type', "Load the owner's record once"),
-  'swarm-node': rowWords('Swarm', "Orivon's Swarm node", 'verified', "Load from Orivon's Swarm node once"),
   https: rowWords('HTTPS', "The site's server", 'server-trusted, or checked with a DDOC record', 'Load from its server once'),
   http: rowWords('HTTP', "The site's server", 'unprotected', 'Load from its server over HTTP once')
 }

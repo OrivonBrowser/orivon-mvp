@@ -176,6 +176,16 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return single ? handles[0] : Object.freeze(handles)
   }
 
+  /** `orivonIntegration.onForget(handler)`: hands the function to the bridge, which calls it with the partitions the browser retired. */
+  const onForget = (handler: unknown): void => {
+    if (typeof handler !== 'function') throw invalid('onForget takes a function')
+    try {
+      bridge.onForget((partitions) => { void (handler as (partitions: readonly string[]) => unknown)(partitions) })
+    } catch (error) {
+      throw revive(error, 'invalid')
+    }
+  }
+
   const provide = (code: unknown, implementation: unknown): void => {
     if (typeof code !== 'string') throw invalid('provide takes a standard code')
     if (typeof implementation !== 'object' || implementation === null || Array.isArray(implementation)) throw invalid('provide takes an object of functions')
@@ -234,13 +244,13 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       }
       return Object.freeze({ ...rest, endpoint: Object.freeze({ name: endpoint.name, origin: endpoint.origin, fetch }) })
     }
-    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: { readonly id: string, readonly own?: string, readonly endpoint?: { readonly name: string, readonly origin: string } }): Promise<unknown> => {
+    const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[], proof?: 'with' | 'only', row?: { readonly id: string, readonly own?: string, readonly endpoint?: { readonly name: string, readonly origin: string } }, partition?: string): Promise<unknown> => {
       const controller = new AbortController()
       running.set(id, controller)
       let streaming = false
       const { mark, prove } = markOf()
       try {
-        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove, ...(proof === 'with' || proof === 'only' ? { proof } : {}), ...(row === undefined ? {} : { row: rowOf(id, row) }) })
+        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id), prove, ...(proof === 'with' || proof === 'only' ? { proof } : {}), ...(row === undefined ? {} : { row: rowOf(id, row) }), ...(typeof partition === 'string' ? { partition } : {}) })
         const value = await functions[fn]!(context, ...args)
         if (isAsyncIterable(value)) {
           const iterator = value[Symbol.asyncIterator]()
@@ -341,5 +351,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const secrets = Reflect.getOwnPropertyDescriptor(target, secretsKey)?.value as object | undefined
   Reflect.deleteProperty(target, secretsKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), condition, refusal, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, onForget, use: useFor(undefined), condition, refusal, unavailable, ...(secrets === undefined ? {} : { secrets }), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

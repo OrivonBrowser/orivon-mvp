@@ -34,6 +34,8 @@ interface Rig {
   order: readonly LoadRow[]
   /** What the IPFS switch asked the registry for. */
   readonly ipfsAsked: Array<'node' | 'gateways'>
+  /** What a switch that moves the row of an earlier id asked the registry for: the earlier id and the mode. */
+  readonly rowAsked: Array<[string, 'on' | 'off']>
   light: LightClientView
   ipfsState: LocalNodeState
   nymState: NymState
@@ -42,12 +44,12 @@ interface Rig {
 }
 
 function rig (): Rig {
-  const values: Record<string, unknown> = { 'web3.lightClient': true, 'web3.swarmNode': true, 'network.nym.enabled': true, 'network.route.kind': 'nym' }
+  const values: Record<string, unknown> = { 'web3.lightClient': true, 'network.nym.enabled': true, 'network.route.kind': 'nym' }
   const sets: Array<[string, unknown]> = []
   const settingListeners = new Set<(change: { key: string }) => void>()
   const nodeListeners = new Set<() => void>()
   const orderListeners = new Set<() => void>()
-  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, light: { state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false }
+  const r = { order: DEFAULT_LOAD_ORDER as readonly LoadRow[], ipfsAsked: [] as Array<'node' | 'gateways'>, rowAsked: [] as Array<[string, 'on' | 'off']>, light: { state: 'waiting', summary: '', checkpoint: '', about: '', endpoints: [] } as LightClientView, ipfsState: { state: 'off' } as LocalNodeState, nymState: { state: 'off' } as NymState, metrics: [] as ProcessMetric[], forced: false }
   const subscribe = (listeners: Set<() => void>) => (listener: () => void) => { const own = (): void => { listener() }; listeners.add(own); return () => { listeners.delete(own) } }
   const env: NetworksEnv = {
     now: () => 5_000_000,
@@ -56,6 +58,13 @@ function rig (): Rig {
       // The rig's registry is its `order`, which holds the two IPFS rows under the ids an earlier build gave them: its answers are theirs.
       nodeSources: () => ({ node: r.order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gateways: r.order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on') }),
       useIpfsSource: (source) => { r.ipfsAsked.push(source); r.order = withIpfsSource(r.order, source); for (const listener of orderListeners) listener(); return true },
+      useRowMode: (from, mode) => {
+        r.rowAsked.push([from, mode])
+        if (!r.order.some((row) => row.id === from)) return false
+        r.order = r.order.map((row) => row.id === from ? { id: from, mode } : row)
+        for (const listener of orderListeners) listener()
+        return true
+      },
       onChange: (listener) => { orderListeners.add(listener); return () => { orderListeners.delete(listener) } }
     },
     settings: {
@@ -143,7 +152,6 @@ describe('the dot on a push', () => {
 describe('moving a card\'s switch', () => {
   it('writes the setting Settings uses for the same thing, and the value that means the switch\'s position', () => {
     expect(switchSetting('light-client', false)).toEqual({ key: 'web3.lightClient', value: false })
-    expect(switchSetting('swarm', false)).toEqual({ key: 'web3.swarmNode', value: false })
     expect(switchSetting('nym', true)).toEqual({ key: 'network.nym.enabled', value: true })
   })
 
@@ -158,9 +166,10 @@ describe('moving a card\'s switch', () => {
 
   it('leaves it to the registry to move only the two IPFS rows, keeping the other rows\' order and modes', () => {
     const r = rig()
-    r.order = moveRow(setMode(DEFAULT_LOAD_ORDER, 'https', 'ask'), 'swarm-node', 0)
+    const swarmRow = 'https://swarm.orivon.eth#swarm@bzz'
+    r.order = moveRow(setMode([...DEFAULT_LOAD_ORDER.slice(0, 2), { id: swarmRow, mode: 'on' }, ...DEFAULT_LOAD_ORDER.slice(2)], 'https', 'ask'), swarmRow, 0)
     expect(createNetworksSource(r.env).setSwitch('ipfs', false)).toBe(true)
-    expect(r.order[0]).toEqual({ id: 'swarm-node', mode: 'on' })
+    expect(r.order[0]).toEqual({ id: swarmRow, mode: 'on' })
     expect(r.order.find((row) => row.id === 'https')).toEqual({ id: 'https', mode: 'ask' })
   })
 
@@ -206,6 +215,36 @@ describe('moving a card\'s switch', () => {
     expect(source.setSwitch('ipfs', false)).toBe(true)
     expect(r.order).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
     expect(source.view().cards[1]).toMatchObject({ on: false, status: 'Off' })
+  })
+
+  it('moves the Swarm switch by setting the row of the package that took over from the Swarm node row, writing no setting and asking nothing else', () => {
+    const r = rig()
+    r.order = [...DEFAULT_LOAD_ORDER, { id: 'swarm-node', mode: 'on' }]
+    const source = createNetworksSource(r.env)
+    expect(source.view().cards[2]).toMatchObject({ id: 'swarm', on: true })
+    expect(source.setSwitch('swarm', false)).toBe(true)
+    expect(r.order.find((row) => row.id === 'swarm-node')).toEqual({ id: 'swarm-node', mode: 'off' })
+    expect(source.view().cards[2]).toMatchObject({ on: false, status: 'Off' })
+    expect(source.setSwitch('swarm', true)).toBe(true)
+    expect(r.order.find((row) => row.id === 'swarm-node')).toEqual({ id: 'swarm-node', mode: 'on' })
+    expect(source.view().cards[2]).toMatchObject({ on: true })
+    expect(r.rowAsked).toEqual([['swarm-node', 'off'], ['swarm-node', 'on']])
+    expect(r.sets, 'no setting is written for it').toEqual([])
+    expect(r.ipfsAsked).toEqual([])
+    expect(r.order.map((row) => row.id)).toEqual([...DEFAULT_LOAD_ORDER.map((row) => row.id), 'swarm-node'])
+  })
+
+  it('refuses the Swarm switch while no row took over from the Swarm node row, and holds it while a file of the registry cannot be used', () => {
+    const r = rig()
+    expect(createNetworksSource(r.env).setSwitch('swarm', false)).toBe(false)
+    expect(r.rowAsked).toEqual([['swarm-node', 'off']])
+    r.order = [...DEFAULT_LOAD_ORDER, { id: 'swarm-node', mode: 'on' }]
+    r.rowAsked.length = 0
+    const held = createNetworksSource({ ...r.env, loadOrder: { ...r.env.loadOrder, unusable: () => true } })
+    expect(held.view().cards[2]).toMatchObject({ id: 'swarm', disabled: true })
+    expect(held.setSwitch('swarm', false)).toBe(false)
+    expect(r.rowAsked).toEqual([])
+    expect(r.order.find((row) => row.id === 'swarm-node')?.mode).toBe('on')
   })
 
   it('refuses what is not a card or not on or off, writing nothing', () => {
@@ -312,7 +351,7 @@ describe('moving a card\'s switch', () => {
   it('reports a setting that refused the value', () => {
     const r = rig()
     const source = createNetworksSource({ ...r.env, settings: { ...r.env.settings, set: () => ({ ok: false, reason: 'invalid-value' }) } })
-    expect(source.setSwitch('swarm', false)).toBe(false)
+    expect(source.setSwitch('nym', false)).toBe(false)
   })
 
   it('knows the four cards by id and nothing else', () => {
@@ -329,7 +368,7 @@ describe('what wakes a listener', () => {
     r.emit.nodes()
     expect(heard).toHaveBeenCalledTimes(4)
     heard.mockClear()
-    r.emit.setting('web3.swarmNode')
+    r.emit.setting('web3.lightClient')
     r.emit.setting('network.nym.enabled')
     r.emit.setting('toolbar.home')
     expect(heard).toHaveBeenCalledTimes(2)
@@ -566,7 +605,7 @@ describe('noting what failed', () => {
   it('is read as plain words and flags by a bug report: each card\'s id, status, tone and switch, and nothing else', () => {
     const r = rig()
     r.ipfsState = { state: 'failed', reason: 'it stopped' }
-    r.values['web3.swarmNode'] = false
+    r.order = [...DEFAULT_LOAD_ORDER, { id: 'swarm-node', mode: 'off' }]
     expect(createNetworksSource(r.env).states()).toEqual([
       { id: 'light-client', status: 'Asleep', tone: 'idle', on: true },
       { id: 'ipfs', status: 'Not running', tone: 'bad', on: true },

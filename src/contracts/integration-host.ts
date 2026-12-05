@@ -86,6 +86,15 @@ export interface IntegrationCallContext {
    * integration's own (`CallRow.own`), so one protocol that brings several rows tells which a call is for. It names neither the site nor the address.
    */
   readonly row?: CallRow
+  /**
+   * The opaque stamp of the space the browser keeps for the site a call serves, for an integration that keeps something for each site (a cache, a key, a folder): what it keeps
+   * under the stamp is that site's alone. The rules bind every browser that hands out a context, and an integration may rely on each:
+   * - Present only on a call that serves a site's own request, and on a nested call made through `IntegrationCallContext.use` for it; left out on a call the browser made for
+   *   itself, on a call of an integration's own (`OrivonIntegrationHost.use`) and where the site is kept in no space.
+   * - A stamp is opaque: a name that cannot be turned back into an origin, never the same for two sites, and the same for one site until its data is cleared (`OrivonIntegrationHost.onForget`).
+   * - It is the stamp of the site on the route the call travels, so a site on a tunnel and the same site off it are two spaces.
+   */
+  readonly partition?: string
 }
 
 /**
@@ -293,6 +302,14 @@ export interface OrivonIntegrationHost {
    * empty once cleaned, and any value that is not a string, makes a bare `'unavailable'`. Never throws.
    */
   unavailable(words: string): Error
+
+  /**
+   * Registers the function the browser calls with the partitions it has retired (`IntegrationCallContext.partition`), when the person clears a site's data or
+   * deletes it: the integration drops everything it kept under each. Once: a second call throws `'invalid'`. It is called with at most 64 stamps at a time, each
+   * one it was given before and none it was not, and only while the integration's host runs: a host that sleeps is told what it missed when it next starts.
+   * What the handler throws is dropped; it is never told which site a stamp was.
+   */
+  onForget(handler: (partitions: readonly string[]) => void): void
 
   /**
    * Opens connections of its own, and listens and binds datagram ports. Present

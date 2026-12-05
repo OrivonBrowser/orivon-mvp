@@ -19,6 +19,7 @@ import { createNameResolvers } from './name-resolvers.js'
 import type { NameResolvers } from './name-resolvers.js'
 import { nameGroupsOf } from './name-router-feed.js'
 import type { NameRouterSource } from './name-router-feed.js'
+import type { CallKey, ChosenRow } from './chosen-for-call.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
 import type { RowCall } from './row-endpoints.js'
 
@@ -26,10 +27,14 @@ import type { RowCall } from './row-endpoints.js'
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
 
 /** The provider of the row a claim's handle stands for, while that row is the active, unrevoked protocol row of the scheme in this registry; until it is set, none is. */
-export type ProtocolProviderOf = (handle: string, scheme: string, scope: string | undefined) => string | undefined
-/** The "Load sites from" row a handle stands for, when it is a row an integration brought. */
-/** `call` is what the row's server is reached for: the route of the call and when it is no longer wanted; without it a row another integration brought is told of no server. */
-export type ProtocolRowOf = (handle: string, scheme: string, call?: RowCall) => CallRow | undefined
+export type ProtocolProviderOf = (handle: string, scheme: string, scope: string | undefined, key: CallKey) => string | undefined
+/**
+ * The "Load sites from" row a handle stands for, when it is a row an integration brought. `key` is what the call says of its load, so the row is told for the site it is made for; `call` is what the row's
+ * server is reached for: the route of the call and when it is no longer wanted; without it a row another integration brought is told of no server.
+ */
+export type ProtocolRowOf = (handle: string, scheme: string, key: CallKey, call?: RowCall) => CallRow | undefined
+/** `ProtocolRowOf` as the person's own store answers it: `chosen` says whether the person chose a row for the site the call is made for. */
+export type ChosenProtocolRowOf = (handle: string, scheme: string, chosen: ChosenRow, call?: RowCall) => CallRow | undefined
 
 export interface HostAsksOptions {
   /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
@@ -112,8 +117,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       if (service === undefined) throw Object.assign(new Error('the standards have not started'), { code: 'unavailable' })
       return await service.router.callInternal(principal, code, fn, args, options)
     },
-    providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope),
-    rowOf: (handle, scheme, call) => protocolRowOf(handle, scheme, call)
+    providerOf: (handle, scheme, scope, key) => protocolProviderOf(handle, scheme, scope, key),
+    rowOf: (handle, scheme, key, call) => protocolRowOf(handle, scheme, key, call)
   })
   return {
     ethereumNodes,

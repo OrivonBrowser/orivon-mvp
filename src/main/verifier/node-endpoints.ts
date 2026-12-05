@@ -1,13 +1,13 @@
-// Where the host reads Swarm from, and what the popover calls each node's endpoint. A test build names fixtures of its own.
+// What the popover shows as the Swarm node's endpoint, and what it calls each node's endpoint. A test build runs neither node, so it shows none.
 
 import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import { swarmNodeEndpoint } from './swarm-node-subsystem.js'
 import { ipfsNodeEndpoint } from './ipfs-node.js'
 
-/** The Bee-API origins Swarm reads from: the node Orivon runs, unless a test build names its own. */
+/** The Bee-API origin the popover shows for the Swarm node Orivon runs; none in a test build. */
 export function swarmEndpoints (seam: EthTestSeam | undefined): readonly string[] {
-  return seam === undefined ? [swarmNodeEndpoint()] : seam.swarmEndpoints ?? []
+  return seam === undefined ? [swarmNodeEndpoint()] : []
 }
 
 /** The nodes' own endpoints, by the name the popover gives them: only an ordinary build runs them (a test build's endpoints are fixtures and keep their own address). */

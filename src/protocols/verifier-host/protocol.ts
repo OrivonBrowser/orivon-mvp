@@ -69,8 +69,6 @@ export const MAX_CROSS_CHECK_PATH = 512
 export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
 /** The longest content type a file read for a page may carry, as `DATA_GATHERING_0_1` declares it. */
 export const MAX_CONTENT_TYPE = 128
-/** The most partition keys one `swarm-forget` names: a partition has a key for the direct route and one for each tunnel. */
-export const MAX_FORGET_SITES = 256
 /** The longest host name a request names: a DNS name is at most 253 characters. */
 export const MAX_HOST_CHARS = 253
 /** What a name's records answer may hold: the records, the longest value and protocol, and the longest name of the node that answered. */
@@ -123,14 +121,13 @@ export const MAX_ENDPOINT_SOURCES = 32
 export const MAX_ENDPOINT_SOURCE_NAME = 80
 
 /**
- * A source an installed integration brought that the host loads through by asking a server: a trustless IPFS gateway (`ipfs`) or a Bee API (`bzz`),
- * the `endpoint` its declaration names. The host checks every block and chunk it gets, so the server is trusted for availability only
- * (`endpoint-sources.ts`).
+ * A source an installed integration brought that is loaded by asking a server: a trustless IPFS gateway (`ipfs`), the `endpoint` its declaration names. The protocol
+ * integration that declares it reads such sources checks every block it gets, so the server is trusted for availability only.
  */
 export interface EndpointSource {
   /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
   readonly row: string
-  readonly record: 'ipfs' | 'bzz'
+  readonly record: 'ipfs'
   /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */
   readonly endpoint: string
   /** The name the person reads for the row, from the declaration. */
@@ -206,22 +203,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, Tu
   readonly dnsOverHttps: readonly string[]
   /** Highest IPNS sequence seen per key, as decimal strings, from earlier runs. */
   readonly ipnsSequences: Readonly<Record<string, string>>
-  /** Swarm endpoints asked for `/chunks`, in order of preference. Empty means no Swarm content can be opened. */
-  readonly swarmEndpoints: readonly string[]
-  /** Highest feed update index seen per feed, as decimal strings keyed `<owner>/<topic>`, from earlier runs. */
-  readonly swarmFeedIndexes: Readonly<Record<string, string>>
   /** The address scheme each top-level-domain name's content was last found under, as main kept it from earlier runs: what the host's own pages spell the name with. Absent: none. */
   readonly nameSchemes?: Readonly<Record<string, string>>
-  /** `swarmEndpoints` is the Swarm node Orivon runs: as each Swarm mount begins the host asks main for it (`node-wanted`), and a read waits for its state only where a chunk has to come from it. */
-  readonly swarmNode?: boolean
-  /** The person has switched Swarm off. Every Swarm mount is then held for the node's answer, which says so, before it reads anything: a site kept on disk does not open against the switch. */
-  readonly swarmSwitchedOff?: boolean
-  /**
-   * Where verified Swarm chunks are kept between runs (`swarm-chunk-database.ts`): the verifier's directory in the profile, and the
-   * per-profile salt in hex that keys the rows and names the file. Present in every run that reads Swarm, whether or not the IPFS node
-   * is chosen; absent, chunks are kept in memory alone.
-   */
-  readonly swarmChunks?: { readonly dir: string, readonly salt: string }
   /** Present when the person chose to read IPFS from the node Orivon runs: `endpoint` is its origin. Each mount asks main for the node first (`node-wanted`), and a mount the node cannot serve reads from `gateways` and says why. */
   readonly ipfsNode?: {
     readonly endpoint: string
@@ -375,10 +358,6 @@ export type HostRequest =
    * when cached data is cleared or the site is deleted, and the host makes the node's scope from it. `deadlineMs` is the time the caller was given.
    */
   | { readonly kind: 'ipfs-publish', readonly partition: string, readonly keys: string, readonly publish: IpfsPublishOp, readonly deadlineMs?: number, readonly route?: TunnelRoute }
-  /** One file of Swarm content, every chunk checked; `reference` is 64 hex characters or a Swarm CID. */
-  | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
-  /** Deletes the Swarm chunks and followed feed updates the host keeps on disk under the partition keys `sites` (at most `MAX_FORGET_SITES`; `chunkStoreKeys` makes them): a Delete of a site. Answered once the rows are gone. */
-  | { readonly kind: 'swarm-forget', readonly sites: readonly string[] }
   /** Drops every mount of the name `host` the host keeps, in each partition and route, so the next request for it proves the name again: after the person's own change of where it points. Answered with how many mounts were kept. */
   | { readonly kind: 'name-forget', readonly host: string }
   /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on, and `gnosis` by Gnosis Chain's. `unprovenHistory`: the caller asked for the answer with its proof when there is one, so `eth_getLogs` and `eth_getTransactionByHash`, which the light client cannot prove for blocks older than it follows, may be answered by the execution servers instead, marked unproven (`EthAnsweredBy.proven` false); absent, only the light client answers. */
@@ -408,9 +387,6 @@ export interface HostReplies {
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'ipfs-publish': CodeReply<{ readonly published: IpfsPublished }>
-  'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
-  /** `removed`: the chunk rows deleted. */
-  'swarm-forget': { readonly removed: number }
   /** `forgotten`: the mounts dropped. */
   'name-forget': { readonly forgotten: number }
   'name-records': CodeReply<NameRecordsAnswer>
@@ -469,7 +445,6 @@ export type FromHost =
   | { readonly type: 'shell-serves-applied', readonly seq: number }
   | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
-  | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }
   | NodeWanted
   /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */
   | { readonly type: 'node-traffic', readonly node: string, readonly active: number, readonly bytes: number }

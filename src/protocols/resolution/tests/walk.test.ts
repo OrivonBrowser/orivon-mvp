@@ -9,7 +9,7 @@ import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROW
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
-const ALL_ROWS: WalkOptions = { gathered: new Set([IPFS_NODE, 'swarm-node', IPFS_GATEWAYS, 'https', 'http']), installed: IPFS_INSTALLED_ROWS }
+const ALL_ROWS: WalkOptions = { gathered: new Set([IPFS_NODE, IPFS_GATEWAYS, 'https', 'http']), installed: IPFS_INSTALLED_ROWS }
 const CHAIN: Provenance = { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }
 
 const ipfs = (cid = CID): ContentPointer => ({ kind: 'ipfs', cid })
@@ -18,10 +18,15 @@ const record = (type: RecordType, pointer: ContentPointer): NameRecord => ({ typ
 const swarm: ContentPointer = { kind: 'swarm', cid: 'bzzcid' }
 const ethfs: ContentPointer = { kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` }
 const web3: ContentPointer = { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }
-/** The row an installed integration brings for `ethfs` records, and the order a profile holds it in: among the first sources, after the Swarm node. */
+/** The row of the Swarm package, an installed-style row, and the order a profile holds it in: among the first sources, after the IPFS node. */
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+const SWARM_INSTALLED = { [SWARM_ROW]: { type: 'bzz', name: 'Swarm node' } } as const
+const WITH_SWARM: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, SWARM_ROW]), installed: { ...IPFS_INSTALLED_ROWS, ...SWARM_INSTALLED } }
+const ORDER_WITH_SWARM: readonly LoadRow[] = DEFAULT_WITH_IPFS.flatMap((row) => row.id === IPFS_NODE ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
+/** The row an installed integration brings for `ethfs` records, and the order a profile holds it in: among the first sources, after the IPFS node. */
 const ETHFS_ROW = 'https://ethfs.example#eth@ethfs'
 const WITH_ETHFS: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, ETHFS_ROW]), installed: { ...IPFS_INSTALLED_ROWS, [ETHFS_ROW]: { type: 'ethfs', name: 'EthFS' } } }
-const orderWithEthfs = (mode: 'on' | 'ask' | 'off'): readonly LoadRow[] => DEFAULT_WITH_IPFS.flatMap((row) => row.id === 'swarm-node' ? [row, { id: ETHFS_ROW, mode }] : [row])
+const orderWithEthfs = (mode: 'on' | 'ask' | 'off'): readonly LoadRow[] => DEFAULT_WITH_IPFS.flatMap((row) => row.id === IPFS_NODE ? [row, { id: ETHFS_ROW, mode }] : [row])
 const url = (scheme: 'https' | 'http', host = 'example.com'): ContentPointer => ({ kind: 'url', scheme, url: `${scheme}://${host}/` })
 const ddoc = (): NameRecord => ({ type: 'ddoc', key: 'content.ddoc', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` }, provenance: CHAIN })
 
@@ -82,7 +87,8 @@ describe('planWalk', () => {
   })
 
   it('walks an IPFS contenthash and a Swarm record through their rows, asking last', () => {
-    expect(words([contenthash(), record('bzz', swarm)])).toEqual([`try ${IPFS_NODE}`, 'try swarm-node', `ask ${IPFS_GATEWAYS}`])
+    expect(words([contenthash(), record('bzz', swarm)], ORDER_WITH_SWARM, WITH_SWARM)).toEqual([`try ${IPFS_NODE}`, `try ${SWARM_ROW}`, `ask ${IPFS_GATEWAYS}`])
+    expect(words([contenthash(), record('bzz', swarm)])).toEqual([`try ${IPFS_NODE}`, `ask ${IPFS_GATEWAYS}`])
   })
 
   it('walks an EthFS contenthash and an EthFS record through the EthFS row alone', () => {
@@ -109,7 +115,7 @@ describe('planWalk', () => {
   })
 
   it('expands the owner record at the owner row, and tries other records at their own rows', () => {
-    const order = [{ id: IPFS_NODE, mode: 'on' }, { id: 'owner', mode: 'on' }, { id: IPFS_GATEWAYS, mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }] as const
+    const order = [{ id: IPFS_NODE, mode: 'on' }, { id: 'owner', mode: 'on' }, { id: IPFS_GATEWAYS, mode: 'on' }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }] as const
     const plan = planWalk([contenthash(ipfs(OTHER_CID)), record('ipfs', ipfs())], order, ALL_ROWS)
     expect(plan.steps.map((step) => step.kind === 'try' ? `${step.row} ${step.record.key}` : 'ask')).toEqual([
       `${IPFS_NODE} content.ipfs`, `${IPFS_NODE} contenthash`, `${IPFS_GATEWAYS} contenthash`, `${IPFS_GATEWAYS} content.ipfs`
@@ -131,7 +137,7 @@ describe('planWalk', () => {
   })
 
   it('skips a row with no source', () => {
-    expect(words([contenthash()], DEFAULT_WITH_IPFS, { gathered: new Set(['swarm-node']) })).toEqual([])
+    expect(words([contenthash()], ORDER_WITH_SWARM, { gathered: new Set([SWARM_ROW]), installed: SWARM_INSTALLED })).toEqual([])
   })
 
   it('gives an empty plan with no candidates for records no row gathers', () => {
@@ -199,14 +205,14 @@ describe('planWalk', () => {
 describe('planWalk, with a source an installed integration brought', () => {
   const FAST = 'https://fast.example#gateway'
   const BEE = 'https://bee.example#swarm'
-  const installed = { ...IPFS_INSTALLED_ROWS, [FAST]: { type: 'ipfs', name: 'Fast gateway' }, [BEE]: { type: 'bzz', name: 'Bee' } } as const
+  const installed = { ...IPFS_INSTALLED_ROWS, [FAST]: { type: 'ipfs', name: 'Fast gateway' }, [BEE]: { type: 'bzz', name: 'Bee' }, [SWARM_ROW]: { type: 'bzz', name: 'Swarm node' } } as const
   const order = (mode: 'on' | 'ask' | 'off', gateways: 'on' | 'ask' | 'off' = 'ask'): readonly LoadRow[] => [
-    { id: 'owner', mode: 'on' }, { id: IPFS_NODE, mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: IPFS_GATEWAYS, mode: gateways }, { id: FAST, mode }, { id: BEE, mode }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }
+    { id: 'owner', mode: 'on' }, { id: IPFS_NODE, mode: 'on' }, { id: SWARM_ROW, mode: 'on' }, { id: IPFS_GATEWAYS, mode: gateways }, { id: FAST, mode }, { id: BEE, mode }, { id: 'https', mode: 'on' }, { id: 'http', mode: 'off' }
   ]
-  const options: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, FAST, BEE]), installed }
+  const options: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, FAST, BEE, SWARM_ROW]), installed }
 
   it('tries a row below the last IPFS row after the rows above it, and only for the records of its type', () => {
-    expect(words([contenthash(), record('bzz', swarm)], order('on', 'on'), options)).toEqual([`try ${IPFS_NODE}`, `try ${IPFS_GATEWAYS}`, `try ${FAST}`, 'try swarm-node', `try ${BEE}`])
+    expect(words([contenthash(), record('bzz', swarm)], order('on', 'on'), options)).toEqual([`try ${IPFS_NODE}`, `try ${IPFS_GATEWAYS}`, `try ${FAST}`, `try ${SWARM_ROW}`, `try ${BEE}`])
     expect(words([contenthash()], order('on', 'on'), options)).toEqual([`try ${IPFS_NODE}`, `try ${IPFS_GATEWAYS}`, `try ${FAST}`])
   })
 

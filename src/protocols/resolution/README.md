@@ -45,7 +45,7 @@ position, through the On rows of that record's type in table order; an Ask row o
 reaches the owner record there. A record an address named (`ipfs://`, a DNSLink value) belongs to no owner row, so it walks
 whatever the owner row says. An Ask row ends the plan: a walk that skipped it and came back would load from a source the
 person asked to be consulted about before they answered. A `ddoc` record is a check, not a source, and no row tries it. A
-row the person said yes to for one load goes first, as On, and so does a site's preferred row, even when the table has it Off.
+row the person said yes to for one load goes first, as On, and so does the row they chose for the site, even when the table has it Off. [`modeWithSay`](load-order.ts) decides it for the walk and for main's answer; main matches the call's key to the sites its own store holds for the row (`chosenForCall`), never the host's, and answers no row revoked or unread.
 
 **The table is named in one place.** [`LOAD_ORDER_PLACE`](load-order.ts) is how every hint and link says where the order is
 set (its words, a short name and the address a link opens), and [`ROW_WORDS`](load-order.ts) is how every surface words a row: its name (the badge and source the table draws), the note, the button that loads through it once, the hint that says where to turn it On, and the reason given when a yes put a page on it. A surface names a built-in row by `ROW_WORDS[id].name` (`rowNameOf`), and an installed row by its registry name, never by its id. Both are plain strings because this directory imports

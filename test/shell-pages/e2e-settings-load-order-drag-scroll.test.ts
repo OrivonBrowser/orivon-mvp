@@ -13,6 +13,7 @@ import { ETHFS_ROW, FRESH_LOAD_ORDER, FRESH_ROW_IDS, LOAD_ROWS, loadRow, savedLo
 import { ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
 import { encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { SWARM_ROW } from '../support/load-order-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -83,7 +84,7 @@ it('scrolls down by itself while a step is held at the bottom edge, and drops it
     await page.mouse.move(x, target.top + 4, { steps: 6 })
     expect(await page.locator('.load-order .drop-line:not([hidden])').count()).toBe(1)
     await page.mouse.up()
-    await expectSaved(app, page, [IPFS_NODE, 'swarm-node', ETHFS_ROW, IPFS_GATEWAYS, WEB3_ROW, 'https', 'owner', 'http'])
+    await expectSaved(app, page, [IPFS_NODE, SWARM_ROW, ETHFS_ROW, IPFS_GATEWAYS, WEB3_ROW, 'https', 'owner', 'http'])
     expect(await savedLoadOrder(app)).not.toBe(encodeLoadOrder(FRESH_LOAD_ORDER))
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

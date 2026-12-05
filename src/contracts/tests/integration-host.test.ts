@@ -47,4 +47,11 @@ describe('what an integration says beside its answer', () => {
     expect(/enum proof-ask \{\s*%with,\s*only,\s*\}/.test(types)).toBe(true)
     expect(/record call-context \{[^}]*proof: option<proof-ask>,/.test(types)).toBe(true)
   })
+
+  it('tells a component the site space a call serves and lets it hear of the spaces retired', () => {
+    const types = /interface types \{([\s\S]*?)\n\}/.exec(WIT)?.[1] ?? ''
+    expect(/record call-context \{[^}]*partition: option<string>,/.test(types)).toBe(true)
+    expect(/interface forgetting \{\s*forget: func\(partitions: list<string>\);\s*\}/.test(WIT)).toBe(true)
+    expect(/world integration-with-forgetting \{\s*include integration;\s*export forgetting;\s*\}/.test(WIT)).toBe(true)
+  })
 })

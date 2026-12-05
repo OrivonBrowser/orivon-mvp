@@ -8,6 +8,7 @@ import type { CallRow } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
+import type { CallKey } from './chosen-for-call.js'
 import type { RowCall } from './row-endpoints.js'
 
 /** The most mounts remembered for one provider, as for a source that runs as a page: a row that mints more than that is read only from the ones it minted last or the host read last, and never costs another row a mount. */
@@ -32,9 +33,9 @@ export interface ProtocolAnswererDeps {
    * The provider of the row `handle` stands for, while that row is the active, unrevoked `protocol` row of `scheme` in the registry of this process, or the
    * integration of the live scope `scope` names when `handle` is that scope's; undefined for any other.
    */
-  readonly providerOf: (handle: string, scheme: string, scope: string | undefined) => string | undefined
+  readonly providerOf: (handle: string, scheme: string, scope: string | undefined, key: CallKey) => string | undefined
   /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
-  readonly rowOf?: (handle: string, scheme: string, call: RowCall) => CallRow | undefined
+  readonly rowOf?: (handle: string, scheme: string, key: CallKey, call: RowCall) => CallRow | undefined
 }
 
 export interface ProtocolAnswerer {
@@ -107,7 +108,8 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf }: ProtocolAns
 
   return {
     async answer (message, generation, line) {
-      const provider = providerOf(message.row, message.scheme, message.scope)
+      const key: CallKey = { partition: message.partition, route: message.route ?? 'direct' }
+      const provider = providerOf(message.row, message.scheme, message.scope, key)
       if (provider === undefined) return { ok: false, code: 'denied' }
       const { call: asked, scheme } = message
       let args: readonly unknown[]
@@ -136,7 +138,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf }: ProtocolAns
       try {
         // Only the two calls that name an address serve a row; a read serves the mount a call of one made. A row another integration brought is told its server's way for this call's route (`CallRow.endpoint`):
         // it stays in this process, and the integration's channel carries the document only the server's name and origin.
-        const row = asked.fn === 'read' ? undefined : rowOf?.(message.row, scheme, { ...(message.route === undefined ? {} : { route: message.route }), signal: controller.signal })
+        const row = asked.fn === 'read' ? undefined : rowOf?.(message.row, scheme, key, { ...(message.route === undefined ? {} : { route: message.route }), signal: controller.signal })
         const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }), ...(row === undefined ? {} : { row }), ...(message.route === undefined ? {} : { tunnel: message.route }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined

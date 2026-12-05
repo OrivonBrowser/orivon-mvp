@@ -35,10 +35,8 @@ function setup (announcing = true, wiring: Wiring = {}) {
   const stats = new ForgetStats(() => {})
   const kept = createKeptInTheNode({
     partitions: () => store.codePartitions,
-    listening: () => false,
     pins: async (principal, profile) => wiring.pins?.(principal, profile) ?? { ok: true, pins: [] },
     unpin: async () => ({ ok: true, pin: { cid: 'x' } }),
-    send: async () => undefined,
     publish: publish as never,
     announcing: () => announcing,
     nodeReady: () => true,

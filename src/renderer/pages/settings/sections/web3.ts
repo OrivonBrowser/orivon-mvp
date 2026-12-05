@@ -101,16 +101,9 @@ export const web3: Section = {
       visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
     },
     {
-      id: 'web3-swarm-enabled',
-      label: 'Run a Swarm node on this computer',
-      help: 'Swarm content loads only from a node Orivon runs here, which starts when a Swarm address is opened. Turn it off and a Swarm address says Swarm is off. A change applies at once.',
-      keywords: ['swarm', 'bzz', 'node', 'bee', 'peers', 'network'],
-      control: { type: 'toggle', key: 'web3.swarmNode' }
-    },
-    {
       id: 'web3-swarm-node',
       label: 'The Swarm node',
-      help: 'Swarm content loads only from a node Orivon runs on this computer. It starts when a Swarm address is opened.',
+      help: 'Swarm content loads only from a node Orivon runs on this computer. It starts when a Swarm address is opened. Its Swarm row in Integrations, under Loading, switches it on and off, and so does the Swarm switch in Available networks.',
       keywords: ['swarm', 'bzz', 'node', 'peers', 'bee'],
       visible: (state) => state.web3.status?.view.swarmNode !== undefined,
       control: { type: 'info', text: (state) => state.web3.status?.view.swarmNode?.summary ?? '' }

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
-import { hostFieldsOf, LoadChoicesStore, MAX_CHOICE_ORIGINS, MAX_CONFIRMED_GRANTS, rowKnownIn } from '../load-choices.js'
+import { hostFieldsOf, LoadChoicesStore, MAX_CHOICE_ORIGINS, MAX_CONFIRMED_GRANTS } from '../load-choices.js'
 
 const dirs: string[] = []
 function tempFile (contents?: string): string {
@@ -25,6 +25,7 @@ afterEach(() => {
 })
 
 const SITE = 'https://pick.eth'
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
 
 describe('LoadChoicesStore', () => {
   it('gives a site with no choice no source and no cross-check', () => {
@@ -33,10 +34,10 @@ describe('LoadChoicesStore', () => {
 
   it('remembers the source and the cross-check per site, each apart from the other', () => {
     const store = new LoadChoicesStore(null)
-    expect(store.setFrom(SITE, 'swarm-node')).toBe(true)
-    expect(store.get(SITE)).toEqual({ from: 'swarm-node', crossCheck: false })
+    expect(store.setFrom(SITE, SWARM_ROW)).toBe(true)
+    expect(store.get(SITE)).toEqual({ from: SWARM_ROW, crossCheck: false })
     expect(store.setCrossCheck(SITE, true)).toBe(true)
-    expect(store.get(SITE)).toEqual({ from: 'swarm-node', crossCheck: true })
+    expect(store.get(SITE)).toEqual({ from: SWARM_ROW, crossCheck: true })
     store.setFrom(SITE, undefined)
     expect(store.get(SITE)).toEqual({ crossCheck: true })
     store.setCrossCheck(SITE, false)
@@ -59,7 +60,7 @@ describe('LoadChoicesStore', () => {
     const held = new Set(['ipfs-node', installed])
     const store = new LoadChoicesStore(null, (row) => held.has(row))
     expect(store.setFrom(SITE, installed)).toBe(true)
-    expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+    expect(store.setFrom(SITE, SWARM_ROW)).toBe(false)
     expect(store.get(SITE)).toEqual({ from: installed, crossCheck: false })
     held.delete(installed)
     expect(store.get(SITE)).toEqual({ crossCheck: false })
@@ -105,19 +106,19 @@ describe('LoadChoicesStore', () => {
   it('survives a restart, from the file it wrote', async () => {
     const file = tempFile()
     const store = new LoadChoicesStore(file)
-    store.setFrom(SITE, 'swarm-node')
+    store.setFrom(SITE, SWARM_ROW)
     store.setCrossCheck(SITE, true)
     store.setFrom('https://gone.eth', 'https')
     store.forget('https://gone.eth')
     await store.flush()
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, sites: { [SITE]: { from: 'swarm-node', crossCheck: true } } })
-    expect(new LoadChoicesStore(file).get(SITE)).toEqual({ from: 'swarm-node', crossCheck: true })
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, sites: { [SITE]: { from: SWARM_ROW, crossCheck: true } } })
+    expect(new LoadChoicesStore(file).get(SITE)).toEqual({ from: SWARM_ROW, crossCheck: true })
   })
 
   it('writes the forgetting too, so a deleted site stays forgotten', async () => {
     const file = tempFile()
     const store = new LoadChoicesStore(file)
-    store.setFrom(SITE, 'swarm-node')
+    store.setFrom(SITE, SWARM_ROW)
     await store.flush()
     store.forgetAll()
     await store.flush()
@@ -152,7 +153,7 @@ describe('LoadChoicesStore', () => {
       const file = tempFile(JSON.stringify({
         version: 1,
         sites: {
-          [SITE]: { from: 'swarm-node', crossCheck: true },
+          [SITE]: { from: SWARM_ROW, crossCheck: true },
           'https://badrow.eth': { from: 'my-server', crossCheck: true },
           'https://empty.eth': {},
           'https://falsy.eth': { crossCheck: false },
@@ -162,48 +163,10 @@ describe('LoadChoicesStore', () => {
         }
       }))
       const store = new LoadChoicesStore(file)
-      expect(store.get(SITE)).toEqual({ from: 'swarm-node', crossCheck: true })
+      expect(store.get(SITE)).toEqual({ from: SWARM_ROW, crossCheck: true })
       expect(store.get('https://badrow.eth')).toEqual({ crossCheck: true })
       for (const dropped of ['https://empty.eth', 'https://falsy.eth', 'https://path.eth', 'https://list.eth']) expect(store.get(dropped)).toEqual({ crossCheck: false })
     })
-  })
-})
-
-describe('rowKnownIn', () => {
-  const source = (id: string, order: number) => ({ id, key: 'ipfs', type: 'data-gathering', state: 'on', order, builtIn: id.startsWith('builtin:') })
-  const held = [source('builtin:load-ipfs-node', 0), source('builtin:load-https', 1)]
-
-  it('knows the rows of the registry\'s load order, and not a row it does not hold', () => {
-    const known = rowKnownIn({ entries: () => held, revocationOf: () => undefined })
-    expect(known('ipfs-node')).toBe(true)
-    expect(known('https')).toBe(true)
-    expect(known('swarm-node')).toBe(false)
-  })
-
-  it('does not know a row of a source Orivon turned off', () => {
-    const known = rowKnownIn({ entries: () => held, revocationOf: (entry) => entry.id === 'builtin:load-https' ? 'Turned off.' : undefined })
-    expect(known('ipfs-node')).toBe(true)
-    expect(known('https')).toBe(false)
-  })
-
-  it('knows any row id the table can spell until the registry is there', () => {
-    const known = rowKnownIn(undefined)
-    expect(known('swarm-node')).toBe(true)
-    expect(known('not-a-row')).toBe(false)
-  })
-})
-
-describe('hostFieldsOf', () => {
-  it('names only what the person chose', () => {
-    expect(hostFieldsOf({ crossCheck: false })).toEqual({})
-    expect(hostFieldsOf({ from: 'ipfs-node', crossCheck: false })).toEqual({ loadFrom: 'ipfs-node' })
-    expect(hostFieldsOf({ from: 'https', crossCheck: true })).toEqual({ loadFrom: 'https', crossCheck: true })
-    expect(hostFieldsOf({ crossCheck: true })).toEqual({ crossCheck: true })
-  })
-
-  it('says that a site keeps data only when it does', () => {
-    expect(hostFieldsOf({ crossCheck: false, holdsSiteData: true })).toEqual({ holdsSiteData: true })
-    expect(hostFieldsOf({ from: 'https', crossCheck: false })).toEqual({ loadFrom: 'https' })
   })
 })
 
@@ -228,7 +191,7 @@ describe('the grants a person confirmed for a site', () => {
     const store = new LoadChoicesStore(null)
     store.confirmGrants(SITE, [KEY], 'https')
     expect(store.get(SITE)).toEqual({ crossCheck: false })
-    store.setFrom(SITE, 'swarm-node')
+    store.setFrom(SITE, SWARM_ROW)
     store.setCrossCheck(SITE, true)
     store.setFrom(SITE, undefined)
     store.setCrossCheck(SITE, false)
@@ -273,10 +236,10 @@ describe('the grants a person confirmed for a site', () => {
     const store = new LoadChoicesStore(null)
     store.confirmGrants(SITE, [KEY], 'https')
     store.confirmGrants('https://other.eth', [KEY], 'https')
-    store.setFrom(SITE, 'swarm-node')
+    store.setFrom(SITE, SWARM_ROW)
     store.forgetConfirmedGrants(SITE)
     expect(store.confirmedGrants(SITE, 'https')).toEqual([])
-    expect(store.get(SITE).from).toBe('swarm-node')
+    expect(store.get(SITE).from).toBe(SWARM_ROW)
     expect(store.confirmedGrants('https://other.eth', 'https')).toEqual([KEY])
   })
 
@@ -302,21 +265,21 @@ describe('the grants a person confirmed for a site', () => {
     const file = tempFile()
     const store = new LoadChoicesStore(file)
     store.confirmGrants(SITE, [KEY], 'https')
-    store.setFrom(SITE, 'swarm-node')
+    store.setFrom(SITE, SWARM_ROW)
     await store.flush()
     store.forgetConfirmedGrants(SITE)
     await store.flush()
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, sites: { [SITE]: { from: 'swarm-node' } } })
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ version: 1, sites: { [SITE]: { from: SWARM_ROW } } })
     store.forgetAll()
     await store.flush()
     expect(new LoadChoicesStore(file).confirmedGrants(SITE, 'https')).toEqual([])
   })
 
   it('reads a file from before keys were kept as none', () => {
-    const file = tempFile(JSON.stringify({ version: 1, sites: { [SITE]: { from: 'swarm-node' } } }))
+    const file = tempFile(JSON.stringify({ version: 1, sites: { [SITE]: { from: SWARM_ROW } } }))
     const store = new LoadChoicesStore(file)
     expect(store.confirmedGrants(SITE, 'https')).toEqual([])
-    expect(store.get(SITE).from).toBe('swarm-node')
+    expect(store.get(SITE).from).toBe(SWARM_ROW)
   })
 
   it('reads what this build would write of a file the person edited, and nothing else', () => {
@@ -417,10 +380,10 @@ describe('the grants a person confirmed for a site', () => {
       const store = new LoadChoicesStore(null)
       store.confirmGrants(SITE, [KEY], 'https')
       store.confirmGrants('https://other.eth', [KEY], 'https')
-      store.setFrom(SITE, 'swarm-node')
+      store.setFrom(SITE, SWARM_ROW)
       store.retainConfirmedGrants(SITE, [])
       expect(store.confirmedGrants(SITE, 'https')).toEqual([])
-      expect(store.get(SITE).from).toBe('swarm-node')
+      expect(store.get(SITE).from).toBe(SWARM_ROW)
       expect(store.confirmedGrants('https://other.eth', 'https')).toEqual([KEY])
     })
 
@@ -468,7 +431,7 @@ describe('an entry this build cannot read', () => {
   const open = (file: string): LoadChoicesStore => new LoadChoicesStore(file, undefined, quiet)
 
   it('is in the file byte for byte after readable choices are made, forgotten and saved', async () => {
-    const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"swarm-node"},"https://future.eth":${FUTURE},"https://b.eth":{"crossCheck":true}}}`)
+    const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"${SWARM_ROW}"},"https://future.eth":${FUTURE},"https://b.eth":{"crossCheck":true}}}`)
     const store = open(file)
     store.setFrom('https://c.eth', 'https')
     store.setCrossCheck(SITE, true)
@@ -476,10 +439,10 @@ describe('an entry this build cannot read', () => {
     store.forget('https://c.eth')
     await store.flush()
     expect(textOf(file)).toContain(`"https://future.eth":${FUTURE}`)
-    expect(JSON.parse(textOf(file))).toMatchObject({ sites: { [SITE]: { from: 'swarm-node', crossCheck: true }, 'https://b.eth': { crossCheck: true, confirmedGrants: ['https fs:[]'] } } })
+    expect(JSON.parse(textOf(file))).toMatchObject({ sites: { [SITE]: { from: SWARM_ROW, crossCheck: true }, 'https://b.eth': { crossCheck: true, confirmedGrants: ['https fs:[]'] } } })
     expect(Object.keys((JSON.parse(textOf(file)) as { sites: object }).sites)).toEqual(['https://future.eth', SITE, 'https://b.eth'])
     const next = open(file)
-    expect(next.get(SITE)).toEqual({ from: 'swarm-node', crossCheck: true })
+    expect(next.get(SITE)).toEqual({ from: SWARM_ROW, crossCheck: true })
     expect(next.get('https://b.eth')).toEqual({ crossCheck: true })
   })
 
@@ -515,32 +478,32 @@ describe('an entry this build cannot read', () => {
     const file = tempFile(`{"version":1,"future":{"n":1.0},"sites":{"${SITE}":{"from":"https","mode": {"a":1.0},"crossCheck":true}},"also":2}`)
     const store = open(file)
     store.confirmGrants(SITE, ['fs:[]'], 'https')
-    store.setFrom('https://other.eth', 'swarm-node')
+    store.setFrom('https://other.eth', SWARM_ROW)
     await store.flush()
-    expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":true,"confirmedGrants":["https fs:[]"],"mode":{"a":1.0}},"https://other.eth":{"from":"swarm-node"}},"future":{"n":1.0},"also":2}`)
+    expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":true,"confirmedGrants":["https fs:[]"],"mode":{"a":1.0}},"https://other.eth":{"from":"${SWARM_ROW}"}},"future":{"n":1.0},"also":2}`)
     store.forgetConfirmedGrants(SITE)
     await store.flush()
-    expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":true,"mode":{"a":1.0}},"https://other.eth":{"from":"swarm-node"}},"future":{"n":1.0},"also":2}`)
+    expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":true,"mode":{"a":1.0}},"https://other.eth":{"from":"${SWARM_ROW}"}},"future":{"n":1.0},"also":2}`)
   })
 
   describe('when the person chooses for a site', () => {
     it('has the latest choice win over the members of the entry that this build cannot read, whichever way the choice is made', async () => {
       const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"https","fromV2":{"kind":"node"},"mode":3},"https://b.eth":{"crossCheck":true,"modeV2":[1.0]},"https://c.eth":{"from":"https","extra":1}}}`)
       const store = open(file)
-      store.setFrom(SITE, 'swarm-node')
+      store.setFrom(SITE, SWARM_ROW)
       store.setCrossCheck('https://b.eth', false)
       store.setFrom('https://c.eth', 'https')
       await store.flush()
-      expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: 'swarm-node' }, 'https://c.eth': { from: 'https' } } })
+      expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: SWARM_ROW }, 'https://c.eth': { from: 'https' } } })
     })
 
     it('leaves what it cannot read of the confirmations when the person chooses a source', async () => {
       const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"https","fromV2":1,"confirmedGrants":["https a","<new> b"]},"https://b.eth":{"from":"https","confirmedGrants":"secrets"}}}`)
       const store = open(file)
-      store.setFrom(SITE, 'swarm-node')
-      store.setFrom('https://b.eth', 'swarm-node')
+      store.setFrom(SITE, SWARM_ROW)
+      store.setFrom('https://b.eth', SWARM_ROW)
       await store.flush()
-      expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"swarm-node","confirmedGrants":["https a","<new> b"]},"https://b.eth":{"from":"swarm-node","confirmedGrants":"secrets"}}}`)
+      expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"${SWARM_ROW}","confirmedGrants":["https a","<new> b"]},"https://b.eth":{"from":"${SWARM_ROW}","confirmedGrants":"secrets"}}}`)
     })
 
     it('counts a cross-check it cannot read as on, with the source it can read, and keeps it on when the source is chosen anew', async () => {
@@ -549,10 +512,10 @@ describe('an entry this build cannot read', () => {
       expect(store.get(SITE)).toEqual({ from: 'https', crossCheck: true })
       expect(hostFieldsOf(store.get(SITE))).toEqual({ loadFrom: 'https', crossCheck: true })
       expect(store.get('https://b.eth')).toEqual({ crossCheck: true })
-      store.setFrom(SITE, 'swarm-node')
+      store.setFrom(SITE, SWARM_ROW)
       await store.flush()
-      expect(JSON.parse(textOf(file)).sites[SITE]).toEqual({ from: 'swarm-node', crossCheck: true })
-      expect(open(file).get(SITE)).toEqual({ from: 'swarm-node', crossCheck: true })
+      expect(JSON.parse(textOf(file)).sites[SITE]).toEqual({ from: SWARM_ROW, crossCheck: true })
+      expect(open(file).get(SITE)).toEqual({ from: SWARM_ROW, crossCheck: true })
     })
 
     it('turns a cross-check it cannot read off when the person turns it off, and not before', async () => {
@@ -662,9 +625,9 @@ describe('an entry this build cannot read', () => {
       expect(store.setCrossCheck('https://num.eth', true)).toBe(false)
       store.confirmGrants('https://num.eth', ['k'], 'https')
       expect(store.confirmedGrants('https://num.eth', 'https')).toEqual([])
-      store.setFrom(SITE, 'swarm-node')
+      store.setFrom(SITE, SWARM_ROW)
       await store.flush()
-      expect(textOf(file)).toBe(before.replace('"from":"https"', '"from":"swarm-node"'))
+      expect(textOf(file)).toBe(before.replace('"from":"https"', `"from":"${SWARM_ROW}"`))
     })
   })
 
@@ -681,12 +644,12 @@ describe('an entry this build cannot read', () => {
     const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"https","confirmedGrants":"secrets:[]"}}}`)
     const store = open(file)
     expect(store.confirmedGrants(SITE, 'https')).toEqual([])
-    store.setFrom(SITE, 'swarm-node')
+    store.setFrom(SITE, SWARM_ROW)
     await store.flush()
-    expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: 'swarm-node', confirmedGrants: 'secrets:[]' } } })
+    expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: SWARM_ROW, confirmedGrants: 'secrets:[]' } } })
     store.confirmGrants(SITE, ['fs:[]'], 'https')
     await store.flush()
-    expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: 'swarm-node', confirmedGrants: 'secrets:[]' } } })
+    expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: SWARM_ROW, confirmedGrants: 'secrets:[]' } } })
     expect(store.confirmedGrants(SITE, 'https')).toEqual([])
   })
 
@@ -752,7 +715,7 @@ describe('an entry this build cannot read', () => {
       try {
         const store = new LoadChoicesStore(file, undefined, () => {})
         expect(store.get(SITE)).toEqual({ crossCheck: true })
-        expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+        expect(store.setFrom(SITE, SWARM_ROW)).toBe(false)
         expect(() => { store.forgetAll() }).toThrow('written down')
         await store.flush()
         expect(noted[0]).toEqual(expect.objectContaining({ area: 'load-choices', code: 'blocked' }))
@@ -796,5 +759,26 @@ describe('an entry this build cannot read', () => {
       expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: 'https' } } })
       expect(noted).toEqual([])
     })
+  })
+})
+
+describe('LoadChoicesStore.choosingOrigins', () => {
+  it('lists the sites that are on a row, none for another, and none again once the choice is taken back', () => {
+    const store = new LoadChoicesStore(null, () => true)
+    expect(store.choosingOrigins(SWARM_ROW)).toEqual([])
+    expect(store.setFrom(SITE, SWARM_ROW)).toBe(true)
+    expect(store.setFrom('https://second.example', SWARM_ROW)).toBe(true)
+    expect(store.choosingOrigins(SWARM_ROW)).toEqual([SITE, 'https://second.example'])
+    expect(store.choosingOrigins('https://other.example#other@bzz')).toEqual([])
+    expect(store.setFrom(SITE, undefined)).toBe(true)
+    expect(store.choosingOrigins(SWARM_ROW)).toEqual(['https://second.example'])
+  })
+
+  it('lists no site for a row the table no longer holds, though a site was once on it', () => {
+    let known = true
+    const store = new LoadChoicesStore(null, () => known)
+    expect(store.setFrom(SITE, SWARM_ROW)).toBe(true)
+    known = false
+    expect(store.choosingOrigins(SWARM_ROW)).toEqual([])
   })
 })

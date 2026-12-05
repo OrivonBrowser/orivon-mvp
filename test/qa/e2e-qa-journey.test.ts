@@ -22,6 +22,7 @@ import { openLoadedFrom } from '../support/site-info-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, bookmarksBarMatches, bookmarkUrls, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { IPFS_WORDS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { SWARM_ROW } from '../support/load-order-support.js'
 
 let server: FixtureServer
 beforeAll(async () => {
@@ -112,7 +113,7 @@ it('a name with two records opens from its owner record, and its site info says 
       check('a Load from button leads to the name\'s other record', await popup.locator('#load-from-open').count() === 1)
       await popup.locator('#load-from-open').click()
       await popup.locator('#loading-page .radio-group').waitFor()
-      check('the Load from page lists the Swarm row for the name\'s content.bzz record', await popup.locator('#loading-page [role="radio"][data-row="swarm-node"]').count() === 1)
+      check('the Load from page lists the Swarm row for the name\'s content.bzz record', await popup.locator(`#loading-page [role="radio"][data-row="${SWARM_ROW}"]`).count() === 1)
     })
   } finally {
     await closeElectron(app)

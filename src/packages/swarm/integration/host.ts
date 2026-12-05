@@ -10,6 +10,9 @@ import { createCheckedReader } from './checked-bytes.js'
 import { createNodeLifecycle } from './lifecycle.js'
 import { keptInStorage, startSwarmNode } from './node-page.js'
 import { createPageFiles } from './page-fs.js'
+import { createReader } from '../reader/row.js'
+import { storedFeedIndexes } from '../reader/feed-indexes.js'
+import { createGet } from './read.js'
 import type { PageNet } from './page-net.js'
 import { createIdbStore } from './page-store.js'
 
@@ -65,11 +68,13 @@ const lifecycle = createNodeLifecycle({
   }
 })
 
-/** Wakes the node. The reads the package answers through it are provided with them; until then a call only starts the node and is answered `unavailable`. */
-surface.provide('SWARM_0_1', {
-  get: async () => {
-    await lifecycle.ensure()
-    lifecycle.touch()
-    throw surface.unavailable('the Swarm node is starting')
-  }
-})
+/**
+ * Reads files of Swarm content through the verifying reader over the node's own API, in the space of the site each call serves. `get` starts the node first, so the first read of a sleeping node waits
+ * for it; the reader's page asks for the reference that names no content to wake the node before a page load.
+ */
+const reader = createReader({ feedIndexes: storedFeedIndexes(window.localStorage) })
+const get = createGet({ ensure: lifecycle.ensure, touch: lifecycle.touch, reader, refusal: surface.refusal, unavailable: surface.unavailable })
+surface.provide('SWARM_0_1', { get })
+// The read group of the second code is the same function: its publish group is the browser's.
+surface.provide('SWARM_0_2', { get })
+surface.onForget(reader.forget)

@@ -61,7 +61,7 @@ describe('the IPFS package as a packet', () => {
 
   it('declares one network node that holds the API port on loopback, the peers it reaches and a secret, and needs no tab', () => {
     expect(IPFS_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['IPFS_0_1', 'IPFS_0_2'] })
-    expect(IPFS_NODE_DECLARATION.capabilities).toEqual({ net: { tcp: { connect: ['*:*'], listen: { local: [String(NODE_API_PORT)] } }, concurrentSockets: 300 }, secrets: {} })
+    expect(IPFS_NODE_DECLARATION.capabilities).toEqual({ net: { tcp: { connect: ['*:*', `localhost:${String(NODE_API_PORT)}`], listen: { local: [String(NODE_API_PORT)] } }, concurrentSockets: 300 }, secrets: {} })
     expect(JSON.parse(ipfsManifest(['/a'])).integrations).toEqual([IPFS_NODE_DECLARATION, IPFS_DECLARATION])
   })
 

@@ -4,7 +4,7 @@
 
 import { app } from 'electron'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
-import { asEarlierRows, loadOrderOf, useIpfsSource } from '../integrations/builtins/loading.js'
+import { asEarlierRows, loadOrderOf, useIpfsSource, useModeOfEarlier } from '../integrations/builtins/loading.js'
 import { setNetworkReader } from '../diagnostics/network-hook.js'
 import { nodeCardSourcesOf } from '../verifier/host-config.js'
 import { ipfsNode } from '../verifier/ipfs-node.js'
@@ -39,6 +39,7 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
       nodeSources: () => ctx.integrations === undefined ? { node: false, gateways: false } : nodeCardSourcesOf(ctx.integrations),
       rows: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : asEarlierRows(loadOrderOf(ctx.integrations.entries()), ctx.integrationInstall?.rowCarries ?? []),
       useIpfsSource: (source) => ctx.integrations?.change(useIpfsSource(source, ctx.integrationInstall?.rowCarries ?? [])).ok ?? false,
+      useRowMode: (from, mode) => ctx.integrations?.change(useModeOfEarlier(from, mode, ctx.integrationInstall?.rowCarries ?? [])).ok ?? false,
       // The switch moves rows of the built-in choices and of the installed list; the record of what was allowed is not written by it.
       unusable: () => (ctx.integrations?.blockedFiles() ?? []).some((file) => file !== GRANTS_FILE),
       onChange: (listener) => ctx.integrations?.onChange(listener) ?? (() => {})

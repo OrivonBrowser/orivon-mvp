@@ -71,3 +71,30 @@ describe('a port an installed integration declares its page listens on', () => {
     expect(both(30_000, OTHER)).toBe(true)
   })
 })
+
+describe('a port an installed integration declares, asked by the integrations of its own package', () => {
+  const NODE_PAGE = 'integration:https://nodes.example#node'
+  const SIBLING = 'integration:https://nodes.example#reader'
+  const held = ownLoopbackPortCheck({
+    verifier: () => new Set(),
+    nodes: () => new Set(),
+    declared: () => [{ principal: NODE_PAGE, lo: 1_633, hi: 1_634 }],
+    routeFront: () => false
+  })
+
+  it('is open to another integration of the same origin, which is the same package', () => {
+    expect([1_633, 1_634].map((port) => held(port, SIBLING))).toEqual([false, false])
+  })
+
+  it('is refused to a different origin that has the declaring integration\'s own declaration id', () => {
+    expect([1_633, 1_634].map((port) => held(port, 'integration:https://evil.example#node'))).toEqual([true, true])
+    expect(held(1_633, 'integration:https://nodes.example.evil.example#reader')).toBe(true)
+    expect(held(1_633, 'integration:http://nodes.example#reader')).toBe(true)
+  })
+
+  it('is refused to the site of that origin, to a caller that is no principal, and to an integration principal that does not parse', () => {
+    for (const caller of ['https://nodes.example', 'integration:https://nodes.example', 'integration:https://nodes.example:443#reader', 'integration:https://nodes.example#', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop']) {
+      expect(held(1_633, caller), caller).toBe(true)
+    }
+  })
+})

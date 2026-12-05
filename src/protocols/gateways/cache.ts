@@ -45,6 +45,11 @@ export class SharedFetch {
     )
   }
 
+  /** Stops the fetch, whoever still waits for it: each `join` that is waiting rejects with `reason`. A fetch that has ended is left as it is. */
+  abort (reason: unknown): void {
+    if (!this.settled) this.controller.abort(reason)
+  }
+
   async join (signal: AbortSignal, onRefusal: (refusal: Refusal) => void, behind = false): Promise<Uint8Array> {
     // Checked before subscribing, not only via the 'abort' listener below --
     // adding a listener to a signal that has ALREADY fired never calls it
@@ -113,11 +118,14 @@ export const NO_BLOCK_MEMORY: BlockMemory = {
 export class BlockCache implements BlockMemory {
   private readonly blocks = new Map<string, Uint8Array>()
   private readonly inFlight = new Map<string, SharedFetch>()
+  /** The keys of fetches that were in flight when their space was forgotten and have not ended: what they report is dropped, since the space is gone. */
+  private readonly retired = new Set<string>()
   private bytes = 0
 
   remember (partition: string, key: string, block: Uint8Array): void {
     if (block.length > CACHE_BYTES) return
     const id = `${partition}\n${key}`
+    if (this.retired.has(id)) return
     const replaced = this.blocks.get(id)
     if (replaced !== undefined) this.bytes -= replaced.length
     this.blocks.delete(id)
@@ -139,11 +147,33 @@ export class BlockCache implements BlockMemory {
     return block
   }
 
+  /**
+   * Drops every block kept for `partition`: a site's data was cleared, so nothing it fetched can answer a later request. A fetch of that partition that is still running is stopped and
+   * is no longer shared, so a read that asks for its key afterwards starts one of its own; what the stopped fetch reports before it ends (a block it had already checked) is dropped.
+   */
+  forget (partition: string): void {
+    const prefix = `${partition}\n`
+    for (const [id, block] of this.blocks) {
+      if (!id.startsWith(prefix)) continue
+      this.blocks.delete(id)
+      this.bytes -= block.length
+    }
+    for (const [id, fetch] of [...this.inFlight]) {
+      if (!id.startsWith(prefix)) continue
+      this.inFlight.delete(id)
+      this.retired.add(id)
+      fetch.abort(new Error('the space this block was fetched for was forgotten'))
+    }
+  }
+
   share (partition: string, key: string, start: StartFetch): SharedFetch {
     const id = `${partition}\n${key}`
     const existing = this.inFlight.get(id)
     if (existing !== undefined) return existing
-    const fetch = new SharedFetch(start, () => { this.inFlight.delete(id) })
+    const fetch: SharedFetch = new SharedFetch(start, () => {
+      if (this.inFlight.get(id) === fetch) this.inFlight.delete(id)
+      else this.retired.delete(id)
+    })
     this.inFlight.set(id, fetch)
     return fetch
   }

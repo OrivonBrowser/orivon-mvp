@@ -53,7 +53,7 @@ export interface ClearDeps {
   readonly forgetNameSchemes: () => Promise<void>
   /** The addresses the name relay's lookups kept, one cache for every relayed session: a name that answers at once is one asked for lately, so they go with any browsing data a person clears. */
   readonly forgetNameLookups?: () => void
-  /** What the IPFS node and the verifier host kept about the sites they served (blocks, Swarm chunks): deleted with the cache and with all history. */
+  /** What the IPFS node and the verifier host kept about the sites they served (blocks, and the Swarm chunk files an earlier build kept): deleted with the cache and with all history. */
   readonly forgetNodeData?: () => Promise<void>
   /** What the person chose for each site about where it loads from: forgotten with site settings and with all history, since the choices name sites visited. */
   readonly forgetLoadChoices?: () => void

@@ -56,7 +56,8 @@ import { documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
-import { createHostAsks, type ProtocolProviderOf, type ProtocolRowOf, type SourceOf } from './host-asks.js'
+import { createHostAsks, type ChosenProtocolRowOf, type SourceOf } from './host-asks.js'
+import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { createTestnetCheckpoints } from './testnet-checkpoints.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsGatewaysOn, ipfsNodeRowUsed } from './host-config.js'
@@ -67,7 +68,7 @@ import { createStampedChoice } from './stamped-choice.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
-import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-node-subsystem.js'
+import { configureSwarmNode, configureSwarmNodeChain, swarmChoiceFlipped, swarmNode } from './swarm-node-subsystem.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { followAddressFeeds } from './address-feeds.js'
 import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node.js'
@@ -84,6 +85,7 @@ import { allowedTabChoice } from '../route/site-routes.js'
 import { tabChoiceOfContents, tabChoiceShowing } from '../route/tab-tunnel.js'
 import { configureNodeRoute, nodeServingChanged } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
+import { removeSwarmChunkFiles } from './swarm-chunk-sweep.js'
 import { announceServed, noteServesApplied, serveShell } from './shell-serves.js'
 import { followNodes } from './node-notices.js'
 export { configurePinnedRecord } from './pinned-record.js'
@@ -156,13 +158,17 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: ProtocolProviderOf, protocolRowOf?: ProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: (handle: string, scheme: string, scope: string | undefined, chosen: ChosenRow) => string | undefined, protocolRowOf?: ChosenProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
   if (options.protocolRows !== undefined) protocolRowsChoice = options.protocolRows
   installedSources.configure(options)
   if (options.gatherSourceOf !== undefined) hostAsks.sourcesFrom(options.gatherSourceOf)
-  if (options.protocolProviderOf !== undefined) hostAsks.protocolRowsFrom(options.protocolProviderOf, options.protocolRowOf)
+  // A row the person set Off is answered only for the site they chose it for: main matches the call's key against the keys of the sites its own store holds, never a word of the host's.
+  const chosenFor = (key: CallKey) => chosenForCall((row) => loadChoices().choosingOrigins(row), () => verifierStore().partitionSalt(), key)
+  const providerOf = options.protocolProviderOf
+  const rowOf = options.protocolRowOf
+  if (providerOf !== undefined) hostAsks.protocolRowsFrom((handle, scheme, scope, key) => providerOf(handle, scheme, scope, chosenFor(key)), rowOf === undefined ? undefined : (handle, scheme, key, call) => rowOf(handle, scheme, chosenFor(key), call))
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = !nodeRowUsed()
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
@@ -188,6 +194,8 @@ const nodeRowUsed = (): boolean => ipfsNodeRowUsed(loadOrderChoice(), protocolRo
  * one added, removed or repointed sleeps it. Any other change reaches a running host as the new order, and the node's own reason (it names the gateways row) is drawn again while the node row is Off.
  */
 export function loadOrderChanged (): void {
+  // The person switched the Swarm node's row: its controller reads the choice again, and the host sleeps so nothing mounted from Swarm outlives a switch-off.
+  if (swarmChoiceFlipped()) idleHost()
   const nodeRowOff = !nodeRowUsed()
   const flipped = nodeRowOff !== nodeRowWasOff
   nodeRowWasOff = nodeRowOff
@@ -222,23 +230,12 @@ export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'rela
 }
 
 /**
- * The person switched the Swarm node on or off: applied at once. The node's controller reads its switch again (a node that
- * must not run is stopped and says why), and the host sleeps, so nothing it mounted from Swarm outlives a switch-off and its
- * next start asks the node again.
- */
-export function swarmSettingChanged (): void {
-  swarmNode.reconsider()
-  idleHost()
-  changed()
-}
-
-/**
  * Clearing cached data or all history: the IPFS node stops and its block store is deleted, and the salt its partition
- * keys are made with is replaced, so nothing it kept about the sites visited can be read back or asked for. The Swarm
- * chunks the host keeps are keyed by the same salt: the host exits, and its files go (`forget-node-data.ts`).
+ * keys are made with is replaced, so nothing it kept about the sites visited can be read back or asked for; the host exits
+ * with what it held in memory (`forget-node-data.ts`).
  */
 export async function forgetNodeData (): Promise<void> {
-  await forgetNodes({ forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, sleepHost: () => { idleHost() }, hostGone: async () => { await supervisor?.whenGone() }, directory: () => verifierStore().directory, currentSalt: () => verifierStore().partitionSalt(), cleared: () => { forgetEvents.cleared() } })
+  await forgetNodes({ forgetIpfsNode: async () => { await ipfsNode.forget() }, replaceSalt: () => { verifierStore().rotatePartitionSalt() }, sleepHost: () => { idleHost() }, hostGone: async () => { await supervisor?.whenGone() }, cleared: () => { forgetEvents.cleared() } })
 }
 
 /** Whether the light client may run, and what each change of the person's about it does to the host (`light-client-switches.ts`). */
@@ -317,7 +314,7 @@ const hostConfigInputs: HostConfigInputs = {
 const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 
-const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
+const { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -327,16 +324,17 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   pinnedRecordOf,
   throughTunnel: () => hostThroughTunnel,
   outcomeAdmitted: hostAsks.nameResolvers.admits,
+  partitionSalt: () => verifierStore().partitionSalt(),
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) },
   noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
   noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) }
 })
-export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierSwarmGet, verifierRecordFetch, verifierNameForget, askOutcome }
+export { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierRecordFetch, verifierNameForget, askOutcome }
 
-/** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
-const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget, release: releaseAtService, publish: verifierIpfsPublishIn, profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsOpenPort()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
+/** What Delete and the removal of a profile's storage let go of in the IPFS node. */
+const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, release: releaseAtService, publish: verifierIpfsPublishIn, profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsOpenPort()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
 export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile, retirementsOf: codeRetirementsOf, keptByOthersOf, keys: lastingAddresses } = kept
 
 /** What the verifier host has read from each local node this session (`traffic-ledger.ts`): reads in flight now, and bytes in all, those of earlier hosts included. */
@@ -374,6 +372,7 @@ export const verifierSubsystem: Subsystem = {
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
     followFound() // the host never looks up a name under a domain found for a proxy: the record opens before this subsystem, and a host starts after it
+    removeSwarmChunkFiles(verifierStore().directory).catch((error: unknown) => { console.error('[verifier] the Swarm chunk files an earlier version kept could not be deleted:', error) })
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
     const workers = createChoiceWorkers(websiteSessions, guardsWorkerScripts, { take: takeUncheckedAnswer, restore: noteUncheckedAnswer })

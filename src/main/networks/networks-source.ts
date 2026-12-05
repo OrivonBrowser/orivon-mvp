@@ -42,7 +42,9 @@ export interface NetworksEnv {
     readonly nodeSources: () => { readonly node: boolean, readonly gateways: boolean }
     /** Moves the two IPFS rows and leaves every other row and the order as they are. False when the registry refused. */
     readonly useIpfsSource: (source: 'node' | 'gateways') => boolean
-    /** Whether a file of the registry cannot be used, so the change above would be refused: the IPFS card holds its switch and says why. */
+    /** Sets the row that took over from the earlier row `from` (the id `rows` gives it) and leaves every other row and the order as they are. False while no row took over, or when the registry refused. */
+    readonly useRowMode: (from: string, mode: 'on' | 'off') => boolean
+    /** Whether a file of the registry cannot be used, so the changes above would be refused: the two nodes' cards hold their switches and say why. */
     readonly unusable?: () => boolean
     readonly onChange: (listener: () => void) => () => void
   }
@@ -94,9 +96,9 @@ export interface NetworksEnv {
   readonly metrics: () => readonly ProcessMetric[]
 }
 
-export type NetworkSettingKey = 'web3.lightClient' | 'web3.swarmNode' | 'network.nym.enabled' | 'network.route.kind' | 'network.tunnel.everywhere' | 'network.tunnel.nodes'
+export type NetworkSettingKey = 'web3.lightClient' | 'network.nym.enabled' | 'network.route.kind' | 'network.tunnel.everywhere' | 'network.tunnel.nodes'
 
-const WATCHED: ReadonlySet<string> = new Set<NetworkSettingKey>(['web3.lightClient', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.tunnel.everywhere', 'network.tunnel.nodes'])
+const WATCHED: ReadonlySet<string> = new Set<NetworkSettingKey>(['web3.lightClient', 'network.nym.enabled', 'network.route.kind', 'network.tunnel.everywhere', 'network.tunnel.nodes'])
 
 /** What each process is called to Electron's metrics, for a process whose pid the supervisor could not give. */
 const SERVICE_NAMES: Readonly<Record<'verifier' | 'ipfs' | 'swarm' | 'nym', string>> = {
@@ -106,11 +108,13 @@ const SERVICE_NAMES: Readonly<Record<'verifier' | 'ipfs' | 'swarm' | 'nym', stri
   nym: 'Orivon Nym tunnel'
 }
 
-/** The setting a card's switch writes, and the value `on` gives it: the same key Settings uses for the same thing. The IPFS switch is no setting: it moves the two IPFS rows of the load order (`NetworksEnv.loadOrder`). */
-export function switchSetting (id: Exclude<NetworkId, 'ipfs'>, on: boolean): { readonly key: string, readonly value: boolean } {
+/** The earlier id of the load-order row the Swarm card's switch moves: the row of the package that took over from it (`NetworksEnv.loadOrder.useRowMode`). */
+const SWARM_ROW = 'swarm-node'
+
+/** The setting a card's switch writes, and the value `on` gives it: the same key Settings uses for the same thing. The two nodes' switches are no setting: they move rows of the load order (`NetworksEnv.loadOrder`). */
+export function switchSetting (id: Exclude<NetworkId, 'ipfs' | 'swarm'>, on: boolean): { readonly key: string, readonly value: boolean } {
   switch (id) {
     case 'light-client': return { key: 'web3.lightClient', value: on }
-    case 'swarm': return { key: 'web3.swarmNode', value: on }
     case 'nym': return { key: 'network.nym.enabled', value: on }
   }
 }
@@ -175,6 +179,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       const process = processFactsOf(source.processInfo(), serviceName, metrics)
       return { state: source.state(), traffic: env.traffic(traffic), ...(through === undefined ? {} : { through }), ...(process === undefined ? {} : { process }) }
     }
+    const order = env.loadOrder.rows()
     const sources = env.loadOrder.nodeSources()
     const lightProcess = processFactsOf(env.lightClient.process(), SERVICE_NAMES.verifier, metrics)
     const nymProcess = processFactsOf(env.nym.processInfo(), SERVICE_NAMES.nym, metrics)
@@ -183,7 +188,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       integrations: env.integrations?.list() ?? [],
       lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff(), ...(lightProcess === undefined ? {} : { process: lightProcess }) },
       ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: sources.node, gatewaysOn: sources.gateways, ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
-      swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true, ...(env.swarmPlainKeyLeft?.() === true ? { plainKeyLeft: true } : {}) },
+      swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: order.find((row) => row.id === SWARM_ROW)?.mode !== 'off', ...(env.swarmPlainKeyLeft?.() === true ? { plainKeyLeft: true } : {}), ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
       nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
     }
   }
@@ -259,6 +264,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       const card = buildNetworksView(facts([])).cards.find((candidate) => candidate.id === id)
       if (card === undefined || card.disabled) return false
       if (id === 'ipfs') return env.loadOrder.useIpfsSource(on ? 'node' : 'gateways')
+      if (id === 'swarm') return env.loadOrder.useRowMode(SWARM_ROW, on ? 'on' : 'off')
       const change = switchSetting(id, on)
       return env.settings.set(change.key, change.value).ok
     },

@@ -5,7 +5,6 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { kit } from '../../swarm-publish/tests/kit.js'
 import type { SwarmPublisher } from '../../swarm-publish/ports.js'
 import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
-import { createSwarmProvider } from '../builtin-providers/swarm.js'
 import { createSwarmPublishProvider, SWARM_PUBLISH_PROVIDER_ID } from '../builtin-providers/swarm-publish.js'
 import type { ProviderContext } from '../standard-router.js'
 
@@ -41,9 +40,6 @@ describe('SWARM_0_2 publishing over the browser\'s own provider', () => {
     expect(provider.id).toBe(SWARM_PUBLISH_PROVIDER_ID)
     expect(provider.codes).toEqual(['SWARM_0_2'])
     expect(provider.groups).toEqual({ SWARM_0_2: ['publish'] })
-    const reader = createSwarmProvider({} as never, env)
-    expect(reader.codes).toEqual(['SWARM_0_1', 'SWARM_0_2'])
-    expect(reader.groups).toEqual({ SWARM_0_2: ['read'] })
   })
 
   it('hands each call to the publisher for the caller that made it, with its page, its tab, the time it has left and its end of interest', async () => {

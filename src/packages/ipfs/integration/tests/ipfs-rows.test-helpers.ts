@@ -33,14 +33,14 @@ const wordsOf = (id: string): RowWords => rowWordsOf(id, IPFS_INSTALLED_ROWS) as
 export const IPFS_WORDS = { node: wordsOf(NODE_ROW_ID), gateways: wordsOf(GATEWAYS_ROW_ID) } as const
 
 /**
- * `rows` with the package's two rows present (the node's after the first row, the gateways' after the second, where the declaration places them for the built-in rows a profile starts
- * with) and set as the IPFS source a person chose: `node` has the node On and the gateways asking, `gateways` has the node Off and the gateways On.
+ * `rows` with the package's two rows present (both after the first row, where the declaration places them for the built-in rows a profile starts with) and set as the IPFS source a
+ * person chose: `node` has the node On and the gateways asking, `gateways` has the node Off and the gateways On.
  */
 export function withIpfsRows (rows: readonly LoadRow[], source: 'node' | 'gateways'): LoadRow[] {
   const modes: Readonly<Record<string, LoadMode>> = source === 'node' ? { [NODE_ROW_ID]: 'on', [GATEWAYS_ROW_ID]: 'ask' } : { [NODE_ROW_ID]: 'off', [GATEWAYS_ROW_ID]: 'on' }
   const present = [NODE_ROW_ID, GATEWAYS_ROW_ID].every((id) => rows.some((row) => row.id === id))
   const full: LoadRow[] = present ? [...rows] : [
-    ...rows.slice(0, 1), { id: NODE_ROW_ID, mode: 'on' }, ...rows.slice(1, 2), { id: GATEWAYS_ROW_ID, mode: 'ask' }, ...rows.slice(2)
+    ...rows.slice(0, 1), { id: NODE_ROW_ID, mode: 'on' }, { id: GATEWAYS_ROW_ID, mode: 'ask' }, ...rows.slice(1)
   ]
   return full.map((row) => modes[row.id] === undefined ? row : { id: row.id, mode: modes[row.id] as LoadMode })
 }

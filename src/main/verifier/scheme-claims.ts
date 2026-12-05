@@ -11,12 +11,14 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { CallRow } from '../../contracts/index.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { modeWithSay } from '../../protocols/resolution/load-order.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { SchemeRowSource } from '../../protocols/verifier-host/scheme-row-source.js'
 import type { ProtocolSchemesMessage } from '../../protocols/verifier-host/protocol.js'
 import { integrationIdOf } from '../../trust/integration-subject.js'
 import { reachesNode, rowReachesNode } from '../integrations/declared-sockets.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
+import type { ChosenRow } from './chosen-for-call.js'
 import type { ClaimSource } from './claim-source.js'
 import { protocolScopes } from './protocol-scopes-store.js'
 
@@ -152,12 +154,22 @@ export function protocolEntryOf (sources: readonly ClaimSource[], handle: string
   return registryRowOf(sources, handle, scheme).entry
 }
 
-/** The row a protocol brought that `handle` stands for in `scheme`, when a registry holds it and the protocol that reads it is on and not revoked. */
-function declaredRow (sources: readonly ClaimSource[], handle: string, scheme: string): ClaimedRow | undefined {
+/**
+ * The row a protocol brought that `handle` stands for in `scheme`, when a registry holds it, the protocol that reads it is on and not revoked, and the row is tried: the mode the person has for it now,
+ * unless the person chose the row for a site (`chosen`, read from main's own store), which tries it as On as the verifier host's walk does (`modeWithSay`, the one rule both read). A revoked row, or one
+ * whose protocol is off or idle, is out of `claimedRows` and never runs, chosen or not. The handle names the row and the code that reads it and never the person's mode for it, so a host that was told
+ * of the row while it was on still holds the handle after the person switched it Off: main answers that handle for nobody but a row the person chose for a site. A row on Ask is answered: the person is
+ * asked before the walk reaches it, and a yes is a load of it.
+ */
+function declaredRow (sources: readonly ClaimSource[], handle: string, scheme: string, chosen?: ChosenRow): ClaimedRow | undefined {
   for (const source of sources) {
     const entries = source.entries()
     for (const found of claimedRows(entries, source.revocationOf)) {
-      if (found.scheme === scheme && rowHandleFor(source, entries, found) === handle) return found
+      if (found.scheme !== scheme || rowHandleFor(source, entries, found) !== handle) continue
+      const row = entries.find((entry) => entry.id === found.row && entry.key === found.record)
+      const listed = row?.state === 'off' ? 'off' : row?.state === 'ask' ? 'ask' : 'on'
+      if (modeWithSay(listed, listed === 'off' && chosen?.(found.row) === true) === 'off') continue
+      return found
     }
   }
   return undefined
@@ -168,8 +180,8 @@ function declaredRow (sources: readonly ClaimSource[], handle: string, scheme: s
  * the way to that server (`CallRow.endpoint`) as `endpointOf` makes it for this call's route, under that integration; with no `endpointOf`, or when it gives none, the call is told of
  * no way to the server and the reader reads nothing for the row. Undefined for a handle that is not a row a protocol brought, which no call serves a row for.
  */
-export function protocolRowOf (sources: readonly ClaimSource[], handle: string, scheme: string, endpointOf?: (endpoint: NonNullable<ClaimedRow['endpoint']>) => CallRow['endpoint']): CallRow | undefined {
-  const found = declaredRow(sources, handle, scheme)
+export function protocolRowOf (sources: readonly ClaimSource[], handle: string, scheme: string, endpointOf?: (endpoint: NonNullable<ClaimedRow['endpoint']>) => CallRow['endpoint'], chosen?: ChosenRow): CallRow | undefined {
+  const found = declaredRow(sources, handle, scheme, chosen)
   if (found === undefined) return undefined
   const endpoint = found.endpoint === undefined ? undefined : endpointOf?.(found.endpoint)
   return { id: found.row, ...(found.own === undefined ? {} : { own: found.own }), ...(endpoint === undefined ? {} : { endpoint }) }
@@ -179,8 +191,8 @@ export function protocolRowOf (sources: readonly ClaimSource[], handle: string, 
  * The provider that answers for the row `handle` stands for (`protocolEntryOf`). With no registry claiming the scheme, the live scope `scope` names
  * answers when `handle` is its own: the integration its site offered, and no other.
  */
-export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string, scope?: string, scopes: Pick<ProtocolScopes, 'principalOf'> = protocolScopes): string | undefined {
-  const declared = declaredRow(sources, handle, scheme)
+export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string, scope?: string, scopes: Pick<ProtocolScopes, 'principalOf'> = protocolScopes, chosen?: ChosenRow): string | undefined {
+  const declared = declaredRow(sources, handle, scheme, chosen)
   if (declared !== undefined) return declared.reader.principal
   const found = registryRowOf(sources, handle, scheme)
   if (found.claimed) return found.entry?.principal

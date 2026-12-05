@@ -1,0 +1,58 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
+import { CodePartitions } from '../code-partitions.js'
+
+const SITE = 'https://tracker.example'
+const INTEGRATION = 'integration:https://tracker.example#feed'
+const dirs: string[] = []
+
+function fresh (): { dir: string, parts: CodePartitions } {
+  const dir = join(mkdtempSync(join(tmpdir(), 'orivon-code-partitions-')), 'verifier')
+  dirs.push(dir)
+  return { dir, parts: new CodePartitions(dir, () => 'a'.repeat(64)) }
+}
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(join(dir, '..'), { recursive: true, force: true })
+})
+
+describe('what Delete and the removal of a profile\'s storage retire', () => {
+  const idle = async (): Promise<HostReplies['ipfs-pins']> => ({ ok: true, pins: [] })
+  const unpin = async (): Promise<HostReplies['ipfs-pin']> => ({ ok: true, pin: { cid: 'x' } })
+
+  it('is one profile\'s partition alone when one profile\'s storage is removed', async () => {
+    const { parts } = fresh()
+    parts.noteKept(SITE)
+    await createProfileFilesForgetter({ partitions: () => parts, pins: idle, unpin })(SITE, 'socks5')
+    expect(parts.generationOf(SITE, 'socks5')).toBe(1)
+    expect(parts.generationOf(SITE)).toBe(0)
+    expect(parts.generationOf(SITE, 'nym')).toBe(0)
+  })
+
+  it('reaches an integration that only read Swarm content when the site is deleted, asking the node for no pin', async () => {
+    const { parts } = fresh()
+    parts.noteRead(INTEGRATION)
+    parts.noteRead('integration:https://other.example#feed')
+    expect(parts.principalsOf(SITE)).toEqual([SITE, INTEGRATION])
+    expect(parts.hasKept(INTEGRATION)).toBe(false)
+    const pins = vi.fn(idle)
+    const forget = createCodeFilesForgetter({ partitions: () => parts, pins, unpin })
+    for (const principal of parts.principalsOf(SITE)) await forget(principal)
+    expect(pins).not.toHaveBeenCalled()
+    expect(parts.generationOf(INTEGRATION)).toBe(1)
+    expect(parts.principalsOf(SITE)).toEqual([SITE])
+  })
+
+  it('reaches a Swarm-only reader in one profile when that profile\'s storage is removed, asking the node for no pin', async () => {
+    const { parts } = fresh()
+    parts.noteRead(INTEGRATION)
+    const pins = vi.fn(idle)
+    await createOriginProfileForgetter({ partitions: () => parts, pins, unpin })(SITE, 'socks5')
+    expect(pins).not.toHaveBeenCalled()
+    expect(parts.generationOf(INTEGRATION, 'socks5')).toBe(1)
+    expect(parts.generationOf(INTEGRATION)).toBe(0)
+  })
+})

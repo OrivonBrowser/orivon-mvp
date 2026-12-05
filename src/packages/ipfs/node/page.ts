@@ -1,11 +1,18 @@
 // The IPFS node's hidden page: it holds the node's API port, and runs the node's component at the first connection (`lifecycle.ts`), on the browser's sockets under
-// the grants its declaration asks for and on files it keeps in its own storage. It answers no code yet: the reads and the pins are still the browser's.
+// the grants its declaration asks for and on files it keeps in its own storage. It provides the read group (`get`, `stat`) and the store group (`add`, `pin`, `unpin`, `pins` and the three steps
+// of an import) of `IPFS_0_1` and `IPFS_0_2`, over the verifying reader on the node's own endpoint, and lets go of what a retired space kept when the browser says so.
 import { socketNetOf } from '@orivon/shim/wasi-p2/addresses.js'
 import type { OrivonIntegrationHost, OrivonNet } from '../../../contracts/index.js'
 import { featureOptions } from '../../../protocols/ipfs-node/protocol.js'
 import type { FromNode } from '../../../protocols/local-node/protocol.js'
-import { NODE_API_PORT, STORAGE_WORKER_PATH } from './declaration.js'
+import { NODE_API_PORT, NODE_ENDPOINT, STORAGE_WORKER_PATH } from './declaration.js'
+import { createForget } from './forget.js'
+import { ImportBook } from './imports.js'
+import { PinTurns, createKeeps } from './keep.js'
 import { createNodeLifecycle } from './lifecycle.js'
+import { createNodeReader } from './node-reader.js'
+import { createProvided } from './provided.js'
+import { createReads } from './read.js'
 import { packedReader } from './packed.js'
 import { NODE_PINS } from './pins.js'
 import { KEY_SECRET_NAME } from './import-offered.js'
@@ -64,3 +71,12 @@ void importWhenReady({
   condition: (id, words) => { host.condition(id, words) }
 }).then(async (end) => { if (nodeMayStart(end)) await lifecycle.hold() })
 window.addEventListener('pagehide', () => { void lifecycle.close() })
+
+// The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
+const reader = createNodeReader(async (url, init) => await fetch(url, init))
+const keeps = createKeeps({ endpoint: NODE_ENDPOINT, send: async (url, init) => await fetch(url, init), readBack: reader, pinTurns: new PinTurns() })
+const imports = new ImportBook({ log: (line) => { console.log(line) }, error: (code, reason) => code === 'invalid' ? host.refusal(reason) : host.unavailable(reason) })
+const provided = createProvided({ reads: createReads({ reader }), keeps, imports, refusal: host.refusal, unavailable: host.unavailable })
+host.provide('IPFS_0_1', provided.IPFS_0_1)
+host.provide('IPFS_0_2', provided.IPFS_0_2)
+host.onForget((spaces) => { void createForget({ keeps, reader, log: (line) => { console.log(line) } })(spaces) })

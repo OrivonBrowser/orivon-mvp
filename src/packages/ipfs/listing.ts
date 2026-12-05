@@ -10,10 +10,11 @@ export const IPFS_PACKET: PacketListing = {
   address: IPFS_ADDRESS,
   ids: [IPFS_NODE_DECLARATION_ID, IPFS_DECLARATION_ID],
   publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' },
-  // The node's row and the gateways' row stood in the load order under these ids before the reader declared them: a person who had either Off finds it Off.
+  // The node's row and the gateways' row stood in the load order under these ids before the reader declared them: a person who had either Off finds it Off. A person who had chosen
+  // the public gateways in Settings (`web3.ipfsSource`, which the load order replaced) finds the node Off and the gateways On, unless the file held an order of its own.
   carries: [
-    { from: 'ipfs-node', declaration: IPFS_DECLARATION_ID, record: IPFS_RECORD, row: NODE_ROW },
-    { from: 'ipfs-gateways', declaration: IPFS_DECLARATION_ID, record: IPFS_RECORD, row: GATEWAYS_ROW }
+    { from: 'ipfs-node', declaration: IPFS_DECLARATION_ID, record: IPFS_RECORD, row: NODE_ROW, setting: { key: 'web3.ipfsSource', when: 'gateways', mode: 'off', yieldsToOrder: true } },
+    { from: 'ipfs-gateways', declaration: IPFS_DECLARATION_ID, record: IPFS_RECORD, row: GATEWAYS_ROW, setting: { key: 'web3.ipfsSource', when: 'gateways', mode: 'on', yieldsToOrder: true } }
   ],
   // The node's settings are the person's choices for the package, so a private window starts with the profile's copy.
   preferenceFiles: [NODE_SETTINGS_FILE]

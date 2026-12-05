@@ -37,7 +37,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [ENDPOINT], swarmFeedIndexes: {}, ...overrides }
+  return { port: 0, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, ...overrides }
 }
 
 function world (extra: Partial<HostDeps> = {}) {
@@ -348,41 +348,8 @@ describe('a read the shell cancels', () => {
     expect(read.ok && text(read.bytes)).toBe('bee')
   })
 
-  it('stops a Swarm read\'s chunk fetches the same way, once its name is mounted', async () => {
-    const { host, chunks, hanging, signals } = await started()
-    const reference = buildSite({ 'a.txt': 'swarm', 'b.txt': 'other' }, chunks)
-    const swarm = (path: string) => ({ kind: 'swarm-get' as const, reference, path, partition: PARTITION, maxBytes: 1024 })
-    expect((await host.answer(swarm('a.txt')) as Bytes).ok).toBe(true)
-    hanging.add(ENDPOINT)
-    signals.length = 0
-    const shell = new AbortController()
-    const read = host.answer(swarm('b.txt'), shell.signal)
-    await vi.waitFor(() => { expect(signals.length).toBeGreaterThan(0) })
-    expect(signals.some((signal) => signal.aborted)).toBe(false)
-    shell.abort()
-    await vi.waitFor(() => { expect(signals.every((signal) => signal.aborted)).toBe(true) })
-    expect(failure(await read as Bytes)).toMatchObject({ failure: 'unavailable' })
-  })
 })
 
-describe('a Swarm read for a principal\'s code', () => {
-  it('returns the bytes of a file under a reference given as hex or as a CID, every chunk checked', async () => {
-    const { host, chunks } = await started()
-    const reference = buildSite({ 'index.html': '<h1>on swarm</h1>', 'docs/b.txt': 'bee' }, chunks)
-    for (const form of [reference, referenceCid(reference)]) {
-      const reply = await host.answer({ kind: 'swarm-get', reference: form, path: 'docs/b.txt', partition: PARTITION, maxBytes: 1024 }) as Bytes
-      expect(reply.ok && text(reply.bytes)).toBe('bee')
-    }
-  })
-
-  it('refuses a reference that is not one, a partition that is not a principal\'s and a file past the limit', async () => {
-    const { host, chunks } = await started()
-    const reference = buildSite({ 'big.bin': new Uint8Array(5000).fill(1) }, chunks)
-    expect(failure(await host.answer({ kind: 'swarm-get', reference: 'nope', partition: PARTITION, maxBytes: 10 }) as Bytes)).toMatchObject({ failure: 'refused' })
-    expect(failure(await host.answer({ kind: 'swarm-get', reference, partition: 'https://x.example', maxBytes: 10 }) as Bytes)).toMatchObject({ failure: 'refused' })
-    expect(failure(await host.answer({ kind: 'swarm-get', reference, path: 'big.bin', partition: PARTITION, maxBytes: 1000 }) as Bytes)).toMatchObject({ failure: 'limit' })
-  })
-})
 
 describe('the checks a read makes before it asks anyone', () => {
   it('accepts only the canonical spelling of a CID', () => {

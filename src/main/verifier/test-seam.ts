@@ -43,7 +43,6 @@ export type EthFixtures = Readonly<Record<string, string | Readonly<Record<strin
 
 export interface EthTestSeam {
   readonly fixtures: EthFixtures
-  readonly swarmEndpoints: readonly string[] | undefined
   readonly dnsOverHttps: readonly string[] | undefined
   /** A fixture standing in for the IPFS node Orivon runs: IPFS is read from it, as from the real one, and `retryWaitMs` replaces the wait before a block it could not give is asked for again. */
   readonly ipfsNode?: { readonly endpoint: string, readonly retryWaitMs?: number, readonly mapping?: 'mapped' | 'none' | 'not-public', readonly settleMs?: number, readonly starts?: true }
@@ -150,7 +149,7 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const gnosisClock = Number(env['ORIVON_TEST_GNOSIS_CLOCK_MS'])
   const swarmStorage = parseSwarmStorage(env['ORIVON_TEST_SWARM_STORAGE'])
   const nodes = parseFixtureNodes(env['ORIVON_TEST_NODE_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...(Number.isSafeInteger(gnosisClock) && gnosisClock > 0 && { gnosisClockMs: gnosisClock }), ...rpcs }
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...(Number.isSafeInteger(gnosisClock) && gnosisClock > 0 && { gnosisClockMs: gnosisClock }), ...rpcs }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {

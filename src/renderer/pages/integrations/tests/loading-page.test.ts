@@ -24,18 +24,21 @@ describe('how a source\'s health reads on its step', () => {
 describe('the loaders the path walks', () => {
   /** The IPFS package's node row, an installed row named by the source its declaration words for it. */
   const PACKAGE_NODE = 'https://ipfs.orivon.eth#ipfs@ipfs.node'
+  // The Swarm reader is the row of the Swarm package, an installed-style row: its id is the integration's, and its name is the declaration's.
+  const SWARM_ROW = 'https://swarm.orivon.eth#swarm'
+  const swarm = row('swarm', 'bzz', 2, { id: SWARM_ROW, name: "Orivon's Swarm node", builtIn: false, state: 'off' })
   const snapshot: Snapshot = {
-    rows: [row('owner', 'contenthash', 0), row('swarm-node', 'bzz', 1, { state: 'off' }), row('node', 'ipfs', 2, { id: PACKAGE_NODE, icon: 'ipfs', builtIn: false, name: "Orivon's IPFS node" })],
+    rows: [row('owner', 'contenthash', 0), row('node', 'ipfs', 1, { id: PACKAGE_NODE, icon: 'ipfs', builtIn: false, name: "Orivon's IPFS node" }), swarm],
     groups: [],
     gaps: [{ id: 'gap:arw', key: 'arw', order: 3 }]
   }
 
   it('are the sources in the person\'s order, by the names their steps show, without the owner\'s default and the places no source holds', () => {
     const rows = loadOrderRowsOf(loadSources(snapshot), healthOf)
-    expect(rows.map((each) => each.id)).toEqual(['owner', 'swarm-node', PACKAGE_NODE, 'gap:arw'])
+    expect(rows.map((each) => each.id)).toEqual(['owner', PACKAGE_NODE, SWARM_ROW, 'gap:arw'])
     expect(loadersOf(rows)).toEqual([
-      { name: "Orivon's Swarm node", mode: 'off' },
-      { name: "Orivon's IPFS node", mode: 'on', icon: 'ipfs' }
+      { name: "Orivon's IPFS node", mode: 'on', icon: 'ipfs' },
+      { name: "Orivon's Swarm node", mode: 'off' }
     ])
   })
 })

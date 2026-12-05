@@ -4,7 +4,7 @@ import { InstalledSources } from '../installed-sources.js'
 
 const MIRROR: EndpointSource = { row: 'https://source.example#mirror', record: 'ipfs', endpoint: 'https://gateway.example', name: 'Example mirror' }
 const ARW: GatherSource = { row: 'https://source.example#arw', record: 'arw', name: 'Arweave example' }
-const BEE: EndpointSource = { row: 'https://source.example#bee', record: 'bzz', endpoint: 'https://bee.example', name: 'Bee' }
+const BEE: EndpointSource = { row: 'https://source.example#bee', record: 'ipfs', endpoint: 'https://gateway.example', name: 'Mirror' }
 
 function rig (first: readonly EndpointSource[] = []) {
   let sources = first

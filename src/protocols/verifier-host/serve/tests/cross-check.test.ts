@@ -4,9 +4,14 @@ import { ResolutionError } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { GatheredFile, MountedSite } from '../../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
+import type { LoadRow } from '../../../resolution/load-order.js'
 import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_MESSAGE } from '../../protocol.js'
 import { CrossCheck, MAX_CONCURRENT_COMPARES, SECOND_SOURCE_RETRY_MS, secondCandidateOf } from '../cross-check.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
+
+/** The row of the Swarm package, an installed-style row; a profile that holds it has it On after the IPFS node. */
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+const WITH_SWARM: readonly LoadRow[] = DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'ipfs-node' ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
 
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex')
 const record = (cid: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'fixture' } })
@@ -34,7 +39,7 @@ function second (files: Record<string, string>, extra: Partial<MountedSite> = {}
     ...extra
   }
   const mounts = { n: 0 }
-  const source = { row: 'swarm-node', mount: async () => { mounts.n++; return site } }
+  const source = { row: SWARM_ROW, mount: async () => { mounts.n++; return site } }
   return { source, asked, mounts }
 }
 
@@ -48,7 +53,7 @@ describe('secondCandidateOf', () => {
   const candidates = [
     { row: 'ipfs-node', record: ipfs },
     { row: 'ipfs-gateways', record: ipfs },
-    { row: 'swarm-node', record: record('bafkqaab') }
+    { row: SWARM_ROW, record: record('bafkqaab') }
   ]
 
   it('takes the next candidate after the row that served the page, on a different row the order has On', () => {
@@ -57,19 +62,19 @@ describe('secondCandidateOf', () => {
 
   it('never takes a row left on Ask, so a source the person has not said yes to is not asked for a byte', () => {
     expect(DEFAULT_LOAD_ORDER.find((row) => row.id === 'ipfs-gateways')?.mode).toBe('ask')
-    expect(secondCandidateOf('ipfs-node', candidates, DEFAULT_LOAD_ORDER)?.row).toBe('swarm-node')
-    expect(secondCandidateOf('ipfs-node', candidates, setMode(DEFAULT_LOAD_ORDER, 'swarm-node', 'ask'))).toBeUndefined()
+    expect(secondCandidateOf('ipfs-node', candidates, WITH_SWARM)?.row).toBe(SWARM_ROW)
+    expect(secondCandidateOf('ipfs-node', candidates, setMode(WITH_SWARM, SWARM_ROW, 'ask'))).toBeUndefined()
   })
 
   it('never takes a row that is Off, nor the row that served the page', () => {
-    const order = setMode(setMode(DEFAULT_LOAD_ORDER, 'swarm-node', 'off'), 'ipfs-gateways', 'off')
+    const order = setMode(setMode(WITH_SWARM, SWARM_ROW, 'off'), 'ipfs-gateways', 'off')
     expect(secondCandidateOf('ipfs-node', [...candidates, { row: 'ipfs-node', record: record('bafkqaac') }], order)).toBeUndefined()
   })
 
   it('looks only after the row that served, so a row tried before it and failed is not the second source', () => {
-    const order = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
-    expect(secondCandidateOf('swarm-node', candidates, order)).toBeUndefined()
-    expect(secondCandidateOf('ipfs-gateways', candidates, order)?.row).toBe('swarm-node')
+    const order = setMode(WITH_SWARM, 'ipfs-gateways', 'on')
+    expect(secondCandidateOf(SWARM_ROW, candidates, order)).toBeUndefined()
+    expect(secondCandidateOf('ipfs-gateways', candidates, order)?.row).toBe(SWARM_ROW)
   })
 
   it('has none when the site has one candidate', () => {
@@ -78,9 +83,9 @@ describe('secondCandidateOf', () => {
 
   it('chooses among the rows the order holds whatever installed rows stand in it, which no candidate is made from', () => {
     const installed = [{ id: 'https://site.example#mine', mode: 'on' as const }]
-    const order = [...installed, ...DEFAULT_LOAD_ORDER, ...installed.map((row) => ({ ...row, id: `${row.id}-after` }))]
-    expect(secondCandidateOf('ipfs-node', candidates, order)?.row).toBe('swarm-node')
-    expect(secondCandidateOf('ipfs-node', candidates, setMode(order, 'swarm-node', 'off'))).toBeUndefined()
+    const order = [...installed, ...WITH_SWARM, ...installed.map((row) => ({ ...row, id: `${row.id}-after` }))]
+    expect(secondCandidateOf('ipfs-node', candidates, order)?.row).toBe(SWARM_ROW)
+    expect(secondCandidateOf('ipfs-node', candidates, setMode(order, SWARM_ROW, 'off'))).toBeUndefined()
   })
 })
 
@@ -89,11 +94,11 @@ describe('CrossCheck', () => {
     const { source, mounts } = second({ '/app.js': 'console.log(1)' })
     const check = new CrossCheck(source, TIMEOUT)
     expect(mounts.n).toBe(0)
-    expect(check.report()).toEqual({ with: 'swarm-node', compared: 0, differed: [] })
+    expect(check.report()).toEqual({ with: SWARM_ROW, compared: 0, differed: [] })
     check.compare('/app.js', digestOf('console.log(1)'))
     await settled()
     expect(mounts.n).toBe(1)
-    expect(check.report()).toEqual({ with: 'swarm-node', compared: 1, differed: [] })
+    expect(check.report()).toEqual({ with: SWARM_ROW, compared: 1, differed: [] })
   })
 
   it('records the path of a file whose bytes differ, and goes on comparing the next', async () => {
@@ -102,7 +107,7 @@ describe('CrossCheck', () => {
     check.compare('/app.js', digestOf('console.log(1)'))
     check.compare('/style.css', digestOf('body{}'))
     await settled()
-    expect(check.report()).toEqual({ with: 'swarm-node', compared: 2, differed: [{ path: '/app.js' }] })
+    expect(check.report()).toEqual({ with: SWARM_ROW, compared: 2, differed: [{ path: '/app.js' }] })
   })
 
   it('hashes a body that arrives in several chunks as one file', async () => {
@@ -168,7 +173,7 @@ describe('CrossCheck', () => {
     it('wants nothing while the second source that failed to mount waits to be asked again, and a file again after', async () => {
       const clock = { now: 1_000 }
       const mount = async (): Promise<MountedSite> => { throw new ResolutionError('unavailable', 'down') }
-      const check = new CrossCheck({ row: 'swarm-node', mount }, TIMEOUT, () => clock.now)
+      const check = new CrossCheck({ row: SWARM_ROW, mount }, TIMEOUT, () => clock.now)
       check.compare('/a.js', digestOf('a'))
       await settled()
       expect(check.wants('/a.js')).toBe(false)
@@ -252,7 +257,7 @@ describe('CrossCheck', () => {
   describe('a failure in the background', () => {
     it('is recorded and never thrown to the caller', async () => {
       const mount = async (): Promise<MountedSite> => { throw new ResolutionError('unavailable', 'no node answered') }
-      const check = new CrossCheck({ row: 'swarm-node', mount }, TIMEOUT)
+      const check = new CrossCheck({ row: SWARM_ROW, mount }, TIMEOUT)
       expect(() => { check.compare('/app.js', digestOf('x')) }).not.toThrow()
       await settled()
       expect(check.report().failed).toBe('it did not load (no node answered)')
@@ -262,7 +267,7 @@ describe('CrossCheck', () => {
     it('mounts a failing second source once for files handed in together', async () => {
       const mounts = { n: 0 }
       const mount = async (): Promise<MountedSite> => { mounts.n++; throw new ResolutionError('unavailable', 'down') }
-      const check = new CrossCheck({ row: 'swarm-node', mount }, TIMEOUT)
+      const check = new CrossCheck({ row: SWARM_ROW, mount }, TIMEOUT)
       for (let i = 0; i < 20; i++) check.compare(`/f${String(i)}`, digestOf('x'))
       for (let i = 0; i < 10; i++) await settled()
       expect(mounts.n).toBe(1)
@@ -274,12 +279,12 @@ describe('CrossCheck', () => {
       check.compare('/a.js', digestOf('a'))
       check.compare('/b.js', digestOf('b'))
       await settled()
-      expect(check.report()).toEqual({ with: 'swarm-node', compared: 1, differed: [], failed: 'it has no /a.js' })
+      expect(check.report()).toEqual({ with: SWARM_ROW, compared: 1, differed: [], failed: 'it has no /a.js' })
     })
 
     it('keeps a reason within what main accepts from the host', async () => {
       const mount = async (): Promise<MountedSite> => { throw new Error('x'.repeat(MAX_SOURCE_MESSAGE * 3)) }
-      const check = new CrossCheck({ row: 'swarm-node', mount }, TIMEOUT)
+      const check = new CrossCheck({ row: SWARM_ROW, mount }, TIMEOUT)
       check.compare('/a', digestOf('x'))
       await settled()
       expect((check.report().failed ?? '').length).toBeLessThanOrEqual(MAX_SOURCE_MESSAGE)
@@ -293,7 +298,7 @@ describe('CrossCheck', () => {
         if (!mounts.up) throw new ResolutionError('unavailable', 'down')
         return second({ '/a.js': 'a' }).source.mount()
       }
-      const check = new CrossCheck({ row: 'swarm-node', mount }, TIMEOUT, () => clock.now)
+      const check = new CrossCheck({ row: SWARM_ROW, mount }, TIMEOUT, () => clock.now)
       check.compare('/a.js', digestOf('a'))
       await settled()
       expect(mounts.n).toBe(1)
@@ -308,12 +313,12 @@ describe('CrossCheck', () => {
       check.compare('/a.js', digestOf('a'))
       await settled()
       expect(mounts.n).toBe(2)
-      expect(check.report()).toEqual({ with: 'swarm-node', compared: 1, differed: [] })
+      expect(check.report()).toEqual({ with: SWARM_ROW, compared: 1, differed: [] })
     })
 
     it('gives up on a second source that does not answer in time', async () => {
       const mount = async (signal: AbortSignal): Promise<MountedSite> => await new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { reject(signal.reason) }) })
-      const check = new CrossCheck({ row: 'swarm-node', mount }, () => 20)
+      const check = new CrossCheck({ row: SWARM_ROW, mount }, () => 20)
       check.compare('/a.js', digestOf('a'))
       await new Promise((resolve) => setTimeout(resolve, 80))
       expect(check.report().failed).toBe('it did not load in time')

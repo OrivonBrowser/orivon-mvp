@@ -21,7 +21,7 @@ describe('the Swarm package\'s declaration', () => {
     const read = await listedFiles(originOf(SWARM_PACKET), stand())
     if (!read.ok) throw new Error(read.reason)
     expect(read.manifest.id).toBe('orivon.swarm')
-    expect(read.manifest.integrations?.map((each) => each.id)).toEqual(['swarm-node'])
+    expect(read.manifest.integrations?.map((each) => each.id)).toEqual(['swarm-node', 'swarm'])
     expect(SWARM_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['SWARM_0_1', 'SWARM_0_2'] })
     expect(SWARM_NODE_DECLARATION.uses?.map((use) => use.code)).toEqual(['GNOSIS_NET_0_1'])
     expect(SWARM_NODE_DECLARATION.capabilities?.net?.tcp?.connect).toContain(`localhost:${String(SWARM_API_PORT)}`)
@@ -38,7 +38,7 @@ describe('the Swarm package\'s declaration', () => {
 
   it.skipIf(!existsSync('resources/swarm-node/swarm-node.core.wasm'))('assembles into a site whose manifest lists the node\'s pinned files and the page\'s script', async () => {
     const built = await assemblePacket(SWARM_PACKET, packet, { [SWARM_NODE_SCRIPT_PATH]: '// the page script, bundled by the build\n' })
-    expect([...built.files.keys()].sort()).toEqual(['/.well-known/orivon.json', '/node.html', '/node.js', '/swarm-node.LICENSE.txt', '/swarm-node.core.wasm', '/swarm-node.core2.wasm', '/swarm-node.core3.wasm', '/swarm-node.core4.wasm', '/swarm-node.js'])
-    expect(built.site.ids).toEqual(['swarm-node'])
+    expect([...built.files.keys()].sort()).toEqual(['/.well-known/orivon.json', '/node.html', '/node.js', '/reader.html', '/swarm-node.LICENSE.txt', '/swarm-node.core.wasm', '/swarm-node.core2.wasm', '/swarm-node.core3.wasm', '/swarm-node.core4.wasm', '/swarm-node.js'])
+    expect(built.site.ids).toEqual(['swarm-node', 'swarm'])
   })
 })

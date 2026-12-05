@@ -1,6 +1,6 @@
 // How the Swarm package declares its node, as any network node a site offers declares itself: in the manifest of its own bundle, with the sockets and the secrets it asks for as capabilities
 // the person grants at install (`secrets` seals the password of the node's keystore). Imported by the build (which writes the manifest) and by the page (which reads the ports).
-import type { NetworkNodeIntegration } from '../../../contracts/index.js'
+import type { NetworkNodeIntegration, ProtocolIntegration } from '../../../contracts/index.js'
 
 export const SWARM_PACKAGE = 'swarm'
 export const SWARM_APP_ID = `orivon.${SWARM_PACKAGE}`
@@ -19,6 +19,13 @@ export const SWARM_P2P_PORT = 1634
 export const SWARM_UDP_PORTS = '49152-65535'
 /** The most sockets the node holds at once: its peers (`TARGET_PEERS` of them, and the dials that balance its neighbourhood) and its API's connections. */
 export const SWARM_CONCURRENT_SOCKETS = 300
+
+/** The node's API as the reader reaches it: loopback at the port the node's declaration holds fixed. */
+export const SWARM_ENDPOINT = `http://localhost:${String(SWARM_API_PORT)}`
+/** The name of the node as a person reads it on a loading screen and in a row's source. */
+export const SWARM_SOURCE_NAME = "Orivon's Swarm node"
+/** The reference whose read wakes the node and answers nothing: the reader asks the node page for it before a page load, and a node that cannot start says why. */
+export const SWARM_WAKE_REFERENCE = '0'.repeat(64)
 
 /** The code the node's chain reads and its broadcasts go through. */
 export const SWARM_CHAIN_CODE = 'GNOSIS_NET_0_1'
@@ -46,6 +53,36 @@ export const SWARM_NODE_DECLARATION: NetworkNodeIntegration = {
   }
 }
 
+export const SWARM_READER_ID = 'swarm'
+export const SWARM_READER_NAME = 'Swarm'
+export const SWARM_SCHEME = 'bzz'
+/** The record type its row loads: a record whose pointer names Swarm content, a reference or a feed's newest update. */
+export const SWARM_RECORD = 'bzz'
+export const SWARM_READER_ENTRY = 'reader.html'
+export const SWARM_READER_SCRIPT_PATH = '/reader.js'
+/** The code the reader asks the node page for to start the node. */
+export const SWARM_NODE_CODE = 'SWARM_0_1'
+
+/**
+ * The reader of `bzz://`, declared as any site that serves an address scheme declares itself: a `protocol` integration whose page answers `PROTOCOL_0_1`. It brings the one row of "Load sites from"
+ * that reads Swarm content, reaches only the node on this computer, and wakes it with one call of its code. A page it serves is judged under the content identity its mount reports.
+ */
+export const SWARM_PROTOCOL_DECLARATION: ProtocolIntegration = {
+  type: 'protocol',
+  id: SWARM_READER_ID,
+  name: SWARM_READER_NAME,
+  hosting: 'page',
+  entry: SWARM_READER_ENTRY,
+  schemes: [SWARM_SCHEME],
+  // A name under a top-level domain the browser serves (`bzz://site.eth`) opens that name's own site: the reader is never asked for it.
+  followsNames: true,
+  identity: SWARM_RECORD,
+  loadingScreen: { title: 'Loading from Swarm', detail: 'Every chunk is checked against its content address before it is shown.' },
+  loadRows: [{ record: SWARM_RECORD, place: 'early', mode: 'on', source: SWARM_SOURCE_NAME, note: 'verified', offer: "Load from Orivon's Swarm node once" }],
+  uses: [{ code: SWARM_NODE_CODE, why: 'Starts the Swarm node on this computer when a page needs it.' }],
+  capabilities: { net: { tcp: { connect: [`localhost:${String(SWARM_API_PORT)}`] } } }
+}
+
 /** The manifest of the bundle: `assets` lists every file but the entry and the manifest, as a site's does. */
 export function swarmManifest (paths: readonly string[]): string {
   return JSON.stringify({
@@ -56,6 +93,6 @@ export function swarmManifest (paths: readonly string[]): string {
     entry: SWARM_NODE_ENTRY,
     assets: paths.filter((path) => path !== SWARM_NODE_ENTRY),
     capabilities: {},
-    integrations: [SWARM_NODE_DECLARATION]
+    integrations: [SWARM_NODE_DECLARATION, SWARM_PROTOCOL_DECLARATION]
   }, null, 2)
 }

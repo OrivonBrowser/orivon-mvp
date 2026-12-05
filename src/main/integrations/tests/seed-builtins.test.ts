@@ -122,9 +122,9 @@ describe('the rows that mirror a setting', () => {
     expect(loadOrderOf(service.entries())).toEqual(DEFAULT_LOAD_ORDER)
     // The places of the record types no source gathers (Arweave, Torrent), which are no sources, stand before HTTPS and HTTP.
     const list = entriesOfType(service.entries(), 'data-gathering')
-    expect(list.map((row) => row.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
-    expect(list.map((row) => row.id)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'no-source-arw', 'no-source-magnet', 'https', 'http'].map((id) => `builtin:${id.startsWith('no-source') ? '' : 'load-'}${id}`))
-    expect(list.map((row) => row.placeholder === true)).toEqual([false, false, false, false, true, true, false, false])
+    expect(list.map((row) => row.order)).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(list.map((row) => row.id)).toEqual(['owner', 'ipfs-node', 'ipfs-gateways', 'no-source-arw', 'no-source-magnet', 'https', 'http'].map((id) => `builtin:${id.startsWith('no-source') ? '' : 'load-'}${id}`))
+    expect(list.map((row) => row.placeholder === true)).toEqual([false, false, false, true, true, false, false])
     const sources = sourcesOf({ 'web3.loadOrder': encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')) })
     mirrorBuiltins(service, sources)
     sources.set('web3.loadOrder', encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off')))

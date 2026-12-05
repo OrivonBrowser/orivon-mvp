@@ -151,7 +151,7 @@ describe('the verifier subsystem and the load order', () => {
     })
 
     it('tells the host the order it was configured with, the test seam\'s conversion included', async () => {
-      seamOf.current = { fixtures: {}, swarmEndpoints: undefined, dnsOverHttps: undefined }
+      seamOf.current = { fixtures: {}, dnsOverHttps: undefined }
       const { loadOrderChanged, set } = await launchOrdered(DEFAULT_WITH_IPFS)
       expect(started(0)?.config).not.toHaveProperty('ipfsNode')
       const changed = setMode(DEFAULT_WITH_IPFS, 'https', 'ask')

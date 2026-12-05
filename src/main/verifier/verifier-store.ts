@@ -1,7 +1,7 @@
 // What the verifier keeps in the profile between runs: the salt the IPFS
 // node's partition keys are made with, the newest
 // checkpoint the light client verified, the highest IPNS sequence seen per
-// key, the highest Swarm feed index seen per feed, and what each top-level-domain
+// key, and what each top-level-domain
 // name is shown under: the scheme of the source its records were last tried on. A
 // missing or corrupt file reads as empty, never as an error.
 
@@ -13,6 +13,7 @@ import { base36 } from 'multiformats/bases/base36'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_ADDRESS_NAME, isShownScheme } from '../../protocols/address.js'
+import { retiredSpaces } from './retired-spaces.js'
 import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
 import { KeyedPrincipals } from './keyed-principals.js'
@@ -27,8 +28,6 @@ export { DECIMAL } from './floor-file.js'
  * costs such a page to push one name's floor out: that many other valid
  * IPNS names, each resolved. About 120 bytes each on disk. */
 export const MAX_IPNS_KEYS = 4096
-/** Same bound for feeds, and for the same reason: any page can make the host follow any number of Swarm feeds. */
-export const MAX_FEEDS = 4096
 /** Same bound for `.eth` names, and for the same reason: any page can make the host mount any number of names. A name dropped shows its default scheme until it is next mounted. */
 export const MAX_NAME_SCHEMES = 4096
 
@@ -44,11 +43,6 @@ function isIpnsKey (key: string): boolean {
   } catch {
     return false
   }
-}
-
-/** A feed key: its owner (20 bytes) and topic (32 bytes) in lowercase hex, which is what `swarm/feed.ts` keys a floor by. */
-function isFeedKey (key: string): boolean {
-  return /^[0-9a-f]{40}\/[0-9a-f]{64}$/.test(key)
 }
 
 /** A `.eth` name in the one spelling `ProtocolAddresses` reads a host as, since that is what looks a scheme up. */
@@ -78,14 +72,13 @@ export class VerifierStore {
   private readonly keyScopeSaltPath: string
   private readonly dir: string
   private readonly sequences: FloorFile
-  private readonly feeds: FloorFile
   private readonly nameSchemes: FloorFile
   /** What main remembers about the partitions it names for sites' code: their generations, and who asked the node to keep something. Emptied with the salt. */
   readonly codePartitions: CodePartitions
   /** Who made an IPNS key in the node: a site's lasting address is not cache, so neither is this, and clearing cached data leaves it. */
   readonly keyedPrincipals: KeyedPrincipals
 
-  /** The directory in the profile everything this keeps, and the verifier host's Swarm chunk files, are in. */
+  /** The directory in the profile everything this keeps is in, which also holds any Swarm chunk files an earlier build kept. */
   get directory (): string {
     return this.dir
   }
@@ -96,9 +89,9 @@ export class VerifierStore {
     this.keyScopeSaltPath = join(dir, 'key-scope-salt')
     this.dir = dir
     this.sequences = new FloorFile(dir, join(dir, 'ipns-sequences.json'), isIpnsKey, MAX_IPNS_KEYS, 'IPNS sequences')
-    this.feeds = new FloorFile(dir, join(dir, 'swarm-feed-indexes.json'), isFeedKey, MAX_FEEDS, 'Swarm feed indexes')
     this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SHOWN_SCHEME)
     this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
+    this.codePartitions.onRetired = (stamp) => { retiredSpaces.tell([stamp]) }
     this.keyedPrincipals = new KeyedPrincipals(dir)
   }
 
@@ -140,15 +133,6 @@ export class VerifierStore {
   /** Keeps the highest per key, up to `MAX_IPNS_KEYS`; the write to disk is debounced, never one fsync per call. */
   saveIpnsSequence (key: string, sequence: string): void {
     this.sequences.save(key, sequence)
-  }
-
-  /** Highest Swarm feed update index seen, keyed `<owner>/<topic>`. */
-  swarmFeedIndexes (): Record<string, string> {
-    return this.feeds.all()
-  }
-
-  saveSwarmFeedIndex (feed: string, index: string): void {
-    this.feeds.save(feed, index)
   }
 
   /** Every name's kept scheme, for a host that starts: its own pages spell a name by it. */
@@ -209,18 +193,6 @@ export class VerifierStore {
     return salt
   }
 
-  /**
-   * Where the verifier host keeps Swarm chunks and the salt it keys them with, or nothing when the profile cannot
-   * hold a salt: the chunks are an optimisation, and a profile that cannot be written to must not stop a host starting.
-   */
-  swarmChunks (): { readonly dir: string, readonly salt: string } | undefined {
-    try {
-      return { dir: this.dir, salt: this.partitionSalt() }
-    } catch {
-      return undefined
-    }
-  }
-
   /** A new salt, so what the node kept under the old one can no longer be asked for: used when browsing data is cleared. It empties `codePartitions` too. */
   rotatePartitionSalt (): string {
     const salt = this.writeNewSalt()
@@ -244,13 +216,11 @@ export class VerifierStore {
   /** Writes whatever is pending right now, instead of waiting out the debounce. Used by tests; `flushSync` is what quit calls, since nothing after `will-quit` can be awaited. */
   async flush (): Promise<void> {
     await this.sequences.flush()
-    await this.feeds.flush()
     await this.nameSchemes.flush()
   }
 
   flushSync (): void {
     this.sequences.flushSync()
-    this.feeds.flushSync()
     this.nameSchemes.flushSync()
   }
 }

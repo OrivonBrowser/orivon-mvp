@@ -9,6 +9,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_ROWS, choiceOf } from './entry-codec.js'
 import type { BuiltInChoice, GroupRef } from './entry-codec.js'
 import type { Log } from './stored-file.js'
+import type { CarriedSetting } from '../shipped-bundle/packet.js'
 import { loadEntryId } from '../../protocols/resolution/load-order.js'
 
 export const choiceKey = (ref: { readonly id: string, readonly key: string }): string => `${ref.id}\n${ref.key}`
@@ -43,6 +44,8 @@ function afterNearest (rows: readonly IntegrationEntry[], builtIns: readonly New
 export interface CarriedRow {
   readonly from: string
   readonly to: string
+  /** The retired setting that switched the row's service, when the earlier build had one (`RowCarry.setting`). */
+  readonly setting?: CarriedSetting
 }
 
 /** The mode a person's order gives a row that took over from an earlier one, with what says which earlier row it took over from. */

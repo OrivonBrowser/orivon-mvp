@@ -19,6 +19,7 @@ import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
+import { SWARM_ROW } from '../support/load-order-support.js'
 
 const ORIGIN = 'https://pick.eth'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 6 + DEFAULT_ACTION_TIMEOUT_MS * 20 + APP_CLOSE_RACE_MS * 2 + 120_000
@@ -56,7 +57,7 @@ async function inPopup<T> (app: ElectronApplication, chrome: Page, act: (popup: 
 }
 
 const chooseSwarm = async (popup: Page): Promise<boolean> =>
-  await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom('swarm-node'))
+  await popup.evaluate(async () => await (window as unknown as { orivonSiteInfo: SiteInfoBridge }).orivonSiteInfo.setLoadFrom(SWARM_ROW))
 
 const choiceIn = (userData: string): unknown => {
   try {
@@ -100,10 +101,10 @@ it('loads a site from the source the person chose for it, which a page cannot ch
       check('without a choice the site loads by the order, from IPFS', await openPick(first.chrome, 'ipfs://pick.eth/', 'pick ipfs'))
 
       const { result: stored, trust: before } = await inPopup(app, first.chrome, chooseSwarm)
-      check(`the popover offers the rows with a record, and no choice yet (${JSON.stringify(before?.loading)})`, before?.loading?.choice === null && before.loading.candidates.some((candidate) => candidate.row === 'swarm-node' && candidate.record === 'bzz' && candidate.checks === 'verified'))
+      check(`the popover offers the rows with a record, and no choice yet (${JSON.stringify(before?.loading)})`, before?.loading?.choice === null && before.loading.candidates.some((candidate) => candidate.row === SWARM_ROW && candidate.record === 'bzz' && candidate.checks === 'verified'))
       check('the popover stores the choice', stored === true)
       check('the tab reloads from Swarm', (await waitForTab(first.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' })).ok)
-      check('the choice is on disk', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
+      check('the choice is on disk', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === SWARM_ROW))
 
       // A page that sets the header the shell stamps changes nothing: the shell replaces it with the person's choice (the header here names the IPFS package's gateways row, spelled out because the function runs in the page).
       const forged = await evaluateInShowing(app, first.chrome, `${ORIGIN}/`, async () => (await fetch('/index.html', { headers: { 'x-orivon-load-from': 'https://ipfs.orivon.eth#ipfs@ipfs.gateways', 'x-orivon-cross-check': '1' }, cache: 'no-store' })).text(), 20_000)
@@ -136,7 +137,7 @@ it('loads a site from the source the person chose for it, which a page cannot ch
       check('the popover stores the choice again', storedAgain === true)
       const reloaded = await waitForTab(second.chrome, { address: 'bzz://pick.eth/', title: 'pick swarm' }, 30_000)
       check(`and the tab reloads from Swarm (${JSON.stringify(reloaded.info)})`, reloaded.ok)
-      check('the choice is on disk again', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === 'swarm-node'))
+      check('the choice is on disk again', await waitFor(() => (choiceIn(userData) as { from?: string } | undefined)?.from === SWARM_ROW))
       const secondTab = await activeTabId(second.chrome)
       await second.chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, secondTab)
       await closeSiteTab(app, second.chrome, firstTab, ORIGIN)

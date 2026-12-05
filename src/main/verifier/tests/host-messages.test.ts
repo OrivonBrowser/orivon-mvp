@@ -504,7 +504,7 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
   const failed = { ok: false, failure: 'unverifiable', reason: 'a block failed its hash' }
 
   it('accepts the bytes of a file within the limit, and a failure of each kind', () => {
-    for (const kind of ['ipfs-get', 'swarm-get'] as const) {
+    for (const kind of ['ipfs-get'] as const) {
       expect(isHostReplyValue(kind, { ok: true, bytes: new Uint8Array(4) })).toBe(true)
       expect(isHostReplyValue(kind, failed)).toBe(true)
     }
@@ -696,14 +696,6 @@ describe('creditsUnknownResolver, for a site a host says an installed resolver a
   it.each(['mount', 'provenance'] as const)('refuses a %s credited to a name main did not give', (kind) => {
     expect(creditsUnknownResolver(kind, site('As Ledger said'), known)).toBe(true)
     expect(creditsUnknownResolver(kind, site('Fixture names'), new Set())).toBe(true)
-  })
-})
-
-describe('isHostReplyValue, for a forget of kept Swarm chunks', () => {
-  it('is a count of the rows deleted', () => {
-    expect(isHostReplyValue('swarm-forget', { removed: 0 })).toBe(true)
-    expect(isHostReplyValue('swarm-forget', { removed: 12 })).toBe(true)
-    for (const bad of [{}, { removed: -1 }, { removed: 1.5 }, { removed: '3' }, null, 3, { ok: true }]) expect(isHostReplyValue('swarm-forget', bad), JSON.stringify(bad)).toBe(false)
   })
 })
 

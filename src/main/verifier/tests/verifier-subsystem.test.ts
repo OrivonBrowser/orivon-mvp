@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -182,7 +182,7 @@ describe('the verifier subsystem', () => {
   })
 
   describe('where IPFS is read from', () => {
-    type StartMessage = { type: string, config?: { ipfsNode?: { endpoint: string, partitionSalt: string, lookupService: boolean }, swarmChunks?: { dir: string, salt: string }, gateways: string[] } }
+    type StartMessage = { type: string, config?: { ipfsNode?: { endpoint: string, partitionSalt: string, lookupService: boolean }, gateways: string[] } }
     const started = (index: number): StartMessage | undefined => (forks()[index]?.sent as StartMessage[]).find((message) => message.type === 'start')
 
     async function launchWith (source: () => 'node' | 'gateways') {
@@ -307,30 +307,13 @@ describe('the verifier subsystem', () => {
       expect(next).not.toBe(salt)
     })
 
-    it.each(['node', 'gateways'] as const)('hands the host the verifier\'s directory and the salt for the Swarm chunks it keeps, when IPFS is read from %s', async (source) => {
-      const { request } = await launchWith(() => source)
-      void request()
-      await vi.advanceTimersByTimeAsync(0)
-      const kept = started(0)?.config?.swarmChunks
-      expect(kept?.dir).toBe(join(electron.userData, 'verifier'))
-      expect(kept?.salt).toMatch(/^[0-9a-f]{64}$/)
-      if (source === 'node') expect(kept?.salt).toBe(started(0)?.config?.ipfsNode?.partitionSalt)
-    })
-
-    it('deletes the Swarm chunk files of the old salt once the host has exited when the nodes\' data is forgotten, and leaves every other file', async () => {
-      const { request, forgetNodeData } = await launchWith(() => 'node')
-      void request()
-      await vi.advanceTimersByTimeAsync(0)
-      forks()[0]?.listens()
+    it('deletes every Swarm chunk file an earlier build kept when the verifier starts, whatever salt named it, and leaves every other file', async () => {
       const directory = join(electron.userData, 'verifier')
-      const old = swarmChunkFile(started(0)?.config?.swarmChunks?.salt ?? '')
-      for (const name of [old, `${old}-wal`, 'checkpoint.json']) writeFileSync(join(directory, name), 'x')
-      const forgotten = forgetNodeData()
-      await vi.waitFor(() => { expect(forks()[0]?.killed).toBe(true) })
-      expect(existsSync(join(directory, old))).toBe(true)
-      forks()[0]?.emit('exit', 0)
-      await forgotten
-      expect(readdirSync(directory).filter((name) => name.startsWith('swarm-chunks-'))).toEqual([])
+      mkdirSync(directory, { recursive: true })
+      const earlier = [swarmChunkFile('ab'.repeat(32)), swarmChunkFile('cd'.repeat(32))]
+      for (const name of [...earlier, ...earlier.map((file) => `${file}-wal`), 'checkpoint.json']) writeFileSync(join(directory, name), 'x')
+      await launchWith(() => 'node')
+      await vi.waitFor(() => { expect(readdirSync(directory).filter((name) => name.startsWith('swarm-chunks-'))).toEqual([]) })
       expect(existsSync(join(directory, 'checkpoint.json'))).toBe(true)
     })
 
@@ -501,7 +484,7 @@ describe('the verifier subsystem', () => {
     expect(started(1)?.config?.lightClientOff).toMatch(/switched off/)
   })
 
-  it('puts the host to sleep when the Swarm node is switched, so what it mounted from Swarm and its Swarm config do not outlive the switch', async () => {
+  it('puts the host to sleep when the Swarm node\'s row is switched off in the load order, so what it mounted from Swarm does not outlive the switch', async () => {
     vi.resetModules()
     vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
     const subsystem = await import('../verifier-subsystem.js')
@@ -512,8 +495,10 @@ describe('the verifier subsystem', () => {
     void subsystem.verifierContentAddress('https://vitalik.eth').catch(() => {})
     await vi.advanceTimersByTimeAsync(0)
     forks()[0]?.listens()
+    subsystem.loadOrderChanged()
+    expect(forks()[0]?.killed, 'a load order change that leaves the Swarm row as it was does not sleep the host').toBe(false)
     swarmOn = false
-    subsystem.swarmSettingChanged()
+    subsystem.loadOrderChanged()
     expect(forks()[0]?.killed).toBe(true)
   })
 

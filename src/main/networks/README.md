@@ -41,8 +41,8 @@ registry and never a setting.
 ## Design notes
 
 **A card's switch writes what Settings or Integrations uses for the same thing, and nothing else.** The light client is `web3.lightClient`, the IPFS node
-the IPFS rows of the load order in the registry of integrations (its switch moves the two rows, node On and gateways Ask, or node Off and gateways On, and leaves the other rows and the order alone), the Swarm node `web3.swarmNode` and Nym `network.nym.enabled`. The node itself
-follows the setting through the same listener whichever door the change came from, so the popup and Settings never disagree.
+the IPFS rows of the load order in the registry of integrations (its switch moves the two rows, node On and gateways Ask, or node Off and gateways On, and leaves the other rows and the order alone), the Swarm node the Swarm row of the same load order (it moves that row to On or Off, whichever package's row took over from the earlier node row) and Nym `network.nym.enabled`. The nodes themselves
+follow the setting or the row through the same listener whichever door the change came from, so the popup, Settings and Integrations never disagree.
 A switch that cannot move is disabled with its reason on the card: the light client while the run was started with it forced
 off, and Nym while the default tunnel is the person's own SOCKS5 address or the tunnel they installed (the card then says which, and names the installed tunnel too when it carries the sites that chose it). The default tunnel is the one the routes read, so a saved choice of the installed tunnel that is no longer active reads as Nym, as the nodes' traffic does.
 

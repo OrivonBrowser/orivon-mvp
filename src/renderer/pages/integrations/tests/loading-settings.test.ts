@@ -4,7 +4,7 @@ import type { OrivonInternal } from '../../shared/bridge.js'
 import { LoadingSettings, registryTable } from '../views/loading.js'
 import type { IntegrationRow, PageContext, Snapshot } from '../types.js'
 
-function setup (reply: unknown = { values: { 'web3.swarmNode': true, 'appearance.theme': 'dark' } }): {
+function setup (reply: unknown = { values: { 'web3.ipfsLookupService': true, 'appearance.theme': 'dark' } }): {
   settings: LoadingSettings
   changed: ReturnType<typeof vi.fn>
   request: ReturnType<typeof vi.fn>
@@ -25,7 +25,7 @@ describe('the settings the load order table reads in the Integrations page', () 
     await settings.load()
     expect(request.mock.calls.filter(([, command]) => (command as { type: string }).type === 'get')).toHaveLength(1)
     expect(settings.loaded).toBe(true)
-    expect(settings.value('web3.swarmNode')).toBe(true)
+    expect(settings.value('web3.ipfsLookupService')).toBe(true)
     expect(settings.value('appearance.theme')).toBeUndefined()
     expect(changed).toHaveBeenCalledOnce()
   })
@@ -41,8 +41,8 @@ describe('the settings the load order table reads in the Integrations page', () 
     const { settings, changed, push } = setup()
     await settings.load()
     changed.mockClear()
-    push('settings.changed', { key: 'web3.swarmNode', value: false })
-    expect(settings.value('web3.swarmNode')).toBe(false)
+    push('settings.changed', { key: 'web3.ipfsLookupService', value: false })
+    expect(settings.value('web3.ipfsLookupService')).toBe(false)
     expect(changed).toHaveBeenCalledOnce()
     push('settings.changed', { key: 'appearance.theme', value: 'light' })
     push('settings.changed', { key: 'web3.loadOrder', value: 'owner:off' })
@@ -54,7 +54,7 @@ describe('the settings the load order table reads in the Integrations page', () 
   it('stays not loaded, and tries again, when main sends nothing', async () => {
     const { settings } = setup(null)
     await expect(settings.load()).rejects.toThrow()
-    expect(settings.value('web3.swarmNode')).toBeUndefined()
+    expect(settings.value('web3.ipfsLookupService')).toBeUndefined()
     expect(settings.loaded).toBe(false)
   })
 })

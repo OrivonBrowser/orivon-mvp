@@ -101,6 +101,8 @@ export interface InboundCall {
    * (`rowAskOf`); the `fetch` of an endpoint row stays here and answers the document's `row-fetch` while the call is in flight.
    */
   readonly row?: CallRow
+  /** The stamp of the site space the call serves, when it serves a site's own request: sent to the integration as `IntegrationCallContext.partition`, and with it only. */
+  readonly partition?: string
   /**
    * Called with the block the integration named, or undefined, when its reply says the answer is proven, just before the call resolves with the value. Never called for a call that has
    * ended or for a function that streams its result, and nothing of it is sent: the integration's own `prove` travels on its reply.
@@ -115,6 +117,8 @@ export interface IntegrationChannel {
   receive (data: unknown): void
   /** The host is gone: every call in flight, in either direction, ends. */
   close (): void
+  /** Tells the document the spaces the browser retired (at most 64). False when the host cannot be sent to. */
+  forget (spaces: readonly string[]): boolean
   /** The declared codes the document has provided. */
   provided (): readonly string[]
   /** The functions of the module `code` the document left out with whole groups, read once it has provided the code or the wait for it ends: none for a code it provided whole or never provided. */

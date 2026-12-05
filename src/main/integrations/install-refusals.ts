@@ -2,6 +2,7 @@
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import type { LegRefusal } from '../../payments/declared-legs.js'
 import type { ModuleKind } from '../../standards/module-format.js'
+import { UNREAD_SERVER_WORDS } from './unread-server.js'
 import { SET_ASIDE_WAY, keptBundleWords } from './kept-words.js'
 import type { KeptBundleKind } from './kept-words.js'
 
@@ -165,6 +166,10 @@ export const agentPanelOutside = (name: string, panel: string): Refusal =>
 
 export const pageHostedContentRecords = (name: string): Refusal =>
   refusal('not-runnable', `${name} gathers IPFS or Swarm content from a page, and Orivon checks that content itself: it can add only a source that serves it from an address, or one that gathers Arweave or magnet records.`)
+
+/** A source that names a server to read from, for a record type whose reader reads it from the node on this computer alone: no row of it would load anything. */
+export const serverNotRead = (name: string): Refusal =>
+  refusal('not-runnable', `${name} names a server to read from. ${UNREAD_SERVER_WORDS} It cannot add this source.`)
 
 export const onlyDatagrams = (): Refusal =>
   refusal('not-runnable', 'This version of Orivon cannot run a tunnel integration that carries only datagrams yet: it opens TCP connections through a tunnel.')

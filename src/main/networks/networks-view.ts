@@ -110,7 +110,7 @@ export interface NetworkFacts {
   /** `enabled` is the node being the IPFS source; `gatewaysOn` is the gateways row being On, which is what an Off node means for the person. */
   readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean, readonly unusable?: boolean }
   /** `plainKeyLeft`: a key an earlier version left in plain hex is still on this computer, because no secret store has sealed it yet. */
-  readonly swarm: NodeFacts & { readonly enabled: boolean, readonly plainKeyLeft?: boolean }
+  readonly swarm: NodeFacts & { readonly enabled: boolean, readonly plainKeyLeft?: boolean, readonly unusable?: boolean }
   readonly nym: {
     /** The person's switch (`network.nym.enabled`). */
     readonly enabled: boolean
@@ -131,10 +131,14 @@ export interface NetworkFacts {
 const ASLEEP = 'Asleep: it starts when a page needs it.'
 
 /** The built-in row each node card stands for, which gives the card its mark. */
-const ROW_OF_CARD: Readonly<Record<NetworkId, string>> = { 'light-client': 'builtin:helios', ipfs: 'builtin:load-ipfs-node', swarm: 'builtin:load-swarm-node', nym: 'builtin:nym' }
+const ROW_OF_CARD: Readonly<Partial<Record<NetworkId, string>>> = { 'light-client': 'builtin:helios', ipfs: 'builtin:load-ipfs-node', nym: 'builtin:nym' }
+
+/** The mark of a card whose node is a package's, not a built-in row's. */
+const MARK_OF_CARD: Readonly<Partial<Record<NetworkId, string>>> = { swarm: 'swarm' }
 
 function withMark (card: NetworkCard): NetworkCard {
-  const icon = markOf(ROW_OF_CARD[card.id])
+  const row = ROW_OF_CARD[card.id]
+  const icon = (row === undefined ? undefined : markOf(row)) ?? MARK_OF_CARD[card.id]
   return icon === undefined ? card : { ...card, icon }
 }
 
@@ -254,7 +258,7 @@ function nodeCardOf (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabl
       : 'Fetches bzz:// pages from the Swarm network and checks every chunk before it is shown.'
   } as const
   if (!facts.enabled) {
-    return { ...base, status: 'Off', tone: 'idle', note: ipfs ? ipfsOffNote(facts.gatewaysOn === true) : 'Switched off: a bzz:// address says Swarm is off.', metrics: [] }
+    return { ...base, status: 'Off', tone: 'idle', note: ipfs ? ipfsOffNote(facts.gatewaysOn === true) : `Switched off: the Swarm row is Off in ${LOAD_ORDER_PLACE.words}, so a bzz:// address does not load.`, metrics: [] }
   }
   const { state, through } = facts
   const slower = through === undefined ? undefined : `Connected through ${through.name}: its peers see ${through.seen}, not your address. This is slower than a direct connection.`

@@ -43,7 +43,7 @@ const paid = { ok: true as const, recipient: ACCOUNT, provenance: { by: 'Helios'
 function verifierOf (reply: NameRecordsReply | (() => Promise<NameRecordsReply>) = answer): BuiltinVerifier & { readonly verifierNameRecords: ReturnType<typeof vi.fn> } {
   const unused = (): never => { throw new Error('unexpected request') }
   const names = vi.fn(async () => typeof reply === 'function' ? await reply() : reply)
-  return { verifierEthRpc: unused, verifierNameRecords: names, verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, verifierSwarmGet: unused } as never
+  return { verifierEthRpc: unused, verifierNameRecords: names, verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, } as never
 }
 
 async function failure (promise: Promise<unknown>): Promise<string> {
@@ -193,7 +193,7 @@ describe('NAMES_PAY_0_1 over the ENS resolver', () => {
 
   function payVerifierOf (reply: PayReply = paid): BuiltinVerifier & { readonly verifierNamePayTo: ReturnType<typeof vi.fn> } {
     const unused = (): never => { throw new Error('unexpected request') }
-    return { verifierEthRpc: unused, verifierNameRecords: unused, verifierNamePayTo: vi.fn(async () => reply), verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, verifierSwarmGet: unused } as never
+    return { verifierEthRpc: unused, verifierNameRecords: unused, verifierNamePayTo: vi.fn(async () => reply), verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, } as never
   }
   const payTo = async (verifier: BuiltinVerifier, environment: BuiltinEnvironment = env, coinType = 60): Promise<unknown> =>
     await createEnsNamesProvider(verifier, environment).call(PAY, 'payTo', ['pay.eth', coinType], ctx)

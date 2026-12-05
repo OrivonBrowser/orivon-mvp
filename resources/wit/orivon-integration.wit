@@ -50,12 +50,14 @@ interface types {
 
   /// All a provider is told of a call: an id to attribute nested calls and
   /// progress lines to, how deep the chain is, how long is left and what the
-  /// caller asked of the proof. Never the site, whom the chain serves or the code as asked.
+  /// caller asked of the proof, and the opaque `partition` of the site the call
+  /// serves when it serves one. Never the site itself, whom the chain serves or the code as asked.
   record call-context {
     id: u64,
     depth: u32,
     remaining-ms: u64,
     proof: option<proof-ask>,
+    partition: option<string>,
   }
 }
 
@@ -114,6 +116,12 @@ interface background {
   run: func() -> result<_, failure>;
 }
 
+/// What a component may also export to hear that the browser retired partitions (`call-context.partition`): it drops what it kept under each.
+/// Called with at most 64 at a time, each one the component was given before.
+interface forgetting {
+  forget: func(partitions: list<string>);
+}
+
 world integration {
   import uses;
   import progress;
@@ -126,4 +134,10 @@ world integration {
 world integration-with-background {
   include integration;
   export background;
+}
+
+/// An `integration` that also hears of the partitions the browser retired. The browser reads the export by name, so a component of `integration` is complete without it.
+world integration-with-forgetting {
+  include integration;
+  export forgetting;
 }

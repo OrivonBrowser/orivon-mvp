@@ -16,6 +16,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
+import { SWARM_WORDS } from '../support/load-order-support.js'
 import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { IPFS_WORDS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
@@ -129,7 +130,7 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
 
       check('the switch is turned on and the page loads again from IPFS, with IPFS\'s app.js', await turnOn('ipfs://two.eth/', 'two ipfs'))
       const differs = await crossCheckLine(running, chrome, /different bytes/)
-      check(`the block names the Swarm node and /app.js as the source that sent different bytes (${differs.text})`, differs.text === `${ROW_WORDS['swarm-node'].name} sent different bytes for /app.js` && differs.tone === 'danger')
+      check(`the block names the Swarm node and /app.js as the source that sent different bytes (${differs.text})`, differs.text === `${SWARM_WORDS.name} sent different bytes for /app.js` && differs.tone === 'danger')
       popup = await openLoaded(running, chrome)
       const block = (await popup.locator('#loaded-from').innerText()).replaceAll('\n', ' | ')
       check(`and still names the IPFS node as the one that loaded the page (${block})`, block.includes(`${IPFS_WORDS.node.name} · verified`) && await popup.locator('#loaded-from .loaded-cross .icon-warning').count() === 1)
@@ -140,7 +141,7 @@ it('[eth-cross-check] the site info names the source that sent different bytes, 
       check('same.eth loads from IPFS', await open('same.eth', 'ipfs://same.eth/', 'same both'))
       check('its switch is turned on and the page loads again', await turnOn('ipfs://same.eth/', 'same both'))
       const same = await crossCheckLine(running, chrome, /files? the same/)
-      check(`the block says its files were the same in the Swarm node (${same.text})`, new RegExp(`^Checked against ${ROW_WORDS['swarm-node'].name}: \\d+ files? the same$`).test(same.text) && same.tone === 'ok')
+      check(`the block says its files were the same in the Swarm node (${same.text})`, new RegExp(`^Checked against ${SWARM_WORDS.name}: \\d+ files? the same$`).test(same.text) && same.tone === 'ok')
       check('no public gateway was asked', publicGateway.requests.length === 0, JSON.stringify(publicGateway.requests))
     } finally {
       if (started !== undefined) await closeElectronApp(started)

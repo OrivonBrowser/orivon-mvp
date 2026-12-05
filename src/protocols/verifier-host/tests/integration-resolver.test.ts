@@ -260,8 +260,11 @@ describe('recordsOfReply, a contentHash record', () => {
       ]
     })
     expect(found.map((record) => [record.type, record.pointer.kind])).toEqual([['contenthash', 'ipfs'], ['contenthash', 'swarm'], ['ipfs', 'ipfs'], ['contenthash', 'ipfs']])
-    const plan = planWalk(found, DEFAULT_LOAD_ORDER, { gathered: new Set(['ipfs-node', 'swarm-node']) })
-    expect(plan.steps.map((step) => step.kind === 'try' ? [step.row, step.record.pointer.kind] : [step.row, 'ask'])).toEqual([['ipfs-node', 'ipfs'], ['swarm-node', 'swarm']])
+    // The Swarm row is a row of the Swarm package, an installed-style row that a profile holds On after the IPFS node.
+    const swarmRow = 'https://swarm.orivon.eth#swarm@bzz'
+    const order = DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'ipfs-node' ? [row, { id: swarmRow, mode: 'on' as const }] : [row])
+    const plan = planWalk(found, order, { gathered: new Set(['ipfs-node', swarmRow]), installed: { [swarmRow]: { type: 'bzz', name: 'Swarm node' } } })
+    expect(plan.steps.map((step) => step.kind === 'try' ? [step.row, step.record.pointer.kind] : [step.row, 'ask'])).toEqual([['ipfs-node', 'ipfs'], [swarmRow, 'swarm']])
   })
 
   it('counts a contentHash record among the sixteen read, before any is decoded', async () => {

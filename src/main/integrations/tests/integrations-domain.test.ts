@@ -604,7 +604,7 @@ describe('the integrations domain: the load order', () => {
     const service = seededLoading()
     const ask = domainOver(service)
     expect(await ask({ type: 'moveInList', id: 'builtin:load-https', key: 'https', toIndex: 1 })).toEqual({ ok: true })
-    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'http'])
+    expect(idsOf(service)).toEqual(['owner', 'https', 'ipfs-node', 'ipfs-gateways', 'http'])
   })
 
   it('refuses a place that is no place, a row that is not there, and an id or key that is no text', async () => {
@@ -627,7 +627,7 @@ describe('the integrations domain: the load order', () => {
     const ask = domainOver(service)
     const rows = [{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }]
     expect(await ask({ type: 'arrangeLoading', rows })).toEqual({ ok: true })
-    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'swarm-node', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
+    expect(loadOrderOf(service.entries())).toEqual([{ id: 'http', mode: 'on' }, { id: 'owner', mode: 'on' }, { id: 'ipfs-gateways', mode: 'ask' }, { id: 'https', mode: 'on' }, { id: 'ipfs-node', mode: 'ask' }])
   })
 
   it('refuses to arrange a row that is not there, a mode its row does not allow, and a request that is no list of rows', async () => {

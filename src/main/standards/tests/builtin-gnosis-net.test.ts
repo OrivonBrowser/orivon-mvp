@@ -25,7 +25,7 @@ function verifierOf (reply: EthRpcReply | (() => Promise<EthRpcReply>) = ok('0x1
   const unused = (): never => { throw new Error('unexpected request') }
   return {
     verifierEthRpc: vi.fn(typeof reply === 'function' ? reply : async () => reply), verifierIpfsGet: vi.fn(unused), verifierIpfsAdd: vi.fn(unused), verifierIpfsPin: vi.fn(unused),
-    verifierIpfsPins: vi.fn(unused), verifierSwarmGet: vi.fn(unused), verifierNameRecords: vi.fn(unused)
+    verifierIpfsPins: vi.fn(unused), verifierNameRecords: vi.fn(unused)
   } as never
 }
 

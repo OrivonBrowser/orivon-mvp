@@ -67,6 +67,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     seedBuiltins(integrations, { modules: [] })
   }
   const verifier: BuiltinVerifier = {
+    verifierCodePartition: vi.fn(() => 'code:test'),
     verifierEthRpc: vi.fn(async () => ({ ok: true as const, result: '0x1', answeredBy: { provider: 'helios' as const, proven: true } })),
     verifierNameForget: vi.fn(async () => ({ forgotten: 0 })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 3 } })),
@@ -80,7 +81,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierIpfsPins: vi.fn(async () => unavailable),
     verifierIpfsPublish: vi.fn(async () => unavailable),
     verifierIpfsImport: vi.fn(async () => unavailable),
-    verifierSwarmGet: vi.fn(async () => unavailable),
+   
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
   }
   const lookup = vi.fn(score)
@@ -94,7 +95,7 @@ const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => 
 describe('installing the standards', () => {
   it('adds the providers of the browser, the code only the browser answers, and rates the nodes and the resolver', () => {
     const { standards } = setup()
-    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'NAMES_0_1', 'IPFS_0_1', 'SWARM_0_1']) {
+    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'NAMES_0_1', 'IPFS_0_1']) {
       expect(standards.providers.providersFor(code), code).toHaveLength(1)
       expect(standards.useRouter.hasProvider(code, SITE), code).toBe(true)
     }
@@ -112,7 +113,6 @@ describe('installing the standards', () => {
     expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ens')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
-    expect(standards.connectionLevels.levelOf('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
   })
 
   it('gives PAY_0_1 no provider of any kind: a payment is asked through pay.request alone, so use hands out no handle and a forged call reaches nothing', async () => {
@@ -283,7 +283,6 @@ describe('installing the standards', () => {
     expect(await code(routed.standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)], APP), never))).toBe('unavailable')
     expect(routed.verifier.verifierEthRpc).not.toHaveBeenCalled()
     expect(routed.verifier.verifierIpfsGet).not.toHaveBeenCalled()
-    expect(routed.verifier.verifierSwarmGet).not.toHaveBeenCalled()
     const direct = setup(undefined, routesOf([APP], []))
     expect(await direct.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never)).toBe(1)
     const website = setup(undefined, routesOf([], [SITE]))

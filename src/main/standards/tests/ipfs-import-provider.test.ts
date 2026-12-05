@@ -25,7 +25,7 @@ function verifierOf (overrides: Partial<BuiltinVerifier> = {}): { [K in keyof Bu
   const unused = (): never => { throw new Error('unexpected request') }
   return {
     verifierEthRpc: vi.fn(unused), verifierIpfsGet: vi.fn(unused), verifierIpfsAdd: vi.fn(unused), verifierIpfsImport: vi.fn(unused), verifierIpfsPin: vi.fn(unused),
-    verifierIpfsPins: vi.fn(unused), verifierSwarmGet: vi.fn(unused), verifierNameRecords: vi.fn(unused), verifierRecordFetch: vi.fn(unused), ...overrides
+    verifierIpfsPins: vi.fn(unused), verifierNameRecords: vi.fn(unused), verifierRecordFetch: vi.fn(unused), ...overrides
   } as never
 }
 

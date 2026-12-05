@@ -22,6 +22,7 @@ afterEach(() => {
 const open = (file: string): LoadChoicesStore => new LoadChoicesStore(file, undefined, () => {})
 const textOf = (file: string): string => readFileSync(file, 'utf8')
 const SITE = 'https://pick.eth'
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
 
 /** The first two of the sites are the oldest in the file and fall past the room it has. */
 const past = (first: string): string => {
@@ -31,13 +32,13 @@ const past = (first: string): string => {
 
 describe('the confirmations of a site the file keeps because it is past the room', () => {
   it('are taken out of the entry alone: its source and its cross-check stay, and so does the check across sources after a restart', async () => {
-    const file = seeded(past('"https://s0.eth":{"from":"swarm-node","crossCheck":true,"confirmedGrants":["https k","<new> b"],"mode":3}'))
+    const file = seeded(past(`"https://s0.eth":{"from":"${SWARM_ROW}","crossCheck":true,"confirmedGrants":["https k","<new> b"],"mode":3}`))
     const store = open(file)
     expect(store.get('https://s0.eth')).toEqual({ crossCheck: false })
     store.forgetConfirmedGrants('https://s0.eth')
     await store.flush()
     const text = textOf(file)
-    expect(text).toContain('"https://s0.eth":{"from":"swarm-node","crossCheck":true,"mode":3}')
+    expect(text).toContain(`"https://s0.eth":{"from":"${SWARM_ROW}","crossCheck":true,"mode":3}`)
     expect(text).not.toContain('confirmedGrants')
     store.forgetConfirmedGrants('https://s0.eth')
     await store.flush()
@@ -57,7 +58,7 @@ describe('the confirmations of a site the file keeps because it is past the room
 
 describe('an entry for a site that this build cannot read at all', () => {
   it('is kept whole when only the confirmations are forgotten, since it cannot be told apart from the rest of it, and the store says so', async () => {
-    const entry = '"https://odd.eth":"from=swarm-node;crossCheck;confirmed=k"'
+    const entry = `"https://odd.eth":"from=${SWARM_ROW};crossCheck;confirmed=k"`
     const file = seeded(`{"version":1,"sites":{${entry},"${SITE}":{"from":"https","confirmedGrants":["https k"]}}}`)
     const store = open(file)
     store.forgetConfirmedGrants('https://odd.eth')
@@ -103,9 +104,9 @@ describe('members of an entry that a newer build named for grants', () => {
   it('stay when the person chooses a source anew, and the members about the choice are replaced', async () => {
     const file = seeded(`{"version":1,"sites":{${entry}}}`)
     const store = open(file)
-    store.setFrom(SITE, 'swarm-node')
+    store.setFrom(SITE, SWARM_ROW)
     await store.flush()
-    expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"swarm-node","grantsV2":[1,2]}}}`)
+    expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"${SWARM_ROW}","grantsV2":[1,2]}}}`)
   })
 })
 

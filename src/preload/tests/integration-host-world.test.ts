@@ -28,6 +28,7 @@ function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unk
     lines,
     conditions,
     condition: (id, words) => { conditions.push([id, words]) },
+    onForget: () => {},
     progress: (id, detail, fraction) => { lines.push([id, detail, fraction]) },
     provide: (code, names, dispatch, abort, pull) => { provided.push({ code, names, dispatch, abort, pull }) },
     use: async (codes, groups) => { used.push([codes, groups]); return await Promise.resolve(codes.map((code) => code === CODE ? { code, functions: ['chainId', 'getBalance'] } : null)) },
@@ -53,7 +54,7 @@ describe('agent in the main world', () => {
 
   it('stands only when the bridge has the plan member, frozen, beside provide, use and version', () => {
     const { api } = stand(withPlan(async () => {}))
-    expect(Object.keys(api).sort()).toEqual(['agent', 'condition', 'provide', 'refusal', 'unavailable', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['agent', 'condition', 'onForget', 'provide', 'refusal', 'unavailable', 'use', 'version'])
     const agent = (api as unknown as { agent: Record<string, unknown> }).agent
     expect(Object.keys(agent)).toEqual(['plan'])
     expect(Object.isFrozen(agent)).toBe(true)
@@ -110,7 +111,7 @@ describe('agent.mode in the main world', () => {
 describe('the surface standing in the main world', () => {
   it('is version 0 with provide, use and unavailable and nothing else, frozen, and cannot be replaced', () => {
     const { target, api } = stand()
-    expect(Object.keys(api).sort()).toEqual(['condition', 'provide', 'refusal', 'unavailable', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['condition', 'onForget', 'provide', 'refusal', 'unavailable', 'use', 'version'])
     expect(api.version).toBe(0)
     expect(Object.isFrozen(api)).toBe(true)
     expect(Object.getOwnPropertyDescriptor(target, 'orivonIntegration')).toMatchObject({ writable: false, configurable: false, enumerable: true })
@@ -122,7 +123,7 @@ describe('the surface standing in the main world', () => {
     const target: { orivonIntegration?: unknown } & Record<symbol, unknown> = { [key]: secrets }
     serialised(fakeBridge(), target)
     const api = target.orivonIntegration as Api & { secrets?: unknown }
-    expect(Object.keys(api).sort()).toEqual(['condition', 'provide', 'refusal', 'secrets', 'unavailable', 'use', 'version'])
+    expect(Object.keys(api).sort()).toEqual(['condition', 'onForget', 'provide', 'refusal', 'secrets', 'unavailable', 'use', 'version'])
     expect(api.secrets).toBe(secrets)
     expect(Reflect.getOwnPropertyDescriptor(target, key)).toBeUndefined()
     expect('secrets' in stand().api).toBe(false)

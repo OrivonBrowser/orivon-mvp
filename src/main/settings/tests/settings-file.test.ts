@@ -3,9 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../../protocols/resolution/load-order.js'
-import { SETTINGS } from '../schema.js'
+import { SETTINGS, isSettingKey } from '../schema.js'
 import { everywhereBeforeReady, readSettingBeforeReady, retiredFromFile, settingsFileProblem, settingsFromFile } from '../settings-file.js'
-import { withIpfsRows } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 let dir: string
 let file: string
@@ -42,48 +41,40 @@ describe('settingsFromFile', () => {
   })
 
   describe('the retired load order and IPFS source', () => {
-    /** The order text an earlier build wrote for the gateways as the IPFS source: its two rows under the ids those builds gave them, which `parseLoadOrder` hands to the packages' carries. */
-    const gatewaysOrder = 'owner:on ipfs-node:off swarm-node:on ipfs-gateways:on https:on http:off'
     const read = (values: Record<string, unknown>) => settingsFromFile({ version: 2, values })
     const retired = (values: Record<string, unknown>) => retiredFromFile({ version: 2, values })
 
     it('keeps the order verbatim apart from the settings, and never counts it as refused', () => {
-      const own = encodeLoadOrder(withIpfsRows(DEFAULT_LOAD_ORDER, 'node').reverse())
+      const own = encodeLoadOrder(DEFAULT_LOAD_ORDER.slice().reverse())
       expect(read({ 'web3.loadOrder': own, 'appearance.theme': 'dark' })).toEqual({ overrides: new Map([['appearance.theme', 'dark']]), dropped: 0 })
       expect(retired({ 'web3.loadOrder': own })).toEqual(new Map([['web3.loadOrder', own]]))
       expect(retired({ 'web3.loadOrder': 'not an order' })).toEqual(new Map([['web3.loadOrder', 'not an order']]))
     })
 
-    it('reads "gateways" as the default order with the gateways On and the node Off, and does not count the key as refused', () => {
-      expect(read({ 'web3.ipfsSource': 'gateways' })).toEqual({ overrides: new Map(), dropped: 0 })
-      expect(retired({ 'web3.ipfsSource': 'gateways' })).toEqual(new Map([['web3.loadOrder', gatewaysOrder]]))
-      expect(gatewaysOrder).toContain('ipfs-node:off')
-      expect(gatewaysOrder).toContain('ipfs-gateways:on')
+    it('keeps the IPFS source as the file gave it, whatever it holds, writes no order of its own for it, and never counts it as refused', () => {
+      for (const source of ['gateways', 'node', 'pigeons']) {
+        expect(read({ 'web3.ipfsSource': source })).toEqual({ overrides: new Map(), dropped: 0 })
+        expect(retired({ 'web3.ipfsSource': source })).toEqual(new Map([['web3.ipfsSource', source]]))
+      }
+      expect(retiredFromFile({ version: 1, values: { 'web3.ipfsSource': 'gateways' } })).toEqual(new Map([['web3.ipfsSource', 'gateways']]))
     })
 
-    it('reads "node", the old default, as nothing to bring over', () => {
-      expect(read({ 'web3.ipfsSource': 'node' })).toEqual({ overrides: new Map(), dropped: 0 })
-      expect(retired({ 'web3.ipfsSource': 'node' })).toEqual(new Map())
+    it('keeps both when the file holds an order of its own and a source', () => {
+      const own = encodeLoadOrder(DEFAULT_LOAD_ORDER)
+      expect(retired({ 'web3.ipfsSource': 'gateways', 'web3.loadOrder': own })).toEqual(new Map([['web3.ipfsSource', 'gateways'], ['web3.loadOrder', own]]))
+    })
+  })
+
+  describe('a switch a package\'s row took over', () => {
+    const parsed = { version: 2, values: { 'web3.swarmNode': false, 'appearance.theme': 'dark' } }
+
+    it('is kept verbatim apart from the settings until the row has been given its mode, and never counted as refused', () => {
+      expect(settingsFromFile(parsed)).toEqual({ overrides: new Map([['appearance.theme', 'dark']]), dropped: 0 })
+      expect(retiredFromFile(parsed)).toEqual(new Map([['web3.swarmNode', false]]))
     })
 
-    it('lets an order the file holds win, the default spelling included', () => {
-      const own = encodeLoadOrder(withIpfsRows(DEFAULT_LOAD_ORDER, 'node').reverse())
-      expect(retired({ 'web3.ipfsSource': 'gateways', 'web3.loadOrder': own }).get('web3.loadOrder')).toBe(own)
-      expect(retired({ 'web3.ipfsSource': 'gateways', 'web3.loadOrder': encodeLoadOrder(DEFAULT_LOAD_ORDER) }).get('web3.loadOrder')).toBe(encodeLoadOrder(DEFAULT_LOAD_ORDER))
-    })
-
-    it('reads the gateways when the order the file holds is not one this build reads', () => {
-      expect(retired({ 'web3.ipfsSource': 'gateways', 'web3.loadOrder': 'owner:on' }).get('web3.loadOrder')).toBe(gatewaysOrder)
-    })
-
-    it('reads a version 1 file the same way', () => {
-      expect(retiredFromFile({ version: 1, values: { 'web3.ipfsSource': 'gateways' } }).get('web3.loadOrder')).toBe(gatewaysOrder)
-    })
-
-    it('ignores a value it does not know, and never keeps the IPFS source itself', () => {
-      expect(read({ 'web3.ipfsSource': 'pigeons' })).toEqual({ overrides: new Map(), dropped: 0 })
-      expect(retired({ 'web3.ipfsSource': 'pigeons' })).toEqual(new Map())
-      expect(retired({ 'web3.ipfsSource': 'gateways' }).has('web3.ipfsSource' as never)).toBe(false)
+    it('is no setting of this build: the schema does not list it, so nothing can set it again', () => {
+      expect(isSettingKey('web3.swarmNode')).toBe(false)
     })
   })
 

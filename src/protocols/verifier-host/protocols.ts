@@ -17,8 +17,6 @@ import type { SequenceStore } from '../ipfs/ipns.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
 import type { IpfsGathererOptions } from '../ipfs/gatherer.js'
 import { resolveDnslink } from '../ipfs/dnslink.js'
-import type { FeedIndexStore } from '../swarm/feed.js'
-import { swarmProtocol } from '../swarm/protocol.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
 import type { DnsValueOf, SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
@@ -30,7 +28,6 @@ import { withDnsFallback } from './dns-fallback.js'
 import { lazyLightClient } from './lazy-light-client.js'
 import { createFixtureSeam } from './fixture-resolver.js'
 import type { FixtureSeam } from './fixture-resolver.js'
-import { swarmEndpointRows } from './endpoint-sources.js'
 import type { EndpointTransport } from './endpoint-fence.js'
 import { namesRows } from './names-rows.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
@@ -44,7 +41,6 @@ import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS, PARTITION_HEADER } from '../ipfs-node/protocol.js'
 import { partitionStoreKey } from './partition-key.js'
-import { SWARM_NODE_IDENTITY, SWARM_NODE_WORDS } from '../swarm-node/protocol.js'
 import type { Fetch } from '../gateways/gateways.js'
 import type { HostDeps, LightClient } from './service.js'
 import { lightClientPace, paceOn, routeFor } from './pace.js'
@@ -53,8 +49,6 @@ import type { RoutePace } from '../route-pace.js'
 import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
 import { lightClientFetch } from './light-client/lane-fetch.js'
-import { SwarmChunkDatabase } from './swarm-chunk-database.js'
-import { keptIn } from './swarm-chunk-memory.js'
 
 export interface RunningProtocols {
   /** In the order their providers are tried. */
@@ -71,13 +65,10 @@ export interface RunningProtocols {
   readonly route: RoutePace
 }
 
-/** What both routes keep across the host's life: the newest IPNS record and feed update seen, which must only ever move forward whichever route saw it, and the room the files a record's server sent, read whole, may take together. */
+/** What both routes keep across the host's life: the newest IPNS record seen, which must only ever move forward whichever route saw it, and the room the files a record's server sent, read whole, may take together. */
 export interface SharedStores {
   readonly ipnsSequences: SequenceStore
-  readonly swarmFeedIndexes: FeedIndexStore
   readonly recordBytes: ByteBudget
-  /** The verified Swarm chunks kept on disk, opened at the first mount in a partition; absent when the profile gave no place for them. */
-  readonly swarmChunks?: SwarmChunkDatabase
   /** The calls to sources that run as pages, which main answers: one for both routes, since the answers are matched by number. */
   readonly gather: GatherAsker
 }
@@ -94,23 +85,6 @@ export function sequenceStore (initial: Readonly<Record<string, string>>, post: 
       if (current !== undefined && sequence <= current) return
       highest.set(key, sequence)
       post({ type: 'ipns-sequence', key, sequence: sequence.toString() })
-    }
-  }
-}
-
-export function feedIndexStore (initial: Readonly<Record<string, string>>, post: HostDeps['post']): FeedIndexStore {
-  const highest = new Map<string, bigint>()
-  for (const [feed, value] of Object.entries(initial)) {
-    if (/^\d+$/.test(value)) highest.set(feed, BigInt(value))
-  }
-  return {
-    highest: (owner, topic) => highest.get(`${owner}/${topic}`),
-    record: (owner, topic, index) => {
-      const feed = `${owner}/${topic}`
-      const current = highest.get(feed)
-      if (current !== undefined && index <= current) return
-      highest.set(feed, index)
-      post({ type: 'swarm-feed-index', feed, index: index.toString() })
     }
   }
 }
@@ -219,22 +193,6 @@ export function ipfsNodeSource (parts: IpfsFromNode): DataGatherer {
   return createIpfsGatherer(viaNode)
 }
 
-function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace): Protocol {
-  const endpointFetch = allowlisted(config.swarmEndpoints, deps.fetch, 'the Swarm gatherer')
-  const read: Fetch = async (url, init) => await endpointFetch(url, init)
-  const log = (line: string): void => { console.error(`[verifier] ${line}`) }
-  return swarmProtocol({
-    fetch: config.swarmNode === true && node !== undefined ? node.reading(read) : read,
-    endpoints: config.swarmEndpoints,
-    route: config.swarmNode === true && node !== undefined ? nodeRouteOf(config, route) : route,
-    feedIndexes: stores.swarmFeedIndexes,
-    log,
-    ...(stores.swarmChunks !== undefined && keptIn(stores.swarmChunks, '', deps.chunkChecks)),
-    ...(deps.chunkChecks !== undefined && { checker: deps.chunkChecks }),
-    ...(config.swarmNode === true && node !== undefined && { beforeMount: node.ensure, ...(config.swarmSwitchedOff === true && { holdMounts: true }) })
-  }, swarmEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, feedIndexes: stores.swarmFeedIndexes, log }))
-}
-
 /**
  * Where the light client and CCIP-Read leave: through the tunnel's front while the whole browser is on it, unless the person asked them to run
  * outside the tunnel and this host has the path for it. `pace` is the route their waits are stretched for.
@@ -324,17 +282,14 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   const route = routeFor(config.front !== undefined)
   const names = startNames(config, deps, route, ethNodes)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
-  const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const stores: SharedStores = {
     ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
-    swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post),
     recordBytes: new BufferBudget(),
-    gather: createGatherAsker(deps.post),
-    ...(config.swarmChunks !== undefined && { swarmChunks: new SwarmChunkDatabase({ ...config.swarmChunks, log: (line) => { console.error(`[verifier] ${line}`) } }) })
+    gather: createGatherAsker(deps.post)
   }
   const nodeGatherer = nodeReadBack(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, deps.fetch, route)))), names.ens, startSwarm(config, deps, swarmNode, stores, route)],
+    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads, dnsValueReader(config, deps.fetch, route)))), names.ens],
     ens: names.ens,
     lightClient: names.lightClient,
     eth: names.eth,

@@ -11,6 +11,8 @@ export const IPFS_ADDRESS = 'ipfs.orivon.eth'
 export const IPFS_VERSION = '1.0.0'
 export const IPFS_NODE_DECLARATION_ID = 'ipfs-node'
 export const IPFS_NODE_NAME = "Orivon's IPFS node"
+/** The codes the node's page provides: the read and store groups of both, answered by `provided.ts`. */
+export const IPFS_NODE_CODES = ['IPFS_0_1', 'IPFS_0_2'] as const
 
 export const NODE_ENTRY = 'node.html'
 /** The page's script and the Worker script that holds its files, as the paths they are served at. */
@@ -22,6 +24,8 @@ export const STORAGE_WORKER_PATH = '/storage.js'
  * port another program holds leaves the node off, with its condition saying so, until it is free.
  */
 export const NODE_API_PORT = 24_451
+/** The node's trustless-gateway and keeping endpoint on loopback: the page reads and keeps through it for the sites it serves, by the connect pattern below. */
+export const NODE_ENDPOINT = `http://localhost:${String(NODE_API_PORT)}`
 /** The sockets the node may hold open at once, its peers' connections and the connections it accepts on its API port together. */
 export const NODE_SOCKETS = 300
 
@@ -31,12 +35,12 @@ export const IPFS_NODE_DECLARATION: NetworkNodeIntegration = {
   name: IPFS_NODE_NAME,
   hosting: 'page',
   entry: NODE_ENTRY,
-  codes: ['IPFS_0_1', 'IPFS_0_2'],
+  codes: [...IPFS_NODE_CODES],
   local: true,
   background: true,
   capabilities: {
     net: {
-      tcp: { connect: ['*:*'], listen: { local: [String(NODE_API_PORT)] } },
+      tcp: { connect: ['*:*', `localhost:${String(NODE_API_PORT)}`], listen: { local: [String(NODE_API_PORT)] } },
       concurrentSockets: NODE_SOCKETS
     },
     secrets: {}

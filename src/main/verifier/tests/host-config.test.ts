@@ -32,7 +32,7 @@ const [PACKAGE_NODE, PACKAGE_GATEWAYS] = rowCarriesOf([IPFS_PACKET]).map((carry)
 const PACKAGE_SOURCES = [{ row: PACKAGE_NODE, record: 'ipfs', scheme: 'ipfs', reachesNode: true }, { row: PACKAGE_GATEWAYS, record: 'ipfs', scheme: 'ipfs' }] as never as ReturnType<HostConfigInputs['installedSources']['rowsForHost']>
 /** The order of a profile that reads IPFS from the node (the node On, the gateways asked) or from public gateways (the node Off, the gateways On). */
 const orderReading = (source: 'node' | 'gateways'): readonly LoadRow[] => [...DEFAULT_LOAD_ORDER, { id: PACKAGE_NODE, mode: source === 'node' ? 'on' : 'off' }, { id: PACKAGE_GATEWAYS, mode: source === 'node' ? 'ask' : 'on' }]
-const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, swarmEndpoints: undefined, dnsOverHttps: undefined, ...extra })
+const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, dnsOverHttps: undefined, ...extra })
 
 describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
   // The rows of the IPFS package as the integrations that brought them describe them: one reads through a node on this computer, one reads gateways over the network.
@@ -95,8 +95,7 @@ describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
 })
 
 describe('swarmEndpoints', () => {
-  it('lists the endpoints a test seam names, or none', () => {
-    expect(swarmEndpoints(seam({ swarmEndpoints: ['http://127.0.0.1:1633'] }))).toEqual(['http://127.0.0.1:1633'])
+  it('lists none in a test build, which runs no node', () => {
     expect(swarmEndpoints(seam())).toEqual([])
   })
 
@@ -106,9 +105,8 @@ describe('swarmEndpoints', () => {
 })
 
 describe('buildHostConfig', () => {
-  let chunkPlace: { readonly dir: string, readonly salt: string } | undefined
   let keyScopeSalt: () => string
-  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', keyScopeSalt: () => keyScopeSalt(), swarmFeedIndexes: () => ({}), allNameSchemes: () => ({ 'page.eth': 'ipfs' }), swarmChunks: () => chunkPlace } as unknown as VerifierStore
+  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', keyScopeSalt: () => keyScopeSalt(), allNameSchemes: () => ({ 'page.eth': 'ipfs' }) } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => orderReading(ipfsSource),
     installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => PACKAGE_SOURCES },
@@ -130,7 +128,6 @@ describe('buildHostConfig', () => {
   })
 
   beforeEach(() => {
-    chunkPlace = undefined
     keyScopeSalt = () => 'key-scope-salt'
     vi.mocked(ethTestSeam).mockReturnValue(undefined)
     vi.mocked(recordHttpDirectFor).mockResolvedValue(false)
@@ -227,16 +224,10 @@ describe('buildHostConfig', () => {
     }
   })
 
-  it('hands the host the place to keep Swarm chunks when the profile has one, and none when it has not', async () => {
-    expect((await buildHostConfig(inputs('node'))).swarmChunks, 'a profile that cannot hold a salt starts a host without the store').toBeUndefined()
-    chunkPlace = { dir: '/profile/verifier', salt: 'salt' }
-    expect((await buildHostConfig(inputs('node'))).swarmChunks).toEqual({ dir: '/profile/verifier', salt: 'salt' })
-  })
-
   it('gives the node its endpoint in an ordinary build that reads IPFS from it', async () => {
     const config = await buildHostConfig(inputs('node'))
     expect(config.ipfsNode).toBeDefined()
-    expect(config.swarmEndpoints).toEqual([swarmNodeEndpoint()])
+    expect(config).not.toHaveProperty('swarmEndpoints')
   })
 
   it('gives the host the key scope salt beside the partition salt, each its own, so a replaced partition salt does not move the keys', async () => {

@@ -23,7 +23,7 @@ import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
-import { ANSWERED_ROUTES, ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
+import { ANSWERED_ROUTES, ETH_TEST_NETWORKS, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
 import type { AnsweredRoute, EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
@@ -45,7 +45,7 @@ import { DEFAULT_LOAD_ORDER } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
-import { codeOrderOf, ipfsFolder, ipfsGet, ipfsStat, swarmGet } from './code-reads.js'
+import { codeOrderOf, ipfsFolder, ipfsGet, ipfsStat } from './code-reads.js'
 import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { ipfsPublish } from './ipfs-publish.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
@@ -402,11 +402,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
       case 'ipfs-stat': return await ipfsStat(request, codeSites, cancelled)
-      case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
-      case 'swarm-forget':
-        if (request.sites.length > MAX_FORGET_SITES) throw new Error(`more than ${String(MAX_FORGET_SITES)} partitions to forget at once`)
-        return { removed: stores.swarmChunks?.forget(request.sites) ?? 0 }
       case 'name-forget': {
         if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
         forgetWalks(request.host)

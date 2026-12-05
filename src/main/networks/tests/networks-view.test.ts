@@ -129,7 +129,7 @@ describe('the IPFS and Swarm cards', () => {
   it('says what a switched-off node means for the person', () => {
     const view = buildNetworksView(facts({ ipfs: { enabled: false, gatewaysOn: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } }, swarm: { enabled: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } } }))
     expect(card(view, 'ipfs')).toMatchObject({ status: 'Off', on: false, note: expect.stringContaining('public gateways') as string })
-    expect(card(view, 'swarm')).toMatchObject({ status: 'Off', on: false, note: expect.stringContaining('says Swarm is off') as string })
+    expect(card(view, 'swarm')).toMatchObject({ status: 'Off', on: false, note: expect.stringContaining('the Swarm row is Off') as string })
   })
 
   it('names the table, not the gateways, when the node is off and the gateways row is not On', () => {

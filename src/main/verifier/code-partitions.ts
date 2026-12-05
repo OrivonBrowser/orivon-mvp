@@ -1,8 +1,8 @@
 // What main remembers about the partitions it names for a principal's code (`codePartition`, below): a generation
 // per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the
 // principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones that asked it to announce a root,
-// the only ones whose announces Delete withdraws, and the keys of the Swarm chunk rows the verifier host still has to delete for a partition that was
-// given up. All are cleared with the partition salt, because clearing cached data deletes the node's database and replaces the host's chunk file. What the file holds that this build does not hold (a record it
+// the only ones whose announces Delete withdraws, and the ones whose code read Swarm content. All are cleared with the partition salt, because clearing cached data deletes the node's
+// database. What the file holds that this build does not hold (a record it
 // cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A
 // generation this build cannot read for a principal's key leaves that partition unnamed: naming it from 0 would reuse the name a Delete retired, so
 // code storage for that principal fails, and a Delete never writes a lower generation over it. A file that cannot be used as a whole, or is of another
@@ -12,10 +12,11 @@
 // generation this build cannot read for one principal's key fails that principal's Delete with `PartitionUnnamed` and writes no debt, since a later start cannot name that partition either.
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import { partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
 import { isRecord, readStoredFile, setAside } from '../integrations/stored-file.js'
 import type { Log, Unusable } from '../integrations/stored-file.js'
 import { NO_KEPT, keepsUnreadable, scanKept, writtenList, writtenMembers } from '../integrations/kept-list.js'
@@ -25,8 +26,6 @@ import { createOwedList } from '../integrations/releases-owed.js'
 import type { ReleasesOwed } from '../integrations/releases-owed.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { swarmChunkFile } from '../../protocols/verifier-host/swarm-chunk-files.js'
-import { chunkStoreKeys } from '../../protocols/verifier-host/swarm-chunk-sites.js'
 import { PROFILES } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
 
@@ -36,13 +35,9 @@ export const MAX_RETIRED_PARTITIONS = 4096
 export const MAX_KEEPING_PRINCIPALS = 4096
 /** The longest principal the host admits after `code:` (200 characters). One longer than 200 - 1 - digits(generation) is refused once Delete has named its partition anew, which refuses a keep and never mixes two names up. */
 const MAX_PRINCIPAL = 200
-/** Keys of Swarm chunk rows waiting for the host to delete them, the oldest dropped first past this: what is dropped is aged out by the chunk store's own cap. */
-export const MAX_CHUNKS_TO_FORGET = 8192
 const KEY = /^[0-9a-f]{64}$/
-/** A partition key as `partitionStoreKey` makes it. */
-const CHUNK_KEY = /^[A-Za-z0-9_-]{43}$/
 const MAX_GENERATION = 1_000_000_000
-const CONTAINERS = ['generations', 'kept', 'announced', 'read', 'chunks'] as const
+const CONTAINERS = ['generations', 'kept', 'announced', 'read'] as const
 type Container = typeof CONTAINERS[number]
 const FILE_VERSION = 1
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', ...CONTAINERS])
@@ -58,9 +53,8 @@ interface State {
   readonly kept: Set<string>
   /** Principals that asked the node to announce a root: the only ones whose announces a Delete withdraws. */
   readonly announced: Set<string>
-  /** Principals whose code read Swarm content: its chunks sit under their partitions, and Delete queues those too. */
+  /** Principals whose code read Swarm content: Delete retires their partitions too. */
   readonly read: Set<string>
-  readonly chunks: Set<string>
 }
 
 /** What the file holds that the state does not: where it stands in each list or object, and the members of the file this build does not know. */
@@ -69,8 +63,8 @@ interface Unread {
   readonly top: string
 }
 
-const EMPTY_UNREAD: Unread = { layouts: { generations: NO_KEPT, kept: NO_KEPT, announced: NO_KEPT, read: NO_KEPT, chunks: NO_KEPT }, top: '' }
-const emptyState = (): State => ({ generations: new Map(), kept: new Set(), announced: new Set(), read: new Set(), chunks: new Set() })
+const EMPTY_UNREAD: Unread = { layouts: { generations: NO_KEPT, kept: NO_KEPT, announced: NO_KEPT, read: NO_KEPT }, top: '' }
+const emptyState = (): State => ({ generations: new Map(), kept: new Set(), announced: new Set(), read: new Set() })
 
 /** A principal's generation: a member of `generations` whose key is a hash this build makes and whose value is a number it counts to. */
 type Generation = readonly [key: string, generation: number]
@@ -95,8 +89,7 @@ const textsShape = (fits: (value: string) => boolean, max: number): KeptShape<st
 const SHAPES = {
   kept: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS),
   announced: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS),
-  read: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS),
-  chunks: textsShape((key) => CHUNK_KEY.test(key), MAX_CHUNKS_TO_FORGET)
+  read: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS)
 } as const
 
 /**
@@ -143,6 +136,9 @@ export class CodePartitions {
   /** @param salt the partition salt (`VerifierStore.partitionSalt`); the generations are keyed by a hash made with it, so the file is not a list of the sites deleted */
   private readonly log: Log
 
+  /** Called with the stamp of each space `retire` names anew, for the sender of what the browser retired (`retired-spaces.ts`). */
+  onRetired: ((stamp: string) => void) | undefined
+
   constructor (private readonly dir: string, private readonly salt: () => string, private readonly sink: Log = (message) => { console.warn(message) }) {
     this.log = prefixed(sink, STORE)
     this.path = join(dir, CODE_PARTITIONS_FILE)
@@ -177,7 +173,7 @@ export class CodePartitions {
     this.save()
   }
 
-  /** Records that the principal's code is about to read Swarm content, so that Delete finds the chunks the host keeps for its partitions. Throws when it cannot be recorded. */
+  /** Records that the principal's code is about to read Swarm content, so that Delete retires its partitions. Throws when it cannot be recorded. */
   noteRead (principal: string): void {
     if (!isKeeper(principal)) return
     const { read } = this.loaded()
@@ -259,17 +255,19 @@ export class CodePartitions {
 
   /**
    * Names the principal's partition in `profile` (undefined: the shared one) anew, so what the node cached under the old name is out of
-   * reach, and queues the Swarm chunk rows the host kept under the old name for deletion. Retiring the shared partition also forgets that
-   * the principal kept anything, so a forget of every partition retires the shared one last. Throws when that cannot be written.
+   * reach. Retiring the shared partition also forgets that the principal kept anything, so a forget of every partition retires the shared one last.
+   * Throws when that cannot be written.
    */
   retire (principal: string, profile?: Profile): void {
     const key = this.keyOf(principal, profile)
     const { generations, kept, announced, read } = this.loaded()
     this.assertNamed(key)
-    this.queueChunks(codePartition(principal, generations.get(key) ?? 0, profile))
+    const retiring = codePartition(principal, generations.get(key) ?? 0, profile)
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
     generations.delete(key)
     generations.set(key, next)
+    // The integrations that were handed the stamp of the old space (`partitionStoreKey` of its name, which names no origin) are told it is retired.
+    this.onRetired?.(partitionStoreKey(this.salt(), retiring))
     this.trimTo('generations', generations, MAX_RETIRED_PARTITIONS)
     if (profile === undefined) {
       kept.delete(principal)
@@ -278,27 +276,6 @@ export class CodePartitions {
       const { layouts } = this.unread
       this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), announced: withoutNamed(layouts.announced, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
     }
-    this.save()
-  }
-
-  /** Queues the Swarm chunk rows the host kept under `partition` (on every route) for deletion. Throws when that cannot be written. */
-  forgetChunksOf (partition: string): void {
-    this.queueChunks(partition)
-    this.save()
-  }
-
-  /** The keys of the chunk rows queued for deletion, oldest first, for the host to delete. */
-  chunksToForget (): string[] {
-    return [...this.loaded().chunks]
-  }
-
-  /** Drops `keys` from the queue once the host has deleted their rows. */
-  chunksForgotten (keys: readonly string[]): void {
-    const { chunks } = this.loaded()
-    for (const key of keys) chunks.delete(key)
-    const gone = new Set(keys)
-    const { layouts } = this.unread
-    this.unread = { ...this.unread, layouts: { ...layouts, chunks: withoutNamed(layouts.chunks, (name) => gone.has(name)) } }
     this.save()
   }
 
@@ -314,18 +291,6 @@ export class CodePartitions {
     this.debts = undefined
     rmSync(this.path, { force: true })
     rmSync(join(this.dir, CODE_FORGETS_OWED_FILE), { force: true })
-  }
-
-  /** Adds the keys of `partition`'s chunk rows to the queue, unless the host has no chunk file in this profile, which then has no rows to delete. Not saved. */
-  private queueChunks (partition: string): void {
-    this.salted ??= this.salt()
-    if (!existsSync(join(this.dir, swarmChunkFile(this.salted)))) return
-    const { chunks } = this.loaded()
-    for (const key of chunkStoreKeys(this.salted, partition)) {
-      chunks.delete(key)
-      chunks.add(key)
-    }
-    this.trimTo('chunks', chunks, MAX_CHUNKS_TO_FORGET)
   }
 
   /** Drops the oldest of `items` past `max`, and with each the items of the file that name it, so that none comes back as a live one at the next start. */
@@ -390,16 +355,15 @@ export class CodePartitions {
     const kept = listed('kept')
     const announcing = listed('announced')
     const reading = listed('read')
-    const chunks = listed('chunks')
-    this.unread = { layouts: { generations: generations.layout, kept: kept.layout, announced: announcing.layout, read: reading.layout, chunks: chunks.layout }, top: unknownMembers(undefined, read.text, FILE_KEYS) }
-    const counts = addCounts(...[generations, kept, announcing, reading, chunks].map((each) => countKept(each.layout)))
+    this.unread = { layouts: { generations: generations.layout, kept: kept.layout, announced: announcing.layout, read: reading.layout }, top: unknownMembers(undefined, read.text, FILE_KEYS) }
+    const counts = addCounts(...[generations, kept, announcing, reading].map((each) => countKept(each.layout)))
     if (counts.unread + counts.over > 0) this.log(`${String(counts.unread + counts.over)} records cannot be read by this build, or are past the room it has, and are kept as the file has them`)
     noteStore(WORDS, undefined, counts, CODE_PARTITIONS_FILE)
-    return { generations: new Map(generations.records), kept: new Set(kept.records), announced: new Set(announcing.records), read: new Set(reading.records), chunks: new Set(chunks.records) }
+    return { generations: new Map(generations.records), kept: new Set(kept.records), announced: new Set(announcing.records), read: new Set(reading.records) }
   }
 
   private save (): void {
-    const { generations, kept, announced, read, chunks } = this.loaded()
+    const { generations, kept, announced, read } = this.loaded()
     if (this.blocked) throw new CodeStorageStopped('code storage is stopped: code-partitions.json cannot be used and is not written over')
     mkdirSync(this.dir, { recursive: true })
     const { layouts } = this.unread
@@ -407,11 +371,10 @@ export class CodePartitions {
       generations: composeReplacing(generationShape, [...generations], layouts.generations),
       kept: composeReplacing(SHAPES.kept, [...kept], layouts.kept),
       announced: composeReplacing(SHAPES.announced, [...announced], layouts.announced),
-      read: composeReplacing(SHAPES.read, [...read], layouts.read),
-      chunks: composeReplacing(SHAPES.chunks, [...chunks], layouts.chunks)
+      read: composeReplacing(SHAPES.read, [...read], layouts.read)
     }
-    const members = [`"version":${String(FILE_VERSION)}`, `"generations":{${composed.generations.parts.join(',')}}`, ...(['kept', 'announced', 'read', 'chunks'] as const).map((name) => `"${name}":[${composed[name].parts.join(',')}]`)]
+    const members = [`"version":${String(FILE_VERSION)}`, `"generations":{${composed.generations.parts.join(',')}}`, ...(['kept', 'announced', 'read'] as const).map((name) => `"${name}":[${composed[name].parts.join(',')}]`)]
     writeFileAtomic(this.path, fileText(members, this.unread.top))
-    this.unread = { ...this.unread, layouts: { generations: composed.generations.layout, kept: composed.kept.layout, announced: composed.announced.layout, read: composed.read.layout, chunks: composed.chunks.layout } }
+    this.unread = { ...this.unread, layouts: { generations: composed.generations.layout, kept: composed.kept.layout, announced: composed.announced.layout, read: composed.read.layout } }
   }
 }

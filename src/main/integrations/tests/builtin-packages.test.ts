@@ -88,7 +88,9 @@ describe('the packages this build ships', () => {
   it('put the rows the brief names where it says', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
     expect(of('builtin:load-ipfs-gateways')).toBe('orivon.ipfs')
-    expect(of('builtin:load-swarm-node')).toBe('orivon.swarm')
+    // The Swarm package's reader brings its row as an installed row, so the table keeps no built-in row under it.
+    expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.swarm')?.rows).toEqual([])
+    expect(of('builtin:load-swarm-node')).toBeUndefined()
     expect(of('builtin:helios')).toBe('orivon.ethereum')
     expect(of('builtin:ens')).toBe('orivon.ens')
     expect(of('builtin:payment-sheet')).toBe('orivon.wallet')

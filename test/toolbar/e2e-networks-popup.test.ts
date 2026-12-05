@@ -1,5 +1,5 @@
 // The Available networks popup in the running shell: it lists the four nodes Orivon runs on this computer, each with
-// its status and a switch; a switch writes the setting Settings uses for the same thing, so Settings shows it moved;
+// its status and a switch; a switch writes the setting or the row Settings and Integrations use for the same thing, so they show it moved;
 // Helios's switch is fixed while the run forces it off; and the dot on the toolbar button says nothing runs
 // while no node does; an installed integration that failed has a card with a Report this problem link that opens the report
 // page at that failure. The popup's lifecycle (Escape, a click away, reopening after a crash) is in
@@ -13,8 +13,9 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
-import { loadRowMode, savedLoadOrder } from '../support/load-order-support.js'
+import { SWARM_ROW, loadRowMode, savedLoadOrder } from '../support/load-order-support.js'
 import { evaluateRetrying, findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { seam } from '../integrations/channel-support.js'
 import { integrationCardsOf, launchSites } from '../integrations/lifetime-support.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, NODE_ROW_ID as IPFS_NODE } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
@@ -69,6 +70,12 @@ async function settingsFile (app: ElectronApplication): Promise<Record<string, u
   }
 }
 
+/** The state the profile's file holds for the row the Swarm package declares: the one the Swarm card's switch moves. */
+async function savedSwarmRow (app: ElectronApplication): Promise<string | undefined> {
+  const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+  return readInstalledEntries(userData).find((entry) => entry.id === SWARM_ROW)?.state
+}
+
 it('lists the four nodes in order, each with a status word and a switch, under a heading and one plain line', async () => {
   const { app, chrome } = await launchShell()
   try {
@@ -93,7 +100,7 @@ it('lists the four nodes in order, each with a status word and a switch, under a
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('holds the IPFS switch and points to Integrations, Health while a list of built-in choices cannot be used, and moves nothing', async () => {
+it('holds the IPFS and Swarm switches and points to Integrations, Health while a list of built-in choices cannot be used, and moves nothing', async () => {
   const newerChoices = (dir: string): void => {
     mkdirSync(join(dir, 'integrations'), { recursive: true })
     writeFileSync(join(dir, 'integrations', 'builtins.json'), JSON.stringify({ version: 2, entries: [] }))
@@ -103,15 +110,17 @@ it('holds the IPFS switch and points to Integrations, Health while a list of bui
     const popup = await openPopup(app, chrome)
     expect(await waitFor(async () => (await cardOf(popup, 'ipfs'))?.disabled === true)).toBe(true)
     expect(await cardOf(popup, 'ipfs')).toMatchObject({ on: true, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
-    expect(await cardOf(popup, 'swarm')).toMatchObject({ disabled: false })
-    // The switch is held, and a press that reaches main anyway is refused: the file is as it was written.
-    expect(await popup.evaluate(async () => await (window as unknown as { orivonNetworks: { setSwitch: (id: string, on: boolean) => Promise<boolean> } }).orivonNetworks.setSwitch('ipfs', false))).toBe(false)
+    // The Swarm switch moves a row of the same registry, so it is held with the same words.
+    expect(await cardOf(popup, 'swarm')).toMatchObject({ on: true, disabled: true, note: expect.stringContaining('A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.') as string })
+    // The switches are held, and a press that reaches main anyway is refused: the file is as it was written.
+    for (const id of ['ipfs', 'swarm']) expect(await popup.evaluate(async (card) => await (window as unknown as { orivonNetworks: { setSwitch: (id: string, on: boolean) => Promise<boolean> } }).orivonNetworks.setSwitch(card, false), id)).toBe(false)
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
     expect(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8')).toBe(JSON.stringify({ version: 2, entries: [] }))
-    // Another switch of the popup moves as ever.
-    await popup.locator('.card[data-id="swarm"] .switch').click()
-    expect(await waitFor(async () => (await cardOf(popup, 'swarm'))?.on === false)).toBe(true)
+    // Another switch of the popup, one that writes a setting and no row, moves as ever.
+    await popup.locator('.card[data-id="nym"] .switch').click()
+    expect(await waitFor(async () => (await cardOf(popup, 'nym'))?.on === false)).toBe(true)
     expect((await cardOf(popup, 'ipfs'))?.on).toBe(true)
+    expect((await cardOf(popup, 'swarm'))?.on).toBe(true)
     await shoot(app, chrome, popup, 'networks-popup-ipfs-held')
   } finally {
     await closeElectron(app)
@@ -128,7 +137,7 @@ it('says Helios is off and fixes its switch while the run forces it off', async 
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Settings shows them moved', async () => {
+it('moves the IPFS, Swarm and Nym switches by the rows and the setting Integrations and Settings use, and they show them moved', async () => {
   const { app, chrome } = await launchShell()
   try {
     const popup = await openPopup(app, chrome)
@@ -145,19 +154,22 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
 
     await popup.locator('.card[data-id="swarm"] .switch').click()
     expect(await waitFor(async () => (await cardOf(popup, 'swarm'))?.on === false)).toBe(true)
-    expect(await waitFor(async () => (await settingsFile(app))['web3.swarmNode'] === false)).toBe(true)
+    // The switch moves the Swarm package's row of the load order, kept in the registry's file, and writes no setting of its own.
+    expect(await waitFor(async () => await savedSwarmRow(app) === 'off')).toBe(true)
+    expect((await settingsFile(app))['web3.swarmNode']).toBeUndefined()
 
     await popup.locator('.card[data-id="nym"] .switch').click()
     expect(await waitFor(async () => (await cardOf(popup, 'nym'))?.on === false)).toBe(true)
     expect(await cardOf(popup, 'nym')).toMatchObject({ status: 'Off', note: expect.stringContaining('not sent directly') as string })
     expect(await waitFor(async () => (await settingsFile(app))['network.nym.enabled'] === false)).toBe(true)
 
-    // Settings and Integrations are the other doors to the same three settings: they show them where the popup left them.
+    // Settings and Integrations are the other doors to the same switches: they show them where the popup left them.
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/web3') })
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings') && !w.isClosed()))).toBe(true)
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings') && !w.isClosed()) as Page
-    await settings.waitForSelector('#row-web3-swarm-enabled')
-    expect(await settings.locator('#row-web3-swarm-enabled input').isChecked()).toBe(false)
+    await settings.waitForSelector('#row-web3-load-order')
+    // The Swarm switch is the package's row now, which Integrations shows below: Settings holds no switch for it.
+    expect(await settings.locator('#row-web3-swarm-enabled').count()).toBe(0)
     expect(await settings.locator('#row-web3-load-order .value').textContent()).not.toContain("Orivon's IPFS node")
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/integrations/loading') })
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings/integrations') && !w.isClosed()))).toBe(true)
@@ -165,6 +177,7 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     await loading.waitForSelector('.load-order .lo-row')
     expect(await loadRowMode(loading, IPFS_NODE)).toBe('off')
     expect(await loadRowMode(loading, IPFS_GATEWAYS)).toBe('on')
+    expect(await loadRowMode(loading, SWARM_ROW)).toBe('off')
 
     // Moving it back from the popup is as good as from Settings.
     await chrome.evaluate(() => { document.querySelectorAll<HTMLElement>('.tab')[0]?.click() })
@@ -175,8 +188,9 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     await reopened.waitForSelector('.card')
     await reopened.locator('.card[data-id="swarm"] .switch').click()
     expect(await waitFor(async () => (await cardOf(reopened, 'swarm'))?.on === true)).toBe(true)
-    // Back at its default, the setting is no longer kept in the file at all.
-    expect(await waitFor(async () => (await settingsFile(app))['web3.swarmNode'] === undefined)).toBe(true)
+    // Back On, the row is On in the registry's file again, and still no setting of its own is kept.
+    expect(await waitFor(async () => await savedSwarmRow(app) === 'on')).toBe(true)
+    expect((await settingsFile(app))['web3.swarmNode']).toBeUndefined()
   } finally {
     await closeElectron(app)
   }

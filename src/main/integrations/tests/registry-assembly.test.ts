@@ -90,7 +90,7 @@ const keptBy = (rows: readonly IntegrationEntry[]): Map<string, BuiltInChoice> =
 
 describe('the places of the record types no built-in source gathers, in the load order', () => {
   it('stand before the rows a server is trusted for on a profile with no order yet, Arweave before Torrent', () => {
-    expect(idsOf(withBuiltIns([], described, new Map(), () => {}))).toEqual(['owner', 'swarm-node', 'gap:arw', 'gap:magnet', 'https', 'http'])
+    expect(idsOf(withBuiltIns([], described, new Map(), () => {}))).toEqual(['owner', 'gap:arw', 'gap:magnet', 'https', 'http'])
   })
 
   it('are added after the rows of a profile that kept an order without them, which nothing else moves', () => {
@@ -98,7 +98,7 @@ describe('the places of the record types no built-in source gathers, in the load
     const moved = moveInList(before, { id: 'builtin:load-https', key: 'https' }, 0)
     if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
     const kept = idsOf(moved.entries)
-    expect(kept).toEqual(['https', 'owner', 'swarm-node', 'http'])
+    expect(kept).toEqual(['https', 'owner', 'http'])
     expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual([...kept, 'gap:arw', 'gap:magnet'])
   })
 
@@ -106,13 +106,14 @@ describe('the places of the record types no built-in source gathers, in the load
     const first = withBuiltIns([], described, new Map(), () => {})
     const moved = moveInList(first, { id: 'builtin:no-source-arw', key: 'arw' }, 0)
     if (!moved.ok) throw new Error(`refused: ${moved.reason}`)
-    expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual(['gap:arw', 'owner', 'swarm-node', 'gap:magnet', 'https', 'http'])
+    expect(idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))).toEqual(['gap:arw', 'owner', 'gap:magnet', 'https', 'http'])
   })
 })
 
 describe.each([
   ['the Web3 row', { id: 'builtin:load-web3', key: 'web3', order: 5, state: 'off' }],
-  ['the EthFS row', { id: 'builtin:load-ethfs', key: 'ethfs', order: 3, state: 'on' }]
+  ['the EthFS row', { id: 'builtin:load-ethfs', key: 'ethfs', order: 3, state: 'on' }],
+  ['the Swarm node row', { id: 'builtin:load-swarm-node', key: 'bzz', order: 2, state: 'on' }]
 ] as const)('a row a build once held itself and an integration now declares (%s)', (_name, RETIRED) => {
   it('is no row of a profile that stored a choice for it: the order has no place for it and every other row keeps its own', () => {
     const moved = moveInList(withBuiltIns([], described, new Map(), () => {}), { id: 'builtin:load-https', key: 'https' }, 0)

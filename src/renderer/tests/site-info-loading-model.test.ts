@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { LOAD_ORDER_PLACE, ROW_WORDS } from '../../protocols/resolution/load-order.js'
+import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
+import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import type { LoadedFrom } from '../../main/verifier/name-evidence.js'
 import type { SiteLoading } from '../../main/browsing/site-loading.js'
 import { choiceNote, failedLines, FAILED_SHOWN, hasSecondSource, introText, loadFromRadios, nameWithoutScheme, ORDER_RADIO } from '../site-info/loading-model.js'
@@ -13,13 +14,17 @@ const declaredNode = IPFS_DECLARATION.type === 'protocol' ? IPFS_DECLARATION.loa
 /** The registry names a row of a declaration by the source its declaration words for it (`installedRowsOf`), so the package's two rows read differently. */
 const PACKAGE_ROWS = { [NODE]: { type: 'ipfs' as const, name: declaredNode?.source ?? '', site: 'ipfs.orivon.eth', ...(declaredNode?.source === undefined ? {} : { source: declaredNode.source }), ...(declaredNode?.note === undefined ? {} : { note: declaredNode.note }), ...(declaredNode?.offer === undefined ? {} : { offer: declaredNode.offer }) } }
 
+// The Swarm reader is the row of the Swarm package, an installed-style row, so a page knows its name from the installed rows.
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+const SWARM_INSTALLED: InstalledRows = { [SWARM_ROW]: { type: 'bzz', name: 'Swarm node', source: "Orivon's Swarm node" } }
+
 const loaded = (overrides: Partial<LoadedFrom> = {}): LoadedFrom => ({ row: NODE, name: 'IPFS node', text: 'x', tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [], ...overrides })
 const loading = (overrides: Partial<SiteLoading> = {}): SiteLoading => ({
   choice: null,
   crossCheck: false,
   candidates: [
     { row: NODE, record: 'ipfs', checks: 'verified', off: false },
-    { row: 'swarm-node', record: 'bzz', checks: 'verified', off: false },
+    { row: SWARM_ROW, record: 'bzz', checks: 'verified', off: false },
     { row: 'https', record: 'https', checks: 'unchecked', off: true },
     { row: 'http', record: 'http', checks: 'unprotected', off: true }
   ],
@@ -36,8 +41,8 @@ describe('the Load from page words', () => {
 
   it('lights the person\'s order when there is no choice, and the chosen row otherwise', () => {
     expect(loadFromRadios(loading()).map((radio) => radio.checked)).toEqual([true, false, false, false, false])
-    const chosen = loadFromRadios(loading({ choice: 'swarm-node' }))
-    expect(chosen.filter((radio) => radio.checked).map((radio) => radio.row)).toEqual(['swarm-node'])
+    const chosen = loadFromRadios(loading({ choice: SWARM_ROW }))
+    expect(chosen.filter((radio) => radio.checked).map((radio) => radio.row)).toEqual([SWARM_ROW])
   })
 
   it('labels a row by its type and its source, with the record and what the check proves', () => {
@@ -80,7 +85,7 @@ describe('the Load from page words', () => {
 
   it('needs two sources that can load the site before a second one can be compared', () => {
     expect(hasSecondSource(loading())).toBe(true)
-    expect(hasSecondSource(loading({ candidates: [{ row: 'swarm-node', record: 'bzz', checks: 'verified', off: false }] }))).toBe(false)
+    expect(hasSecondSource(loading({ candidates: [{ row: SWARM_ROW, record: 'bzz', checks: 'verified', off: false }] }))).toBe(false)
     const oneOn = loading({ candidates: [{ row: NODE, record: 'ipfs', checks: 'verified', off: false }, { row: 'https', record: 'https', checks: 'unchecked', off: true }] })
     expect(hasSecondSource(oneOn)).toBe(false)
     expect(hasSecondSource({ ...oneOn, choice: 'https' })).toBe(true)
@@ -93,8 +98,8 @@ describe('the Loaded from block words', () => {
   })
 
   it('says the person chose the source that loaded the page, and names the source they chose when another loaded it', () => {
-    expect(choiceNote(loaded({ row: 'swarm-node' }), 'swarm-node')).toBe('You chose this source for this site')
-    expect(choiceNote(loaded({ row: NODE }), 'swarm-node')).toBe(`You chose ${ROW_WORDS['swarm-node'].name} for this site`)
+    expect(choiceNote(loaded({ row: SWARM_ROW }), SWARM_ROW, SWARM_INSTALLED)).toBe('You chose this source for this site')
+    expect(choiceNote(loaded({ row: NODE }), SWARM_ROW, SWARM_INSTALLED)).toBe("You chose Orivon's Swarm node for this site")
   })
 
   it('shows the first failed sources, marks those that sent bad data, and counts the rest', () => {

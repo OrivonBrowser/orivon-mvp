@@ -25,20 +25,32 @@ import { ethTestSeam, exposeNodeBroadcast } from './test-seam.js'
 /** The code the node answers: the installed row that does is the node. */
 const NODE_CODE = 'SWARM_0_1'
 
-/** Whether the person lets the node run. Set once the settings are read; until then it is on, the setting's default. */
+/** Whether the person lets the node run: the Swarm row of the load order is not Off. Set once the registry exists; until then it is on, the row's default. */
 let allowedByPerson: () => boolean = () => true
+/** What `allowedByPerson` said when it was last read here. */
+let lastAllowed = true
 
 /** The registry's rows, which say whether a node is installed, on, and where it listens. Set once the registry exists. */
 let rows: () => readonly IntegrationEntry[] = () => []
 
 export function configureSwarmNode (options: { enabled: () => boolean, entries?: () => readonly IntegrationEntry[] }): void {
   allowedByPerson = options.enabled
+  lastAllowed = allowedByPerson()
   if (options.entries !== undefined) rows = options.entries
   swarmNode.refresh()
 }
 
+/** Whether the person's choice flipped since it was last read here; the node's controller reads its `disabled` hook again when it did, so a node that must not run is stopped and says why. */
+export function swarmChoiceFlipped (): boolean {
+  const now = allowedByPerson()
+  if (now === lastAllowed) return false
+  lastAllowed = now
+  swarmNode.reconsider()
+  return true
+}
+
 /** Why a Swarm address says Swarm is off, and where the person turns it on. */
-export const SWARM_SWITCHED_OFF = 'Swarm is switched off. Switch it on in Settings under Web3, or from Available networks in the toolbar'
+export const SWARM_SWITCHED_OFF = 'Swarm is switched off. Switch it on in Integrations under Loading, or from Available networks in the toolbar'
 
 /** What the person reads when no installed integration answers the node's code. */
 export const SWARM_NODE_MISSING = "Orivon's Swarm node is not installed. Add it from Integrations"
@@ -133,11 +145,6 @@ export const swarmStorage = createSwarmStorage({
 exposeNodeBroadcast(async (rawHex) => await new Promise((resolve) => {
   chain.answer({ id: 0, fn: 'sendRawTransaction', args: [Uint8Array.from(Buffer.from(rawHex, 'hex'))] }, (result) => { resolve(result.ok ? { ok: true } : { ok: false, failure: result.failure }) })
 }))
-
-/** Whether the person has switched Swarm off; a test build that serves its own endpoints has no switch to honour. */
-export function swarmSwitchedOff (): boolean {
-  return ethTestSeam() === undefined && !allowedByPerson()
-}
 
 export function swarmNodeState (): SwarmNodeState {
   return swarmNode.state()

@@ -3,6 +3,7 @@ import { GatewaysOffered, ResolutionError, SourceOffered } from '../../../resolu
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
+import type { LoadRow } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
@@ -24,6 +25,10 @@ const SWARM_B = referenceCid('ab'.repeat(32))
 const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: CID_A }, provenance: { via: 'fixture' } }
 const GATEWAYS_ON = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
 const rowOf = (gatherer: DataGatherer, row = 'ipfs-node'): { row: string, gatherer: DataGatherer } => ({ row, gatherer })
+/** The row of the Swarm package: an installed-style row, and an order that holds it On after the IPFS node. */
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
+const swarmRowOf = (gatherer: DataGatherer): { row: string, gatherer: DataGatherer, installed: { type: 'bzz', name: string } } => ({ row: SWARM_ROW, gatherer, installed: { type: 'bzz', name: 'Swarm node' } })
+const WITH_SWARM: readonly LoadRow[] = DEFAULT_LOAD_ORDER.flatMap((row) => row.id === 'ipfs-node' ? [row, { id: SWARM_ROW, mode: 'on' as const }] : [row])
 const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID_A }, pointers: [], open: async () => { throw new Error('unused') }, ddoc: () => ({ status: 'met', refusals: [] }) }
 
 function registry (resolve: () => Promise<NameRecord[]>): { registry: ProtocolRegistry, calls: { n: number } } {
@@ -285,8 +290,8 @@ describe('Sites -- stale-while-revalidate', () => {
       const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record, swarmRecord] }
       const node: DataGatherer = { id: 'node', supports: () => true, mount: async () => { if (!mounts.node) throw new ResolutionError('unavailable', 'the node did not answer'); return site } }
       const swarm: DataGatherer = { id: 'swarm', supports: () => true, mount: async () => ({ ...site, root: { kind: 'swarm', cid: SWARM_B } }) }
-      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), rowOf(swarm, 'swarm-node')] })])
-      return { clock, mounts, sites: new Sites(r, () => clock.now) }
+      const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(node), swarmRowOf(swarm)] })])
+      return { clock, mounts, sites: new Sites(r, () => clock.now, undefined, undefined, undefined, undefined, WITH_SWARM) }
     }
 
     /** A request past the TTL, which serves the last mount and re-proves in the background; waits for that re-prove to end. */
@@ -315,8 +320,8 @@ describe('Sites -- stale-while-revalidate', () => {
       mounts.node = false
       await revalidated(sites)
       const reloaded = await sites.get('a.eth', P, false, true)
-      expect(reloaded.site.servedFrom?.source).toBe('swarm-node')
-      expect((await sites.current('a.eth', P))?.site.servedFrom?.source).toBe('swarm-node')
+      expect(reloaded.site.servedFrom?.source).toBe(SWARM_ROW)
+      expect((await sites.current('a.eth', P))?.site.servedFrom?.source).toBe(SWARM_ROW)
     })
 
     it('tells a reader that asks where the name points now, while the open document goes on describing what it runs', async () => {
@@ -325,7 +330,7 @@ describe('Sites -- stale-while-revalidate', () => {
       clock.now = SITE_TTL_MS + 1
       mounts.node = false
       await revalidated(sites)
-      expect((await sites.latest('a.eth', P)).site.servedFrom?.source).toBe('swarm-node')
+      expect((await sites.latest('a.eth', P)).site.servedFrom?.source).toBe(SWARM_ROW)
       expect((await sites.get('a.eth', P))).toBe(first)
       expect(await sites.current('a.eth', P)).toBe(first)
     })
@@ -337,7 +342,7 @@ describe('Sites -- stale-while-revalidate', () => {
       mounts.node = false
       await expect(sites.get('a.eth', P)).rejects.toThrow('now loads from other content')
       expect(await sites.current('a.eth', P)).not.toBeDefined()
-      expect((await sites.latest('a.eth', P)).site.servedFrom?.source).toBe('swarm-node')
+      expect((await sites.latest('a.eth', P)).site.servedFrom?.source).toBe(SWARM_ROW)
       expect(first.site.servedFrom?.source).toBe('ipfs-node')
     })
 
@@ -381,7 +386,7 @@ describe('Sites -- stale-while-revalidate', () => {
       mounts.node = false
       await revalidated(sites, NODE_FIRST)
       expect(await sites.current('a.eth', P, NODE_FIRST)).toBe(first)
-      expect((await sites.get('a.eth', P, false, true, NODE_FIRST)).site.servedFrom?.source).toBe('swarm-node')
+      expect((await sites.get('a.eth', P, false, true, NODE_FIRST)).site.servedFrom?.source).toBe(SWARM_ROW)
     })
   })
 
@@ -432,8 +437,8 @@ describe('Sites -- stale-while-revalidate', () => {
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [swarmRecord, ipfsRecord] }
     const searching: DataGatherer = { id: 'swarm', supports: () => true, mount: async (_name, _records, signal) => await new Promise<MountedSite>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new Error('aborted')) }) }) }
     const never: DataGatherer = { id: 'ipfs', supports: () => true, mount: async () => { throw new Error('asked before the person said so') } }
-    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(searching, 'swarm-node'), rowOf(never)] })])
-    const order = setMode(setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'), 'ipfs-gateways', 'off'), 'https', 'off')
+    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [swarmRowOf(searching), rowOf(never)] })])
+    const order = setMode(setMode(setMode(WITH_SWARM, 'ipfs-node', 'ask'), 'ipfs-gateways', 'off'), 'https', 'off')
     const failure = await new Sites(r, Date.now, 50, () => {}, () => false, () => false, order).get('a.eth', P).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(SourceOffered)
     expect(failure).toMatchObject({ row: 'ipfs-node' })

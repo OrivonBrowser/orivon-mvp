@@ -12,7 +12,7 @@ export function partitionStoreKey (saltHex: string, partition: string): string {
 
 /**
  * `partition` as an integration is told of it on `route`: the direct route's is the partition itself, a tunnel's is under the tunnel's own name, so an integration
- * cannot tell that a site read through a tunnel is the one it saw read directly (the Swarm chunks are kept apart the same way, `swarm-chunk-sites.ts`).
+ * cannot tell that a site read through a tunnel is the one it saw read directly.
  */
 export function partitionOnRoute (route: FetchRoute, partition: string): string {
   return route === 'direct' ? partition : `${route}\n${partition}`

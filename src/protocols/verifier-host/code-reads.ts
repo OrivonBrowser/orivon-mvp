@@ -9,7 +9,6 @@ import type { InstalledRows, LoadRow } from '../resolution/load-order.js'
 import type { EntryStat, FolderEntries } from '../resolution/folder.js'
 import type { MountedSite } from '../resolution/providers.js'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
-import { parseReference, referenceCid } from '../swarm/reference.js'
 import type { SiteSource } from './serve/sites.js'
 import { MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, clipMessage } from './protocol.js'
 import type { CodeReply, FetchRoute, HostRequest } from './protocol.js'
@@ -18,7 +17,6 @@ import type { ServedFile } from './served-file.js'
 type IpfsGet = Extract<HostRequest, { kind: 'ipfs-get' }>
 type IpfsFolder = Extract<HostRequest, { kind: 'ipfs-folder' }>
 type IpfsStat = Extract<HostRequest, { kind: 'ipfs-stat' }>
-type SwarmGet = Extract<HostRequest, { kind: 'swarm-get' }>
 
 /** How long a read, its mount included, may take in all. */
 export const CODE_READ_DEADLINE_MS = 60_000
@@ -195,10 +193,3 @@ export async function ipfsStat (request: IpfsStat, sites: SiteSource, cancelled?
   }
 }
 
-export async function swarmGet (request: SwarmGet, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<{ bytes: Uint8Array }>> {
-  const refusal = codeReadRefusal(request.partition, request.maxBytes) ?? pathRefusal(request.path)
-  if (refusal !== undefined) return refuse(refusal)
-  const reference = parseReference(request.reference)
-  if (reference === undefined) return refuse('the reference is not a Swarm reference')
-  return await readCodeFile(sites, `${referenceCid(reference)}.bzz.orivon`, request.partition, request.route, request.path, request.maxBytes, readSignal(cancelled))
-}

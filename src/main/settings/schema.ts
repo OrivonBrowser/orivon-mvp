@@ -125,8 +125,6 @@ const SPECS = {
   'web3.ipfsOpenPort': { kind: 'bool', default: true },
   // An earlier version's setting that the IPFS package holds now. Nothing reads it but the package's carry, which moves a value the person set once at the first start and puts it back to its default; it stays in the table only so that carry can read it.
   'web3.ipfsKeepAnnounced': { kind: 'bool', default: true },
-  // Whether the Swarm node Orivon runs on this computer may start. Off stops it and a bzz:// address says Swarm is off. Applied at once.
-  'web3.swarmNode': { kind: 'bool', default: true },
   // Whether the Web3 Score providers that are on are all asked, and a level is shown from the first that judged the page. Off asks only the first (docs/architecture/web3-score-provider.md section Several providers). Applied at once.
   'web3.scoreMix': { kind: 'bool', default: true },
   // The Web3 Score providers whose block list is not used, by the id of their row in Integrations, one per line. A provider that publishes a list has it used unless it is named here (docs/architecture/web3-score-provider.md section Block lists). Applied at once.

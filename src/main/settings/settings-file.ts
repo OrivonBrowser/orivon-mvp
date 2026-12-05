@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { isLoadOrderText } from '../../protocols/resolution/load-order.js'
+import { carriedSettingsOf } from '../preinstalled/carried-settings.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
@@ -28,19 +28,17 @@ function fromVersion1 (overrides: Map<SettingKey, SettingValue>): void {
   if (typeof address === 'string' && address !== '' && !overrides.has('network.route.kind')) overrides.set('network.route.kind', 'socks5')
 }
 
-/** Settings an earlier build wrote that a later one folds into another: read once into the successor, never counted as refused, and not written back. */
-const RETIRED_KEYS: ReadonlySet<string> = new Set(['web3.ipfsSource'])
-
 /**
  * Settings the registry of integrations has taken over. They are no longer settings, but the file keeps them verbatim
  * until the owner of what replaced them has acted on them and says so (`SettingsStore.dropRetired`): a value the
  * registry could not keep for good (a provider on this computer, which lives until the browser quits) must be read again at
- * the next start. Unlike `RETIRED_KEYS`, which is read once and never written, these are read and written back.
+ * the next start. They are read and written back. The settings a package's row took over (`RowCarry.setting`) are kept the same way, until the row's mode has been carried. The list is read at each call, not when the module loads: the build's list of
+ * packets is a module this one must not wait for.
  */
-export const KEPT_RETIRED_KEYS = ['web3.scoreProvider', 'web3.loadOrder'] as const
-export type KeptRetiredKey = (typeof KEPT_RETIRED_KEYS)[number]
+export const keptRetiredKeys = (): readonly string[] => ['web3.scoreProvider', 'web3.loadOrder', ...carriedSettingsOf()]
+export type KeptRetiredKey = string
 
-const isKeptRetiredKey = (key: string): key is KeptRetiredKey => (KEPT_RETIRED_KEYS as readonly string[]).includes(key)
+const isKeptRetiredKey = (key: string): boolean => keptRetiredKeys().includes(key)
 
 /** Whether `parsed` is the content of a settings file of a version this build reads. */
 export function isSettingsFile (parsed: unknown): boolean {
@@ -58,7 +56,7 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
   if (typeof values !== 'object' || values === null) return { overrides, dropped: 0 }
   let dropped = 0
   for (const [key, value] of Object.entries(values)) {
-    if (RETIRED_KEYS.has(key) || isKeptRetiredKey(key)) continue
+    if (isKeptRetiredKey(key)) continue
     const accepted = isSettingKey(key) ? validateSetting(SETTINGS[key], value) : undefined
     if (accepted === undefined || !isSettingKey(key)) { dropped += 1; continue }
     if (accepted !== SETTINGS[key].default) overrides.set(key, accepted)
@@ -67,15 +65,7 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
   return { overrides, dropped }
 }
 
-/** The order, in the words an earlier build spelled it in, that the choice of the public gateways over the node meant: the packet's rows take the words over (`parseLoadOrder`'s second argument). */
-const GATEWAYS_CHOSEN_ORDER = 'owner:on ipfs-node:off swarm-node:on ipfs-gateways:on https:on http:off'
-
-/**
- * The retired keys a settings file holds that stay in it, with the values as the file gave them; nothing for text that is not a settings file of a version this build reads.
- * `web3.ipfsSource` (the node, or public gateways), which earlier builds wrote, is read as the load order it meant: a file that chose the gateways and holds no
- * order holds the default order with the gateways On and the node Off as its `web3.loadOrder`; the node was the default, so any other file changes nothing. The
- * order is written back in its place and the earlier key is not, because kept, it would read as the gateways again once the person had moved the order back to the default.
- */
+/** The retired keys a settings file holds that stay in it, with the values as the file gave them; nothing for text that is not a settings file of a version this build reads. */
 export function retiredFromFile (parsed: unknown): ReadonlyMap<KeptRetiredKey, unknown> {
   const kept = new Map<KeptRetiredKey, unknown>()
   if (!isSettingsFile(parsed)) return kept
@@ -83,7 +73,6 @@ export function retiredFromFile (parsed: unknown): ReadonlyMap<KeptRetiredKey, u
   for (const [key, value] of Object.entries(values)) {
     if (isKeptRetiredKey(key)) kept.set(key, value)
   }
-  if (values['web3.ipfsSource'] === 'gateways' && !isLoadOrderText(values['web3.loadOrder'])) kept.set('web3.loadOrder', GATEWAYS_CHOSEN_ORDER)
   return kept
 }
 

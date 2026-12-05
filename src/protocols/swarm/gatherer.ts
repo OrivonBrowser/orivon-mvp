@@ -7,7 +7,6 @@ import type { NameRecord, PointerStep } from '../resolution/records.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountHints, MountedSite, Refusal } from '../resolution/providers.js'
 import { PieceTally } from '../resolution/piece-tally.js'
 import type { StepReport } from '../resolution/progress.js'
-import { rowWordsOf } from '../resolution/load-order.js'
 import { pathSegments } from '../resolution/path-segments.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import { BlockCache, NO_BLOCK_MEMORY } from '../gateways/cache.js'
@@ -159,7 +158,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
       const startedAt = Date.now()
       // Cleared when the mount is done: the mount's step ends with it, and the site that outlives it holds nothing of the load's progress.
       let report = hints?.report
-      const sourceNamed = options.sourceName ?? rowWordsOf('swarm-node')?.source ?? 'your Swarm node'
+      const sourceNamed = options.sourceName ?? 'your Swarm node'
       const pieces = report === undefined ? undefined : new PieceTally(report, CHUNKS, () => sourceNamed, options.now)
       const node = startNode(options.beforeMount, signal)
       const fromDisk = newTally()

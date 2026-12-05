@@ -8,8 +8,7 @@ address before any of it is used.
 A site is a Mantaray manifest over a chunk tree; a feed is a topic and an owner whose signed
 updates name the content's newest root. [`ADR-0077`](../../../docs/decisions/ADR-0077-swarm-content-is-verified-chunk-by-chunk-from-a-local-node.md)
 is the design; [`ADR-0099`](../../../docs/decisions/ADR-0099-a-swarm-files-leaves-are-read-together-and-checked-one-by-one.md)
-adds the leaves read together, and [`ADR-0102`](../../../docs/decisions/ADR-0102-verified-swarm-chunks-are-kept-on-disk-per-site-in-the-verifier-host.md)
-keeps verified chunks on disk, in the host that runs this code.
+adds the leaves read together.
 
 **Not tied to Electron.** Durable. It runs over an injected `fetch`.
 
@@ -74,8 +73,7 @@ checks ran: `checked on N threads`, or `checked in the host` when no thread was 
 
 **The gatherer keeps verified chunks through an option, and never touches a disk.** `SwarmGathererOptions.memory` is the
 `BlockMemory` ([`../gateways/cache.ts`](../gateways/cache.ts)) a gatherer keeps chunks in between mounts; unset, it is an in-memory
-`BlockCache`. The verifier host passes one that also keeps them on disk
-([`../verifier-host/swarm-chunk-database.ts`](../verifier-host/swarm-chunk-database.ts), which says where, keyed how and cleared how):
+`BlockCache`. A caller may pass one that also keeps them in a store behind the cache:
 the content-addressed chunks (the ones `ChunkSource.get` and `ChunkSource.leaves` remember), and, apart from them, the one
 single-owner chunk of the update each feed was last followed to (`SwarmGathererOptions.keptUpdates`, below); any other single-owner
 chunk is asked for, because it may have changed. A chunk read back is hashed against its address again by the store (through
@@ -100,7 +98,7 @@ person has switched Swarm off, so a site on disk does not open against the switc
 or `waited N ms for the node`, and a large file's says so when it waited; neither names a site or an address.
 
 **A feed is followed from the update it was last followed to, and a newer one is used from the next load.**
-`SwarmGathererOptions.keptUpdates` ([`feed.ts`](feed.ts)'s `KeptFeedUpdates`) is where the host keeps, for each partition and feed, the
+`SwarmGathererOptions.keptUpdates` ([`feed.ts`](feed.ts)'s `KeptFeedUpdates`) is where a caller keeps, for each partition and feed, the
 whole signed single-owner chunk of the update a mount followed and its index. A mount with a partition that meets the feed again
 reads it ([`followKept`](feed.ts)), recomputes the address it must have been signed for (`feedUpdateAddress` and `verifySoc`, as
 for a chunk from the network, so the disk is trusted no more than the node) and uses it without waiting for the node, but only when

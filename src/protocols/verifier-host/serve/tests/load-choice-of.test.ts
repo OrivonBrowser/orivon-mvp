@@ -2,11 +2,13 @@ import type { IncomingMessage } from 'node:http'
 import { describe, expect, it } from 'vitest'
 import { choiceKey, choiceOfRequest, loadChoiceOf } from '../load-choice-of.js'
 
+/** The row of the Swarm package: an installed-style row id, which a choice may name as it names a built-in row. */
+const SWARM_ROW = 'https://swarm.orivon.eth#swarm@bzz'
 const request = (headers: Record<string, string>): IncomingMessage => ({ headers } as unknown as IncomingMessage)
 
 describe("the person's choice a request carries", () => {
   it('is the row and the cross-check the shell stamped', () => {
-    expect(loadChoiceOf(request({ 'x-orivon-load-from': 'swarm-node', 'x-orivon-cross-check': '1' }))).toEqual({ from: 'swarm-node', crossCheck: true })
+    expect(loadChoiceOf(request({ 'x-orivon-load-from': SWARM_ROW, 'x-orivon-cross-check': '1' }))).toEqual({ from: SWARM_ROW, crossCheck: true })
     expect(loadChoiceOf(request({ 'x-orivon-load-from': 'https' }))).toEqual({ from: 'https', crossCheck: false })
     expect(loadChoiceOf(request({ 'x-orivon-cross-check': '1' }))).toEqual({ crossCheck: true })
   })
@@ -78,7 +80,7 @@ describe("the person's choice a request of the shell carries", () => {
 
   it('is held to the record named, and to none that is not a record type', () => {
     expect(choiceOfRequest({ only: 'contenthash' })).toEqual({ crossCheck: false, only: 'contenthash' })
-    expect(choiceOfRequest({ loadFrom: 'swarm-node', only: 'ipfs' })).toEqual({ from: 'swarm-node', crossCheck: false, only: 'ipfs' })
+    expect(choiceOfRequest({ loadFrom: SWARM_ROW, only: 'ipfs' })).toEqual({ from: SWARM_ROW, crossCheck: false, only: 'ipfs' })
     for (const forged of ['IPFS', 'content.ipfs', '', 5, null]) expect(choiceOfRequest({ only: forged }), String(forged)).toEqual({ crossCheck: false })
   })
 })

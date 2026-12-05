@@ -81,7 +81,7 @@ describe('the error page', () => {
     expect(renderErrorPage('unavailable', 'x', 'd').html).not.toContain('load-through')
   })
 
-  it.each(['swarm-node', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
+  it.each(['https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
     const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row))
     expect(html).toContain(`id="load-through-${row}"`)
     expect(html).toContain(`>${escaped(ROW_WORDS[row].offer)}</a>`)
@@ -90,10 +90,14 @@ describe('the error page', () => {
     expect(html).not.toContain('any gateway')
   })
 
-  it('says what the Swarm node would do, and that nothing has been asked of it', () => {
-    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('swarm-node'))
-    expect(html).toContain('Load from Orivon&#39;s Swarm node once')
+  it('says what the Swarm row, a row of the Swarm package, would do in its declaration\'s words, quoted, and that nothing has been asked of it', () => {
+    const row = 'https://swarm.orivon.eth#swarm@bzz'
+    const installed = { [row]: { type: 'bzz' as const, name: 'Swarm reader', source: "Orivon's Swarm node", note: 'verified', offer: "Load from Orivon's Swarm node once" } }
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row), [], undefined, installed)
+    expect(html).toContain(`id="load-through-${row}"`)
+    expect(html).toContain('It offers: <q>Load from Orivon&#39;s Swarm node once</q>')
     expect(html).toContain('Nothing has been asked of it yet')
+    expect(html).toContain(LOAD_ORDER_PLACE.words)
   })
 
   it('says what an EthFS row an integration brought would cost in its declaration\'s words, quoted, not the peers of a network', () => {

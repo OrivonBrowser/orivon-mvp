@@ -21,8 +21,8 @@ import { command } from './command.js'
 import { pathStrip } from './path-strip.js'
 import { DOT_BY_STATUS } from './row.js'
 
-/** The setting the table's notes depend on: the Swarm node's switch. */
-const KEYS: readonly string[] = ['web3.swarmNode']
+/** The settings the table's notes depend on: the lookup service's. */
+const KEYS: readonly string[] = ['web3.ipfsLookupService']
 
 const RULE = 'First that answers'
 const RULE_WORDS = "Loaders fetch a site's files from where its name points. The first one that answers is used."

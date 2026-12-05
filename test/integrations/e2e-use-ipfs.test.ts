@@ -14,6 +14,10 @@ import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { activeTabId, closeSiteTab, deleteButton } from '../support/web3site-data-support.js'
+import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
+import { runCommand } from '../support/auth-support.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
 import { askUseTracked, bytesOf, openSite, readRows, runCode, textOf, verifierListening } from './code-support.js'
 import type { AppServer, StepOutcome } from './code-support.js'
 
@@ -222,5 +226,33 @@ it('[app:use-only-granted-groups] a handle holds only the functions of the group
   const narrowed = await runCode(both.site, both.view, CODE, [{ fn: 'add', args: [bytesOf('x')] }], { groups: ['read'] })
   expect(narrowed.functions?.slice().sort()).toEqual(['get', 'stat'])
   expect(narrowed.steps).toEqual([{ ok: false, code: 'absent' }])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:integration-hears-the-spaces-the-browser-retired] lets go of what a site kept in the IPFS node once the person deletes the site, and a site read again afterwards starts afresh', async () => {
+  const { site, view } = await newSite('ipfs-forgotten')
+  const payload = Buffer.from('bytes a page keeps until the person deletes it')
+  const cid = await cidOf(payload)
+  const kept = await runCode(site, view, CODE, [{ fn: 'add', args: [bytesOf(payload)] }, { fn: 'pin', args: [cid] }, { fn: 'pins' }])
+  expect(kept.steps[2]).toEqual({ ok: true, value: [cid] })
+  const tab = await activeTabId(chrome)
+  await runCommand(chrome, 'tab.new')
+  await closeSiteTab(app, chrome, tab, site.origin)
+  await devGrant(app, grantRequest(site.origin, manifestOf('app.orivon.forgotten.ipfs', 'Forgotten site')))
+
+  // The browser retires the space it kept for the site and tells the IPFS package, which lets go of every pin the node held in it.
+  const settings = await openSettings(app, chrome, '/apps')
+  const row = settings.locator('li.w3s-site', { hasText: 'Forgotten site' })
+  await row.locator('.w3s-actions').waitFor()
+  const remove = deleteButton(row)
+  await remove.click()
+  await remove.click()
+  expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Forgotten site' }).count() === 0, 60_000)).toBe(true)
+
+  // The same origin opened again is a site with a space of its own again: nothing it pinned before is listed.
+  const again = await newSite('ipfs-forgotten')
+  const afterwards = await runCode(again.site, again.view, CODE, [{ fn: 'pins' }])
+  expect(afterwards.steps).toEqual([{ ok: true, value: [] }])
+  expect(publicGateway.requests).toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)

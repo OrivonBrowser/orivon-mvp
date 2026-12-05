@@ -52,7 +52,6 @@ const LOAD_CHOICES_FILE = 'load-choices.json'
 const OWED_WORDS: OwedWords = { store: 'load-choices-owed', what: 'The forgets owed to the site load choices', file: 'load-choices-owed.json', storeFile: LOAD_CHOICES_FILE }
 const WORDS = { area: STORE, what: 'The site load choices' } as const
 const GRANTS = 'confirmedGrants'
-
 const NO_GRANTS: readonly string[] = []
 
 const NO_CHOICE: LoadChoice = { crossCheck: false }
@@ -239,6 +238,9 @@ export class LoadChoicesStore {
     // A source the person removed since they chose it is no choice: the site follows their order again.
     return { ...(stored.from !== undefined && this.knownRow(stored.from) && { from: stored.from }), crossCheck: crossChecked(stored) }
   }
+
+  /** The sites the person chose `row` for: main reads them here, never from the host's message, before it answers a call for a row the table has Off. None for a store this build cannot read. */
+  choosingOrigins (row: string): string[] { this.load(); return this.blocked || !this.knownRow(row) ? [] : [...this.sites].filter(([, stored]) => stored.from === row).map(([origin]) => origin) }
 
   /** Loads the site from `row` rather than by the person's order; undefined goes back to the order. A row that is not one of the table's is refused, and so is any choice while the file cannot be written over or holds an entry for the site that this build cannot read: it would act for this run only, or erase that entry. */
   setFrom (origin: string, row: string | undefined): boolean {

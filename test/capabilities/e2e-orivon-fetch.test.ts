@@ -32,6 +32,7 @@ import { installedOutcomes } from '../integrations/protocol-support.js'
 import { startInstall } from '../integrations/install-seam-support.js'
 import { readAddress, readTab, requestFetchGrant } from './orivon-fetch-support.js'
 import type { Read } from './orivon-fetch-support.js'
+import { SWARM_ROW } from '../support/load-order-support.js'
 
 const TEST_TIMEOUT_MS = 900_000
 const SETUP_TIMEOUT_MS = 300_000
@@ -241,8 +242,8 @@ it('[app:orivon-fetch-reads-a-scheme-address] [app:orivon-fetch-says-when-conten
 it('[app:orivon-fetch-held-content-asks-nothing] a name whose only source the person set to Ask is unavailable and asks nothing, where a tab stops at the offer of that source', async () => {
   await runPhase('orivon-fetch-held', async (check) => {
     const settings = await openIntegrations(app, chrome, '/loading')
-    await setLoadRowMode(settings, 'swarm-node', 'ask')
-    check(`the Swarm row is saved as Ask (${await savedLoadOrder(app) ?? ''})`, await waitFor(async () => (await savedLoadOrder(app) ?? '').includes('swarm-node:ask'), 10_000))
+    await setLoadRowMode(settings, SWARM_ROW, 'ask')
+    check(`the Swarm row is saved as Ask (${await savedLoadOrder(app) ?? ''})`, await waitFor(async () => (await savedLoadOrder(app) ?? '').includes(`${SWARM_ROW}:ask`), 10_000))
     const view = await open(granted)
     const held = await read(granted, view, `https://${HELD}/`)
     check(`[app:orivon-fetch-held-content-asks-nothing] the name is unavailable, with the kind of page a tab shows for it and no sheet (${JSON.stringify(held)})`, !held.ok && held.code === 'unavailable' && held.platformCode === 'unavailable')
@@ -250,10 +251,10 @@ it('[app:orivon-fetch-held-content-asks-nothing] a name whose only source the pe
     check('[app:orivon-fetch-held-content-asks-nothing] and no question is on screen: fetch offers nothing to press', await questionGone(app))
     await clickAddressBarRetrying(chrome, `https://${HELD}/`)
     const offer = await waitForTab(chrome, { title: 'Cannot check this site right now' }, 60_000)
-    const offered = (findViewShowing(app, chrome, `https://${HELD}/`) as Page | undefined)?.locator('#load-through-swarm-node')
+    const offered = (findViewShowing(app, chrome, `https://${HELD}/`) as Page | undefined)?.locator(`[id="load-through-${SWARM_ROW}"]`)
     check(`while a tab on the same name stops at the offer of that source, which only the person can press (${JSON.stringify(offer.info)}, ${String(await offered?.count())} offer button)`, offer.ok && await offered?.count() === 1)
-    await setLoadRowMode(await openIntegrations(app, chrome, '/loading'), 'swarm-node', 'on')
-    check('the Swarm row is On again', await waitFor(async () => (await savedLoadOrder(app) ?? '').includes('swarm-node:on'), 10_000))
+    await setLoadRowMode(await openIntegrations(app, chrome, '/loading'), SWARM_ROW, 'on')
+    check('the Swarm row is On again', await waitFor(async () => (await savedLoadOrder(app) ?? '').includes(`${SWARM_ROW}:on`), 10_000))
     expect(await noNativeDialogs(app)).toEqual([])
   })
 }, TEST_TIMEOUT_MS)
