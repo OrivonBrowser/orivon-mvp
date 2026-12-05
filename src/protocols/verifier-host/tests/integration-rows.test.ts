@@ -97,7 +97,10 @@ describe('a website loaded through an installed source that runs as a page', () 
     const key = partitionStoreKey(SALT, `https://${SITE}`)
     expect(mount?.partition).toBe(key)
     expect(calls.every((call) => call.partition === key && call.onBehalfOf === `load of ${SITE}`)).toBe(true)
-    expect(JSON.stringify(calls)).not.toContain(`https://${SITE}`)
+    // The origin goes to main on the mount alone, beside the key (main makes the stamp the source is handed from it); the key and every call the source is asked name none.
+    expect(calls.filter((call) => call.origin !== undefined)).toEqual([mount])
+    expect(mount?.origin).toBe(`https://${SITE}`)
+    expect(JSON.stringify(calls.map(({ origin: _origin, ...rest }) => rest))).not.toContain(`https://${SITE}`)
     expect(calls.some((call) => call.call.fn === 'read')).toBe(true)
   })
 
