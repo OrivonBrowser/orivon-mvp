@@ -264,7 +264,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     // The reads of a principal's code are no page load: only a website's load is listed on the loading screen.
     code ? undefined : (progress, host, partition) => { postProgress(progress, host, partition, travels, deps.post) },
     code ? undefined : tunnel,
-    // A principal's read of an address is read from the row that serves the scheme, as a website's is: with no row of a walk, so as a typed address is.
+    // A principal's read of content is read from the row that serves the scheme, as a website's page is, with no row of a walk (as a typed address is). Who may mount what: the
+    // host the read mounts is built here from a content id the host parsed itself, so the principal's code names neither a host nor a scheme, and the row asked is the scheme's
+    // own claim, never one it names. In which partition: only its own, `code:<principal>` (`codeReadRefusal`), whose hash is the key the row is told; a partition a website could
+    // be in is refused before any mount, and this table's mounts and slots are its own, so a read warms no name for a page and takes no page's slot.
     schemes,
     code ? MAX_CONCURRENT_CODE_MOUNTS : undefined)
     everySites.push({ sites: made, code, registry: of })
