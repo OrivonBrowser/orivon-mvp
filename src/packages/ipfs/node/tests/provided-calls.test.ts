@@ -57,16 +57,21 @@ describe('the reads of the node page for the code of a site', () => {
     expect(MAX_CODE_READ_BYTES).toBe(4 * 1024 * 1024)
   })
 
-  it('reads for a caller that was stamped no space, and keeps nothing for it', async () => {
+  it('reads for a caller that was stamped no space, keeps nothing for it and lists nothing it kept', async () => {
     const get = vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) }))
     const add = vi.fn(async () => ({ ok: true as const, cid: CID }))
-    const { page } = pageOf({ reads: { get }, keeps: { add } })
+    const pins = vi.fn(async () => ({ ok: true as const, pins: [{ cid: CID }] }))
+    const { page } = pageOf({ reads: { get }, keeps: { add, pins } })
     expect(await page.IPFS_0_1.get!(context(null), CID)).toEqual(new Uint8Array([1]))
     expect(get).toHaveBeenCalledWith(undefined, CID, undefined, MAX_CODE_READ_BYTES, signal)
-    for (const [fn, args] of [['add', [new Uint8Array([1])]], ['pin', [CID]], ['unpin', [CID]], ['pins', []]] as const) {
+    for (const [fn, args] of [['add', [new Uint8Array([1])]], ['pin', [CID]], ['unpin', [CID]]] as const) {
       expect(await told(async () => await page.IPFS_0_1[fn]!(context(null), ...args)), fn).toEqual({ code: 'invalid', message: 'a node keeps content only in the space of a site that asks' })
     }
+    // Nothing is kept for a call with no space, so there is nothing to list, and the node is not asked: a space is the only thing that names what it holds.
+    expect(await page.IPFS_0_1.pins!(context(null))).toEqual([])
+    expect(await page.IPFS_0_2.pins!(context(null))).toEqual([])
     expect(add).not.toHaveBeenCalled()
+    expect(pins).not.toHaveBeenCalled()
   })
 
   it('answers what a path is, a file or a folder with its size, in the space of the caller and for both codes', async () => {
@@ -273,5 +278,20 @@ describe('the import of a folder by the node page', () => {
     expect(report.failed).toEqual([])
     expect(report).toMatchObject({ ran: 16, passed: 16, skipped: 10 })
     expect(importCar).toHaveBeenCalledTimes(2)
+  })
+
+  it('passes the behaviour vectors of IPFS_0_1 when the call carries no space, as the install tests the node: the browser makes those calls, and they carry none', async () => {
+    const module = OFFICIAL_MODULES.find((found) => found.code === 'IPFS_0_1')
+    if (module === undefined) throw new Error('IPFS_0_1 is not an official module')
+    const pins = vi.fn(async () => ({ ok: true as const, pins: [{ cid: GOOD_ROOT }] }))
+    const { page } = pageOf({ reads: { get: async () => failed('refused', 'the CID is not a base32 CIDv1') }, keeps: { pins } })
+    const report = await runConformance(module, async (fn, args) => {
+      const answer = page.IPFS_0_1[fn]
+      if (answer === undefined) throw coded('unavailable')('no provider can answer this call now')
+      return await answer(context(null), ...args)
+    })
+    expect(report.failed).toEqual([])
+    expect(report).toMatchObject({ ran: 2, passed: 2, skipped: 1 })
+    expect(pins).not.toHaveBeenCalled()
   })
 })
