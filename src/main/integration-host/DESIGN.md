@@ -71,3 +71,7 @@ A website on a tunnel is answered by an instance of the declaration on that tunn
 ## A host's net checks what a name answers
 
 A page of an integration reaches the network through `fetch`, which the routed path turns into a `connectSecure` of `{ host, port }` and nothing more, so the page has no call on which to ask for an address check, and the declaration's grant is a pattern (`*:443`) that cannot say which of the names under it the person typed. The check is therefore the host's, not the page's and not a pattern's: every host's net is made with `checkResolvedAnswers` (`hostNetOptions`), so no integration can leave it out, and a place is reached only by naming its address in a pattern (`localhost:*`, or the literal). The cost is that an integration cannot reach a home network through a public name under a wildcard; it names the address, as for `connect`. A site's own `connectSecure` keeps the name match alone (A245).
+
+## A host an install expects is answered by the networks its test brings
+
+`withCheckNetworks` (`check-networks.ts`) wraps the router and doors of the host an install tests: a code its test brought a network for is answered by that network, and every other code is left to the broker. A host with no row and no grant is otherwise given nothing for a code it uses. The Account's panel is found fresh from the registry; its page may ask on its own channel only for the context, a rejection, its height and `secrets`, checked by frame and address, and the keys it takes are Tab, which stays inside the panel, and Escape, which leaves it.
