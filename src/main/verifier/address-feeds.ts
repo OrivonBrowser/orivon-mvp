@@ -7,6 +7,8 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { foundDomains } from '../route/tunnel-domains-subsystem.js'
 import { hostRoadCarried, onHostRoad } from '../route/host-road.js'
+import { onTunnelAnswered, tunnelsAnswered } from '../route/tunnel-answered.js'
+import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
 import type { NamePaths, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { followNamePaths, namePathsOf } from './name-paths.js'
 import type { FoundSource } from './name-router-feed.js'
@@ -17,6 +19,8 @@ export interface AddressFeeds {
   readonly protocolSchemes: () => readonly SchemeClaim[]
   readonly namePaths: () => NamePaths
   readonly requestsCarried: () => boolean
+  /** The tunnels that have carried a response back so far, in the config of a host that starts; each later first one is a message to the host. */
+  readonly tunnelsAnswered: () => readonly AnsweredRoute[]
   /** Reads the domains found for a proxy from `found` from now on, the browser's record when none is given: in the config of a host that starts, and in a message to the host at each change of it. The record opens after this module is loaded, so this is called once it has. Returns how to stop; nothing to stop when there is no record. */
   readonly followFound: (found?: FoundSource) => () => void
 }
@@ -30,10 +34,12 @@ export function followAddressFeeds (send: (message: ToHost) => void): AddressFee
   const found: FoundSource = { list: () => record?.list() ?? [], onChange: (listener) => { heard.add(listener); return () => { heard.delete(listener) } } }
   followNamePaths(NAME_ROUTER, send, found)
   onHostRoad((carried) => { send({ type: 'requests-carried', carried }) })
+  onTunnelAnswered((route) => { send({ type: 'tunnel-answered', route }) })
   return {
     protocolSchemes: () => schemes.entries(),
     namePaths: () => namePathsOf(NAME_ROUTER, found),
     requestsCarried: hostRoadCarried,
+    tunnelsAnswered,
     followFound: (source = foundDomains()) => {
       if (source === undefined) return () => {}
       record = source

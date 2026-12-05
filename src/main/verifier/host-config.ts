@@ -6,7 +6,7 @@
 import { withIpfsSource } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
-import type { EthProviderEntry, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
+import type { AnsweredRoute, EthProviderEntry, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
 import { DEFAULT_ENDPOINTS } from './endpoints.js'
@@ -44,6 +44,8 @@ export interface HostConfigInputs {
   readonly namePaths: () => NamePaths
   /** Whether the host's requests leave by a front that decides a name on the integration path, read last with the paths. */
   readonly requestsCarried: () => boolean
+  /** The tunnels that have carried a response back already, read with it. Left out in a test that has none. */
+  readonly tunnelsAnswered?: () => readonly AnsweredRoute[]
   /** The address schemes integrations claim, with the row that answers each, as the address table holds them. */
   readonly protocolSchemes: () => readonly SchemeClaim[]
   readonly renewal: CheckpointRenewal
@@ -119,6 +121,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const nameResolvers = inputs.nameResolvers()
   const namePaths = inputs.namePaths()
   const requestsCarried = inputs.requestsCarried()
+  const answered = inputs.tunnelsAnswered?.() ?? []
   const protocolSchemes = inputs.protocolSchemes()
   return {
     port: loopbackPort(),
@@ -126,6 +129,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     nameResolvers,
     namePaths,
     ...(requestsCarried && { requestsCarried: true }),
+    ...(answered.length > 0 && { tunnelsAnswered: answered }),
     protocolSchemes,
     ...(protocolRows.length > 0 && { protocolRows }),
     protocolPartitionSalt: stored.partitionSalt(),

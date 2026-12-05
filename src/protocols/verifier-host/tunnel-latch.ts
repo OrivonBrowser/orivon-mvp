@@ -81,19 +81,20 @@ export class TunnelLatch {
   }
 
   /**
-   * A request main carries through this tunnel for the work that is running (`inLoad`), as `watching` says of a fetch the host sends itself: the work's load is told of it while
-   * none has been answered, and every watcher of the first answer. `call` is the request, whose own failure is the caller's; `proves` says whether its answer holds bytes that
-   * came back through the tunnel. An answer that holds none (a call that only fixes what will be read, a read that returned nothing) leaves the latch as it was, so a tunnel that
-   * carried nothing back is never told as open.
+   * A call to a reader that main carries to the integration, for the work that is running (`inLoad`): its requests leave by this tunnel without passing the host, so the work's
+   * load is told that one goes out while none has been answered. The call only asks. What it answers is the reader's word, which may come from its own store, so it never
+   * answers the latch: `answeredThrough` does, on main's word that a byte came back through the tunnel's front. `call`'s own failure is the caller's.
    */
-  async carrying<T> (call: () => Promise<T>, proves: (answer: T) => boolean): Promise<T> {
+  async carrying<T> (call: () => Promise<T>): Promise<T> {
     if (!this.answeredYet) this.ask(running.getStore())
-    const answer = await call()
-    if (!this.answeredYet && proves(answer)) {
-      this.answeredYet = true
-      this.answer()
-    }
-    return answer
+    return await call()
+  }
+
+  /** The first byte of an answer came back through the tunnel, from a request that did not pass the host: every watcher is told of it once. */
+  answeredThrough (): void {
+    if (this.answeredYet) return
+    this.answeredYet = true
+    this.answer()
   }
 
   private ask (load: object | undefined): void {

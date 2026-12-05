@@ -160,28 +160,16 @@ describe('TunnelLatch', () => {
   })
 
   describe('a request main carries', () => {
-    const bytes = (): Promise<{ readonly bytes: number }> => Promise.resolve({ bytes: 3 })
-    const brought = (answer: { readonly bytes: number }): boolean => answer.bytes > 0
-
-    it('tells the watcher of the load it is for, while none has been answered, and every watcher once an answer holds bytes', async () => {
+    it('tells the watcher of the load it is for that a request goes out while none has been answered, and hands the answer back without answering the tunnel', async () => {
       const latch = new TunnelLatch()
       const mine = {}
       const theirs = {}
       const first = watched(latch, mine)
       const second = watched(latch, theirs)
-      const answer = await inLoad(mine, async () => await latch.carrying(bytes, brought))
+      const answer = await inLoad(mine, async () => await latch.carrying(async () => ({ bytes: 3 })))
       expect(answer).toEqual({ bytes: 3 })
-      expect(first.told).toEqual(['asked', 'answered'])
-      expect(second.told).toEqual(['answered'])
-      expect(latch.hasAnswered()).toBe(true)
-    })
-
-    it('leaves the tunnel unanswered when the answer holds no bytes, so a call that fixes what will be read is no connection', async () => {
-      const latch = new TunnelLatch()
-      const load = {}
-      const { told } = watched(latch, load)
-      await inLoad(load, async () => await latch.carrying(async () => ({ bytes: 0 }), brought))
-      expect(told).toEqual(['asked'])
+      expect(first.told).toEqual(['asked'])
+      expect(second.told).toEqual([])
       expect(latch.hasAnswered()).toBe(false)
     })
 
@@ -189,29 +177,40 @@ describe('TunnelLatch', () => {
       const latch = new TunnelLatch()
       const load = {}
       const { told } = watched(latch, load)
-      await expect(inLoad(load, async () => await latch.carrying(async () => { throw new Error('the tunnel is down') }, () => true))).rejects.toThrow('the tunnel is down')
+      await expect(inLoad(load, async () => await latch.carrying(async () => { throw new Error('the tunnel is down') }))).rejects.toThrow('the tunnel is down')
       expect(told).toEqual(['asked'])
       expect(latch.hasAnswered()).toBe(false)
     })
 
-    it('tells nobody of a call that is no load\'s, and tells of no request once the tunnel has answered', async () => {
+    it('is answered by the word that a byte came back through the tunnel, once, and tells every watcher', async () => {
       const latch = new TunnelLatch()
-      const load = {}
-      const { told } = watched(latch, load)
-      await latch.carrying(bytes, brought)
-      expect(told).toEqual(['answered'])
-      const later = watched(latch, load)
-      await inLoad(load, async () => await latch.carrying(bytes, brought))
-      expect(later.told).toEqual([])
+      const mine = {}
+      const theirs = {}
+      const first = watched(latch, mine)
+      const second = watched(latch, theirs)
+      await inLoad(mine, async () => await latch.carrying(async () => 1))
+      latch.answeredThrough()
+      latch.answeredThrough()
+      expect(first.told).toEqual(['asked', 'answered'])
+      expect(second.told).toEqual(['answered'])
+      expect(latch.hasAnswered()).toBe(true)
     })
 
-    it('shares the answer with the host\'s own fetches: one the host sent after a call brought bytes asks nothing', async () => {
+    it('asks nothing once the tunnel has answered, and shares the answer with the host\'s own fetches', async () => {
       const latch = new TunnelLatch()
       const load = {}
-      await inLoad(load, async () => await latch.carrying(bytes, brought))
+      latch.answeredThrough()
       const { told } = watched(latch, load)
-      await inLoad(load, async () => await latch.watching(answering)('https://a.example/1'))
+      await inLoad(load, async () => { await latch.carrying(async () => 1); await latch.watching(answering)('https://a.example/1') })
       expect(told).toEqual([])
+    })
+
+    it('is answered once by the host\'s own fetch too, and the word that follows tells nobody again', async () => {
+      const latch = new TunnelLatch()
+      const { told } = watched(latch, {})
+      await latch.watching(answering)('https://a.example/1')
+      latch.answeredThrough()
+      expect(told).toEqual(['answered'])
     })
   })
 })

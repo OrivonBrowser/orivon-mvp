@@ -157,24 +157,23 @@ describe('mount', () => {
     expect(read.onBehalfOf).toBe('load of fixproto://hello')
   })
 
-  it('hands the calls that serve a site\'s content to the carrier, a mount as one that proves nothing came back and a read as one that does when it returned bytes, and the spelling of a name to none', async () => {
-    const { answerer } = harness(canonicalThen((ask) => ask.call.fn === 'mount'
+  it('hands the calls that serve a site\'s content to the carrier, the mount and each read, and the spelling of a name to none', async () => {
+    const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount'
       ? MOUNTED
-      : ask.call.fn === 'read' && ask.call.path === '/empty' ? { status: 200, headers: [], size: 0, bytes: new Uint8Array(), end: true } : ask.call.fn === 'read' && ask.call.path === '/bad' ? { status: 'ok' } : { status: 200, headers: [], size: 3, bytes: new Uint8Array([1, 2, 3]), end: true }))
-    // What each call handed to the carrier says its answer proves, in the order the calls were made.
-    const proved: boolean[] = []
-    const carrier: CallCarrier = async (call, proves) => {
+      : { status: 200, headers: [], size: 3, bytes: new Uint8Array([1, 2, 3]), end: true }))
+    // The calls the carrier ran, in the order they were made: what a row answers is returned as it was, and answers nothing for the tunnel.
+    const carried: string[] = []
+    const carrier: CallCarrier = async (call) => {
       const answer = await call()
-      proved.push(proves(answer))
+      carried.push(asked.at(-1)?.call.fn ?? '')
       return answer
     }
     const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined, undefined, 'nym', undefined, carrier)
-    expect(proved).toEqual([false])
-    await site.open('/a', undefined, undefined, undefined, '')
-    expect(proved).toEqual([false, true])
-    await site.open('/empty', undefined, undefined, undefined, '').catch(() => {})
-    await site.open('/bad', undefined, undefined, undefined, '').catch(() => {})
-    expect(proved).toEqual([false, true, false, false])
+    expect(carried).toEqual(['mount'])
+    expect(asked.map((ask) => ask.call.fn)).toEqual(['canonical', 'mount'])
+    const file = await site.open('/a', undefined, undefined, undefined, '')
+    expect(file.size).toBe(3)
+    expect(carried).toEqual(['mount', 'read'])
   })
 
   it('asks the row of a mount with no carrier as it always did, and does not ask the carrier of a call that is refused before it is made', async () => {

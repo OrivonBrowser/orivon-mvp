@@ -18,6 +18,7 @@ import type { DnslinkValuesAnswer, NameOwnerAnswer, NamePayToAnswer, NamePayToRe
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, RequestsCarriedMessage } from './name-resolver-protocol.js'
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
+import type { TunnelAnsweredConfig, TunnelAnsweredMessage } from './tunnel-answered-protocol.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
 import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
@@ -34,6 +35,7 @@ export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
 export * from './scheme-claim-protocol.js'
 export * from './protocol-call-protocol.js'
+export * from './tunnel-answered-protocol.js'
 export * from './relay-protocol.js'
 export * from './keep-protocol.js'
 export * from './load-notices-protocol.js'
@@ -146,7 +148,7 @@ export interface ShellServes {
   readonly seq?: number
 }
 
-export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
+export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, TunnelAnsweredConfig {
   readonly port: number
   /**
    * The loopback port of each tunnel's listener, beside `port`, which is the host's own road's. A front on a tunnel splices a connection to the listener of its own tunnel, so the route
@@ -442,6 +444,7 @@ export type ToHost =
   | NameResolversMessage
   | NamePathsMessage
   | RequestsCarriedMessage
+  | TunnelAnsweredMessage
   | ProtocolSchemesMessage
   | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */

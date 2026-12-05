@@ -10,6 +10,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { RouteProvider } from '../../broker/route/provider.js'
+import { isLoopbackHost } from '../../broker/policy/origin.js'
 import { proxyReplyOf } from '../../broker/route/socks5.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NamePath } from '../../protocols/name-router.js'
@@ -72,6 +73,11 @@ export interface RouteFrontOptions {
   readonly integration?: (target: FrontTarget) => Promise<Socket>
   /** Which path a host takes; the browser's name table when left out. Testing only. */
   readonly pathOf?: (host: string) => NamePath
+  /**
+   * Called once for each connection (and each plain request) whose target is not this computer, when the first byte of the target's answer came back through the route: the
+   * tunnel carried a response. A connection that was only opened, one that failed, and one to this computer, never tell it.
+   */
+  readonly onAnswered?: () => void
   /** Called once when the front stops listening, whoever closed it. */
   readonly onClosed?: () => void
   /** Testing only. */
@@ -207,6 +213,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
   const pathOf = options.pathOf ?? ((host: string): NamePath => NAME_ROUTER.pathOf(host))
   const expected = `Basic ${Buffer.from(`${USERNAME}:${secret}`).toString('base64')}`
   const live = new Set<Duplex>()
+  const noteAnswered = (host: string): (() => void) | undefined => options.onAnswered === undefined || isLoopbackHost(host) ? undefined : () => { try { options.onAnswered?.() } catch { /* what listens is not the connection's */ } }
   const authorised = (req: IncomingMessage): boolean => {
     const given = req.headers['proxy-authorization']
     return typeof given === 'string' && same(given, expected)
@@ -308,6 +315,8 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
       socket.on('close', () => { upstream.destroy() })
       socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
       if (early.length > 0) upstream.write(Buffer.concat(early))
+      const answered = noteAnswered(target.host)
+      if (answered !== undefined) upstream.once('data', answered)
       upstream.pipe(socket)
       socket.pipe(upstream)
     }).catch(() => { socket.destroy() })
@@ -346,6 +355,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     headers.host = target.authority
     // A proxy that is sent the request as it is takes the address, not the path; a site, or a tunnel to one, takes the path.
     const upstream = httpRequest({ createConnection: () => carrier, host: target.host, port: target.port, method: req.method, path: judge === undefined ? target.path : `http://${target.authority}${target.path}`, headers })
+    const answered = noteAnswered(target.host)
     upstream.on('response', (answer) => {
       const refusal = judge?.(answer.statusCode ?? 502, answer.headersDistinct['proxy-authenticate'] ?? [])
       if (refusal !== undefined) {
@@ -354,6 +364,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
         showRefusal(res, refusal.status, refusal.reason)
         return
       }
+      answered?.()
       const forwarded: string[] = []
       for (let index = 0; index + 1 < answer.rawHeaders.length; index += 2) {
         const name = answer.rawHeaders[index] ?? ''

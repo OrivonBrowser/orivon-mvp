@@ -561,3 +561,62 @@ describe('a front given `open`', () => {
     expect((await connectThrough(started, 'any.test:443', basic(started))).status).toBe('HTTP/1.1 503 Service Unavailable')
   })
 })
+
+describe('the first byte an answer brings back', () => {
+  /** A target that says nothing until the client has sent it something, and then answers. */
+  async function quietServer (): Promise<number> {
+    const server = createTcpServer((socket) => { socket.on('error', () => {}); socket.once('data', () => { socket.write('hello') }) })
+    return await listening(server)
+  }
+
+  async function answeringFront (provider: RouteProvider, onAnswered: () => void): Promise<RouteFront> {
+    const started = await startRouteFront({ provider: () => provider, onAnswered })
+    cleanups.push(async () => { await started.close() })
+    return started
+  }
+
+  const nextData = async (socket: Socket): Promise<string> => await new Promise((resolve) => { socket.once('data', (chunk) => { resolve(chunk.toString()) }) })
+
+  it('is told once, when the target answers through a tunnel the route opened, and not when the tunnel was only opened', async () => {
+    const target = await quietServer()
+    const answered = vi.fn()
+    const f = await answeringFront(providerFor({ 'echo.test:443': target }), answered)
+    const { status, socket } = await connectThrough(f, 'echo.test:443', basic(f as RouteFront))
+    expect(status).toBe('HTTP/1.1 200 Connection Established')
+    expect(answered).not.toHaveBeenCalled()
+    socket.write('ping')
+    expect(await nextData(socket)).toBe('hello')
+    expect(answered).toHaveBeenCalledTimes(1)
+  })
+
+  it('is told when a forwarded request is answered, and not when the route cannot open', async () => {
+    const seen: Seen[] = []
+    const target = await webServer(seen)
+    const answered = vi.fn()
+    const f = await answeringFront(providerFor({ 'web.test:80': target }), answered)
+    expect((await getThrough(f, 'http://nobody.test/', { 'proxy-authorization': basic(f) })).status).toBe(502)
+    expect(answered).not.toHaveBeenCalled()
+    expect((await getThrough(f, 'http://web.test/', { 'proxy-authorization': basic(f) })).status).toBe(200)
+    expect(answered).toHaveBeenCalledTimes(1)
+  })
+
+  it('is never told of a target on this computer, whose bytes no tunnel carried', async () => {
+    const target = await quietServer()
+    const answered = vi.fn()
+    const f = await answeringFront(providerFor({ '127.0.0.1:9999': target, 'localhost:9999': target }), answered)
+    for (const host of ['127.0.0.1:9999', 'localhost:9999']) {
+      const { socket } = await connectThrough(f, host, basic(f))
+      socket.write('ping')
+      expect(await nextData(socket)).toBe('hello')
+    }
+    expect(answered).not.toHaveBeenCalled()
+  })
+
+  it('keeps carrying the bytes when what listens throws', async () => {
+    const target = await quietServer()
+    const f = await answeringFront(providerFor({ 'echo.test:443': target }), () => { throw new Error('the listener is broken') })
+    const { socket } = await connectThrough(f, 'echo.test:443', basic(f))
+    socket.write('ping')
+    expect(await nextData(socket)).toBe('hello')
+  })
+})

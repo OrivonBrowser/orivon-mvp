@@ -15,6 +15,8 @@ import type { TunnelIntegration } from './tunnel-integration.js'
 import { tunnelStateOf } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
+import { noteTunnelAnswered } from './tunnel-answered.js'
+import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
 import { kindOfProfile, profileOf } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 
@@ -58,6 +60,16 @@ export function askRouteOfIdentity (identity: string): FrontAskRoute | undefined
   if (identity === DIRECT_PROFILE_ORIGIN) return undefined
   const profile = (Object.keys(PROFILE_ORIGINS) as Profile[]).find((candidate) => PROFILE_ORIGINS[candidate] === identity)
   return profile === undefined ? undefined : { route: kindOfProfile(profile) }
+}
+
+/**
+ * The route whose latch the first byte back through the front of `identity` answers: a tunnel profile's tunnel, or the whole browser's while the shared identity's front carries
+ * it. A front of an app or of an integration answers nobody's wait.
+ */
+export function answeredRouteOf (identity: string): AnsweredRoute | undefined {
+  if (identity === SHARED_ORIGIN) return 'browser'
+  const asks = identity === NYM_PROFILE_ORIGIN || identity === PROXY_PROFILE_ORIGIN || identity === THIRD_PARTY_PROFILE_ORIGIN ? askRouteOfIdentity(identity) : undefined
+  return asks?.route
 }
 
 /** The identity a profile's session is prepared under. */
@@ -361,8 +373,10 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
         // Recorded as listening only while it is still the app's front: one that was switched off meanwhile is closing.
         const provider = (): RouteProvider | undefined => targetFor(origin) === undefined ? undefined : routeFor(origin)?.provider
         const asks = askRouteOfIdentity(origin)
+        const answers = answeredRouteOf(origin)
         const starting: Promise<RouteFront> = startRouteFront({
           provider,
+          ...(answers === undefined ? {} : { onAnswered: () => { noteTunnelAnswered(answers) } }),
           ...(options.integrationOpen === undefined || asks === undefined ? {} : { integration: options.integrationOpen(provider, asks.route) }),
           // Its secret answers a proxy challenge for its port alone, so it goes with the port: a program that takes the port next is never answered.
           onClosed: () => { void starting.then((front) => { if (started.get(origin) === front) { started.delete(origin); fronts.delete(origin) } }, () => {}) }
