@@ -310,6 +310,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
       marks: integrationMarks,
       found: foundDomains,
+      // Read at each ask: the install publishes it once the packets are tried.
+      resolverRows: () => ctx.integrationInstall?.resolverRows,
       ...librariesFacts(ctx),
       ...detailDeps(ctx),
       ...unpackedDeps(ctx, services)

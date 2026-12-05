@@ -18,6 +18,8 @@ import { nameResolversMoved } from './name-outcome-asker.js'
 import { createNameResolvers } from './name-resolvers.js'
 import type { NameResolvers } from './name-resolvers.js'
 import { nameGroupsOf } from './name-router-feed.js'
+import { PENDING_RESOLVERS } from './pending-resolvers.js'
+import type { PendingPacket } from './pending-resolvers.js'
 import type { NameRouterSource } from './name-router-feed.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
 
@@ -34,6 +36,8 @@ export interface HostAsksOptions {
   readonly send?: (message: ToHost) => void
   /** Finds a fresh checkpoint for the light client of a test network, or of Gnosis Chain, that is starting; none when it may ask no server. */
   readonly checkpoints?: { readonly fresh: (network: EthTestNetwork | 'gnosis') => Promise<string | undefined> }
+  /** The name resolvers the build lists that are not added, whose namespaces the host is told are closed: the running browser's own list unless a test gives one. */
+  readonly pending?: () => readonly PendingPacket[]
 }
 
 export interface HostAsks {
@@ -88,8 +92,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   })
   const toldRows = new Set<string>()
   const nameResolvers = createNameResolvers({
-    // The groups the name router holds, read from the same registry, so the host asks the rows in the order the router decided a path from.
-    groups: () => { const source = integrations(); return source === undefined ? [] : nameGroupsOf(source, toldRows, (line) => { console.warn(line) }) },
+    // The groups the name router holds, read from the same registry and the same list of resolvers not added, so the host asks the rows in the order the router decided a path from, and a namespace the router keeps closed is closed for the host too.
+    groups: () => { const source = integrations(); return source === undefined ? [] : nameGroupsOf(source, toldRows, (line) => { console.warn(line) }, [], (options.pending ?? (() => PENDING_RESOLVERS.packets()))()) },
     entryOf: (id, key) => integrations()?.entries().find((entry) => entry.id === id && entry.key === key),
     // A question the fronts ask after the host is told the list never joins a walk begun before it.
     send: (resolvers) => { send({ type: 'name-resolvers', resolvers }); nameResolversMoved() }

@@ -13,6 +13,7 @@ import { quoted, shortAddress, visible } from '../eth-facts.js'
 import type { EthReading, FactRow } from '../eth-facts.js'
 import { chainName } from '../eth-known.js'
 import { wordsOf as contenthashWords } from './contenthash-words.js'
+import { landedOf } from './name-call-landed.js'
 import { readCallData } from './name-call-read-data.js'
 
 /** What a read the browser made through the person's node found: the bytes it answered with, and whether the node proved them. */
@@ -310,9 +311,12 @@ export function nameCallCodeChanged (contract: string, chainId: bigint, data: Ui
   return context?.code === 'changed' && isMatch(matchCall(contract, chainId, data, value, context))
 }
 
-/** What the browser asks the node about a call a declaration describes: the call data of the declared `now` and `nameOf` reads. */
+/**
+ * What the browser asks the node about a call a declaration describes: the call data of the declared `now` and `nameOf` reads, and, for a call that sets or
+ * clears a record, whether an answer of `now` is the record the call leaves (`landed`).
+ */
 export type NameCallPlan =
-  | { readonly ok: true, readonly name?: string, readonly now?: Uint8Array, readonly nameOf?: Uint8Array }
+  | { readonly ok: true, readonly name?: string, readonly now?: Uint8Array, readonly nameOf?: Uint8Array, readonly landed?: (answer: Uint8Array) => boolean }
   | { readonly ok: false, readonly why: NameCallWhy }
 
 /**
@@ -326,7 +330,8 @@ export function planNameCall (contract: string, chainId: bigint, data: Uint8Arra
   const parts = { name: at('name'), key: at('key'), token: at('token'), signer: context.signer }
   const now = match.fn.now === undefined ? undefined : readCallData(match.fn.now, parts)
   const nameOf = match.fn.nameOf === undefined ? undefined : readCallData(match.fn.nameOf, parts)
-  return { ok: true, ...(match.parts.name === null ? {} : { name: match.parts.name }), ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }) }
+  const landed = landedOf(match.fn, match.values)
+  return { ok: true, ...(match.parts.name === null ? {} : { name: match.parts.name }), ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }), ...(landed === undefined ? {} : { landed }) }
 }
 
 const digits = (token: bigint): string => token.toString()

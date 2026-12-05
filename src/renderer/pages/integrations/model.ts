@@ -2,7 +2,7 @@
 // a dropped or nudged row lands, and the words said for it. Everything the views decide that a test can pin is here.
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
 import type { NodeKind } from '../../../standards/module-format.js'
-import type { FoundCarrier, IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, ServingRow, Snapshot } from './types.js'
+import type { FoundCarrier, IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, RowPending, ServingRow, Snapshot } from './types.js'
 
 /** A row, told apart from the others of its integration by its key. */
 export const rowKey = (row: Pick<IntegrationRow, 'id' | 'key'>): string => `${row.id}\n${row.key}`
@@ -211,6 +211,25 @@ export const foundLabel = (row: Pick<IntegrationRow, 'name' | 'key'>): string =>
 export const FORGET_FOUND_WORDS = 'Forget'
 export const forgetFoundWords = (row: Pick<IntegrationRow, 'key'>, carrier: FoundCarrier): string =>
   `Forget ${row.key}: it is found again the next time a name under it opens through ${foundVia(carrier)}`
+
+/** The line under a name resolver the build lists that is not added: where it stands and why, and that names under its namespace open nowhere meanwhile. */
+export function pendingResolverWords (pending: Extract<RowPending, { kind: 'resolver' }>, key: string): string {
+  const lead = pending.state === 'installing' ? 'Being added now' : `Not added: ${pending.reason}`
+  const later = pending.state === 'private' ? 'A normal window adds it.' : pending.state === 'installing' ? '' : pending.state === 'unreadable' ? 'It counts as added again once that list can be used.' : 'Orivon tries again each time it starts.'
+  return [lead + '.', later, `Names under ${key} open nowhere meanwhile.`].filter((part) => part !== '').join(' ')
+}
+
+/** The line under the Orivon row of a closed namespace: off while it is below the resolver, and what placing it above does. */
+export function pendingEngineWords (pending: Extract<RowPending, { kind: 'engine' }>, key: string): string {
+  if (pending.held === true) return `Off while a name resolver this browser carries for ${key} is not added: a name under ${key} that the resolvers above do not answer opens nowhere, and is never looked up in DNS.`
+  return pending.first
+    ? `Above the resolver: names under ${key} are looked up in DNS, through your proxy or tunnel when you use one. Place it below the resolver to close them again.`
+    : `Off while the resolver above is not added: names under ${key} open nowhere, and are never looked up in DNS. Place it above the resolver to look them up in DNS instead.`
+}
+
+/** The words on the Try again button of a resolver not added, and what it does, which is said where the pointer rests. */
+export const TRY_AGAIN_WORDS = 'Try again'
+export const tryAgainWords = (row: Pick<IntegrationRow, 'name'>): string => `Try adding ${row.name} again, with every check an install makes`
 
 /** What the sheet before a move above the engine row says the integration will do, in plain words. */
 export function engineMoveWords (name: string, groupKey: string): string {

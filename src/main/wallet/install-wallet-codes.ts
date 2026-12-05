@@ -5,6 +5,7 @@
 import type { WeblnHandler } from '../../broker/transport/control-ctx.js'
 import type { ShellPlaces } from './shell-places.js'
 import { createCopyReader } from '../browsing/contract-copy-read.js'
+import { countNameJudgement } from '../diagnostics/name-change-hook.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SubsystemContext } from '../registry.js'
@@ -117,7 +118,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
       return rating === 'not rated' ? null : rating.level
     },
     log: wallet.signingLog,
-    ...(deps.forgetName === undefined ? {} : { nameChanged: nameChangeForgetter({ forget: deps.forgetName }) }),
+    ...(deps.forgetName === undefined ? {} : { nameChanged: nameChangeForgetter({ forget: deps.forgetName, ended: (seen) => { countNameJudgement('landed', seen ? 'seen' : 'not-seen-yet') } }) }),
     // The wallet strikes every Account that lies; the saved-passwords vault is the one built-in Account row, with no host to count it against.
     strike: (entryId, reason) => {
       const principal = integrations.entries().find((entry) => entry.id === entryId && entry.type === 'account' && !entry.builtIn)?.principal

@@ -69,7 +69,7 @@ describe('the vendored sites this build lists', () => {
   it('carry nothing but their names and bundle hashes in the main build, and write their files to the packet store beside it', async () => {
     const made = await built()
     const carried = carriedPackets(made)
-    expect(carried).toEqual(made.map((each) => ({ store: each.store, bundleHash: each.site.bundleHash })))
+    expect(carried).toEqual(made.map((each) => ({ store: each.store, bundleHash: each.site.bundleHash, namespaces: each.namespaces })))
     const files = preinstalledFiles(made).filter((file) => file.fileName.startsWith('packets/'))
     expect(files.length).toBeGreaterThan(0)
     for (const site of PREINSTALLED_SITES) expect(files.map((file) => file.fileName)).toContain(`packets/${siteStore(site.folder)}/.well-known/orivon.json`)
@@ -91,7 +91,7 @@ describe('a package folder the build turns into a packet', () => {
   it('is embedded by its name and bundle hash alone, with its files and a record written beside the build', async () => {
     const built = await builtPackets(root, { packets: [listing], sites: [], packagesDir: PACKAGES })
     const carried = JSON.stringify(carriedPackets(built))
-    expect(JSON.parse(carried)).toEqual([{ store: 'fixture', bundleHash: built[0]?.site.bundleHash }])
+    expect(JSON.parse(carried)).toEqual([{ store: 'fixture', bundleHash: built[0]?.site.bundleHash, namespaces: [] }])
     expect(carried).not.toContain('fixture-packet-host')
     const written = preinstalledFiles(built).map((file) => file.fileName).sort()
     expect(written).toEqual([...FIXTURE_FILES.map((path) => `packets/fixture${path}`), 'shipped-integrations/preinstalled-fixture-node.json'].sort())
