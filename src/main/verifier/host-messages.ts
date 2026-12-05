@@ -468,6 +468,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'checkpoint-wanted': return isCount(message['id']) && (message['network'] === 'gnosis' || ETH_TEST_NETWORKS.includes(message['network'] as EthTestNetwork))
     case 'relay-request': return isCount(message['id']) && typeof message['method'] === 'string' && message['method'].length <= MAX_METHOD && typeof message['url'] === 'string' && message['url'].length <= MAX_RELAYED_URL && isHeaderPairs(message['headers'])
     case 'address-lookup': return isCount(message['id']) && typeof message['host'] === 'string' && message['host'] !== '' && message['host'].length <= MAX_ASKED_HOST
+    case 'reader-word': return isCount(message['id']) && isShortString(message['row'], MAX_SOURCE_ID)
     case 'relay-abort': return isCount(message['id'])
     case 'relay-wrote': return isCount(message['id']) && isCount(message['bytes'])
     case 'reply':

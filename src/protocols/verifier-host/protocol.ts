@@ -25,6 +25,7 @@ import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
 import type { AddressAnswer, AddressLookupAsk } from './address-lookup-protocol.js'
+import type { ReaderWordAnswer, ReaderWordAsk } from './reader-word-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
@@ -39,6 +40,7 @@ export * from './keep-protocol.js'
 export * from './load-notices-protocol.js'
 export * from './call-progress-protocol.js'
 export * from './address-lookup-protocol.js'
+export * from './reader-word-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -455,6 +457,7 @@ export type ToHost =
   | ShellServes
   | RelayToHost
   | AddressAnswer
+  | ReaderWordAnswer
 
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
@@ -496,3 +499,4 @@ export type FromHost =
   | CheckpointWanted
   | RelayFromHost
   | AddressLookupAsk
+  | ReaderWordAsk

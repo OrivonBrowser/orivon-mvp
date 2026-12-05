@@ -3,6 +3,9 @@
 // its level; a read by address carries no level, so the rating decides the one yes or no it gives (`checked` of `orivon.fetch`, the content a record's `fetch` returns), under the rule
 // `readerWordCounts` states (ADR-TBD a protocol's report of an identity is believed up to its own level). Tied to the main process through the providers' ratings it is handed.
 import type { SourceLevelFor } from '../browsing/site-trust.js'
+import { protocolRowsOfContext } from './protocol-trust.js'
+import { sourceLevelOf } from './source-level.js'
+import type { ReaderWordAnswer } from '../../protocols/verifier-host/protocol.js'
 
 /** How long a read waits for the providers' word on its reader before it goes by what they last said: as long as a page's trust waits for the rating of its source (`site-trust-reader.ts`). */
 export const READER_RATING_WAIT_MS = 3_000
@@ -16,4 +19,20 @@ export async function readerWordCounts (row: string, levelFor: SourceLevelFor | 
   if (levelFor === undefined) return true
   const rating = await levelFor(row, waitMs).catch(() => 'not rated' as const)
   return rating === 'not rated' || rating === 'pending' || rating.level > 1
+}
+
+/** The answer to `reader-word` `id` of the verifier host: whether the word of the reader behind `row` counts. An ask that fails is a word that does not count, so a failure never lets a read through. */
+export async function answerReaderWord (counts: ((row: string) => Promise<boolean>) | undefined, id: number, row: string): Promise<ReaderWordAnswer> {
+  if (counts === undefined) return { type: 'reader-word-answer', id, counts: false }
+  try {
+    return { type: 'reader-word-answer', id, counts: await counts(row) }
+  } catch {
+    return { type: 'reader-word-answer', id, counts: false }
+  }
+}
+
+/** What `readerWordCounts` is asked through for the host's reads of a principal's code: the person's providers rate every row as they rate a page's source (`sourceLevelOf`), read at each ask. */
+export function readerCountsOf (ctx: Parameters<typeof sourceLevelOf>[0] & Parameters<typeof protocolRowsOfContext>[0], scores: Parameters<typeof sourceLevelOf>[1]): (row: string) => Promise<boolean> {
+  const levelFor = sourceLevelOf(ctx, scores, protocolRowsOfContext(ctx))
+  return async (row) => await readerWordCounts(row, levelFor)
 }

@@ -80,6 +80,7 @@ import { viaOfRow } from './scheme-row.js'
 import { throughRows } from './scheme-walk.js'
 import type { SchemeReads } from './scheme-row.js'
 import { acceptedRowSources, rowsOfClaim } from './scheme-row-source.js'
+import type { SchemeRowSource } from './scheme-row-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
 import { hostIsUnder } from './serve/scheme-mount.js'
 import type { SchemeMounter } from './serve/scheme-mount.js'
@@ -107,6 +108,11 @@ export interface HostDeps {
    * for (`relayed-addresses.ts`), and `resolveHost` while it does not. Left out, the check uses `resolveHost`.
    */
   readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
+  /**
+   * Whether the word of the installed reader behind row `row` counts as the check of the bytes it serves, which only main knows (how the person's Web3 Score providers rate it: `readerWordCounts`).
+   * Asked before a principal's code is read through the row (`byRows`). Left out, no row's word counts.
+   */
+  readonly readerCounts?: (row: string) => Promise<boolean>
   readonly post: (message: FromHost) => void
   /** `route` a lane other than the shared client's: a tunnel, for the client that proves the names of the websites in that tunnel's profile, or the front, for the one that answers a page's reads while the shared client runs outside the tunnel; either reports nothing and has requests of its own. */
   readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace, renewal?: CheckpointRenewal) => LightClient
@@ -237,6 +243,15 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The server's own budget, so what a row's answers hold in memory (the chunks kept, an answer held whole) counts against the partition's share with the files it sends.
   const buffered = new BufferBudget()
   const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered })
+  // Whether main says the word of the reader behind `row` counts. A host given no way to ask, an ask that fails and a read that was stopped meanwhile are a word that does not count.
+  const readerCounts = async (row: string, signal: AbortSignal): Promise<boolean> => {
+    if (deps.readerCounts === undefined || signal.aborted) return false
+    try {
+      return await deps.readerCounts(row)
+    } catch {
+      return false
+    }
+  }
   const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter & Pick<SchemeAnswerer, 'canonical'> => {
     if (tunnel === undefined) return schemeAnswerer
     // The claim of the scheme says whether its integration reaches a node: the same rule as a row's (`tunnel-reads.ts`), asked before the integration is.
@@ -251,16 +266,23 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   }
   /**
    * The mounts of a principal's code for a scheme whose protocol brings rows of the record type its addresses name: read by the first row the person has On in the order the code's table walks
-   * (`codeOrderOf`), as that row, so the integration reads what that row reads and no other, and a tunnel's site is held to that row's own reach. A typed address names no row, and an integration
-   * asked with none could read through a program on this computer whatever the person set that row to. With no such row On nothing is read; a scheme with no such rows is asked as before.
+   * (`codeOrderOf`) whose word counts, as that row, so the integration reads what that row reads and no other, and a tunnel's site is held to that row's own reach. A typed address names no row, and
+   * an integration asked with none could read through a program on this computer whatever the person set that row to. The word of a row counts only while main says so (`readerCounts`: how the person's
+   * Web3 Score providers rate the reader, the rule a page's `fetch` is held to); a row whose word does not count is passed over, and with none left the read is `unverifiable`. With no such row On
+   * nothing is read; a scheme with no such rows is asked as before.
    */
   const byRows = (base: SchemeMounter, tunnel: TunnelRoute | undefined, walked: () => readonly LoadRow[]): SchemeMounter => ({
     mount: async (scheme, name, partition, signal, progress, scope) => {
       const claim = schemeRows.claimOf(scheme)
       const ofClaim = rowsOfClaim(acceptedRowSources(config.protocolRows), claim)
       if (ofClaim.length === 0) return await base.mount(scheme, name, partition, signal, progress, scope)
-      const source = walked().filter((step) => step.mode === 'on').map((step) => ofClaim.find((each) => each.row === step.id)).find((found) => found !== undefined)
-      if (source === undefined) throw new ResolutionError('unavailable', `no source you have turned on loads ${scheme}://${name.slice(0, 80)} for a page's code`)
+      const turnedOn = walked().filter((step) => step.mode === 'on').map((step) => ofClaim.find((each) => each.row === step.id)).filter((found): found is SchemeRowSource => found !== undefined)
+      if (turnedOn.length === 0) throw new ResolutionError('unavailable', `no source you have turned on loads ${scheme}://${name.slice(0, 80)} for a page's code`)
+      let source: SchemeRowSource | undefined
+      for (const candidate of turnedOn) {
+        if (await readerCounts(candidate.row, signal)) { source = candidate; break }
+      }
+      if (source === undefined) throw new ResolutionError('unverifiable', `no source you have turned on that the providers you use rate above Level 1 loads ${scheme}://${name.slice(0, 80)} for a page's code`)
       const via = viaOfRow(source)
       const refused = tunnelReadRefusal(config, tunnel, via)
       if (refused !== undefined) throw refused
