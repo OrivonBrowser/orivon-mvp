@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_NYM_PRIVACY, NYM_PRIVACY_LEVELS } from '../../../protocols/nym-tunnel/protocol.js'
-import { DEFAULT_LOAD_ORDER, encodeLoadOrder, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { describeSettings, useChoiceCheck } from '../schema.js'
 import { readSettingBeforeReady } from '../settings-file.js'
 import { SettingsStore } from '../settings-store.js'
+import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 let dir: string
 let file: string

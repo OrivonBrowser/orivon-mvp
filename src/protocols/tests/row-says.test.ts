@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { GENERIC_YES, ROW_WORDS } from '../resolution/load-order.js'
 import type { InstalledRows } from '../resolution/load-order.js'
 import { installedSaysOf, yesReasonOf } from '../row-says.js'
+import { EARLIER_IPFS_WORDS } from '../resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 const ROW = 'https://third.example#reader@arw'
 const installed: InstalledRows = {
@@ -44,7 +45,7 @@ describe('the reason a load names for a row the person said yes to', () => {
   })
 
   it('is a built-in row\'s own yes, whatever an installed entry says under its id', () => {
-    expect(yesReasonOf('ipfs-gateways', undefined)).toBe(ROW_WORDS['ipfs-gateways'].yes)
-    expect(yesReasonOf('ipfs-gateways', { 'ipfs-gateways': { type: 'ipfs', name: 'Fake', note: 'verified', yes: 'fake' } })).toBe(ROW_WORDS['ipfs-gateways'].yes)
+    expect(yesReasonOf('ipfs-gateways', undefined)).toBe(EARLIER_IPFS_WORDS['ipfs-gateways'].yes)
+    expect(yesReasonOf('ipfs-gateways', { 'ipfs-gateways': { type: 'ipfs', name: 'Fake', note: 'verified', yes: 'fake' } })).toBe(EARLIER_IPFS_WORDS['ipfs-gateways'].yes)
   })
 })

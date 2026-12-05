@@ -2,14 +2,14 @@
 // the carry runs one time, and a row of another integration keeps its place. Uses the real listing of the IPFS package, which names the rows it took over.
 import { describe, expect, it } from 'vitest'
 import { declaredRowsOf } from '../../../integrations/load-rows.js'
-import { setState } from '../../../integrations/registry-edit.js'
+import { moveInList, setState } from '../../../integrations/registry-edit.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { IPFS_PACKET } from '../../../packages/ipfs/listing.js'
-import { parseLoadOrder } from '../../../protocols/resolution/load-order.js'
+import { ipfsSourceOf, parseLoadOrder } from '../../../protocols/resolution/load-order.js'
 import { rowCarriesOf } from '../../preinstalled/listed.js'
 import { originOf } from '../../preinstalled/snapshot.js'
-import { loadOrderOf } from '../builtins/loading.js'
+import { asEarlierRows, loadOrderOf, useIpfsSource } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { builtIn, installed, profile } from './support.js'
@@ -140,5 +140,57 @@ describe('the settings file\'s order, which an earlier build wrote with the earl
 
   it('leaves such a word out when no row took over from it, as it always did', () => {
     expect(parseLoadOrder(TEXT)?.map((row) => row.id)).toEqual(['owner', 'swarm-node', 'https', 'http'])
+  })
+})
+
+describe('the IPFS source the Networks view sets, over the rows of the packet that took over the earlier ones', () => {
+  const open2 = (): IntegrationsService => { const service = open(profile()); service.seedBuiltIns(NOW); addPacket(service); return service }
+  const modes = (service: IntegrationsService): string[] => [modeOf(service, NODE) ?? '', modeOf(service, GATEWAYS) ?? '']
+
+  it('sets the node as On with the gateways asked, and reads it back as the earlier ids', () => {
+    const service = open2()
+    expect(service.change(useIpfsSource('node', CARRIES)).ok).toBe(true)
+    expect(modes(service)).toEqual(['on', 'ask'])
+    expect(ipfsSourceOf(asEarlierRows(loadOrderOf(service.entries()), CARRIES))).toBe('node')
+  })
+
+  it('sets the gateways as On with the node Off, keeps every other row, and reads it back', () => {
+    const service = open2()
+    const before = loadOrderOf(service.entries()).filter((row) => !row.id.startsWith(ORIGIN))
+    expect(service.change(useIpfsSource('gateways', CARRIES)).ok).toBe(true)
+    expect(modes(service)).toEqual(['off', 'on'])
+    expect(loadOrderOf(service.entries()).filter((row) => !row.id.startsWith(ORIGIN))).toEqual(before)
+    expect(ipfsSourceOf(asEarlierRows(loadOrderOf(service.entries()), CARRIES))).toBe('gateways')
+  })
+
+  it('keeps the person\'s position of the rows', () => {
+    const service = open2()
+    const ids = (): string[] => loadOrderOf(service.entries()).map((row) => row.id)
+    expect(service.change((rows) => moveInList(rows, { id: GATEWAYS, key: 'ipfs' }, 0)).ok).toBe(true)
+    const moved = ids()
+    expect(service.change(useIpfsSource('gateways', CARRIES)).ok).toBe(true)
+    expect(ids()).toEqual(moved)
+  })
+
+  it('reads no source when neither row is On, and the node when both are', () => {
+    const service = open2()
+    for (const [node, gateways, source] of [['off', 'ask', undefined], ['on', 'on', 'node']] as const) {
+      expect(service.change((rows) => setState(setState(rows, { id: NODE, key: 'ipfs' }, node).ok ? (setState(rows, { id: NODE, key: 'ipfs' }, node) as { entries: typeof rows }).entries : rows, { id: GATEWAYS, key: 'ipfs' }, gateways)).ok).toBe(true)
+      expect(ipfsSourceOf(asEarlierRows(loadOrderOf(service.entries()), CARRIES))).toBe(source)
+    }
+  })
+})
+
+describe('the words of the rows that took over, which the declaration holds now', () => {
+  const rows = IPFS_DECLARATION.type === 'protocol' ? IPFS_DECLARATION.loadRows ?? [] : []
+  const row = (id: string) => rows.find((each) => each.id === id)
+
+  it('gives the gateways row a reason of its own, and the node the name its row had', () => {
+    expect(row('gateways')?.yes).toContain('through public gateways after your node could not serve it')
+    expect(row('node')?.source).toBe("Orivon's IPFS node")
+  })
+
+  it('words each offer so that it stands alone and ends in once', () => {
+    for (const each of rows) expect(each.offer?.endsWith('once')).toBe(true)
   })
 })

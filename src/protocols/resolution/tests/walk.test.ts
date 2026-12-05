@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../load-order.js'
+import { DEFAULT_LOAD_ORDER, setMode } from '../load-order.js'
 import type { LoadRow } from '../load-order.js'
 import { unprovenSourceOf } from '../records.js'
 import type { ContentPointer, NameRecord, Provenance, RecordType } from '../records.js'
 import { HELD_TRANSPORTS, heldTransportOf, isCheckedSource, isHeldStep, planWalk, pointerKey, recordTypeOf, subDeadlineMs } from '../walk.js'
 import type { WalkOptions } from '../walk.js'
+import { withIpfsSource } from './earlier-ipfs-rows.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'

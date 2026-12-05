@@ -9,18 +9,27 @@ const offerOf = (row: string, extra: Partial<SourceOffer> = {}): SourceOffer => 
 const escaped = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`)
 const record = (type: NameRecord['type'], pointer: NameRecord['pointer'], key?: string): NameRecord => ({ type, ...(key !== undefined && { key }), pointer, provenance: { via: 'fixture' } })
 
+/** Rows an installed integration declares for IPFS, as the integration that brought them words them. */
+const GATEWAYS = 'https://ipfs.example#ipfs@ipfs.gateways'
+const NODE = 'https://ipfs.example#ipfs@ipfs.node'
+const IPFS_ROWS = {
+  [GATEWAYS]: { type: 'ipfs' as const, name: 'IPFS', integration: 'IPFS', source: 'Public gateways', note: 'verified; gateways see what you read', offer: 'Load through public gateways once' },
+  [NODE]: { type: 'ipfs' as const, name: 'IPFS', integration: 'IPFS', source: "Orivon's IPFS node", note: 'verified', offer: "Load from Orivon's IPFS node once" }
+}
+const pageOf = (offer: SourceOffer): string => renderErrorPage('unavailable', 'ipfs://abc', 'the node is off', offer, [], undefined, IPFS_ROWS).html
+
 describe('the error page', () => {
   it('offers the gateways with the link it was given, and says what they would see and that nothing was sent', () => {
-    const { html } = renderErrorPage('unavailable', 'ipfs://abc', 'the node is off', offerOf('ipfs-gateways'))
-    expect(html).toContain('id="load-through-gateways" href="/.orivon/load-through?source=ipfs-gateways&#38;token=t&#38;to=%2F"')
+    const html = pageOf(offerOf(GATEWAYS))
+    expect(html).toContain(`href="/.orivon/load-through?source=${escaped(GATEWAYS)}&#38;token=t&#38;to=%2F"`)
     expect(html).toContain('Load through public gateways once')
-    expect(html).toContain("this computer&#39;s address")
-    expect(html).toContain('Nothing has been sent to any gateway')
+    expect(html).toContain('gateways see what you read')
+    expect(html).toContain('Nothing has been asked of it yet')
     expect(html).toContain(LOAD_ORDER_PLACE.words)
   })
 
   it('names the tunnel\'s exit instead of this computer for a website in the tunnel', () => {
-    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('ipfs-gateways', { tunnelled: true }))
+    const html = pageOf(offerOf(GATEWAYS, { tunnelled: true }))
     expect(html).toContain("the tunnel&#39;s exit address")
     expect(html).not.toContain("this computer&#39;s address")
   })
@@ -60,7 +69,7 @@ describe('the error page', () => {
     expect(renderErrorPage('unavailable', 'x', 'd').html).not.toContain('load-through')
   })
 
-  it.each(['ipfs-node', 'swarm-node', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
+  it.each(['swarm-node', 'https', 'http'] as const)('offers the row %s with its own button, id and words', (row) => {
     const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row))
     expect(html).toContain(`id="load-through-${row}"`)
     expect(html).toContain(`>${escaped(ROW_WORDS[row].offer)}</a>`)
@@ -92,9 +101,16 @@ describe('the error page', () => {
     expect(http).toContain('over plain HTTP, which anyone on the network can change')
   })
 
+  it('offers a node row an integration declares with its own button, id and words, and no word of gateways', () => {
+    const html = pageOf(offerOf(NODE))
+    expect(html).toContain(`id="load-through-${escaped(NODE)}"`)
+    expect(html).toContain("Load from Orivon&#39;s IPFS node once")
+    expect(html).not.toContain('any gateway')
+  })
+
   it('writes no literal place of its own: the hint is the row words with the table\'s place', () => {
-    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('ipfs-gateways'))
-    expect(html).toContain(escaped(`To load this way every time, ${ROW_WORDS['ipfs-gateways'].hint}.`))
+    const html = pageOf(offerOf(GATEWAYS))
+    expect(html).toContain(escaped(`To load this way every time, set the row of IPFS to On in ${LOAD_ORDER_PLACE.words}.`))
   })
 })
 

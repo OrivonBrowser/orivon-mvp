@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { entriesOfType } from '../../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, moveRow, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, encodeLoadOrder, moveRow, setMode } from '../../../protocols/resolution/load-order.js'
 import { applyLoadOrder, endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadEntryId, loadOrderFacts, loadOrderOf, isLoadableRow, loadingSource, unrevoked, useIpfsSource, watchLoadOrder } from '../builtins/loading.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { installed, profile } from './support.js'
+import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 const MINE: Integration = { type: 'data-gathering', id: 'mine', name: 'Mine', records: ['arw'] }
 const MINE_ID = 'https://source.example#mine'

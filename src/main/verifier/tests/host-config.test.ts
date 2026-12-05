@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CheckpointRenewal } from '../checkpoint-renewal.js'
-import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed } from '../host-config.js'
+import { withIpfsSource } from '../../../protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 import { swarmEndpoints } from '../node-endpoints.js'
 import { loopbackPort, routePort } from '../loopback-port.js'
 import type { HostConfigInputs } from '../host-config.js'
@@ -25,35 +26,43 @@ vi.mock('../host-proxy.js', () => ({
 }))
 vi.mock('../test-seam.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../test-seam.js')>(), ethTestSeam: vi.fn(() => undefined) }))
 
+/** The two earlier ids as rows the integrations that brought them describe: one reads through a node on this computer, one over the network. */
+const EARLIER_SOURCES = [{ row: 'ipfs-node', record: 'ipfs', reachesNode: true }, { row: 'ipfs-gateways', record: 'ipfs' }] as never as ReturnType<HostConfigInputs['installedSources']['rowsForHost']>
 const seam = (extra: Partial<EthTestSeam> = {}): EthTestSeam => ({ fixtures: {}, swarmEndpoints: undefined, dnsOverHttps: undefined, ...extra })
 
 describe('effectiveLoadOrder and ipfsNodeRowUsed', () => {
-  const nodeOrder: typeof DEFAULT_LOAD_ORDER = withIpfsSource(DEFAULT_LOAD_ORDER, 'node')
-  const gatewaysOrder: typeof DEFAULT_LOAD_ORDER = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
-  const used = (seamValue: EthTestSeam | undefined, rows: typeof DEFAULT_LOAD_ORDER): boolean => ipfsNodeRowUsed(effectiveLoadOrder(rows, seamValue))
+  // The rows of the IPFS package as the integrations that brought them describe them: one reads through a node on this computer, one reads gateways over the network.
+  const NODE = 'https://a.example#t@a.node'
+  const GATEWAYS = 'https://a.example#t@a.gateways'
+  const SOURCES = [{ row: NODE, record: 'ipfs', reachesNode: true as const }, { row: GATEWAYS, record: 'ipfs' }]
+  const rowsOf = (node: LoadRow['mode'], gateways: LoadRow['mode']): LoadRow[] => [...DEFAULT_LOAD_ORDER, { id: NODE, mode: node }, { id: GATEWAYS, mode: gateways }]
+  const used = (seamValue: EthTestSeam | undefined, rows: readonly LoadRow[]): boolean => ipfsNodeRowUsed(effectiveLoadOrder(rows, seamValue), SOURCES)
 
   it('follows the person\'s order in an ordinary build, and the node is used unless its row is Off', () => {
+    const nodeOrder = rowsOf('on', 'ask')
     expect(effectiveLoadOrder(nodeOrder, undefined)).toBe(nodeOrder)
     expect(used(undefined, nodeOrder)).toBe(true)
-    expect(used(undefined, gatewaysOrder)).toBe(false)
-    expect(used(undefined, setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask'))).toBe(true)
+    expect(used(undefined, rowsOf('off', 'on'))).toBe(false)
+    expect(used(undefined, rowsOf('ask', 'ask'))).toBe(true)
+    expect(used(undefined, DEFAULT_LOAD_ORDER), 'no row reads through a node: nothing says it is Off').toBe(true)
   })
 
   it('turns on a row an integration declares for public gateways in a test build, and leaves every other declared row and an ordinary build alone', () => {
     const declared: LoadRow[] = [{ id: 'https://a.example#t@a.gateways', mode: 'ask' }, { id: 'https://a.example#t@a.node', mode: 'ask' }]
-    const rows = [...nodeOrder, ...declared]
+    const rows = [...DEFAULT_LOAD_ORDER, ...declared]
     expect(effectiveLoadOrder(rows, seam()).filter((row) => row.id.startsWith('https://a.example'))).toEqual([{ id: 'https://a.example#t@a.gateways', mode: 'on' }, { id: 'https://a.example#t@a.node', mode: 'ask' }])
     expect(effectiveLoadOrder(rows, undefined)).toEqual(rows)
   })
 
-  it('turns the order of a test seam with no IPFS node fixture into the gateways one, whatever the order says', () => {
-    expect(effectiveLoadOrder(nodeOrder, seam())).toEqual(gatewaysOrder)
-    expect(used(seam(), nodeOrder)).toBe(false)
+  it('leaves the node row as the person set it in a test seam with no IPFS node fixture, since the node itself is held back by the seam, and Off stays Off', () => {
+    expect(effectiveLoadOrder(rowsOf('on', 'ask'), seam()).find((row) => row.id === NODE)?.mode).toBe('on')
+    expect(used(seam(), rowsOf('off', 'ask'))).toBe(false)
   })
 
-  it('keeps the node for a test seam that names a fixture for it, whatever the order says', () => {
-    expect(effectiveLoadOrder(gatewaysOrder, seam({ ipfsNode: { endpoint: 'http://127.0.0.1:5001' } }))).toEqual(nodeOrder)
-    expect(used(seam({ ipfsNode: { endpoint: 'http://127.0.0.1:5001' } }), gatewaysOrder)).toBe(true)
+  it('keeps the node and the gateways as they are for a test seam that names a fixture for the node, but for the gateways row, which a test build reads', () => {
+    const named = seam({ ipfsNode: { endpoint: 'http://127.0.0.1:5001' } })
+    expect(effectiveLoadOrder(rowsOf('on', 'off'), named)).toEqual(rowsOf('on', 'on'))
+    expect(used(named, rowsOf('on', 'ask'))).toBe(true)
   })
 
   it('keeps the other rows of the order as they are', () => {
@@ -79,7 +88,7 @@ describe('buildHostConfig', () => {
   const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', keyScopeSalt: () => keyScopeSalt(), swarmFeedIndexes: () => ({}), allNameSchemes: () => ({ 'page.eth': 'ipfs' }), swarmChunks: () => chunkPlace } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
-    installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => [] },
+    installedSources: { forHost: () => [], gatherForHost: () => [], rowsForHost: () => EARLIER_SOURCES },
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
     nameResolvers: () => [],

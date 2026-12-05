@@ -8,6 +8,7 @@ import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 import { referenceCid } from '../swarm/reference.js'
 import type { WalkRequest } from '../registry.js'
+import { EARLIER_IPFS_WORDS } from '../resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const OTHER_CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
@@ -137,7 +138,7 @@ describe('ProtocolRegistry.walk', () => {
     const consent = vi.fn((row: string) => row === 'ipfs-gateways')
     const walked = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ consent }))
     expect(walked.site.servedFrom).toMatchObject({ source: 'ipfs-gateways' })
-    expect(walked.site.servedFrom?.reason).toBe(ROW_WORDS['ipfs-gateways'].yes)
+    expect(walked.site.servedFrom?.reason).toBe(EARLIER_IPFS_WORDS['ipfs-gateways'].yes)
     expect(walked.site.servedFrom?.reason).toContain('through public gateways after your node could not serve it')
     expect(node.calls).toEqual([])
     expect(consent).toHaveBeenCalledTimes(1)
@@ -371,7 +372,7 @@ describe('ProtocolRegistry.walk', () => {
     const error = await registryOf({ 'ipfs-node': node, 'ipfs-gateways': gateways }).walk('a.eth', [contenthash()], request({ order: GATEWAYS_ON })).catch((e: unknown) => e) as ResolutionError
     expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
     // A person reads the rows by the names the Settings table gives them, never by their ids.
-    expect(error.message).toContain(`${ROW_WORDS['ipfs-node'].name}: unverifiable here; ${ROW_WORDS['ipfs-gateways'].name}: unverifiable here`)
+    expect(error.message).toContain(`${EARLIER_IPFS_WORDS['ipfs-node'].name}: unverifiable here; ${EARLIER_IPFS_WORDS['ipfs-gateways'].name}: unverifiable here`)
     expect(error.message).not.toContain('ipfs-node')
   })
 

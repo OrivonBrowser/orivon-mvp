@@ -26,6 +26,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { installedRow, openIntegrations, SITE, seedInstalled } from '../support/integrations-page-support.js'
 import { selfSigned } from '../support/self-signed.js'
 import { readSiteInfo } from '../web3/record-server-support.js'
+import { EARLIER_IPFS_WORDS } from '../../src/protocols/resolution/tests/earlier-ipfs-rows.test-helpers.js'
 
 const ROWS = '.load-order .lo-row'
 const LOAD_TIMEOUT_MS = 90_000
@@ -135,7 +136,7 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
       const info = await readSiteInfo(app, chrome)
       const brought = `IPFS ${SOURCE_NAME}`
       check(`the site info names the installed source as the one that loaded the page, verified (${info.slice(0, 300).replaceAll('\n', ' | ')})`, info.includes('Loaded from') && info.includes(`${brought} · verified`))
-      check('and the gateways as tried first', info.includes('Tried first') && info.includes(`${ROW_WORDS['ipfs-gateways'].name} could not load it`))
+      check('and the gateways as tried first', info.includes('Tried first') && info.includes(`${EARLIER_IPFS_WORDS['ipfs-gateways'].name} could not load it`))
 
       // A block the installed source changed is refused.
       mirror.tamper('tampered', 'index.html')

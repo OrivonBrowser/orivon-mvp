@@ -140,8 +140,9 @@ function offerWords (offer: SourceOffer, words: RowWords | undefined): string {
  * What the page says of a row an installed integration brought: the integration is named as every screen names it and the words its declaration gave are quoted as
  * its own, so a row that words itself as one of the browser's reads as what it is. The button and the line under it are the browser's.
  */
-function installedOffer (says: RowSays, href: string, id: string): string {
-  const lead = escapeHtml(`An integration you added, ${says.integration}, can load this site instead, so Orivon asks first. Nothing has been asked of it yet.`)
+function installedOffer (says: RowSays, href: string, id: string, tunnelled: boolean): string {
+  const exit = tunnelled ? ' This site is in the tunnel, so a source on the network would see the tunnel\'s exit address and not this computer\'s.' : ''
+  const lead = escapeHtml(`An integration you added, ${says.integration}, can load this site instead, so Orivon asks first. Nothing has been asked of it yet.${exit}`)
   const said = `<p class="says">It says: <q>${escapeHtml(says.note)}</q></p>`
   const offered = says.offer === undefined ? '' : `<p class="says">It offers: <q>${escapeHtml(says.offer)}</q></p>`
   const hint = escapeHtml(`To load this way every time, set the row of ${says.integration} to On in ${LOAD_ORDER_PLACE.words}.`)
@@ -151,7 +152,7 @@ function installedOffer (says: RowSays, href: string, id: string): string {
 function offerHtml (offer: SourceOffer, installed?: InstalledRows): string {
   const id = `load-through-${offer.row}`
   const says = installedSaysOf(offer.row, installed)
-  if (says !== undefined) return installedOffer(says, offer.href, id)
+  if (says !== undefined) return installedOffer(says, offer.href, id, offer.tunnelled)
   const words = rowWordsOf(offer.row, installed)
   const hint = words === undefined ? '' : `<p class="detail">${escapeHtml(`To load this way every time, ${words.hint}.`)}</p>`
   return `<p>${escapeHtml(offerWords(offer, words))}</p><p><a class="retry" id="${escapeHtml(id)}" href="${escapeHtml(offer.href)}">${escapeHtml(words?.offer ?? 'Load it once')}</a></p>${hint}`
