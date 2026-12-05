@@ -2,10 +2,12 @@
 // integrations' folder. A site is written down as started before anything is added and rewritten with its outcome after. A site that was
 // added, or whose integrations the profile already held, is never tried again, so a removal stays removed; any other outcome (a refusal, a cancel, a try a crash left as started) is tried at
 // the next start, until the third try has been made, and a site given up gets a fresh run only from `reopen`. The list is the integrations' own owed list (`../integrations/releases-owed.ts`), so a
-// file this build cannot read is kept, never written over, and then answers that no site may be tried.
+// file this build cannot read is kept, never written over, and then answers that no site may be tried. A record opened before the profile's list was set aside ("Start with a new list") writes nothing
+// afterwards: what it holds is what the file held, and writing it back would say a package was added while the new list holds no row of it.
 import { join } from 'node:path'
 import { createOwedList } from '../integrations/releases-owed.js'
 import type { OwedList, OwedWords } from '../integrations/releases-owed.js'
+import { recordSetAsideCount } from '../integrations/set-aside-list.js'
 import { INTEGRATIONS_DIR, PREINSTALLED_FILE } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
 
@@ -79,7 +81,14 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
     return last === undefined ? undefined : entryOf(last.slice(origin.length + 1))
   }
   const triesOf = (origin: string): number => lastOf(origin)?.tries ?? 0
-  const write = (origin: string, outcome: PreinstallOutcome, tries: number): boolean => list.replace(entriesOf(origin), `${origin} ${outcome.replace(/\s+/g, '-')} ${String(tries)}`)
+  const opened = recordSetAsideCount()
+  const write = (origin: string, outcome: PreinstallOutcome, tries: number): boolean => {
+    if (recordSetAsideCount() !== opened) {
+      options.log?.('[preinstalled-sites] the record was set aside with the list of integrations after this pass read it, so nothing is written to it')
+      return false
+    }
+    return list.replace(entriesOf(origin), `${origin} ${outcome.replace(/\s+/g, '-')} ${String(tries)}`)
+  }
   const cutShortOf = (origin: string): number => cutShortIn(lastOf(origin)?.outcome ?? '')
   const added = (origin: string): boolean => { const outcome = lastOf(origin)?.outcome; return outcome === 'installed' || outcome === 'present' }
   const mayTry = (origin: string): boolean => {

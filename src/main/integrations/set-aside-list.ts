@@ -9,6 +9,10 @@ import { BLOCKED_FILES } from './blocked-lists.js'
 import { INSTALLED_FILE, INTEGRATIONS_DIR, PREINSTALLED_FILE, copyHolding, copyOfUnusable, fsyncFolder, noCopyCause } from './stored-file.js'
 import type { NoCopyCause } from './stored-file.js'
 
+/** How many times the record of the packages this browser added was set aside in this run: a record opened before then holds entries the file no longer has, and writes none of them back (`../preinstalled/record.ts`). */
+let recordsSetAside = 0
+export const recordSetAsideCount = (): number => recordsSetAside
+
 export type SetAsideResult =
   | { readonly ok: true, readonly movedTo: string }
   /** No copy of the file could be made, or the one made differs: the file stays where it is and its card offers no new list. */
@@ -65,6 +69,8 @@ function freeName (folder: string, base: string): string {
 /** Moves the record of the packages this browser added to its set-aside name, when the folder holds one; its bytes are kept under the new name. */
 function setRecordAside (folder: string, at: number): { readonly ok: true, readonly name?: string } | { readonly ok: false, readonly cause: string } {
   const path = join(folder, PREINSTALLED_FILE)
+  // Before the file moves, so that no pass that holds the record in memory can write it back in between, or after: from here its writes are refused, which only leaves a package to be tried again.
+  recordsSetAside += 1
   if (!existsSync(path)) return { ok: true }
   try {
     const name = freeName(folder, setAsideName(PREINSTALLED_FILE, at))
