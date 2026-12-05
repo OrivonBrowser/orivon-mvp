@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OFFICIAL_MODULE_SHA256, OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
@@ -83,6 +83,32 @@ describe('the live registry', () => {
     expect(live.install(null as never, BROWSER).ok).toBe(false)
     expect(live.install({ code: 5 } as never, BROWSER).ok).toBe(false)
     expect(live.view.list()).toHaveLength(OFFICIAL_MODULES.length)
+  })
+})
+
+
+describe('what waits for the registry to be free', () => {
+  it('runs every pass when one throws, and the end of the hold does not throw', () => {
+    const live = createLiveRegistry()
+    const ran: string[] = []
+    const warned: string[] = []
+    const spy = vi.spyOn(console, 'warn').mockImplementation((line: unknown) => { warned.push(String(line)) })
+    try {
+      const end = live.hold()
+      live.whenFree(() => { ran.push('a') })
+      live.whenFree(() => { throw new Error('the pass failed') })
+      live.whenFree(() => { ran.push('c') })
+      expect(() => { end() }).not.toThrow()
+    } finally {
+      spy.mockRestore()
+    }
+    expect(ran).toEqual(['a', 'c'])
+    expect(warned).toEqual(['[standards] a pass that waited for the registry to be free failed: Error: the pass failed'])
+    // Nothing is left waiting: a later hold runs only what waits then.
+    const again = live.hold()
+    live.whenFree(() => { ran.push('d') })
+    again()
+    expect(ran).toEqual(['a', 'c', 'd'])
   })
 })
 

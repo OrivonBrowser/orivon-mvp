@@ -37,6 +37,7 @@ export interface LiveRegistry {
   /**
    * Held by an installer for as long as it may still take its change back: `whenFree` waits until every hold has ended, so what a change means for the integrations already installed is
    * judged for good once the change is final, never in between, where a change taken back would leave them with what the judging took. Returns the end of the hold, which may be called twice.
+   * A pass that waited and throws is logged, and the ones after it still run.
    */
   hold (): () => void
   /** Runs `run` at once when nothing holds the registry, and otherwise as the last hold ends. */
@@ -81,7 +82,16 @@ export function createLiveRegistry (
         if (ended) return
         ended = true
         holds -= 1
-        if (holds === 0) for (const run of free.splice(0)) run()
+        // Each pass is on its own: all of them left the list when the hold ended, so one that throws would drop the passes after it for good, and throw out of the end of a hold, which an installer calls from a `finally`.
+        if (holds === 0) {
+          for (const run of free.splice(0)) {
+            try {
+              run()
+            } catch (error) {
+              console.warn(`[standards] a pass that waited for the registry to be free failed: ${String(error)}`)
+            }
+          }
+        }
       }
     },
     whenFree (run) {
