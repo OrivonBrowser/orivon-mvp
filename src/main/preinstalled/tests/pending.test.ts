@@ -108,7 +108,7 @@ describe('the namespaces of the name resolvers a build lists', () => {
     record.start(ORIGIN)
     record.finish(ORIGIN, 'installed', true)
     let blocked = false
-    const packets = resolverPacketsOf([await listedResolver(['.eth'])], userData, false, { blocked: () => blocked })
+    const packets = resolverPacketsOf([await listedResolver(['.eth'])], userData, false, { blocked: () => blocked, holds: () => false })
     expect(await packets.closed(), 'added, and the registry is read').toEqual([])
     blocked = true
     expect(await packets.closed(), 'added in the record, installed.json blocked').toEqual(['.eth'])

@@ -69,6 +69,7 @@ async function builtSite (root: string, site: PreinstalledSite): Promise<BuiltPa
   const files = await checkSnapshot(site, folderFiles(root, site))
   const origin = originOf(site)
   const read = await listedFiles(origin, files)
+  // Never embed no namespaces or no look for a manifest that cannot be read: the build would then close none of them to the router, so a name resolver the site adds would be asked of DNS meanwhile.
   if (!read.ok) throw new Error(`${site.folder}: ${read.reason}`)
   return { store: siteStore(site.folder), site, files, namespaces: declaredNamespaces(read.manifest.integrations ?? [], site.ids), look: lookOf(origin, read.manifest, read.listed) }
 }
