@@ -22,7 +22,7 @@ export const MAX_PREINSTALL_TRIES = 3
  * refusal is one of these is not counted toward `MAX_PREINSTALL_TRIES`: nothing was learned of the site, and the next start asks again. A refusal that can also mean the source
  * answered with something unusable (`feed-unreadable`) is not here, and a wrong answer always counts. Provisional.
  */
-export const NO_ANSWER_REFUSALS: ReadonlySet<RunRefusalCode> = new Set<RunRefusalCode>(['provider-silent'])
+export const NO_ANSWER_REFUSALS: ReadonlySet<string> = new Set<string>(['provider-silent'] satisfies RunRefusalCode[])
 
 /** `started` until the try is over; then `installed`, `present` (the profile already held every integration the site adds, so nothing was added), `cancelled` (the install was asked to stop), or `refused-<code>` for the first reason it gave. */
 export type PreinstallOutcome = 'started' | 'installed' | 'present' | 'cancelled' | `refused-${string}`
