@@ -4,11 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { integrationPrincipal, parsePrincipal } from '../../../broker/policy/principal.js'
+import { checkId } from '../../../loader/manifest/integration-values.js'
+import { readIntegrations } from '../../../loader/manifest/integrations.js'
+import { SAMPLES } from '../../../loader/manifest/tests/integration-samples.js'
 import { partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { createCodeFilesForgetter } from '../code-files-forget.js'
 import { CodePartitions, originOfKeeper } from '../code-partitions.js'
+import { nestedSpacePrincipal } from '../nested-space.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import { ListeningGate } from '../listening-gate.js'
 import { createVerifierRequests } from '../verifier-requests.js'
@@ -175,5 +179,26 @@ describe('a pair the browser cannot name', () => {
     const { space } = setup()
     expect(() => space({ principal: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', through: X })).toThrow()
     expect(() => space({ principal: `https://${'a'.repeat(190)}.example`, through: X })).toThrow()
+  })
+})
+
+describe('the declaration id of a pair', () => {
+  const pairIds = (): string[] => [[SITE, X, 0], [SITE, Y, 0], [SITE, X, 7], [OTHER_SITE, X, 0], [X, Y, 3]].map(([owner, through, generation]) => {
+    const parsed = parsePrincipal(nestedSpacePrincipal(owner as string, through as string, generation as number))
+    return parsed?.kind === 'integration' ? parsed.declarationId : ''
+  })
+
+  it('is one the principal grammar admits and no manifest can declare, so no integration ever acts under a pair\'s principal', () => {
+    for (const id of pairIds()) {
+      expect(id).not.toBe('')
+      expect(integrationPrincipal('https://app.example', id)).not.toBeNull()
+      // Whatever the id length limit is: every prefix that still holds the underscore is refused by the character alone.
+      for (let length = 2; length <= id.length; length++) expect(() => { checkId(id.slice(0, length), 'integrations[0].id') }).toThrow()
+      for (const pinned of [false, true]) {
+        const read = readIntegrations({ integrations: [{ ...SAMPLES.crypto, id }] }, pinned)
+        expect(read.integrations ?? []).toEqual([])
+        expect(read.ignored).toHaveLength(1)
+      }
+    }
   })
 })
