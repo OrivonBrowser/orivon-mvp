@@ -32,7 +32,7 @@ import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
 import type { CanonicalOf } from './scheme-endpoint.js'
 import { entityTagOf, notModifiedHeaders, withAnswerHeaders } from './answer-headers.js'
-import type { ErrorPage, SourceOffer } from './error-pages.js'
+import type { ErrorPage, PageFacts, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
@@ -149,8 +149,8 @@ function pageFetcher (claim: SchemeClaim | undefined, source: string | undefined
   return source === undefined ? 'Orivon' : rowNameOf(source, installed)
 }
 
-/** `servedRoot` is the root the name resolved to, when the failure was reached after it, and `checkedBy` the row of the reader whose word checked it (`errorPageHeaders` says what a page does with them). */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by'], installed?: InstalledRows, checkedBy?: string): void {
+/** `servedRoot` is the root the name resolved to, when the failure was reached after it, and `readFacts` how that root was checked, for a read made for a page (`errorPageHeaders` says what a page does with them). */
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by'], installed?: InstalledRows, readFacts?: Pick<PageFacts, 'checkedBy' | 'loadedUnder'>): void {
   if (error instanceof OpensOnlyFrom) {
     const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
     res.writeHead(status, errorPageHeaders('opens-only')).end(html)
@@ -165,7 +165,7 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   if (said !== undefined && says === undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
   const page: ErrorPage = error instanceof NoIntegrationNow ? 'no-integration' : error instanceof SourceHeld ? (error.node === undefined ? 'held' : error.resolver === true ? 'held-resolver' : 'held-node') : failure
   const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed)
-  res.writeHead(status, errorPageHeaders(page, { sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot }), ...(checkedBy === undefined ? {} : { checkedBy }) })).end(html)
+  res.writeHead(status, errorPageHeaders(page, { sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot, ...readFacts }) })).end(html)
 }
 
 /**
@@ -303,6 +303,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   let root: string | undefined
   /** The row of the installed reader whose word is the only check of the site's bytes. */
   let checkedBy: string | undefined
+  /** How the root was loaded, in the word the answers that serve its files carry: a 404 for a path it lacks says it to a read made for a page. */
+  let loadedUnderWord: string | undefined
   /** The row the person's order asks about after the one that served this site, for the content it served: offered when the page cannot be read. */
   let askAfter: string | undefined
   let loading: LoadProgress | undefined
@@ -345,7 +347,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // when a file of that document came from a mount nothing checked.
     // The reader is named only to a read the main process made for a page: a page's own request, which a same-origin `fetch()` can make, is never told which reader the person installed and placed first.
     const readerNamed = req.headers[FETCH_READ_HEADER] === '1' ? checkedBy : undefined
-    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: wordCounts ? loadedUnderOf(site) : 'unchecked-https', ...(readerNamed === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(readerNamed) }) }
+    loadedUnderWord = wordCounts ? loadedUnderOf(site) : 'unchecked-https'
+    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderWord, ...(readerNamed === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(readerNamed) }) }
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one. No page an integration serves for a scheme registers one: it would outlive the mount it was read under.
     const checks = site.servedFrom?.checks
     if (req.headers[SERVICE_WORKER_HEADER] === 'script' && (integration !== undefined || !wordCounts || checks === 'unchecked' || checks === 'unprotected')) {
@@ -463,7 +466,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), req.headers[FETCH_READ_HEADER] === '1' ? checkedBy : undefined)
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), req.headers[FETCH_READ_HEADER] === '1' ? { ...(checkedBy === undefined ? {} : { checkedBy }), ...(loadedUnderWord === undefined ? {} : { loadedUnder: loadedUnderWord }) } : undefined)
     }
   } finally {
     const unsent = failed || res.statusCode >= 400

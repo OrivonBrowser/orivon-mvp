@@ -69,7 +69,8 @@ export function readAnswer (head: AnswerHead, decision: NameDecision | undefined
   if (page === 'not-found' && !foundContent) return { kind: 'refused', code: 'unavailable', platformCode: 'not-found' }
   if (page !== null && page !== 'not-found') return { kind: 'refused', code: 'unavailable', ...(PAGE_KIND.test(page) ? { platformCode: page } : {}) }
   const reader = trusted ? readerOf(head.headers) : undefined
-  const checked = trusted && reader !== null && (page === 'not-found' || head.headers.get(LOADED_UNDER_HEADER) === LOADED_CHECKED)
+  // The verifier's 404 for a path the found content lacks says how that content was loaded, as the answers that serve its files do: it is checked only as they are.
+  const checked = trusted && reader !== null && head.headers.get(LOADED_UNDER_HEADER) === LOADED_CHECKED
   return {
     kind: 'response',
     status: head.status,

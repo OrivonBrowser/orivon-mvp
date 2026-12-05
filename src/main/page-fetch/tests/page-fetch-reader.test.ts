@@ -72,11 +72,21 @@ describe('orivon.fetch and the rating of the reader whose word checked the bytes
 
   it('holds the 404 for a path the content lacks to the same rating, since the reader vouched for the root', async () => {
     const providers = rated()
-    const gone = (): Response => new Response('gone', { status: 404, headers: errorPageHeaders('not-found', { servedRoot: CID, checkedBy: READER }) })
+    const gone = (): Response => new Response('gone', { status: 404, headers: errorPageHeaders('not-found', { servedRoot: CID, checkedBy: READER, loadedUnder: 'checked' }) })
     const web = world(gone, { readerCounts: providers.readerCounts })
     expect((await web.pageFetch({ input: 'vitalik.eth/missing' })).head).toMatchObject({ status: 404, checked: true })
     providers.rating = { level: 1, by: 'a provider' }
     expect((await web.pageFetch({ input: 'vitalik.eth/missing' })).head).toMatchObject({ status: 404, checked: false })
+  })
+
+  it('does not call the 404 of a reader the verifier already drops checked: the host names no reader for a word that does not count, and says so on the page', async () => {
+    const providers = rated()
+    providers.rating = { level: 1, by: 'a provider' }
+    // What the host sends when its own question about the reader was answered Level 1: the root, no reader, and the word the 200s of that mount carry.
+    const gone = (): Response => new Response('gone', { status: 404, headers: errorPageHeaders('not-found', { servedRoot: CID, loadedUnder: 'unchecked-https' }) })
+    const result = await world(gone, { readerCounts: providers.readerCounts }).pageFetch({ input: 'vitalik.eth/missing' })
+    expect(result.head).toMatchObject({ status: 404, checked: false })
+    expect(providers.asked).toEqual([])
   })
 
   it('asks no one about bytes Orivon hashed itself, and about no answer the front did not decide content', async () => {
