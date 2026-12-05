@@ -6,6 +6,9 @@
 //   - after the restart the packet's row is not in the registry, the packet is tried again (here it cannot be added: no name answers for its site), `https://shop.fixturens/` shows the page of an unavailable
 //     site that says the resolver is not added, with the reason and that nothing was looked up in DNS, and Name resolution lists the resolver's row above Orivon's, with Try again where it is offered.
 //
+// A new list of accepted declarations (grants.json) keeps the packet's row and drops what the person accepted for it: the namespace stays closed while the file cannot be used, and afterwards a name under it is
+// asked of the packet's row, which cannot answer, so the tab shows the verifier's page of an unavailable site and never the engine's net error (no DNS lookup).
+//
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-new-list-closed-namespace.test.ts
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -32,6 +35,7 @@ const TRY_AGAIN = /^Try adding .* again/
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 6 + DEFAULT_ACTION_TIMEOUT_MS * 30 + APP_CLOSE_RACE_MS * 4 + 300_000
 /** What another version of Orivon wrote: a list of a version this build does not read. */
 const NEWER_INSTALLED = JSON.stringify({ version: 2, entries: [] })
+const NEWER_GRANTS = JSON.stringify({ version: 2, grants: [] })
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -110,6 +114,55 @@ it('a new list keeps the namespace of a listed resolver closed until the resolve
     expect(await rows.nth(0).getByRole('button', { name: TRY_AGAIN }).count(), `${saw}: ${words}`).toBe(offersTryAgain ? 1 : 0)
     expect(await rows.nth(1).locator('.row-name').textContent()).toBe('Orivon')
     expect((await rows.nth(1).locator('.row-pending').textContent()) ?? '').toContain('never looked up in DNS')
+  } finally {
+    if (app !== undefined) await closeElectron(app)
+    await rig.close()
+    listing.dispose()
+  }
+}, TEST_TIMEOUT_MS)
+
+it('a new list of accepted declarations keeps the namespace of an added resolver off DNS: closed while the file cannot be used, and asked of the packet\'s row, which cannot answer, afterwards', async () => {
+  const v1 = await withDeclaredTree(fixturensResolverFiles({ appId: `orivon.${PACKET}` })) as Record<string, string>
+  const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'owner', owner: OWNER }, PACKET)])
+  const rig = await startRig({ v1, page: pageOf('new list of grants') }, {})
+  let app: ElectronApplication | undefined
+  try {
+    // First start: the packet is added, its row is in the list and the record says so.
+    app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: OWNER }, env: listing.env })
+    const userData = profileOf(app)
+    expect(await waitFor(() => recordedOutcome(userData, ORIGIN) === 'installed', 120_000), String(recordedOutcome(userData, ORIGIN))).toBe(true)
+    expect(siteRows(userData, ORIGIN).length, 'the packet has its row').toBeGreaterThan(0)
+    await closeElectron(app, { keepProfile: true })
+    app = undefined
+
+    // Another version's list of accepted declarations takes the place of the one this build wrote.
+    writeFileSync(join(integrationsFolder(userData), 'grants.json'), NEWER_GRANTS)
+
+    // Second start: the file cannot be used, so the namespace is closed, and the person starts a new list with the two presses.
+    app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: OWNER }, reuse: userData, env: listing.env })
+    expect(await closedWords(app, 'a list of accepted declarations that cannot be used'), 'a list of accepted declarations that cannot be used').toContain('Nothing was looked up in DNS')
+    const health = await openIntegrations(app, findChrome(app), '/health')
+    const line = health.locator('.blocked-file[data-file="grants.json"]')
+    expect(await waitFor(async () => await line.isVisible())).toBe(true)
+    await line.getByRole('button', { name: /^Start with a new list…/ }).click()
+    const confirm = line.getByRole('button', { name: /^Start with a new list:/ })
+    await confirm.waitFor()
+    await health.waitForTimeout(ARM_MIN_MS + 100)
+    await confirm.click()
+    expect(await waitFor(async () => (await line.locator('.blocked-file-moved').count()) === 1)).toBe(true)
+    const names = readdirSync(integrationsFolder(userData))
+    expect(names.some((name) => /^grants\.json\.set-aside-\d{8}T\d{6}Z$/.test(name)), names.join()).toBe(true)
+    expect(existsSync(join(integrationsFolder(userData), 'preinstalled-sites.json')), 'only the list of installed integrations takes the record of the packets with it').toBe(true)
+    await closeElectron(app, { keepProfile: true })
+    app = undefined
+
+    // Third start: the file can be used and holds nothing. The packet's row is still there and the record still says it was added, so a name under its namespace is asked of the row, which has nothing accepted to answer with:
+    // the tab shows the verifier's page of an unavailable site, never the engine's net error that a lookup in DNS would end in.
+    app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: OWNER }, reuse: userData, env: listing.env })
+    expect(siteRows(userData, ORIGIN).length, 'the packet keeps its row').toBeGreaterThan(0)
+    expect(String(recordedOutcome(userData, ORIGIN)), 'and the record still says it was added').toMatch(/^(installed|present)$/)
+    const text = await closedWords(app, 'the packet\'s row cannot answer')
+    expect(text).not.toMatch(/ERR_NAME_NOT_RESOLVED|can.t be reached/i)
   } finally {
     if (app !== undefined) await closeElectron(app)
     await rig.close()
