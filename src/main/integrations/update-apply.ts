@@ -22,6 +22,7 @@ import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js
 import type { IntegrationsService } from './integrations-service.js'
 import { movesKeptBundle } from './kept-bundle.js'
 import { reportLeftOff } from './left-off-uses.js'
+import type { LeftOffUse } from './left-off-uses.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { plannedUses } from './planned-uses.js'
@@ -43,7 +44,7 @@ export interface ApplyDeps extends CheckDeps {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
-  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'revokePrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
   /** The grant ledger the capability kinds of an integration are held in, under its principal. */
   readonly broker: PrincipalBroker
   readonly now: () => number
@@ -96,11 +97,17 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     version,
     // What the ledger holds for a kind, and the row that asks again for a declaration that holds keys, are not the record's.
     grants: typeChanged ? keptInRecord(given?.grants ?? []) : withoutDroppedGateways(withoutDroppedBrowserCalls(mergedGrants(held.grants, keptInRecord(given?.grants ?? [])), next.grants), next.declaration),
-    uses: typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? []),
+    // A use the new declaration leaves off is not held, whatever the record held of it before: the report and the question say it is off.
+    uses: (typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? [])).filter((use) => !next.leftOff.some((left) => left.code === use.code)),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
     ...(report === undefined ? {} : { conformance: { ...report, at } }),
     ...(pins === undefined ? {} : { listPins: pins })
   }
+}
+
+/** Takes from the broker the groups `held` records of each use `leftOff` names: they go from it as they go from the record, and the answer given is only for the uses that stay. */
+function revokeLeftOff (use: Pick<BrokerUseMethods, 'revokePrincipal'>, principal: Principal, held: IntegrationGrant | undefined, leftOff: readonly LeftOffUse[]): void {
+  for (const left of leftOff) for (const group of held?.uses.find((each) => each.code === left.code)?.groups ?? []) use.revokePrincipal(principal, left.code, group)
 }
 
 /** The code of a standard the integration defined that the new declaration no longer defines under that code, or undefined. */
@@ -313,6 +320,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       if (record === undefined) continue
       written.push(item)
       if (item.kind === 'type-changed') deps.use.forgetPrincipal(item.principal)
+      revokeLeftOff(deps.use, item.principal, before.find((candidate) => candidate.principal === item.principal), item.next?.leftOff ?? [])
       if (given !== undefined && item.next !== undefined) deps.use.grantPrincipal(item.principal, offered(item.uses, origin), answerOf(given), { askedAtInstall: true })
       // The capability kinds: the new declaration is registered only now, after the answer, and a kind asked about again is granted as it was accepted.
       if (item.next !== undefined) {

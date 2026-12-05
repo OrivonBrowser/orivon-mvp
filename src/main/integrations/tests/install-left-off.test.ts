@@ -142,6 +142,23 @@ describe('an update that adds the signing and the broadcast as optional', () => 
     expect(made.integrations.entries().find((entry) => entry.id === ID)?.declaration?.uses?.map((each) => each.code)).toEqual([READ, KEYS, SEND])
   })
 
+  it('takes away a use the integration held that it now reports as left off, with the one it adds', async () => {
+    const { made, run, up } = site(resolverOf(undefined, { entry: 'resolver.html', uses: [use(READ, false), use(KEYS, true)] }) as Integration)
+    expect(await run()).toMatchObject({ outcome: 'installed' })
+    expect(recordCodes(made)).toEqual([READ, KEYS])
+    expect(granted(made, KEYS).length).toBeGreaterThan(0)
+    made.asked.length = 0
+
+    made.serve({ version: '2.0.0', integrations: [resolver(true)], files: FILES })
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(made.asked[0]?.facts).toEqual(expect.arrayContaining([KEYS_WORDS, SEND_WORDS]))
+    expect(recordCodes(made)).toEqual([READ])
+    expect(granted(made, KEYS)).toEqual([])
+    expect(granted(made, SEND)).toEqual([])
+    expect(() => made.use.authorizePrincipal(PRINCIPAL, KEYS, 'signTransaction', [])).toThrow(/denied|not granted/i)
+    expect(made.use.handleForPrincipal(PRINCIPAL, KEYS, { provided: true })).toBeNull()
+  })
+
   it('is refused as before when the pair it adds is required', async () => {
     const { made, run, up } = site(READS_ONLY())
     expect(await run()).toMatchObject({ outcome: 'installed' })
