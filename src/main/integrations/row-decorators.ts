@@ -1,6 +1,7 @@
 // What the domain adds to the list `pageList` built, once it knows more than the registry holds: a Web3 Score provider's block list, a Crypto's
 // verified mark, and the folder an unpacked integration was loaded from.
 import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
 import type { PageList, PageRow } from './page-rows.js'
