@@ -1,5 +1,6 @@
 // The rules the router keeps for a function whose call or answer the shape language cannot judge: a coin type refused before any provider is asked, one provider
-// that answers, and an answer rewritten to its canonical text. One entry per `module.function`. Plain TypeScript; the router asks, nothing here asks a provider.
+// that answers, an answer rewritten to its canonical text, and the namespace a keyed call routes by. One entry per `module.function`. Plain TypeScript; the router asks, nothing here asks a provider.
+import { domainToASCII } from 'node:url'
 import { isPayableCoinType, recipientText } from '../../protocols/resolution/coin-types.js'
 import { withoutCcipRead } from '../integration-host/channel-ccip.js'
 import { noteRefusedCall } from './answer-form-notes.js'
@@ -38,6 +39,13 @@ export function refusedArguments (moduleCode: string, fn: string, args: readonly
   const reason = rulesOf(moduleCode, fn)?.gate?.(args) ?? null
   if (reason !== null) noteRefusedCall(moduleCode, fn, 'argument-form')
   return reason
+}
+
+/** The last label of a name in lower case with a dot before it, or null when the name has none (empty, only dots) or the label cannot be one. */
+export function namespaceOf (name: string): string | null {
+  const bare = name.endsWith('.') ? name.slice(0, -1) : name
+  const label = domainToASCII(bare.slice(bare.lastIndexOf('.') + 1).toLowerCase())
+  return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
 /** Whether the first provider of the call's key answers `fn` alone. */
