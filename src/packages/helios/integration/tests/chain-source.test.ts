@@ -101,6 +101,48 @@ describe('the source of one network in the page', () => {
     await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
   })
 
+  it('asks the beacon servers once per back-off when no checkpoint is recent and they are all down, however often a page asks', async () => {
+    const { start, started } = standIn()
+    let asked = 0
+    const fetch = async (): Promise<Response> => { asked += 1; throw new TypeError('no beacon server answers') }
+    let clock = (SHIPPED.timestamp + 365 * 24 * 3600) * 1000
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => clock, start })
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    const firstRound = asked
+    expect(firstRound).toBeGreaterThan(0)
+    // A page that polls every second for a minute, inside the wait after the first failure, sends nothing more.
+    for (let second = 0; second < 60; second += 1) {
+      clock += 1000
+      await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    }
+    expect(asked).toBe(firstRound)
+    // The wait over, one more round, and again none until the next wait.
+    clock += FIRST_BACKOFF_MS
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    expect(asked).toBe(firstRound * 2)
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    expect(asked).toBe(firstRound * 2)
+    expect(started).toEqual([])
+  })
+
+  it('asks the servers the person just chose at once, whatever wait the servers before them left', async () => {
+    const { start, started } = standIn()
+    const asked: string[] = []
+    const fetch = async (url: string): Promise<Response> => { asked.push(url); throw new TypeError('no beacon server answers') }
+    const clock = (SHIPPED.timestamp + 365 * 24 * 3600) * 1000
+    let settings: ServerSettings = { choice: 'orivon', rpcs: '', beacon: '', pending: [] }
+    const source = createChainSource({ network: 'mainnet', fetch, store: storedCheckpoints(memory()), now: () => clock, start, servers: async () => effectiveServers(settings, DEFAULT_ENDPOINTS) })
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    const before = asked.length
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    expect(asked.length).toBe(before)
+    settings = { choice: 'custom', rpcs: 'https://rpc.example.com/key', beacon: 'https://beacon.example.com', pending: [] }
+    await expect(source.provider.request({ method: 'eth_blockNumber' })).rejects.toThrow(/checkpoint/)
+    expect(asked.length).toBeGreaterThan(before)
+    expect(asked.slice(before).every((url) => url.startsWith('https://beacon.example.com'))).toBe(true)
+    expect(started).toEqual([])
+  })
+
   it('starts a test network\'s client for its own network, from a fresh checkpoint asked of the beacon servers and the release\'s when they cannot be reached', async () => {
     const { start, started } = standIn()
     const source = createChainSource({ network: 'sepolia', fetch: never, store: storedCheckpoints(memory()), now: () => ((sepoliaShipped as { timestamp: number }).timestamp + 3600) * 1000, start })

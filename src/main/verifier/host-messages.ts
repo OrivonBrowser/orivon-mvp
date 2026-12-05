@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_ETH_PROVIDERS, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, EthTestNetwork, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
@@ -46,6 +46,9 @@ export function isAnsweredBy (value: unknown): value is AnsweredBy {
     (value['id'] === HELIOS.id || !isBuiltinSourceName(value['provider']))
 }
 
+/** The handles main gave the providers a resolver's own reads went through: none past a list's worth, each in the form main gives one. */
+const isNodeHandles = (value: unknown): boolean => Array.isArray(value) && value.length <= MAX_ETH_PROVIDERS && value.every((handle) => typeof handle === 'string' && ETH_HANDLE_PATTERN.test(handle))
+
 function isProvenance (value: unknown): value is Provenance {
   if (!isRecord(value)) return false
   switch (value.via) {
@@ -54,7 +57,7 @@ function isProvenance (value: unknown): value is Provenance {
     case 'address': return true
     case 'fixture': return true
     // A record an installed resolver said, as proven or not as it said, and under a name that does not pass for one of Orivon's own sources.
-    case 'integration': return typeof value['proven'] === 'boolean' && (value['block'] === undefined || isCount(value['block'])) && typeof value['provider'] === 'string' && isAnsweredBy({ id: value['provider'], provider: value['provider'], proven: false }) && !isBuiltinSourceName(value['provider'])
+    case 'integration': return typeof value['proven'] === 'boolean' && (value['block'] === undefined || isCount(value['block'])) && typeof value['provider'] === 'string' && isAnsweredBy({ id: value['provider'], provider: value['provider'], proven: false }) && !isBuiltinSourceName(value['provider']) && (value['provedBy'] === undefined || isNodeHandles(value['provedBy']))
     default: return false
   }
 }

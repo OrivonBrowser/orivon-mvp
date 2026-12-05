@@ -309,7 +309,7 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf })
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf, nodeRowOf: hostAsks.ethereumNodes.rowOf })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 
 const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({

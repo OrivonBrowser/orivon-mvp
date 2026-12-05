@@ -141,6 +141,15 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serversOf 
     return choose().ok ? { ok: true, checkpoint: { root: found.root, slot: slots.get(found.root) ?? 0, timestamp: found.timestamp, servers: found.fetchedFrom ?? [] } } : { ok: false, problem: 'no-bootstrap' }
   }
   const fetcher = new CheckpointFetcher({ run: attempt, now })
+  /** The servers the last renewal asked, so that the wait a failure left is not held against servers the person chose since. */
+  let askedOf: string | undefined
+  const renewed = async (): Promise<FetchOutcome> => {
+    const servers = serversOf?.() ?? SERVERS[network]
+    const asking = JSON.stringify([servers.consensusRpc, servers.checkpointBeaconApis])
+    if (askedOf !== undefined && askedOf !== asking) fetcher.reset()
+    askedOf = asking
+    return await fetcher.renew()
+  }
   const note = (root: string, timestamp: number): void => {
     const kept = store.read(network)
     if (kept === undefined || timestamp > kept.timestamp) store.write(network, { root, timestamp })
@@ -155,9 +164,9 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serversOf 
       if (startedFrom === undefined || !unserved.has(startedFrom)) return undefined
       const atHand = choose()
       if (atHand.ok) return (startedFrom = atHand.checkpoint.root)
-      const outcome = await fetcher.renew()
-      const renewed = outcome.ok ? choose() : undefined
-      return renewed?.ok === true ? (startedFrom = renewed.checkpoint.root) : undefined
+      const outcome = await renewed()
+      const chosen = outcome.ok ? choose() : undefined
+      return chosen?.ok === true ? (startedFrom = chosen.checkpoint.root) : undefined
     },
     start: async () => {
       // A test network's servers bootstrap only a checkpoint finalized minutes ago, so a fresh one is asked for first and the release's stands when it cannot be had.
@@ -167,8 +176,10 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serversOf 
       }
       const choice = choose()
       if (choice.ok) return (startedFrom = choice.checkpoint.root)
-      const fresh = network === 'mainnet' ? await fetched() : undefined
-      if (fresh !== undefined) return (startedFrom = fresh.root)
+      // The beacon servers are asked through the fetcher: once at a time and not again within the wait after a failure, however often a page asks.
+      const outcome = network === 'mainnet' ? await renewed() : undefined
+      const fresh = outcome?.ok === true ? choose() : undefined
+      if (fresh?.ok === true) return (startedFrom = fresh.checkpoint.root)
       throw new ResolutionError('unavailable', choice.problem === 'clock-behind' ? "this computer's clock is behind the chain's checkpoint" : `no recent ${chain.name} checkpoint could be had`)
     }
   }

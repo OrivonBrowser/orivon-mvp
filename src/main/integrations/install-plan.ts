@@ -32,7 +32,8 @@ import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, noPackageName, packageNameHeld, packageNamesUnreadable } from './install-refusals.js'
+import { readsAsTheBrowser } from '../../protocols/resolution/records.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes, noPackageName, packageNameHeld, packageNamesUnreadable, namedAsBrowser } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { holderOfName, liveOriginsOf } from './package-names.js'
@@ -163,6 +164,11 @@ function pageContentRefusal (declaration: Integration): Refusal | null {
   return declaration.records.some((record) => !(PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(record) && (record === 'ipfs' || record === 'bzz')) ? pageHostedContentRecords(declaration.name) : null
 }
 
+/** A declaration whose name reads as the browser's own: its name is drawn in the browser's own rows, so it would stand for Orivon there. */
+function nameRefusals (declaration: Integration): readonly Refusal[] {
+  return readsAsTheBrowser(declaration.name) ? [namedAsBrowser(declaration.name)] : []
+}
+
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
   if (integrationPrincipal(origin, declaration.id) === null || isReservedOrigin(origin) || (isUnpackedOrigin(origin) && context.unpacked !== true)) return [unsafeOrigin(origin)]
@@ -174,6 +180,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
   return [
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),
+    ...nameRefusals(declaration),
     ...governanceRefusals(declaration, origin, standards.view),
     ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
@@ -384,6 +391,7 @@ function packageOf (deps: InstallPlanDeps, read: FirstManifestApp): { readonly o
   if (!holdsName(holder, origin)) return { ok: false, refusal: packageNameHeld(name, holder ?? origin, origin) }
   const own = read.manifest.name
   const title = typeof own === 'string' && own.length > 0 ? own.slice(0, TITLE_LENGTH) : siteOf(origin)
+  if (readsAsTheBrowser(title)) return { ok: false, refusal: namedAsBrowser(title) }
   const info = read.manifest.package
   return { ok: true, package: { name, record: { origin, name, title, ...(info === undefined ? {} : { info }) } } }
 }

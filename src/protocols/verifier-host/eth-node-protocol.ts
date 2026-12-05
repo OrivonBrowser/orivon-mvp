@@ -24,6 +24,8 @@ export const MAX_CODE_CALL_ARGS = 8
 export const MAX_CODE_CALL_MS = 60_000
 /** A handle as main makes it: lower case letters and digits, so it names a node and nothing else. */
 export const ETH_HANDLE_PATTERN = /^[a-z0-9]{1,32}$/
+/** The handle no list main sent holds, which names the readers of a resolver past the most a reply may name: the evidence reads it as a node nobody rated. */
+export const UNNAMED_READER = 'nunnamed'
 
 /**
  * One Ethereum node of the person's order, as the host is told of it. `helios` is the light client the host runs itself, wherever it
@@ -47,8 +49,12 @@ export interface EthProvidersMessage { readonly type: 'eth-providers', readonly 
 
 /** The answer to `code-call` `id`, or why there is none. */
 export type CodeReplyMessage =
-  /** `proven`, `block`: what the node that answered said of the answer (`StandardRouter` `proof: 'with'`): it checked this very answer, and at which block. Absent: it said nothing, or the call asked no proof. */
-  | { readonly type: 'code-reply', readonly id: number, readonly ok: true, readonly value: unknown, readonly proven?: true, readonly block?: number }
+  /**
+   * `proven`, `block`: what the node that answered said of the answer (`StandardRouter` `proof: 'with'`): it checked this very answer, and at which block. Absent: it said nothing, or the call asked no proof.
+   * `provedBy`, of a call to a name resolver: the handles main gives the providers whose answers the resolver's own reads were made through, at most `MAX_ETH_PROVIDERS` of them, one that no list main
+   * sent holds among them (`UNNAMED_READER`) standing for each provider past that. Absent: no read of the resolver went through a provider.
+   */
+  | { readonly type: 'code-reply', readonly id: number, readonly ok: true, readonly value: unknown, readonly proven?: true, readonly block?: number, readonly provedBy?: readonly string[] }
   | { readonly type: 'code-reply', readonly id: number, readonly ok: false, readonly code: CodeCallFailure }
 
 /** The lane of a `code-call` whose answer the person waits on: the load of a page they asked to open, never a frame's or a file's. Absent: any other call. */

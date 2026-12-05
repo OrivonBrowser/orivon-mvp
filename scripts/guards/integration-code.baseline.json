@@ -307,7 +307,6 @@
     "src/main/standards/models-view.ts": 12,
     "src/main/standards/rate-buckets.ts": 3,
     "src/main/standards/site-models/known-models.ts": 3,
-    "src/main/standards/standard-router.ts": 1,
     "src/main/subsystems.ts": 4,
     "src/main/wallet/address-table.ts": 7,
     "src/main/wallet/address-views.ts": 9,

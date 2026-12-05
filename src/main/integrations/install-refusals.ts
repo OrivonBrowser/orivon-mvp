@@ -27,6 +27,7 @@ export type RefusalCode =
   | 'revoked-code'
   | 'library-source'
   | 'reserved-namespace'
+  | 'browser-name'
   | 'unroutable-namespace'
   | 'reserved-scheme'
   | 'claimed-scheme'
@@ -239,6 +240,10 @@ export const badScheme = (scheme: string): Refusal =>
 /** A protocol that lists more schemes than the question that asks about them can name one by one. */
 export const tooManySchemes = (name: string, count: number, most: number): Refusal =>
   refusal('too-many-schemes', `${name} lists ${String(count)} address schemes, and an integration may list at most ${String(most)}, so that the question that asks about them can name each one.`)
+
+/** An integration or a package whose declared name reads as the browser's own: the name is drawn in the browser's own sheets, where it would stand for Orivon. */
+export const namedAsBrowser = (name: string): Refusal =>
+  refusal('browser-name', `${JSON.stringify(name)} reads as the name of Orivon itself, so no integration or package can be called that. Choose another name for it.`)
 
 export const unroutableNamespace = (namespace: string): Refusal =>
   refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)

@@ -180,6 +180,32 @@ describe('the integration install subsystem', () => {
     }
   })
 
+  it('tells the steps after a pass when the packets\' first pass ends past the start\'s wait, and again when the round that tries again ends, never before', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { afterPreinstallPass, clearAfterPassSteps } = await import('../../preinstalled/carry-inputs.js')
+    const told: string[] = []
+    afterPreinstallPass(() => { told.push('a pass ended') })
+    try {
+      const { ctx } = started(false)
+      const { startPreinstalls } = await import('../../preinstalled/start.js')
+      const { PACKETS_LAUNCH_WAIT_MS } = await import('../../preinstalled/launch.js')
+      built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
+      let finish: () => void = () => {}
+      vi.mocked(startPreinstalls).mockImplementationOnce((async () => await new Promise<[]>((resolve) => { finish = () => { resolve([]) } })) as never)
+      const launched = integrationInstallSubsystem.afterReady?.(ctx)
+      let done = false
+      launched?.then(() => { done = true }, () => undefined)
+      await vi.advanceTimersByTimeAsync(PACKETS_LAUNCH_WAIT_MS)
+      await vi.waitFor(() => { expect(done).toBe(true) })
+      expect(told).toEqual([])
+      finish()
+      await vi.waitFor(() => { expect(told).toEqual(['a pass ended', 'a pass ended']) })
+    } finally {
+      clearAfterPassSteps()
+      vi.useRealTimers()
+    }
+  })
+
   it.each([[undefined, true], ['on', true], ['off', false]])('tells the pre-install whether the extensions are added from the default profile\'s switch (%s)', async (value, expected) => {
     const { ctx } = started(false)
     const { startPreinstalls } = await import('../../preinstalled/start.js')

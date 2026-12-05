@@ -68,8 +68,21 @@ const readingsOfAll = (names: Iterable<string>): ReadonlySet<string> => new Set(
 
 const readsAs = (name: string, known: ReadonlySet<string>): boolean => comparable(name).some((reading) => known.has(reading))
 
+/** What the browser calls itself, which no installed integration or package may be called. */
+const BROWSER_NAME = 'orivon'
+
+const BROWSER = readingsOfAll([BROWSER_NAME])
+
 /** The names of the sources Orivon itself reads a record from, which no installed resolver may be shown as. */
-const BUILTIN_SOURCES = readingsOfAll(['helios', 'orivon', 'orivonsensresolver', 'ens', 'dns', 'theaddress', 'fixture', 'testfixture'])
+const BUILTIN_SOURCES = readingsOfAll(['helios', BROWSER_NAME, 'orivonsensresolver', 'ens', 'dns', 'theaddress', 'fixture', 'testfixture'])
+
+/**
+ * Whether `name` reads as the browser's own, whatever its case and spelling, or the letters of another script that draw the same (`isBuiltinSourceName`'s reading of a name). An
+ * integration or package so named is refused at its install: its name is drawn in the browser's own rows and sheets.
+ */
+export function readsAsTheBrowser (name: string): boolean {
+  return readsAs(name, BROWSER)
+}
 
 /** Whether `name` would read as one of the sources Orivon itself reads records from, in "As <name> said, not proven". */
 export function isBuiltinSourceName (name: string): boolean {
@@ -134,8 +147,11 @@ export type Provenance =
   | { readonly via: 'address' }
   /** A test build's fixed name, never compiled into an ordinary build. `proven`: the fixture stands for a chain that proved what it holds, as a fixture that names an owner does. */
   | { readonly via: 'fixture', readonly proven?: boolean }
-  /** Said by an installed name resolver: `provider` is the name its registry row gives it, never a word of its reply. `proven` and `block` are its word, believed as it gave them, and the level shown beside what it served is what the person judges it by. */
-  | { readonly via: 'integration', readonly provider: string, readonly proven: boolean, readonly block?: number }
+  /**
+   * Said by an installed name resolver: `provider` is the name its registry row gives it, never a word of its reply. `proven` and `block` are its word, believed as it gave them, and the level shown beside what it
+   * served is what the person judges it by. `provedBy`: the handles main gave the providers the resolver's own reads were answered through, which main named and the resolver did not, so the page can be held to what they are rated at.
+   */
+  | { readonly via: 'integration', readonly provider: string, readonly proven: boolean, readonly block?: number, readonly provedBy?: readonly string[] }
 
 /**
  * The name of the Ethereum node or the installed name resolver that said where a record points without proving it, when it came from one. A record read from DNS,

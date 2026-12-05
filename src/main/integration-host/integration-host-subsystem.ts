@@ -200,7 +200,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   hostContents = contents
                   // A page host is given `secrets`, answered for the integration it runs for and from its main frame only; a component's document runs no page script and has none.
                   if (spec.component === undefined) {
-                    const hostSecrets = createHostSecrets({ mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), door: secretsDoor(spec.principal, () => ctx.broker, limiter, () => runsNow(spec.principal)) })
+                    const hostSecrets = createHostSecrets({ mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), door: secretsDoor(spec.principal, () => ctx.broker, limiter, () => runsNow(spec.principal), spec.route) })
                     contents.ipc.handle(INTEGRATION_HOST_SECRETS_CHANNEL, async (event, envelope) => await hostSecrets.handle(event, envelope))
                   }
                   if (!spec.egress) return

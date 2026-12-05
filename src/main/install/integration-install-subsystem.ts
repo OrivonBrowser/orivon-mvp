@@ -27,6 +27,7 @@ import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
 import { createHolds } from '../preinstalled/holds.js'
 import { PACKETS_LAUNCH_WAIT_MS, RETRY_WAITS_MS, createQuitNotice, settledWithin } from '../preinstalled/launch.js'
+import { preinstallPassEnded } from '../preinstalled/carry-inputs.js'
 import { noteClosed, resolverPacketsOf } from '../preinstalled/pending.js'
 import { registryOf } from '../preinstalled/pending-seed.js'
 import { switchOffNamed } from '../preinstalled/rows-off.js'
@@ -208,7 +209,14 @@ export const integrationInstallSubsystem: Subsystem = {
     const marked = markPending()
     markStartup('packetsStart')
     // A test build can have a package's rows added off: they are switched as soon as the pass that added the packet ends, before the first window when it ends in time.
-    const switchOff = (results: readonly PreinstallResult[]): void => { switchOffNamed(results, listed.packets, integrations) }
+    // The same end of a pass runs the earlier switch's carry again (a packet added after the start's wait has its rows only now), whatever the switch above did.
+    const switchOff = (results: readonly PreinstallResult[]): void => {
+      try {
+        switchOffNamed(results, listed.packets, integrations)
+      } finally {
+        preinstallPassEnded()
+      }
+    }
     const packets = startPreinstalls(preinstallOf(listed.packets)).catch((error: unknown) => {
       console.error('[preinstalled] the packages this browser carries were not added:', error)
       return []

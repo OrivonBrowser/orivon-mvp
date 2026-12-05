@@ -107,6 +107,8 @@ const SPECS = {
   'updates.check': { kind: 'bool', default: true },
   // Whether `.eth` names are proven by a light client that runs on this computer. Applied at once.
   'web3.lightClient': { kind: 'bool', default: true },
+  // Whether the earlier switch above was carried into the rows of the packages that took over the light clients' other half: set once their rows were switched off, so a row the person turns on later is not switched off at the next start.
+  'web3.lightClientCarried': { kind: 'bool', default: false },
   // Whether the light client asks Orivon's servers, or the ones named below: those replace Orivon's for the field they fill and are never added to them, and Orivon's are not asked when they fail. Applied at once.
   'web3.ethServers': { kind: 'enum', options: ['orivon', 'custom'], default: 'orivon', labels: { orivon: "Orivon's servers", custom: 'Your own servers' } },
   // The person's Ethereum servers, one address a line, asked in order, read only while the choice above is 'custom'; empty keeps Orivon's. An address may hold a key: the value is never logged or reported, and is shown masked.

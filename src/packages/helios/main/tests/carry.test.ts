@@ -9,7 +9,7 @@ import { HELIOS_PACKET, carryHeliosSwitch, lendHeliosSettings } from '../index.j
 import type { HeliosInputs } from '../index.js'
 import type { EarlierKey, SwitchRow } from '../carry.js'
 
-const DEFAULTS: Record<EarlierKey, string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.lightClient': true }
+const DEFAULTS: Record<EarlierKey, string | boolean> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.lightClient': true, 'web3.lightClientCarried': false }
 const ORIGIN = originOf(HELIOS_PACKET)
 const PRINCIPAL = integrationPrincipal(ORIGIN, HELIOS_DECLARATION_ID) as string
 
@@ -25,21 +25,22 @@ function installHeliosPackage (inputs: HeliosInputs): void {
 
 const ROW: SwitchRow = { id: `${ORIGIN}#helios`, key: 'ETH_NET_0_1', origin: ORIGIN, builtIn: false }
 
-function install (held: Partial<Record<EarlierKey, string | boolean>> = {}, isPrivate = false, rows: readonly SwitchRow[] = [ROW]): { readonly values: Record<EarlierKey, string | boolean>, readonly said: string[], readonly refused: string[], readonly resets: EarlierKey[], readonly switched: string[] } {
+function install (held: Partial<Record<EarlierKey, string | boolean>> = {}, isPrivate = false, rows: readonly SwitchRow[] = [ROW], loaded = true): { readonly values: Record<EarlierKey, string | boolean>, readonly said: string[], readonly refused: string[], readonly resets: EarlierKey[], readonly sets: EarlierKey[], readonly switched: string[] } {
   const values = { ...DEFAULTS, ...held }
   const said: string[] = []
   const refused: string[] = []
   const resets: EarlierKey[] = []
+  const sets: EarlierKey[] = []
   const switched: string[] = []
   installHeliosPackage({
     isPrivate,
-    settings: { get: (key) => values[key], reset: (key) => { resets.push(key); values[key] = DEFAULTS[key] } },
+    settings: { get: (key) => values[key], reset: (key) => { resets.push(key); values[key] = DEFAULTS[key] }, set: (key, value) => { sets.push(key); values[key] = value }, loaded: () => loaded },
     say: (line) => { said.push(line) },
     refuse: (why) => { refused.push(why) },
     rows: () => rows,
     switchOff: (row) => { switched.push(row.id); return true }
   })
-  return { values, said, refused, resets, switched }
+  return { values, said, refused, resets, sets, switched }
 }
 
 const makerOf = (): OfferMaker => hostOfferOf(PRINCIPAL) as OfferMaker
@@ -138,30 +139,45 @@ describe('the earlier server settings, lent to the package\'s page', () => {
 })
 
 describe('the earlier switch', () => {
-  it('switches the package\'s rows off when the earlier switch was off, and then forgets the switch', () => {
-    const { values, said, resets, switched } = install({ 'web3.lightClient': false })
+  it('switches the package\'s rows off when the earlier switch was off, keeps the switch as it was (core\'s client of Gnosis Chain reads it) and records the carry', () => {
+    const { values, said, resets, sets, switched } = install({ 'web3.lightClient': false })
     expect(switched).toEqual([ROW.id])
-    expect(resets).toEqual(['web3.lightClient'])
-    expect(values['web3.lightClient']).toBe(true)
+    expect(resets).toEqual([])
+    expect(sets).toEqual(['web3.lightClientCarried'])
+    expect(values['web3.lightClient']).toBe(false)
+    expect(values['web3.lightClientCarried']).toBe(true)
     expect(said).toEqual(['[orivon][helios] the earlier switch was carried: the package starts off'])
   })
 
   it('leaves the rows on when the earlier switch was on', () => {
-    const { switched, resets } = install()
+    const { switched, resets, sets } = install()
     expect(switched).toEqual([])
     expect(resets).toEqual([])
+    expect(sets).toEqual([])
   })
 
-  it('keeps the earlier switch while the package has no row yet, so the next start carries it', () => {
-    const { switched, resets, values } = install({ 'web3.lightClient': false }, false, [{ ...ROW, origin: 'https://other.example' }, { ...ROW, builtIn: true }])
+  it('does not carry a switch it already carried', () => {
+    const { switched, sets } = install({ 'web3.lightClient': false, 'web3.lightClientCarried': true })
     expect(switched).toEqual([])
-    expect(resets).toEqual([])
+    expect(sets).toEqual([])
+  })
+
+  it('carries nothing, and records nothing, before the settings file is read: every setting then reads as its default, which holds the earlier switch\'s "off" back from the rows', () => {
+    const before = install({ 'web3.lightClient': false }, false, [ROW], false)
+    expect(before.switched).toEqual([])
+    expect(before.sets).toEqual([])
+  })
+
+  it('records no carry while the package has no row yet, so the next start carries it', () => {
+    const { switched, sets, values } = install({ 'web3.lightClient': false }, false, [{ ...ROW, origin: 'https://other.example' }, { ...ROW, builtIn: true }])
+    expect(switched).toEqual([])
+    expect(sets).toEqual([])
     expect(values['web3.lightClient']).toBe(false)
   })
 
-  it('keeps the earlier switch when the registry refuses a row', () => {
-    const resets: string[] = []
-    installHeliosPackage({ isPrivate: false, settings: { get: (key) => key === 'web3.lightClient' ? false : DEFAULTS[key], reset: (key) => { resets.push(key) } }, say: () => {}, refuse: () => {}, rows: () => [ROW], switchOff: () => false })
-    expect(resets).toEqual([])
+  it('records no carry when the registry refuses a row', () => {
+    const sets: string[] = []
+    installHeliosPackage({ isPrivate: false, settings: { get: (key) => key === 'web3.lightClient' ? false : DEFAULTS[key], reset: () => {}, set: (key) => { sets.push(key) }, loaded: () => true }, say: () => {}, refuse: () => {}, rows: () => [ROW], switchOff: () => false })
+    expect(sets).toEqual([])
   })
 })

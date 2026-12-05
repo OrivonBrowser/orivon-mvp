@@ -61,6 +61,12 @@ export type CallTunnel = string
  */
 export type ChainLines = (detail: string, fraction?: number) => void
 
+/**
+ * Told the provider that answered a read made inside a chain with proof asked (`UseOptions.proof`), whether or not it proved the answer, by the id the router knows it under. Main
+ * hands it to the first call of a chain that must be held to what the providers its reads went through are rated at; the router calls it and never reads it.
+ */
+export type ReadThrough = (provider: string) => void
+
 export interface CallContext {
   readonly caller: Principal
   /** Whom the chain serves ("the load of bisq.eth"), kept for the status line and the integration's page. */
@@ -87,6 +93,8 @@ export interface CallContext {
    * they are; a provider answering a call made inside it says them under its own name (`nestedLines`), so the step never shows one provider's words as another's.
    */
   readonly lines?: ChainLines
+  /** Set by main on the first call of a chain whose asker wants the providers its reads were answered through, and carried by each call made inside it. */
+  readonly readThrough?: ReadThrough
   /**
    * Set by main on the one call of a chain that asks an integration to `canonical` or `mount` an address for a "Load sites from" row, and on no call made inside it: the row the
    * call serves, as the integration is told it (`IntegrationCallContext.row`).
@@ -137,6 +145,7 @@ export function nested (parent: CallContext, caller: Principal, now: number, hop
       ...(parent.lane === undefined ? {} : { lane: parent.lane }),
       ...(parent.tunnel === undefined ? {} : { tunnel: parent.tunnel }),
       ...(parent.lines === undefined ? {} : { lines: parent.lines }),
+      ...(parent.readThrough === undefined ? {} : { readThrough: parent.readThrough }),
       ...(parent.names === undefined ? {} : { names: parent.names }),
       depth: parent.depth + 1,
       deadlineAt

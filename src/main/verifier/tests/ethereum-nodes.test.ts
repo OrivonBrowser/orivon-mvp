@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { EthProviderEntry } from '../../../protocols/verifier-host/protocol.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
-import { createEthereumNodes, ethNodeStateFrom } from '../ethereum-nodes.js'
+import { createEthereumNodes, ethNodeStateFrom, rowOfProvider } from '../ethereum-nodes.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 
 const provider = (id: string, name: string, change: Partial<CodeProvider> = {}): CodeProvider => ({ id, name, where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => null, ...change })
@@ -123,5 +123,32 @@ describe('the Ethereum nodes the host is told of', () => {
     expect(ethNodeStateFrom(row, health('failing'))).toBeUndefined()
     expect(ethNodeStateFrom(undefined, health('starting'))).toBeUndefined()
     expect(ethNodeStateFrom(row, undefined)).toBeUndefined()
+  })
+})
+
+describe('the registry row behind a handle', () => {
+  it('is an installed node\'s origin and declaration, the row its rating is filed under', () => {
+    const { nodes } = setup([provider('integration:https://node.example#node', 'Added node'), HELIOS])
+    const handle = (nodes.entries()?.[0] as { handle: string }).handle
+    expect(nodes.rowOf(handle)).toEqual({ row: 'https://node.example#node', name: 'Added node' })
+    expect(rowOfProvider('builtin:eth-net')).toBe('builtin:eth-net')
+  })
+
+  it('is none for a handle the last list did not give', () => {
+    const { nodes } = setup([provider('integration:https://node.example#node', 'Added node')])
+    nodes.entries()
+    expect(nodes.rowOf('nffffffffffff')).toBeUndefined()
+  })
+})
+
+describe('the handle of a provider', () => {
+  it('is the one the list gave it, and one no list gave when the provider is in none', () => {
+    const { nodes } = setup([provider('integration:https://node.example#node', 'Added node')])
+    const handle = (nodes.entries()?.[0] as { handle: string }).handle
+    expect(nodes.handleOf('integration:https://node.example#node')).toBe(handle)
+    const other = nodes.handleOf('integration:https://gone.example#node')
+    expect(other).toMatch(/^[a-z0-9]{1,32}$/)
+    expect(nodes.providerOf(other)).toBeUndefined()
+    expect(nodes.rowOf(other)).toBeUndefined()
   })
 })
