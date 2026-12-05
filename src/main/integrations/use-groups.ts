@@ -1,6 +1,6 @@
 // The groups of a code an installed integration uses, as its entry lets the person switch them. The rows are the ones the install question
 // offered, read from the installed declaration against the standards the browser holds now, and a group is turned on only where an install
-// of that declaration would still be allowed to offer it: the entry never grants more than the install question could have.
+// of that declaration would still be allowed to offer it: the entry never grants more than the install question could have. A built-in came in through no install, so its uses are judged one by one.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration } from '../../contracts/index.js'
@@ -29,11 +29,13 @@ export interface UseGroupRow {
   readonly leftOff?: string
 }
 
-/** The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. */
-export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[]): ReadonlyMap<string, readonly UseGroupRow[]> {
-  // An install leaves off the optional uses the reach rules refuse (together with the uses beside them): they are no switch, so the person cannot give what the install would not.
-  // A use the record holds was not left off, whatever an install would do now: it came in another way (a built-in's first question), and its switch is the person's.
-  const leftOff = new Map(judgeUses(declaration, planned, (considered) => installReachRefusals(declaration, considered)).leftOff.filter((left) => !granted.some((each) => each.code === left.code)).map((left) => [left.code, left.words]))
+/**
+ * The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. An installed integration is judged as its install is: the uses a reach
+ * rule leaves off (together with the uses beside them) are no switch whatever the record holds, so the person can take such a group away and never give it. A built-in row came in through
+ * no install (the built-in agent's uses are the answer to its first question), so each of its uses is judged alone.
+ */
+export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[], builtIn: boolean): ReadonlyMap<string, readonly UseGroupRow[]> {
+  const leftOff = builtIn ? new Map<string, string>() : new Map(judgeUses(declaration, planned, (considered) => installReachRefusals(declaration, considered)).leftOff.map((left) => [left.code, left.words]))
   return new Map(planned.filter((use) => use.defined && use.groups.length > 0).map((use) => {
     // A use alone that an install would refuse cannot be turned on either.
     const words = leftOff.get(use.code)

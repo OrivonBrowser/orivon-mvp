@@ -6,6 +6,7 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { entryCommands } from '../entry-commands.js'
+import type { DetailReply } from '../entry-commands.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { useGroupSettings } from '../use-groups.js'
 import { ORIGIN, createRig, refusingNodes } from './install-rig.js'
@@ -36,6 +37,7 @@ function site (declaration: Integration): { readonly made: Rig, readonly run: ()
   return { made, run: async () => await up.runner.install({ hintedUrl: ORIGIN }), up }
 }
 
+const commandsOf = (made: Rig): ReturnType<typeof entryCommands> => entryCommands(made.integrations, { titleOf: () => undefined, healthOf: () => ({ status: 'working' as const }), connectionOf: async () => 'not rated' as const, siteGrants: () => [], restarts: new Map(), useGroups: useGroupSettings({ view: made.registry.view }, () => ({ use: made.use })) }, () => {})
 const groupsOf = (made: Rig, code: string): readonly string[] => made.registry.view.groupsFor(code)
 const granted = (made: Rig, code: string): readonly string[] => groupsOf(made, code).filter((group) => made.ledger.has(PRINCIPAL, code, group))
 const recordCodes = (made: Rig): readonly string[] => made.integrations.grants.get(PRINCIPAL)?.uses.map((each) => each.code) ?? []
@@ -67,13 +69,28 @@ describe('a resolver that declares the signing and the broadcast of Ethereum as 
   it('cannot be given them afterwards in its entry: the rows are not switches, whatever the person presses', async () => {
     const { made, run } = site(resolver(true))
     await run()
-    const facts = { titleOf: () => undefined, healthOf: () => ({ status: 'working' as const }), connectionOf: async () => 'not rated' as const, siteGrants: () => [], restarts: new Map(), useGroups: useGroupSettings({ view: made.registry.view }, () => ({ use: made.use })) }
-    const commands = entryCommands(made.integrations, facts, () => {})
+    const commands = commandsOf(made)
     for (const code of [KEYS, SEND]) {
       for (const group of groupsOf(made, code)) expect(commands.setUseGroup(ID, code, group, true), `${code} ${group}`).toMatchObject({ ok: false })
     }
     expect(granted(made, KEYS)).toEqual([])
     expect(granted(made, SEND)).toEqual([])
+  })
+
+  it('cannot be given the half of the pair its record holds, and the entry says which rule leaves it off', async () => {
+    const { made, run } = site(resolver(true))
+    await run()
+    const record = made.integrations.grants.get(PRINCIPAL)
+    if (record === undefined) throw new Error('the install kept no record')
+    // A record can hold a use an install would leave off (an update of an earlier version kept it): holding it does not make it the person's to turn on.
+    made.integrations.grants.put({ ...record, uses: [...record.uses, { code: KEYS, groups: [] }] })
+    const commands = commandsOf(made)
+    for (const group of groupsOf(made, KEYS)) expect(commands.setUseGroup(ID, KEYS, group, true), group).toMatchObject({ ok: false })
+    expect(granted(made, KEYS)).toEqual([])
+    const reply = await commands.entry(ID) as Extract<DetailReply, { entry: unknown }>
+    const rows = reply.entry.uses.find((each) => each.code === KEYS)?.groups ?? []
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.leftOff === KEYS_WORDS && !row.switchable)).toBe(true)
   })
 
   it('says what it left off when it reads nothing, so no row of the question is about a use it keeps', async () => {

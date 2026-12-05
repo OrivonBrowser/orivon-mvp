@@ -46,7 +46,7 @@ describe('the groups of a code an installed integration uses', () => {
     const rig = assistantRig(['spend'])
     expect(groupsOf(await usesOf(rig), KEYS)).toEqual([{ id: 'sign', words: 'Sign with your keys', rowWords: 'Keys (sign)', risk: 'high', required: false, on: false, switchable: false, leftOff: 'A rule of this version refuses KEYS_0_1@keys.eth to a network node.' }])
     rig.service.grants.put({ ...(rig.record() as NonNullable<ReturnType<Rig['record']>>), uses: [...(rig.record()?.uses ?? []), { code: KEYS, groups: ['sign'] }] })
-    expect(groupsOf(await usesOf(rig), KEYS)).toEqual([{ id: 'sign', words: 'Sign with your keys', rowWords: 'Keys (sign)', risk: 'high', required: false, on: true, switchable: true }])
+    expect(groupsOf(await usesOf(rig), KEYS)).toEqual([{ id: 'sign', words: 'Sign with your keys', rowWords: 'Keys (sign)', risk: 'high', required: false, on: true, switchable: true, leftOff: 'A rule of this version refuses KEYS_0_1@keys.eth to a network node.' }])
   })
 
   it('follows what a change made, with no restart', async () => {

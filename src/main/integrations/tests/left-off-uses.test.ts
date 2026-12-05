@@ -77,16 +77,28 @@ describe('the words of a left-off use', () => {
 describe('the switches of a use a rule would leave off', () => {
   const declaration = resolver(READ, { code: KEYS, optional: true }, { code: SEND, optional: true })
   const planned = plannedUses(declaration, standards)
+  const WORDS = 'A rule of this version refuses ETH_0_1 to a name resolution.'
 
   it('are no switch while the record does not hold the use, and say which rule leaves it off', () => {
-    const rows = groupRowsOf(declaration, planned, []).get(KEYS) ?? []
+    const rows = groupRowsOf(declaration, planned, [], false).get(KEYS) ?? []
     expect(rows.length).toBeGreaterThan(0)
-    expect(rows.every((row) => !row.switchable && !row.on && row.leftOff === 'A rule of this version refuses ETH_0_1 to a name resolution.')).toBe(true)
+    expect(rows.every((row) => !row.switchable && !row.on && row.leftOff === WORDS)).toBe(true)
   })
 
-  it('are not marked left off for a use the record holds: it came in another way, as a built-in\'s first question brings it, and its switch is the person\'s', () => {
-    const rows = groupRowsOf(declaration, planned, [{ code: KEYS, groups: [] }]).get(KEYS) ?? []
+  it('stay marked left off of an installed integration whose record holds the use, whatever its groups: a group it holds can be switched off, one it does not hold cannot be switched on', () => {
+    const first = (groupRowsOf(declaration, planned, [], false).get(KEYS) ?? [])[0]?.id ?? ''
+    const rows = groupRowsOf(declaration, planned, [{ code: KEYS, groups: [first] }], false).get(KEYS) ?? []
     expect(rows.length).toBeGreaterThan(0)
-    expect(rows.every((row) => row.leftOff === undefined)).toBe(true)
+    expect(rows.every((row) => row.leftOff === WORDS)).toBe(true)
+    expect(rows.filter((row) => row.on || row.switchable).map((row) => row.id)).toEqual([first])
+    expect(rows.find((row) => row.id === first)).toMatchObject({ on: true, switchable: true })
+  })
+
+  it('are judged one use at a time for a built-in, which no install added: none is marked left off, and each is a switch the person may turn on', () => {
+    for (const held of [[], [{ code: KEYS, groups: [] }]]) {
+      const rows = groupRowsOf(declaration, planned, held, true).get(KEYS) ?? []
+      expect(rows.length).toBeGreaterThan(0)
+      expect(rows.every((row) => row.leftOff === undefined && row.switchable)).toBe(true)
+    }
   })
 })
