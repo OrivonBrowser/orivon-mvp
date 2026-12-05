@@ -19,7 +19,7 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 /** The id of the one provider that stands for every node a suite lists. */
 export const FIXTURE_NODE_ID = 'orivon-dev-fixture-node'
 
-/** The provider whose turn the stand-in takes: the browser's own Ethereum node, which answers the codes of every network a suite can list. */
+/** The provider whose turn the stand-in takes: the browser's own node, which answers the codes of every network a suite can list. */
 export const FIXTURE_NODE_IN_PLACE_OF = ETH_NET_PROVIDER_ID
 
 /** The host's request for a read, answered by the endpoint of `node` in the host's own way and marked proven at the block the suite named, if it named one. */

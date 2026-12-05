@@ -145,7 +145,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
-  // A test build's suite may stand a node of its own in place of the browser's Ethereum node, at that node's turn in the person's order.
+  // A test build's suite may stand a node of its own in place of the browser's own node, at that node's turn in the person's order.
   const fixtureNode = fixtureNodeProvider(env)
   if (fixtureNode !== undefined) standards.providers.add(fixtureNode, { inPlaceOf: FIXTURE_NODE_IN_PLACE_OF })
   const made = createNetworkNodes({ ...env, report: nodeConditions.reporter, callInternal: async (...call) => await standards.router.callInternal(...call) })
