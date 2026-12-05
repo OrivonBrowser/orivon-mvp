@@ -58,7 +58,7 @@ export interface LedgerState {
   readonly handed: Readonly<Record<string, readonly string[]>>
   /** The stamps of `handed` the integration may hold data under; none when the ledger has no such stamp. */
   readonly kept?: Readonly<Record<string, readonly string[]>>
-  /** For a stamp of `kept`, the tag of the top-level site it was handed for; a stamp with none was handed for no site this ledger knows. Tags are made with `salt`, so the file names no site. */
+  /** For a stamp of `kept`, the tag of the top-level site it was handed for; a stamp with none was handed for no site this ledger knows. Tags are made with `salt`, so the file names a site only by a keyed hash. */
   readonly sites?: Readonly<Record<string, Readonly<Record<string, string>>>>
   /** What the tags of `sites` are made with; held for as long as the ledger holds a tag. */
   readonly salt?: string
@@ -167,7 +167,7 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
   const live = new Map<Principal, Set<ForgetSend>>()
   let sinceWhole = 0
   // What a site's tag is made with: kept in the ledger for as long as it holds a tag, so a site's count is the same after a restart.
-  const salt = loaded?.salt ?? randomBytes(16).toString('hex')
+  let salt = loaded?.salt ?? randomBytes(16).toString('hex')
   let saltWritten = loaded?.salt !== undefined
   const tagOf = (site: string): string => createHash('sha256').update(salt).update('\0').update(site).digest('base64url').slice(0, 22)
 
@@ -329,6 +329,9 @@ export function createForgetSender (ledger?: ForgetLedger): ForgetSender {
     },
     retiredAll () {
       retire([...new Set([...handedTo.values()].flatMap((spaces) => [...spaces.reads, ...spaces.keeps.keys()]))])
+      // Every keep is retired and holds no tag now: a site is tagged anew from here, so a tag written before the clear names nothing after it.
+      salt = randomBytes(16).toString('hex')
+      saltWritten = false
     },
     owes (space) {
       for (const spaces of owed.values()) if (spaces.has(space)) return true

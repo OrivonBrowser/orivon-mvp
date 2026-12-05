@@ -1,6 +1,6 @@
 // The file a forget sender writes down what it would lose when the browser quits (`forget-sender.ts`): for each integration, the stamps of the spaces it was handed (those it may hold data
 // under apart, each with the tag of the top-level site it was handed for), and the ones it still has to be told are retired. The stamps are the salted hashes the integrations see and a tag
-// is a hash made with a salt of the file's own, so the file names no site; clearing cached data retires every one of them and empties it. The first line is the whole state; a stamp handed after it is one line appended, so a site never makes the browser rewrite the file, and the lines are folded into a
+// is a hash made with a salt of the file's own, so the file names a site only by a keyed hash, whose key sits beside it; clearing cached data retires every one of them, empties it and makes the next tag with another salt. The first line is the whole state; a stamp handed after it is one line appended, so a site never makes the browser rewrite the file, and the lines are folded into a
 // new first line when the sender next writes it down whole. A line the quit cut short is not read. A file that cannot be read holds nothing, and one that cannot be written leaves the
 // sender as it was. No Electron.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
