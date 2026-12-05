@@ -207,7 +207,7 @@ export const integrationInstallSubsystem: Subsystem = {
     })
     if (!await settledWithin(packets, PACKETS_LAUNCH_WAIT_MS)) console.warn('[preinstalled] the packages this browser carries are still being added: the start does not wait for them')
     await marked
-    void packets.then(markPending)
+    void packets.then(markPending).catch((error: unknown) => { console.error('[preinstalled] the name resolvers not added were not listed after the pass:', error) })
     markStartup('packetsAdded')
     publishIntegrationInstall(ctx, { ...install, listedDeclarations: await listedDeclarations(listed.packets), resolverRows })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
