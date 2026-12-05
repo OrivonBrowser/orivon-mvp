@@ -61,7 +61,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
   readonly icons?: Pick<InstalledIcons, 'fromFetched'>
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
-  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'revokePrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'grantedPrincipal' | 'revokePrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
   /** The grant ledger the capability kinds a declaration lists are written to, under the integration's principal. */
   readonly broker: PrincipalBroker
   readonly provider: ProviderCheckDeps

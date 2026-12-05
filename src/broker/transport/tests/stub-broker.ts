@@ -33,7 +33,7 @@ function stubUse (calls: BrokerCall[], overrides: Partial<BrokerUseMethods>): Br
     declineFor: member('declineFor'), handleFor: member('handleFor'), authorize: member('authorize'),
     handleForPrincipal: member('handleForPrincipal'), authorizePrincipal: member('authorizePrincipal'),
     standardOff: member('standardOff'), requireStandardOn: member('requireStandardOn'),
-    grantPrincipal: member('grantPrincipal'), forgetPrincipal: member('forgetPrincipal'), revokePrincipal: member('revokePrincipal'), endIntegrationVisit: member('endIntegrationVisit'), forgetCodeEverywhere: member('forgetCodeEverywhere'), setDailyBudget: member('setDailyBudget'), holders: member('holders'), integrationPrincipals: member('integrationPrincipals'),
+    grantPrincipal: member('grantPrincipal'), grantedPrincipal: member('grantedPrincipal'), forgetPrincipal: member('forgetPrincipal'), revokePrincipal: member('revokePrincipal'), endIntegrationVisit: member('endIntegrationVisit'), forgetCodeEverywhere: member('forgetCodeEverywhere'), setDailyBudget: member('setDailyBudget'), holders: member('holders'), integrationPrincipals: member('integrationPrincipals'),
     budgets: {
       open: () => { throw new Error('this stub method was not configured for this test') },
       spent: () => { throw new Error('this stub method was not configured for this test') },

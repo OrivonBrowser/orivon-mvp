@@ -44,7 +44,7 @@ export interface ApplyDeps extends CheckDeps {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
-  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'revokePrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'grantedPrincipal' | 'revokePrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
   /** The grant ledger the capability kinds of an integration are held in, under its principal. */
   readonly broker: PrincipalBroker
   readonly now: () => number
@@ -226,19 +226,35 @@ interface Touched {
 }
 
 /**
- * Gives each principal in `written` exactly the uses its stored record lists, after the records were put back or could not be. The ledger is cleared first, so a group the record does not list is
- * not left behind, and the plan holds the codes of both declarations, since the record lists those of the one it was last written for.
+ * Puts each principal in `written` back to exactly the uses its stored record lists, after the records were put back or could not be, and never forgets the principal: a row the ledger still holds is not touched, so the daily budget the person set and the figures
+ * it carries stay. A group the record does not list is taken away, as the off switch does; a group it lists that the ledger lacks is given again, except a metered one: the figure the person set for it went with its row, and a group given back with none would
+ * read as no limit, so it stays off and the log names it. The plan holds the codes of both declarations, since the record lists those of the one it was last written for.
  */
 function putCodeGrantsBack (deps: ApplyDeps, origin: string, written: readonly UpdateItem[]): void {
   for (const item of written) {
+    const { principal } = item
     try {
-      deps.use.forgetPrincipal(item.principal)
-      const record = deps.integrations.grants.get(item.principal)
-      if (record === undefined || record.uses.length === 0) continue
-      const plan = offered([...plannedUses(item.installed, deps.standards), ...(item.next?.uses ?? [])], origin)
-      deps.use.grantPrincipal(item.principal, plan, { decision: 'remembered', groups: record.uses.map((use) => ({ code: use.code, groups: [...use.groups] })) }, { askedAtInstall: true })
+      const record = deps.integrations.grants.get(principal)
+      const listed = record?.uses ?? []
+      const held = deps.use.grantedPrincipal(principal)
+      for (const row of held) {
+        if (listed.some((use) => use.code === row.code && use.groups.includes(row.group))) continue
+        try {
+          deps.use.revokePrincipal(principal, row.code, row.group)
+        } catch (revoking) {
+          console.warn(`[integrations] the group ${row.group} of ${row.code} was not taken from ${principal}, which its record does not list: ${String(revoking)}`)
+        }
+      }
+      const planned = [...plannedUses(item.installed, deps.standards), ...(item.next?.uses ?? [])]
+      const lacking = listed.map((use) => ({ code: use.code, groups: use.groups.filter((group) => !held.some((row) => row.code === use.code && row.group === group)) })).filter((use) => use.groups.length > 0)
+      const metered = (code: string, group: string): boolean => planned.some((use) => use.code === code && use.groups.some((each) => each.id === group && each.meterUnit !== undefined))
+      const given = lacking.map((use) => ({ code: use.code, groups: use.groups.filter((group) => !metered(use.code, group)) })).filter((use) => use.groups.length > 0)
+      for (const use of lacking) {
+        for (const group of use.groups.filter((each) => metered(use.code, each))) console.warn(`[integrations] the group ${group} of ${use.code} stays off for ${principal}: its record lists it, but the daily budget the person set for it was lost with its row, and a group given back with none would be unlimited`)
+      }
+      if (given.length > 0) deps.use.grantPrincipal(principal, offered(planned, origin), { decision: 'remembered', groups: given }, { askedAtInstall: true })
     } catch (restoring) {
-      console.warn(`[integrations] the code grants of ${item.principal} were not put back: ${String(restoring)}`)
+      console.warn(`[integrations] the code grants of ${principal} were not put back: ${String(restoring)}`)
     }
   }
 }

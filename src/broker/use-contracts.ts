@@ -357,6 +357,11 @@ export interface BrokerUseMethods {
    * Main's alone, for the answer the person gave at install; throws `internal` for any other principal. No transport calls it.
    */
   grantPrincipal (principal: Principal, plan: CodeGrantPlan, answer: CodeGrantAnswer, context?: GrantContext): void
+  /**
+   * `granted` for the principal of an integration, which `granted` refuses because it takes a site: every row it holds now, remembered or this-time, each with the daily budget and the figures it carries.
+   * Main's alone, for putting an integration back to what its record lists without forgetting it; throws `internal` for any other principal. No transport calls it.
+   */
+  grantedPrincipal (principal: Principal): readonly CodeGrant[]
   /** Everything stored and held for an integration's or an extension's principal, its remembered grants and the stored file included. Main's alone; throws `internal` for any other principal, and when the file cannot be removed. */
   forgetPrincipal (principal: Principal): void
   /**
