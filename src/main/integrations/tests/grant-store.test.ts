@@ -251,6 +251,22 @@ describe('the publisher and the stop a record carries', () => {
     expect(store.forcedStop(grant.principal)).toBeUndefined()
   })
 
+  it('keeps the reason of a stop held for an update taken back when another reason is forced after it, and reads the other reason when it comes first', () => {
+    const store = new GrantStore(profile(), { writable: true, log: quiet })
+    const grant = grantFor(monero)
+    store.put(grant)
+    store.forceStopped(grant.principal, 'update-undone')
+    store.forceStopped(grant.principal, 'new-publisher')
+    expect(store.forcedStop(grant.principal)).toBe('update-undone')
+    expect(store.stopped().has(grant.principal)).toBe(true)
+    const other = grantFor(monero, undefined, { grantedAt: 8 })
+    const later = new GrantStore(profile(), { writable: true, log: quiet })
+    later.put(other)
+    later.forceStopped(other.principal, 'new-publisher')
+    later.forceStopped(other.principal, 'update-undone')
+    expect(later.forcedStop(other.principal)).toBe('update-undone')
+  })
+
   it('drops a record whose publisher or stop is not what this build writes', () => {
     const base = stored(grantFor(monero))
     expect(grantOf({ ...base, publisher: { kind: 'owner', owner: 'a'.repeat(91) } })).toBeNull()

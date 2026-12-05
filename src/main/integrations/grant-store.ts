@@ -108,10 +108,10 @@ export class GrantStore {
 
   /**
    * Reads `principal` as stopped though its record could not be written; the next record kept for it replaces this, but for a stop whose reason is `update-undone`: the ledger, the standards and the
-   * kinds went back while the record holds what the update wrote, so no write of the record ends that stop, and only forgetting the record does.
+   * kinds went back while the record holds what the update wrote, so no write of the record ends that stop, and only forgetting the record does. No other reason replaces it, for it alone says that.
    */
   forceStopped (principal: Principal, reason: StopReason): void {
-    if (!this.#loaded().has(principal)) return
+    if (!this.#loaded().has(principal) || this.#forced.get(principal) === 'update-undone') return
     this.#forced.set(principal, reason)
     this.#stopped = undefined
     for (const listener of [...this.#listeners]) listener(principal)
