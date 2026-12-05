@@ -109,8 +109,8 @@ stay.
 - **No disk.** Loopback and plain-`http` principals (an integration offered from one included) are never
   written (T13c). Built without `CodeGrantStorage`, the ledger is memory only.
 - **Reading back is untrusted.** `parsePersistedCodeGrants` keeps a row only when its code parses, its group
-  is a group name and each field has its type; it ignores a stored `duration`, so a file cannot mint an
-  Only this time row that survives. A file that is not version 1 or that names another principal reads as empty.
+  is a group name and each field has its type; it ignores a stored `duration`, so no file mints a
+  this-time row. A file naming another principal reads as empty; an unreadable one throws ([DESIGN.md](DESIGN.md)).
 - **A refused write** throws `internal` after the change is applied in memory and announced; a refused
   delete during a forget throws before anything is forgotten, so the person can try again.
 - **Change events.** `forwardCodeGrantChanges` tells `onGrantsChanged` listeners `'code'` for the origin that
