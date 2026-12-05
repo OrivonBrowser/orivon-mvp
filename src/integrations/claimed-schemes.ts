@@ -88,7 +88,7 @@ export interface ClaimedRow {
 
 /**
  * The row an installed data-gathering entry brings with an `endpoint`, read by the protocol that holds the scheme its record type is addressed in (a record type is addressed in the scheme of
- * its own name: `ipfs` records in `ipfs://`) as that scheme's active, not revoked claim, and lists the record type in `readsEndpoints`: the row is that protocol's to read, through the one server the
+ * its own name) as that scheme's active, not revoked claim, and lists the record type in `readsEndpoints`: the row is that protocol's to read, through the one server the
  * entry declared. A protocol that lists the record type but does not hold the scheme reads nothing of it. Undefined when the entry declares no `endpoint`, is revoked, or no such protocol holds the scheme.
  */
 function endpointRowOf (entry: IntegrationEntry, entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ClaimedRow | undefined {
