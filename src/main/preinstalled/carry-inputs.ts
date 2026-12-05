@@ -36,6 +36,12 @@ export function preinstallPassEnded (): void {
   }
 }
 
+/** `step`, registered to run after each pass that ends: how the boot's carry is both called once the settings are read and repeated as the passes end. */
+export function alsoAfterEachPass (step: () => void): () => void {
+  afterPass.add(step)
+  return step
+}
+
 /** Takes every step away; for a test. */
 export function clearAfterPassSteps (): void {
   afterPass.clear()
