@@ -16,7 +16,7 @@ import type { ProtocolAsker } from './protocol-asker.js'
 import { partitionOnRoute, partitionStoreKey } from './partition-key.js'
 import { PROTOCOL_CANONICAL_NAME, PROTOCOL_WRITTEN_NAME, clipMessage } from './protocol.js'
 import type { FetchRoute, ProtocolCall } from './protocol.js'
-import { canonicalOf, mountOf } from './serve/protocol-answer.js'
+import { canonicalOf, mountOf, readOf } from './serve/protocol-answer.js'
 import type { MountAnswer } from './serve/protocol-answer.js'
 import { createProtocolSite } from './serve/protocol-site.js'
 import type { ProtocolRead, SiteBudget } from './serve/protocol-site.js'
@@ -44,8 +44,23 @@ export class OpensOnlyFrom extends ResolutionError {
 const nameOf = (claim: SchemeClaim): string => integrationLabel(claim.by)
 const stepNameOf = (claim: SchemeClaim): string => integrationLabel(claim.by, MAX_STEP_BY)
 
+/** Whether a row's answer to a read, unchecked, is one that returned bytes: an answer that is not a read, or that returned none, is no proof that anything came back. */
+function returnedBytes (value: unknown, call: ProtocolRead): boolean {
+  try {
+    return readOf(value, call).bytes.length > 0
+  } catch {
+    return false
+  }
+}
+
 const unavailable = (message: string, said?: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message), false, said)
 const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
+
+/**
+ * Runs `call`, one the host makes to a row that main carries to the integration, as a request of the load that is running through the tunnel the load leaves by
+ * (`TunnelLatch.carrying`), and gives its answer back. `proves` says whether the answer holds bytes that came back through that tunnel.
+ */
+export type CallCarrier = <T>(call: () => Promise<T>, proves: (answer: T) => boolean) => Promise<T>
 
 export interface SchemeAnswererDeps {
   readonly asker: ProtocolAsker
@@ -70,9 +85,10 @@ export interface SchemeAnswerer {
    * What the row reads for the address `name`, which is a label host's name, as a site: the name is first held to the row's own spelling of it, so one
    * site has one origin. `progress` lists the two steps on the loading screen, under the integration's name. `scope` is the token the shell stamped on the load, for a scheme
    * a site serves for its own pages. `route` is how the site's profile reaches the network (absent: directly): the row is told another key for the same
-   * profile space on each route, so it cannot tell that a site read through a tunnel is the one it saw read directly. Throws a `ResolutionError`.
+   * profile space on each route, so it cannot tell that a site read through a tunnel is the one it saw read directly. `carrier`: how the calls that serve the site's content
+   * are told to the tunnel the route leaves by, when it is one: the row's reads are carried by main, which the host's own fetches to that tunnel's latch do not see. Throws a `ResolutionError`.
    */
-  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute, via?: SchemeClaim) => Promise<MountedSite>
+  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute, via?: SchemeClaim, carrier?: CallCarrier) => Promise<MountedSite>
 }
 
 /** Whom a call is for, in the one spelling a metering key and a progress line may carry. */
@@ -156,7 +172,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       // A name that is asked only to find its spelling keeps nothing: it is counted in its page's space, and told a key no other call has.
       return await canonicalFor(claim, written, { space: partition === undefined ? SPELLINGS : partitionStoreKey(salt, partition), key: randomBytes(32).toString('base64url'), scope }, signal)
     },
-    async mount (scheme, name, partition, signal, progress, scope, route = 'direct', via) {
+    async mount (scheme, name, partition, signal, progress, scope, route = 'direct', via, carrier) {
       const claim = via ?? claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
       // A load with no profile space keeps nothing: a key that is new every time lets the row file nothing under one it has seen.
@@ -175,7 +191,9 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       }
       const loading = openStep(progress, { stage: 'content', by: stepNameOf(claim), label: 'Loading the content' })
       try {
-        const answer = mountOf(await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal, loading?.report))
+        // A mount only fixes what will be read: it asks the tunnel for the load and proves nothing came back, which the first read that returns bytes does.
+        const mounted = async (): Promise<unknown> => await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal, loading?.report)
+        const answer = mountOf(carrier === undefined ? await mounted() : await carrier(mounted, () => false))
         if ('problem' in answer) throw problemOf(claim, answer, name)
         const site = createProtocolSite(answer, {
           row: claim.by.row,
@@ -183,7 +201,10 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           budget,
           partition,
           ...(signal === undefined ? {} : { signal }),
-          read: async (call: ProtocolRead, readSignal, readReport) => await ask(claim, { fn: 'read', mountId: answer.mountId, ...call }, load, party, READ_DEADLINE_MS, readSignal, readReport)
+          read: async (call: ProtocolRead, readSignal, readReport) => {
+            const read = async (): Promise<unknown> => await ask(claim, { fn: 'read', mountId: answer.mountId, ...call }, load, party, READ_DEADLINE_MS, readSignal, readReport)
+            return carrier === undefined ? await read() : await carrier(read, (value) => returnedBytes(value, call))
+          }
         })
         loading?.done(CHECK_WORDS.unchecked.words)
         return site

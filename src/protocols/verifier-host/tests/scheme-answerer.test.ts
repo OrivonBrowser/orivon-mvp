@@ -4,6 +4,7 @@ import { LoadProgress } from '../../resolution/progress.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import { NoIntegrationNow, OpensOnlyFrom, createSchemeAnswerer } from '../scheme-answerer.js'
+import type { CallCarrier } from '../scheme-answerer.js'
 import { SPACE_CALLS_AT_ONCE, SPACE_CALLS_QUEUED } from '../call-turns.js'
 import { ProtocolCallFailed } from '../protocol-asker.js'
 import type { ProtocolAsk, ProtocolAsker } from '../protocol-asker.js'
@@ -154,6 +155,35 @@ describe('mount', () => {
     expect(read.call).toEqual({ fn: 'read', mountId: 'm1', path: '/a', query: 'x=1', offset: 0, length: 1024 * 1024 })
     expect(read.partition).toBe(asked[0]?.partition)
     expect(read.onBehalfOf).toBe('load of fixproto://hello')
+  })
+
+  it('hands the calls that serve a site\'s content to the carrier, a mount as one that proves nothing came back and a read as one that does when it returned bytes, and the spelling of a name to none', async () => {
+    const { answerer } = harness(canonicalThen((ask) => ask.call.fn === 'mount'
+      ? MOUNTED
+      : ask.call.path === '/empty' ? { status: 200, headers: [], size: 0, bytes: new Uint8Array(), end: true } : ask.call.path === '/bad' ? { status: 'ok' } : { status: 200, headers: [], size: 3, bytes: new Uint8Array([1, 2, 3]), end: true }))
+    // What each call handed to the carrier says its answer proves, in the order the calls were made.
+    const proved: boolean[] = []
+    const carrier: CallCarrier = async (call, proves) => {
+      const answer = await call()
+      proved.push(proves(answer))
+      return answer
+    }
+    const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined, undefined, 'nym', undefined, carrier)
+    expect(proved).toEqual([false])
+    await site.open('/a', undefined, undefined, undefined, '')
+    expect(proved).toEqual([false, true])
+    await site.open('/empty', undefined, undefined, undefined, '').catch(() => {})
+    await site.open('/bad', undefined, undefined, undefined, '').catch(() => {})
+    expect(proved).toEqual([false, true, false, false])
+  })
+
+  it('asks the row of a mount with no carrier as it always did, and does not ask the carrier of a call that is refused before it is made', async () => {
+    const seen: string[] = []
+    const carrier: CallCarrier = async (call) => { seen.push('carried'); return await call() }
+    const { answerer, asked } = harness(() => ({ name: null, refusal: 'no' }))
+    await expect(answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined, undefined, 'nym', undefined, carrier)).rejects.toMatchObject({ failure: 'invalid-name' })
+    expect(asked.map((ask) => ask.call.fn)).toEqual(['canonical'])
+    expect(seen).toEqual([])
   })
 
   it('gives a space the same key every time and another space another, as no key outlives the profile it was made for', async () => {

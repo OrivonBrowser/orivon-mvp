@@ -80,6 +80,22 @@ export class TunnelLatch {
     }
   }
 
+  /**
+   * A request main carries through this tunnel for the work that is running (`inLoad`), as `watching` says of a fetch the host sends itself: the work's load is told of it while
+   * none has been answered, and every watcher of the first answer. `call` is the request, whose own failure is the caller's; `proves` says whether its answer holds bytes that
+   * came back through the tunnel. An answer that holds none (a call that only fixes what will be read, a read that returned nothing) leaves the latch as it was, so a tunnel that
+   * carried nothing back is never told as open.
+   */
+  async carrying<T> (call: () => Promise<T>, proves: (answer: T) => boolean): Promise<T> {
+    if (!this.answeredYet) this.ask(running.getStore())
+    const answer = await call()
+    if (!this.answeredYet && proves(answer)) {
+      this.answeredYet = true
+      this.answer()
+    }
+    return answer
+  }
+
   private ask (load: object | undefined): void {
     const watches = load === undefined ? undefined : this.listening.get(load)
     if (watches !== undefined) this.tell(watches, (watch) => { watch.asked() })

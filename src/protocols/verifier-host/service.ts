@@ -73,7 +73,7 @@ import type { LightClientNetwork } from './chain-params.js'
 import { createCheckpointAsker } from './checkpoint-asker.js'
 import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
-import type { SchemeAnswerer } from './scheme-answerer.js'
+import type { CallCarrier, SchemeAnswerer } from './scheme-answerer.js'
 import type { SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
 import { BufferBudget } from './serve/buffer-budget.js'
@@ -83,7 +83,7 @@ import { tunnelReadRefusal } from './tunnel-reads.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
-interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
+interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource, readonly latch: TunnelLatch }
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
@@ -200,6 +200,15 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const ethNodes = createEthNodes(config.ethProviders, deps.post)
   // While the whole browser is on a tunnel, a request of the shared table through the host's fetch goes out through it.
   const browserTunnel = config.front === undefined ? undefined : new TunnelLatch()
+  // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
+  const tunnelSets = new Map<TunnelRoute, TunnelSet>()
+  // The tunnel a table's loads leave through: the whole browser's while it is on one, or the tunnel of a profile's table once started. A table on none has none.
+  const latchOf = (tunnel: TunnelRoute | undefined): TunnelLatch | undefined => tunnel === undefined ? browserTunnel : tunnelSets.get(tunnel)?.latch
+  // The calls a row serves a load's content with are carried by main, so no fetch of the host's sees them: they are the load's requests through the tunnel its table leaves by, told to that tunnel's latch (`TunnelLatch.carrying`).
+  const carrierOf = (tunnel: TunnelRoute | undefined): CallCarrier | undefined => tunnel === undefined && browserTunnel === undefined ? undefined : async (call, proves) => {
+    const latch = latchOf(tunnel)
+    return latch === undefined ? await call() : await latch.carrying(call, proves)
+  }
   // What a row a protocol integration brought asks is made from the answerer its own scheme row is part of, so it is looked up when an address is opened, not when the protocols start.
   // A table in a tunnel reads them only where the person let integrations serve its sites, as every integration's pages are.
   const rowReadsIn = (tunnel: TunnelRoute | undefined): (() => SchemeReads) => () => {
@@ -211,7 +220,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return {
       admit,
       canonical: async (scheme, written, signal, scope, partition, via) => { admit(via); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via) },
-      mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via) }
+      mount: async (scheme, name, partition, signal, progress, scope, via) => { admit(via); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via, carrierOf(tunnel)) }
     }
   }
   const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, rowReadsIn(undefined))
@@ -234,7 +243,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const buffered = new BufferBudget()
   const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered })
   const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter & Pick<SchemeAnswerer, 'canonical'> => {
-    if (tunnel === undefined) return schemeAnswerer
+    if (tunnel === undefined && browserTunnel === undefined) return schemeAnswerer
     // The claim of the scheme says whether its integration reaches a node: the same rule as a row's (`tunnel-reads.ts`), asked before the integration is.
     const admit = (scheme: string): void => {
       const refused = tunnelReadRefusal(config, tunnel, schemeRows.claimOf(scheme) ?? {})
@@ -242,7 +251,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     }
     return {
       canonical: async (scheme, written, signal, scope, partition, via) => { admit(scheme); return await schemeAnswerer.canonical(scheme, written, signal, scope, partition, via) },
-      mount: async (scheme, name, partition, signal, progress, scope) => { admit(scheme); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel) }
+      mount: async (scheme, name, partition, signal, progress, scope) => { admit(scheme); return await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel, undefined, carrierOf(tunnel)) }
     }
   }
   schemeRows.follow(BUILTIN_ADDRESSES)
@@ -250,8 +259,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
   const learned = new Map(Object.entries(config.nameSchemes ?? {}))
   registry.addresses.learnSchemes((name) => learned.get(name))
-  // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
-  const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by the source its records were tried on, which is known once a row is chosen for them, and as the bare name once they are found not to exist.
   const sitesOf = (of: ProtocolRegistry, via: RoutePace, travels: FetchRoute, code = false, tunnel?: TunnelOfTable, schemes?: SchemeMounter): Sites => {
     const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
@@ -287,7 +294,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       for (const source of acceptedRowSources(config.protocolRows)) tunnelRegistry.readers.add(source.handle)
       schemeRows.follow(tunnelRegistry.addresses)
-      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel)), route: protocolsOf.route, eth: protocolsOf.eth }
+      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel)), route: protocolsOf.route, eth: protocolsOf.eth, latch: protocolsOf.latch }
       tunnelSets.set(tunnel, set)
     }
     return set

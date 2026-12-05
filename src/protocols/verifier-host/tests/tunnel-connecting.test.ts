@@ -20,11 +20,14 @@ const config = (overrides: Partial<HostConfig> = {}): HostConfig => ({
   tunnelSitesReadIntegrations: { nym: true, socks5: true }, fixtures: { 'first.eth': `ipfs://${dag.root.toString()}`, 'second.eth': `ipfs://${dag.root.toString()}` }, ...overrides
 })
 
-/** A host whose fetches serve the gateway; `posted` holds what it told main. */
-function deps (): HostDeps & { readonly posted: FromHost[] } {
+/** A host whose fetches serve the gateway while `down` says no, and answer nothing it has while it does; `posted` holds what it told main. The reader's requests are carried by main, which this plays: they are the host's own fetch. */
+function deps (down: () => boolean = () => false): HostDeps & { readonly posted: FromHost[] } {
   const posted: FromHost[] = []
   const gateways = fakeGateways(dag.blocks)
-  const serve = async (url: string, init?: RequestInit): Promise<Response> => await gateways.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal })
+  const serve = async (url: string, init?: RequestInit): Promise<Response> => {
+    if (down()) return new Response('nothing here', { status: 404 })
+    return await gateways.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal })
+  }
   return {
     posted,
     fetch: serve,
@@ -98,5 +101,34 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
     running.push(host)
     expect(await load(host, 'first.eth', undefined)).toBe(200)
     expect(endedSteps(spied.posted, 'first.eth')?.map((step) => step.stage)).toEqual(['name', 'content', 'page'])
+  })
+
+  it('lists it for a load of a tunnel-profile website whose reader is an integration, from the first request the reader\'s calls carry until the first bytes come back', async () => {
+    const spied = deps()
+    const host = await startHostOverIpfs(config(), spied)
+    running.push(host)
+    expect(await load(host, 'first.eth', 'socks5')).toBe(200)
+    expect(endedSteps(spied.posted, 'first.eth')?.[0]).toEqual({ stage: 'route', by: 'your proxy', label: 'Connecting through your proxy', state: 'done' })
+  })
+
+  it('lists it again for the next load when no bytes came back through the tunnel, as it does after a request of the host\'s own that failed', async () => {
+    let down = true
+    const spied = deps(() => down)
+    const host = await startHostOverIpfs(config(), spied)
+    running.push(host)
+    expect(await load(host, 'first.eth', 'nym')).not.toBe(200)
+    expect(endedSteps(spied.posted, 'first.eth')?.[0]).toMatchObject({ stage: 'route', by: 'Nym' })
+    expect(endedSteps(spied.posted, 'first.eth')?.[0]?.state).not.toBe('done')
+    down = false
+    expect(await load(host, 'second.eth', 'nym')).toBe(200)
+    expect(endedSteps(spied.posted, 'second.eth')?.[0]).toEqual({ stage: 'route', by: 'Nym', label: 'Connecting through Nym', state: 'done' })
+  })
+
+  it('lists it for no load that the integrations setting refuses, since nothing is asked of the integration and nothing goes out', async () => {
+    const spied = deps()
+    const host = await startHostOverIpfs(config({ tunnelSitesReadIntegrations: { nym: false, socks5: true } }), spied)
+    running.push(host)
+    expect(await load(host, 'first.eth', 'nym')).not.toBe(200)
+    expect(endedSteps(spied.posted, 'first.eth')?.map((step) => step.stage) ?? []).not.toContain('route')
   })
 })
