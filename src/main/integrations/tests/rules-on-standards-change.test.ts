@@ -1,6 +1,7 @@
-// A standard installed or removed while Orivon runs changes what the rules read: an integration is held to them again once the change has settled, the principals the start
-// left unstarted stay as they were, and no principal is newly refused a start.
+// A standard installed or removed while Orivon runs changes what the rules read: the groups they refuse leave the ledger at once, the integration's record and rows are judged again once the change
+// has settled, the principals the start left unstarted stay as they were, and no principal is newly refused a start.
 import { afterEach, describe, expect, it } from 'vitest'
+import { createUseCapability } from '../../../broker/capabilities/use.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
@@ -37,20 +38,48 @@ function world (provides: readonly string[] = ['ETH_PRICE_0_1'], reading: { fail
   const integrations = { entries: () => { if (reading.failing === true) throw new Error('the registry could not be read'); return made.integrations.entries() }, grants: made.integrations.grants, change: made.integrations.change, privateSession: false }
   recheckWhenStandardsChange({ integrations, standards: { view: live.view }, use: made.use, refuseStarts: (principal) => refused.push(principal), notRegistered, onChange: live.onChange, later: (run) => waiting.push(run), log: (message) => logged.push(message) })
   const settle = (): void => { for (const run of waiting.splice(0)) run() }
-  return { made, live, refused, notRegistered, settle, logged }
+  /** The broker's check of a call, over the registry the standards are installed in and the ledger the integration's grants are in. */
+  const calling = createUseCapability({ ledger: made.ledger, standards: live.view, now: () => 1000, canonical: (origin) => origin })
+  return { made, live, refused, notRegistered, settle, logged, calling }
 }
 
 describe('a standard installed while Orivon runs', () => {
-  it('has the grants held on its code judged once the change settles, and judges them once for a burst of changes', () => {
+  it('has the grants held on its code taken from the ledger at once, and its record judged once the change settles, once for a burst of changes', () => {
     const { made, live, settle } = world()
     expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(true)
     expect(live.install(MODULES.address, BISQ).ok).toBe(true)
     expect(live.install(MODULES.read, BISQ).ok).toBe(true)
-    // Nothing is judged before the change has settled, so a standard replaced in two steps is not read between them.
-    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(true)
+    // The ledger is read at every step, so no call is allowed a grant the rules refuse; the record, the rows and the report wait for the change to settle, so a standard replaced in two steps is not read between them.
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: ['main'] }])
     settle()
     expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
     expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: [] }])
+  })
+
+  it('has no grant of a code that just got its definition live to a call made before the deferred pass, when the rules refuse the use', () => {
+    const { made, live, settle, calling } = world()
+    // Before the code had a definition, the grant of it could not be judged; it is a grant of an Address list, which the rules refuse a network node.
+    expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+    // The pass waits for `later`, so this call comes first, as one from the running integration does.
+    expect(() => { calling.authorizePrincipal(PRINCIPAL, LIST, 'act', []).release() }).toThrow(/not granted/)
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: ['main'] }])
+    settle()
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: [] }])
+    expect(() => { calling.authorizePrincipal(PRINCIPAL, LIST, 'act', []).release() }).toThrow(/not granted/)
+  })
+
+  it('reports a group it took at once when the change settles, and does not take it from the ledger twice', () => {
+    const { made, live, settle } = world()
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return undefined })
+    expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+    expect(noted).toEqual([])
+    settle()
+    expect(noted).toHaveLength(1)
+    expect(noted[0]).toMatchObject({ area: 'integration', code: 'rule-recheck' })
+    expect(noted[0]?.detail).toContain('taken from the broker main')
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
   })
 
   it('leaves what the start left unstarted as it was, and refuses no start now', () => {
@@ -97,6 +126,8 @@ describe('a standard installed while Orivon runs', () => {
     expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(true)
     // The definition of the code it uses comes second: a provider of a code with no definition counts as one that others may call, so an address list is refused it.
     expect(live.install(MODULES.address, BISQ).ok).toBe(true)
+    // It provides a code nothing defines, so it is left to the pass the change settles to, which is the one that judges it as one that answers others.
+    expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(true)
     settle()
     expect(made.ledger.has(PRINCIPAL, LIST, 'main')).toBe(false)
     expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([{ code: LIST, groups: [] }])

@@ -9,6 +9,7 @@
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
+import type { GrantedUse } from '../../integrations/grant-record.js'
 import { turnOffWhere } from '../../integrations/revoked-rows.js'
 import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
 import { ruleOfThisVersion, typeWords } from './install-refusals.js'
@@ -30,6 +31,13 @@ export interface RulesAtStart {
    * Every other installed integration is judged again, one that provides a code with no definition now as one that answers others, and none is newly refused a start for that.
    */
   readonly leftAlone?: ReadonlySet<string>
+  /**
+   * A pass that only takes from the broker's ledger the groups a rule refuses, and changes no record, row or hold and reports nothing: given when a standard was installed or removed,
+   * so a call that comes before the pass that follows is not allowed a grant the rules refuse. A principal that provides a code with no definition is left to the pass that follows.
+   */
+  readonly ledgerOnly?: true
+  /** What the ledger-only pass took, by principal, code and group: the pass that follows counts it as taken, reports it, and does not revoke it again. */
+  readonly atOnce?: Map<string, 'revoked' | 'unrevoked'>
   readonly log?: (message: string) => void
 }
 
@@ -65,6 +73,22 @@ export interface RuleRecheck {
   readonly notRegistered: ReadonlySet<string>
 }
 
+const keyOf = (principal: string, code: string, group: string): string => `${principal} ${code} ${group}`
+
+/** Takes from the ledger the groups of the refused uses and nothing else, and puts what it took in `atOnce` for the pass that judges the record, the rows and the holds. */
+function takeAtOnce (principal: string, refused: ReadonlyMap<StandardCode, PlannedUse>, held: readonly GrantedUse[], use: RulesAtStart['use'], atOnce: RulesAtStart['atOnce'], log: (message: string) => void): void {
+  for (const [code, planOf] of refused) {
+    for (const group of groupsOf(planOf, held.find((each) => each.code === code)?.groups ?? [])) {
+      try {
+        if (use.revokePrincipal(principal, code, group)) atOnce?.set(keyOf(principal, code, group), 'revoked')
+      } catch (error) {
+        atOnce?.set(keyOf(principal, code, group), 'unrevoked')
+        log(`[integrations] the group ${group} of ${code} was taken from ${principal} for this run but not saved: ${String(error)}`)
+      }
+    }
+  }
+}
+
 function note (principal: string, type: Integration['type'], refusal: RuleRefusal): void {
   const result = refusal.turnedOff ? 'turned off' : refusal.turnOffFailed === undefined ? 'kept on' : `could not be turned off: ${refusal.turnOffFailed}`
   const lines = [`principal ${principal}`, refusal.words, `record held ${refusal.held.join(', ') || 'none'}`, `taken from the broker ${refusal.revoked.join(', ') || 'none'}`, ...(refusal.unrevoked.length === 0 ? [] : [`taken for this run but not saved: ${refusal.unrevoked.join(', ')}`]), result]
@@ -79,7 +103,7 @@ function note (principal: string, type: Integration['type'], refusal: RuleRefusa
  * A private session is judged the same way and writes nothing: its stores keep a change in memory over the copy of the profile it was given, so the grants a rule refuses are not live in
  * the window, and no start is allowed of an integration that cannot do without a refused use there whatever its row says; one whose refused use is optional starts without the use, as in a normal window.
  */
-export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, leftAlone, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
+export function recheckInstalledRules ({ integrations, standards, use, refuseStarts, leftAlone, ledgerOnly, atOnce, log = (message) => { console.warn(message) } }: RulesAtStart): RuleRecheck {
   const found: RuleRefusal[] = []
   const notRegistered = new Set<string>()
   const seen = new Set<string>()
@@ -90,6 +114,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
     const record = integrations.grants.get(principal)
     if (record === undefined) continue
     const undefinedCodes = providesOf(declaration).filter((code) => standards.view.lookup(code) === null)
+    if (ledgerOnly === true && undefinedCodes.length > 0) continue
     // At a start such a declaration is left unregistered and unstarted. During the run it is one that was started and is judged as one that answers others, which a provided code with no definition counts as.
     if (undefinedCodes.length > 0 && leftAlone === undefined) {
       notRegistered.add(principal)
@@ -104,6 +129,10 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       const planOf = planned.find((each) => each.code === code)
       if (planOf?.defined === true) refused.set(code, planOf)
     }
+    if (ledgerOnly === true) {
+      takeAtOnce(principal, refused, record.uses, use, atOnce, log)
+      continue
+    }
     let uses = record.uses
     let needed = false
     let unremoved = false
@@ -113,6 +142,12 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       const revoked: string[] = []
       const unrevoked: string[] = []
       for (const group of groupsOf(planOf, kept)) {
+        // Taken before this pass, when the standard changed: counted and reported here, not revoked again.
+        const before = atOnce?.get(keyOf(principal, code, group))
+        if (before !== undefined) {
+          (before === 'revoked' ? revoked : unrevoked).push(group)
+          continue
+        }
         try {
           if (use.revokePrincipal(principal, code, group)) revoked.push(group)
         } catch (error) {
@@ -162,25 +197,35 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
 }
 
 /**
- * Holds installed integrations to the rules again after every installation or removal of a standard during the run, once the change has settled: a code a use names that became defined
+ * Holds installed integrations to the rules again after every installation or removal of a standard during the run: a code a use names that became defined
  * has its old grant judged, and a provided code that is now callable by others is judged as one that answers them. `notRegistered` is what the start left unstarted.
+ * The groups the rules refuse leave the ledger at once, so no call that comes first is allowed one; the record, the rows, the holds and the report are judged once the change has settled.
  * Returns the removal.
  */
-export function recheckWhenStandardsChange (deps: Omit<RulesAtStart, 'leftAlone'> & { readonly notRegistered: ReadonlySet<string>, readonly onChange: (listener: () => void) => () => void, readonly later?: (run: () => void) => void }): () => void {
+export function recheckWhenStandardsChange (deps: Omit<RulesAtStart, 'leftAlone' | 'ledgerOnly' | 'atOnce'> & { readonly notRegistered: ReadonlySet<string>, readonly onChange: (listener: () => void) => () => void, readonly later?: (run: () => void) => void }): () => void {
   const { notRegistered, onChange, later = (run) => { setImmediate(run) }, ...rules } = deps
   const log = rules.log ?? ((message: string) => { console.warn(message) })
   let waiting = false
+  const atOnce = new Map<string, 'revoked' | 'unrevoked'>()
   return onChange(() => {
+    // A call that comes before the pass below must not be allowed a grant the rules refuse of a code that just got its definition: the groups go from the ledger now, and the record, the rows and the report wait for the pass.
+    try {
+      recheckInstalledRules({ ...rules, leftAlone: notRegistered, ledgerOnly: true, atOnce })
+    } catch (error) {
+      log(`[integrations] the groups the rules refuse were not taken at once after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
+    }
     if (waiting) return
     waiting = true
     later(() => {
       waiting = false
       // Run from a timer: a throw here would end the browser, and the integrations after the one that threw would go unjudged until the next change.
       try {
-        recheckInstalledRules({ ...rules, leftAlone: notRegistered })
+        recheckInstalledRules({ ...rules, leftAlone: notRegistered, atOnce })
       } catch (error) {
         log(`[integrations] the installed integrations were not held to the rules again after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
         noteProblem({ area: 'integration', summary: 'The integrations you installed were not checked again after a standard changed.', code: 'rule-recheck-failed', detail: failureDetail(error) ?? 'unknown failure' })
+      } finally {
+        atOnce.clear()
       }
     })
   })
