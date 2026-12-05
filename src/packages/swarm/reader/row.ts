@@ -1,8 +1,8 @@
 // The three functions of `PROTOCOL_0_1` for `bzz://`, over the Swarm reader: `canonical` spells an address one way, `mount` fixes the content one page load reads and `read` answers a slice
 // of a path. The reader is the verifying gatherer (`../../../protocols/swarm/gatherer.ts`): every chunk is hashed against its address, a feed update's signature is recovered against the
 // feed's owner and the newest feed index seen is never stepped back from, so the bytes a read answers are the ones the address names whichever node sent them. The node is the one on this computer,
-// reached at the loopback port the declaration lists; a call from the browser's own tab reads it in the partition the call is handed, so the chunks a site's page loads are kept for that site
-// alone. A node that cannot be woken, or reached, ends the mount `unavailable` in the package's words, which is also what a site on a tunnel of its own is answered: the browser keeps the
+// reached at the loopback port the declaration lists; a call from the browser's own tab reads it in the partition the call is handed, so the chunks a site's page loads are kept in this page's cache for that
+// site alone. The node's own store is one for every site, and a chunk it already retrieved may answer another site's read faster: nothing here keeps that out. A node that cannot be woken, or reached, ends the mount `unavailable` in the package's words, which is also what a site on a tunnel of its own is answered: the browser keeps the
 // node's port from an instance on another route, so nothing is read from it directly.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { BlockCache } from '../../../protocols/gateways/cache.js'

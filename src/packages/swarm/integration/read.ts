@@ -1,5 +1,6 @@
 // `get` of `SWARM_0_1` and of the read group of `SWARM_0_2`, answered by the node's page: the bytes of one file of Swarm content, read through the verifying reader over the node's own API in the space of
-// the site the call serves (`IntegrationCallContext.partition`), so what a site's reads leave in the cache answers no other site faster. Every chunk is hashed against its address and a path that does not
+// the site the call serves (`IntegrationCallContext.partition`), so a chunk a site's reads leave in this page's cache is never served to another site from it. The node's own store is one for every site and may
+// answer a chunk it already retrieved faster to any of them: nothing here keeps that out. Every chunk is hashed against its address and a path that does not
 // name a file inside the content is refused before anything is asked of the node. The one reference that names no content, `SWARM_WAKE_REFERENCE`, only starts the node: the reader's page asks for it.
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
