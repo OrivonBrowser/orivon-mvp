@@ -1,13 +1,13 @@
 // The copy of the packages' preference files, where a file is replaced between the check and the copy. The check of the folder and of each file reads the real files; the unit
 // swaps one after `lstatSync` has looked at it, which a plain copy would follow.
 import { execFileSync } from 'node:child_process'
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_PREFERENCE_BYTES, PACKAGE_PREFERENCES_DIR, copyPackagePreferences } from '../package-preferences.js'
 
-const after = vi.hoisted(() => ({ lstat: undefined as ((path: string) => void) | undefined }))
+const after = vi.hoisted(() => ({ lstat: undefined as ((path: string) => void) | undefined, caseless: false }))
 vi.mock('node:fs', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs')>()
   return {
@@ -18,7 +18,15 @@ vi.mock('node:fs', async (importOriginal) => {
       const [path, flags] = args
       if (typeof path === 'string' && real.statSync(path, { throwIfNoEntry: false })?.isFIFO() === true && (Number(flags) & real.constants.O_NONBLOCK) === 0) throw new Error('the open would block on a pipe')
       return real.openSync(...args)
-    }) as typeof real.openSync
+    }) as typeof real.openSync,
+    // A disk that does not tell `A.json` from `a.json`: an exclusive create of a name finds the one that differs only in case already there.
+    writeFileSync: ((...args: Parameters<typeof real.writeFileSync>) => {
+      const [path, , options] = args
+      if (after.caseless && typeof path === 'string' && typeof options === 'object' && options?.flag === 'wx' && real.readdirSync(dirname(path)).some((entry) => entry.toLowerCase() === basename(path).toLowerCase())) {
+        throw Object.assign(new Error(`EEXIST: file already exists, open '${path}'`), { code: 'EEXIST' })
+      }
+      return real.writeFileSync(...args)
+    }) as typeof real.writeFileSync
   }
 })
 
@@ -31,6 +39,17 @@ function afterLookAt (file: string, swap: () => void): void {
   }
 }
 
+/** Whether the disk the units write on tells `A.json` from `a.json`: where it does not, two such files cannot be made. */
+const diskIgnoresCase = ((): boolean => {
+  const probe = mkdtempSync(join(tmpdir(), 'orivon-case-probe-'))
+  try {
+    writeFileSync(join(probe, 'probe.json'), '')
+    return existsSync(join(probe, 'PROBE.JSON'))
+  } finally {
+    rmSync(probe, { recursive: true, force: true })
+  }
+})()
+
 let root: string
 let from: string
 let into: string
@@ -41,6 +60,7 @@ beforeEach(() => {
   mkdirSync(join(from, PACKAGE_PREFERENCES_DIR), { recursive: true })
   mkdirSync(into)
   after.lstat = undefined
+  after.caseless = false
 })
 afterEach(() => { rmSync(root, { recursive: true, force: true }) })
 
@@ -75,6 +95,32 @@ describe('copying the packages\' preference files', () => {
     linkSync(file, join(root, 'elsewhere.json'))
     expect(() => { copyPackagePreferences(from, into, ['a.json']) }).toThrow(/a\.json has more than one name/)
     expect(() => readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'))).toThrow()
+  })
+
+  it('copies two listed names that differ only in case once, on a disk that does not tell them apart: the second is the file the first made', () => {
+    const folder = join(from, PACKAGE_PREFERENCES_DIR)
+    writeFileSync(join(folder, 'A.json'), '{"values":{}}')
+    writeFileSync(join(folder, 'a.json'), '{"values":{}}')
+    after.caseless = true
+    copyPackagePreferences(from, into, ['A.json', 'a.json'])
+    expect(readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'A.json'), 'utf8')).toBe('{"values":{}}')
+  })
+
+  it.skipIf(diskIgnoresCase)('copies two listed names that differ only in case as two files, on a disk that tells them apart', () => {
+    const folder = join(from, PACKAGE_PREFERENCES_DIR)
+    writeFileSync(join(folder, 'A.json'), '{"a":1}')
+    writeFileSync(join(folder, 'a.json'), '{"a":2}')
+    copyPackagePreferences(from, into, ['A.json', 'a.json'])
+    expect(readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'A.json'), 'utf8')).toBe('{"a":1}')
+    expect(readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'), 'utf8')).toBe('{"a":2}')
+  })
+
+  it('still refuses a file already in the session\'s folder, which is a real collision', () => {
+    writeFileSync(join(from, PACKAGE_PREFERENCES_DIR, 'a.json'), '{"values":{}}')
+    mkdirSync(join(into, PACKAGE_PREFERENCES_DIR))
+    writeFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'), 'already here')
+    expect(() => { copyPackagePreferences(from, into, ['a.json']) }).toThrow(/EEXIST/)
+    expect(readFileSync(join(into, PACKAGE_PREFERENCES_DIR, 'a.json'), 'utf8')).toBe('already here')
   })
 
   it('copies a file that has one name', () => {

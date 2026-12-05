@@ -26,8 +26,8 @@ const refused = (reason: string): Error => new Error(`a package preference canno
 /**
  * Copies the files `names` lists out of the preference folder of the profile directory `from` into `into`: each is a regular file directly in the folder, within the bound on size. A name
  * with no file, or a profile with no such folder, gives none. Throws, so the private session is refused, when the folder is a link, when more names are listed than the bound or one is not a plain
- * file name, when a listed entry is not a regular file, has more than one name or is over the size bound, and when a file cannot be copied. Where the system has `O_NOFOLLOW` (Linux and macOS) each file is opened without following a
- * link and checked by the descriptor it was opened as, so a file swapped for a link, or grown, after it was looked at is refused as well; on Windows a link swapped in between the check and the open is followed.
+ * file name, when a listed entry is not a regular file, has more than one name or is over the size bound, and when a file cannot be copied. Two listed names that differ only in case are one file on a disk that does not tell them
+ * apart, and are copied once there. Where the system has `O_NOFOLLOW` (Linux and macOS) each file is opened without following a link and checked by the descriptor it was opened as, so a file swapped for a link, or grown, after it was looked at is refused as well; on Windows a link swapped in between the check and the open is followed.
  */
 export function copyPackagePreferences (from: string, into: string, names: readonly string[]): void {
   if (names.length > MAX_PREFERENCE_FILES) throw refused(`more than ${String(MAX_PREFERENCE_FILES)} files are listed`)
@@ -40,11 +40,19 @@ export function copyPackagePreferences (from: string, into: string, names: reado
     throw error
   }
   const target = join(into, PACKAGE_PREFERENCES_DIR)
+  // The names written, in lower case: on a disk that does not tell `A.json` from `a.json` two listed names are one file, and the second finds what the first wrote.
+  const written = new Set<string>()
   for (const name of names) {
     const bytes = readPreference(join(source, name), name)
     if (bytes === undefined) continue
     mkdirSync(target, { recursive: true, mode: 0o700 })
-    writeFileSync(join(target, name), bytes, { flag: 'wx', mode: 0o600 })
+    try {
+      writeFileSync(join(target, name), bytes, { flag: 'wx', mode: 0o600 })
+    } catch (error) {
+      // Only a file this copy made itself is no collision; anything else already in the session's folder refuses the window.
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !written.has(name.toLowerCase())) throw error
+    }
+    written.add(name.toLowerCase())
   }
 }
 
