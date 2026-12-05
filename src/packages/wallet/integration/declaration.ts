@@ -122,7 +122,7 @@ export function walletManifest (paths: readonly string[]): string {
     entry: HOST_ENTRY,
     assets: paths.filter((path) => path !== HOST_ENTRY),
     capabilities: {},
-    package: { summary: 'Keeps your recovery phrases here, signs when you confirm, builds Ethereum, Bitcoin and Nostr requests, reads bitcoin: links.' },
+    package: { summary: 'Keeps recovery phrases here, signs when you confirm, builds Ethereum, Bitcoin and Nostr requests, reads bitcoin: links.' },
     integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, BTC_CRYPTO_DECLARATION, NOSTR_CRYPTO_DECLARATION, LINKS_DECLARATION, ...LIST_DECLARATIONS]
   }, null, 2)
 }

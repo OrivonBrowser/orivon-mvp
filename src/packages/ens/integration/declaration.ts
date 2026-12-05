@@ -7,7 +7,7 @@ import type { NameCallContract, NameResolutionIntegration } from '../../../contr
 export const ENS_PACKAGE = 'orivon.ens'
 export const ENS_VERSION = '1.0.0'
 export const ENS_TITLE = 'ENS'
-export const ENS_SUMMARY = 'Turns .eth names into the records that say where a site is, the account a name is paid to and the account that controls it.'
+export const ENS_SUMMARY = 'Turns .eth names into the records that say where a site is, the account a name is paid to and the one that controls it.'
 
 export const ENS_DECLARATION_ID = 'ens'
 /** What the person reads for the resolver, on its row. */
