@@ -2,14 +2,15 @@
 // reads come from the code's decoder; this reads the same bytes with the same readers, so the colour of the question and
 // the words under it describe one request. Pure: it takes bytes and the asking origin, and answers plain data.
 import type { BtcDecoderContext } from '../btc/btc-decoder.js'
-import { btcPayloadRiskWith, btcReadingWarnings } from '../btc/btc-decoder.js'
+import { btcPayloadRiskWith } from '../btc/btc-decoder.js'
 import { hasPsbtMagic } from '../btc/psbt-inspect.js'
 import { readEthPayload } from '../eth/eth-decoder.js'
 import type { EthReading } from '../eth/eth-facts.js'
 import { knownToken, PERMIT2 } from '../eth/eth-known.js'
 import { parseSignIn, signInUriIsOnDomain } from '../eth/eth-siwe.js'
 import type { SignIn } from '../eth/eth-siwe.js'
-import { nostrReadingWarnings, nostrTonePayload } from '../nostr/nostr-decoder.js'
+import { nostrTonePayload } from '../nostr/nostr-decoder.js'
+import { readingWarningsOf } from '../reading-warnings.js'
 import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { ethBody, isEthPayloadType } from '../sign-payloads/eth.js'
 import { NOSTR_EVENT } from '../sign-payloads/nostr.js'
@@ -142,6 +143,9 @@ function screenEth (input: ScreeningInput): Screening {
   return { risk: ETH_RISK[reading.kind], warnings: [], ...named }
 }
 
+/** The warnings of the browser's own reading, from the table the decoders declare theirs in. */
+const readingWarningsFor = (input: ScreeningInput): readonly string[] => readingWarningsOf(input.payloadType, input.payload, { btc: input.btc })
+
 const isBtcMessage = (payloadType: string): boolean => payloadType === BTC_BIP322 || payloadType === BTC_BIP137
 
 /** The risk of one signing request. A payload the browser cannot read is severe, and so is a payload type it has no table for. */
@@ -154,11 +158,11 @@ export function screenPayload (input: ScreeningInput): Screening {
     case BTC_BIP322:
     case BTC_BIP137:
       return hasPsbtMagic(input.payload) === !isBtcMessage(input.payloadType)
-        ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [], readingWarnings: btcReadingWarnings(input.payload, input.btc ?? {}) }
+        ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [], readingWarnings: readingWarningsFor(input) }
         : UNREADABLE
     case NOSTR_EVENT: {
       const tone = nostrTonePayload(input.payload)
-      return tone === null ? UNREADABLE : { risk: tone, warnings: [], readingWarnings: nostrReadingWarnings(input.payload) }
+      return tone === null ? UNREADABLE : { risk: tone, warnings: [], readingWarnings: readingWarningsFor(input) }
     }
     default:
       return UNREADABLE

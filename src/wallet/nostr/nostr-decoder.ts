@@ -4,7 +4,8 @@ import { MAX_PLAINTEXT_BYTES, MAX_PAYLOAD_CHARS, MIN_PAYLOAD_CHARS } from '../ac
 import { clipDrawn, LINE_BREAKS, spellQuoted } from '../../standards/decoders/hidden-characters.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
 import { screenEvent } from './kind-screening.js'
-import { readNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
+import { declareReadingWarnings } from '../reading-warnings.js'
+import { NOSTR_EVENT, readNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
 import { npubOf } from './npub.js'
 
 export type NostrTone = 'low' | 'medium' | 'high'
@@ -68,6 +69,8 @@ export function nostrReadingWarnings (payload: Uint8Array): readonly string[] {
   const sentences = [login, event.tags.some((tag) => tag[0] === 'delegation') ? DELEGATION : undefined]
   return sentences.filter((sentence): sentence is string => sentence !== undefined).map((sentence) => sentence.replace(/\.$/, ''))
 }
+
+declareReadingWarnings([NOSTR_EVENT], (payload) => nostrReadingWarnings(payload))
 
 /** The start of `text` on one line, quoted, cut where its drawing passes `max` characters, with every character that draws as nothing or as a blank spelled out (`\u{2800}`) so none of it can hide what follows. */
 function preview (text: string, max = PREVIEW_CHARS): string {
