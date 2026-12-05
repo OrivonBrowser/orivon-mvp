@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FromHost, ToHost } from '../../../protocols/verifier-host/protocol.js'
 import type { StandardsService } from '../../standards/standards-service.js'
 import { installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { createHostAsks } from '../host-asks.js'
+import { retiredSpaces } from '../retired-spaces.js'
 import { askNameOutcome, pendingNameAsks, setNameOutcomeAsker } from '../name-outcome-asker.js'
 import type { NameRouterSource } from '../name-router-feed.js'
 
@@ -35,7 +36,12 @@ function setup (): { asks: ReturnType<typeof createHostAsks>, replies: ToHost[],
   return { asks, replies: [], pending: standards }
 }
 
-afterEach(() => { vi.restoreAllMocks() })
+// A mount hands its space to the sender before the source is asked, and waits for the browser's store of handed spaces to have a listener: there is one, as there is once the standards are installed.
+beforeEach(() => { retiredSpaces.listenHanded(() => {}) })
+afterEach(() => {
+  vi.restoreAllMocks()
+  retiredSpaces.listenHanded(undefined)
+})
 
 describe('what the verifier host asks of main in the middle of a request', () => {
   it('sends the reply to a call to a source when the host that asked is still the one running', async () => {

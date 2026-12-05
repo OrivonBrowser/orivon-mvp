@@ -153,19 +153,21 @@ describe('a space handed to the sender before anyone listens', () => {
 
   it('refuses the one past what can be buffered, so no space reaches a row that the sender could not be told of', () => {
     const spaces = createRetiredSpaces()
-    for (let at = 0; at < MAX_BUFFERED; at++) spaces.hand(PRINCIPAL, String(at))
+    for (let at = 0; at < MAX_BUFFERED; at++) void Promise.resolve(spaces.hand(PRINCIPAL, String(at))).catch(() => {})
     expect(() => { spaces.hand(PRINCIPAL, 'one too many') }).toThrow('no more spaces')
   })
 
-  it('keeps going when the listener refuses one that was buffered: the rest are still recorded', () => {
+  it('keeps going when the listener refuses one that was buffered: the rest are still recorded', async () => {
     const spaces = createRetiredSpaces()
-    spaces.hand(PRINCIPAL, 'refused')
-    spaces.hand(PRINCIPAL, 'kept')
+    const refused = spaces.hand(PRINCIPAL, 'refused')
+    const kept = spaces.hand(PRINCIPAL, 'kept')
     const heard: string[] = []
     spaces.listenHanded((_principal, space) => {
       if (space === 'refused') throw fail('unavailable', 'full')
       heard.push(space)
     })
     expect(heard).toEqual(['kept'])
+    await expect(refused).rejects.toThrow('full')
+    await expect(kept).resolves.toBeUndefined()
   })
 })

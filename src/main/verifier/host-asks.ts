@@ -104,7 +104,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   // The space a page load hands an integration is the browser's stamp of the page's site, and the sender is told it with its site before the integration is asked.
   const handing = {
     ...(mountSpace === undefined ? {} : { spaceOf: (origin: string, route: FetchRoute) => ({ space: mountSpace(origin, route), site: mirrorSiteOf(origin) ?? origin }) }),
-    handed: (provider: string, space: string, site?: string) => { retiredSpaces.hand(provider, space, site) }
+    handed: (provider: string, space: string, site?: string) => retiredSpaces.hand(provider, space, site)
   }
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {

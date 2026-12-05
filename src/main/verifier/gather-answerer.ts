@@ -36,10 +36,10 @@ export interface GatherAnswererDeps {
    */
   readonly spaceOf?: (origin: string, route: FetchRoute) => { readonly space: string, readonly site?: string }
   /**
-   * Told of each space a `mount` hands `provider`, with the site it counts for when it names one, so the provider hears when the browser retires it. A throw refuses the mount: the sender cannot keep
+   * Told of each space a `mount` hands `provider`, with the site it counts for when it names one, so the provider hears when the browser retires it. A throw, or a rejection, refuses the mount: the sender cannot keep
    * more for the site, so no space goes out that a Delete could not find.
    */
-  readonly handed?: (provider: string, space: string, site?: string) => void
+  readonly handed?: (provider: string, space: string, site?: string) => void | Promise<void>
 }
 
 export interface GatherAnswerer {
@@ -90,7 +90,7 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, handed }: Gathe
         if (message.origin !== undefined && spaceOf !== undefined) {
           try { ({ space, site } = spaceOf(message.origin, message.route ?? 'direct')) } catch { return { ok: false, code: 'unavailable' } }
         }
-        try { handed?.(source.provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
+        try { await handed?.(source.provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
         args = [asked.recordType, asked.value, space]
       } else {
         const held = bound.get(`${source.provider}\n${asked.mountId}`)

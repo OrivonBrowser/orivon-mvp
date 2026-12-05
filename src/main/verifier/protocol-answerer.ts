@@ -40,10 +40,10 @@ export interface ProtocolAnswererDeps {
    */
   readonly spaceOf?: (origin: string, route: FetchRoute) => { readonly space: string, readonly site?: string }
   /**
-   * Told of each space a `mount` hands `provider` (never an empty one), with the site it counts for when it names one, so the provider hears when the browser retires it. A throw refuses the mount:
+   * Told of each space a `mount` hands `provider` (never an empty one), with the site it counts for when it names one, so the provider hears when the browser retires it. A throw, or a rejection, refuses the mount:
    * the sender cannot keep more for the site, so no space goes out that a Delete could not find.
    */
-  readonly handed?: (provider: string, space: string, site?: string) => void
+  readonly handed?: (provider: string, space: string, site?: string) => void | Promise<void>
 }
 
 export interface ProtocolAnswerer {
@@ -131,7 +131,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, hand
           try { ({ space, site } = spaceOf(message.origin, message.route ?? 'direct')) } catch { return { ok: false, code: 'unavailable' } }
         }
         if (space !== '') {
-          try { handed?.(provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
+          try { await handed?.(provider, space, site) } catch { return { ok: false, code: 'unavailable' } }
         }
         args = [scheme, asked.name, space]
       } else {
