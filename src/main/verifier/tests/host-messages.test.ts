@@ -551,13 +551,6 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     expect(isHostReplyValue('ipfs-get', null)).toBe(false)
   })
 
-  it('accepts a CID the host hands out and refuses any other text', () => {
-    expect(isHostReplyValue('ipfs-add', { ok: true, cid })).toBe(true)
-    expect(isHostReplyValue('ipfs-add', { ok: true, cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG' })).toBe(false)
-    expect(isHostReplyValue('ipfs-add', { ok: true, cid: `${cid}/../x` })).toBe(false)
-    expect(isHostReplyValue('ipfs-add', failed)).toBe(true)
-  })
-
   it('accepts a pin with its counts and a list of pins, and refuses a malformed one', () => {
     expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid, blocks: 3, bytes: 900 } })).toBe(true)
     expect(isHostReplyValue('ipfs-pin', { ok: true, pin: { cid } })).toBe(true)
@@ -796,21 +789,5 @@ describe('isFromHost, for a question about the addresses of a name', () => {
     ['a host longer than any name', { host: `${'a'.repeat(254)}` }]
   ])('refuses a question with %s', (_what, fields) => {
     expect(isFromHost({ type: 'address-lookup', id: 3, host: 'gateway.example', ...fields })).toBe(false)
-  })
-})
-
-describe('isFromHost, for a question about whether a reader\'s word counts', () => {
-  it('accepts a row and a number', () => {
-    expect(isFromHost({ type: 'reader-word', id: 3, row: 'https://reader.example#ipfs@ipfs' })).toBe(true)
-  })
-
-  it.each([
-    ['an id that is not a count', { id: -1 }],
-    ['an id that is missing', { id: undefined }],
-    ['a row that is not text', { row: 5 }],
-    ['an empty row', { row: '' }],
-    ['a row longer than any row id', { row: 'a'.repeat(513) }]
-  ])('refuses a question with %s', (_what, fields) => {
-    expect(isFromHost({ type: 'reader-word', id: 3, row: 'https://reader.example#ipfs@ipfs', ...fields })).toBe(false)
   })
 })

@@ -82,10 +82,6 @@ export interface VerifierRequests {
   /** What `path` of the content `cid` holds (a file, or a folder's entries each typed), for the code of `principal`, every block checked. */
   verifierIpfsFolder: (principal: string, cid: string, path: string | undefined, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-folder']>
   /** Whether `path` of the content `cid` is a file or a folder, and its size, for the code of `principal`, every block checked and no file read. */
-  verifierIpfsStat: (principal: string, cid: string, path: string | undefined, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-stat']>
-  verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-add']>
-  verifierIpfsImport: (principal: string, car: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-import']>
-  verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pin']>
   verifierIpfsPins: (principal: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pins']>
   /**
    * Asks the IPFS node to announce a root `principal` keeps, stop announcing it, list what it announces, make or list its IPNS keys, or point a key's name at a root.
@@ -314,11 +310,6 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-folder', cid, ...(path !== undefined && { path }), partition, ...route }, deadlineMs, signal)
   }
 
-  async function verifierIpfsStat (principal: string, cid: string, path: string | undefined, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-stat']> {
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-stat', cid, ...(path !== undefined && { path }), partition, ...route }, deadlineMs, signal)
-  }
-
   async function verifierSwarmGet (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['swarm-get']> {
     inputs.noteRead?.(principal)
     const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
@@ -328,25 +319,6 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   async function verifierRecordFetch (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['record-fetch']> {
     const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
     return await supervisor.request({ kind: 'record-fetch', recordType, value, ...(path !== undefined && { path }), partition, party: fetchPartyOf(origin), maxBytes, ...route }, deadlineMs, signal)
-  }
-
-  async function verifierIpfsAdd (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-add']> {
-    // Recorded before the ask goes out: one that times out here can still land in the node.
-    inputs.noteKept(principal)
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-add', partition, bytes, ...route }, deadlineMs, signal)
-  }
-
-  async function verifierIpfsImport (principal: string, car: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-import']> {
-    inputs.noteKept(principal)
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-import', partition, bytes: car, ...route }, deadlineMs, signal)
-  }
-
-  async function verifierIpfsPin (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-pin']> {
-    if (!unpin) inputs.noteKept(principal)
-    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
-    return await supervisor.request({ kind: 'ipfs-pin', cid, partition, ...(unpin && { unpin }), deadlineMs, ...route }, deadlineMs, signal)
   }
 
   async function verifierIpfsPublish (principal: string, publish: IpfsPageOp, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-publish']> {
@@ -417,5 +389,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome }
 }

@@ -4,7 +4,7 @@
 // Every block is checked against its CID or chunk address before a byte of it is used, and a file past the limit is refused.
 
 import { CID } from 'multiformats/cid'
-import type { EntryStat, FolderEntries } from '../resolution/folder.js'
+import type { FolderEntries } from '../resolution/folder.js'
 import type { MountedSite } from '../resolution/providers.js'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
@@ -15,7 +15,6 @@ import type { ServedFile } from './served-file.js'
 
 type IpfsGet = Extract<HostRequest, { kind: 'ipfs-get' }>
 type IpfsFolder = Extract<HostRequest, { kind: 'ipfs-folder' }>
-type IpfsStat = Extract<HostRequest, { kind: 'ipfs-stat' }>
 type SwarmGet = Extract<HostRequest, { kind: 'swarm-get' }>
 
 /** How long a read, its mount included, may take in all. */
@@ -167,29 +166,6 @@ export async function ipfsFolder (request: IpfsFolder, sites: SiteSource, cancel
       if (error instanceof ResolutionError && error.failure === 'unsupported' && !signal.aborted) return CANNOT_LIST
       throw error
     }
-  } catch (error) {
-    return readFailure(error, signal)
-  }
-}
-
-/** Whether `path` of the content `cid` names is a file or a folder, and its size, read in the asking principal's own partition. A mount that cannot say (no `stat`, or a source that says it cannot) is measured by reading the file, as far as a read may, and a folder it cannot read is refused. */
-export async function ipfsStat (request: IpfsStat, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<EntryStat>> {
-  const refusal = (CODE_PARTITION.test(request.partition) ? undefined : 'a read is made only in the partition of the code that asks') ?? pathRefusal(request.path)
-  if (refusal !== undefined) return refuse(refusal)
-  const cid = canonicalCid(request.cid)
-  if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
-  const signal = readSignal(cancelled)
-  try {
-    const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route, undefined, undefined, undefined, undefined, signal)
-    if (site.stat !== undefined) {
-      try {
-        return { ok: true, ...(await site.stat(targetOf(request.path), signal)) }
-      } catch (error) {
-        if (!(error instanceof ResolutionError && error.failure === 'unsupported') || signal.aborted) throw error
-      }
-    }
-    const read = await readSiteFile(site, request.path, MAX_CODE_READ_BYTES, signal)
-    return read.ok ? { ok: true, kind: 'file', size: read.bytes.byteLength } : read
   } catch (error) {
     return readFailure(error, signal)
   }

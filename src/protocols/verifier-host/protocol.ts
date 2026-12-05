@@ -5,7 +5,7 @@
 
 import type { ContentIdentity, ContentRoot, PointerStep, RecordType } from '../resolution/records.js'
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
-import type { EntryStat, FolderEntries } from '../resolution/folder.js'
+import type { FolderEntries } from '../resolution/folder.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
@@ -20,7 +20,7 @@ import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameReso
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
-import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
+import type { IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
@@ -361,12 +361,6 @@ export type HostRequest =
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** What `path` of IPFS content holds (the root when none): a file, or a folder's entries each typed and at most `MAX_FOLDER_ENTRIES` of them, every block checked, read in `partition`. */
   | { readonly kind: 'ipfs-folder', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute }
-  /** Whether `path` of IPFS content (the root when none) is a file or a folder, and its size, every block read checked, read in `partition`: no file is read and no folder walked. */
-  | { readonly kind: 'ipfs-stat', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute }
-  /** Adds `bytes` (at most `MAX_ADD_BYTES`) to the IPFS node in `partition`; the CID is answered only after the bytes were read back and compared. */
-  | { readonly kind: 'ipfs-add', readonly partition: string, readonly bytes: Uint8Array, readonly route?: TunnelRoute }
-  /** Has the IPFS node keep the folder or file the CAR `bytes` (at most `MAX_IMPORT_BYTES`) holds, pinned in `partition`; the CID is answered only when it is the root the CAR's own header names. */
-  | { readonly kind: 'ipfs-import', readonly partition: string, readonly bytes: Uint8Array, readonly route?: TunnelRoute }
   /** Has the IPFS node fetch, check and keep `cid` in `partition`, or let go of it with `unpin`. `deadlineMs` is the time the caller was given: a pin waits for its turn and runs within it, and never past the host's own bound. */
   | { readonly kind: 'ipfs-pin', readonly cid: string, readonly partition: string, readonly unpin?: boolean, readonly deadlineMs?: number, readonly route?: TunnelRoute }
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
@@ -403,9 +397,6 @@ export interface HostReplies {
   'eth-rpc': EthRpcReply
   'ipfs-get': CodeReply<ServedFile>
   'ipfs-folder': CodeReply<FolderEntries>
-  'ipfs-stat': CodeReply<EntryStat>
-  'ipfs-add': CodeReply<{ readonly cid: string }>
-  'ipfs-import': CodeReply<{ readonly imported: IpfsImport }>
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'ipfs-publish': CodeReply<{ readonly published: IpfsPublished }>

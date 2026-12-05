@@ -75,12 +75,8 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierNameOwner: vi.fn(async () => ({ ok: false as const, failure: 'not-found' as const, reason: 'no owner' })),
     verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
     verifierIpfsFolder: vi.fn(async () => unavailable),
-    verifierIpfsStat: vi.fn(async () => unavailable),
-    verifierIpfsAdd: vi.fn(async () => unavailable),
-    verifierIpfsPin: vi.fn(async () => unavailable),
     verifierIpfsPins: vi.fn(async () => unavailable),
     verifierIpfsPublish: vi.fn(async () => unavailable),
-    verifierIpfsImport: vi.fn(async () => unavailable),
     verifierSwarmGet: vi.fn(async () => unavailable),
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
   }

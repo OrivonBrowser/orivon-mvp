@@ -47,7 +47,6 @@ import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
 import { createVerifierView } from './verifier-view.js'
 import { answerAddressLookup } from './address-lookup.js'
-import { answerReaderWord } from './reader-word.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
@@ -133,8 +132,6 @@ let tabsOnVerifiedOrigin: () => boolean = () => false
 const listeners = new Set<() => void>()
 /** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
 let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER
-/** Whether the word of the installed reader behind a row counts as the check of what it serves (`reader-word` of the host); until it is set, none does. */
-let readerCounts: ((row: string) => Promise<boolean>) | undefined
 let ipfsLookupServiceChoice: () => boolean = () => true
 /** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
 let nodeRowWasOff = false
@@ -158,13 +155,12 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: ProtocolProviderOf, protocolRowOf?: ProtocolRowOf, readerCounts?: (row: string) => Promise<boolean>, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolRows?: () => readonly SchemeRowSource[], protocolProviderOf?: ProtocolProviderOf, protocolRowOf?: ProtocolRowOf, installedRows?: () => InstalledRows, integrationEntries?: () => readonly IntegrationEntry[], ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
   installedSources.configure(options)
   if (options.gatherSourceOf !== undefined) hostAsks.sourcesFrom(options.gatherSourceOf)
   if (options.protocolProviderOf !== undefined) hostAsks.protocolRowsFrom(options.protocolProviderOf, options.protocolRowOf)
-  if (options.readerCounts !== undefined) readerCounts = options.readerCounts
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
@@ -175,11 +171,6 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.ethTestnets !== undefined) hostConfigInputs.ethTestnets = options.ethTestnets
   lightClientSwitches.enableBy(options.lightClientEnabled)
   tabsOnVerifiedOrigin = () => anyTabOnVerifiedOrigin(options.windows(), options.servedFromCache)
-}
-
-/** Whether the word of the installed reader behind `row` counts now as the check of the bytes it served (`readerWordCounts`); none does until main has said how the providers are asked. */
-export async function readerWordNow (row: string): Promise<boolean> {
-  return readerCounts !== undefined && await readerCounts(row)
 }
 
 /** The order the host loads by: the person's, with a test seam's conversion applied, so the config, a later message and the view read the same rows. */
@@ -325,7 +316,7 @@ const hostConfigInputs: HostConfigInputs = {
 const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy, nameRowOf: hostAsks.nameResolvers.rowOf })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 
-const { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
+const { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
   startHost: () => { startHost() },
   listeningGate,
   supervisor: () => supervisor,
@@ -342,7 +333,7 @@ const { requestHost, verifierCodePartition, verifierContentAddress, verifierEthC
   noteKeyed: (principal) => { verifierStore().keyedPrincipals.note(principal) },
   noteAnnounced: (principal) => { verifierStore().codePartitions.noteAnnounced(principal) }
 })
-export { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierSwarmGet, verifierRecordFetch, verifierNameForget, askOutcome }
+export { requestHost, verifierCodePartition, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierSwarmGet, verifierRecordFetch, verifierNameForget, askOutcome }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
 const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget, release: releaseAtService, publish: verifierIpfsPublishIn, profileOf: (origin, webContentsId) => profileOf(origin, webContentsId), barredOf: (origin, webContentsId) => barredOf(origin, webContentsId), announcing: () => (ipfsPublishRelaySet() || ipfsOpenPort()) && ipfsKeepAnnounced(), nodeReady: ipfsPublishingNode.ready, keyed: () => verifierStore().keyedPrincipals, stats: forgetStats, changed: () => { forgetEvents.changed() } })
@@ -467,7 +458,6 @@ export const verifierSubsystem: Subsystem = {
           uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
         },
         relay: (message) => { responder.receive(message) },
-        readerWord: (id, row) => { void answerReaderWord(readerCounts, id, row).then((answer) => host.send(answer)).catch(() => { console.error('[verifier] a reader answer could not be sent to the host') }) },
         addressLookup: (id, name) => { void answerAddressLookup(relayLookup(), id, name).then((answer) => host.send(answer)).catch(() => { console.error('[verifier] an address answer could not be sent to the host') }) },
         servesApplied: noteServesApplied,
         abandoned: () => { responder.abortAll() },

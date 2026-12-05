@@ -316,14 +316,6 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-folder', cid: 'bafy', partition: 'code:app.example' }, 8_000, undefined)
   })
 
-  it('asks what a path is in the partition of the principal, on the route of the origin it runs for', async () => {
-    const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
-    await requests.verifierIpfsStat('app.example', 'bafy', 'docs', 9_000, 'https://tunnelled.eth')
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-stat', cid: 'bafy', path: 'docs', partition: 'code:nym:app.example', route: 'nym' }, 9_000, undefined)
-    await requests.verifierIpfsStat('app.example', 'bafy', undefined, 8_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-stat', cid: 'bafy', partition: 'code:app.example' }, 8_000, undefined)
-  })
-
   it('fetches a record in the partition of the principal, on the origin\'s route, for the party that names the origin\'s host and not its path or port', async () => {
     const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
     await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), '/doc.txt', 1000, 9_000, 'https://tunnelled.eth')
@@ -353,15 +345,8 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pin', cid: 'bafy', partition: 'code:direct:https://retired.example#2', unpin: true, deadlineMs: 5_000 }, 5_000)
   })
 
-  it('adds, pins, lets go and lists in the same partition', async () => {
+  it('lists in the same partition', async () => {
     const { request, requests } = up()
-    const bytes = new Uint8Array([1, 2])
-    await requests.verifierIpfsAdd('app.example', bytes, 7_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-add', partition: 'code:app.example', bytes }, 7_000, undefined)
-    await requests.verifierIpfsPin('app.example', 'bafy', false, 7_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pin', cid: 'bafy', partition: 'code:app.example', deadlineMs: 7_000 }, 7_000, undefined)
-    await requests.verifierIpfsPin('app.example', 'bafy', true, 7_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pin', cid: 'bafy', partition: 'code:app.example', unpin: true, deadlineMs: 7_000 }, 7_000, undefined)
     await requests.verifierIpfsPins('app.example', 6_000)
     expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-pins', partition: 'code:app.example' }, 6_000, undefined)
   })
@@ -466,13 +451,6 @@ describe('the reads and keeps for a principal\'s code', () => {
     })
   })
 
-  it('imports a CAR in the same partition', async () => {
-    const { request, requests } = up()
-    const car = new Uint8Array([3, 4])
-    await requests.verifierIpfsImport('app.example', car, 9_000)
-    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-import', partition: 'code:app.example', bytes: car }, 9_000, undefined)
-  })
-
   it('keeps what a principal stores apart for each profile its website runs in, so a site moved into a tunnel\'s profile does not find what it kept outside it', async () => {
     const profiles: Readonly<Record<string, Profile>> = { 'https://nym.example': 'nym', 'https://proxied.example': 'socks5', 'https://off.example': 'direct' }
     const { request, requests } = up((origin) => profiles[origin])
@@ -492,14 +470,11 @@ describe('the reads and keeps for a principal\'s code', () => {
     const origin = 'https://nym.example'
     await requests.verifierIpfsGet('app.example', 'bafy', undefined, 1000, 9_000, origin)
     await requests.verifierIpfsFolder('app.example', 'bafy', undefined, 9_000, origin)
-    await requests.verifierIpfsStat('app.example', 'bafy', undefined, 9_000, origin)
     await requests.verifierSwarmGet('app.example', 'ab'.repeat(32), undefined, 500, 8_000, origin)
-    await requests.verifierIpfsAdd('app.example', new Uint8Array([1]), 7_000, origin)
-    await requests.verifierIpfsPin('app.example', 'bafy', false, 7_000, origin)
     await requests.verifierIpfsPins('app.example', 6_000, origin)
     await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), undefined, 500, 8_000, origin)
     const partitions = (request.mock.calls as unknown as Array<[{ partition: string }]>).map(([sent]) => sent.partition)
-    expect(partitions).toEqual(Array<string>(8).fill('code:nym:app.example'))
+    expect(partitions).toEqual(Array<string>(5).fill('code:nym:app.example'))
   })
 })
 
@@ -553,56 +528,19 @@ describe('the partition of a principal\'s code, and the record of what it asked 
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-get', partition: 'code:https://app.example' }), 1_000, undefined)
   })
 
-  it('reads, adds, pins, lets go and lists in the generation the principal has reached, and in no other', async () => {
+  it('reads and lists in the generation the principal has reached, and in no other', async () => {
     const generations = new Map([['https://app.example', 3]])
     const { request, requests } = upWith((principal) => generations.get(principal) ?? 0)
-    const bytes = new Uint8Array([1])
     await requests.verifierIpfsGet('https://app.example', 'bafy', undefined, 10, 1_000)
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-get', partition: 'code:https://app.example#3' }), 1_000, undefined)
     await requests.verifierSwarmGet('https://app.example', 'ab'.repeat(32), undefined, 10, 1_000)
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'swarm-get', partition: 'code:https://app.example#3' }), 1_000, undefined)
-    await requests.verifierIpfsAdd('https://app.example', bytes, 1_000)
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-add', partition: 'code:https://app.example#3' }), 1_000, undefined)
-    await requests.verifierIpfsImport('https://app.example', bytes, 1_000)
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-import', partition: 'code:https://app.example#3' }), 1_000, undefined)
-    await requests.verifierIpfsPin('https://app.example', 'bafy', true, 1_000)
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-pin', partition: 'code:https://app.example#3' }), 1_000, undefined)
     await requests.verifierIpfsPins('https://app.example', 1_000)
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-pins', partition: 'code:https://app.example#3' }), 1_000, undefined)
     await requests.verifierIpfsPins('https://other.example', 1_000)
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'ipfs-pins', partition: 'code:https://other.example' }), 1_000, undefined)
   })
 
-  it('records an add and a pin before it is sent, and no read, list or let-go', async () => {
-    const events: string[] = []
-    const { request, requests } = upWith(() => 0, (principal) => { events.push(`kept:${principal}`) })
-    request.mockImplementation(async () => { events.push('sent'); return { ok: true } })
-    await requests.verifierIpfsAdd('https://app.example', new Uint8Array([1]), 1_000)
-    await requests.verifierIpfsPin('https://app.example', 'bafy', false, 1_000)
-    await requests.verifierIpfsImport('https://app.example', new Uint8Array([1]), 1_000)
-    expect(events).toEqual(['kept:https://app.example', 'sent', 'kept:https://app.example', 'sent', 'kept:https://app.example', 'sent'])
-    events.length = 0
-    await requests.verifierIpfsPin('https://app.example', 'bafy', true, 1_000)
-    await requests.verifierIpfsPins('https://app.example', 1_000)
-    await requests.verifierIpfsGet('https://app.example', 'bafy', undefined, 10, 1_000)
-    await requests.verifierSwarmGet('https://app.example', 'ab'.repeat(32), undefined, 10, 1_000)
-    expect(events).toEqual(['sent', 'sent', 'sent', 'sent'])
-  })
-
-  it('records an add that never gets an answer: it can still land in the node', async () => {
-    const kept: string[] = []
-    const { request, requests } = upWith(() => 0, (principal) => { kept.push(principal) })
-    request.mockRejectedValue(new Error('timed out'))
-    await expect(requests.verifierIpfsAdd('https://app.example', new Uint8Array([1]), 1_000)).rejects.toThrow('timed out')
-    expect(kept).toEqual(['https://app.example'])
-  })
-
-  it('sends no keep that it could not record', async () => {
-    const { request, requests } = upWith(() => 0, () => { throw new Error('the profile is read-only') })
-    await expect(requests.verifierIpfsAdd('https://app.example', new Uint8Array([1]), 1_000)).rejects.toThrow('read-only')
-    await expect(requests.verifierIpfsPin('https://app.example', 'bafy', false, 1_000)).rejects.toThrow('read-only')
-    expect(request).not.toHaveBeenCalled()
-  })
 })
 
 describe('a request nobody waits for any more', () => {
@@ -619,10 +557,6 @@ describe('a request nobody waits for any more', () => {
     await requests.verifierIpfsGet('app.example', 'bafy', undefined, 10, 1_000, undefined, left.signal)
     expect(lastSignal()).toBe(left.signal)
     await requests.verifierSwarmGet('app.example', 'ab'.repeat(32), undefined, 10, 1_000, undefined, left.signal)
-    expect(lastSignal()).toBe(left.signal)
-    await requests.verifierIpfsAdd('app.example', new Uint8Array([1]), 1_000, undefined, left.signal)
-    expect(lastSignal()).toBe(left.signal)
-    await requests.verifierIpfsPin('app.example', 'bafy', false, 1_000, undefined, left.signal)
     expect(lastSignal()).toBe(left.signal)
     await requests.verifierIpfsPins('app.example', 1_000, undefined, left.signal)
     expect(lastSignal()).toBe(left.signal)

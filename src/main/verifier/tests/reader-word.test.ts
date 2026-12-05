@@ -60,7 +60,7 @@ describe('a third-party reader of Swarm content, the only fence being its rating
   const BZZ_ROW = `${ORIGIN}#swarmer@bzz`
   const rows = seeded(installed(SWARMER, 'swarmer'))
   const world = (settled: { level: number, by: string } | undefined) => ({
-    ctx: { integrations: { entries: () => rows, grants: { get: (principal: string): IntegrationGrant | undefined => principal.includes('swarmer') ? grantFor(SWARMER, ORIGIN, { bundleHash: BUNDLE }) : undefined } } },
+    ctx: { integrations: { entries: () => rows, revocationOf: () => undefined, onChange: () => () => {}, grants: { get: (principal: string): IntegrationGrant | undefined => principal.includes('swarmer') ? grantFor(SWARMER, ORIGIN, { bundleHash: BUNDLE }) : undefined, onChange: () => () => {} } } },
     scores: { integrationFor: vi.fn(async () => ({}) as never), integrationKnown: vi.fn((_identity: IntegrationIdentity) => settled as never), integrationPending: vi.fn(() => false) }
   })
 

@@ -37,8 +37,6 @@ async function sentFor (origin: string, entries: Readonly<Record<string, Profile
   const { request, requests } = wired(entries, { choice: (shown) => shown === origin ? choice : undefined })
   await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, origin)
   await requests.verifierSwarmGet(APP, 'ab'.repeat(32), undefined, 10, 1_000, origin)
-  await requests.verifierIpfsAdd(APP, new Uint8Array([1]), 1_000, origin)
-  await requests.verifierIpfsPin(APP, 'bafy', false, 1_000, origin)
   await requests.verifierIpfsPins(APP, 1_000, origin)
   await requests.verifierEthRpc(origin, 'eth_chainId', [], 1_000)
   await requests.verifierNameRecords(origin, 'vitalik.eth', 1_000)
@@ -51,8 +49,6 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
     expect(sent).toEqual([
       { kind: 'ipfs-get', partition: `code:nym:${APP}`, route: 'nym' },
       { kind: 'swarm-get', partition: `code:nym:${APP}`, route: 'nym' },
-      { kind: 'ipfs-add', partition: `code:nym:${APP}`, route: 'nym' },
-      { kind: 'ipfs-pin', partition: `code:nym:${APP}`, route: 'nym' },
       { kind: 'ipfs-pins', partition: `code:nym:${APP}`, route: 'nym' },
       { kind: 'eth-rpc', route: 'nym' },
       { kind: 'name-records', route: 'nym' }
@@ -101,7 +97,7 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
     const local = 'http://localhost:3000'
     const { request, requests } = wired({}, { choice: (origin) => origin === local ? 'nym' : undefined })
     await expect(requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, local)).rejects.toThrow(/unavailable/)
-    await expect(requests.verifierIpfsAdd(APP, new Uint8Array([1]), 1_000, local)).rejects.toThrow(/unavailable/)
+    await expect(requests.verifierIpfsPins(APP, 1_000, local)).rejects.toThrow(/unavailable/)
     await expect(requests.verifierEthRpc(local, 'eth_chainId', [], 1_000)).rejects.toThrow(/unavailable/)
     await expect(requests.verifierNameRecords(local, 'vitalik.eth', 1_000)).rejects.toThrow(/unavailable/)
     expect(request).not.toHaveBeenCalled()

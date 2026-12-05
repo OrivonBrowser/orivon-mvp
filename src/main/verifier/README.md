@@ -365,7 +365,7 @@ data was cleared, which the announcer side answers by forgetting the answers it 
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
 generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierSwarmGet`, `verifierRecordFetch`,
-`verifierIpfsAdd`, `verifierIpfsPin` and `verifierIpfsPins`. The profile is the one `RouteHub.profileFor` gives the origin the code runs for:
+`verifierIpfsPins`. The profile is the one `RouteHub.profileFor` gives the origin the code runs for:
 `code:<principal>` for a website that follows the default session, and `code:<profile>:<principal>` for one in the profile `nym`,
 `socks5` or `direct`, so a site the person moves into a profile with storage of its own finds none of what the same principal kept
 outside it, and none of what it keeps there is found outside. Generation 0 is that name and a later one appends `#<generation>`. A

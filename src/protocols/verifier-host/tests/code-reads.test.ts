@@ -8,14 +8,14 @@ import type { Fetch } from '../../gateways/gateways.js'
 import { fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
-import type { EntryStat, FolderEntries } from '../../resolution/folder.js'
+import type { FolderEntries } from '../../resolution/folder.js'
 import type { SiteSource } from '../serve/sites.js'
 import { MAX_CODE_READ_BYTES } from '../protocol.js'
 import type { CodeReply, FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import { partitionStoreKey } from '../partition-key.js'
 import type { HostDeps, RunningHost } from '../service.js'
-import { canonicalCid, ipfsFolder, ipfsGet, ipfsStat, pathRefusal } from '../code-reads.js'
+import { canonicalCid, ipfsFolder, ipfsGet, pathRefusal } from '../code-reads.js'
 import { moveRow, withIpfsSource } from '../../resolution/load-order.js'
 import { ResolutionError } from '../../resolution/records.js'
 
@@ -63,6 +63,8 @@ function world (extra: Partial<HostDeps> = {}) {
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') },
     routedFetch: () => async () => { throw new Error('no routed fetch in this test') },
+    // Main says every reader's word counts, as it does for a reader nobody has rated; `code-reads-rated.test.ts` holds the reads to the rating.
+    readerCounts: async () => true,
     ...extra
   }
   return { gw, chunks, swarm, posted, signals, hanging, deps }
@@ -225,52 +227,6 @@ describe('an IPFS folder listing for a principal\'s code', () => {
   })
 })
 
-type Stat = CodeReply<EntryStat>
-const statted = async (host: RunningHost, fields: { cid?: string, path?: string, partition?: string }): Promise<Stat> =>
-  await host.answer({ kind: 'ipfs-stat', cid: fields.cid ?? folder.root.toString(), ...(fields.path !== undefined && { path: fields.path }), partition: fields.partition ?? PARTITION }) as Stat
-const sizeOfDag = (blocksOf: Map<string, Uint8Array>): number => [...blocksOf.values()].reduce((sum, block) => sum + block.length, 0)
-
-describe('an IPFS stat for a principal\'s code', () => {
-  it('says a folder is a folder with its cumulative size, whether it holds an index.html or not, and a file is a file with its size', async () => {
-    const { host } = await started()
-    expect(await statted(host, {})).toEqual({ ok: true, kind: 'directory', size: sizeOfDag(folder.blocks) })
-    expect(await statted(host, { cid: site.root.toString() })).toEqual({ ok: true, kind: 'directory', size: sizeOfDag(site.blocks) })
-    expect(await statted(host, { cid: site.root.toString(), path: '/index.html' })).toEqual({ ok: true, kind: 'file', size: 13 })
-    expect(await statted(host, { path: 'big.bin' })).toEqual({ ok: true, kind: 'file', size: 2000 })
-    expect(await statted(host, { cid: file.root.toString() })).toEqual({ ok: true, kind: 'file', size: 5 })
-    const docs = await statted(host, { path: '/docs' })
-    expect(docs.ok && docs.kind).toBe('directory')
-  })
-
-  it('says a missing path is not found, and a block that fails its hash is the source lying', async () => {
-    const { host } = await started()
-    expect(await statted(host, { path: 'nothing' })).toMatchObject({ ok: false, failure: 'not-found' })
-    const lied = await started()
-    lied.gw.tamper(folder.root.toString())
-    expect(await statted(lied.host, {})).toMatchObject({ ok: false, failure: 'unverifiable' })
-  })
-
-  it('asks in the principal\'s own partition, and refuses a partition a website could be in, a CID that is not base32 CIDv1 and a path with a dot segment, before any source is asked', async () => {
-    const { host, gw } = await started()
-    expect((await statted(host, { partition: 'code:nym:app.example' })).ok).toBe(true)
-    const name = `${folder.root.toString()}.ipfs.orivon`
-    expect(await host.answer({ kind: 'provenance', host: name, partition: `https://${name}` })).toBeNull()
-    gw.requests.length = 0
-    for (const fields of [{ partition: 'https://app.example' }, { cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG' }, { path: 'docs/../a.txt' }, { path: 'docs//b.txt' }]) {
-      expect(await statted(host, fields)).toMatchObject({ ok: false, failure: 'refused' })
-    }
-    expect(gw.requests).toEqual([])
-  })
-
-  it('measures a file by reading it where the mount cannot say, and refuses a folder it can only list', async () => {
-    const body = new TextEncoder().encode('seven b')
-    const open = async (path: string) => path === '/' ? { servedPath: '/', size: 0, listing: true as const, body: (async function * () { yield new Uint8Array(0) })() } : { servedPath: path, size: body.length, body: (async function * () { yield body })() }
-    const sites = { get: async () => ({ site: { open } }) } as unknown as SiteSource
-    const request = (path?: string) => ({ kind: 'ipfs-stat' as const, cid: folder.root.toString(), ...(path !== undefined && { path }), partition: PARTITION })
-    expect(await ipfsStat(request('docs/b.txt'), sites)).toEqual({ ok: true, kind: 'file', size: 7 })
-    expect(await ipfsStat(request(), sites)).toMatchObject({ ok: false, failure: 'refused', reason: expect.stringContaining('folder') })
-  })
-})
 
 describe('a file a protocol\'s page answers with a status of its own', () => {
   const answering = (status: number): SiteSource => {
@@ -299,14 +255,9 @@ describe('a source that says it cannot list a folder or say what a path is', () 
     expect(await ipfsFolder({ kind: 'ipfs-folder', cid: folder.root.toString(), partition: PARTITION }, sites)).toEqual({ ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' })
   })
 
-  it('measures a file by reading it, as a mount with no stat is, and refuses nothing it can read', async () => {
-    expect(await ipfsStat({ kind: 'ipfs-stat', cid: folder.root.toString(), path: 'docs/b.txt', partition: PARTITION }, sites)).toEqual({ ok: true, kind: 'file', size: 7 })
-  })
-
-  it('says a stat that finds a lie is the source lying, not that it cannot say', async () => {
+  it('says a listing that finds a lie is the source lying, not that it cannot say', async () => {
     const lying = async (): Promise<never> => { throw new ResolutionError('unverifiable', 'a block does not hash', true) }
     const lied = { get: async () => ({ site: { open, stat: lying, folder: lying } }) } as unknown as SiteSource
-    expect(await ipfsStat({ kind: 'ipfs-stat', cid: folder.root.toString(), partition: PARTITION }, lied)).toMatchObject({ ok: false, failure: 'unverifiable' })
     expect(await ipfsFolder({ kind: 'ipfs-folder', cid: folder.root.toString(), partition: PARTITION }, lied)).toMatchObject({ ok: false, failure: 'unverifiable' })
   })
 })

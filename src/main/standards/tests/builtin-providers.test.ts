@@ -30,7 +30,7 @@ const refused = (reason: string): EthRpcReply => ({ ok: false, failure: 'refused
 function verifierOf (overrides: Partial<BuiltinVerifier> = {}): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn> & BuiltinVerifier[K] } {
   const unused = (): never => { throw new Error('unexpected request') }
   return {
-    verifierEthRpc: vi.fn(unused), verifierIpfsGet: vi.fn(unused), verifierIpfsStat: vi.fn(unused), verifierIpfsAdd: vi.fn(unused), verifierIpfsImport: vi.fn(unused), verifierIpfsPin: vi.fn(unused),
+    verifierEthRpc: vi.fn(unused), verifierIpfsGet: vi.fn(unused),
     verifierIpfsPins: vi.fn(unused), verifierSwarmGet: vi.fn(unused), verifierNameRecords: vi.fn(unused), ...overrides
   } as never
 }

@@ -26,8 +26,8 @@ function verifierOf (): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn>
   const ethOk: EthRpcReply = { ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }
   const bytes = { ok: true as const, bytes: new Uint8Array([1]) }
   return {
-    verifierEthRpc: vi.fn(async () => ethOk), verifierIpfsGet: vi.fn(async () => bytes), verifierIpfsStat: vi.fn(async () => ({ ok: true as const, kind: 'file' as const, size: 1 })), verifierIpfsAdd: vi.fn(async () => ({ ok: true as const, cid: CID })),
-    verifierIpfsPin: vi.fn(async () => ({ ok: true as const, pin: { cid: CID } })), verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
+    verifierEthRpc: vi.fn(async () => ethOk), verifierIpfsGet: vi.fn(async () => bytes),
+    verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
     verifierSwarmGet: vi.fn(async () => bytes), verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]), identity: `arw:${TXID}` })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true } }))
   } as never
@@ -93,7 +93,7 @@ describe('a read an integration makes inside a call', () => {
     const verifier = verifierOf()
     const asked: string[] = []
     const env = envFor({ caller: RESOLVER, onBehalfOf: SHOP }, (origin) => { asked.push(origin); return false })
-    await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    await createDataFetchProvider(verifier, env, async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
     expect(asked).toEqual(['https://resolver.example', SHOP])
   })
 

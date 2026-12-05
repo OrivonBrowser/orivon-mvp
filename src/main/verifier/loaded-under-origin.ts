@@ -5,7 +5,8 @@ import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { documentLoads } from './document-loads-store.js'
 import type { ShownDocument } from './document-loads.js'
 import { loadedUnder } from './name-evidence.js'
-import { readerWordNow, siteProvenance, uncheckedSourceNow } from './verifier-subsystem.js'
+import { readerWordNow } from './reader-word.js'
+import { siteProvenance, uncheckedSourceNow } from './verifier-subsystem.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
 /** The document the tab `id` shows at `origin`, or undefined when the tab shows none of that origin or nothing is known of it. */

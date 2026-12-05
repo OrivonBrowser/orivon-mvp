@@ -31,6 +31,16 @@ export async function answerReaderWord (counts: ((row: string) => Promise<boolea
   }
 }
 
+let rule: ((row: string) => Promise<boolean>) | undefined
+
+/** Sets how the person's providers rate a reader (`readerCountsOf`), which the host's questions and the record of a grant are answered by; until it is set, no reader's word counts. */
+export function useReaderWordRule (counts: (row: string) => Promise<boolean>): void { rule = counts }
+
+/** Whether the word of the installed reader behind `row` counts now as the check of the bytes it served (`readerWordCounts`), asked as each question needs it. */
+export async function readerWordNow (row: string): Promise<boolean> {
+  return rule !== undefined && await rule(row)
+}
+
 /** What `readerWordCounts` is asked through for the host's reads of a principal's code: the person's providers rate every row as they rate a page's source (`sourceLevelOf`), read at each ask. */
 export function readerCountsOf (ctx: Parameters<typeof sourceLevelOf>[0] & Parameters<typeof protocolRowsOfContext>[0], scores: Parameters<typeof sourceLevelOf>[1]): (row: string) => Promise<boolean> {
   const levelFor = sourceLevelOf(ctx, scores, protocolRowsOfContext(ctx))

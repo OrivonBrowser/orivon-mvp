@@ -48,8 +48,7 @@ async function started (order: readonly LoadRow[]) {
 
 const REQUESTS: ReadonlyArray<readonly [string, HostRequest]> = [
   ['get', { kind: 'ipfs-get', cid: CID, path: 'index.html', partition: PARTITION, maxBytes: 1_000_000 }],
-  ['list', { kind: 'ipfs-folder', cid: CID, partition: PARTITION }],
-  ['stat', { kind: 'ipfs-stat', cid: CID, path: 'index.html', partition: PARTITION }]
+  ['list', { kind: 'ipfs-folder', cid: CID, partition: PARTITION }]
 ]
 const toGateway = (gw: { readonly requests: readonly string[] }): string[] => gw.requests.filter((url) => url.startsWith(`${GATEWAY}/`))
 const toNode = (gw: { readonly requests: readonly string[] }): string[] => gw.requests.filter((url) => url.startsWith(`${NODE}/`))
