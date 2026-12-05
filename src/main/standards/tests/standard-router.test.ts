@@ -8,7 +8,7 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { keyedModuleJson, moduleJson } from '../../../standards/tests/module-fixture.js'
 import { createCallTracker } from '../call-tracker.js'
-import { createStandardRouter, type CodeProvider, type ProviderContext, type ProviderTable } from '../standard-router.js'
+import { createStandardRouter, type CodeProvider, type ProviderContext, type ProviderTable, type StandIn } from '../standard-router.js'
 
 const SITE = 'https://bisq.eth'
 const NET = 'BTC_NET_0_1'
@@ -45,11 +45,11 @@ function provider (id: string, answer: (fn: string, args: readonly unknown[], ct
   }
 }
 
-function table (ordered: Record<string, CodeProvider[]>, core: Record<string, CodeProvider[]> = {}, ahead?: Record<string, CodeProvider[]>): ProviderTable {
+function table (ordered: Record<string, CodeProvider[]>, core: Record<string, CodeProvider[]> = {}, standIns?: Record<string, StandIn[]>): ProviderTable {
   return {
     providersFor: (code) => ordered[code] ?? [],
     coreFor: (code) => core[code] ?? [],
-    ...(ahead === undefined ? {} : { aheadFor: (code: string) => ahead[code] ?? [] })
+    ...(standIns === undefined ? {} : { standInsFor: (code: string) => standIns[code] ?? [] })
   }
 }
 
@@ -351,7 +351,7 @@ describe('core-answered and browser-only', () => {
 
   it('counts no stand-in for a coreAnswered code, since the router asks it of none', async () => {
     const standIn = provider('stand-in', () => ['BTC_NET_0_1'], { codes: [ACCESS] })
-    const { router } = build(table({}, {}, { [ACCESS]: [standIn] }))
+    const { router } = build(table({}, {}, { [ACCESS]: [{ provider: standIn, inPlaceOf: 'row' }] }))
     expect(await code(router.call(useCall(ACCESS, 'supported', []), never))).toBe('unavailable')
     expect(router.hasProvider(ACCESS, SITE)).toBe(false)
     expect(standIn.calls).toHaveLength(0)
@@ -359,7 +359,7 @@ describe('core-answered and browser-only', () => {
 
   it('counts a stand-in for the groups the router asks it of, though a coreAnswered group of the code is answered by the core alone', async () => {
     const standIn = provider('stand-in', () => 1)
-    const { router } = build(table({}, {}, { [NET]: [standIn] }), [netWithCoreGroup()])
+    const { router } = build(table({}, {}, { [NET]: [{ provider: standIn, inPlaceOf: 'row' }] }), [netWithCoreGroup()])
     expect(router.hasProvider(NET, SITE)).toBe(true)
     await expect(router.call(useCall(NET, 'getBlockHeight', []), never)).resolves.toBe(1)
     expect(await code(router.call(useCall(NET, 'broadcastTransaction', [new Uint8Array([1])]), never))).toBe('unavailable')

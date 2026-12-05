@@ -1,7 +1,7 @@
 // Orivon's own ENS resolver and an installed resolver of `.eth` are two rows of one group, asked in the person's order, and the person's move of a row takes
-// effect on the next load with no restart. A test build's fixture names are asked ahead of every row of a group, so a name the fixture and the installed resolver
-// both hold opens from the fixture wherever the installed resolver stands; a name only the installed resolver holds opens from it once the person has moved it
-// above ENS, which with no light client in a test build ends the chain at ENS's own failure while the installed resolver stands below it.
+// effect on the next load with no restart. A test build's fixture names answer at the turn of Orivon's own ENS resolver, so a name the fixture and the installed resolver
+// both hold opens from the fixture while the installed resolver stands below ENS, and from the installed resolver once the person has moved it above; a name only the installed resolver holds opens from it
+// once the person has moved it above ENS, which with no light client in a test build ends the chain at ENS's own failure while the installed resolver stands below it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-order-parity.test.ts
 import { afterAll, expect, it } from 'vitest'

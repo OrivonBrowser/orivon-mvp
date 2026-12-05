@@ -1,4 +1,4 @@
-// The nodes a test build's router stands in front of its rows (ORIVON_TEST_NODE_RPC, src/main/standards/fixture-node.ts) for a suite that gives
+// The nodes a test build's router asks at the turn of the browser's own node (ORIVON_TEST_NODE_RPC, src/main/standards/fixture-node.ts) for a suite that gives
 // its chain as ORIVON_TEST_ETH_RPC: the one place that says which module code each network answers, so the core names none. A bare origin is
 // mainnet's, `<network>=<origin>` another network's; ORIVON_TEST_ETH_PROVEN_BLOCK is the block mainnet's answers about code and storage read as proven at.
 

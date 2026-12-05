@@ -32,7 +32,7 @@ export { BUCKET_CAPACITY, REFILL_PER_SECOND }
 export { addressHeld, isAddressHeld, isProviderCrash, isUnreadableAnswer, providerCrashed, unreadableAnswer } from './error-marks.js'
 
 export type {
-  CodeProvider, InternalCallOptions, ProviderContext, ProviderStream, ProviderTable, ServedParties, StandardRouter, StandardRouterOptions, StreamingUseRouter
+  CodeProvider, InternalCallOptions, ProviderContext, ProviderStream, ProviderTable, ServedParties, StandardRouter, StandardRouterOptions, StandIn, StreamingUseRouter
 } from './router-types.js'
 
 /** A deadline shorter than this says nothing against the provider that missed it: a nested call near the end of its chain has little time left. */
@@ -105,9 +105,23 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return spec === undefined ? null : { moduleCode: module.code, group: spec.group, keyed: module.keyedBy !== undefined && spec.args.some((arg) => arg.name === module.keyedBy?.arg), deadlineMs: spec.deadlineMs, spec, streams: isStreamResult(spec.result) }
   }
 
-  /** The providers a call of `group` of `code` walks, in the order to ask them: the core's own for a coreAnswered group, else the test build's stand-ins and then the person's rows. A call and the question whether anything answers it read this one list. */
+  /**
+   * The providers a call of `group` of `code` walks, in the order to ask them: the core's own for a coreAnswered group, else the person's rows, with a test build's stand-in asked at the turn of the row it stands
+   * for and that row behind it, so what the person put above that row answers first and a row that is off or gone leaves its stand-in unasked. A code with no row at all has no order to keep: the stand-ins
+   * alone. A call and the question whether anything answers it read this one list.
+   */
   function tableFor (code: string, moduleCode: string, group: string, caller: Principal | undefined): readonly CodeProvider[] {
-    return registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : [...providers.aheadFor?.(moduleCode) ?? [], ...providers.providersFor(moduleCode, caller)]
+    if (registry.isCoreAnswered(code, group)) return providers.coreFor(moduleCode)
+    const rows = providers.providersFor(moduleCode, caller)
+    const standIns = providers.standInsFor?.(moduleCode) ?? []
+    if (standIns.length === 0) return rows
+    if (rows.length === 0) return standIns.map(({ provider }) => provider)
+    const placed = new Set<StandIn>()
+    return rows.flatMap((row) => {
+      const mine = standIns.filter((standIn) => standIn.inPlaceOf === row.id && !placed.has(standIn))
+      for (const standIn of mine) placed.add(standIn)
+      return [...mine.map(({ provider }) => provider), row]
+    })
   }
 
   /** The providers that may answer this call, in the order to ask them. */
