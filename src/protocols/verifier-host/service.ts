@@ -87,7 +87,7 @@ import { tunnelReadRefusal } from './tunnel-reads.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
-interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
+interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource, readonly latch: TunnelLatch }
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
@@ -240,7 +240,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The pages of a claimed scheme are read from its row, through main, in whichever table the site's profile uses; a table in a tunnel reads them only where the person let integrations serve its sites, as every integration's pages are.
   // The server's own budget, so what a row's answers hold in memory (the chunks kept, an answer held whole) counts against the partition's share with the files it sends.
   const buffered = new BufferBudget()
-  const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered })
+  const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered, tunnelOf: (route) => route === 'direct' ? browserTunnel : tunnelSets.get(route)?.latch })
   // Whether main says the word of the reader behind `row` counts: a host given no way to ask, a failed ask and a read stopped meanwhile are a word that does not count.
   const readerCounts = failingClosed(deps.readerCounts)
   const readerCountsNow = failingClosed(deps.readerCountsNow ?? deps.readerCounts)
@@ -298,7 +298,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       for (const source of acceptedRowSources(config.protocolRows)) tunnelRegistry.readers.add(source.handle)
       schemeRows.follow(tunnelRegistry.addresses)
-      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel)), route: protocolsOf.route, eth: protocolsOf.eth }
+      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true, undefined, schemesIn(tunnel)), route: protocolsOf.route, eth: protocolsOf.eth, latch: protocolsOf.latch }
       tunnelSets.set(tunnel, set)
     }
     return set

@@ -16,6 +16,7 @@ import type { ProtocolAsker } from './protocol-asker.js'
 import { partitionOnRoute, partitionStoreKey } from './partition-key.js'
 import { PROTOCOL_CANONICAL_NAME, PROTOCOL_WRITTEN_NAME, clipMessage } from './protocol.js'
 import type { FetchRoute, ProtocolCall } from './protocol.js'
+import type { TunnelLatch } from './tunnel-latch.js'
 import { canonicalOf, mountOf } from './serve/protocol-answer.js'
 import type { MountAnswer } from './serve/protocol-answer.js'
 import { createProtocolSite } from './serve/protocol-site.js'
@@ -57,6 +58,8 @@ export interface SchemeAnswererDeps {
   readonly served: (address: string) => string | undefined
   /** What the bytes of an answer held whole, and of the chunks kept for the next request, are charged to: the server's, so the one limit on what a partition holds covers them. */
   readonly budget?: SiteBudget
+  /** The tunnel a call on `route` leaves through, when it leaves through one that may not have answered yet: a load whose mount asks main to carry its reads lists the wait for it, as one whose requests the host sends itself does. */
+  readonly tunnelOf?: (route: FetchRoute) => Pick<TunnelLatch, 'leaving' | 'returned'> | undefined
 }
 
 export interface SchemeAnswerer {
@@ -94,7 +97,7 @@ const SPELLINGS = '\nspellings'
 /** Whether the profile space is one that many pages share, so that its calls are not "for this page". */
 const sharedSpace = (space: string): boolean => space === NO_SPACE || space === SPELLINGS
 
-export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, budget: shared }: SchemeAnswererDeps): SchemeAnswerer {
+export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, budget: shared, tunnelOf }: SchemeAnswererDeps): SchemeAnswerer {
   const salt = given ?? randomBytes(32).toString('hex')
   const budget = shared ?? new BufferBudget()
   const turns = new CallTurns()
@@ -169,6 +172,9 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       const load: Load = { space: partition === undefined ? NO_SPACE : key, key, scope, route }
       if (!PROTOCOL_CANONICAL_NAME.test(name)) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name.slice(0, 80)} is not an address ${nameOf(claim)} can be asked about`))
       const party = loadOf(scheme, name)
+      // The first read through a tunnel nobody has used is the slow one: the load that makes it lists the wait, before the steps of the mount, and the first mount the integration answers ends it.
+      const tunnel = tunnelOf?.(route)
+      tunnel?.leaving(progress)
       const checking = openStep(progress, { stage: 'name', by: stepNameOf(claim), label: 'Checking the address' })
       try {
         const canonical = await canonicalFor(claim, name, load, signal)
@@ -182,6 +188,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       try {
         const answer = mountOf(await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal, loading?.report))
         if ('problem' in answer) throw problemOf(claim, answer, name)
+        tunnel?.returned()
         const site = createProtocolSite(answer, {
           row: claim.by.row,
           served,

@@ -1,5 +1,5 @@
 // What a website's load says of the tunnel it leaves through: the wait for the first connection is listed once a request of the load goes out
-// through the tunnel, ends at the first answer, and is listed by no load after one request through that tunnel has been answered.
+// through the tunnel, ends at the first answer, and is listed by no load after one request through that tunnel has been answered. The content here is read by an integration's row, so the request is one main carries.
 
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'

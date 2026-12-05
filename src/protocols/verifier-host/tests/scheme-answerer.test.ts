@@ -4,6 +4,7 @@ import { LoadProgress } from '../../resolution/progress.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import { NoIntegrationNow, OpensOnlyFrom, createSchemeAnswerer } from '../scheme-answerer.js'
+import type { SchemeAnswererDeps } from '../scheme-answerer.js'
 import { SPACE_CALLS_AT_ONCE, SPACE_CALLS_QUEUED } from '../call-turns.js'
 import { ProtocolCallFailed } from '../protocol-asker.js'
 import type { ProtocolAsk, ProtocolAsker } from '../protocol-asker.js'
@@ -13,7 +14,7 @@ const MOUNTED = { mountId: 'm1', identity: 'fixproto:hello', problem: null, deta
 
 type Script = (ask: ProtocolAsk) => unknown
 
-function harness (script: Script, claim: SchemeClaim | null = CLAIM) {
+function harness (script: Script, claim: SchemeClaim | null = CLAIM, tunnelOf?: SchemeAnswererDeps['tunnelOf']) {
   const asked: ProtocolAsk[] = []
   const asker: ProtocolAsker = {
     ask: async (ask) => {
@@ -25,7 +26,7 @@ function harness (script: Script, claim: SchemeClaim | null = CLAIM) {
     reply: () => {},
     progress: () => {}
   }
-  const answerer = createSchemeAnswerer({ asker, claimOf: (scheme) => claim !== null && scheme === claim.scheme ? claim : undefined, salt: 'ab'.repeat(32), served: () => undefined })
+  const answerer = createSchemeAnswerer({ asker, claimOf: (scheme) => claim !== null && scheme === claim.scheme ? claim : undefined, salt: 'ab'.repeat(32), served: () => undefined, ...(tunnelOf === undefined ? {} : { tunnelOf }) })
   return { answerer, asked }
 }
 
@@ -227,6 +228,42 @@ describe('mount', () => {
     expect(most).toBe(8)
     while (releases.length > 0) { releases.shift()?.(); await new Promise((resolve) => setTimeout(resolve, 5)) }
     await Promise.all(files)
+  })
+})
+
+describe('a mount that leaves through a tunnel nobody has used', () => {
+  /** A tunnel that writes down what it is told, in order, and the steps the load has at each of them. */
+  function tunnelled () {
+    const told: string[] = []
+    const progress = new LoadProgress()
+    const tunnel = { leaving: (load?: object) => { told.push(load === progress ? `leaving with ${String(progress.snapshot().steps.length)} steps` : 'leaving for another load') }, returned: () => { told.push('returned') } }
+    return { told, progress, tunnelOf: (route: string) => route === 'nym' ? tunnel : undefined }
+  }
+
+  it('says the load is leaving before its first step, and that a request was answered once the row answered the mount', async () => {
+    const { told, progress, tunnelOf } = tunnelled()
+    const { answerer } = harness(canonicalThen(() => MOUNTED), CLAIM, tunnelOf)
+    await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, progress, undefined, 'nym')
+    expect(told).toEqual(['leaving with 0 steps', 'returned'])
+  })
+
+  it('says nothing of a mount on a route that has no such tunnel, and nothing is answered by the spelling alone', async () => {
+    const { told, progress, tunnelOf } = tunnelled()
+    const direct = harness(canonicalThen(() => MOUNTED), CLAIM, tunnelOf)
+    await direct.answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, progress, undefined, 'direct')
+    expect(await direct.answerer.canonical('fixproto', 'Hello', undefined, undefined, undefined, undefined, 'nym')).toBe('hello')
+    expect(told).toEqual([])
+  })
+
+  it('does not say a request was answered when the row answers the mount with a problem or the call fails, so the tunnel stays one nobody has used', async () => {
+    const problem = tunnelled()
+    const refused = harness(canonicalThen(() => ({ ...MOUNTED, mountId: null, identity: null, problem: 'unavailable', detail: null })), CLAIM, problem.tunnelOf)
+    await expect(refused.answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, problem.progress, undefined, 'nym')).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(problem.told).toEqual(['leaving with 0 steps'])
+    const failed = tunnelled()
+    const down = harness(canonicalThen(() => new ProtocolCallFailed('timeout', 'no')), CLAIM, failed.tunnelOf)
+    await expect(down.answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, failed.progress, undefined, 'nym')).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(failed.told).toEqual(['leaving with 0 steps'])
   })
 })
 
