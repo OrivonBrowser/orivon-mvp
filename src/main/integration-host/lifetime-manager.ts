@@ -222,7 +222,6 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     const life = lifeOf(principal)
     life.retryTimer?.()
     life.retryTimer = undefined
-    let reason: string
     try {
       const result = await start(principal)
       if (result.ok) {
@@ -233,16 +232,15 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
         unstarted.delete(principal)
         return
       }
-      reason = `${result.reason}${result.reason === 'failed' && result.detail !== undefined ? ` (${result.detail})` : ''}`
+      // The pool has said why in its own line (`host-pool.ts`), so a refusal is not said twice here.
       if (!RETRIED.has(result.reason)) {
         if (unstarted.delete(principal)) announce(principal)
-        log(`[integration-host] ${principal} runs in the background and was not started: ${reason}`)
         return
       }
     } catch (error) {
-      reason = error instanceof Error ? error.message : String(error)
+      // A start that threw was refused by nothing that logs: the line is the only trace of why no host runs.
+      log(`[integration-host] ${principal} runs in the background and was not started: ${error instanceof Error ? error.message : String(error)}`)
     }
-    log(`[integration-host] ${principal} runs in the background and was not started: ${reason}`)
     if (!unstarted.has(principal)) {
       unstarted.add(principal)
       announce(principal)

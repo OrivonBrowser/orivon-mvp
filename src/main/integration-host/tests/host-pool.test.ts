@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { createHostPool } from '../host-pool.js'
+import { hostLabel } from '../host-label.js'
+import { REFUSAL_LINES_UP_TO, createHostPool } from '../host-pool.js'
 import type { HostEvent, HostPool, HostSpec } from '../host-pool.js'
 import { createHostProcess } from '../host-process.js'
 import { MEMORY_CHECK_MS } from '../memory-pressure.js'
@@ -661,7 +662,8 @@ describe('the log line of a refused start', () => {
   it('says each of the other refusals with its own cause: a private window, a host being ended, a host that is starting again, the pool shut', async () => {
     const priv = setup({ privateSession: true })
     expect(await acquire(priv.pool, 'denied', { allowedInPrivate: false })).toEqual({ ok: false, reason: 'private-window' })
-    expect(refusals(priv.logs, 'denied')).toEqual([`[integration-host] ${principalOf('denied')}: its host was not started (private-window): this is a private window and its row is not allowed there`])
+    // A private session names the host by its kind and a hash of the run, never by the site that offered it.
+    expect(priv.logs).toEqual([`[integration-host] ${hostLabel(principalOf('denied'), true)}: its host was not started (private-window): this is a private window and its row is not allowed there`])
 
     const ending = setup({ exitWaitMs: 20 })
     await acquire(ending.pool, 'a')
@@ -686,5 +688,77 @@ describe('the log line of a refused start', () => {
     const { pool, logs } = setup()
     expect((await acquire(pool, 'a')).ok).toBe(true)
     expect(refusals(logs, 'a')).toEqual([])
+  })
+
+  it('says a host that did not open, with the reason it gave, and still tells the caller as before', async () => {
+    const logs: string[] = []
+    const failing = createHostPool({
+      privateSession: false,
+      fork: () => createHostProcess({ open: async () => { throw new Error('no session') }, channel: () => ({ port1: fakePort(), port2: 'port2' }) }),
+      clearStorage: async () => {},
+      setTimer: () => 0,
+      log: (message) => { logs.push(message) }
+    })
+    expect(await acquire(failing, 'broken')).toEqual({ ok: false, reason: 'failed', detail: 'no session' })
+    expect(refusals(logs, 'broken')).toEqual([`[integration-host] ${principalOf('broken')}: its host was not started (failed): its host did not open: no session`])
+  })
+})
+
+describe('a host whose start is refused again and again', () => {
+  const refusals = (logs: readonly string[]): string[] => logs.filter((line) => line.includes('its host was not started'))
+
+  it('gives two lines for a hundred refused calls: the first with its cause, then one that counts, and none after', async () => {
+    const { pool, logs } = setup()
+    for (let call = 0; call < 100; call += 1) expect(await pool.acquire(principalOf('gone'), () => null)).toEqual({ ok: false, reason: 'unknown' })
+    expect(refusals(logs)).toHaveLength(2)
+    expect(refusals(logs)[0]).toContain('gave none when its turn came')
+    expect(refusals(logs)[1]).toBe(`[integration-host] ${principalOf('gone')}: its host was not started (unknown) ${String(REFUSAL_LINES_UP_TO)} times in this run; no more lines of it are written`)
+  })
+
+  it('counts each host and each reason apart, so another host or another cause is said once too', async () => {
+    const { pool, logs } = setup()
+    for (let call = 0; call < 30; call += 1) {
+      await pool.acquire(principalOf('gone'), () => null)
+      await pool.acquire(principalOf('other'), () => null)
+    }
+    expect(refusals(logs).filter((line) => line.includes(principalOf('gone')))).toHaveLength(2)
+    expect(refusals(logs).filter((line) => line.includes(principalOf('other')))).toHaveLength(2)
+    await pool.shutdown()
+    expect(await acquire(pool, 'gone')).toEqual({ ok: false, reason: 'closed' })
+    expect(refusals(logs).filter((line) => line.includes('(closed)'))).toHaveLength(1)
+  })
+
+  it('writes the first line alone while fewer refusals than the count have come', async () => {
+    const { pool, logs } = setup()
+    for (let call = 0; call < REFUSAL_LINES_UP_TO - 1; call += 1) await pool.acquire(principalOf('gone'), () => null)
+    expect(refusals(logs)).toHaveLength(1)
+  })
+})
+
+describe('the log of a private session', () => {
+  const ASKED = integrationPrincipal('https://private-site.example', 'node')!
+
+  it('names a host by its kind and a hash of the run in every line it writes, never by the site that offered it', async () => {
+    const { pool, logs, forks, memory } = setup({ privateSession: true, exitWaitMs: 20 })
+    expect(await pool.acquire(ASKED, () => null)).toEqual({ ok: false, reason: 'unknown' })
+    expect(await pool.acquire(ASKED, () => specOf('node', { principal: ASKED, origin: 'https://private-site.example', allowedInPrivate: false }))).toEqual({ ok: false, reason: 'private-window' })
+    await acquire(pool, 'up')
+    forks.hosts[0]?.gone(139)
+    await acquire(pool, 'sleepy')
+    memory.reading = LOW
+    await pool.checkMemory()
+    expect(logs.length).toBeGreaterThanOrEqual(3)
+    for (const line of logs) {
+      expect(line).not.toContain('offer.example')
+      expect(line).not.toContain('private-site.example')
+    }
+    expect(logs[0]).toBe(`[integration-host] ${hostLabel(ASKED, true)}: its host was not started (unknown): the check that reads the spec it starts from (an installed row, a site's own copy or an install's test) gave none when its turn came`)
+    expect(hostLabel(ASKED, true)).toMatch(/^integration [0-9a-f]{8}$/)
+  })
+
+  it('names a host the same all through the run, and two hosts differently', () => {
+    expect(hostLabel(ASKED, true)).toBe(hostLabel(ASKED, true))
+    expect(hostLabel(ASKED, true)).not.toBe(hostLabel(principalOf('other'), true))
+    expect(hostLabel(ASKED, false)).toBe(ASKED)
   })
 })

@@ -7,6 +7,7 @@ import type { ComponentLaunch } from './component-launch.js'
 import type { HostSource } from './host-handler.js'
 import { HostSupervisor } from './host-process.js'
 import type { HostMessage, HostPort, HostProcessAdapter } from './host-process.js'
+import { hostLabel } from './host-label.js'
 import { MEMORY_CHECK_MS, isLow } from './memory-pressure.js'
 import type { MemoryReading } from './memory-pressure.js'
 
@@ -17,6 +18,8 @@ export type HostKind = 'page' | 'component'
 export const hostKindOf = (spec: Pick<HostSpec, 'component'>): HostKind => spec.component === undefined ? 'page' : 'component'
 /** How long an exit is waited for, when a host is put to sleep or ended, before the wait is given up. */
 export const EXIT_WAIT_MS = 10_000
+/** The refusals of one kind to one host after which the log says how many there have been and writes no more of them, for the run. */
+export const REFUSAL_LINES_UP_TO = 10
 
 /** What starts one host: the declaration it runs for and the files it is allowed to read. */
 export interface HostSpec {
@@ -113,8 +116,10 @@ export interface HostPool {
   /**
    * Makes sure the host of `principal` runs. A start is never refused for room, whatever the number of hosts that run. `resolve` runs
    * once the pool's turn comes, so it reads what is true then and never what was true when the call was made; null answers `unknown`, and
-   * `whyNone` says why it read none when the caller knows (a start the browser holds back, a removal under way). Every refusal is one line in
-   * the log, with the principal and the cause the pool decided on, whoever asked.
+   * `whyNone` says why it read none when the caller knows (a start the browser holds back, a removal under way). Every refusal, a host that did not open
+   * included, leaves its cause in the log whoever asked: the first of a host for a reason is one line with the principal and the cause the pool decided on, and the
+   * `REFUSAL_LINES_UP_TO`th one line that says how many there have been, after which that reason for that host writes no more for the run. In a private session the
+   * principal is written as its kind and a hash of the run (`host-label.ts`), never the site that offered it.
    * Resolves when the document is up and holds its channel.
    */
   acquire: (principal: Principal, resolve: () => HostSpec | null, whyNone?: () => string | undefined) => Promise<AcquireResult>
@@ -205,10 +210,22 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
 
   let lastSlept: SleepNote | undefined
 
-  /** A start the pool refuses is one line in the log with its cause: the caller is told the reason alone, and a caller that drops it would leave no trace of why no host runs. */
-  const refuse = (principal: Principal, reason: Refusal, cause: string): AcquireResult => {
-    deps.log?.(`[integration-host] ${principal}: its host was not started (${reason}): ${cause}`)
-    return { ok: false, reason }
+  /** What a line of the log calls a principal: itself, or, in a private session, its kind and a hash of this run, never the site that offered it. */
+  const named = (principal: Principal): string => hostLabel(principal, deps.privateSession)
+  /** How many starts of each host the pool has refused for each reason, by principal and reason, for the run. */
+  const refusals = new Map<string, number>()
+  /**
+   * A start the pool refuses leaves its cause in the log: the caller is told the reason alone, and a caller that drops it would leave no trace of why no host runs. The first refusal of a host
+   * for a reason is one line with its cause; the line at the `REFUSAL_LINES_UP_TO`th says how many there have been and that no more are written, because a page that asks again and again of a
+   * host that stays refused would otherwise write a line for each call, with no bound.
+   */
+  const refuse = (principal: Principal, reason: Refusal | 'failed', cause: string, detail?: string): AcquireResult => {
+    const key = `${principal}\n${reason}`
+    const count = (refusals.get(key) ?? 0) + 1
+    refusals.set(key, count)
+    if (count === 1) deps.log?.(`[integration-host] ${named(principal)}: its host was not started (${reason}): ${cause}`)
+    else if (count === REFUSAL_LINES_UP_TO) deps.log?.(`[integration-host] ${named(principal)}: its host was not started (${reason}) ${String(count)} times in this run; no more lines of it are written`)
+    return detail === undefined ? { ok: false, reason } : { ok: false, reason, detail }
   }
   /** The cause of a spec that read as none: the check that gave no answer, and why when the caller says. */
   const noSpec = (when: string, whyNone: (() => string | undefined) | undefined): string => {
@@ -230,7 +247,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     const gone = new Promise<void>((resolve) => { entry.exitWaiters.push(resolve) })
     let timer: unknown
     const late = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => { reject(new Error(`the host of ${entry.spec.principal} did not exit`)) }, exitWaitMs)
+      timer = setTimeout(() => { reject(new Error(`the host of ${named(entry.spec.principal)} did not exit`)) }, exitWaitMs)
     })
     try {
       await Promise.race([gone, late])
@@ -268,7 +285,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
             for (const wake of entry.exitWaiters.splice(0)) wake()
             deps.onEvent?.(entry.spec.principal, { kind: 'exit' })
           })
-          adapter.opened.then((opened) => { if (opened.ok) deps.onEvent?.(entry.spec.principal, { kind: 'up' }) }).catch((error: unknown) => { deps.log?.(`[integration-host] ${entry.spec.principal}: a listener of its start failed: ${String(error)}`) })
+          adapter.opened.then((opened) => { if (opened.ok) deps.onEvent?.(entry.spec.principal, { kind: 'up' }) }).catch((error: unknown) => { deps.log?.(`[integration-host] ${named(entry.spec.principal)}: a listener of its start failed: ${String(error)}`) })
           return adapter
         },
         config: () => ({}),
@@ -276,7 +293,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           down: (reason, restarting) => {
             // A test host the pool ended once the install's check was done leaves with code 0: that is the check finishing, not a host that stopped. One that crashed still says so.
             const checkDone = entry.spec.kind === 'install-check' && entry.stopping && entry.exitCode === 0
-            if (!checkDone) deps.log?.(`[integration-host] ${entry.spec.principal}: ${reason}${restarting ? '; it will be started again' : ''}`)
+            if (!checkDone) deps.log?.(`[integration-host] ${named(entry.spec.principal)}: ${reason}${restarting ? '; it will be started again' : ''}`)
             deps.onEvent?.(entry.spec.principal, { kind: 'down', reason, restarting })
           },
           message: (message) => { deps.onMessage?.(entry.spec.principal, message) }
@@ -298,7 +315,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     const victim = candidates.sort((a, b) => a.lastUsed - b.lastUsed)[0]
     if (victim === undefined) return undefined
     lastSlept = { kind: hostKindOf(victim.spec), freeMb: memory.freeMb, lineMb: memory.lineMb }
-    deps.log?.(`[integration-host] ${victim.spec.principal} is put to sleep: ${String(memory.freeMb)} MB of memory is free, under the ${String(memory.lineMb)} MB line`)
+    deps.log?.(`[integration-host] ${named(victim.spec.principal)} is put to sleep: ${String(memory.freeMb)} MB of memory is free, under the ${String(memory.lineMb)} MB line`)
     victim.supervisor.idle()
     try {
       await exited(victim)
@@ -353,7 +370,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
     if (opened.ok) return { ok: true, adapter }
     // A host that could not open is not restarted on its backoff unless someone asks for it again.
     entry.supervisor.idle()
-    return { ok: false, reason: 'failed', detail: opened.reason }
+    return refuse(principal, 'failed', `its host did not open: ${opened.reason}`, opened.reason)
   }
 
   const sleepNow = async (principal: Principal): Promise<void> => {

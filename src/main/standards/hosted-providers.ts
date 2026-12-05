@@ -11,6 +11,7 @@ import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
 import type { HostLogSink } from '../integration-host/channel.js'
+import { hostLabel } from '../integration-host/host-label.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
 import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -127,7 +128,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     start: async (principal) => {
       if (ctx.integrationHost !== undefined) return await ctx.integrationHost.start(principal)
       // No pool to decide and log: the refusal is told here.
-      log(`[integration-host] ${principal}: its host was not started (unknown): the pool of hosts is not published yet`)
+      log(`[integration-host] ${hostLabel(principal, ctx.privateSession)}: its host was not started (unknown): the pool of hosts is not published yet`)
       return { ok: false, reason: 'unknown' }
     },
     principalOfPort: (port) => ctx.integrationHost?.principalOfPort(port),
