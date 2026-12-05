@@ -44,6 +44,18 @@ describe('the node settings the package holds', () => {
     expect(createNodeSettings(file).view()).toEqual({ lookupService: true, publishRelay: RELAY, keepAnnounced: false })
   })
 
+  it('starts from the text the opening profile held when it has no file of its own, keeps its changes for the run, and reads text that is not its own as the defaults', () => {
+    const held = JSON.stringify({ version: 1, values: { lookupService: false, publishRelay: RELAY } })
+    const settings = createNodeSettings(undefined, undefined, held)
+    expect(settings.view()).toEqual({ lookupService: false, publishRelay: RELAY, keepAnnounced: true })
+    expect(settings.set('lookupService', true)).toBe(true)
+    expect(settings.lookupService()).toBe(true)
+    expect(createNodeSettings(undefined, undefined, held).lookupService(), 'the next run starts from what the profile holds again').toBe(false)
+    expect(createNodeSettings(undefined, undefined, 'not json').view()).toEqual(NODE_DEFAULTS)
+    const file = memoryFile(JSON.stringify({ version: 1, values: { keepAnnounced: false } }))
+    expect(createNodeSettings(file, undefined, held).view(), 'a file of its own wins over what the profile held').toEqual({ lookupService: true, publishRelay: '', keepAnnounced: false })
+  })
+
   it('tells the listeners of a change the person makes, once, and of nothing when the value is the one it was', () => {
     const settings = createNodeSettings(undefined)
     const heard: NodeSetting[] = []

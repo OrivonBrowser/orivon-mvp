@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { everywhereBeforeReady, readSettingBeforeReady, settingsFileProblem } from '../../settings/settings-file.js'
+import { MAX_PREFERENCE_BYTES, PACKAGE_PREFERENCES_DIR } from '../package-preferences.js'
 import { GRACE_MS, createPrivateDir, isPrivateDirName, markPrivate, removeAfterExit, removePrivateDir, sweepPrivateDirs } from '../private-session.js'
 
 let root: string
@@ -48,6 +49,20 @@ describe('a private session\'s directory', () => {
     expect(await readFile(join(dir, 'search-engines.json'), 'utf8')).toContain('removedSeeds')
     expect(await readFile(join(dir, 'verifier', 'checkpoint.json'), 'utf8')).toBe('{"c":1}')
     for (const name of ['bookmarks.json', 'history.db', 'zoom.json', 'telemetry.json', 'identity', 'grants', join('verifier', 'ipns-sequences.json')]) expect(existsSync(join(dir, name)), name).toBe(false)
+  })
+
+  it('begins with the package preferences of the profile that opened it: its small files, and no folder, link or large file in their place', async () => {
+    const kept = join(home, PACKAGE_PREFERENCES_DIR)
+    await mkdir(join(kept, 'nested'), { recursive: true })
+    await writeFile(join(kept, 'a-settings.json'), '{"values":{"x":false}}')
+    await writeFile(join(kept, 'nested', 'deep.json'), 'not copied: a folder is not a preference file')
+    await writeFile(join(kept, 'big.json'), 'x'.repeat(MAX_PREFERENCE_BYTES + 1))
+    await writeFile(join(home, 'identity.json'), 'a secret beside the folder')
+    if (process.platform !== 'win32') await symlink(join(home, 'identity.json'), join(kept, 'link.json'))
+    const dir = createPrivateDir(home, home, tmp)
+    expect(await readFile(join(dir, PACKAGE_PREFERENCES_DIR, 'a-settings.json'), 'utf8')).toBe('{"values":{"x":false}}')
+    expect(await readdir(join(dir, PACKAGE_PREFERENCES_DIR))).toEqual(['a-settings.json'])
+    expect(existsSync(join(createPrivateDir(join(root, 'nowhere'), home, tmp), PACKAGE_PREFERENCES_DIR)), 'a profile with none gives none').toBe(false)
   })
 
   it('begins with the order and state of the built-in integrations, and none of what the person installed or accepted', async () => {

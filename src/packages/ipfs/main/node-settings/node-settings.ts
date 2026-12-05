@@ -64,9 +64,13 @@ export interface InstalledNodeSettings extends NodeSettingsPort {
   readonly view: () => NodeValues
 }
 
-export function createNodeSettings (file: NodeSettingsFile | undefined, say: (line: string) => void = () => {}): InstalledNodeSettings {
+/**
+ * The settings over `file`. With no file (a private session, or no profile folder) the values last for the run and nothing is written; `opening` is then the text of the file the opening
+ * profile held, which a private session starts from, so a value the person set there reads the same in a private window.
+ */
+export function createNodeSettings (file: NodeSettingsFile | undefined, say: (line: string) => void = () => {}, opening?: string): InstalledNodeSettings {
   /** What the person set, by value: a value left out is the default. */
-  const own: Partial<Record<NodeValueKey, boolean | string>> = valuesOfFile(file?.read())
+  const own: Partial<Record<NodeValueKey, boolean | string>> = valuesOfFile(file === undefined ? opening : file.read())
   const listeners = new Set<(setting: NodeSetting) => void>()
   const read = <K extends NodeValueKey>(key: K): NodeValues[K] => (key in own ? own[key] : NODE_DEFAULTS[key]) as NodeValues[K]
   const keep = (): boolean => file?.write(JSON.stringify({ version: FILE_VERSION, values: own })) ?? true
