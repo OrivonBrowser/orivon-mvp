@@ -141,7 +141,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createGnosisNetProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
-  // A test build's suite may stand a node of its own in place of the browser's own node, at that node's turn in the person's order.
+  // A test build's suite may stand a node of its own first among the rows of the codes it lists.
   const fixtureNode = fixtureNodeProvider(env)
   if (fixtureNode !== undefined) standards.providers.add(fixtureNode, { inPlaceOf: FIXTURE_NODE_IN_PLACE_OF })
   // A test build's suite may map names to records, owners and accounts, answered at the turn of the last resolver of the name's namespace.

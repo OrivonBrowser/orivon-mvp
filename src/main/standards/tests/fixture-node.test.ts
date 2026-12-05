@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
-import { FIXTURE_NODE_ID, createFixtureNodeProvider } from '../fixture-node.js'
+import { FIXTURE_NODE_ID, FIXTURE_NODE_IN_PLACE_OF, createFixtureNodeProvider } from '../fixture-node.js'
 import type { CodeProvider, ProviderContext } from '../standard-router.js'
 import { createStandardsService } from '../standards-service.js'
 
@@ -91,6 +91,17 @@ describe('the router asks the stand-in at the turn of the node it stands for', (
     await expect(service.router.callInternal('internal:wallet', CODE, 'chainId', [], {})).resolves.toBe(4)
     service.providers.order(CODE, ['node', 'above', 'below'])
     await expect(service.router.callInternal('internal:wallet', CODE, 'chainId', [], {})).resolves.toBe(1)
+  })
+
+  it('takes the first turn of its code, since core ships no node to take the place of: the rows are behind it, and a code with no row leaves it none to choose', async () => {
+    const service = createStandardsService({ now: Date.now })
+    serve({ eth_chainId: '0x1' })
+    service.providers.add(row('shipped', 4))
+    service.providers.add(row('own', 5))
+    service.providers.add(standIn(service), { inPlaceOf: FIXTURE_NODE_IN_PLACE_OF })
+    expect(service.providers.walkFor(CODE).map((entry) => entry.id)).toEqual([FIXTURE_NODE_ID, 'shipped', 'own'])
+    await expect(service.router.callInternal('internal:wallet', CODE, 'chainId', [], {})).resolves.toBe(1)
+    expect(FIXTURE_NODE_IN_PLACE_OF([])).toBeUndefined()
   })
 
   it('goes on to the rows when the endpoint cannot answer, so its row is asked after the fixture and never instead of it', async () => {
