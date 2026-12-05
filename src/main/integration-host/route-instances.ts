@@ -5,6 +5,7 @@
 // a host on another route listens on. A page that declares a port to listen on (a node) has one route and no instance: two copies cannot hold one port, and an instance would
 // be started with the one-time offer of an earlier node the own host is carrying in. No Electron: the pool and the declaration's spec come in, so both run under plain vitest.
 import type { Broker } from '../../broker/broker-contracts.js'
+import type { ConnectDenialReason } from '../../broker/policy/connect.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { RouteFor } from '../../broker/route/provider.js'
 import { IDLE_MS } from '../../integrations/lifetime.js'
@@ -51,8 +52,8 @@ export function createLoopbackRule (): LoopbackRule {
  * What a host's own net is made with (`Broker.netOn`): the route it is on (none for the declaration's own host), the loopback rule of that route, and the check of a name's answers
  * against the grant, so a name answers public addresses for every integration, and a pattern that names an address (or `localhost`) is the way to mean a place.
  */
-export function hostNetOptions (route: TunnelKind | undefined, routeVia: (route: TunnelKind) => RouteFor, loopback: LoopbackRule): Parameters<Broker['netOn']>[0] {
-  return { ...(route === undefined ? {} : { routeFor: routeVia(route) }), loopbackGate: loopback.gateFor(route ?? 'own'), checkResolvedAnswers: true }
+export function hostNetOptions (route: TunnelKind | undefined, routeVia: (route: TunnelKind) => RouteFor, loopback: LoopbackRule, answerRefused?: (reason: ConnectDenialReason) => void): Parameters<Broker['netOn']>[0] {
+  return { ...(route === undefined ? {} : { routeFor: routeVia(route) }), loopbackGate: loopback.gateFor(route ?? 'own'), checkResolvedAnswers: true, ...(answerRefused === undefined ? {} : { answerRefused }) }
 }
 
 export interface RouteInstancesDeps {

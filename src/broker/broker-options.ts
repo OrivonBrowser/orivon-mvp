@@ -5,7 +5,7 @@ import type { CodeGrantStorage } from './grants/code-grant-storage.js'
 import type { MeterStorage } from './grants/meter-storage.js'
 import type { LedgerStorage } from './grants/ledger-storage.js'
 import type { StandardRegistryView, StandardSwitch } from './use-contracts.js'
-import type { Resolver } from './policy/connect.js'
+import type { ConnectDenialReason, Resolver } from './policy/connect.js'
 import type { RouteBrokerOptions } from './route/provider.js'
 import type { BrokerFs, PickPath } from './fs-contracts.js'
 import type { WebContextHost } from './web-context-contracts.js'
@@ -40,6 +40,11 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
    * (`localhost` included). A name on a route is the route's to resolve, and an address literal is its own answer.
    */
   readonly checkResolvedAnswers?: boolean
+  /**
+   * Only a host instance's net carries it. Told the broker's own reason (`ConnectDenialReason`: never an app-visible word) when a `connectSecure` is refused for what the name answered or for the
+   * pattern it matched, once for each refused dial, so the browser can say why in its own record. Told nothing of the host, the address or the origin: the app is refused as `denied` either way.
+   */
+  readonly answerRefused?: (reason: ConnectDenialReason) => void
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
   readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
   /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */

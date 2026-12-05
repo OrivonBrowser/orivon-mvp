@@ -137,3 +137,29 @@ describe('what the check does not change', () => {
     expect(dialed).toEqual([])
   })
 })
+
+describe('a refusal told to the host that asked', () => {
+  it('names the broker\'s own reason for the dial it refused, and the app is told the same denial as before', async () => {
+    const refused: string[] = []
+    const { broker, dialed } = await granted(resolvesTo(['192.168.1.20']))
+    const instance = broker.netOn({ checkResolvedAnswers: true, answerRefused: (reason) => { refused.push(reason) } })
+
+    const error = await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))
+
+    expect(error.code).toBe('denied')
+    expect(error.message).toBe('the secure connection was not authorised')
+    expect(refused).toEqual(['no-pattern-match'])
+    expect(dialed).toEqual([])
+  })
+
+  it('says nothing for a dial that is allowed, and nothing when a name is refused for a reason that is not its answers\'', async () => {
+    const refused: string[] = []
+    const { broker } = await granted(resolvesTo(['93.184.216.34']))
+    const instance = broker.netOn({ checkResolvedAnswers: true, answerRefused: (reason) => { refused.push(reason) } })
+
+    await instance.connectSecure(APP, { host: 'rpc.example', port: 443 })
+    await rejection(instance.connectSecure(APP, { host: 'other.example', port: 80 }))
+
+    expect(refused).toEqual([])
+  })
+})

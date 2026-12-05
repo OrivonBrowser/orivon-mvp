@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { rejection } from '../../../broker/handles/tests/handles.test-helpers.js'
+import { APP, baseDeps, manifestWith, okSecureSocket } from '../../../broker/tests/index.test-helpers.js'
+import { createBroker } from '../../../broker/index.js'
+import { createAnswerRefusalLine } from '../answer-refusal-line.js'
+
+// A host instance's name-bound dial that the broker refuses for what the name answered leaves one line in the report for the host, which says why and names no host, address or origin.
+const GRANTED = ['*:443']
+
+async function instanceOver (answers: readonly string[], log: (message: string) => void) {
+  const broker = createBroker(baseDeps({ dialSecure: async () => okSecureSocket(), resolve: async () => answers }))
+  broker.registerApp(APP, manifestWith({ net: { https: { connect: GRANTED } } }))
+  await broker.grant(APP, 'https.connect', GRANTED)
+  return broker.netOn({ checkResolvedAnswers: true, answerRefused: createAnswerRefusalLine(log) })
+}
+
+describe('the line a refused answer leaves in the report', () => {
+  it('is one line for a host however many dials are refused, and names no name, address or origin', async () => {
+    const lines: string[] = []
+    const net = await instanceOver(['192.168.1.20'], (message) => { lines.push(message) })
+
+    for (const host of ['rpc.example', 'other.example', 'third.example']) await rejection(net.connectSecure(APP, { host, port: 443 }))
+
+    expect(lines).toHaveLength(1)
+    const [line] = lines
+    expect(line).toContain('answer')
+    for (const secret of ['rpc.example', 'other.example', 'third.example', '192.168.1.20', '192.168', APP]) expect(line).not.toContain(secret)
+  })
+
+  it('says nothing for a host whose dials are allowed', async () => {
+    const lines: string[] = []
+    const net = await instanceOver(['93.184.216.34'], (message) => { lines.push(message) })
+
+    await net.connectSecure(APP, { host: 'rpc.example', port: 443 })
+
+    expect(lines).toEqual([])
+  })
+
+  it('is said again for another host, which has a writer of its own', () => {
+    const lines: string[] = []
+    const one = createAnswerRefusalLine((message) => { lines.push(message) })
+    const other = createAnswerRefusalLine((message) => { lines.push(message) })
+    one('no-pattern-match')
+    one('empty-resolution')
+    other('no-pattern-match')
+    expect(lines).toHaveLength(2)
+  })
+
+  it('words every reason the broker gives, each without a host or an address', () => {
+    for (const reason of ['not-declared', 'too-many-patterns', 'bad-port', 'bad-host', 'non-canonical-host', 'no-pattern-possible', 'empty-resolution', 'too-many-answers', 'bad-answer', 'no-pattern-match', 'reserved-port'] as const) {
+      const lines: string[] = []
+      createAnswerRefusalLine((message) => { lines.push(message) })(reason)
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).not.toContain('undefined')
+    }
+  })
+})

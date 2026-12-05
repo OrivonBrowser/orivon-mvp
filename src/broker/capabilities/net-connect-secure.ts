@@ -61,7 +61,10 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
   /** Resolve once, require every answer to pass the same grant, dial only what was checked -- `connect`'s own T12 rule, on top of the name match. */
   async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve): Promise<SecureDialTarget> {
     const decision = await checkConnect(patterns, host, port, resolve)
-    if (!decision.allowed) throw fail('denied', 'the secure connection was not authorised')
+    if (!decision.allowed) {
+      deps.answerRefused?.(decision.reason)
+      throw fail('denied', 'the secure connection was not authorised')
+    }
     return { host, port, addresses: decision.addresses }
   }
 
