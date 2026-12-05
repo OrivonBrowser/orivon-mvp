@@ -121,8 +121,11 @@ export const listUnusable = (name: string, code: string, why: string): RunRefusa
 export const nodeUnchecked = (name: string): RunRefusal =>
   refusal('node-unchecked', `This version of Orivon cannot test ${name} yet, so it does not add it.`)
 
-export const nodeNotStarted = (name: string): RunRefusal =>
-  refusal('node-not-started', `Orivon could not start ${name} to test it, so it is not added.`)
+/** `reason` is what the host pool gave for not starting it, in its own generic words, kept for a developer reading a report or the log (the question never shows it). */
+export const nodeNotStarted = (name: string, reason?: string): RunRefusal => ({
+  ...refusal('node-not-started', `Orivon could not start ${name} to test it, so it is not added.`),
+  ...(reason === undefined || reason === '' ? {} : { detail: `its host did not start: ${reason.slice(0, 300)}` })
+})
 
 export const nodeNotStopped = (name: string): RunRefusal =>
   refusal('node-not-stopped', `Orivon could not stop ${name} after testing it, so it is not added.`)

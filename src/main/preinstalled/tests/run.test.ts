@@ -208,6 +208,13 @@ describe('a site that is not added', () => {
     expect(record.mayTry(ORIGIN)).toBe(true)
   })
 
+  it('carries what a check found of the refusal into the report, so a host that did not start says why', async () => {
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'node-not-started', words: 'Orivon could not start Node to test it, so it is not added.', detail: 'its host did not start: no host can be started for it' }] }
+    const { base, problems } = setup(refusal)
+    await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()
+    expect(problems.map((problem) => problem.detail)).toEqual([`${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts; its host did not start: no host can be started for it`])
+  })
+
   it('is reported when the build carried none of its files', async () => {
     const { base, problems, requests } = setup()
     const listed = await listedFrom(rig(), ['trade'])

@@ -177,7 +177,10 @@ export async function checkNode (declaration: PageIntegration, deps: Conformance
   const { name } = declaration
   if (deps.startNode === undefined) return { refusal: nodeUnchecked(name) }
   const started = await deps.startNode(declaration)
-  if (!started.ok) return { refusal: nodeNotStarted(name) }
+  if (!started.ok) {
+    console.warn(`[integrations] the host of ${name} did not start to test it: ${started.reason}`)
+    return { refusal: nodeNotStarted(name, started.reason) }
+  }
   let checked: Awaited<ReturnType<typeof checkProvides>>
   try {
     checked = await checkProvides(declaration, name, { ...deps, invokeFor: (_integration, code) => started.invokeFor(code), answeredGroups: async (_integration, code, groups) => await started.answeredGroups?.(code, groups) ?? groups })

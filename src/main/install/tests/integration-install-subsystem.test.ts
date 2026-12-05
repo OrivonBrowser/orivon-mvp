@@ -40,7 +40,7 @@ vi.mock('../../preinstalled/listed.js', () => ({
 vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
 vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
-vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
+vi.mock('../../standards/hosted-providers.js', () => ({ hostedProvidersOf: vi.fn(() => ({ hub: 'the hub of the standards' })) }))
 vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn() }))
 vi.mock('../../standards/decoder-host/decoder-host-launch.js', () => ({ createDecoderHost: vi.fn() }))
 vi.mock('../../standards/decoder-runner.js', () => ({ createDecoderRunner: vi.fn() }))
@@ -95,6 +95,17 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(ctx)
     expect(built.calls).toEqual(['standards restored', 'leftovers released'])
     expect(publishedAtRelease).toEqual([true])
+  })
+
+  it('tests the nodes of the packages it adds through the hub of the standards, asked for when a node starts and made then if the rest of the start has not made it', async () => {
+    const { ctx } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const { createNodeHosting } = await import('../../integration-host/node-hosting.js')
+    const { hostedProvidersOf } = await import('../../standards/hosted-providers.js')
+    const hosting = vi.mocked(createNodeHosting).mock.calls.at(-1)?.[0]
+    expect(hostedProvidersOf).not.toHaveBeenCalled()
+    expect(hosting?.hub()).toBe('the hub of the standards')
+    expect(hostedProvidersOf).toHaveBeenCalledWith(ctx, ctx.standards)
   })
 
   it('registers each installed principal that declares capabilities with the broker from its row, once the standards are back and before anything is added', async () => {

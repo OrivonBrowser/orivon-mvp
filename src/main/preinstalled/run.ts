@@ -39,10 +39,10 @@ export interface Preinstaller {
 }
 
 /** What a report says of a site that was not added: fixed words, the site's name, and the reason's own code. `tries` is how many tries the site has had, when this note is about the end of one. */
-function noteRefused (origin: string, code: string, words: string, tries?: number): void {
+function noteRefused (origin: string, code: string, words: string, tries?: number, why: readonly string[] = []): void {
   const site = new URL(origin).host
   const later = tries === undefined ? '' : tries >= MAX_PREINSTALL_TRIES ? `: try ${String(tries)} of ${String(MAX_PREINSTALL_TRIES)}, and it will not be tried again` : `: try ${String(tries)} of ${String(MAX_PREINSTALL_TRIES)}, and it is tried again the next time the browser starts`
-  noteProblem({ area: AREA, code: `preinstall-refused:${code}`.slice(0, 64), summary: `A site this browser carries, ${site}, was not added when this profile started: ${words}`, detail: `${origin}${later}` })
+  noteProblem({ area: AREA, code: `preinstall-refused:${code}`.slice(0, 64), summary: `A site this browser carries, ${site}, was not added when this profile started: ${words}`, detail: [`${origin}${later}`, ...why].join('; ') })
 }
 
 /** A site's files read and checked against the list, or the code of the refusal and what to log with it. */
@@ -92,7 +92,7 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
     }
     if (result.refusals.length > 0 && result.refusals.every((refusal) => refusal.code === 'already-added')) return 'present'
     const first = result.refusals[0]
-    noteRefused(origin, first?.code ?? 'none', result.refusals.map((refusal) => refusal.words).join(' '), tries)
+    noteRefused(origin, first?.code ?? 'none', result.refusals.map((refusal) => refusal.words).join(' '), tries, result.refusals.flatMap((refusal) => 'detail' in refusal && refusal.detail !== undefined ? [refusal.detail] : []))
     return `refused-${first?.code ?? 'none'}`
   } catch (error) {
     noteRefused(origin, 'error', 'it could not be installed.', tries)
