@@ -23,6 +23,12 @@ function host (answer: () => boolean | Promise<boolean> = () => true): { readonl
   return { told, send: (spaces, cleared) => { told.push(cleared === true ? 'all' : [...spaces]); return answer() } }
 }
 
+/** The salt a start that finds a mark replaces: how many times it was asked to, and whether it fails. */
+function salt (fails = false): { readonly replaced: { count: number }, readonly replace: () => void } {
+  const replaced = { count: 0 }
+  return { replaced, replace: () => { replaced.count++; if (fails) throw new Error('the disk refused it') } }
+}
+
 describe('a clear of cached data', () => {
   it('is told to a host that runs and was handed nothing the sender holds, so a stamp the sender never recorded is dropped too', () => {
     const sender = createForgetSender()
@@ -196,11 +202,11 @@ describe('a clear whose whole write of the ledger failed', () => {
     expect(existsSync(clearMarkOf(path))).toBe(true)
     // The browser quit: what it knows of is the state from before the clear, which holds the stamp as handed and nothing as owed.
     expect(fileLedger(path).load().owedAll).toBeUndefined()
-    const restarted = createForgetSender(fileLedger(path))
+    const restarted = createForgetSender(fileLedger(path), undefined, salt().replace)
     const woken = host()
     restarted.attach(SWARM, woken.send)
-    // The stamp the state held as handed is retired too, as the clear retired it, and then the clear.
-    expect(woken.told).toEqual([[stamp(1)], 'all'])
+    // The clear covers the stamp the state held as handed, so none is owed one by one.
+    expect(woken.told).toEqual(['all'])
     expect(existsSync(clearMarkOf(path))).toBe(false)
     const later = host()
     createForgetSender(fileLedger(path)).attach(SWARM, later.send)
@@ -215,15 +221,15 @@ describe('a clear whose whole write of the ledger failed', () => {
     sender.handed(SWARM, stamp(2), true)
     sender.retiredAll()
     const stillFailing = breaking(path)
-    const second = createForgetSender(stillFailing.ledger)
+    const second = createForgetSender(stillFailing.ledger, undefined, salt().replace)
     expect(existsSync(clearMarkOf(path))).toBe(true)
     const ipfs = host()
     second.attach(IPFS, ipfs.send)
-    expect(ipfs.told).toEqual([[stamp(1)], 'all'])
-    const third = createForgetSender(fileLedger(path))
+    expect(ipfs.told).toEqual(['all'])
+    const third = createForgetSender(fileLedger(path), undefined, salt().replace)
     const swarm = host()
     third.attach(SWARM, swarm.send)
-    expect(swarm.told).toEqual([[stamp(2)], 'all'])
+    expect(swarm.told).toEqual(['all'])
   })
 
   it('is owed to every host at the next start when the browser quit after the clear began and before it ended, though no clear was ever told to the sender', () => {
@@ -234,13 +240,13 @@ describe('a clear whose whole write of the ledger failed', () => {
     // The salt was replaced, and the browser quit before the clear reached the sender: `retiredAll` never ran.
     sender.markClear()
     expect(existsSync(clearMarkOf(path))).toBe(true)
-    const restarted = createForgetSender(fileLedger(path))
+    const restarted = createForgetSender(fileLedger(path), undefined, salt().replace)
     const ipfs = host()
     const swarm = host()
     restarted.attach(IPFS, ipfs.send)
     restarted.attach(SWARM, swarm.send)
-    expect(ipfs.told).toEqual([[stamp(1)], 'all'])
-    expect(swarm.told).toEqual([[stamp(2)], 'all'])
+    expect(ipfs.told).toEqual(['all'])
+    expect(swarm.told).toEqual(['all'])
   })
 
   it('writes no mark for a clear whose whole write was made, and none stays after one', () => {
@@ -265,7 +271,7 @@ describe('a clear that has begun and not ended', () => {
 
   /** What a start after the browser quit tells each of the two integrations. */
   function restarted (path: string): { readonly ipfs: Array<string[] | 'all'>, readonly swarm: Array<string[] | 'all'> } {
-    const later = createForgetSender(fileLedger(path))
+    const later = createForgetSender(fileLedger(path), undefined, salt().replace)
     const ipfs = host()
     const swarm = host()
     later.attach(IPFS, ipfs.send)
@@ -344,17 +350,66 @@ describe('a clear that has begun and not ended', () => {
 })
 
 describe('a start that finds the mark of a clear', () => {
-  it('retires the stamps the state of before the clear held, as the clear did: they are owed to the host that was handed them, and the state holds none as handed', () => {
+  it('replaces the salt every stamp is made with before anything else, once, and drops the stamps the state of before the clear held without owing them one by one: the clear owed to each host covers them', () => {
     const path = fresh()
     const sender = createForgetSender(fileLedger(path))
     sender.handed(IPFS, stamp(1), true)
     sender.markClear()
-    const restarted = createForgetSender(fileLedger(path))
-    expect(restarted.owes(stamp(1))).toBe(true)
+    const replacing = salt()
+    const restarted = createForgetSender(fileLedger(path), undefined, replacing.replace)
+    expect(replacing.replaced.count).toBe(1)
+    expect(restarted.owes(stamp(1))).toBe(false)
     expect(fileLedger(path).load().handed).toEqual({})
+    expect(fileLedger(path).load().owed).toEqual({})
+    expect(fileLedger(path).load().owedAll).toEqual([IPFS])
+    expect(existsSync(clearMarkOf(path))).toBe(false)
     const woken = host()
     restarted.attach(IPFS, woken.send)
-    expect(woken.told).toEqual([[stamp(1)], 'all'])
+    expect(woken.told).toEqual(['all'])
+  })
+
+  it('replaces no salt at a start that finds no mark', () => {
+    const path = fresh()
+    createForgetSender(fileLedger(path)).handed(IPFS, stamp(1), true)
+    const replacing = salt()
+    const restarted = createForgetSender(fileLedger(path), undefined, replacing.replace)
+    expect(replacing.replaced.count).toBe(0)
+    const woken = host()
+    restarted.attach(IPFS, woken.send)
+    expect(woken.told).toEqual([])
+  })
+
+  it('keeps every stamp owed and the mark when the salt cannot be replaced, so a site the unchanged salt still names is refused until its hosts have heard it, and the next start tries again', () => {
+    const path = fresh()
+    const first = createForgetSender(fileLedger(path))
+    first.handed(IPFS, stamp(1), true)
+    first.markClear()
+    const lines: string[] = []
+    const failing = salt(true)
+    const restarted = createForgetSender(fileLedger(path), (line) => { lines.push(line) }, failing.replace)
+    expect(restarted.owes(stamp(1))).toBe(true)
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/1 host/)
+    expect(lines[0]).not.toContain('orivon')
+    // A write for another reason keeps the mark, and a start that can replace it finishes the clear.
+    restarted.handed(SWARM, stamp(2))
+    restarted.retired([stamp(2)])
+    expect(existsSync(clearMarkOf(path))).toBe(true)
+    const working = salt()
+    createForgetSender(fileLedger(path), undefined, working.replace)
+    expect(working.replaced.count).toBe(1)
+    expect(existsSync(clearMarkOf(path))).toBe(false)
+  })
+
+  it('owes every stamp one by one when nothing can replace the salt, as when it cannot be replaced', () => {
+    const path = fresh()
+    const first = createForgetSender(fileLedger(path))
+    first.handed(IPFS, stamp(1), true)
+    first.markClear()
+    const restarted = createForgetSender(fileLedger(path))
+    expect(restarted.owes(stamp(1))).toBe(true)
+    expect(existsSync(clearMarkOf(path))).toBe(true)
   })
 
   it('owes the clear to a host that ran only at the clear, which the state of before it holds no record of', () => {

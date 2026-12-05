@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import type { Principal } from '../../../broker/policy/principal.js'
-import { clearMarkOf } from '../../integration-host/forget-ledger.js'
+import { clearMarkOf, fileLedger } from '../../integration-host/forget-ledger.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { forgetEvents } from '../../verifier/forget-events.js'
+import { VerifierStore } from '../../verifier/verifier-store.js'
+import { unowedPartitionOf } from '../hosted-partition.js'
 import { retiredSpaces } from '../../verifier/retired-spaces.js'
 import { ORIGIN, builtIn, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 
@@ -61,7 +63,7 @@ interface Routes {
   readonly kinds?: Readonly<Record<string, string>>
 }
 
-function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true, spacesFile?: string } = {}) {
+function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true, spacesFile?: string, replaceSalt?: () => void } = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
   service.install(installed(options.listens === true ? withListen(withNet(nodeDeclaration('mine', [READ]))) : withNet(nodeDeclaration('mine', [READ])), READ))
@@ -102,7 +104,7 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes,
       routeOfPort: () => routeStarted
     }
   } as unknown as SubsystemContext
-  const hosted = createHostedProviders(ctx, standards, (message, level) => { log.push(message); levels.push(level ?? 'warn') }, undefined, options.spacesFile)
+  const hosted = createHostedProviders(ctx, standards, (message, level) => { log.push(message); levels.push(level ?? 'warn') }, undefined, options.spacesFile, options.replaceSalt)
   const row = (id: string) => service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
   return { hosted, standards, doc, observers, started, startedRoutes, lacks, log, levels, row, service }
 }
@@ -173,6 +175,33 @@ describe('a clear of cached data that has begun', () => {
     expect(existsSync(clearMarkOf(spacesFile))).toBe(false)
     forgetEvents.clearing()
     expect(existsSync(clearMarkOf(spacesFile))).toBe(true)
+  })
+
+  it('is finished by the next start when the browser quit before the salt was replaced: the salt changes before any call is answered, every host is owed the clear, and the site that held a stamp is served', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-hosted-clear-'))
+    const spacesFile = join(folder, 'handed-spaces.json')
+    const store = new VerifierStore(join(folder, 'verifier'))
+    const before = store.partitionSalt()
+    const stamp = 'h'.repeat(43)
+    retiredSpaces.listen(undefined)
+    retiredSpaces.listenHanded(undefined)
+    setup({ spacesFile })
+    retiredSpaces.hand(PRINCIPAL, stamp)
+    // The clear began, and the browser quit before the salt was replaced.
+    forgetEvents.clearing()
+    expect(existsSync(clearMarkOf(spacesFile))).toBe(true)
+    expect(store.partitionSalt()).toBe(before)
+    retiredSpaces.listen(undefined)
+    retiredSpaces.listenHanded(undefined)
+    const { standards } = setup({ spacesFile, replaceSalt: () => { store.rotatePartitionSalt() } })
+    expect(store.partitionSalt()).not.toBe(before)
+    expect(fileLedger(spacesFile).load().owedAll).toEqual([PRINCIPAL])
+    expect(existsSync(clearMarkOf(spacesFile))).toBe(false)
+    // A call of the site that was handed the stamp reaches its host: the stamp is not one an integration is still to be told of.
+    const owes = hostedForgetsOf(standards)?.owes
+    expect(owes?.(stamp)).toBe(false)
+    const served = unowedPartitionOf(() => stamp, owes ?? (() => true), () => {})
+    expect(served({} as never, { code: 'IPFS_0_1', writes: false })).toBe(stamp)
   })
 })
 

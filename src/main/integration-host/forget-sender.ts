@@ -143,7 +143,11 @@ function dropOldest (spaces: Set<string>, max: number): void {
   while (spaces.size > max) spaces.delete(spaces.values().next().value as string)
 }
 
-export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) => void): ForgetSender {
+/**
+ * `replaceSalt` replaces what every stamp is made with. A start that finds the mark of a clear that did not end calls it before anything is told or served, since a quit between the clear's beginning and
+ * the salt's replacement leaves every stamp still the one a site is handed: with a new one the stamps the state holds are dead and the clear owed to each host covers them, so none is owed one by one.
+ */
+export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) => void, replaceSalt?: () => void): ForgetSender {
   const loaded = ledger?.load()
   const handedTo = held(loaded?.handed ?? {}, loaded?.kept)
   const owed = owedFrom(loaded?.owed ?? {})
@@ -294,10 +298,27 @@ export function createForgetSender (ledger?: ForgetLedger, log?: (line: string) 
   }
 
   // A start after a clear that did not end, or whose whole write failed: the state read is from before it. Every host it holds, and every host the mark names (one that ran only at the clear), is owed the clear,
-  // and every stamp it holds is retired, as the clear retired them; it is written down now.
+  // and it is written down now. The salt is replaced first, so the stamps the state holds are never handed again: the clear covers what each host kept under them, and none is owed one by one, which would refuse
+  // the site a stamp that is still its own. A salt that cannot be replaced leaves every stamp owed and the mark in place, and the site is refused until its hosts have heard it, and the next start tries again.
   if (loaded?.clearMarked !== undefined) {
     for (const host of new Set([...everyHost(), ...loaded.clearMarked])) oweClear(host)
-    retire(everyStamp())
+    let replaced = false
+    try {
+      if (replaceSalt !== undefined) {
+        replaceSalt()
+        replaced = true
+      }
+    } catch {
+      // Counts only, never a host.
+      log?.(`[forget] the salt could not be replaced at the start that finishes a clear: ${String(handedTo.size)} hosts hold stamps that are still named, and the mark stays`)
+    }
+    if (replaced) {
+      handedTo.clear()
+      write()
+    } else {
+      clearing = true
+      retire(everyStamp())
+    }
   }
 
   return {
