@@ -231,9 +231,14 @@ describe('all or nothing', () => {
     expect(rig.commands.setUseGroup(AGENT_ID, TOKENS, 'publish', true)).toEqual({ ok: false, reason: 'failed' })
     expect(held(rig, TOKENS)).toEqual(['spend'])
     expect(broker(rig)).not.toContain('publish')
-    const off = assistantRig(['spend', 'publish'], { wrap: (use) => ({ ...use, revokePrincipal: (principal, code, group) => { use.revokePrincipal(principal, code, group); throw new Error('the write was refused') } }) })
-    expect(off.commands.setUseGroup(AGENT_ID, TOKENS, 'publish', false)).toEqual({ ok: false, reason: 'failed' })
-    expect(broker(off)).toContain('publish')
+  })
+
+  it('does not give a group back that the broker dropped before its write failed: the record is put back and the person is told it failed', () => {
+    const rig = assistantRig(['spend', 'publish'], { wrap: (use) => ({ ...use, revokePrincipal: (principal, code, group) => { use.revokePrincipal(principal, code, group); throw new Error('the write was refused') } }) })
+    expect(rig.commands.setUseGroup(AGENT_ID, TOKENS, 'publish', false)).toEqual({ ok: false, reason: 'failed' })
+    expect(held(rig, TOKENS)).toEqual(['spend', 'publish'])
+    expect(broker(rig)).not.toContain('publish')
+    expect(rig.log.join('\n')).toContain('the write was refused')
   })
 
   it('says the record was not put back when that also fails', () => {

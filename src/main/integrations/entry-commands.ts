@@ -151,10 +151,13 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
         // The record was not changed: what the broker holds is not put back by turning the group on.
         if (unchanged) return { ok: false, reason: 'failed' }
         putBack(held.grant)
-        try {
-          settings.apply({ ...change, on: !on })
-        } catch (again) {
-          log(`[integrations] what the browser holds for ${held.grant.principal} was not put back: ${String(again)}`)
+        // A group that was turned on is taken away again. One that was turned off is not given back: the broker dropped it from its memory before its write failed, and the person asked for it to be off.
+        if (on) {
+          try {
+            settings.apply({ ...change, on: false })
+          } catch (again) {
+            log(`[integrations] what the browser holds for ${held.grant.principal} was not put back: ${String(again)}`)
+          }
         }
         return { ok: false, reason: 'failed' }
       }
