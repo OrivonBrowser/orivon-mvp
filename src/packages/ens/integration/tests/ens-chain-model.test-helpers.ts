@@ -8,7 +8,7 @@
 import { decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeFunctionResult, hexToBytes, parseAbi, toFunctionSelector, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash } from 'viem/ens'
-import type { ChainCall, ChainRead, ChainReply } from '../manager.js'
+import type { ChainCall, ChainRead, ChainReply } from '../chain-read.js'
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
 import { ENS_REGISTRY, ENSV1_GRAVEYARD, ENSV2_ROOT_REGISTRY, NAME_WRAPPER } from '../owner.js'
 import { UNIVERSAL_RESOLVER } from '../resolver.js'

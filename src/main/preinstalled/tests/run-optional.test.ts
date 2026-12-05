@@ -21,7 +21,7 @@ const rig = (): Rig => { const made = createRig({ site: { integrations: [standar
 
 const ORIGIN = 'https://app.example.com'
 const installed = (ids: readonly string[]): InstallRunResult => ({ outcome: 'installed', ids: ids.map((id) => `${ORIGIN}#${id}`), bundleHash: undefined })
-const refusedFor = (code: string, words: string): InstallRunResult => ({ outcome: 'refused', refusals: [{ code, words }] })
+const refusedFor = (code: string, words: string): InstallRunResult => ({ outcome: 'refused', refusals: [{ code, words }] }) as InstallRunResult
 
 /** A runner that answers each install by what the ids hold, and notes what it was asked. */
 function setup (answer: (ids: readonly string[]) => InstallRunResult) {
