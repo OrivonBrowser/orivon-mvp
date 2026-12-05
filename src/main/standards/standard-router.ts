@@ -49,6 +49,12 @@ export function answersGroup (provider: CodeProvider, moduleCode: string, group:
 
 const FORWARDED: ReadonlySet<string> = new Set<OrivonErrorCode>(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])
 
+/** Functions whose answer must set exactly one of these fields: the shape language cannot say it. */
+const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  ETH_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] }, SEPOLIA_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] }, HOODI_NET_0_1: { call: ['data', 'revert', 'offchainLookup'] },
+  GNOSIS_NET_0_1: { call: ['data', 'revert'] }
+}
+
 /**
  * The browser's own calls that serve a page the person asked to open (`CallLane`) are counted apart from its other calls to the same provider, up to
  * this many beside `USE_LIMITS.inFlightPerCode`, so lookups made for a page's own files or a site's calls cannot leave the person's page without a
@@ -410,6 +416,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   /** The answer the router passes on (an account rewritten to its canonical text, `call-rules.ts`), or undefined when it breaks the shape or a rule of its function. */
   function answered (code: string, moduleCode: string, fn: string, args: readonly unknown[], value: unknown): { readonly value: unknown } | undefined {
     if (!registry.checkResult(code, fn, value).ok) return undefined
+    const fields = EXACTLY_ONE[moduleCode]?.[fn]
+    const record = value as Record<string, unknown>
+    if (fields !== undefined && fields.filter((field) => record[field] !== null && record[field] !== undefined).length !== 1) return undefined
     return checkedAnswer(moduleCode, fn, args, value)
   }
 
