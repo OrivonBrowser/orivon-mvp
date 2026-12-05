@@ -392,21 +392,50 @@ describe('startHost with the IPFS package\'s rows', () => {
     expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
   })
 
-  // Not held: a mounted row that then fails to give the page leaves no offer of the row after it (the walk offers only a row it stopped at), where the node's own built-in row offered the gateways.
-  it('reads no gateway when the node served the site\'s root and then could not give its page, and says the page could not be read', async () => {
+  it('offers the gateways too when the node served the site\'s root and then could not give its page, reads none until the person says yes, and then loads through them', async () => {
     const gw = fakeGateways(dag.blocks)
-    // The node has the root block and nothing under it.
+    // The node has the root block and nothing under it; the gateways have the whole site.
     const asked: string[] = []
-    const only: typeof gw.fetch = async (url, init) => { asked.push(url); return url.includes(dag.root.toString()) ? await gw.fetch(url, init) : new Response('not here', { status: 404 }) }
+    const only: typeof gw.fetch = async (url, init) => {
+      asked.push(url)
+      return url.startsWith(`${NODE}/`) && !url.includes(dag.root.toString()) ? new Response('not here', { status: 404 }) : await gw.fetch(url, init)
+    }
     const reader = ipfsWorld({ fetch: only, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST })
-    const made = deps({ post: reader.post() })
-    const host = await startHost(config({ ...reader.config }), made)
+    const host = await startHost(config({ ...reader.config }), deps({ post: reader.post() }))
     reader.attach(host)
     running.push(host)
-    const answer = await get(host.port, 'fixture.eth', '/', undefined, DOCUMENT)
-    expect(answer.status).toBeGreaterThanOrEqual(404)
-    expect(answer.body).toContain('could not answer')
-    expect(asked.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
+    const gatewayReads = (): string[] => asked.filter((url) => url.startsWith(`${GATEWAY}/`))
+    const refused = await get(host.port, 'fixture.eth', '/', undefined, DOCUMENT)
+    expect(refused.status).toBe(502)
+    expect(asked.some((url) => url.includes(dag.root.toString()))).toBe(true)
+    // The package's own words offer its gateways row, and nothing was read from a gateway to say so.
+    expect(refused.body).toContain('Load through public gateways once')
+    const href = offerOf(refused.body)
+    expect(decodeURIComponent(/source=([^&]+)/.exec(href)?.[1] ?? '')).toBe(GATEWAYS_ROW_ID)
+    expect(gatewayReads()).toEqual([])
+    // Nothing is read from a gateway for the press either: only the load that follows it does.
+    expect(await get(host.port, 'fixture.eth', href, undefined, { ...PRESS })).toMatchObject({ status: 303, location: '/' })
+    expect(gatewayReads()).toEqual([])
+    expect(await get(host.port, 'fixture.eth', '/', undefined, DOCUMENT)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(gatewayReads().length).toBeGreaterThan(0)
+    expect(await provenanceOf(host)).toMatchObject({ servedFrom: { source: GATEWAYS_ROW_ID } })
+  })
+
+  it('offers nothing after a page the node could not give while the gateways row is Off, and reads no gateway', async () => {
+    const gw = fakeGateways(dag.blocks)
+    const asked: string[] = []
+    const only: typeof gw.fetch = async (url, init) => {
+      asked.push(url)
+      return url.startsWith(`${NODE}/`) && !url.includes(dag.root.toString()) ? new Response('not here', { status: 404 }) : await gw.fetch(url, init)
+    }
+    const reader = ipfsWorld({ fetch: only, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, ipfsOrder('on', 'off'))
+    const host = await startHost(config({ ...reader.config }), deps({ post: reader.post() }))
+    reader.attach(host)
+    running.push(host)
+    const refused = await get(host.port, 'fixture.eth', '/', undefined, DOCUMENT)
+    expect(refused.status).toBe(502)
+    expect(offerOf(refused.body)).toBe('')
+    expect(asked.filter((url) => url.startsWith(`${GATEWAY}/`))).toEqual([])
   })
 
   it('does not take one site\'s yes for another site\'s load, nor a yes without the page\'s own token', async () => {

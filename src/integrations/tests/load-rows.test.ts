@@ -199,6 +199,11 @@ describe('the rows that are read', () => {
     expect(found?.reader.id).toBe(`${ORIGIN}#reader`)
   })
 
+  it('carries the words its declaration gave the row, and a default for each it left out', () => {
+    expect(claimedRows(withReader(), none)[0]?.words).toEqual({ source: READER_ROW.source, note: READER_ROW.note, offer: READER_ROW.offer })
+    expect(claimedRows(withReader(reader([{ record: 'web3', place: 'late' }])), none)[0]?.words).toEqual({ source: 'Reader', note: 'Reader' })
+  })
+
   it('takes the scheme of a row\'s records from the protocol that declared it, whatever type of record the row loads, and tells the name its declaration gave the row', () => {
     const declaration = { type: 'protocol', id: 'mine', name: 'Mine', schemes: ['mynet'], loadRows: [{ record: 'arw', place: 'late', mode: 'on', note: 'checked by it' }, { record: 'arw', id: 'second', note: 'also' }] } as unknown as Integration
     const entries = [installed(declaration, 'mynet'), ...declaredRowsOf(declaration).map((facts) => installed(declaration, facts.record, { row: { record: facts.record, ...(facts.rowId === undefined ? {} : { id: facts.rowId }) } }))].reduce((held, input) => accepted(add(held, input)), fresh())

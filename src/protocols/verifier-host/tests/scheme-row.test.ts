@@ -260,4 +260,16 @@ describe('the rows main hands the host', () => {
     ])
     expect(kept.map((each) => each.row)).toEqual([SOURCE.row])
   })
+
+  it('keeps the words a declaration gave a row, and drops words past the bounds a manifest keeps them to', () => {
+    const words = { source: 'Fixture web3', note: 'verified', offer: 'Load through Fixture once', yes: 'you loaded this page through Fixture' }
+    const [kept] = acceptedRowSources([{ ...SOURCE, words }])
+    expect(kept?.words).toEqual(words)
+    expect(schemeRow({ ...SOURCE, words }, () => NO_SCHEME_READS).installed).toMatchObject({ type: 'web3', name: SOURCE.name, ...words })
+    for (const bad of [{ ...words, note: 'x'.repeat(161) }, { ...words, offer: 'x'.repeat(49) }, { ...words, source: '' }, { note: 'verified' }, 'words']) {
+      const [row] = acceptedRowSources([{ ...SOURCE, words: bad }])
+      expect(row?.row).toBe(SOURCE.row)
+      expect(row?.words).toBeUndefined()
+    }
+  })
 })

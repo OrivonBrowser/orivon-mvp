@@ -3,6 +3,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
+import { GATEWAYS_ROW_ID, ipfsOrder, ipfsWorld } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import type { Fetch } from '../../gateways/gateways.js'
 import { fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
@@ -11,12 +13,16 @@ import type { SiteSource } from '../serve/sites.js'
 import { MAX_CODE_READ_BYTES } from '../protocol.js'
 import type { CodeReply, FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
+import { partitionStoreKey } from '../partition-key.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { canonicalCid, codeOrderOf, ipfsStat, pathRefusal } from '../code-reads.js'
 import { DEFAULT_LOAD_ORDER, ipfsSourceOf, moveRow, setMode, withIpfsSource } from '../../resolution/load-order.js'
-import { IPFS_NOT_TUNNELLED } from '../tunnel-protocols.js'
 
 const GATEWAY = 'https://a.gateway'
+const NODE = 'http://127.0.0.1:20123'
+const SALT = 'ab'.repeat(32)
+/** The waits the reader's gatherers give up after: a node that cannot serve is found out at once, and one that hangs is left to the caller's own signal. */
+const FAST = { blockRetry: { waitMs: 1, maxRetries: 0, startByMs: 1 }, blockTimeoutMs: 20_000 }
 const ENDPOINT = 'https://swarm.endpoint'
 const PARTITION = 'code:app.example'
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
@@ -61,11 +67,14 @@ function world (extra: Partial<HostDeps> = {}) {
   return { gw, chunks, swarm, posted, signals, hanging, deps }
 }
 
-async function started (overrides: Partial<HostConfig> = {}, extra: Partial<HostDeps> = {}) {
+/** A host that reads a CID through the IPFS package's reader, which asks the node at `NODE` over the world's own fetch, with the person's `order` (the package's two rows in it). */
+async function started (overrides: Partial<HostConfig> = {}, extra: Partial<HostDeps> = {}, order = ipfsOrder()) {
   const made = world(extra)
-  const host = await startHost(config(overrides), made.deps)
+  const reader = ipfsWorld({ fetch: made.deps.fetch as Fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, order)
+  const host = await startHost(config({ ...reader.config, protocolPartitionSalt: SALT, ...overrides }), { ...made.deps, post: reader.post((message) => { made.posted.push(message) }) })
+  reader.attach(host)
   running.push(host)
-  return { host, ...made }
+  return { host, reader, ...made }
 }
 
 type Bytes = CodeReply<{ readonly bytes: Uint8Array }>
@@ -112,6 +121,24 @@ describe('an IPFS read for a principal\'s code', () => {
     expect(await host.answer({ kind: 'provenance', host: name, partition: PARTITION })).toBeNull()
   })
 
+  it('mounts a read only in the partition of the principal that asks: the reader is told that partition\'s key, never a website\'s page\'s or another principal\'s', async () => {
+    const { host, reader } = await started()
+    const own = 'code:app.example'
+    const other = 'code:other.example'
+    expect((await get(host, { path: 'docs/b.txt', partition: own })).ok).toBe(true)
+    expect((await get(host, { path: 'docs/b.txt', partition: other })).ok).toBe(true)
+    expect(reader.mounts).toEqual([partitionStoreKey(SALT, own), partitionStoreKey(SALT, other)])
+    // A partition a website could be in is refused before any mount, so no read can be made to mount in one.
+    expect(failure(await get(host, { path: 'docs/b.txt', partition: 'https://app.example' }))).toMatchObject({ failure: 'refused' })
+    expect(reader.mounts).toHaveLength(2)
+    // The same content opened by a website's page is mounted in that page's own partition, under a key no principal's read was given.
+    const name = `${folder.root.toString()}.ipfs.orivon`
+    await host.answer({ kind: 'mount', host: name, partition: `https://${name}` })
+    expect(reader.mounts).toHaveLength(3)
+    expect(reader.mounts[2]).toBe(partitionStoreKey(SALT, `https://${name}`))
+    expect(reader.mounts.slice(0, 2)).not.toContain(reader.mounts[2])
+  })
+
   it('reads in the partition of a profile, for a principal of any length it allows', async () => {
     const { host } = await started()
     for (const partition of ['code:nym:app.example', 'code:direct:app.example', `code:socks5:${'x'.repeat(200)}`]) {
@@ -146,14 +173,18 @@ describe('an IPFS read for a principal\'s code', () => {
   })
 
   it('never reads a public gateway for the code when the person\'s node cannot serve', async () => {
-    const { host, gw, posted } = await started({ ipfsNode: { endpoint: 'http://127.0.0.1:20123', partitionSalt: 'ab'.repeat(32), lookupService: true } })
-    const read = get(host, { path: 'docs/b.txt' })
-    await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
-    host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
-    expect(failure(await read)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
-    expect(gw.requests).toEqual([])
+    const { host, gw } = await started()
+    gw.missing.add(NODE)
+    expect(failure(await get(host, { path: 'docs/b.txt' }))).toMatchObject({ failure: 'unavailable' })
+    expectOnlyTheNode(gw)
   })
 })
+
+/** The node was asked and nothing else was: no public gateway saw the read. */
+function expectOnlyTheNode (gw: ReturnType<typeof fakeGateways>): void {
+  expect(gw.requests.length).toBeGreaterThan(0)
+  expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
+}
 
 type Listing = CodeReply<FolderEntries>
 const list = async (host: RunningHost, fields: { cid?: string, path?: string, partition?: string }): Promise<Listing> =>
@@ -241,57 +272,56 @@ describe('an IPFS stat for a principal\'s code', () => {
 })
 
 describe('an IPFS read for a principal\'s code, with the person\'s node chosen', () => {
-  const NODE = { endpoint: 'http://127.0.0.1:20123', partitionSalt: 'ab'.repeat(32), lookupService: true }
-  const gatewaysOn = setMode(DEFAULT_LOAD_ORDER, 'ipfs-gateways', 'on')
+  const gatewaysOn = ipfsOrder('on', 'on')
+  const gatewaysFirst = [...moveRow(gatewaysOn, GATEWAYS_ROW_ID, 1)]
 
-  /** Starts a read and says the node is off while it waits for it, as a node that stopped would. */
-  async function readWithNodeOff (host: RunningHost, posted: FromHost[], fields: Parameters<typeof get>[1] = { path: 'docs/b.txt' }): Promise<Bytes> {
-    const read = get(host, fields)
-    await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
-    host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
-    return await read
+  /** Reads with the node unable to serve, as a node that stopped would. */
+  async function readWithNodeOff (host: RunningHost, gw: ReturnType<typeof fakeGateways>, fields: Parameters<typeof get>[1] = { path: 'docs/b.txt' }): Promise<Bytes> {
+    gw.missing.add(NODE)
+    return await get(host, fields)
   }
 
   it('never reads a public gateway when the person also set the gateways On, whatever the node does', async () => {
-    const { host, gw, posted } = await started({ ipfsNode: NODE, loadOrder: gatewaysOn })
-    expect(failure(await readWithNodeOff(host, posted))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
-    expect(gw.requests).toEqual([])
+    const { host, gw } = await started({}, {}, gatewaysOn)
+    expect(failure(await readWithNodeOff(host, gw))).toMatchObject({ failure: 'unavailable' })
+    expectOnlyTheNode(gw)
   })
 
   it('never reads one when the person moved the gateways above the node', async () => {
-    const { host, gw, posted } = await started({ ipfsNode: NODE, loadOrder: moveRow(gatewaysOn, 'ipfs-gateways', 1) })
-    expect(failure(await readWithNodeOff(host, posted))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
-    expect(gw.requests).toEqual([])
+    const { host, gw } = await started({}, {}, gatewaysFirst)
+    expect(failure(await readWithNodeOff(host, gw))).toMatchObject({ failure: 'unavailable' })
+    expectOnlyTheNode(gw)
   })
 
   it('keeps that when the person changes the load order while the host runs', async () => {
-    const { host, gw, posted } = await started({ ipfsNode: NODE })
-    host.loadOrder(moveRow(gatewaysOn, 'ipfs-gateways', 1))
-    expect(failure(await readWithNodeOff(host, posted))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
-    expect(gw.requests).toEqual([])
+    const { host, gw } = await started()
+    host.loadOrder(gatewaysFirst)
+    expect(failure(await readWithNodeOff(host, gw))).toMatchObject({ failure: 'unavailable' })
+    expectOnlyTheNode(gw)
   })
 
   it('never reads one through a tunnel either, for a website in a tunnel\'s profile the node may not serve', async () => {
     const asked: string[] = []
-    const { host, gw } = await started({ ipfsNode: NODE, loadOrder: gatewaysOn }, { routedFetch: () => async (url, init) => { asked.push(url); return await gw.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) } })
+    const { host, gw } = await started({}, { routedFetch: () => async (url, init) => { asked.push(url); return await gw.fetch(url, { headers: {}, signal: init?.signal ?? new AbortController().signal }) } }, gatewaysOn)
     const reply = await host.answer({ kind: 'ipfs-get', cid: folder.root.toString(), path: 'docs/b.txt', partition: PARTITION, maxBytes: 1024, route: 'nym' }) as Bytes
-    expect(failure(reply)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining(IPFS_NOT_TUNNELLED) })
+    expect(failure(reply)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('outside the tunnel') })
     expect(asked).toEqual([])
     expect(gw.requests).toEqual([])
   })
 
   it('reads the gateways as the person chose when the node row is Off', async () => {
-    const { host, gw } = await started({ ipfsNode: NODE, loadOrder: withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways') })
+    const { host, gw } = await started({}, {}, withIpfsSource(ipfsOrder('off', 'on'), 'gateways'))
     const read = await get(host, { path: 'docs/b.txt' })
     expect(read.ok && text(read.bytes)).toBe('bee')
     expect(gw.requests.length).toBeGreaterThan(0)
+    expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
   })
 })
 
 describe('a read the shell cancels', () => {
   it('stops its gateway fetches at once, and ends with a failure the shell reads as the work having stopped', async () => {
     const { host, hanging, signals } = await started()
-    hanging.add(GATEWAY)
+    hanging.add(NODE)
     const shell = new AbortController()
     const read = host.answer({ kind: 'ipfs-get', cid: folder.root.toString(), path: 'docs/b.txt', partition: PARTITION, maxBytes: 1024 }, shell.signal)
     await vi.waitFor(() => { expect(signals.length).toBeGreaterThan(0) })

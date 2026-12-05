@@ -103,5 +103,5 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
 
 /** The row, as a protocol offers it: its pages are the integration's, so a name it loads is shown under the scheme that integration serves. */
 export function schemeRow (source: SchemeRowSource, reads: () => SchemeReads, dns: DnsValueOf = NO_DNS): LoadSource {
-  return { row: source.row, gatherer: createSchemeGatherer(source, reads, dns), scheme: source.scheme, installed: { type: source.record as RecordType, name: source.name, integration: source.name } }
+  return { row: source.row, gatherer: createSchemeGatherer(source, reads, dns), scheme: source.scheme, installed: { type: source.record as RecordType, name: source.name, integration: source.name, ...source.words } }
 }

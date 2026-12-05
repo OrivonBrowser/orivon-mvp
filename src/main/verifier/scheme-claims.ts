@@ -71,7 +71,8 @@ export function rowSourcesOf (source: ClaimSource): SchemeRowSource[] {
     handle: rowHandleFor(source, entries, found),
     name: found.reader.name,
     ...(offeringSite(found.reader) === undefined ? {} : { site: offeringSite(found.reader) as string }),
-    ...(found.reader.declaration !== undefined && reachesNode(found.reader.declaration) ? { reachesNode: true as const } : {})
+    ...(found.reader.declaration !== undefined && reachesNode(found.reader.declaration) ? { reachesNode: true as const } : {}),
+    ...(found.words === undefined ? {} : { words: found.words })
   }))
 }
 

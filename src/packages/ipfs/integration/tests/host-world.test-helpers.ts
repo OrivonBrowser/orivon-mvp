@@ -11,7 +11,7 @@ import type { Fetch } from '../../../../protocols/gateways/gateways.js'
 import type { FromHost, HostConfig } from '../../../../protocols/verifier-host/protocol.js'
 import type { RunningHost } from '../../../../protocols/verifier-host/service.js'
 import type { SchemeRowSource } from '../../../../protocols/verifier-host/scheme-row-source.js'
-import { GATEWAYS_ROW, IPFS_DECLARATION_ID, IPFS_READER_NAME, IPFS_RECORD, NODE_ROW } from '../declaration.js'
+import { GATEWAYS_ROW, IPFS_DECLARATION, IPFS_DECLARATION_ID, IPFS_READER_NAME, IPFS_RECORD, NODE_ROW } from '../declaration.js'
 import { createIpfsRow } from '../row.js'
 import type { IpfsRow, RowOptions } from '../row.js'
 
@@ -32,10 +32,14 @@ const OWN = new Map<string, { readonly id: string, readonly own: string } | unde
   [CLAIM_HANDLE, undefined]
 ])
 
-/** The rows `rowSourcesOf` hands the host for the package: each read by the reader, under the scheme the declaration serves first. */
+/** The rows `rowSourcesOf` hands the host for the package: each read by the reader, under the scheme the declaration serves first, with the words the declaration gives it. */
 export function ipfsRowSources (): SchemeRowSource[] {
-  return [{ row: NODE_ROW_ID, handle: NODE_HANDLE }, { row: GATEWAYS_ROW_ID, handle: GATEWAYS_HANDLE }]
-    .map((each) => ({ ...each, record: IPFS_RECORD, scheme: 'ipfs', name: IPFS_READER_NAME }))
+  const wordsOf = (id: string): SchemeRowSource['words'] => {
+    const declared = IPFS_DECLARATION.loadRows?.find((row) => row.id === id)
+    return declared === undefined ? undefined : { source: declared.source ?? IPFS_DECLARATION.name, note: declared.note, ...(declared.offer === undefined ? {} : { offer: declared.offer }), ...(declared.yes === undefined ? {} : { yes: declared.yes }) }
+  }
+  return [{ row: NODE_ROW_ID, handle: NODE_HANDLE, words: wordsOf(NODE_ROW) }, { row: GATEWAYS_ROW_ID, handle: GATEWAYS_HANDLE, words: wordsOf(GATEWAYS_ROW) }]
+    .map(({ words, ...each }) => ({ ...each, record: IPFS_RECORD, scheme: 'ipfs', name: IPFS_READER_NAME, ...(words === undefined ? {} : { words }) }))
 }
 
 /** The claims `followSchemeClaims` makes for the two schemes the reader serves. */

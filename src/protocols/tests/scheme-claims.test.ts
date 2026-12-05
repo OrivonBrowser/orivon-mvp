@@ -5,6 +5,8 @@ import { MAX_CLAIM_LABEL, acceptedClaims, integrationLabel } from '../scheme-cla
 import type { SchemeClaim } from '../scheme-claims.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+/** A Swarm reference: `bzz` is the one scheme a descriptor serves, which a claim never replaces. */
+const REF = 'ca6357a08e317d15ec560fef34e4c45f8f19f01c372aa70f169edb7a2c9e5d5e'
 
 function claim (scheme: string, extra: Partial<SchemeClaim> = {}): SchemeClaim {
   return { scheme, followsNames: false, by: { row: `r${scheme}`, name: `${scheme} integration` }, ...extra }
@@ -20,7 +22,7 @@ describe('the scheme set of the address table', () => {
   it('reads the schemes the descriptors serve and the schemes claimed as one set, in every method', () => {
     const addresses = table(claim('fixproto'))
     expect(addresses.servesScheme('fixproto')).toBe(true)
-    expect(addresses.servesScheme('ipfs')).toBe(true)
+    expect(addresses.servesScheme('bzz')).toBe(true)
     expect(addresses.servesScheme('other')).toBe(false)
     expect(addresses.schemeEndpoint('fixproto.orivon')).toBe('fixproto')
     expect(addresses.servedName('hello.fixproto.orivon')).toEqual({ namespace: 'fixproto:', name: 'hello' })
@@ -29,16 +31,25 @@ describe('the scheme set of the address table', () => {
     expect(addresses.displayUrl('https://hello.fixproto.orivon/Page?x=1#top')).toBe('fixproto://hello/Page?x=1#top')
     expect(addresses.displayUrl('https://fixproto.orivon/Hello/Page')).toBe('fixproto://Hello/Page')
     expect(addresses.displayOrigin('https://hello.fixproto.orivon')).toBe('fixproto://hello')
-    expect(addresses.servedUrl(`ipfs://${CID}/a`)).toBe(`https://ipfs.orivon/${CID}/a`)
+    expect(addresses.servedUrl(`bzz://${REF}/a`)).toBe(`https://bzz.orivon/${REF}/a`)
+  })
+
+  it('serves a scheme only while a descriptor serves it or a claim names it: ipfs is the claim\'s alone', () => {
+    expect(table().servesScheme('ipfs')).toBe(false)
+    expect(table().servedUrl(`ipfs://${CID}/a`)).toBeUndefined()
+    expect(table().schemeEndpoint(`${CID}.ipfs.orivon`)).toBeUndefined()
+    const claimed = table(claim('ipfs', { followsNames: true }))
+    expect(claimed.servesScheme('ipfs')).toBe(true)
+    expect(claimed.servedUrl(`ipfs://${CID}/a`)).toBe(`https://ipfs.orivon/${CID}/a`)
   })
 
   it('knows nothing of a scheme no descriptor serves and no claim names, and a claim never replaces a descriptor scheme', () => {
-    const addresses = table(claim('ipfs', { followsNames: true, by: { row: 'rbad', name: 'Intruder' } }))
+    const addresses = table(claim('bzz', { followsNames: true, by: { row: 'rbad', name: 'Intruder' } }))
     expect(addresses.claimedSchemes()).toEqual([])
     expect(table().servedUrl('fixproto://hello/')).toBeUndefined()
     expect(table().servedName('hello.fixproto.orivon')).toBeUndefined()
     expect(table().schemeEndpoint('fixproto.orivon')).toBeUndefined()
-    expect(addresses.loadingScreenFor(`https://${CID}.ipfs.orivon/`)?.by).toBeUndefined()
+    expect(addresses.loadingScreenFor(`https://${REF}.bzz.orivon/`)?.by).toBeUndefined()
   })
 
   it('replaces the claimed set at each call, so a scheme given back is unknown again', () => {
@@ -75,7 +86,7 @@ describe('the scheme set of the address table', () => {
     for (const bad of ['fixproto://0xabc:/x', 'fixproto://0xabc:a/x', 'fixproto://0xabc:1:2/x', 'fixproto://:1/x', `fixproto://0xabc:${'1'.repeat(11)}/x`, `fixproto://${'a'.repeat(254)}:1/x`]) {
       expect(addresses.servedUrl(bad), bad).toBeUndefined()
     }
-    expect(addresses.servedUrl(`ipfs://${CID}:1/x`)).toBeUndefined()
+    expect(addresses.servedUrl(`bzz://${REF}:1/x`)).toBeUndefined()
   })
 
   it('sends a name under a top-level domain to its own origin only for a claim that follows names', () => {
@@ -104,8 +115,8 @@ describe('the scheme set of the address table', () => {
     addresses.learnSchemes(() => 'fixproto')
     expect(addresses.displayUrl('https://vitalik.eth/')).toBe('fixproto://vitalik.eth/')
     expect(addresses.displayOrigin('https://vitalik.eth')).toBe('fixproto://vitalik.eth')
-    addresses.learnSchemes(() => 'ipfs')
-    expect(addresses.displayUrl('https://vitalik.eth/')).toBe('ipfs://vitalik.eth/')
+    addresses.learnSchemes(() => 'bzz')
+    expect(addresses.displayUrl('https://vitalik.eth/')).toBe('bzz://vitalik.eth/')
   })
 
   it('words the loading screen of a name served under a claimed scheme as that integration\'s, and a bare name as the neutral one', () => {
@@ -135,9 +146,15 @@ describe('a host under the address suffix that no descriptor serves', () => {
     expect(addresses.integrationHost('nope.orivon')).toEqual({ scheme: 'nope' })
   })
 
+  it('is told apart from a host that is no address for a scheme no claim names, ipfs among them, since no descriptor serves it', () => {
+    expect(table().integrationHost('ipfs.orivon')).toEqual({ scheme: 'ipfs' })
+    expect(table().integrationHost(`${CID}.ipfs.orivon`)).toEqual({ scheme: 'ipfs', name: CID })
+    expect(table(claim('ipfs')).integrationHost('ipfs.orivon')).toEqual({ scheme: 'ipfs', claim: claim('ipfs') })
+  })
+
   it('is undefined for a descriptor scheme, for a host that is not under the suffix, and for a spelling no scheme or label has', () => {
     const addresses = table()
-    for (const host of [`${CID}.ipfs.orivon`, 'ipfs.orivon', 'vitalik.eth', 'example.com', 'orivon', 'a.b.nope.orivon', '.nope.orivon', 'hello..nope.orivon', 'Bad_Scheme.orivon', '1abc.orivon', 'a_b.nope.orivon']) {
+    for (const host of [`${REF}.bzz.orivon`, 'bzz.orivon', 'vitalik.eth', 'example.com', 'orivon', 'a.b.nope.orivon', '.nope.orivon', 'hello..nope.orivon', 'Bad_Scheme.orivon', '1abc.orivon', 'a_b.nope.orivon']) {
       expect(addresses.integrationHost(host), host).toBeUndefined()
     }
   })
