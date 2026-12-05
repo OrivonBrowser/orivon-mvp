@@ -107,14 +107,29 @@ describe('the undo of an update that failed', () => {
   })
 
   it('gives again a group the stored record lists and the update took away', async () => {
-    const { made, up } = await installed(resolver(KEYS))
-    const before = granted(made, KEYS)
+    // A resolver holds the broadcast alone and is refused the keys alone, so what the update takes away is the broadcast: the keys it adds are what a rule refuses it beside.
+    const { made, up } = await installed(resolver(SEND))
+    const before = granted(made, SEND)
     expect(before.length).toBeGreaterThan(0)
 
-    await failingUpdate(made, up, resolver(KEYS, SEND))
+    await failingUpdate(made, up, resolver(SEND, KEYS))
 
     expect(made.integrations.grants.get(PRINCIPAL)?.version).toBe('1.0.0')
-    expect(granted(made, KEYS)).toEqual(before)
+    expect(granted(made, SEND)).toEqual(before)
+  })
+
+  it('gives a metered group the update took from the ledger back with the daily limit its row held, never with none', async () => {
+    const { made, up } = await installed(resolver(METERED))
+    expect(made.use.budgets.change(PRINCIPAL, METERED, 'respond', 100)).toBe(true)
+    made.serve({ version: '2.0.0', integrations: [resolver(METERED, KEYS, SEND)], files: FILES })
+    // The update's write takes the row (as the forgetting of a principal whose type changed does) and then fails: the undo finds the record listing a group the ledger lacks, and the limit read before the update.
+    vi.spyOn(made.use, 'grantPrincipal').mockImplementationOnce((principal) => { made.use.revokePrincipal(principal, METERED, 'respond'); throw new Error('ledger refused') })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'refused' })
+
+    expect(made.ledger.has(PRINCIPAL, METERED, 'respond')).toBe(true)
+    expect(made.use.budgets.holdings(PRINCIPAL).find((held) => held.code === METERED && held.group === 'respond')?.budget).toBe(100)
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses.find((each) => each.code === METERED)?.groups).toEqual(['respond'])
   })
 
   it('leaves off a metered group the ledger no longer holds, whatever the record lists, and says which', async () => {

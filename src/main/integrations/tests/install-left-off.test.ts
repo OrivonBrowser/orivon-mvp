@@ -113,13 +113,25 @@ describe('the same uses declared as required', () => {
   })
 
   it('leave off only the optional one when its pair is required: the rule is met by that and the required one stays', async () => {
-    const declaration = resolverOf(undefined, { entry: 'resolver.html', uses: [use(READ, false), use(KEYS, false), use(SEND, true)] }) as Integration
+    // The rule that refuses a name resolution the person's keys (`egress-keys`, `reach-checks.ts:73`, whatever else it declares) is about the keys: the key use is what a refusal is about, so it is the one left off.
+    const declaration = resolverOf(undefined, { entry: 'resolver.html', uses: [use(READ, false), use(KEYS, true), use(SEND, false)] }) as Integration
     const { made, run } = site(declaration)
     expect(await run()).toMatchObject({ outcome: 'installed' })
-    expect(recordCodes(made)).toEqual([READ, KEYS])
-    expect(granted(made, SEND)).toEqual([])
-    expect(made.asked[0]?.facts).toEqual(expect.arrayContaining([SEND_WORDS]))
-    expect(made.asked[0]?.facts).not.toContain(KEYS_WORDS)
+    expect(recordCodes(made)).toEqual([READ, SEND])
+    expect(granted(made, KEYS)).toEqual([])
+    expect(granted(made, SEND).length).toBeGreaterThan(0)
+    expect(made.asked[0]?.facts).toEqual(expect.arrayContaining([KEYS_WORDS]))
+    expect(made.asked[0]?.facts).not.toContain(SEND_WORDS)
+  })
+
+  it('refuse the whole integration, leaving nothing off, when the key use is required and only the broadcast is optional: a rule refuses the keys to it alone', async () => {
+    const declaration = resolverOf(undefined, { entry: 'resolver.html', uses: [use(READ, false), use(KEYS, false), use(SEND, true)] }) as Integration
+    const { made, run } = site(declaration)
+    const result = await run()
+    expect(result.outcome).toBe('refused')
+    expect(result.outcome === 'refused' ? result.refusals.map((refusal) => refusal.code) : []).toEqual(expect.arrayContaining(['egress-keys', 'sends-out']))
+    expect(made.asked).toEqual([])
+    expect(made.integrations.grants.list()).toEqual([])
   })
 })
 
@@ -143,10 +155,11 @@ describe('an update that adds the signing and the broadcast as optional', () => 
   })
 
   it('takes away a use the integration held that it now reports as left off, with the one it adds', async () => {
-    const { made, run, up } = site(resolverOf(undefined, { entry: 'resolver.html', uses: [use(READ, false), use(KEYS, true)] }) as Integration)
+    // A resolver is refused the keys alone, so what it held is the broadcast, which a rule refuses it only beside the keys the update adds.
+    const { made, run, up } = site(resolverOf(undefined, { entry: 'resolver.html', uses: [use(READ, false), use(SEND, true)] }) as Integration)
     expect(await run()).toMatchObject({ outcome: 'installed' })
-    expect(recordCodes(made)).toEqual([READ, KEYS])
-    expect(granted(made, KEYS).length).toBeGreaterThan(0)
+    expect(recordCodes(made)).toEqual([READ, SEND])
+    expect(granted(made, SEND).length).toBeGreaterThan(0)
     made.asked.length = 0
 
     made.serve({ version: '2.0.0', integrations: [resolver(true)], files: FILES })
@@ -155,14 +168,14 @@ describe('an update that adds the signing and the broadcast as optional', () => 
     expect(recordCodes(made)).toEqual([READ])
     expect(granted(made, KEYS)).toEqual([])
     expect(granted(made, SEND)).toEqual([])
-    expect(() => made.use.authorizePrincipal(PRINCIPAL, KEYS, 'signTransaction', [])).toThrow(/denied|not granted/i)
-    expect(made.use.handleForPrincipal(PRINCIPAL, KEYS, { provided: true })).toBeNull()
+    expect(() => made.use.authorizePrincipal(PRINCIPAL, SEND, 'sendRawTransaction', [new Uint8Array(1)])).toThrow(/denied|not granted/i)
+    expect(made.use.handleForPrincipal(PRINCIPAL, SEND, { provided: true })).toBeNull()
   })
 
   it('leaves the broker holding what the record lists when the update fails and its undo of the records fails too', async () => {
-    const { made, run, up } = site(resolverOf(undefined, { entry: 'resolver.html', uses: [use(READ, false), use(KEYS, true)] }) as Integration)
+    const { made, run, up } = site(resolverOf(undefined, { entry: 'resolver.html', uses: [use(READ, false), use(SEND, true)] }) as Integration)
     expect(await run()).toMatchObject({ outcome: 'installed' })
-    expect(granted(made, KEYS).length).toBeGreaterThan(0)
+    expect(granted(made, SEND).length).toBeGreaterThan(0)
     made.serve({ version: '2.0.0', integrations: [resolver(true)], files: FILES })
     const put = made.integrations.grants.putAll.bind(made.integrations.grants)
     vi.spyOn(made.integrations.grants, 'putAll').mockImplementation((records) => { if (records.some((record) => record.version === '1.0.0')) throw new Error('disk full'); put(records) })

@@ -211,7 +211,7 @@ export const bareCode = (code: StandardCode, host: string): Refusal =>
 export const foreignDefiner = (code: StandardCode, definer: string, host: string): Refusal =>
   refusal('foreign-definer', `${code} can be defined only by ${definer}, and this site is ${host}.`)
 
-/** What a start says when a rule of this version refuses a use an installed integration was given under an older one: the use is taken away and its data stays. */
+/** The words of a rule of this version that refuses `code` to an integration of `type`: what an install says of an optional use it leaves off, and a start of a use it takes away from an integration given it under an older rule (its data stays). */
 export const ruleOfThisVersion = (type: IntegrationType, code: StandardCode): string =>
   `A rule of this version refuses ${code} to ${article(TYPE_WORDS[type]).toLowerCase()} ${TYPE_WORDS[type]}.`
 

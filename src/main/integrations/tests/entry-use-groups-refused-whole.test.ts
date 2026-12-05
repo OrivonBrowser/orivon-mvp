@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import type { DetailReply } from '../entry-commands.js'
-import { judgeUses, leftOffWords } from '../left-off-uses.js'
+import { ruleOfThisVersion } from '../install-refusals.js'
+import { judgeUses } from '../left-off-uses.js'
 import { plannedUses } from '../planned-uses.js'
 import { installReachRefusals } from '../reach-checks.js'
 import { AGENT, AGENT_ID, ASSISTANT, CHAIN, KEYS, TOKENS, assistantRig } from './use-groups-rig.js'
@@ -33,13 +34,13 @@ describe('an installed row whose declaration is refused whole', () => {
     const reply = await rig.commands.entry(AGENT_ID) as Extract<DetailReply, { entry: unknown }>
     const wordsOf = (code: string): readonly (string | undefined)[] => (reply.entry.uses.find((use) => use.code === code)?.groups ?? []).map((row) => row.leftOff)
     // The keys code is what the rule is about.
-    expect(new Set(wordsOf(KEYS))).toEqual(new Set([leftOffWords(KEYS_REQUIRED.type, KEYS)]))
+    expect(new Set(wordsOf(KEYS))).toEqual(new Set([ruleOfThisVersion(KEYS_REQUIRED.type, KEYS)]))
     // The optional tokens use and the chain read each break no rule alone: neither is said to be refused by one.
     for (const code of [TOKENS, CHAIN]) {
       for (const words of wordsOf(code)) {
         expect(words, code).toContain('a use it cannot do without')
         expect(words, code).toContain(code)
-        expect(words, code).not.toBe(leftOffWords(KEYS_REQUIRED.type, code))
+        expect(words, code).not.toBe(ruleOfThisVersion(KEYS_REQUIRED.type, code))
       }
     }
   })

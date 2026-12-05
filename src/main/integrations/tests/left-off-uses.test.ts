@@ -1,9 +1,13 @@
 // An optional use a reach rule refuses is left off the integration; one it cannot do without refuses the whole integration, with what it was refused for before. The rules are the real ones
 // (`reach-checks.ts`), read over the real definitions of the wallet's Ethereum codes.
 import { describe, expect, it } from 'vitest'
+import { INTEGRATION_TYPES } from '../../../contracts/index.js'
 import type { Integration } from '../../../contracts/index.js'
 import { checkDeclaration, judgedUses } from '../install-plan.js'
-import { leftOffWords } from '../left-off-uses.js'
+import { ruleOfThisVersion, typeWords } from '../install-refusals.js'
+import type { Refusal } from '../install-refusals.js'
+import { judgeUses, refusedWholeWords } from '../left-off-uses.js'
+import type { PlannedUse } from '../planned-uses.js'
 import { plannedUses } from '../planned-uses.js'
 import { installReachRefusals } from '../reach-checks.js'
 import { groupRowsOf } from '../use-groups.js'
@@ -37,9 +41,16 @@ describe('a resolver that declares the signing and the broadcast of Ethereum', (
   })
 
   it('leaves off only the optional one of a pair when the other is required, since that is all the refusal is about', () => {
-    expect(judged(resolver(READ, KEYS, { code: SEND, optional: true }))).toMatchObject({ refusals: [], leftOff: [{ code: SEND }] })
-    expect(codes(judged(resolver(READ, KEYS, { code: SEND, optional: true })).uses)).toEqual([READ, KEYS])
+    // The keys are what the rules refuse a resolver (`egress-keys`, `reach-checks.ts:73`), alone as well as beside the broadcast: the optional key use is the one left off, whichever is required beside it.
     expect(judged(resolver(READ, { code: KEYS, optional: true }, SEND))).toMatchObject({ refusals: [], leftOff: [{ code: KEYS }] })
+    expect(codes(judged(resolver(READ, { code: KEYS, optional: true }, SEND)).uses)).toEqual([READ, SEND])
+  })
+
+  it('refuses the whole integration, leaving nothing off, when the key use is required and the broadcast beside it is the optional one: the rule about the keys remains once it is gone', () => {
+    const result = judged(resolver(READ, KEYS, { code: SEND, optional: true }))
+    expect(result.leftOff).toEqual([])
+    expect(result.refusals.map((refusal) => refusal.code)).toEqual(expect.arrayContaining(['egress-keys', 'sends-out']))
+    expect(codes(result.uses)).toEqual([READ, KEYS, SEND])
   })
 
   it('refuses the whole integration, with every refusal it had, when the uses are required', () => {
@@ -69,8 +80,20 @@ describe('a resolver that declares the signing and the broadcast of Ethereum', (
 
 describe('the words of a left-off use', () => {
   it('are the words a start says of a use a rule of that version refuses, with the kind of the integration', () => {
-    expect(leftOffWords('name-resolution', 'ETH_0_1')).toBe('A rule of this version refuses ETH_0_1 to a name resolution.')
-    expect(leftOffWords('account', 'LLM_0_1')).toBe('A rule of this version refuses LLM_0_1 to an account.')
+    expect(ruleOfThisVersion('name-resolution', 'ETH_0_1')).toBe('A rule of this version refuses ETH_0_1 to a name resolution.')
+    expect(ruleOfThisVersion('account', 'LLM_0_1')).toBe('A rule of this version refuses LLM_0_1 to an account.')
+  })
+
+  it('are one sentence for every type, whoever says it: the install that leaves the use off, and the rows of an integration refused whole for a rule about it', () => {
+    for (const type of INTEGRATION_TYPES) {
+      const kind = typeWords(type)
+      const sentence = `A rule of this version refuses ETH_0_1 to ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind}.`
+      expect(ruleOfThisVersion(type, 'ETH_0_1'), type).toBe(sentence)
+      const use = { code: 'ETH_0_1', optional: true } as PlannedUse
+      const refuse = (considered: readonly PlannedUse[]): readonly Refusal[] => considered.includes(use) ? [{ code: 'egress-keys', words: 'refused' }] : []
+      expect(judgeUses({ type }, [use], refuse).leftOff, type).toEqual([{ code: 'ETH_0_1', words: sentence }])
+      expect(refusedWholeWords({ type }, [use], refuse([use]), refuse), type).toEqual([{ code: 'ETH_0_1', words: sentence }])
+    }
   })
 })
 
@@ -94,11 +117,14 @@ describe('the switches of a use a rule would leave off', () => {
     expect(rows.find((row) => row.id === first)).toMatchObject({ on: true, switchable: true })
   })
 
-  it('are judged one use at a time for a built-in, which no install added: none is marked left off, and each is a switch the person may turn on', () => {
+  it('are judged one use at a time for a built-in, which no install added: none is marked left off, the broadcast is a switch the person may turn on, and the keys are none (a rule refuses them to a resolver alone, `reach-checks.ts:73`)', () => {
     for (const held of [[], [{ code: KEYS, groups: [] }]]) {
-      const rows = groupRowsOf(declaration, planned, held, true, standards.view).get(KEYS) ?? []
-      expect(rows.length).toBeGreaterThan(0)
-      expect(rows.every((row) => row.leftOff === undefined && row.switchable)).toBe(true)
+      const keys = groupRowsOf(declaration, planned, held, true, standards.view).get(KEYS) ?? []
+      expect(keys.length).toBeGreaterThan(0)
+      expect(keys.every((row) => row.leftOff === undefined && !row.switchable)).toBe(true)
+      const send = groupRowsOf(declaration, planned, held, true, standards.view).get(SEND) ?? []
+      expect(send.length).toBeGreaterThan(0)
+      expect(send.every((row) => row.leftOff === undefined && row.switchable)).toBe(true)
     }
   })
 })

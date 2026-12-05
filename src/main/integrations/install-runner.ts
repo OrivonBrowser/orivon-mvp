@@ -233,7 +233,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     const given = item.asksNothing ? { id: item.id, grants: [], uses: [] } satisfies ItemAnswer : answers.get(item.id)
     if (given === undefined || item.principal === null) return refused(notSaved())
     // The rules as they stand now, not as the plan read them: a standard that arrived while the person was asked may refuse a use the plan allowed, and nothing judges what is written after it.
-    const refusals = refusedNow(item.declaration, deps.standards)
+    const refusals = refusedNow(item.declaration, deps.standards, item.leftOff)
     if (refusals.length > 0) return refused(...refusals)
     const principal = item.principal
     deps.use.grantPrincipal(principal, offered(item.uses, plan.origin), answerOf(given), { askedAtInstall: true })
@@ -272,7 +272,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   if (restoreNames === undefined) return refused(notSaved())
   undo.push(restoreNames)
   // The rules once more over every item, nothing awaited before the row's write: a standard that arrived during the waits above may refuse a use that was judged before, and would be live until the next change.
-  const stale = items.map((item) => refusedNow(item.declaration, deps.standards)).find((refusals) => refusals.length > 0)
+  const stale = items.map((item) => refusedNow(item.declaration, deps.standards, item.leftOff)).find((refusals) => refusals.length > 0)
   if (stale !== undefined) return refused(...stale)
   // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they kept: the site comes off the list before the rows are written
   // (a crash between leaves no library beside an entry) and goes back if they are not. One that cannot come off the list refuses the install: a start releases every library a listed site holds (`add` says when an entry was not saved).

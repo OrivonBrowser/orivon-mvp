@@ -255,17 +255,26 @@ function planBack (deps: ApplyDeps, item: UpdateItem, listed: readonly GrantedUs
  * it carries stay. A group the record does not list is taken away, as the off switch does; a group it lists that the ledger lacks is given again with the figure its row held (`limits`, read before the update), except a metered one whose figure is not known: it
  * stays off and the log names it, since a group given back with none would read as no limit. A use the rules refuse now is neither held nor listed. Answers the groups it could not give back.
  */
-function putCodeGrantsBack (deps: ApplyDeps, written: readonly UpdateItem[], limits: ReadonlyMap<Principal, readonly BudgetHolding[] | undefined>): { readonly left: readonly string[] } {
+function putCodeGrantsBack (deps: ApplyDeps, written: readonly UpdateItem[], limits: ReadonlyMap<Principal, readonly BudgetHolding[] | undefined>, said: Set<string>): { readonly left: readonly string[] } {
   const left: string[] = []
   for (const item of written) {
     const { principal } = item
     const plan = planBack(deps, item, deps.integrations.grants.get(principal)?.uses ?? [], limits.get(principal))
     if (plan === undefined) continue
     left.push(...plan.left)
-    for (const group of plan.left) console.warn(`[integrations] the group ${group} stays off for ${principal}: its record lists it, but the daily limit its row held could not be read, and a group given back with none would be unlimited`)
+    saysStaysOff(principal, plan.left, said)
     applyReconciled(deps.use, principal, plan)
   }
   return { left }
+}
+
+/** Says to the log, once for each group, that a metered group a record lists stays off for `principal`: the figure its row held is not known, and a group given back with none would be unlimited. */
+function saysStaysOff (principal: Principal, groups: readonly string[], said: Set<string>): void {
+  for (const group of groups) {
+    if (said.has(`${principal} ${group}`)) continue
+    said.add(`${principal} ${group}`)
+    console.warn(`[integrations] the group ${group} stays off for ${principal}: its record lists it, but the daily limit its row held could not be read, and a group given back with none would be unlimited`)
+  }
 }
 
 async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked): Promise<ApplyResult> {
@@ -296,6 +305,8 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
     // The standards went back first: what a put-back meters, and what it is judged against, is what the grants were given under, never what the update installed. The record each integration
     // is put back to leaves out the groups the ledger is not given back (a use the rules refuse now, a metered group whose daily limit is unknown), so that the entry never shows on a group the ledger lacks.
     const plans = new Map(touched.written.map((item) => [item.principal, planBack(deps, item, earlier.find((record) => record.principal === item.principal)?.uses ?? [], touched.limits.get(item.principal))] as const))
+    const said = new Set<string>()
+    for (const [principal, plan] of plans) saysStaysOff(principal, plan?.left ?? [], said)
     // Rows that kept the update's declaration over records that went back would start a host from the new declaration over the old files: the records of the integrations the rows moved wait for the person instead, and no host starts.
     const moved = new Set(update.items.flatMap((item) => item.next === undefined || item.kind === 'same' ? [] : [item.principal]))
     const stoppedAt = deps.now()
@@ -313,7 +324,7 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
       noteProblem({ area: 'integration', summary: 'An update that failed could not put the earlier records of an integration back, so the integration is stopped until it is removed and added again.', code: 'update-records-not-put-back', detail: `${String(earlier.length)} record(s)` })
     }
     // Whichever records the store holds now, the broker holds what they list and no more: the record, the entry and the broker agree.
-    const told = putCodeGrantsBack(deps, touched.written, touched.limits)
+    const told = putCodeGrantsBack(deps, touched.written, touched.limits, said)
     const notPutBack = [...new Set([...told.left, ...[...plans.values()].flatMap((plan) => plan?.left ?? [])])]
     const refusedLeft = new Map<string, number>()
     for (const plan of plans.values()) for (const [code, count] of plan?.refusedLeft ?? []) refusedLeft.set(code, (refusedLeft.get(code) ?? 0) + count)
@@ -411,7 +422,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       if (record === undefined) continue
       // The rules as they stand now, not as the plan read them: a standard that arrived between the plan and the write may refuse a use the plan allowed, and nothing judges what is written after it.
       // Every item that moves is judged, one nobody was asked about as well: its declaration is written to the record and the rows, and its groups stay live, whatever the person said.
-      const refusal = item.next !== undefined ? refusedNow(item.next.declaration, deps.standards)[0] : undefined
+      const refusal = item.next !== undefined ? refusedNow(item.next.declaration, deps.standards, item.next.leftOff)[0] : undefined
       if (refusal !== undefined) throw new RefusedAtWrite(refusal)
       written.push(item)
       if (item.kind === 'type-changed') deps.use.forgetPrincipal(item.principal)

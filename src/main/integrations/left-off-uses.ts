@@ -4,7 +4,7 @@
 // (`reach-checks.ts`); this file only decides which uses a refusal is about, by what the refusal does when a use is taken out.
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { typeWords } from './install-refusals.js'
+import { ruleOfThisVersion, typeWords } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { PlannedUse } from './planned-uses.js'
 
@@ -21,12 +21,6 @@ export interface JudgedUses {
   readonly leftOff: readonly LeftOffUse[]
   /** What refuses the integration whole: empty when the declaration passes, or passes once its optional uses are left off. */
   readonly refusals: readonly Refusal[]
-}
-
-/** The words of a rule that refuses `code` to an integration of `type`. */
-export function leftOffWords (type: Integration['type'], code: StandardCode): string {
-  const kind = typeWords(type)
-  return `A rule of this version refuses ${code} to ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind}.`
 }
 
 /** The words of a use that breaks no rule alone, when its integration is refused whole for another use it cannot do without: the use is off with it. */
@@ -48,7 +42,7 @@ function isNamedBy (use: PlannedUse, uses: readonly PlannedUse[], refusals: read
  * alone, reads as refused with its integration, so no use is said to be refused by a rule that is about another.
  */
 export function refusedWholeWords (declaration: Pick<Integration, 'type'>, uses: readonly PlannedUse[], refusals: readonly Refusal[], refusalsOf: (uses: readonly PlannedUse[]) => readonly Refusal[]): readonly LeftOffUse[] {
-  return uses.map((use): LeftOffUse => ({ code: use.code, words: isNamedBy(use, uses, refusals, refusalsOf) ? leftOffWords(declaration.type, use.code) : refusedWithWords(declaration.type, use.code) }))
+  return uses.map((use): LeftOffUse => ({ code: use.code, words: isNamedBy(use, uses, refusals, refusalsOf) ? ruleOfThisVersion(declaration.type, use.code) : refusedWithWords(declaration.type, use.code) }))
 }
 
 /**
@@ -63,7 +57,7 @@ export function judgeUses (declaration: Pick<Integration, 'type'>, uses: readonl
   if (named.length === 0 || refusalsOf(uses.filter((use) => !named.includes(use))).length > 0) return { uses, leftOff: [], refusals: all }
   return {
     uses: uses.filter((use) => !named.includes(use)),
-    leftOff: named.map((use): LeftOffUse => ({ code: use.code, words: leftOffWords(declaration.type, use.code) })),
+    leftOff: named.map((use): LeftOffUse => ({ code: use.code, words: ruleOfThisVersion(declaration.type, use.code) })),
     refusals: []
   }
 }
