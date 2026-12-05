@@ -170,7 +170,7 @@ export const integrationInstallSubsystem: Subsystem = {
       endHost: (principal: string) => { ctx.integrationHost?.end(principal as Principal).catch((error: unknown) => { console.warn(`[integrations] the host of ${principal} was not ended after a rule of this version was held to it: ${String(error)}`) }) } }
     const { notRegistered } = recheckInstalledRules(rules)
     // A standard installed or removed while Orivon runs changes what the rules read, so every integration is held to them again once the change settles.
-    recheckWhenStandardsChange({ ...rules, notRegistered, onChange: (listener) => standards.registry.onChange(listener) })
+    recheckWhenStandardsChange({ ...rules, notRegistered, onChange: (listener) => standards.registry.onChange(listener), whenFree: (run) => { standards.registry.whenFree(run) } })
     // Each installed principal is registered from the declaration its row holds, so its persisted grants come back here, bounded by that declaration, before anything runs.
     await registerInstalledPrincipals({ integrations, broker, skip: notRegistered })
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry.

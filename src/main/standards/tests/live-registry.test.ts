@@ -85,3 +85,28 @@ describe('the live registry', () => {
     expect(live.view.list()).toHaveLength(OFFICIAL_MODULES.length)
   })
 })
+
+describe('a hold on the live registry', () => {
+  it('runs what waits for the registry at once when nothing holds it', () => {
+    const live = createLiveRegistry()
+    const ran: string[] = []
+    live.whenFree(() => { ran.push('free') })
+    expect(ran).toEqual(['free'])
+  })
+
+  it('makes what waits for the registry wait until the last hold has ended, each end counting once', () => {
+    const live = createLiveRegistry()
+    const ran: string[] = []
+    const first = live.hold()
+    const second = live.hold()
+    live.whenFree(() => { ran.push('a') })
+    live.whenFree(() => { ran.push('b') })
+    first()
+    first()
+    expect(ran).toEqual([])
+    second()
+    expect(ran).toEqual(['a', 'b'])
+    live.whenFree(() => { ran.push('c') })
+    expect(ran).toEqual(['a', 'b', 'c'])
+  })
+})

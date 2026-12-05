@@ -34,6 +34,13 @@ export interface LiveRegistry {
   uninstall (code: string, installer: CodeInstaller): boolean
   /** Called after each install or removal that changed what the registry holds, so what was judged under the old definitions can be judged again. Returns the removal. */
   onChange (listener: () => void): () => void
+  /**
+   * Held by an installer for as long as it may still take its change back: `whenFree` waits until every hold has ended, so what a change means for the integrations already installed is
+   * judged for good once the change is final, never in between, where a change taken back would leave them with what the judging took. Returns the end of the hold, which may be called twice.
+   */
+  hold (): () => void
+  /** Runs `run` at once when nothing holds the registry, and otherwise as the last hold ends. */
+  whenFree (run: () => void): void
 }
 
 /** The codes of `modules` whose canonical JSON does not hash to its pinned value (or has none). */
@@ -59,11 +66,27 @@ export function createLiveRegistry (
   const registry: StandardRegistry = createStandardRegistry(official)
   const listeners = new Set<() => void>()
   const announce = (): void => { for (const listener of [...listeners]) listener() }
+  let holds = 0
+  const free: Array<() => void> = []
   return {
     view: registry.asView(),
     onChange (listener) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
+    },
+    hold () {
+      holds += 1
+      let ended = false
+      return () => {
+        if (ended) return
+        ended = true
+        holds -= 1
+        if (holds === 0) for (const run of free.splice(0)) run()
+      }
+    },
+    whenFree (run) {
+      if (holds === 0) run()
+      else free.push(run)
     },
     install (module, installer, options = {}) {
       // Checks and store read the same copy: a getter on the caller's object could answer differently each time.

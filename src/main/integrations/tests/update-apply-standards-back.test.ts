@@ -6,9 +6,12 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { meteredModuleJson } from '../../../standards/tests/module-fixture.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
+import { OTHER_ORIGIN, grantFor, installed, nodeDeclaration } from './support.js'
+import { withUses } from './plan-support.js'
 import { buildInstallPlan } from '../install-plan.js'
 import { createInstallRunner } from '../install-runner.js'
 import type { ItemAnswer } from '../install-prompt.js'
+import { recheckWhenStandardsChange } from '../rules-at-start.js'
 import { applyUpdate } from '../update-apply.js'
 import type { ApplyDeps } from '../update-apply.js'
 import { installedOf, planUpdate } from '../update-plan.js'
@@ -110,5 +113,88 @@ describe('an update that fails after the standards were replaced', () => {
     expect(result.ok ? '' : result.refusal.words).not.toContain('could not be read')
     expect(made.registry.view.meterOf(METERED, 'spend')).toBeNull()
     expect(made.ledger.granted(user).map((row) => `${row.code}.${row.group}`)).toEqual([`${METERED}.spend`])
+  })
+})
+
+describe('an update that fails after the rules were held to the standards again', () => {
+  const price = nodeDeclaration('price', ['ETH_PRICE_0_1'])
+  const other = { ...withUses(price, { code: METERED, optional: true }), capabilities: {} }
+  const otherPrincipal = integrationPrincipal(OTHER_ORIGIN, 'price') ?? ''
+
+  /** The site gives the group of `spend` the meaning of signing for the person, which a node that answers others may not use, and `user` stops using it. */
+  const signing = (): { integrations: Integration[], files: Record<string, string> } => {
+    const module = meteredModuleJson()
+    module.code = METERED
+    module.groups.spend.section = 'account'
+    for (const each of Object.values<{ effect: string }>(module.functions)) each.effect = 'account'
+    const spend = JSON.stringify(module)
+    const mine = userFile()
+    return {
+      integrations: [
+        standardDeclaration(spend, { id: 'spend', name: 'Spend', code: METERED, module: 'spend.json' }),
+        standardDeclaration(mine, { id: 'user', name: 'User', code: USER, module: 'user.json' })
+      ],
+      files: { 'spend.json': spend, 'user.json': mine }
+    }
+  }
+
+  async function world () {
+    const { made, deps } = await setUp(false, false)
+    expect(made.integrations.install(installed(other, 'ETH_PRICE_0_1', OTHER_ORIGIN)).ok).toBe(true)
+    made.integrations.grants.put(grantFor(other, OTHER_ORIGIN, { uses: [{ code: METERED, groups: ['spend'] }] }))
+    made.ledger.grant(otherPrincipal, METERED, ['spend'], { duration: 'remembered', askedAtInstall: true })
+    const waiting: Array<() => void> = []
+    // The pass that judges for good runs from a timer in the browser, so it can run while the update waits for a file; here it runs when a step of the update says so.
+    recheckWhenStandardsChange({
+      integrations: { entries: made.integrations.entries, grants: made.integrations.grants, change: made.integrations.change, privateSession: false },
+      standards: { view: made.registry.view },
+      use: made.use,
+      refuseStarts: () => {},
+      endHost: () => {},
+      notRegistered: new Set(),
+      onChange: (listener) => made.registry.onChange(listener),
+      later: (run) => { waiting.push(run) },
+      whenFree: (run) => { made.registry.whenFree(run) },
+      log: () => {}
+    })
+    made.serve({ version: '1.0.1', ...signing() })
+    const planned = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
+    if (!planned.ok) throw new Error(planned.refusal.words)
+    const update = await planUpdate(deps, installedOf(made.integrations.entries(), ORIGIN), planned.plan)
+    const settle = (): void => { for (const run of waiting.splice(0)) run() }
+    return { made, deps, update, settle }
+  }
+
+  it('gives another integration back the group the new definition took from it, which the pass that judges for good would have taken while the update waited', async () => {
+    const { made, deps, update, settle } = await world()
+    expect(made.ledger.has(otherPrincipal, METERED, 'spend')).toBe(true)
+    const failing = (use: ApplyDeps['use']): ApplyDeps['use'] => {
+      let failed = false
+      return {
+        ...use,
+        grantPrincipal: (...args) => {
+          use.grantPrincipal(...args)
+          if (args[0] === user && !failed) {
+            failed = true
+            settle()
+            throw new Error('the disk refused')
+          }
+        }
+      }
+    }
+    expect(await applyUpdate({ ...deps, use: failing(deps.use) }, update, yes(update), ORIGIN)).toMatchObject({ ok: false, refusal: { code: 'not-saved' } })
+    settle()
+    expect(made.registry.view.meterOf(METERED, 'spend')).toBeNull()
+    expect(made.ledger.has(otherPrincipal, METERED, 'spend')).toBe(true)
+    expect(made.integrations.grants.get(otherPrincipal)?.uses).toEqual([{ code: METERED, groups: ['spend'] }])
+    expect(made.integrations.entries().find((entry) => entry.principal === otherPrincipal)?.state).not.toBe('off')
+  })
+
+  it('takes the group for good once an update that gives it the new meaning is saved', async () => {
+    const { made, deps, update, settle } = await world()
+    expect(await applyUpdate(deps, update, yes(update), ORIGIN)).toMatchObject({ ok: true })
+    settle()
+    expect(made.ledger.has(otherPrincipal, METERED, 'spend')).toBe(false)
+    expect(made.integrations.grants.get(otherPrincipal)?.uses).toEqual([{ code: METERED, groups: [] }])
   })
 })

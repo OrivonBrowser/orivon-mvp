@@ -286,6 +286,22 @@ describe('the offering site\'s bundle', () => {
     expect(refusalCodes(await made.runner.install({ hintedUrl: ORIGIN }))).toEqual(['not-saved'])
     expectUntouched(made)
   })
+
+  it('has the rules held to the standards for good only once the install is final, the standard taken back included', async () => {
+    const made = rig({ site: site() })
+    const real = made.integrations.grants.put.bind(made.integrations.grants)
+    const judged: Array<string | null> = []
+    made.integrations.grants.put = () => {
+      // The pass that judges for good asks to run while the install is under way: it waits, so it never sees a standard that is about to be taken back.
+      made.registry.whenFree(() => { judged.push(made.registry.view.lookup(TRADE)?.code ?? null) })
+      expect(judged).toEqual([])
+      throw new Error('disk full')
+    }
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    made.integrations.grants.put = real
+    expect(refusalCodes(result)).toEqual(['not-saved'])
+    expect(judged).toEqual([null])
+  })
 })
 
 describe('adding a name resolver', () => {

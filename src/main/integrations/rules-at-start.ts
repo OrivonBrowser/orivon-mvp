@@ -300,8 +300,8 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
  * The groups the rules refuse leave the ledger at once, so no call that comes first is allowed one; the record, the rows, the holds and the report are judged once the change has settled.
  * Returns the removal.
  */
-export function recheckWhenStandardsChange (deps: Omit<RulesAtStart, 'leftAlone' | 'ledgerOnly' | 'atOnce'> & { readonly notRegistered: ReadonlySet<string>, readonly onChange: (listener: () => void) => () => void, readonly later?: (run: () => void) => void }): () => void {
-  const { notRegistered, onChange, later = (run) => { setImmediate(run) }, ...rules } = deps
+export function recheckWhenStandardsChange (deps: Omit<RulesAtStart, 'leftAlone' | 'ledgerOnly' | 'atOnce'> & { readonly notRegistered: ReadonlySet<string>, readonly onChange: (listener: () => void) => () => void, readonly later?: (run: () => void) => void, readonly whenFree?: (run: () => void) => void }): () => void {
+  const { notRegistered, onChange, later = (run) => { setImmediate(run) }, whenFree = (run) => { run() }, ...rules } = deps
   const log = rules.log ?? ((message: string) => { console.warn(message) })
   let waiting = false
   const atOnce = new Map<string, TakenAtOnce>()
@@ -314,17 +314,20 @@ export function recheckWhenStandardsChange (deps: Omit<RulesAtStart, 'leftAlone'
     }
     if (waiting) return
     waiting = true
+    // An installer that may still take its change back holds the registry, and the pass waits for it: the groups taken at once are then given back by this pass when the change was taken back, which they cannot be once it has run and cleared them.
     later(() => {
-      waiting = false
-      // Run from a timer: a throw here would end the browser, and the integrations after the one that threw would go unjudged until the next change.
-      try {
-        recheckInstalledRules({ ...rules, leftAlone: notRegistered, atOnce })
-      } catch (error) {
-        log(`[integrations] the installed integrations were not held to the rules again after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
-        noteProblem({ area: 'integration', summary: 'The integrations you installed were not checked again after a standard changed.', code: 'rule-recheck-failed', detail: failureDetail(error) ?? 'unknown failure' })
-      } finally {
-        atOnce.clear()
-      }
+      whenFree(() => {
+        waiting = false
+        // Run from a timer: a throw here would end the browser, and the integrations after the one that threw would go unjudged until the next change.
+        try {
+          recheckInstalledRules({ ...rules, leftAlone: notRegistered, atOnce })
+        } catch (error) {
+          log(`[integrations] the installed integrations were not held to the rules again after a standard changed: ${failureDetail(error) ?? 'unknown failure'}`)
+          noteProblem({ area: 'integration', summary: 'The integrations you installed were not checked again after a standard changed.', code: 'rule-recheck-failed', detail: failureDetail(error) ?? 'unknown failure' })
+        } finally {
+          atOnce.clear()
+        }
+      })
     })
   })
 }

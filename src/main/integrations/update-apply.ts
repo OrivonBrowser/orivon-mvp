@@ -43,7 +43,7 @@ import type { UpdateItem, UpdatePlan } from './update-plan.js'
 export interface ApplyDeps extends CheckDeps {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
-  readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
+  readonly registry: Pick<LiveRegistry, 'install' | 'uninstall' | 'hold'>
   readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere' | 'budgets'>
   /** The grant ledger the capability kinds of an integration are held in, under its principal. */
   readonly broker: PrincipalBroker
@@ -262,13 +262,19 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
   }
   const unsaved = (): ApplyResult => failed('Orivon could not save the change, so the integrations were not updated.')
   let result: ApplyResult
+  // Held until the update is final, taken back included: the rules are held to again for good only then, so what a change that is taken back made the pass at once take from another integration is given back.
+  const release = deps.registry.hold()
   try {
     result = await commit(deps, update, answers, pin, checked, retired, { keepBefore: (records) => { before = records }, putStandardsBack })
   } catch (error) {
     console.warn(`[integrations] an update of ${origin} stopped: ${String(error)}`)
     result = unsaved()
   }
-  if (!result.ok) undo()
+  try {
+    if (!result.ok) undo()
+  } finally {
+    release()
+  }
   return result
 }
 

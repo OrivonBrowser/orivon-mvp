@@ -60,7 +60,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly bundles: IntegrationBundles
   /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
   readonly icons?: Pick<InstalledIcons, 'fromFetched'>
-  readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
+  readonly registry: Pick<LiveRegistry, 'install' | 'uninstall' | 'hold'>
   readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere' | 'budgets'>
   /** The grant ledger the capability kinds a declaration lists are written to, under the integration's principal. */
   readonly broker: PrincipalBroker
@@ -444,6 +444,8 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     if (!answer.accepted || request.signal?.aborted === true) return done({ outcome: 'cancelled' })
     const undo: (() => void | Promise<void>)[] = []
     handedOver = items.some((item) => item.declaration.type !== 'library')
+    // Held until the install is final, taken back included: see `LiveRegistry.hold`.
+    const release = deps.registry.hold()
     try {
       const publisher = deps.publisher === undefined ? undefined : await deps.publisher(plan.origin, request.signal)
       const result = await write(deps, { plan, items: beside.items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher }, undo)
@@ -455,6 +457,8 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       console.warn(`[integrations] an install was taken back: ${String(error)}`)
       await takeBack(undo)
       return done(refused(notSaved()))
+    } finally {
+      release()
     }
   } finally {
     if (bundle !== undefined && !handedOver) {
