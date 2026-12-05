@@ -32,7 +32,8 @@ export interface UseGroupRow {
 /** The groups of each code `declaration` uses that the entry lists, by code, with the groups `granted` marked on. */
 export function groupRowsOf (declaration: Integration, planned: readonly PlannedUse[], granted: readonly GrantedUse[]): ReadonlyMap<string, readonly UseGroupRow[]> {
   // An install leaves off the optional uses the reach rules refuse (together with the uses beside them): they are no switch, so the person cannot give what the install would not.
-  const leftOff = new Map(judgeUses(declaration, planned, (considered) => installReachRefusals(declaration, considered)).leftOff.map((left) => [left.code, left.words]))
+  // A use the record holds was not left off, whatever an install would do now: it came in another way (a built-in's first question), and its switch is the person's.
+  const leftOff = new Map(judgeUses(declaration, planned, (considered) => installReachRefusals(declaration, considered)).leftOff.filter((left) => !granted.some((each) => each.code === left.code)).map((left) => [left.code, left.words]))
   return new Map(planned.filter((use) => use.defined && use.groups.length > 0).map((use) => {
     // A use alone that an install would refuse cannot be turned on either.
     const words = leftOff.get(use.code)

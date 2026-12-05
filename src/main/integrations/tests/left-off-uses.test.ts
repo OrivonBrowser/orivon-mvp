@@ -6,6 +6,7 @@ import { checkDeclaration, judgedUses } from '../install-plan.js'
 import { leftOffWords } from '../left-off-uses.js'
 import { plannedUses } from '../planned-uses.js'
 import { installReachRefusals } from '../reach-checks.js'
+import { groupRowsOf } from '../use-groups.js'
 import { standardsWith, withUses } from './plan-support.js'
 import { ORIGIN } from './support.js'
 
@@ -70,5 +71,22 @@ describe('the words of a left-off use', () => {
   it('are the words a start says of a use a rule of that version refuses, with the kind of the integration', () => {
     expect(leftOffWords('name-resolution', 'ETH_0_1')).toBe('A rule of this version refuses ETH_0_1 to a name resolution.')
     expect(leftOffWords('account', 'LLM_0_1')).toBe('A rule of this version refuses LLM_0_1 to an account.')
+  })
+})
+
+describe('the switches of a use a rule would leave off', () => {
+  const declaration = resolver(READ, { code: KEYS, optional: true }, { code: SEND, optional: true })
+  const planned = plannedUses(declaration, standards)
+
+  it('are no switch while the record does not hold the use, and say which rule leaves it off', () => {
+    const rows = groupRowsOf(declaration, planned, []).get(KEYS) ?? []
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => !row.switchable && !row.on && row.leftOff === 'A rule of this version refuses ETH_0_1 to a name resolution.')).toBe(true)
+  })
+
+  it('are not marked left off for a use the record holds: it came in another way, as a built-in\'s first question brings it, and its switch is the person\'s', () => {
+    const rows = groupRowsOf(declaration, planned, [{ code: KEYS, groups: [] }]).get(KEYS) ?? []
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.leftOff === undefined)).toBe(true)
   })
 })
