@@ -7,8 +7,10 @@ import { randomBytes } from 'node:crypto'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { CallRow } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
-import type { CallProgressMessage, FetchRoute, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
+import { checkMount } from './mount-check.js'
+import type { MountCheckDeps } from './mount-check.js'
 
 /** The most mounts remembered for one provider, as for a source that runs as a page: a row that mints more than that is read only from the ones it minted last or the host read last, and never costs another row a mount. */
 export const MAX_BOUND_PROTOCOL_MOUNTS = 2048
@@ -25,7 +27,8 @@ type Message = Extract<FromHost, { type: 'protocol-call' }>
 export type ProtocolAnswer = { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: GatherFailure }
 export type ProtocolReply = Extract<ToHost, { type: 'protocol-reply' }>
 
-export interface ProtocolAnswererDeps {
+/** `spaceOf` and `keyOf` are the mount check's (`mount-check.ts`); a `spaceOf` that throws (code storage is stopped) serves the load under a fresh key made for it alone, handed to no sender, so it keeps nothing. */
+export interface ProtocolAnswererDeps extends MountCheckDeps {
   /** The standards' internal door (`StandardRouter.callInternal`). */
   readonly call: (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions) => Promise<unknown>
   /**
@@ -35,16 +38,6 @@ export interface ProtocolAnswererDeps {
   readonly providerOf: (handle: string, scheme: string, scope: string | undefined) => string | undefined
   /** The "Load sites from" row `handle` stands for, when it is a row an integration brought: told to that integration on a `canonical` or `mount` call, as `IntegrationCallContext.row`. Undefined for the claim of a scheme itself, whose calls serve no row. */
   readonly rowOf?: (handle: string, scheme: string) => CallRow | undefined
-  /**
-   * The stamp of the space the browser keeps for the page at `origin` on `route`, with the top-level site it counts for, made as a code stamp is (the partition's name and the generation a Delete of the
-   * site raised): the row is handed it, never the host's key, so a Delete retires it and the next load is handed another. Throws when none can be named (code storage is stopped): the load is then served under a fresh key made for it alone, handed to no sender, and keeps nothing. Without it a mount is handed the host's key.
-   */
-  readonly spaceOf?: (origin: string, route: FetchRoute) => { readonly space: string, readonly site?: string }
-  /**
-   * The key the host holds the mount of the page at `origin` on `route` to, as it makes it from the salt main gave it (`partitionStoreKey` of `partitionOnRoute`). A mount that names an origin
-   * is stamped only when the key it carries is this one, so the call's own partition must be the key of the origin it names. Without it no mount that names an origin is stamped.
-   */
-  readonly keyOf?: (origin: string, route: FetchRoute) => string
   /**
    * Told of each space a `mount` hands `provider` (never an empty one), with the site it counts for when it names one, so the provider hears when the browser retires it. A throw, or a rejection, refuses the mount:
    * the sender cannot keep more for the site, so no space goes out that a Delete could not find.
@@ -145,27 +138,22 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         args = [scheme, asked.name]
       } else if (asked.fn === 'mount') {
         if (asked.partition !== message.partition) return { ok: false, code: 'denied' }
-        let space = asked.partition
+        let space: string
         let site: string | undefined
-        let hand = space !== ''
+        let hand: boolean
         // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
-        if (message.origin !== undefined && spaceOf !== undefined) {
-          const route = message.route ?? 'direct'
-          // The origin is stamped only when the call's own partition is the key the host holds that origin's mounts to on this route: a call that names one site's origin under another key is refused, and nothing is handed.
-          let key: string | undefined
-          try { key = keyOf?.(message.origin, route) } catch { return { ok: false, code: 'unavailable' } }
-          if (key === undefined || message.partition !== key) return { ok: false, code: 'denied' }
-          let named: { readonly space: string, readonly site?: string } | undefined
-          try { named = spaceOf(message.origin, route) } catch (error) { noteUnspaced(error) }
-          if (named === undefined) {
-            // Code storage is stopped (or the space cannot be named): the load is served under a key made for it alone and handed to no sender, as a load with no profile space is, so it keeps nothing a Delete could not find.
-            space = randomBytes(32).toString('base64url')
-            hand = false
-          } else {
-            ({ space, site } = named)
-            hand = space !== ''
-            noteSpaced()
-          }
+        const stamp = checkMount({ spaceOf, keyOf }, { ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition })
+        if (stamp.ok) {
+          ({ space, site } = stamp)
+          hand = space !== ''
+          if (stamp.stamped) noteSpaced()
+        } else if (stamp.code === 'unnamed') {
+          // Code storage is stopped (or the space cannot be named): the load is served under a key made for it alone and handed to no sender, as a load with no profile space is, so it keeps nothing a Delete could not find.
+          noteUnspaced(stamp.error)
+          space = randomBytes(32).toString('base64url')
+          hand = false
+        } else {
+          return { ok: false, code: stamp.code }
         }
         if (hand) {
           try { await handed?.(provider, space, site) } catch { return { ok: false, code: 'unavailable' } }

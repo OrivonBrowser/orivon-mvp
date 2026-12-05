@@ -29,12 +29,12 @@ const mount = (over: Partial<Message> = {}): Message => ({
   ...over
 })
 
-function answering (spaceOf: ((origin: string, route: string) => { space: string, site?: string }) | undefined, handed: (provider: string, space: string, site?: string) => void) {
+function answering (spaceOf: ((origin: string, route: string) => { space: string, site?: string }) | undefined, handed: (provider: string, space: string, site?: string) => void, keyOf: (origin: string, route: string) => string = () => HOST_KEY) {
   const args: unknown[][] = []
   const answerer = createGatherAnswerer({
     call: async (_principal, _code, _fn, given) => { args.push([...given]); return { mountId: 'm1' } },
     sourceOf: (row) => row === ROW ? SOURCE : undefined,
-    ...(spaceOf === undefined ? {} : { spaceOf: (origin: string, route: string) => spaceOf(origin, route) }),
+    ...(spaceOf === undefined ? {} : { spaceOf: (origin: string, route: string) => spaceOf(origin, route), keyOf }),
     handed
   })
   return { answerer, args }
@@ -51,6 +51,28 @@ describe('a gather mount that names a page\'s origin', () => {
     await answerer.answer(mount({ id: 2, route: 'nym', partition: HOST_KEY, call: { fn: 'mount', recordType: 'arw', value: 'B'.repeat(43), partition: HOST_KEY } }), 1)
     expect(args.at(-1)?.[2]).toBe(`stamp-nym-${String(PAGE.length)}`)
     expect(JSON.stringify(args)).not.toContain(PAGE)
+  })
+
+  it('is stamped only when the call\'s partition is the key the host holds that origin to: another site\'s origin under this key is denied, and nothing is stamped, handed or asked', async () => {
+    const told: string[] = []
+    const stamped: string[] = []
+    const { answerer, args } = answering((origin) => { stamped.push(origin); return { space: `stamp(${origin})`, site: 'victim.example' } }, (_provider, space) => { told.push(space) }, (origin, route) => origin === PAGE ? `${HOST_KEY}${route}` : 'z'.repeat(43))
+    // The key the host holds the page's mounts to is the page's own, on its route: a call under it that names another origin, or the right origin under a key made on another route, proves nothing.
+    expect(await answerer.answer(mount({ origin: 'https://victim.example', partition: `${HOST_KEY}direct`, call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: `${HOST_KEY}direct` } }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(mount({ route: 'nym' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(stamped).toEqual([])
+    expect(told).toEqual([])
+    expect(args).toEqual([])
+  })
+
+  it('is denied, and stamps nothing, when nothing says what key the origin has, and `unavailable` when the key of the origin cannot be made', async () => {
+    const told: string[] = []
+    const sourceOnly = createGatherAnswerer({ call: async () => ({ mountId: 'm1' }), sourceOf: (row) => row === ROW ? SOURCE : undefined, spaceOf: (origin) => ({ space: `stamp(${origin})` }), handed: (_provider, space) => { told.push(space) } })
+    expect(await sourceOnly.answer(mount(), 1)).toEqual({ ok: false, code: 'denied' })
+    const { answerer, args } = answering((origin) => ({ space: `stamp(${origin})` }), (_provider, space) => { told.push(space) }, () => { throw new Error('the salt cannot be read') })
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'unavailable' })
+    expect(told).toEqual([])
+    expect(args).toEqual([])
   })
 
   it('is answered `unavailable`, and the source is not asked, when the sender refuses the keep', async () => {
