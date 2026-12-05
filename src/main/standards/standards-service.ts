@@ -1,6 +1,7 @@
 // The standards of this process in one place: the registry (whose installing side is for the installer), the router
 // and its tracker, the providers that answer, and the connection levels shown beside them. `ctx.standards` is this.
 
+import type { Principal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { UseBudgets, UseRouter } from '../../broker/use-contracts.js'
@@ -9,13 +10,19 @@ import { createCallTracker, type CallTracker } from './call-tracker.js'
 import { createConnectionLevels, type ConnectionLevels } from './connection-levels.js'
 import { liveRegistry, type LiveRegistry } from './live-registry.js'
 import { createStandardRouter, type CodeProvider, type ProviderTable, type StandardRouter } from './standard-router.js'
-import type { AskSpentSite, StandIn } from './router-types.js'
+import type { AskSpentSite } from './router-types.js'
+
+/** A test build's stand-in for a provider, and the id of the provider whose turn in the person's order it takes. */
+export interface StandIn {
+  readonly provider: CodeProvider
+  readonly inPlaceOf: string
+}
 
 /** The providers that answer, and the person's order among them. */
 export interface ProviderBook extends ProviderTable {
   /**
    * Adds a provider; `core` is for the browser's own, which alone answer a coreAnswered code. `inPlaceOf` is for a test build's stand-in for a node, and names the provider whose turn it takes: the
-   * router asks it at that provider's turn in the person's order (`ProviderTable.standInsFor`) and counts it when it checks whether anything answers a code, and it is in no table anyone else reads.
+   * router asks it at that provider's turn in the person's order (`ProviderTable.walkFor`) and counts it when it checks whether anything answers a code, and it is in no table anyone else reads.
    * Throws on a second provider with the same id, on a code that is a profile (a provider answers the module's code), and on a key of a namespace
    * module that has no leading dot (`.eth`), which the router would never match.
    */
@@ -25,8 +32,9 @@ export interface ProviderBook extends ProviderTable {
   order (code: string, ids: readonly string[]): void
   /** The providers added for a module code, in the order `order` gave them, whatever table is in charge of `providersFor`. */
   held (code: string): readonly CodeProvider[]
-  /** The providers added with `inPlaceOf`, which the router asks at the turn of the provider each names and counts as a provider of the module code; no other reader sees them. */
+  /** The providers added with `inPlaceOf` for a module code, with the provider each names; the router sees them only through `walkFor`. */
   standInsFor (code: string): readonly StandIn[]
+  walkFor (code: string, caller?: Principal): readonly CodeProvider[]
   /** Puts `table` in charge of `providersFor`, for the router and for everyone who asks who would answer; `undefined` gives it back to the order kept here. */
   govern (table: ProviderTable | undefined): void
 }
@@ -100,6 +108,8 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
     const first = ids.flatMap((id) => added.filter((provider) => provider.id === id))
     return [...first, ...added.filter((provider) => !ids.includes(provider.id))]
   }
+  const rowsOf = (code: string, caller?: Principal): readonly CodeProvider[] => governing === undefined ? held(code) : governing.providersFor(code, caller)
+  const standInsFor = (code: string): readonly StandIn[] => standIns.filter(({ provider }) => provider.codes.includes(code))
   return {
     add (provider, options = {}) {
       if (typeof provider.id !== 'string' || provider.id.length === 0) throw new Error('a provider needs an id')
@@ -135,9 +145,22 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
     govern (table) {
       governing = table
     },
-    providersFor: (code, caller) => governing === undefined ? held(code) : governing.providersFor(code, caller),
+    providersFor: rowsOf,
     coreFor: (code) => serving(core, code),
-    standInsFor: (code) => standIns.filter(({ provider }) => provider.codes.includes(code))
+    standInsFor,
+    // A stand-in is asked at the turn of the provider it names, with that provider behind it; with no row at all there is no order to keep, so the stand-ins alone.
+    walkFor (code, caller) {
+      const rows = rowsOf(code, caller)
+      const mine = standInsFor(code)
+      if (mine.length === 0) return rows
+      if (rows.length === 0) return mine.map(({ provider }) => provider)
+      const placed = new Set<StandIn>()
+      return rows.flatMap((row) => {
+        const here = mine.filter((standIn) => standIn.inPlaceOf === row.id && !placed.has(standIn))
+        for (const standIn of here) placed.add(standIn)
+        return [...here.map(({ provider }) => provider), row]
+      })
+    }
   }
 }
 
