@@ -16,7 +16,7 @@ import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
 import { chainNamesOf } from './chain-names.js'
 import { failedSaying } from './failure-words.js'
-import { isPageLimit, reportedWords, wasUnsent } from '../integration-host/channel-words.js'
+import { isPageLimit, reportedWords, unsent, wasUnsent } from '../integration-host/channel-words.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
@@ -44,9 +44,10 @@ export interface IntegrationProviderOptions {
   readonly serves?: (parties: ServedParties) => TunnelKind | undefined
   /**
    * Asked for a call the integration's own host answers (`serves` named no instance): when the call serves a tunnel, the host holds a call it was handed for it, and the end it returns is called
-   * once the call, or the stream it answers with, is over. A host that holds one is ended when its route moves, so its next connection never leaves by the new route.
+   * once the call, or the stream it answers with, is over. A host that holds one is ended when its route moves, so its next connection never leaves by the new route. `moved` is what the hold
+   * calls when that happens, whether the host is answering the call or the call still waits for the host to start: the call is then over, and never handed to a host that started on the new route.
    */
-  readonly holding?: (parties: ServedParties) => (() => void) | undefined
+  readonly holding?: (parties: ServedParties, moved: () => void) => (() => void) | undefined
   readonly registry: Pick<StandardRegistryView, 'checkResult' | 'lookup'>
   readonly strike: (principal: Principal, reason: string) => void
 }
@@ -161,14 +162,17 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
       // Nothing has left yet, so a refusal is `unavailable` even for a write: `timeout` would end the router's walk before a provider that can carry the call.
       const parties = options.partiesOf(context)
       const route = parties === undefined ? undefined : options.serves?.(parties)
-      const ends = parties === undefined || route !== undefined ? undefined : options.holding?.(parties)
+      const left = new AbortController()
+      const ends = parties === undefined || route !== undefined ? undefined : options.holding?.(parties, () => { left.abort() })
       let handedOver = false
       try {
         if (parties === undefined) throw unavailable('the call is not one the browser made')
         const chainNames = chainNamesOf(options.registry.lookup(code), fn, args, parties.names)
         const serves: CallContext = { caller: parties.caller, ...(parties.onBehalfOf === undefined ? {} : { onBehalfOf: parties.onBehalfOf }), ...(parties.sender === undefined ? {} : { sender: parties.sender }), ...(context.lane === undefined ? {} : { lane: context.lane }), ...(parties.tunnel === undefined ? {} : { tunnel: parties.tunnel }), ...(parties.lines === undefined ? {} : { lines: parties.lines }), ...(parties.readThrough === undefined ? {} : { readThrough: parties.readThrough }), ...(chainNames === undefined ? {} : { names: chainNames }), depth: context.depth, deadlineAt: context.deadlineAt }
         const channel = await options.channelFor(principal, route)
-        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: context.signal, serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
+        // The route of the host moved while the call waited for it: the host that came is on the new route, and the call is not handed to it. Nothing was sent, so even a write is `unavailable`.
+        if (left.signal.aborted) throw unsent(unavailable('the route of the integration\'s host moved while the call waited for it'))
+        const value = await channel.call({ code, fn, args, depth: context.depth, deadlineAt: context.deadlineAt, signal: ends === undefined ? context.signal : AbortSignal.any([context.signal, left.signal]), serves, ...(context.proof === undefined ? {} : { proof: context.proof }), ...(context.row === undefined ? {} : { row: context.row }), ...(parties.progress === undefined ? {} : { progress: parties.progress }), ...(context.lane === undefined ? {} : { lane: context.lane }), proven: (block) => { context.prove?.(block) } })
         // A function that streams is answered with the channel's stream, which the router reads and checks item by item; one plain value is no stream.
         const checker = checkerOf(options.registry, code, fn)
         if (checker !== null) {

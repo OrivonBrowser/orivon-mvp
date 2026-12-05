@@ -10,7 +10,7 @@ export interface HostMovesDeps {
   /** The hosts the pool holds, and the way to put one to sleep at once. */
   readonly pool: Pick<HostPool, 'reading' | 'sleepAtOnce'>
   /** The calls the hosts hold that they were handed for a tunnel (`TUNNEL_HOLDS`). */
-  readonly holds: Pick<TunnelHolds, 'holding' | 'clear'>
+  readonly holds: Pick<TunnelHolds, 'holding' | 'clear' | 'ended'>
   /**
    * Hears of a move of the route some hosts leave by (`RouteService.onHostsMoved`): `match` says which principals it moved, and the answer settles once the hosts that must leave have, until when the
    * route hub refuses what those hosts open. Returns the removal.
@@ -22,13 +22,14 @@ export interface HostMovesDeps {
 }
 
 /**
- * Ends the host of every integration whose route moved and that holds a call it was handed for a tunnel, and returns the removal. A host that holds none keeps running: its sockets were ended, and what it
- * opens next is no call's. A host that does not leave is said, and fails the answer: the hub then lets the route be the new one. Putting a host to sleep puts its instances on a tunnel to sleep with it, whose calls end
+ * Ends the host of every integration whose route moved and that holds a call it was handed for a tunnel, and returns the removal. Every call such a host holds ends, one still waiting for the host to
+ * start included, which the pool does not list: the host it is handed would start on the new route. A host that holds none keeps running: its sockets were ended, and what it opens next is no call's. A host that does not leave is said, and fails the answer: the hub then lets the route be the new one. Putting a host to sleep puts its instances on a tunnel to sleep with it, whose calls end
  * `unavailable` and are asked again.
  */
 export function endHostsOnMove (deps: HostMovesDeps): () => void {
   return deps.onMoved(async (match) => {
     const principals = [...new Set(deps.pool.reading().hosts.map((host) => host.principal).filter((principal) => match(principal) && deps.holds.holding(principal)))]
+    deps.holds.ended(match)
     const left = await Promise.allSettled(principals.map(async (principal) => {
       await deps.pool.sleepAtOnce(principal)
       return principal

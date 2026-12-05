@@ -18,7 +18,8 @@ function world (hosts: readonly HostReading[], holding: readonly Principal[] = h
   const logged: string[] = []
   const heard: Array<(match: (principal: string) => boolean) => Promise<void>> = []
   const holds = createTunnelHolds()
-  for (const principal of holding) holds.begin(principal)
+  const ended: Principal[] = []
+  for (const principal of holding) holds.begin(principal, () => { ended.push(principal) })
   let leaves: (principal: Principal) => Promise<void> = async () => {}
   const pool: Pick<HostPool, 'reading' | 'sleepAtOnce'> = {
     reading: () => ({ hosts }),
@@ -30,7 +31,7 @@ function world (hosts: readonly HostReading[], holding: readonly Principal[] = h
     restart: async (principal) => { restarted.push(principal) },
     log: (message) => { logged.push(message) }
   })
-  return { slept, restarted, logged, holds, moved: async (match: (principal: string) => boolean): Promise<void> => { await heard[0]?.(match) }, leaving: (next: (principal: Principal) => Promise<void>) => { leaves = next } }
+  return { slept, restarted, logged, holds, ended, moved: async (match: (principal: string) => boolean): Promise<void> => { await heard[0]?.(match) }, leaving: (next: (principal: Principal) => Promise<void>) => { leaves = next } }
 }
 
 const nodes = (principal: string): boolean => principal === NODE || principal === OTHER_NODE
@@ -95,6 +96,15 @@ describe('what a move of the route an integration\'s host leaves by does to a ho
     expect(holds.holding(OTHER_NODE), 'a host that is still there still holds its call').toBe(true)
   })
 
+  it('ends every call the move names that a host holds, also one the pool lists no host for, which still waits for its host to start: the host it is handed would start on the new route', async () => {
+    const { slept, ended, moved } = world([host(SHOP)], [NODE, OTHER_NODE, SHOP])
+
+    await moved(nodes)
+
+    expect(ended.sort(), 'both calls of the hosts that moved are told, and the call of the host that did not move is not').toEqual([NODE, OTHER_NODE].sort())
+    expect(slept, 'no host of those ran, so none is put to sleep').toEqual([])
+  })
+
   it('removes its listener with the function it returns', () => {
     const remove = vi.fn()
     const stop = endHostsOnMove({ pool: { reading: () => ({ hosts: [] }), sleepAtOnce: never }, holds: createTunnelHolds(), onMoved: () => remove, restart: async () => {}, log: () => {} })
@@ -104,6 +114,24 @@ describe('what a move of the route an integration\'s host leaves by does to a ho
 })
 
 describe('the calls a host holds that it was handed for a tunnel', () => {
+  it('are told once when the route of their host moves, only for the hosts the move names, and stay held until each call ends', () => {
+    const holds = createTunnelHolds()
+    const told: string[] = []
+    const first = holds.begin(NODE, () => { told.push('first') })
+    holds.begin(NODE, () => { told.push('second') })
+    holds.begin(SHOP, () => { told.push('shop') })
+    holds.begin(NODE)
+
+    holds.ended((principal) => principal === NODE)
+    holds.ended((principal) => principal === NODE)
+
+    expect(told).toEqual(['first', 'second'])
+    expect(holds.holding(NODE), 'a call that heard of the move is still the host\'s until it ends').toBe(true)
+    first()
+    expect(holds.holding(NODE)).toBe(true)
+  })
+
+
   it('count until each call has ended, an end taken twice counts once, and a host that was cleared holds none', () => {
     const holds = createTunnelHolds()
     const first = holds.begin(NODE)

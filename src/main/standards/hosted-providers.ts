@@ -113,7 +113,7 @@ function ownTunnelOf (ctx: Pick<SubsystemContext, 'routes'>, principal: string, 
  * Asked only for a call `serves` left to the own host, whose route is then the one the call serves.
  */
 function holdsCall (ctx: Pick<SubsystemContext, 'routes'>, principal: Principal): NonNullable<IntegrationProviderOptions['holding']> {
-  return (parties) => servedTunnel(callChecks(ctx, () => undefined, parties), parties) === undefined ? undefined : TUNNEL_HOLDS.begin(principal)
+  return (parties, moved) => servedTunnel(callChecks(ctx, () => undefined, parties), parties) === undefined ? undefined : TUNNEL_HOLDS.begin(principal, moved)
 }
 
 /**
