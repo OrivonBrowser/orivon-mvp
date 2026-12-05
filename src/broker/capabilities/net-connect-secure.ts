@@ -15,7 +15,7 @@ import type {
 import { fail } from '../errors.js'
 import { mapTlsError } from '../io-errors.js'
 import { assertSocketRoom } from './socket-room.js'
-import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
+import { checkConnect, regrantDecision } from '../policy/connect.js'
 import type { Resolver } from '../policy/connect.js'
 import { checkConnectSecure } from '../policy/connect-secure.js'
 import { normalizeHost } from '../policy/canonical-host.js'
@@ -177,8 +177,14 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         authorisedBy: { by: 'grant', grantId: current.id },
         destroy,
         socketLimit: socketAllowance(key),
-        stillCovered: (patterns) => checkConnectSecure(patterns, host, port).allowed &&
-          (addressUnchecked || connectStillAuthorised(patterns, host, socketFields.remoteAddress, port, answersChecked, deps.ownAddress))
+        stillCovered: (patterns) => {
+          if (!checkConnectSecure(patterns, host, port).allowed) return false
+          if (addressUnchecked) return true
+          // A connection that closes only because this computer now holds the fake-IP answer it was let through for says so in the report, as the dial's refusal does.
+          const decision = regrantDecision(patterns, host, socketFields.remoteAddress, port, answersChecked, deps.ownAddress)
+          if (decision === 'own-address') deps.answerRefused?.('own-address')
+          return decision === 'covered'
+        }
       })
 
       const handshake = authorizationError === undefined

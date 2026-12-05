@@ -1,6 +1,6 @@
 // The one line a host instance's refused dial leaves in the report (orivon://report). The broker refuses a name-bound dial as `denied` and tells the app nothing more, so what
-// the person (or a tester) can read of why is this line: the broker's own reason in words, naming no host, address or origin, said once for each host since it started (and once more for an own address of a fake-IP proxy), so
-// a host that dials a refused name in a loop fills no log.
+// the person (or a tester) can read of why is this line: the broker's own reason in words, naming no host, address or origin, said once for each host since it started (and once more for an own address of a fake-IP proxy, which
+// is also what closes an open connection when a grant is replaced and this computer has come to hold its address), so a host that dials a refused name in a loop fills no log.
 import type { ConnectDenialReason } from '../../broker/policy/connect.js'
 
 const WORDS: Readonly<Record<ConnectDenialReason, string>> = {
@@ -28,6 +28,6 @@ export function createAnswerRefusalLine (log: (message: string) => void): (reaso
     const kind = reason === 'own-address' ? 'own' : 'other'
     if (said.has(kind)) return
     said.add(kind)
-    log(`[integration-host] a connection an integration asked for was refused because ${WORDS[reason]}; this is said once for each host, and once more for an address this computer itself holds, and names none`)
+    log(`[integration-host] a connection an integration asked for was ${reason === 'own-address' ? 'refused or closed' : 'refused'} because ${WORDS[reason]}; this is said once for each host, and once more for an address this computer itself holds, and names none`)
   }
 }

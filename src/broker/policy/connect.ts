@@ -176,6 +176,9 @@ export { MAX_PATTERNS } from './connect-preflight.js'
 // this bound instead of a second copy that can drift from it (Rule 3).
 export const MAX_ANSWERS = 64
 
+/** What a replacement grant makes of a connection that is already open: `covered`; `own-address`, not covered only because this computer now holds the fake-IP answer the dial was let through for; or `uncovered`. */
+export type RegrantDecision = 'covered' | 'own-address' | 'uncovered'
+
 /**
  * Whether `patterns` still authorise a connection that is already open to
  * `address`:`port`, asked for as `hostArg`: checkConnect's own decision,
@@ -183,16 +186,23 @@ export const MAX_ANSWERS = 64
  * address the socket actually reached, so nothing is resolved again.
  * `fakeIpAnswers` and `ownAddress` are `ConnectCheckOptions`' and mean what they mean there:
  * the allowance holds only for a caller that can say which addresses are this computer's, and
- * not for one of them, read again now.
+ * not for one of them, read again now. `own-address` says that was the only thing that
+ * left the connection uncovered, so the caller can say so as the dial's refusal does.
  */
-export function connectStillAuthorised (patterns: readonly Pattern[], hostArg: string, address: string, port: number, fakeIpAnswers = false, ownAddress?: (address: string) => boolean): boolean {
+export function regrantDecision (patterns: readonly Pattern[], hostArg: string, address: string, port: number, fakeIpAnswers = false, ownAddress?: (address: string) => boolean): RegrantDecision {
   const pre = preflightConnect(patterns, hostArg, port)
-  if (!pre.ok) return false
+  if (!pre.ok) return 'uncovered'
   const reached = canonicalAddress(address)
-  if (reached === null) return false
-  const fakeIp = fakeIpAnswers && ownAddress !== undefined && !pre.isLiteral && !(isFakeIpAnswer(reached) && ownAddress(reached))
-  return pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port, fakeIp))
+  if (reached === null) return 'uncovered'
+  const earned = fakeIpAnswers && ownAddress !== undefined && !pre.isLiteral
+  const held = earned && isFakeIpAnswer(reached) && ownAddress(reached)
+  const covers = (allowance: boolean): boolean => pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port, allowance))
+  if (covers(earned && !held)) return 'covered'
+  return held && covers(true) ? 'own-address' : 'uncovered'
 }
+
+/** Whether `patterns` still authorise a connection already open (`regrantDecision`). */
+export const connectStillAuthorised = (patterns: readonly Pattern[], hostArg: string, address: string, port: number, fakeIpAnswers = false, ownAddress?: (address: string) => boolean): boolean => regrantDecision(patterns, hostArg, address, port, fakeIpAnswers, ownAddress) === 'covered'
 
 /** What a caller of `checkConnect` may ask for beyond the grant. */
 export interface ConnectCheckOptions {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isFakeIpAnswer } from '../address.js'
-import { checkConnect, connectStillAuthorised } from '../connect.js'
+import { checkConnect, connectStillAuthorised, regrantDecision } from '../connect.js'
 import { noResolution, resolverFor } from './connect.test-helpers.js'
 
 // A proxy that runs on this computer in fake-IP mode answers every name with an address in 198.18.0.0/15 and routes by the name it was asked for. A name-bound check of a host instance's net may
@@ -78,6 +78,25 @@ describe('an open connection to such an address, when its grant is replaced', ()
     expect(connectStillAuthorised(['*:443'], 'rpc.example', OWN, 443, true, holdsOwn)).toBe(false)
     expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.3.7', 443, true, holdsOwn)).toBe(true)
     expect(connectStillAuthorised([`${OWN}:443`], 'rpc.example', OWN, 443, true, holdsOwn)).toBe(true)
+  })
+})
+
+describe('what a replacement grant makes of an open connection, as a reason', () => {
+  const holdsOwn = (address: string): boolean => address === OWN
+
+  it('says own-address only when this computer holding the address is what leaves the connection uncovered', () => {
+    expect(regrantDecision(['*:443'], 'rpc.example', OWN, 443, true, holdsOwn)).toBe('own-address')
+    expect(regrantDecision(['*:443'], 'rpc.example', '198.18.3.7', 443, true, holdsOwn)).toBe('covered')
+    expect(regrantDecision([`${OWN}:443`], 'rpc.example', OWN, 443, true, holdsOwn)).toBe('covered')
+  })
+
+  it('says uncovered when the grant would not cover the connection whatever this computer holds, and for every other private address', () => {
+    expect(regrantDecision(['other.example:443'], 'rpc.example', OWN, 443, true, holdsOwn)).toBe('uncovered')
+    expect(regrantDecision(['*:80'], 'rpc.example', OWN, 443, true, holdsOwn)).toBe('uncovered')
+    expect(regrantDecision(['*:443'], 'rpc.example', '192.168.1.5', 443, true, holdsOwn)).toBe('uncovered')
+    expect(regrantDecision(['*:443'], OWN, OWN, 443, true, holdsOwn)).toBe('uncovered')
+    expect(regrantDecision(['*:443'], 'rpc.example', OWN, 443, true)).toBe('uncovered')
+    expect(regrantDecision(['*:443'], 'rpc.example', OWN, 443)).toBe('uncovered')
   })
 })
 

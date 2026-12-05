@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { rejection } from '../../../broker/handles/tests/handles.test-helpers.js'
 import { APP, baseDeps, manifestWith, okSecureSocket } from '../../../broker/tests/index.test-helpers.js'
 import { createBroker } from '../../../broker/index.js'
@@ -74,6 +74,43 @@ describe('the line a refused answer leaves in the report', () => {
     expect(lines).toHaveLength(2)
     expect(lines[1]).toContain('fake-IP proxy')
     for (const secret of ['rpc.example', '198.18.0.1', '192.168.1.20', APP]) for (const line of lines) expect(line).not.toContain(secret)
+  })
+
+  it('leaves the line of an own address when a grant replacement closes a connection because this computer came to hold its address, once for the host however many are closed, and names no address in it', async () => {
+    const lines: string[] = []
+    const held = new Set<string>()
+    const destroy = vi.fn()
+    const broker = createBroker(baseDeps({ dialSecure: async () => okSecureSocket({ remoteAddress: '198.18.3.7', destroy }), resolve: async () => ['198.18.3.7'] }))
+    broker.registerApp(APP, manifestWith({ net: { https: { connect: GRANTED } } }))
+    await broker.grant(APP, 'https.connect', GRANTED)
+    const net = broker.netOn({ checkResolvedAnswers: true, ownAddress: (address) => held.has(address), answerRefused: createAnswerRefusalLine((message) => { lines.push(message) }) })
+    await net.connectSecure(APP, { host: 'rpc.example', port: 443 })
+    await net.connectSecure(APP, { host: 'other.example', port: 443 })
+
+    await broker.grant(APP, 'https.connect', GRANTED)
+    expect(destroy).not.toHaveBeenCalled()
+    expect(lines).toEqual([])
+
+    held.add('198.18.3.7')
+    await broker.grant(APP, 'https.connect', GRANTED)
+    expect(destroy).toHaveBeenCalledTimes(2)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('fake-IP proxy')
+    expect(lines[0]).toContain('closed')
+    for (const secret of ['rpc.example', 'other.example', '198.18.3.7', '198.18', APP]) expect(lines[0]).not.toContain(secret)
+    await broker.grant(APP, 'https.connect', GRANTED)
+    expect(lines).toHaveLength(1)
+  })
+
+  it('leaves no line when a grant replacement closes a connection for any other reason: only an own address is said here', async () => {
+    const lines: string[] = []
+    const broker = createBroker(baseDeps({ dialSecure: async () => okSecureSocket({ remoteAddress: '198.18.3.7' }), resolve: async () => ['198.18.3.7'] }))
+    broker.registerApp(APP, manifestWith({ net: { https: { connect: GRANTED } } }))
+    await broker.grant(APP, 'https.connect', GRANTED)
+    const net = broker.netOn({ checkResolvedAnswers: true, ownAddress: () => false, answerRefused: createAnswerRefusalLine((message) => { lines.push(message) }) })
+    await net.connectSecure(APP, { host: 'rpc.example', port: 443 })
+    await broker.grant(APP, 'https.connect', ['other.example:443'])
+    expect(lines).toEqual([])
   })
 
   it('says of a refused address that it may be the one the host asked for, and not only one a name answered: a literal address is checked on a route too', () => {
