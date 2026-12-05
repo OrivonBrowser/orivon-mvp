@@ -4,6 +4,8 @@
 // retires (its stamp was handed past what the sender remembers) ages out, the row written longest ago first, once the rows are past a bound that is far past what one person's sites come to, and the floors in all the rows
 // are bounded too, the fullest row losing its oldest floors first, so a site that follows few feeds keeps all of them until every site's row is as full. The bound on rows is the order of the keeps the browser holds for one
 // integration (65,536 stamps), and the floors it allows are what 16 MiB of rows hold at 128 bytes each. A party that frames that many spaces can still push the oldest rows out: the first line of the log says so, once for each run, in counts.
+// A feed is never read without its floor: a floor that cannot be read (the database does not open, a row does not read) makes `highest` reject as unavailable, nothing is remembered of the failure, and the next read tries again.
+import { ResolutionError } from '../../../protocols/resolution/records.js'
 import type { FeedIndexStore } from '../../../protocols/swarm/feed.js'
 import { MAX_FEEDS_PER_SPACE, SPACES, connect, rowOf, transact } from './floor-database.js'
 import type { Dropped, Held } from './floor-database.js'
@@ -26,6 +28,15 @@ export const MAX_INDEXED_SPACES = 65_536
  */
 export const MAX_INDEXED_FLOORS = 131_072
 
+/** What is said, once for the run, when the floors database fails: no space, feed or floor is named. */
+const TROUBLE = {
+  opened: 'the database could not be opened, so a feed whose floor is not held in memory is not read (unavailable) until it can be',
+  read: 'a row could not be read, so a feed of that space is not read (unavailable) until it can be',
+  written: 'a row could not be written, so the floors raised since are held in memory for the run only'
+} as const
+/** The failure of an operation that found no database; the failure of opening it has been said already. */
+const UNOPENED = new Error('the feed floors cannot be opened')
+
 /** The indexes of the mounts that have no space: held for the life of the page, never written. */
 export function memoryFeedIndexes (): FeedIndexStore {
   const highest = new Map<string, bigint>()
@@ -44,7 +55,10 @@ export function memoryFeedIndexes (): FeedIndexStore {
 
 /** The indexes seen in each space, and the means to drop them when the browser retires or clears the space. */
 export interface PartitionedFeedIndexes {
-  /** The store of `space`: its indexes alone, and none of another's. `highest` answers with a promise for a space whose row is not in memory yet. */
+  /**
+   * The store of `space`: its indexes alone, and none of another's. `highest` answers with a promise for a space whose row is not in memory yet, and the promise rejects as `unavailable` when the row cannot be
+   * read: a feed is not read from zero. A `record` that cannot be written leaves the floors held in memory raised for the run.
+   */
   readonly of: (space: string) => FeedIndexStore
   /** Drops every index seen in each of `spaces`, from storage and from memory. Nothing here throws. */
   readonly forget: (spaces: readonly string[]) => void
@@ -67,7 +81,7 @@ export interface FloorOptions {
 /**
  * The indexes of each space as a row of the database `options.name`, at most `bounds.spaces` rows and `bounds.floors` floors in them, taking in what the old store kept in `legacy` (the page's `localStorage`)
  * once. A retired space's store keeps nothing from then on: the browser never names a retired space again. A row written past the bound takes the place of the one written longest ago: what the browser never retires ages out here.
- * A store that cannot be opened or written keeps its floors for the run only, as far as the spaces held open reach.
+ * A store that cannot be opened or written keeps its floors for the run only, as far as the spaces held open reach; one that cannot be read answers no floor at all, never an empty one.
  */
 export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOptions = {}): PartitionedFeedIndexes {
   const bounds = { spaces: options.bounds?.spaces ?? MAX_INDEXED_SPACES, floors: options.bounds?.floors ?? MAX_INDEXED_FLOORS }
@@ -75,17 +89,26 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
   const retired = new Set<string>()
   /** The floors of the spaces held open, each complete: a space that is not here is read from its row before it answers. Oldest touched first. */
   const open = new Map<string, Map<string, bigint>>()
-  let said = false
+  let saidBound = false
+  /** What went wrong at least once in this run, each said once, in words alone. */
+  const troubles = new Set<keyof typeof TROUBLE>()
   let opened: Promise<IDBDatabase | undefined> | undefined
-  /** Every operation runs after the one before it, so a retirement never overtakes a write it was made after. */
+  /** Every operation runs after the one before it, so a retirement never overtakes a write it was made after. It never rejects: a failure belongs to the operation that made it. */
   let chain: Promise<unknown> = Promise.resolve()
   // The one key every space shared holds what no retirement could reach: it goes whether or not the page's database opens.
   removeSharedFloors(legacy)
 
+  /** Says once for the run, in words alone, that the floors database failed in the way `what` names. */
+  const trouble = (what: keyof typeof TROUBLE): void => {
+    if (troubles.has(what)) return
+    troubles.add(what)
+    options.log?.(`swarm feed floors: ${TROUBLE[what]}`)
+  }
+
   /** Says once for the run, in counts alone, that the bound let go of rows or floors. */
   const announce = (dropped: Dropped, held: Held): void => {
-    if (dropped.floors === 0 || said) return
-    said = true
+    if (dropped.floors === 0 || saidBound) return
+    saidBound = true
     options.log?.(`swarm feed floors: past the bound of ${String(bounds.spaces)} spaces and ${String(bounds.floors)} floors, ${String(dropped.spaces.length)} spaces written longest ago and ${String(dropped.floors)} floors in all were let go, the fullest rows first; ${String(held.spaces)} spaces and ${String(held.floors)} floors are held, and a feed that was followed in a space let go of can be read from an older update than it was`)
   }
 
@@ -105,9 +128,9 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     announce(done.dropped, done.held)
   }
 
-  /** The database, opened at the first use with the old store taken in; undefined when the page has none that works. */
+  /** The database, opened at the first use with the old store taken in; undefined when the page has none that works now. A failure is not kept: the next operation opens it again. */
   const database = (): Promise<IDBDatabase | undefined> => {
-    opened ??= (async () => {
+    const attempt = (opened ??= (async () => {
       let found: IDBDatabase | undefined
       try {
         found = await connect(options.factory ?? indexedDB, name)
@@ -118,20 +141,23 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
         found?.close()
         return undefined
       }
-    })()
-    return opened
+    })())
+    void attempt.then((found) => {
+      if (found !== undefined) return
+      trouble('opened')
+      if (opened === attempt) opened = undefined
+    })
+    return attempt
   }
 
-  /** Runs `step` after every earlier operation; a failure of it is no failure of the caller's. */
-  const run = <T>(fallback: T, step: (found: IDBDatabase | undefined) => Promise<T>): Promise<T> => {
+  /** Runs `step` after every earlier operation, on the database; rejects when the database cannot be opened or `step` fails, and leaves the operations after it to run. */
+  const run = <T>(step: (found: IDBDatabase) => Promise<T>): Promise<T> => {
     const next = chain.then(async () => {
-      try {
-        return await step(await database())
-      } catch {
-        return fallback
-      }
+      const found = await database()
+      if (found === undefined) throw UNOPENED
+      return await step(found)
     })
-    chain = next
+    chain = next.then(() => undefined, () => undefined)
     return next
   }
 
@@ -142,30 +168,31 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
     while (open.size > MAX_OPEN_SPACES) open.delete(open.keys().next().value as string)
   }
 
-  /** The floors of `space`, held open: read from its row when they are not in memory. */
-  const floorsOf = async (space: string, found: IDBDatabase | undefined): Promise<Map<string, bigint>> => {
+  /** The floors of `space`, held open: read from its row when they are not in memory. A row that cannot be read throws, and nothing is held open for it: the next read tries again. */
+  const floorsOf = async (space: string, found: IDBDatabase): Promise<Map<string, bigint>> => {
     const floors = open.get(space)
     if (floors !== undefined) return floors
     let row: ReturnType<typeof rowOf>
     try {
-      row = found === undefined ? undefined : rowOf(await request(found.transaction(SPACES, 'readonly').objectStore(SPACES).get(space)))
-    } catch {
-      // A row that cannot be read holds nothing for the run; a write merges with what the row holds, so it never lowers a floor kept there.
+      row = rowOf(await request(found.transaction(SPACES, 'readonly').objectStore(SPACES).get(space)))
+    } catch (error) {
+      trouble('read')
+      throw error
     }
     const read = new Map(row?.feeds)
     touched(space, read)
     return read
   }
 
-  /** Writes `floors` as the row of `space`, with the floors any other page of the origin wrote for it kept at the higher index, and lets go of what the write puts past the bound. */
+  /** Writes `floors` as the row of `space`, with the floors any other page of the origin wrote for it kept at the higher index, and lets go of what the write puts past the bound. A failure is said once and loses these floors only. */
   const write = (space: string, floors: ReadonlyMap<string, bigint>): void => {
     const snapshot = new Map(floors)
-    void run<void>(undefined, async (found) => {
-      if (found === undefined || retired.has(space)) return
+    run<void>(async (found) => {
+      if (retired.has(space)) return
       const done = await transact(found, bounds, async (changes) => { await changes.write(space, snapshot) }, space)
       dropFromOpen(done.dropped)
       announce(done.dropped, done.held)
-    })
+    }).catch((error: unknown) => { if (error !== UNOPENED) trouble('written') })
   }
 
   /** Raises the floor of `feed` in `space` to `index`, when it is higher, and writes the row. */
@@ -186,16 +213,16 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
         const feed = `${owner}/${topic}`
         const floors = open.get(space)
         if (floors !== undefined) return floors.get(feed)
-        return run<bigint | undefined>(undefined, async (found) => retired.has(space) ? undefined : (await floorsOf(space, found)).get(feed))
+        return run<bigint | undefined>(async (found) => retired.has(space) ? undefined : (await floorsOf(space, found)).get(feed))
+          .catch(() => { throw new ResolutionError('unavailable', 'the floors of the feeds this site followed cannot be read, and a feed is not read without its floor') })
       },
       record: (owner, topic, index) => {
         if (retired.has(space)) return
         const feed = `${owner}/${topic}`
         const floors = open.get(space)
         if (floors !== undefined) { raise(space, floors, feed, index); return }
-        void run<void>(undefined, async (found) => {
-          if (!retired.has(space)) raise(space, await floorsOf(space, found), feed, index)
-        })
+        // The row is raised in the transaction that reads it, so a row that cannot be read loses this raise and nothing else.
+        write(space, new Map([[feed, index]]))
       }
     }),
     forget: (spaces) => {
@@ -208,9 +235,8 @@ export function partitionedFeedIndexes (legacy: IndexStorage, options: FloorOpti
       }
       removeLegacySpaces(legacy, gone)
       if (gone.length === 0) return
-      void run<void>(undefined, async (found) => {
-        if (found !== undefined) await transact(found, bounds, async (changes) => { await changes.remove(gone) })
-      })
+      run<void>(async (found) => { await transact(found, bounds, async (changes) => { await changes.remove(gone) }) })
+        .catch((error: unknown) => { if (error !== UNOPENED) trouble('written') })
     },
     settled: async () => {
       let seen: Promise<unknown>

@@ -1,7 +1,7 @@
 // The newest index seen of each feed in each space: kept as the space's own row in the page's IndexedDB, dropped with the space, and aged out when a space is never retired, so the storage of the page holds a
 // bounded number of rows and floors however many spaces a page frames, and one page that frames many spaces leaves the floors of the others in place until it passes a bound of tens of thousands.
 import 'fake-indexeddb/auto'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { partitionedFeedIndexes } from '../feed-indexes.js'
 import { request } from '../kept-chunks.js'
 import { pageStorage } from './page-storage.test-helpers.js'
@@ -219,7 +219,7 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     page.setItem('feed-indexes/space-1', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '4' }))
     const refusing = { open: () => { throw new Error('no storage here') } } as unknown as IDBFactory
     const indexes = partitionedFeedIndexes(page, { factory: refusing })
-    await indexes.of('space-1').highest(OWNER, TOPIC)
+    await expect(indexes.of('space-1').highest(OWNER, TOPIC)).rejects.toMatchObject({ name: 'ResolutionError', failure: 'unavailable' })
     await indexes.settled()
     expect([...page.items.keys()]).toEqual(['feed-indexes/space-1'])
   })
@@ -259,14 +259,75 @@ describe('the feed indexes the Swarm reader keeps for each space', () => {
     expect(lines).toEqual([])
   })
 
-  it('keeps an index for the run when the storage cannot be opened, and does not throw', async () => {
-    const refusing = { open: () => { throw new Error('the quota is full') } } as unknown as IDBFactory
-    const indexes = partitionedFeedIndexes(pageStorage(), { factory: refusing, bounds: { spaces: 2 } })
+  it('answers unavailable, never none, while the database cannot be opened, and reads the old floors once it can', async () => {
+    const page = pageStorage()
+    page.setItem('feed-indexes/space-1', JSON.stringify({ [`${OWNER}/${TOPIC}`]: '4' }))
+    const lines: string[] = []
+    let refusing = true
+    const flaky = {
+      open: (name: string, version?: number) => {
+        if (refusing) throw new Error('the quota is full')
+        return indexedDB.open(name, version)
+      },
+      deleteDatabase: (name: string) => indexedDB.deleteDatabase(name)
+    } as unknown as IDBFactory
+    const indexes = partitionedFeedIndexes(page, { factory: flaky, name: freshName(), log: (line) => { lines.push(line) } })
     const store = indexes.of('space-1')
     expect(() => { store.record(OWNER, TOPIC, 5n) }).not.toThrow()
-    expect(await store.highest(OWNER, TOPIC)).toBe(5n)
-    expect(() => { indexes.forget(['space-1']) }).not.toThrow()
+    await expect(store.highest(OWNER, TOPIC)).rejects.toMatchObject({ name: 'ResolutionError', failure: 'unavailable' })
+    await expect(store.highest(OWNER, TOPIC)).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(() => { indexes.forget(['space-2']) }).not.toThrow()
     await indexes.settled()
+    // The old floors stay where they were, and the failure is said once, with no space or feed in it.
+    expect([...page.items.keys()]).toEqual(['feed-indexes/space-1'])
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/could not be opened/)
+    expect(lines[0]).not.toMatch(/space-1|[ab]{40}/)
+    // The next read opens it again, with the old floors taken in: the floor read is the old one, not none.
+    refusing = false
+    expect(await store.highest(OWNER, TOPIC)).toBe(4n)
+    await indexes.settled()
+    expect([...page.items.keys()]).toEqual([])
+  })
+
+  it('answers unavailable when a row cannot be read, caches no empty floors for it, and reads the row at the next read', async () => {
+    const name = freshName()
+    const first = partitionedFeedIndexes(pageStorage(), { name })
+    first.of('space-1').record(OWNER, TOPIC, 7n)
+    await first.settled()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
+    // Opens the database first, so the failure below is the read of the row alone.
+    indexes.of('other').record(OWNER, TOPIC, 1n)
+    await indexes.settled()
+    const reading = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementationOnce(() => { throw new Error('the row cannot be read') })
+    try {
+      await expect(indexes.of('space-1').highest(OWNER, TOPIC)).rejects.toMatchObject({ name: 'ResolutionError', failure: 'unavailable' })
+    } finally {
+      reading.mockRestore()
+    }
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/a row could not be read/)
+    // Nothing was cached for the space by the failure: the row is read again, and its floor is the one kept.
+    expect(await indexes.of('space-1').highest(OWNER, TOPIC)).toBe(7n)
+  })
+
+  it('says once that a row could not be written, and keeps the floors raised in memory for the run', async () => {
+    const name = freshName()
+    const lines: string[] = []
+    const indexes = partitionedFeedIndexes(pageStorage(), { name, log: (line) => { lines.push(line) } })
+    const store = indexes.of('space-1')
     expect(await store.highest(OWNER, TOPIC)).toBeUndefined()
+    const writing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new Error('the quota is full') })
+    try {
+      store.record(OWNER, TOPIC, 5n)
+      store.record(OWNER, TOPIC, 6n)
+      await indexes.settled()
+    } finally {
+      writing.mockRestore()
+    }
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatch(/a row could not be written/)
+    expect(await store.highest(OWNER, TOPIC)).toBe(6n)
   })
 })
