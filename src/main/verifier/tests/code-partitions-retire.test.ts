@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
-import { CodePartitions } from '../code-partitions.js'
+import { partitionOnRoute, partitionStoreKey } from '../../../protocols/verifier-host/partition-key.js'
+import { CodePartitions, codePartition } from '../code-partitions.js'
+import { TUNNEL_KINDS } from '../../route/route-state.js'
 
 const SITE = 'https://tracker.example'
 const INTEGRATION = 'integration:https://tracker.example#feed'
@@ -54,5 +56,19 @@ describe('what Delete and the removal of a profile\'s storage retire', () => {
     expect(pins).not.toHaveBeenCalled()
     expect(parts.generationOf(INTEGRATION, 'socks5')).toBe(1)
     expect(parts.generationOf(INTEGRATION)).toBe(0)
+  })
+})
+
+describe('the stamps a retirement tells of', () => {
+  it('are the retired space\'s on the direct route and on each tunnel\'s, so a host on any route hears it', () => {
+    const { parts } = fresh()
+    const told: string[] = []
+    parts.onRetired = (stamp) => { told.push(stamp) }
+    parts.noteKept(SITE)
+    parts.retire(SITE)
+    const salt = 'a'.repeat(64)
+    const named = codePartition(SITE, 0)
+    expect(told).toEqual(['direct', ...TUNNEL_KINDS].map((route) => partitionStoreKey(salt, partitionOnRoute(route as 'direct', named))))
+    expect(new Set(told).size).toBe(1 + TUNNEL_KINDS.length)
   })
 })

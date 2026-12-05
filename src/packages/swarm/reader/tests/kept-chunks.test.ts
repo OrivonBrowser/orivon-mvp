@@ -3,6 +3,8 @@
 import 'fake-indexeddb/auto'
 import { concat } from 'viem'
 import { describe, expect, it } from 'vitest'
+import type { Principal } from '../../../../broker/policy/principal.js'
+import { createForgetSender } from '../../../../main/integration-host/forget-sender.js'
 import { MAX_CHUNK_BYTES } from '../../../../protocols/swarm/chunk.js'
 import type { ChunkChecker } from '../../../../protocols/swarm/chunk-check.js'
 import { checkHere } from '../../../../protocols/swarm/chunk-check.js'
@@ -214,7 +216,12 @@ describe('the Swarm reader keeping what it verified', () => {
     expect((await rowsIn(name)).chunks.length).toBeGreaterThan(0)
     expect((await rowsIn(name)).updates).toHaveLength(2)
 
-    first.reader.forget(['space-one', 'space-two'])
+    // What the browser does when cached data is cleared: the sender retires every space it ever handed this host.
+    const sender = createForgetSender()
+    sender.attach('integration:orivon.swarm' as Principal, (spaces) => { first.reader.forget(spaces); return true })
+    sender.handed('integration:orivon.swarm' as Principal, 'space-one')
+    sender.handed('integration:orivon.swarm' as Principal, 'space-two')
+    sender.retiredAll()
     await first.kept.settled()
     expect(await rowsIn(name)).toEqual({ chunks: [], updates: [] })
 
